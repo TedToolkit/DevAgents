@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using JKToolKit.CodexSDK.AppServer;
 
 namespace TedToolkit.DevAgents.Application;
@@ -10,5 +12,7 @@ public interface ICodexRuntime
         string workingDirectory,
         string prompt,
         IProgress<string>? progress,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        JsonElement? outputSchema = null,
+        string? credentialVariable = null);
 }

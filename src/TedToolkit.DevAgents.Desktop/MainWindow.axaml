@@ -41,7 +41,7 @@
                         <TextBlock Text="Agent console" FontSize="18" FontWeight="SemiBold" />
                         <TextBlock Text="Workspace directory" />
                         <TextBox Text="{Binding WorkspaceDirectory}" />
-                        <TextBlock Text="Read-only task" />
+                        <TextBlock Text="Development objective" />
                         <TextBox Text="{Binding Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88"
                                  PlaceholderText="Summarize the repository architecture." />
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -49,6 +49,11 @@
                             <Button Content="Cancel" Command="{Binding AnalyzeCancelCommand}" />
                             <TextBlock Text="{Binding RunStatus}" VerticalAlignment="Center" Opacity="0.7" />
                         </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Create repository issue" Command="{Binding CreateIssueCommand}" />
+                            <Button Content="Cancel" Command="{Binding CreateIssueCancelCommand}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding IssueStatus}" TextWrapping="Wrap" />
                         <TextBlock Text="Output" FontWeight="SemiBold" />
                         <TextBox Text="{Binding Output, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
                                  TextWrapping="Wrap" FontFamily="Cascadia Mono,Consolas,monospace" MinHeight="140" />

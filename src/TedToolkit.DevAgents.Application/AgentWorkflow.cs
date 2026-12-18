@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using JKToolKit.CodexSDK.AppServer;
 
 using TedToolkit.DependencyInjection;
@@ -16,7 +18,9 @@ public sealed class AgentWorkflow(ICodexRuntime runtime)
         string workingDirectory,
         string prompt,
         IProgress<string>? progress,
-        in CancellationToken cancellationToken)
+        in CancellationToken cancellationToken,
+        JsonElement? outputSchema = null,
+        string? credentialVariable = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
@@ -27,6 +31,6 @@ public sealed class AgentWorkflow(ICodexRuntime runtime)
             throw new DirectoryNotFoundException("The selected workspace does not exist.");
         }
 
-        return runtime.RunReadOnlyAsync(fullPath, prompt, progress, cancellationToken);
+        return runtime.RunReadOnlyAsync(fullPath, prompt, progress, cancellationToken, outputSchema, credentialVariable);
     }
 }

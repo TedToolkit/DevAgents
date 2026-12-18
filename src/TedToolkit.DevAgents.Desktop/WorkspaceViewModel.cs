@@ -13,7 +13,8 @@ namespace TedToolkit.DevAgents.Desktop;
 [Transient]
 [SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes",
     Justification = "Activated by generated dependency injection registration.")]
-internal sealed partial class WorkspaceViewModel(AgentWorkflow workflow, RepositoryCatalog repositories) : ObservableObject
+internal sealed partial class WorkspaceViewModel(AgentWorkflow workflow, RepositoryCatalog repositories, IssueWorkflow issues)
+    : ObservableObject
 {
     [ObservableProperty]
     public partial RepositoryPlatform Platform { get; set; } = RepositoryPlatform.GitHub;
@@ -44,6 +45,9 @@ internal sealed partial class WorkspaceViewModel(AgentWorkflow workflow, Reposit
 
     [ObservableProperty]
     public partial string Output { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string IssueStatus { get; set; } = "";
 
     public IReadOnlyList<RepositoryPlatform> Platforms { get; } = Enum.GetValues<RepositoryPlatform>();
 
@@ -118,6 +122,24 @@ internal sealed partial class WorkspaceViewModel(AgentWorkflow workflow, Reposit
         finally
         {
             receiving = false;
+        }
+    }
+
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task CreateIssueAsync(CancellationToken cancellationToken)
+    {
+        IssueStatus = "Planning issue...";
+        try
+        {
+            var repository = new RepositoryReference(Platform, new Uri(ApiAddress, UriKind.Absolute), Project, CredentialVariable);
+            var result = await issues.CreateAsync(repository, WorkspaceDirectory, Prompt, cancellationToken).ConfigureAwait(true);
+            IssueStatus = $"{(result.Created ? "Created" : "Reused")} #{result.Issue.Number}: {result.Issue.Title}";
+            Output = $"{result.Issue.WebUrl}\n\n{result.Issue.Body}";
+        }
+        catch (Exception exception) when (exception is ArgumentException or UriFormatException or HttpRequestException
+            or InvalidOperationException or IOException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            IssueStatus = exception.Message;
         }
     }
 }
