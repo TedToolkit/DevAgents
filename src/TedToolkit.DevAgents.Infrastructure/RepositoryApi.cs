@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-using TedToolkit.DevAgents.Core;
+using TedToolkit.DevAgents.Application;
 
 namespace TedToolkit.DevAgents.Infrastructure;
 

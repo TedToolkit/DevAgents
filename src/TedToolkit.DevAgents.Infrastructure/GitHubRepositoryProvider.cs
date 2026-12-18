@@ -1,6 +1,5 @@
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application;
-using TedToolkit.DevAgents.Core;
 
 namespace TedToolkit.DevAgents.Infrastructure;
 

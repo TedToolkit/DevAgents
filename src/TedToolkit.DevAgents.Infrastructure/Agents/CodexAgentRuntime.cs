@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Text;
 using System.Text.Json;
 
 using JKToolKit.CodexSDK.AppServer;
@@ -9,18 +8,17 @@ using JKToolKit.CodexSDK.Models;
 
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application;
-using TedToolkit.DevAgents.Core;
 
 namespace TedToolkit.DevAgents.Infrastructure.Agents;
 
-[Singleton<IAgentRuntime>]
-public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : IAgentRuntime
+[Singleton<ICodexRuntime>]
+public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : ICodexRuntime
 {
-    public async Task<AgentConnection> CheckConnectionAsync(CancellationToken cancellationToken)
+    public async Task<CodexChatGptAccountInfo> CheckConnectionAsync(CancellationToken cancellationToken)
     {
         if (PassengerInstallation.Find() is null)
         {
-            return new AgentConnection("unknown", "Passenger is required. Install it or set DEVAGENTS_PASSENGER_EXECUTABLE.", false);
+            throw new InvalidOperationException("Passenger is required. Install it or set DEVAGENTS_PASSENGER_EXECUTABLE.");
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -33,27 +31,29 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : IAgentRunti
         }
         catch (Exception exception) when (IsConnectionFailure(exception))
         {
-            return new AgentConnection("unknown", exception.Message, false);
+            throw new InvalidOperationException("The Codex or Passenger connection failed: " + exception.Message, exception);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new AgentConnection("unknown", "The Codex connection timed out.", false);
+            throw new TimeoutException("The Codex connection timed out.");
         }
     }
 
-    public async Task<AgentRunResult> RunReadOnlyAsync(
-        AgentTask task,
+    public async Task<CodexTurnResult> RunReadOnlyAsync(
+        string workingDirectory,
+        string prompt,
         IProgress<string>? progress,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(task);
+        ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         var passenger = PassengerInstallation.Find()
             ?? throw new InvalidOperationException("Passenger is required. Install it before running agent tasks.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
         try
         {
-            return await ExecuteAsync(task, passenger, progress, timeout.Token).ConfigureAwait(false);
+            return await ExecuteAsync(workingDirectory, prompt, passenger, progress, timeout.Token).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsConnectionFailure(exception))
         {
@@ -61,24 +61,21 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : IAgentRunti
         }
     }
 
-    private async Task<AgentRunResult> ExecuteAsync(
-        AgentTask task,
+    private async Task<CodexTurnResult> ExecuteAsync(
+        string workingDirectory,
+        string prompt,
         string passenger,
         IProgress<string>? progress,
         CancellationToken cancellationToken)
     {
-        var codex = await StartAsync(task.WorkingDirectory, cancellationToken).ConfigureAwait(false);
+        var codex = await StartAsync(workingDirectory, cancellationToken).ConfigureAwait(false);
         await using var codexLifetime = codex.ConfigureAwait(false);
-        var account = await ReadAccountAsync(codex, cancellationToken).ConfigureAwait(false);
-        if (!account.CanUseSubscription)
-        {
-            throw new InvalidOperationException("Sign in with ChatGPT in Codex before starting subscription tasks.");
-        }
+        await ReadAccountAsync(codex, cancellationToken).ConfigureAwait(false);
 
         var overrides = new CodexConfigOverridesBuilder().SetMcpServerStdio(
             name: "passenger",
             command: passenger,
-            args: ["--mcp", PassengerInstallation.SelectWorkspace(task.WorkingDirectory),],
+            args: ["--mcp", PassengerInstallation.SelectWorkspace(workingDirectory),],
             required: true,
             enabledTools:
             [
@@ -87,7 +84,7 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : IAgentRunti
             ]);
         var thread = await codex.StartThreadAsync(new ThreadStartOptions()
         {
-            Cwd = task.WorkingDirectory,
+            Cwd = workingDirectory,
             ApprovalPolicy = CodexApprovalPolicy.Never,
             Sandbox = CodexSandboxMode.ReadOnly,
             Config = overrides.Build(),
@@ -95,30 +92,20 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : IAgentRunti
         }, cancellationToken).ConfigureAwait(false);
 
         var turn = await codex.StartTurnAsync(
-            thread.Id, new TurnStartOptions() { Input = [TurnInputItem.Text(task.Prompt),], }, cancellationToken).ConfigureAwait(false);
+            thread.Id, new TurnStartOptions() { Input = [TurnInputItem.Text(prompt),], }, cancellationToken).ConfigureAwait(false);
         await using var turnLifetime = turn.ConfigureAwait(false);
-        var output = new StringBuilder();
-        var toolCalls = new List<AgentToolCall>();
-        await foreach (var notification in turn.Events(cancellationToken).ConfigureAwait(false))
+        if (progress is not null)
         {
-            if (notification is AgentMessageDeltaNotification delta)
+            await foreach (var notification in turn.Events(cancellationToken).ConfigureAwait(false))
             {
-                output.Append(delta.Delta);
-                progress?.Report(delta.Delta);
-            }
-
-            if (notification is ItemCompletedNotification { ItemType: "mcpToolCall", } completedItem)
-            {
-                var item = completedItem.Item;
-                toolCalls.Add(new AgentToolCall(
-                    item.GetProperty("server").GetString() ?? "",
-                    item.GetProperty("tool").GetString() ?? "",
-                    item.GetProperty("status").GetString() ?? "unknown"));
+                if (notification is AgentMessageDeltaNotification delta)
+                {
+                    progress.Report(delta.Delta);
+                }
             }
         }
 
-        var completed = await turn.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
-        return new AgentRunResult(thread.Id, turn.TurnId, completed.Status ?? "unknown", output.ToString(), toolCalls);
+        return await turn.RunAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private Task<CodexAppServerClient> StartAsync(string workingDirectory, in CancellationToken cancellationToken)
@@ -140,14 +127,11 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : IAgentRunti
         }, cancellationToken);
     }
 
-    private static async Task<AgentConnection> ReadAccountAsync(CodexAppServerClient codex, CancellationToken cancellationToken)
+    private static async Task<CodexChatGptAccountInfo> ReadAccountAsync(CodexAppServerClient codex, CancellationToken cancellationToken)
     {
         var account = await codex.ReadAccountAsync(cancellationToken).ConfigureAwait(false);
-        var authentication = account.AccountInfo?.Type ?? "signed-out";
-        var detail = authentication == "chatgpt"
-            ? "Passenger is installed. Codex is connected through your ChatGPT account."
-            : "ChatGPT subscription authentication is required.";
-        return new AgentConnection(authentication, detail, authentication == "chatgpt");
+        return account.AccountInfo as CodexChatGptAccountInfo
+            ?? throw new InvalidOperationException("ChatGPT subscription authentication is required.");
     }
 
     private static bool IsConnectionFailure(Exception exception)

@@ -1,6 +1,6 @@
 using System.Net;
 
-using TedToolkit.DevAgents.Core;
+using TedToolkit.DevAgents.Application;
 using TedToolkit.DevAgents.Infrastructure;
 
 namespace TedToolkit.DevAgents.Tests;
@@ -41,14 +41,6 @@ internal sealed class RepositoryProviderTests
         await Assert.That(handler.RequestUri.AbsoluteUri).IsEqualTo("https://api.github.com/repos/owner/project");
         await Assert.That(result.Name).IsEqualTo("owner/project");
         await Assert.That(result.DefaultBranch).IsEqualTo("main");
-    }
-
-    [Test]
-    public async Task OnlyChatGptAuthenticationAllowsSubscriptionTasksAsync()
-    {
-        await Assert.That(new AgentConnection("chatgpt", "Connected", true).CanUseSubscription).IsTrue();
-        await Assert.That(new AgentConnection("apiKey", "Connected", true).CanUseSubscription).IsFalse();
-        await Assert.That(new AgentConnection("chatgpt", "Unavailable", false).CanUseSubscription).IsFalse();
     }
 
     private sealed class RecordingHandler(string body) : HttpMessageHandler

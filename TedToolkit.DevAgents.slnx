@@ -12,7 +12,6 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/TedToolkit.DevAgents.Application/TedToolkit.DevAgents.Application.csproj" />
-    <Project Path="src/TedToolkit.DevAgents.Core/TedToolkit.DevAgents.Core.csproj" />
     <Project Path="src/TedToolkit.DevAgents.Desktop/TedToolkit.DevAgents.Desktop.csproj" />
     <Project Path="src/TedToolkit.DevAgents.Infrastructure/TedToolkit.DevAgents.Infrastructure.csproj" />
   </Folder>

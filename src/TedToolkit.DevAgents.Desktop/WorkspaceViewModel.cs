@@ -3,9 +3,10 @@ using System.Diagnostics.CodeAnalysis;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
+using JKToolKit.CodexSDK.AppServer.ThreadRead;
+
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application;
-using TedToolkit.DevAgents.Core;
 
 namespace TedToolkit.DevAgents.Desktop;
 
@@ -54,8 +55,15 @@ internal sealed partial class WorkspaceViewModel(AgentWorkflow workflow, Reposit
     [RelayCommand]
     private async Task CheckConnectionAsync(CancellationToken cancellationToken)
     {
-        var connection = await workflow.CheckConnectionAsync(cancellationToken).ConfigureAwait(true);
-        ConnectionStatus = connection.Detail;
+        try
+        {
+            var account = await workflow.CheckConnectionAsync(cancellationToken).ConfigureAwait(true);
+            ConnectionStatus = $"{account.Type}: Passenger and Codex are available.";
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or TimeoutException or OperationCanceledException)
+        {
+            ConnectionStatus = exception.Message;
+        }
     }
 
     [RelayCommand]
@@ -91,11 +99,11 @@ internal sealed partial class WorkspaceViewModel(AgentWorkflow workflow, Reposit
         });
         try
         {
-            var result = await workflow.AnalyzeAsync(new AgentTask(WorkspaceDirectory, Prompt), progress, cancellationToken)
+            var result = await workflow.AnalyzeAsync(WorkspaceDirectory, Prompt, progress, cancellationToken)
                 .ConfigureAwait(true);
             receiving = false;
-            Output = result.Output;
-            RunStatus = $"Turn {result.Status} · {result.ToolCalls.Count} MCP calls";
+            Output = result.FinalResponse ?? "";
+            RunStatus = $"Turn {result.Status} · {result.Items.OfType<CodexThreadItemMcpToolCall>().Count()} MCP calls";
         }
         catch (OperationCanceledException)
         {

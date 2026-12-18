@@ -1,7 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 
 using TedToolkit.DevAgents.Application;
-using TedToolkit.DevAgents.Core;
 using TedToolkit.DevAgents.Infrastructure.Agents;
 
 namespace TedToolkit.DevAgents.Tests;
@@ -25,5 +24,6 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(platforms.Length).IsEqualTo(2);
         await Assert.That(provider.GetRequiredService<AgentWorkflow>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<RepositoryCatalog>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<ICodexRuntime>()).IsNotNull();
     }
 }

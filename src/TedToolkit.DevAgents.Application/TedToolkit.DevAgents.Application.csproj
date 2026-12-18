@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="JKToolKit.CodexSDK" />
     <PackageReference Include="TedToolkit.DependencyInjection" />
-    <ProjectReference Include="../TedToolkit.DevAgents.Core/TedToolkit.DevAgents.Core.csproj" />
   </ItemGroup>
 </Project>

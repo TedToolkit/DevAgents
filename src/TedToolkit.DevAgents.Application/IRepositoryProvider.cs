@@ -1,5 +1,3 @@
-using TedToolkit.DevAgents.Core;
-
 namespace TedToolkit.DevAgents.Application;
 
 public interface IRepositoryProvider

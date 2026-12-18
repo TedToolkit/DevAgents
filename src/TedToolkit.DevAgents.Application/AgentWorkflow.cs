@@ -1,31 +1,32 @@
+using JKToolKit.CodexSDK.AppServer;
+
 using TedToolkit.DependencyInjection;
-using TedToolkit.DevAgents.Core;
 
 namespace TedToolkit.DevAgents.Application;
 
 [Singleton]
-public sealed class AgentWorkflow(IAgentRuntime runtime)
+public sealed class AgentWorkflow(ICodexRuntime runtime)
 {
-    public Task<AgentConnection> CheckConnectionAsync(in CancellationToken cancellationToken)
+    public Task<CodexChatGptAccountInfo> CheckConnectionAsync(in CancellationToken cancellationToken)
     {
         return runtime.CheckConnectionAsync(cancellationToken);
     }
 
-    public Task<AgentRunResult> AnalyzeAsync(
-        AgentTask task,
+    public Task<CodexTurnResult> AnalyzeAsync(
+        string workingDirectory,
+        string prompt,
         IProgress<string>? progress,
         in CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(task);
-        ArgumentException.ThrowIfNullOrWhiteSpace(task.Prompt);
-        ArgumentException.ThrowIfNullOrWhiteSpace(task.WorkingDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
+        ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
 
-        var fullPath = Path.GetFullPath(task.WorkingDirectory);
+        var fullPath = Path.GetFullPath(workingDirectory);
         if (!Directory.Exists(fullPath))
         {
             throw new DirectoryNotFoundException("The selected workspace does not exist.");
         }
 
-        return runtime.RunReadOnlyAsync(task with { WorkingDirectory = fullPath }, progress, cancellationToken);
+        return runtime.RunReadOnlyAsync(fullPath, prompt, progress, cancellationToken);
     }
 }

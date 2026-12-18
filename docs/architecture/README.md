@@ -6,12 +6,11 @@ Status: initial architecture, approved product direction on 2026-12-18. The impl
 
 | Module | Responsibility | Dependencies |
 | --- | --- | --- |
-| `Core` | Domain values, task outcomes, repository identities, and lifecycle rules | BCL |
-| `Application` | Use cases, orchestration, and external service interfaces | Core |
+| `Application` | Repository models, use cases, orchestration, and external service interfaces | Codex SDK |
 | `Infrastructure` | Codex and Passenger adapters, repository providers, Git workspaces, persistence, and other external adapters | Application |
 | `Desktop` | Runnable Avalonia app, composition root, local CLI, thin views, input bindings, and presentation commands | Application, Infrastructure |
 
-The application is a modular monolith. Core describes relevant facts and invariants of development work. Application coordinates actions that accomplish a use case, using abstractions implemented by infrastructure. The Desktop executable's entry point supplies environment-specific configuration and composes generated service-registration modules through `TedToolkit.DependencyInjection` and Microsoft.Extensions.DependencyInjection. Only the composition root references concrete infrastructure. Views and view models use application-level services.
+The application is a modular monolith. Application owns repository identities and development use cases, using contracts implemented by infrastructure. The product uses the SDK's typed ChatGPT account, turn result, and MCP tool item models directly. Repository models remain application-owned because GitHub and GitLab have different provider-native representations. The Desktop executable's entry point supplies environment-specific configuration and composes generated service-registration modules through `TedToolkit.DependencyInjection` and Microsoft.Extensions.DependencyInjection. Only the composition root references concrete infrastructure. Views and view models use application-level services.
 
 ## Repository platforms
 

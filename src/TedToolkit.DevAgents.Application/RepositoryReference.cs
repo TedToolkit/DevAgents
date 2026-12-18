@@ -1,4 +1,4 @@
-namespace TedToolkit.DevAgents.Core;
+namespace TedToolkit.DevAgents.Application;
 
 public sealed record RepositoryReference(
     RepositoryPlatform Platform,
