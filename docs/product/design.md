@@ -23,7 +23,7 @@ erDiagram
 
 | Concept | Meaning |
 | --- | --- |
-| Group | A user-defined organizational collection of independent projects for aggregated task views, status, and management conversation. |
+| Group | A native repository namespace for aggregated task views, status, and management conversation. GitHub namespaces correspond to repository owners, and GitLab group hierarchies include subgroups. |
 | Project | One Git repository, its workspace, remote connection, engineering rules, and delegation policy. |
 | Task | An issue-backed unit of work with an objective, acceptance criteria, dependencies, eligibility, status, and conversation. |
 | Task dependency | A prerequisite task in the same project, or a tracked external repository issue. Its outcome can unblock dependent work. |
@@ -34,7 +34,7 @@ erDiagram
 ## Projects and repository boundaries
 
 - A project represents exactly one Git repository. The user can open and operate several projects concurrently.
-- A group collects projects for navigation and management. Group views aggregate tasks and status while preserving repository ownership and project policies. The user selects a project for repository-specific settings and operations. Group conversations can discuss priorities across member projects and propose project-scoped tasks.
+- The navigation tree mirrors the repository provider's namespace hierarchy. [GitHub organizations and personal accounts](https://docs.github.com/en/get-started/learning-about-github/types-of-github-accounts) own repositories. [GitLab groups and subgroups](https://docs.gitlab.com/user/group/subgroups/) can contain projects and nested subgroups. Group views aggregate tasks recursively across descendant repositories while preserving repository ownership and individual project policy. Source server and native namespace identity distinguish groups from different provider instances. The user selects a project for repository-specific settings and operations. Group conversations can discuss priorities across member projects and propose project-scoped tasks.
 - Projects have independent task graphs, execution policies, workspaces, and repository credentials. Cross-repository work creates an issue in the destination repository and links it as an external dependency when required. A task never edits another project's checkout directly.
 - The repository connection supports GitHub and custom GitLab instances, including their native issue and PR/MR identities. The user can register a local checkout or select a remote repository to obtain a local workspace.
 - A project settings view presents repository and branch configuration, engineering context, issue eligibility, agent permissions, automatic discovery, and execution limits. Normal onboarding discovers suitable defaults and allows explicit correction.
@@ -45,7 +45,7 @@ erDiagram
 
 Tasks represent repository issues in the normal workflow. DevAgents synchronizes existing issues, accepts new work from project conversation or manual entry, and can create issues for accepted work. Triage and investigation can begin against an existing issue before implementation is authorized. A stable mapping between the project, issue identity, and task prevents duplicate work.
 
-A user can view and filter all tasks, inspect their dependencies, specify objectives and acceptance criteria, and create related tasks from a conversation or review finding. External issues may be analyzed, clarified through a proposed comment, and promoted into eligible work.
+A user can view and filter all tasks, inspect their dependencies, edit the description and explicit acceptance criteria, and create related tasks from a conversation or review finding. Newly received native repository issues appear in the corresponding project backlog, where the user can request analysis, prepare a proposed comment and decide whether the task is eligible for implementation. The project itself provides discovery, triage, and settings interactions.
 
 ### Status and eligibility
 
@@ -67,7 +67,7 @@ Dependencies form an acyclic graph within each project. The UI exposes what a ta
 
 Every task has a dedicated conversation. The user can clarify acceptance criteria, request a change, challenge a decision, or create a follow-up task. A new actionable finding becomes a visible task or a revision of the current task's requirements, with its relationship and execution impact recorded. An agent receives the current authorized task and relevant conversation context at the next appropriate execution boundary. The UI shows when a clarification requires the current attempt to pause and when a dependent task has become eligible.
 
-Task history preserves the objective, state changes, agent activity, findings, and linked results. Its primary detail view is a workflow diagram showing actual execution stages, the responsible agent, state, and one-sentence outcome of each stage. A user can select a stage to inspect its complete result, including individual review findings and verification details. Candidate links, changed files, and PR/MR evidence are available in the delivery details. The product handles review and verification internally according to project policy, while the user can inspect evidence and request further work.
+Task detail provides Description, Acceptance Criteria, Workflow, and Delivery views. Task history preserves revisions to the description and acceptance criteria, state changes, agent activity, findings, and linked results. The workflow diagram shows actual execution stages, the responsible agent, attempt or revision, state, and one-sentence outcome of each stage. Implementation, verification, and review can repeat when a review requests changes. A new candidate revision creates a subsequent iteration while earlier reports and findings remain visible and tied to their own candidate. Select a stage to inspect its complete result, including review findings, verification details, and their resolution. The current review outcome governs delivery readiness. Candidate links, changed files, and PR/MR evidence are available in delivery details.
 
 ## Agents and discovery
 
@@ -79,6 +79,8 @@ The discovery agent analyzes a project's repository, existing issues, changes, e
 
 Projects can use ordinary repository documentation as engineering context. The owner selects or reviews the paths, scope, and precedence of the rules. DevAgents can discover conventional files including `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, architecture decisions and principles under `docs/`, build instructions, code conventions, and existing project Skills. Teams can keep their existing documentation structure and explicitly configure additional paths. A detected file list and a short context preview make the active sources understandable to the owner.
 
+Engineering guidance has explicit settings scopes. Workspace rules express common architecture, coding, and verification expectations. Native groups and nested GitLab subgroups can supply shared guidance to descendants. Individual project settings supplement these defaults with repository-specific requirements and selected documentation. The effective guidance view identifies every contributing scope and highlights conflicts that require the owner to resolve. The inheritance rules concern engineering context only and preserve independent repository authorization and task ownership.
+
 For every run, DevAgents resolves relevant guidance from the selected repository revision and provides it to the executing agent together with the task. Project policy governs delegation and external writes. Conventional engineering documents guide implementation, verification, and review. The selected guidance and repository revision are recorded with execution evidence so a changed rule can trigger appropriate reassessment.
 
 Suggested conventional documentation for a project includes a product or project overview, engineering principles, current architecture and ADRs, contribution and coding guidelines, and build and verification instructions. These documents remain useful to engineers and ordinary development tooling independently of DevAgents.
@@ -87,15 +89,15 @@ Suggested conventional documentation for a project includes a product or project
 
 | Surface | Experience |
 | --- | --- |
-| Project navigation | Compact group and repository tree. Switch between aggregate group views and individual projects. |
+| Project navigation | Compact provider-native group, subgroup, and repository tree. Switch between aggregate group views and individual projects. |
 | Group and project chat | Discuss direction, backlog, priorities, findings, or requested work. Distinct agent roles identify their contributions. Proposals become project-scoped tasks after the applicable authorization decision. |
 | Task list | View issue-backed work throughout the selected group or project, eligibility, status, dependency summaries, and active agent progress. Filter by state using direct controls, scroll the task list, and open individual work. |
-| Task detail | Follow agent contributions in a workflow overview and expand a selected stage for its detailed report or review findings. Inspect task requirements, dependencies and delivery evidence. Converse with the agents, request changes, and create follow-up work. |
-| Incoming issues | Inspect an issue from a contributor, analyze it, draft or publish a comment, and decide whether it is eligible for implementation. |
-| Project settings | Manage repository and workspace, guidance paths, issue eligibility rules, review policy, discovery, and run limits. |
+| Task detail | Read and edit Description and Acceptance Criteria, follow iterative agent contributions in Workflow, and inspect Delivery evidence. Analyze an issue and prepare a comment from its task. Converse with the agents, request changes, and create follow-up work. |
+| Project actions | Discover repository issues and open project-specific settings directly from the project's own workspace. Untriaged issues appear in its task backlog. |
+| Engineering settings | Configure shared workspace rules, native group or subgroup guidance, project-specific requirements and recognized repository documentation. Project settings manage repository and workspace, issue eligibility rules, review policy, discovery, and run limits. |
 | MCP and CLI | Access the same project, task, status, result, and authorized control capabilities from compatible tools and automation. |
 
-The main interface keeps compact project navigation, a scrollable task list, and a resizable conversation close together. Opening a group or project scopes the task view and its conversation. Opening a task scopes the conversation to that task and exposes the agent workflow. The status bar summarizes the active scope, ready and running work, blockers, and review-ready results. Project settings are available within the selected repository's own context. Views emphasize decisions and outcomes. Technical details such as Codex turns, MCP calls, worktree paths, retries, and repository transport requests belong in expandable execution details and diagnostics.
+The main interface keeps compact project navigation, a scrollable task list, and a resizable conversation close together. Opening a group or project scopes the task view and its conversation. Opening a task scopes the conversation to that task and exposes its description, acceptance criteria, and iterative workflow. Status icons, provider logos, and tooltips convey state and context compactly while retaining accessible labels. The status bar summarizes the active scope, ready and running work, blockers, and review-ready results. Project discovery and settings are available within the selected repository's own context. Views emphasize decisions and outcomes. Technical details such as Codex turns, MCP calls, worktree paths, retries, and repository transport requests belong in expandable execution details and diagnostics.
 
 ## Authorization and user-visible outcomes
 

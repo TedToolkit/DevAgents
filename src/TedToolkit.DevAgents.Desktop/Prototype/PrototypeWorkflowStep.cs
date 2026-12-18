@@ -1,10 +1,36 @@
 using Avalonia.Media;
 
+using Material.Icons;
+
 namespace TedToolkit.DevAgents.Desktop.Prototype;
 
 internal sealed record PrototypeWorkflowStep(
-    string Stage, string Agent, string State, string Summary, string Detail, IReadOnlyList<PrototypeFinding> Findings)
+    string Stage, string Agent, string State, string Summary, string Detail, IReadOnlyList<PrototypeFinding> Findings, int Iteration = 0)
 {
+    public string IterationLabel
+    {
+        get
+        {
+            return Iteration > 0 ? $"Round {Iteration}" : "";
+        }
+    }
+
+    public MaterialIconKind Icon
+    {
+        get
+        {
+            return Stage switch
+            {
+                "Plan" => MaterialIconKind.FileDocumentOutline,
+                "Implement" => MaterialIconKind.CodeBraces,
+                "Verify" => MaterialIconKind.CheckDecagramOutline,
+                "Review" => MaterialIconKind.ClipboardCheckOutline,
+                "Discover" => MaterialIconKind.Magnify,
+                _ => MaterialIconKind.ClockOutline,
+            };
+        }
+    }
+
     public bool HasFindings
     {
         get
@@ -21,7 +47,8 @@ internal sealed record PrototypeWorkflowStep(
             {
                 "Completed" => Brushes.SeaGreen,
                 "Running" => Brushes.RoyalBlue,
-                "Needs review" => Brushes.MediumPurple,
+                "Ready for owner" => Brushes.MediumPurple,
+                "Changes requested" => Brushes.DarkOrange,
                 "Blocked" => Brushes.DarkOrange,
                 _ => Brushes.SlateGray,
             };

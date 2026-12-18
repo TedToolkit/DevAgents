@@ -7,8 +7,6 @@ namespace TedToolkit.DevAgents.Desktop.Prototype;
 
 internal sealed partial class PrototypeViewModel : ObservableObject
 {
-    private static readonly PrototypeIssue EmptyIssue = new(0, "", "", "");
-
     private static readonly PrototypeWorkflowStep EmptyStep = new("", "", "Waiting", "Select a workflow stage.", "", []);
 
     private readonly PrototypeTask _emptyTask = new(0, "", "");
@@ -25,6 +23,15 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     public IReadOnlyList<PrototypeGroup> Groups { get; } = PrototypeData.CreateGroups();
 
     public IReadOnlyList<string> Filters { get; } = ["All", "Ready", "Running", "Blocked", "Review", "Backlog", "Completed",];
+
+    public IReadOnlyList<string> TaskTabs { get; } = ["Workflow", "Description", "Acceptance", "Delivery",];
+
+    public PrototypeGuidance WorkspaceGuidance { get; } = new()
+    {
+        Architecture = "Keep module responsibilities explicit and prefer small, coherent changes.",
+        Coding = "Follow shared C# conventions, reuse existing libraries, and keep implementation readable.",
+        Verification = "Run the repository's applicable build and tests, and retain candidate-specific evidence.",
+    };
 
     [ObservableProperty]
     public partial object? SelectedNavigation { get; set; }
@@ -55,10 +62,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     public partial PrototypeTask? TaskListSelection { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IssueDetails))]
-    public partial PrototypeIssue? SelectedIssue { get; set; }
-
-    [ObservableProperty]
     public partial PrototypeTask? SuggestedDependency { get; set; }
 
     [ObservableProperty]
@@ -79,13 +82,15 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     public partial string Notice { get; set; } = "";
 
     [ObservableProperty]
-    public partial string IssueAnalysis { get; set; } = "Select an issue and analyze its report.";
+    [NotifyPropertyChangedFor(nameof(ShowWorkflow), nameof(ShowDescription), nameof(ShowAcceptance), nameof(ShowDelivery))]
+    public partial string TaskTab { get; set; } = "Workflow";
 
     [ObservableProperty]
-    public partial string CommentDraft { get; set; } = "";
+    [NotifyPropertyChangedFor(nameof(GuidanceDetails), nameof(GuidanceTitle), nameof(GuidanceSources))]
+    public partial bool WorkspaceRules { get; set; } = true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowTasks), nameof(ShowTask), nameof(ShowIssues), nameof(ShowSettings))]
+    [NotifyPropertyChangedFor(nameof(ShowTasks), nameof(ShowTask), nameof(ShowGuidance), nameof(ShowSettings))]
     public partial PrototypePage Page { get; set; }
 
     public PrototypeTask TaskDetails
@@ -104,6 +109,39 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
     }
 
+    public PrototypeGuidance GuidanceDetails
+    {
+        get
+        {
+            return WorkspaceRules ? WorkspaceGuidance : SelectedGroup.Guidance;
+        }
+    }
+
+    public string GuidanceTitle
+    {
+        get
+        {
+            return WorkspaceRules ? "Workspace engineering rules" : $"{SelectedGroup.NamespacePath} engineering rules";
+        }
+    }
+
+    public string GuidanceSources
+    {
+        get
+        {
+            return WorkspaceRules ? "Default guidance for registered repositories."
+                : "Workspace defaults and ancestor group rules are inherited.";
+        }
+    }
+
+    public string ProjectGuidanceSources
+    {
+        get
+        {
+            return $"Workspace defaults → {SelectedGroup.NamespacePath} → {SelectedProject.Name} → selected repository documentation";
+        }
+    }
+
     public string ScopeName
     {
         get
@@ -116,7 +154,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return GroupScope ? $"{SelectedGroup.Projects.Count} projects" : SelectedProject.Branch;
+            return GroupScope ? $"{SelectedGroup.AllProjects.Count()} projects · {SelectedGroup.Provider}" : SelectedProject.Branch;
         }
     }
 
@@ -140,15 +178,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return GroupScope ? SelectedGroup.Projects.SelectMany(project => project.Tasks) : SelectedProject.Tasks;
-        }
-    }
-
-    public PrototypeIssue IssueDetails
-    {
-        get
-        {
-            return SelectedIssue ?? EmptyIssue;
+            return GroupScope ? SelectedGroup.AllProjects.SelectMany(project => project.Tasks) : SelectedProject.Tasks;
         }
     }
 
@@ -229,11 +259,43 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
     }
 
-    public bool ShowIssues
+    public bool ShowGuidance
     {
         get
         {
-            return Page == PrototypePage.Issues;
+            return Page == PrototypePage.Guidance;
+        }
+    }
+
+    public bool ShowWorkflow
+    {
+        get
+        {
+            return TaskTab == "Workflow";
+        }
+    }
+
+    public bool ShowDescription
+    {
+        get
+        {
+            return TaskTab == "Description";
+        }
+    }
+
+    public bool ShowAcceptance
+    {
+        get
+        {
+            return TaskTab == "Acceptance";
+        }
+    }
+
+    public bool ShowDelivery
+    {
+        get
+        {
+            return TaskTab == "Delivery";
         }
     }
 
@@ -247,8 +309,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     partial void OnSelectedProjectChanged(PrototypeProject value)
     {
-        SelectedIssue = value.Issues.FirstOrDefault();
         Notice = "";
+        OnPropertyChanged(nameof(ProjectGuidanceSources));
     }
 
     partial void OnSelectedNavigationChanged(object? value)
@@ -258,10 +320,10 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             case PrototypeGroup group:
                 SelectedGroup = group;
                 GroupScope = true;
-                SelectedProject = group.Projects[0];
+                SelectedProject = group.AllProjects.FirstOrDefault() ?? SelectedProject;
                 break;
             case PrototypeProject project:
-                SelectedGroup = Groups.First(group => group.Projects.Contains(project));
+                SelectedGroup = Groups.SelectMany(group => group.AllGroups).First(group => group.Projects.Contains(project));
                 GroupScope = false;
                 SelectedProject = project;
                 break;
@@ -270,6 +332,9 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
 
         TaskTargetProject = null;
+        OnPropertyChanged(nameof(GuidanceDetails));
+        OnPropertyChanged(nameof(GuidanceTitle));
+        OnPropertyChanged(nameof(ProjectGuidanceSources));
         OpenTasks();
         RefreshScope();
     }
@@ -281,8 +346,9 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         SuggestedDependency = null;
         if (value is not null)
         {
-            SelectedProject = Groups.SelectMany(group => group.Projects).First(project => project.Name == value.ProjectName);
+            SelectedProject = Groups.SelectMany(group => group.AllProjects).First(project => project.Remote == value.ProjectRemote);
             Page = PrototypePage.Task;
+            TaskTab = value.State == "Backlog" ? "Description" : "Workflow";
             RefreshWorkflow();
         }
         else
@@ -300,12 +366,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
     }
 
-    partial void OnSelectedIssueChanged(PrototypeIssue? value)
-    {
-        IssueAnalysis = value is null ? "Select an issue." : "Ready to analyze this issue and propose a reply.";
-        CommentDraft = "";
-    }
-
     [RelayCommand]
     private void OpenTasks()
     {
@@ -318,10 +378,19 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenIssues()
+    private void OpenWorkspaceRules()
     {
         SelectedTask = null;
-        Page = PrototypePage.Issues;
+        WorkspaceRules = true;
+        Page = PrototypePage.Guidance;
+    }
+
+    [RelayCommand]
+    private void OpenGroupRules()
+    {
+        SelectedTask = null;
+        WorkspaceRules = false;
+        Page = PrototypePage.Guidance;
     }
 
     [RelayCommand]
@@ -507,50 +576,35 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void AnalyzeIssue()
     {
-        if (SelectedIssue is not { } issue)
+        if (SelectedTask is not { } task)
         {
             return;
         }
 
-        IssueAnalysis = $"Illustrative analysis of {issue.Reference}: confirm the environment and reproduction steps, "
-                        + "inspect relevant code and existing issues, and define concrete acceptance criteria.";
-        CommentDraft = "Thanks for the report. Could you provide a minimal reproduction and confirm the repository revision? "
-                       + "We will use this information to establish a verifiable outcome.";
+        task.IssueAnalysis = $"Illustrative analysis of {task.Reference}: confirm the environment and reproduction steps, "
+                             + "inspect relevant code and existing issues, and define concrete acceptance criteria.";
+        task.CommentDraft = "Thanks for the report. Could you provide a minimal reproduction and confirm the repository revision? "
+                            + "We will use this information to establish a verifiable outcome.";
     }
 
     [RelayCommand]
     private void PreviewComment()
     {
-        Notice = string.IsNullOrWhiteSpace(CommentDraft)
+        Notice = string.IsNullOrWhiteSpace(SelectedTask?.CommentDraft)
             ? "Prepare a comment before previewing publication."
             : "Prototype: the comment is ready for the repository publication step.";
-    }
-
-    [RelayCommand]
-    private void CreateFromIssue()
-    {
-        if (SelectedIssue is not { } issue)
-        {
-            return;
-        }
-
-        var task = SelectedProject.Tasks.FirstOrDefault(item => item.Number == issue.Number);
-        if (task is null)
-        {
-            task = new(issue.Number, issue.Title, issue.Body) { ProjectName = SelectedProject.Name, };
-            SelectedProject.Tasks.Add(task);
-        }
-
-        Filter = "All";
-        SelectedTask = task;
-        RefreshScope();
-        Notice = $"Prototype: {task.Reference} is in the task backlog.";
     }
 
     [RelayCommand]
     private void SaveSettings()
     {
         Notice = $"Prototype: settings for {SelectedProject.Name} were updated for this session.";
+    }
+
+    [RelayCommand]
+    private void SaveGuidance()
+    {
+        Notice = $"Prototype: {GuidanceTitle} updated for this session.";
     }
 
     private PrototypeTask AddTask(string title, string objective)
@@ -560,9 +614,12 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             SelectedProject = target;
         }
 
-        var number = SelectedProject.Tasks.Select(task => task.Number).Concat(SelectedProject.Issues.Select(issue => issue.Number))
-            .DefaultIfEmpty().Max() + 1;
-        var task = new PrototypeTask(number, title, objective) { ProjectName = SelectedProject.Name, };
+        var number = SelectedProject.Tasks.Select(task => task.Number).DefaultIfEmpty().Max() + 1;
+        var task = new PrototypeTask(number, title, objective)
+        {
+            ProjectName = SelectedProject.Name,
+            ProjectRemote = SelectedProject.Remote,
+        };
         Filter = "All";
         SelectedProject.Tasks.Add(task);
         SelectedTask = task;
@@ -581,6 +638,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     private void RefreshWorkflow()
     {
         Workflow = PrototypeWorkflowData.ForTask(TaskDetails);
-        SelectedStep = Workflow.FirstOrDefault(step => step.State is "Running" or "Needs review") ?? Workflow[0];
+        SelectedStep = Workflow.LastOrDefault(step => step.State is "Running" or "Ready for owner")
+                       ?? (TaskDetails.State == "Completed" ? Workflow[^1] : Workflow[0]);
     }
 }

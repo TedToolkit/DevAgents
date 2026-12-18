@@ -16,9 +16,9 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
 
     public ObservableCollection<PrototypeTask> Tasks { get; } = [];
 
-    public ObservableCollection<PrototypeIssue> Issues { get; } = [];
-
     public ObservableCollection<PrototypeMessage> Conversation { get; } = [];
+
+    public PrototypeGuidance Guidance { get; } = new();
 
     [ObservableProperty]
     public partial string EligibleLabel { get; set; } = "agent-ready";

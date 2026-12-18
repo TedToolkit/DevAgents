@@ -6,7 +6,7 @@ internal enum PrototypePage
 
     Task = 1,
 
-    Issues = 2,
+    Settings = 2,
 
-    Settings = 3,
+    Guidance = 3,
 }

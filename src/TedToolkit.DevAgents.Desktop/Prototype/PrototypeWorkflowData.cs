@@ -19,20 +19,28 @@ internal static class PrototypeWorkflowData
         {
             return
             [
-                new("Plan", "Planner", "Completed", "Established the scope and acceptance criteria.", task.Objective, []),
-                new("Implement", "Developer", "Completed", "Prepared a focused change and supporting regression tests.", task.Changes, []),
-                new("Verify", "Verifier", "Completed", "Release build and targeted regression checks passed.",
-                    "The candidate passed the configured build and focused test suite. Results are attached to the delivery.", []),
-                new("Review", "Reviewer", task.State == "Completed" ? "Completed" : "Needs review",
-                    "Reviewed the candidate and recorded actionable findings.",
-                    "The review evaluated the implementation scope, boundary conditions, and the supporting regression coverage.",
+                new("Plan", "Planner", "Completed", "Established the scope and acceptance criteria.", task.Description, []),
+                new("Implement", "Developer", "Completed", "Submitted the first tolerance correction.", task.Changes, [], 1),
+                new("Verify", "Verifier", "Completed", "The first candidate passed the focused checks.",
+                    "The initial checks passed, with further boundary coverage requested during review.", [], 1),
+                new("Review", "Reviewer", "Changes requested", "Found a missing equality-boundary test and requested rework.",
+                    "The first candidate requires additional regression coverage before the result is ready.",
+                    [new("Blocking", "Equality-boundary coverage missing",
+                        "Add a targeted regression case around the tolerance boundary."),], 1),
+                new("Implement", "Developer", "Completed", "Addressed the review finding and added the missing regression test.",
+                    task.Changes, [], 2),
+                new("Verify", "Verifier", "Completed", "Release build and focused regression checks passed on the revised candidate.",
+                    "The revised candidate passed the configured build and focused test suite.", [], 2),
+                new("Review", "Reviewer", task.State == "Completed" ? "Completed" : "Ready for owner",
+                    "Confirmed the blocking finding was resolved on the revised candidate.",
+                    "This review is bound to the second candidate. The first review and its findings remain in the workflow history.",
                     [
                         new("Resolved", "Boundary condition lacked coverage",
                             "A targeted regression case was added for the equality boundary."),
                         new("Observation", "Clarify the tolerance explanation",
                             "A short rationale would help future maintenance of the comparison."),
                         new("Passed", "Candidate verification", "No remaining blocking findings were reported by this example review."),
-                    ]),
+                    ], 2),
             ];
         }
 
@@ -40,18 +48,18 @@ internal static class PrototypeWorkflowData
         {
             return
             [
-                new("Plan", "Planner", "Completed", "Confirmed the task scope and reproduction criteria.", task.Objective, []),
-                new("Implement", "Developer", "Running", "Reproducing the failure and inspecting the relevant code.", task.Changes, []),
+                new("Plan", "Planner", "Completed", "Confirmed the task scope and reproduction criteria.", task.Description, []),
+                new("Implement", "Developer", "Running", "Reproducing the failure and inspecting the relevant code.", task.Changes, [], 1),
                 new("Verify", "Verifier", "Waiting", "Awaiting a candidate for verification.",
-                    "Build and focused tests follow implementation.", []),
-                new("Review", "Reviewer", "Waiting", "Awaiting verified changes.", "Review results will appear after verification.", []),
+                    "Build and focused tests follow implementation.", [], 1),
+                new("Review", "Reviewer", "Waiting", "Awaiting verified changes.", "Review results will appear after verification.", [], 1),
             ];
         }
 
         var waiting = task.State == "Blocked" ? "Blocked" : "Waiting";
         return
         [
-            new("Plan", "Planner", waiting, "Awaiting authorization and prerequisites.", task.Objective, []),
+            new("Plan", "Planner", waiting, "Awaiting authorization and prerequisites.", task.Description, []),
             new("Implement", "Developer", "Waiting", "Implementation is queued after planning.",
                 "The agent will begin when the task is ready.", []),
             new("Verify", "Verifier", "Waiting", "Awaiting a candidate.", "Verification follows implementation.", []),

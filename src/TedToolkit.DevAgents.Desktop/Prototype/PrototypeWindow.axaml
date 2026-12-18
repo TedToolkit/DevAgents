@@ -1,10 +1,11 @@
 <suki:SukiWindow xmlns="https://github.com/avaloniaui"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
+                 xmlns:icons="using:Material.Icons.Avalonia"
                  xmlns:vm="using:TedToolkit.DevAgents.Desktop.Prototype"
                  x:Class="TedToolkit.DevAgents.Desktop.Prototype.PrototypeWindow"
                  x:DataType="vm:PrototypeViewModel"
-                 Title="DevAgents — Product prototype"
+                 Title="DevAgents"
                  BackgroundStyle="Flat" WindowStartupLocation="CenterScreen"
                  Width="1460" Height="880" MinWidth="1060" MinHeight="680">
     <suki:SukiWindow.Styles>
@@ -62,56 +63,51 @@
             <Setter Property="Foreground" Value="White" />
         </Style>
     </suki:SukiWindow.Styles>
-    <Grid RowDefinitions="Auto,*,Auto" Background="#F4F6FA">
-        <Border Background="White" BorderBrush="#DAE2EE" BorderThickness="0,0,0,1" Padding="22,14">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="22">
-                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                    <Border Background="#2458B8" CornerRadius="7" Width="32" Height="32">
-                        <TextBlock Text="DA" FontSize="12" FontWeight="Bold" Foreground="White"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Text="DevAgents" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="Workspace" Classes="muted" />
-                    <TextBlock Text="/" Classes="muted" />
-                    <TextBlock Text="{Binding ScopeName}" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding ScopeInfo}" Classes="muted" />
-                </StackPanel>
-                <Border Grid.Column="2" Background="#EAF0FD" CornerRadius="5" Padding="10,5" VerticalAlignment="Center">
-                    <TextBlock Text="Prototype · sample data" Foreground="#315DA9" FontSize="12" FontWeight="SemiBold" />
-                </Border>
-            </Grid>
+    <suki:SukiWindow.LogoContent>
+        <Border Background="#2458B8" CornerRadius="5" Width="22" Height="22" Margin="6,0">
+            <icons:MaterialIcon Kind="RobotOutline" Foreground="White" Width="16" Height="16" />
         </Border>
+    </suki:SukiWindow.LogoContent>
+    <suki:SukiWindow.RightWindowTitleBarControls>
+        <Border Background="#EAF0FD" CornerRadius="4" Padding="8,3" VerticalAlignment="Center" Margin="8,0"
+                ToolTip.Tip="Interactive prototype using sample data">
+            <TextBlock Text="Prototype" Foreground="#315DA9" FontSize="11" FontWeight="SemiBold" />
+        </Border>
+        <Button Classes="WindowControlsButton" Command="{Binding OpenWorkspaceRulesCommand}" ToolTip.Tip="Workspace engineering rules">
+            <icons:MaterialIcon Kind="CogOutline" Width="17" Height="17" />
+        </Button>
+    </suki:SukiWindow.RightWindowTitleBarControls>
+    <Grid RowDefinitions="*,Auto" Background="#F4F6FA">
 
-        <Grid Grid.Row="1" ColumnDefinitions="200,*,5,390">
+        <Grid ColumnDefinitions="205,*,5,390">
             <Border Background="#F8FAFD" BorderBrush="#DAE2EE" BorderThickness="0,0,1,0" Padding="11,16">
-                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                <Grid RowDefinitions="Auto,*" RowSpacing="10">
                     <StackPanel Spacing="9">
-                        <Button Classes="nav" Classes.active="{Binding ShowTasks}" Content="Tasks" Command="{Binding OpenTasksCommand}" />
+                        <Button Classes="nav" Classes.active="{Binding ShowTasks}" Command="{Binding OpenTasksCommand}" ToolTip.Tip="Tasks in the selected namespace">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="16" Height="16" />
+                                <TextBlock Text="Tasks" />
+                            </StackPanel>
+                        </Button>
                         <TextBlock Text="GROUPS &amp; PROJECTS" FontWeight="SemiBold" FontSize="11" Foreground="#697A91" Margin="5,5,0,0" />
                     </StackPanel>
                     <TreeView Grid.Row="1" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedNavigation}"
                               Background="Transparent" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <TreeView.DataTemplates>
-                            <TreeDataTemplate DataType="{x:Type vm:PrototypeGroup}" ItemsSource="{Binding Projects}" x:DataType="vm:PrototypeGroup">
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TreeDataTemplate DataType="{x:Type vm:PrototypeGroup}" ItemsSource="{Binding Children}" x:DataType="vm:PrototypeGroup">
+                                <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Tooltip}">
+                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="15" Height="15" />
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
                             </TreeDataTemplate>
                             <DataTemplate DataType="{x:Type vm:PrototypeProject}" x:DataType="vm:PrototypeProject">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <Ellipse Width="6" Height="6" Fill="#6D9BDE" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Remote}">
+                                    <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" />
                                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </DataTemplate>
                         </TreeView.DataTemplates>
                     </TreeView>
-                    <StackPanel Grid.Row="2" Spacing="6" IsVisible="{Binding ShowProjectTools}">
-                        <Separator />
-                        <TextBlock Text="{Binding SelectedProject.Name}" FontWeight="SemiBold" FontSize="12" Foreground="#65758B" Margin="8,5,0,0" />
-                        <Button Classes="nav" Classes.active="{Binding ShowIssues}" Content="Incoming issues" Command="{Binding OpenIssuesCommand}" />
-                        <Button Classes="nav" Classes.active="{Binding ShowSettings}" Content="Project settings" Command="{Binding OpenSettingsCommand}" />
-                        <Button Classes="nav" Content="Run discovery" Command="{Binding DiscoverCommand}" />
-                    </StackPanel>
                 </Grid>
             </Border>
 
@@ -119,14 +115,28 @@
                 <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding ShowTasks}">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,19">
                         <StackPanel Spacing="4">
-                            <TextBlock Text="Tasks" FontSize="28" FontWeight="SemiBold" />
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <TextBlock Text="{Binding ScopeName}" FontSize="25" FontWeight="SemiBold" />
+                                <TextBlock Text=" / Tasks" FontSize="25" Foreground="#65758B" />
+                            </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <TextBlock Text="{Binding TaskCount}" FontWeight="SemiBold" Foreground="#53677F" />
                                 <TextBlock Text="tracked tasks" Classes="muted" VerticalAlignment="Center" />
+                                <TextBlock Text="·" Classes="muted" />
+                                <TextBlock Text="{Binding ScopeInfo}" Classes="muted" VerticalAlignment="Center" />
                             </StackPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <ComboBox IsVisible="{Binding GroupScope}" ItemsSource="{Binding SelectedGroup.Projects}"
+                            <Button IsVisible="{Binding ShowProjectTools}" Command="{Binding DiscoverCommand}" ToolTip.Tip="Discover issues in this project">
+                                <icons:MaterialIcon Kind="Magnify" Width="19" Height="19" />
+                            </Button>
+                            <Button IsVisible="{Binding ShowProjectTools}" Command="{Binding OpenSettingsCommand}" ToolTip.Tip="Project settings and engineering rules">
+                                <icons:MaterialIcon Kind="CogOutline" Width="19" Height="19" />
+                            </Button>
+                            <Button IsVisible="{Binding GroupScope}" Command="{Binding OpenGroupRulesCommand}" ToolTip.Tip="Engineering rules for this group">
+                                <icons:MaterialIcon Kind="CogOutline" Width="19" Height="19" />
+                            </Button>
+                            <ComboBox IsVisible="{Binding GroupScope}" ItemsSource="{Binding SelectedGroup.AllProjects}"
                                       SelectedItem="{Binding TaskTargetProject}" PlaceholderText="Choose project" Width="139">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:PrototypeProject">
@@ -171,11 +181,16 @@
                                                         <TextBlock Text="{Binding Agent}" Classes="muted" />
                                                     </StackPanel>
                                                 </StackPanel>
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                    <Ellipse Width="8" Height="8" Fill="{Binding StateBrush}" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                                            ToolTip.Tip="{Binding StateTooltip}">
+                                                    <icons:MaterialIcon Kind="{Binding StateIcon}" Foreground="{Binding StateBrush}" Width="16" Height="16" />
                                                     <TextBlock Text="{Binding State}" FontSize="12" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="3" Text="{Binding Eligibility}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                                            ToolTip.Tip="{Binding Eligibility}">
+                                                    <icons:MaterialIcon Kind="{Binding EligibilityIcon}" Foreground="#65758B" Width="14" Height="14" />
+                                                    <TextBlock Text="{Binding EligibilityLabel}" FontSize="12" TextWrapping="Wrap" />
+                                                </StackPanel>
                                                 <TextBlock Grid.Column="4" Text="{Binding Dependency}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
                                             </Grid>
                                         </Border>
@@ -186,69 +201,92 @@
                     </Border>
                 </Grid>
 
-                <ScrollViewer IsVisible="{Binding ShowTask}">
-                    <StackPanel Spacing="14">
-                        <Button Content="← Tasks" Command="{Binding OpenTasksCommand}" HorizontalAlignment="Left" />
+                <ScrollViewer IsVisible="{Binding ShowTask}" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="12">
+                        <Button Command="{Binding OpenTasksCommand}" HorizontalAlignment="Left" ToolTip.Tip="Return to the task list">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <icons:MaterialIcon Kind="ArrowLeft" Width="16" Height="16" />
+                                <TextBlock Text="Tasks" />
+                            </StackPanel>
+                        </Button>
                         <StackPanel Spacing="5">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <TextBlock Text="{Binding TaskDetails.ProjectName}" Classes="muted" />
                                 <TextBlock Text="{Binding TaskDetails.Reference}" Foreground="#3769B9" FontWeight="SemiBold" />
                             </StackPanel>
                             <TextBlock Text="{Binding TaskDetails.Title}" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Ellipse Width="9" Height="9" Fill="{Binding TaskDetails.StateBrush}" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <icons:MaterialIcon Kind="{Binding TaskDetails.StateIcon}" Foreground="{Binding TaskDetails.StateBrush}"
+                                                    Width="18" Height="18" ToolTip.Tip="{Binding TaskDetails.StateTooltip}" />
                                 <TextBlock Text="{Binding TaskDetails.State}" FontWeight="SemiBold" />
-                                <TextBlock Text="·" Classes="muted" />
+                                <icons:MaterialIcon Kind="{Binding TaskDetails.EligibilityIcon}" Width="15" Height="15"
+                                                    Foreground="#65758B" ToolTip.Tip="{Binding TaskDetails.Eligibility}" />
                                 <TextBlock Text="{Binding TaskDetails.Eligibility}" Foreground="#65758B" />
                             </StackPanel>
-                            <TextBlock Text="{Binding TaskDetails.Objective}" TextWrapping="Wrap" Foreground="#53677F" Margin="0,3,0,0" />
                         </StackPanel>
-                        <Border Classes="panel">
-                            <StackPanel Spacing="13">
-                                <TextBlock Text="Workflow" Classes="section" />
-                                <ListBox Classes="transparent" ItemsSource="{Binding Workflow}" SelectedItem="{Binding SelectedStep}"
+                        <ListBox Classes="transparent filters" ItemsSource="{Binding TaskTabs}" SelectedItem="{Binding TaskTab}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="4" />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                        </ListBox>
+                        <Border Classes="panel" IsVisible="{Binding ShowWorkflow}">
+                            <Grid RowDefinitions="Auto,*" ColumnDefinitions="1.1*,*" RowSpacing="12" ColumnSpacing="14">
+                                <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="7">
+                                    <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="#3769B9" />
+                                    <TextBlock Text="Execution workflow" Classes="section" />
+                                    <TextBlock Text="· Select an agent stage" Classes="muted" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <ListBox Grid.Row="1" Classes="transparent" ItemsSource="{Binding Workflow}" SelectedItem="{Binding SelectedStep}"
                                          ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PrototypeWorkflowStep">
-                                            <Grid ColumnDefinitions="22,*,Auto" ColumnSpacing="11" MinHeight="53" Margin="3,1">
+                                            <Grid ColumnDefinitions="28,*" ColumnSpacing="9" MinHeight="58" Margin="2,1"
+                                                  ToolTip.Tip="{Binding Summary}">
                                                 <Grid>
                                                     <Border Width="2" Background="#CED9E8" HorizontalAlignment="Center" />
-                                                    <Ellipse Width="13" Height="13" Fill="{Binding StateBrush}" Stroke="White" StrokeThickness="2"
-                                                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <Border Width="25" Height="25" Background="#E8EFF8" CornerRadius="7"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding StateBrush}" Width="17" Height="17" />
+                                                    </Border>
                                                 </Grid>
-                                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center" Margin="0,3">
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                                         <TextBlock Text="{Binding Stage}" FontWeight="SemiBold" />
-                                                        <TextBlock Text="{Binding Agent}" Classes="muted" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding IterationLabel}" Classes="muted" VerticalAlignment="Center" />
                                                     </StackPanel>
-                                                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Classes="muted" />
+                                                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontSize="12" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                        <TextBlock Text="{Binding Agent}" Classes="muted" />
+                                                        <Ellipse Width="6" Height="6" Fill="{Binding StateBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding State}" Foreground="{Binding StateBrush}" FontSize="11" FontWeight="SemiBold" />
+                                                    </StackPanel>
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="2" Text="{Binding State}" Foreground="{Binding StateBrush}"
-                                                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
                                             </Grid>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
-                                <Border Background="#EFF4FB" CornerRadius="6" Padding="13">
+                                <Border Grid.Row="1" Grid.Column="1" Background="#EFF4FB" CornerRadius="6" Padding="13" VerticalAlignment="Top">
                                     <StackPanel Spacing="9">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Text="{Binding WorkflowDetails.Agent}" Classes="section" />
-                                                <TextBlock Text="{Binding WorkflowDetails.Stage}" Classes="muted" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="1" Text="{Binding WorkflowDetails.State}" Foreground="{Binding WorkflowDetails.StateBrush}" />
-                                        </Grid>
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <icons:MaterialIcon Kind="{Binding WorkflowDetails.Icon}" Foreground="{Binding WorkflowDetails.StateBrush}" Width="20" Height="20" />
+                                            <TextBlock Text="{Binding WorkflowDetails.Agent}" Classes="section" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <TextBlock Text="{Binding WorkflowDetails.IterationLabel}" Classes="muted" />
+                                            <TextBlock Text="{Binding WorkflowDetails.State}" Foreground="{Binding WorkflowDetails.StateBrush}" FontSize="12" />
+                                        </StackPanel>
                                         <TextBlock Text="{Binding WorkflowDetails.Detail}" TextWrapping="Wrap" />
                                         <TextBlock Text="Findings" Classes="section" IsVisible="{Binding WorkflowDetails.HasFindings}" />
                                         <ItemsControl ItemsSource="{Binding WorkflowDetails.Findings}" IsVisible="{Binding WorkflowDetails.HasFindings}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:PrototypeFinding">
-                                                    <Border Background="White" CornerRadius="5" Padding="11,8" Margin="0,0,0,6">
+                                                    <Border Background="White" CornerRadius="5" Padding="10,8" Margin="0,0,0,6">
                                                         <StackPanel Spacing="4">
-                                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                                <TextBlock Text="{Binding Severity}" Foreground="#2857A1" FontSize="12" FontWeight="SemiBold" />
-                                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding Severity}" Foreground="#2857A1" FontSize="12" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                             <TextBlock Text="{Binding Detail}" Classes="muted" TextWrapping="Wrap" />
                                                         </StackPanel>
                                                     </Border>
@@ -257,17 +295,27 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </Border>
-                            </StackPanel>
+                            </Grid>
                         </Border>
-                        <Border Classes="panel">
-                            <Expander Header="Task requirements and dependencies">
-                                <StackPanel Spacing="10" Margin="0,10,0,0">
+                        <StackPanel Spacing="12" IsVisible="{Binding ShowDescription}">
+                            <Border Classes="panel">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="Description" Classes="section" />
                                     <TextBox Text="{Binding TaskDetails.Title}" />
-                                    <TextBox Text="{Binding TaskDetails.Objective}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="65" />
+                                    <TextBox Text="{Binding TaskDetails.Description}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <icons:MaterialIcon Kind="AccountGroupOutline" Width="15" Height="15" Foreground="#65758B" />
+                                        <TextBlock Text="Issue author:" Classes="muted" />
+                                        <TextBlock Text="{Binding TaskDetails.IssueAuthor}" Classes="muted" />
+                                    </StackPanel>
                                     <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                                        <Button Content="Allow agent execution" Command="{Binding PermitTaskCommand}" />
-                                        <Button Content="Hold execution" Command="{Binding HoldTaskCommand}" />
+                                        <Button Content="Allow agent execution" Command="{Binding PermitTaskCommand}" ToolTip.Tip="Make the issue eligible for agent execution" />
+                                        <Button Content="Hold execution" Command="{Binding HoldTaskCommand}" ToolTip.Tip="Pause eligibility for this task" />
                                     </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="panel">
+                                <StackPanel Spacing="9">
                                     <TextBlock Text="Dependencies" Classes="section" />
                                     <TextBlock Text="{Binding TaskDetails.Dependency}" TextWrapping="Wrap" />
                                     <Button Content="Open first prerequisite" Command="{Binding OpenDependencyCommand}" HorizontalAlignment="Left" />
@@ -283,59 +331,68 @@
                                         <Button Grid.Column="1" Content="Add prerequisite" Command="{Binding AddDependencyCommand}" />
                                     </Grid>
                                 </StackPanel>
-                            </Expander>
-                        </Border>
-                        <Border Classes="panel">
-                            <Expander Header="Delivery and execution evidence">
-                                <StackPanel Spacing="9" Margin="0,10,0,0">
-                                    <TextBlock Text="{Binding TaskDetails.Delivery}" Foreground="#2857A1" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                    <Border Background="#F1F5FA" CornerRadius="5" Padding="12">
-                                        <TextBlock Text="{Binding TaskDetails.Changes}" FontFamily="Cascadia Mono,Consolas,monospace"
-                                                   FontSize="12" TextWrapping="Wrap" />
-                                    </Border>
-                                    <TextBlock Text="{Binding TaskDetails.Activity}" TextWrapping="Wrap" LineHeight="22" />
-                                    <Button Content="Accept result" Command="{Binding AcceptResultCommand}"
-                                            IsEnabled="{Binding TaskDetails.CanAcceptResult}" HorizontalAlignment="Left" />
+                            </Border>
+                            <Border Classes="panel">
+                                <StackPanel Spacing="9">
+                                    <TextBlock Text="Issue discussion" Classes="section" />
+                                    <Button Content="Analyze issue" Command="{Binding AnalyzeIssueCommand}" HorizontalAlignment="Left"
+                                            ToolTip.Tip="Prepare a repository-specific analysis and comment" />
+                                    <TextBlock Text="{Binding TaskDetails.IssueAnalysis}" TextWrapping="Wrap" Classes="muted" />
+                                    <TextBox Text="{Binding TaskDetails.CommentDraft}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="68"
+                                             PlaceholderText="Draft a repository issue comment..." />
+                                    <Button Content="Preview comment publication" Command="{Binding PreviewCommentCommand}" HorizontalAlignment="Left" />
                                 </StackPanel>
-                            </Expander>
+                            </Border>
+                        </StackPanel>
+                        <Border Classes="panel" IsVisible="{Binding ShowAcceptance}">
+                            <StackPanel Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="19" Height="19" Foreground="#3769B9" />
+                                    <TextBlock Text="Acceptance criteria" Classes="section" />
+                                </StackPanel>
+                                <TextBlock Text="Define the observable results required for this task to complete." Classes="muted" TextWrapping="Wrap" />
+                                <TextBox Text="{Binding TaskDetails.AcceptanceCriteria}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="174"
+                                         PlaceholderText="Enter one measurable criterion per line..." />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="panel" IsVisible="{Binding ShowDelivery}">
+                            <StackPanel Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <icons:MaterialIcon Kind="SourcePull" Width="19" Height="19" Foreground="#3769B9" />
+                                    <TextBlock Text="Delivery and verification" Classes="section" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding TaskDetails.Delivery}" Foreground="#2857A1" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <Border Background="#F1F5FA" CornerRadius="5" Padding="12">
+                                    <TextBlock Text="{Binding TaskDetails.Changes}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" TextWrapping="Wrap" />
+                                </Border>
+                                <TextBlock Text="{Binding TaskDetails.Activity}" TextWrapping="Wrap" LineHeight="22" />
+                                <Button Content="Accept result" Command="{Binding AcceptResultCommand}"
+                                        IsEnabled="{Binding TaskDetails.CanAcceptResult}" HorizontalAlignment="Left" />
+                            </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
 
-                <ScrollViewer IsVisible="{Binding ShowIssues}">
-                    <StackPanel Spacing="15">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="Incoming issues" FontSize="28" FontWeight="SemiBold" />
-                            <TextBlock Text="Triage new reports and prepare a response." Classes="muted" />
-                        </StackPanel>
-                        <Border Classes="panel" Padding="4">
-                            <ListBox ItemsSource="{Binding SelectedProject.Issues}" SelectedItem="{Binding SelectedIssue}" Classes="transparent">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:PrototypeIssue">
-                                        <Grid ColumnDefinitions="50,*" ColumnSpacing="9" Margin="8,10">
-                                            <TextBlock Text="{Binding Reference}" Foreground="#3264B8" FontWeight="SemiBold" />
-                                            <StackPanel Grid.Column="1" Spacing="3">
-                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding Author}" Classes="muted" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </Border>
+                <ScrollViewer IsVisible="{Binding ShowGuidance}" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="14">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{Binding GuidanceTitle}" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding GuidanceSources}" Classes="muted" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="Save rules" Classes="primary" Command="{Binding SaveGuidanceCommand}" VerticalAlignment="Center" />
+                        </Grid>
                         <Border Classes="panel">
-                            <StackPanel Spacing="11">
-                                <TextBlock Text="{Binding IssueDetails.Title}" Classes="section" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding IssueDetails.Body}" TextWrapping="Wrap" />
-                                <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                                    <Button Content="Analyze issue" Classes="primary" Command="{Binding AnalyzeIssueCommand}" />
-                                    <Button Content="Create task" Command="{Binding CreateFromIssueCommand}" />
-                                </WrapPanel>
-                                <TextBlock Text="{Binding IssueAnalysis}" TextWrapping="Wrap" Classes="muted" />
-                                <TextBlock Text="Proposed issue comment" Classes="section" />
-                                <TextBox Text="{Binding CommentDraft}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
-                                         PlaceholderText="Run analysis to prepare a comment." />
-                                <Button Content="Preview comment publication" Command="{Binding PreviewCommentCommand}" HorizontalAlignment="Left" />
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Architecture" Classes="section" />
+                                <TextBox Text="{Binding GuidanceDetails.Architecture}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
+                                         PlaceholderText="Architecture requirements and design principles..." />
+                                <TextBlock Text="Code and conventions" Classes="section" />
+                                <TextBox Text="{Binding GuidanceDetails.Coding}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
+                                         PlaceholderText="Coding conventions, libraries and tooling..." />
+                                <TextBlock Text="Verification" Classes="section" />
+                                <TextBox Text="{Binding GuidanceDetails.Verification}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
+                                         PlaceholderText="Build, test and review expectations..." />
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -343,6 +400,12 @@
 
                 <ScrollViewer IsVisible="{Binding ShowSettings}">
                     <StackPanel Spacing="15">
+                        <Button Command="{Binding OpenTasksCommand}" HorizontalAlignment="Left" ToolTip.Tip="Return to project tasks">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <icons:MaterialIcon Kind="ArrowLeft" Width="16" Height="16" />
+                                <TextBlock Text="Project" />
+                            </StackPanel>
+                        </Button>
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Project settings" FontSize="28" FontWeight="SemiBold" />
@@ -372,6 +435,21 @@
                                 <CheckBox Content="Allow agent implementation" IsChecked="{Binding SelectedProject.AllowImplementation}" />
                                 <CheckBox Content="Allow draft PR/MR publication" IsChecked="{Binding SelectedProject.AllowPublication}" />
                                 <CheckBox Content="Allow issue analysis and comments" IsChecked="{Binding SelectedProject.AllowComments}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="panel">
+                            <StackPanel Spacing="9">
+                                <TextBlock Text="Engineering rules" Classes="section" />
+                                <TextBlock Text="{Binding ProjectGuidanceSources}" Classes="muted" TextWrapping="Wrap" />
+                                <TextBlock Text="Project architecture requirements" Classes="muted" />
+                                <TextBox Text="{Binding SelectedProject.Guidance.Architecture}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"
+                                         PlaceholderText="Project-specific architecture requirements..." />
+                                <TextBlock Text="Project coding conventions" Classes="muted" />
+                                <TextBox Text="{Binding SelectedProject.Guidance.Coding}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"
+                                         PlaceholderText="Additional coding requirements..." />
+                                <TextBlock Text="Project verification requirements" Classes="muted" />
+                                <TextBox Text="{Binding SelectedProject.Guidance.Verification}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"
+                                         PlaceholderText="Additional build, testing and review requirements..." />
                             </StackPanel>
                         </Border>
                         <Border Classes="panel">
@@ -428,7 +506,12 @@
                     <StackPanel Grid.Row="2" Spacing="9">
                         <TextBox Text="{Binding ChatInput}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="77"
                                  PlaceholderText="Ask about the project or describe a change..." />
-                        <Button Content="Send" Classes="primary" Command="{Binding SendMessageCommand}" HorizontalAlignment="Right" />
+                        <Button Classes="primary" Command="{Binding SendMessageCommand}" HorizontalAlignment="Right" ToolTip.Tip="Send message to the current conversation">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <icons:MaterialIcon Kind="Send" Width="16" Height="16" />
+                                <TextBlock Text="Send" />
+                            </StackPanel>
+                        </Button>
                         <Button Content="{Binding ChatAction}" Command="{Binding CreateFromChatCommand}" IsEnabled="{Binding CanCreateTask}"
                                 HorizontalAlignment="Stretch" />
                     </StackPanel>
@@ -436,16 +519,17 @@
             </Border>
         </Grid>
 
-        <Border Grid.Row="2" Background="#E9EFF8" BorderBrush="#DAE2EE" BorderThickness="0,1,0,0" Padding="15,8">
+        <Border Grid.Row="1" Background="#E9EFF8" BorderBrush="#DAE2EE" BorderThickness="0,1,0,0" Padding="15,8">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
                 <StackPanel Orientation="Horizontal" Spacing="7">
-                    <Ellipse Fill="#5284CA" Width="7" Height="7" VerticalAlignment="Center" />
+                    <icons:MaterialIcon Kind="SourceBranch" Foreground="#5284CA" Width="15" Height="15" ToolTip.Tip="Current repository scope" />
                     <TextBlock Text="{Binding ScopeName}" FontWeight="SemiBold" FontSize="12" Foreground="#315DA9" />
                     <TextBlock Text="·" Classes="muted" />
                     <TextBlock Text="{Binding StatusSummary}" FontSize="12" Foreground="#53677F" />
                 </StackPanel>
                 <TextBlock Grid.Column="1" Text="{Binding Notice}" FontSize="12" Foreground="#315DA9" TextTrimming="CharacterEllipsis" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <icons:MaterialIcon Kind="RobotOutline" Foreground="#315DA9" Width="16" Height="16" ToolTip.Tip="Agents with running tasks in this scope" />
                     <TextBlock Text="{Binding ActiveAgents}" FontSize="12" FontWeight="SemiBold" Foreground="#315DA9" />
                     <TextBlock Text="·" Classes="muted" />
                     <TextBlock Text="Local preview" Classes="muted" />

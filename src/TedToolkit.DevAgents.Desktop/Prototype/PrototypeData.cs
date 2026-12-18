@@ -9,6 +9,8 @@ internal static class PrototypeData
             "Investigate the failing intersection cases, establish the cause, and implement a verified fix.")
         {
             State = "Running", Eligibility = "Allowed", Agent = "Developer",
+            AcceptanceCriteria = "• Reproduce the reported intersection failures.\n• Fix the verified cause.\n"
+                                 + "• Pass the focused regression checks.",
             Delivery = "Candidate branch in progress", Changes = "The developer is reproducing two failures before preparing a candidate.",
             Activity = "09:42 · Planner confirmed the acceptance criteria.\n09:45 · Developer started in an isolated worktree.",
         });
@@ -21,6 +23,8 @@ internal static class PrototypeData
             "Correct the tolerance comparison and verify the previous failing boundary cases.")
         {
             State = "Review", Eligibility = "Allowed", Agent = "Reviewer",
+            AcceptanceCriteria = "• Preserve the equality boundary behavior.\n• Add targeted regression coverage.\n"
+                                 + "• Pass Release verification and review.",
             Delivery = "PR #154 · Ready for review",
             Changes = "SurfaceComparison.cs  +18 / −5\nSurfaceComparisonTests.cs  +34 / −0\nRelease build passed · 24 focused tests passed",
             Activity = "09:20 · Developer submitted a candidate.\n09:30 · Release verification passed.\n"
@@ -40,10 +44,13 @@ internal static class PrototypeData
             "I reproduced the failing intersection case. I am checking the tolerance path before changing the implementation."));
         geometry.Tasks[2].Conversation.Add(new PrototypeMessage("Reviewer",
             "The focused tests passed. The ready candidate contains a narrowly scoped tolerance fix and regression coverage."));
-        geometry.Issues.Add(new PrototypeIssue(156, "Unexpected null result from solid intersection", "alex-dev",
-            "Intersecting two adjacent solids sometimes returns null. I observed the issue after updating to the latest build."));
-        geometry.Issues.Add(new PrototypeIssue(157, "Document the SolidCore verification workflow", "contributor-42",
-            "Could the project provide a short example for running a targeted verification batch?"));
+        geometry.Tasks.Add(new PrototypeTask(156, "Unexpected null result from solid intersection",
+            "Intersecting two adjacent solids sometimes returns null. I observed the issue after updating to the latest build.")
+            { IssueAuthor = "alex-dev", });
+        geometry.Tasks.Add(new PrototypeTask(157, "Document the SolidCore verification workflow",
+            "Could the project provide a short example for running a targeted verification batch?") { IssueAuthor = "contributor-42", });
+        geometry.Guidance.Architecture = "Preserve the geometry library's documented SolidCore boundaries and public contracts.";
+        geometry.Guidance.Verification = "Use the repository's focused geometry verification and release batch evidence.";
         geometry.Conversation.Add(new PrototypeMessage("You",
             "Review the active Geometry tasks. Prioritize work that unblocks other issues."));
         geometry.Conversation.Add(new PrototypeMessage("DevAgents",
@@ -62,8 +69,7 @@ internal static class PrototypeData
         });
         passenger.Tasks.Add(new PrototypeTask(86, "Improve semantic navigation error details",
             "Review the failure messages returned by semantic tools."));
-        passenger.Issues.Add(new PrototypeIssue(87, "Improve workspace load progress", "maintainer",
-            "Show the current solution-loading stage."));
+        passenger.Tasks.Add(new PrototypeTask(87, "Improve workspace load progress", "Show the current solution-loading stage."));
         passenger.Conversation.Add(new PrototypeMessage("DevAgents",
             "Passenger has two tracked tasks. Issue #82 is ready for an agent and links to a reported Geometry dependency."));
 
@@ -76,34 +82,44 @@ internal static class PrototypeData
         });
         devAgents.Tasks.Add(new PrototypeTask(2, "Implement isolated issue-to-draft delivery",
             "Plan the execution and draft delivery workflow after product review."));
-        devAgents.Issues.Add(new PrototypeIssue(4, "Review project task navigation", "maintainer",
+        devAgents.Tasks.Add(new PrototypeTask(4, "Review project task navigation",
             "Evaluate the proposed task and conversation workspace."));
         devAgents.Conversation.Add(new PrototypeMessage("DevAgents",
             "The product design review is the current priority. The implementation task remains in the backlog."));
 
-        var manufacturing = new PrototypeProject("Factory", "gitlab.example.com/engineering/manufacturing", "GitLab", "main");
+        var manufacturing = new PrototypeProject("Factory", "gitlab.example.com/engineering/manufacturing/automation/factory",
+            "GitLab", "main");
         manufacturing.Tasks.Add(new PrototypeTask(34, "Validate assembly export results",
             "Check the exported assembly against the acceptance cases.")
         {
             State = "Ready", Eligibility = "Allowed",
         });
-        manufacturing.Issues.Add(new PrototypeIssue(35, "Clarify export error reporting", "engineer",
-            "The export dialog needs actionable error details when conversion fails."));
+        manufacturing.Tasks.Add(new PrototypeTask(35, "Clarify export error reporting",
+            "The export dialog needs actionable error details when conversion fails.") { IssueAuthor = "engineer", });
         manufacturing.Conversation.Add(new PrototypeMessage("DevAgents", "The example self-managed GitLab project has one eligible task."));
 
-        var tedToolkit = new PrototypeGroup("TedToolkit", [geometry, devAgents,]);
+        var tedToolkit = new PrototypeGroup("TedToolkit", "GitHub", "github.com", "TedToolkit", [geometry, devAgents,], []);
+        tedToolkit.Guidance.Coding = "Follow the shared TedToolkit development conventions and reuse suitable packages.";
         tedToolkit.Conversation.Add(new PrototypeMessage("Planner",
             "Geometry has the active implementation and review work. DevAgents has one follow-up in its backlog."));
-        var external = new PrototypeGroup("Other repositories", [passenger, manufacturing,]);
-        external.Conversation.Add(new PrototypeMessage("Planner", "Both repositories have work ready to be scheduled independently."));
-        foreach (var project in tedToolkit.Projects.Concat(external.Projects))
+        var zaneris = new PrototypeGroup("Zaneris", "GitHub", "github.com", "Zaneris", [passenger,], []);
+        var automation = new PrototypeGroup("Automation", "GitLab", "gitlab.example.com", "engineering/manufacturing/automation",
+            [manufacturing,], []);
+        var subgroup = new PrototypeGroup("Manufacturing", "GitLab", "gitlab.example.com", "engineering/manufacturing", [], [automation,]);
+        var engineering = new PrototypeGroup("Engineering", "GitLab", "gitlab.example.com", "engineering", [], [subgroup,]);
+        engineering.Conversation.Add(new PrototypeMessage("Planner",
+            "The nested Manufacturing subgroup contains an eligible Factory task."));
+        engineering.Guidance.Architecture = "Maintain the engineering group's documented integration contracts.";
+        var groups = new PrototypeGroup[] { tedToolkit, zaneris, engineering, };
+        foreach (var project in groups.SelectMany(group => group.AllProjects))
         {
             foreach (var task in project.Tasks)
             {
                 task.ProjectName = project.Name;
+                task.ProjectRemote = project.Remote;
             }
         }
 
-        return [tedToolkit, external,];
+        return groups;
     }
 }

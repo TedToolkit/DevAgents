@@ -4,13 +4,17 @@ using Avalonia.Media;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
+using Material.Icons;
+
 namespace TedToolkit.DevAgents.Desktop.Prototype;
 
-internal sealed partial class PrototypeTask(int number, string title, string objective) : ObservableObject
+internal sealed partial class PrototypeTask(int number, string title, string description) : ObservableObject
 {
     public int Number { get; } = number;
 
     public string ProjectName { get; set; } = "";
+
+    public string ProjectRemote { get; set; } = "";
 
     public string Reference
     {
@@ -24,14 +28,30 @@ internal sealed partial class PrototypeTask(int number, string title, string obj
     public partial string Title { get; set; } = title;
 
     [ObservableProperty]
-    public partial string Objective { get; set; } = objective;
+    public partial string Description { get; set; } = description;
+
+    [ObservableProperty]
+    public partial string AcceptanceCriteria { get; set; } = "• Confirm the expected behavior.\n"
+        + "• Verify the result with relevant evidence.";
+
+    public string IssueAuthor { get; init; } = "maintainer";
+
+    [ObservableProperty]
+    public partial string IssueAnalysis { get; set; } = "Ready to investigate the issue when requested.";
+
+    [ObservableProperty]
+    public partial string CommentDraft { get; set; } = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StateBrush))]
     [NotifyPropertyChangedFor(nameof(CanAcceptResult))]
+    [NotifyPropertyChangedFor(nameof(StateIcon))]
+    [NotifyPropertyChangedFor(nameof(StateTooltip))]
     public partial string State { get; set; } = "Backlog";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EligibilityIcon))]
+    [NotifyPropertyChangedFor(nameof(EligibilityLabel))]
     public partial string Eligibility { get; set; } = "Needs approval";
 
     [ObservableProperty]
@@ -69,6 +89,54 @@ internal sealed partial class PrototypeTask(int number, string title, string obj
                 "Completed" => Brushes.SeaGreen,
                 _ => Brushes.SlateGray,
             };
+        }
+    }
+
+    public MaterialIconKind StateIcon
+    {
+        get
+        {
+            return State switch
+            {
+                "Running" => MaterialIconKind.PlayCircleOutline,
+                "Ready" => MaterialIconKind.CheckCircleOutline,
+                "Review" => MaterialIconKind.ClipboardCheckOutline,
+                "Blocked" => MaterialIconKind.LockOutline,
+                "Completed" => MaterialIconKind.CheckCircle,
+                _ => MaterialIconKind.ClockOutline,
+            };
+        }
+    }
+
+    public string StateTooltip
+    {
+        get
+        {
+            return State switch
+            {
+                "Running" => "Agent execution is active.",
+                "Ready" => "Eligible task with prerequisites satisfied.",
+                "Review" => "A candidate or result is ready for assessment.",
+                "Blocked" => "An authorization decision or prerequisite is outstanding.",
+                "Completed" => "The configured completion conditions were satisfied.",
+                _ => "Issue is recorded in the backlog and awaits preparation.",
+            };
+        }
+    }
+
+    public MaterialIconKind EligibilityIcon
+    {
+        get
+        {
+            return Eligibility == "Allowed" ? MaterialIconKind.CheckDecagramOutline : MaterialIconKind.LockOutline;
+        }
+    }
+
+    public string EligibilityLabel
+    {
+        get
+        {
+            return Eligibility == "Allowed" ? "Allowed" : "Approval";
         }
     }
 }

@@ -34,7 +34,7 @@ To explore the proposed product experience using illustrative local data and pre
 dotnet run --project src/TedToolkit.DevAgents.Desktop -- --prototype
 ```
 
-The prototype includes multiple project workspaces, issue-backed task dependencies, project and task conversations, incoming issue triage, delivery evidence, discovery, and per-project settings. It is intended for iterative design review.
+The prototype includes provider-native namespace and subgroup navigation, issue-backed tasks and dependencies, task descriptions and acceptance criteria, iterative agent workflows, project and task conversations, issue triage within tasks, delivery evidence, discovery, and scoped engineering rules. It is intended for iterative design review.
 
 For private repository inspection, provide a credential through a host environment variable and enter its name in the workspace interface. GitLab accepts a custom API base URL, including a self-managed server, port, and path prefix.
 
