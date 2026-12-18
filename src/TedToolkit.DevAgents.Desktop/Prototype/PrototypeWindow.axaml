@@ -50,8 +50,8 @@
             <Setter Property="BorderThickness" Value="0" />
         </Style>
         <Style Selector="ListBox.filters ListBoxItem">
-            <Setter Property="Padding" Value="10,5" />
-            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="7,4" />
+            <Setter Property="MinHeight" Value="26" />
             <Setter Property="FontSize" Value="12" />
         </Style>
         <Style Selector="TreeViewItem">
@@ -159,10 +159,10 @@
                         </StackPanel>
                     </Grid>
                     <ListBox Grid.Row="1" Classes="transparent filters" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}"
-                             Margin="0,0,0,12" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                             Margin="0,0,0,12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
                         <ListBox.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" Spacing="3" />
+                                <WrapPanel Orientation="Horizontal" ItemSpacing="2" LineSpacing="3" />
                             </ItemsPanelTemplate>
                         </ListBox.ItemsPanel>
                     </ListBox>
