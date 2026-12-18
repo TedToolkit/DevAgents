@@ -10,8 +10,6 @@ internal sealed record PrototypeGroup(
 {
     public ObservableCollection<PrototypeMessage> Conversation { get; } = [];
 
-    public PrototypeGuidance Guidance { get; } = new();
-
     /// <summary>
     /// Mixed navigation nodes that support item lookup across sibling collections.
     /// </summary>

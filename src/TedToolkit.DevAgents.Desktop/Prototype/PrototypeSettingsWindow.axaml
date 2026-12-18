@@ -38,12 +38,28 @@
                 <Border Classes="panel" IsVisible="{Binding IsWorkspace}">
                     <StackPanel Spacing="10">
                         <TextBlock Text="Workspace" Classes="section" />
-                        <TextBlock Text="devagents.workspace.json · Git-managed configuration" Classes="muted" TextWrapping="Wrap" />
+                        <TextBlock Text="devagents.workspace.json · Local workspace manifest" Classes="muted" TextWrapping="Wrap" />
                         <Grid ColumnDefinitions="*,110" ColumnSpacing="12">
                             <TextBlock Text="Maximum concurrent agents" VerticalAlignment="Center" />
                             <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding Workspace.MaxAgents}" />
                         </Grid>
                         <TextBlock Text="This limit is shared by all registered projects." Classes="muted" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel" IsVisible="{Binding IsGroup}">
+                    <StackPanel Spacing="9">
+                        <TextBlock Text="Repositories" Classes="section" />
+                        <ItemsControl ItemsSource="{Binding GroupProjects}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PrototypeProject">
+                                    <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,5">
+                                        <icons:MaterialIcon Kind="SourceBranch" Width="16" Height="16" Foreground="#3769B9" />
+                                        <TextBlock Text="{Binding Remote}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="Engineering documents live in each repository." Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
                 <Border Classes="panel" IsVisible="{Binding IsWorkspace}">
@@ -68,31 +84,23 @@
                         </Grid>
                     </StackPanel>
                 </Border>
-                <Border Classes="panel">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="Engineering documents" Classes="section" />
-                        <TextBlock Text="docs/architecture/README.md" Classes="muted" />
-                        <TextBox Text="{Binding Guidance.Architecture}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="78"
-                                 PlaceholderText="Architecture requirements and design principles..." />
-                        <TextBlock Text="docs/principles/README.md" Classes="muted" />
-                        <TextBox Text="{Binding Guidance.Coding}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="78"
-                                 PlaceholderText="Coding conventions, libraries and tooling..." />
-                        <TextBlock Text="docs/development/verification.md" Classes="muted" />
-                        <TextBox Text="{Binding Guidance.Verification}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="78"
-                                 PlaceholderText="Build, test and review expectations..." />
-                        <TextBlock Text="docs/development/commits.md" Classes="muted" />
-                        <TextBox Text="{Binding Guidance.Commits}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="78"
-                                 PlaceholderText="Commit message and squash conventions..." />
-                    </StackPanel>
-                </Border>
                 <Border Classes="panel" IsVisible="{Binding IsProject}">
-                    <StackPanel Spacing="9">
-                        <TextBlock Text="Repository guidance" Classes="section" />
-                        <TextBlock Text="Conventional engineering documents selected for agent context" Classes="muted" TextWrapping="Wrap" />
-                        <CheckBox Content="docs/architecture/ · Architecture" IsChecked="{Binding Project.IncludeArchitecture}" />
-                        <CheckBox Content="docs/principles/ · Engineering principles" IsChecked="{Binding Project.IncludePrinciples}" />
-                        <CheckBox Content="CONTRIBUTING.md · Development guidelines" IsChecked="{Binding Project.IncludeContributing}" />
-                        <TextBlock Text="AGENTS.md and relevant repository instructions are included when present." Classes="muted" TextWrapping="Wrap" />
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Repository documents" Classes="section" />
+                        <TextBlock Text="Discovered in the repository and edited through Git. Expand to inspect the sample content." Classes="muted" TextWrapping="Wrap" />
+                        <Expander Header="docs/architecture/README.md" HorizontalAlignment="Stretch">
+                            <TextBlock Text="{Binding Project.Guidance.Architecture}" TextWrapping="Wrap" Margin="10" />
+                        </Expander>
+                        <Expander Header="docs/principles/README.md" HorizontalAlignment="Stretch">
+                            <TextBlock Text="{Binding Project.Guidance.Coding}" TextWrapping="Wrap" Margin="10" />
+                        </Expander>
+                        <Expander Header="docs/development/verification.md" HorizontalAlignment="Stretch">
+                            <TextBlock Text="{Binding Project.Guidance.Verification}" TextWrapping="Wrap" Margin="10" />
+                        </Expander>
+                        <Expander Header="docs/development/commits.md" HorizontalAlignment="Stretch">
+                            <TextBlock Text="{Binding Project.Guidance.Commits}" TextWrapping="Wrap" Margin="10" />
+                        </Expander>
+                        <TextBlock Text="AGENTS.md and CONTRIBUTING.md are discovered when present." Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
                 <Border Classes="panel" IsVisible="{Binding IsProject}">

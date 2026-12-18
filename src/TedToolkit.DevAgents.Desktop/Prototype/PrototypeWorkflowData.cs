@@ -79,7 +79,7 @@ internal static class PrototypeWorkflowData
             ];
         }
 
-        if (task.State == "Review")
+        if (task.State is "Review" or "Awaiting merge")
         {
             return
             [
@@ -109,7 +109,9 @@ internal static class PrototypeWorkflowData
                     "This review is bound to candidate 2. Earlier results remain visible.",
                     [new("Resolved", "Boundary coverage", "The targeted equality-boundary test now passes."),
                      new("Passed", "Candidate verification", "No blocking findings remain in the sample review."),]),
-                new("Deliver", "Delivery Agent", "Ready for owner", "Prepared the one-commit draft delivery.", task.Delivery, []),
+                new("Deliver", "Delivery Agent", "Completed", "Published the one-commit draft delivery.", task.Delivery, []),
+                new("Merge", "Coordinator", "Waiting for merge", "Check the native proposal until integration is observed.",
+                    "The worktree is retained while the proposal remains open.", []),
             ];
         }
 

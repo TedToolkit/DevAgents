@@ -23,10 +23,10 @@ internal static class PrototypeData
         geometry.Tasks.Add(new PrototypeTask(147, "Fix tolerance in surface comparison",
             "Correct the tolerance comparison and verify the previous failing boundary cases.")
         {
-            State = "Review", Agent = "Reviewer",
+            State = "Awaiting merge", Agent = "Unassigned", NativeProposal = "PR #154",
             AcceptanceCriteria = "• Preserve the equality boundary behavior.\n• Add targeted regression coverage.\n"
                                  + "• Pass Release verification and review.",
-            Delivery = "PR #154 · Ready for review",
+            Delivery = "PR #154 · Open, awaiting merge",
             Changes = "SurfaceComparison.cs  +18 / −5\nSurfaceComparisonTests.cs  +34 / −0\nRelease build passed · 24 focused tests passed",
             Activity = "09:20 · Developer submitted a candidate.\n09:30 · Release verification passed.\n"
                        + "09:34 · Reviewer completed the assessment.",
@@ -44,7 +44,7 @@ internal static class PrototypeData
         geometry.Tasks[0].Conversation.Add(new PrototypeMessage("Developer",
             "The Test Engineer reproduced two failing assertions. I am implementing the correction against those tests."));
         geometry.Tasks[2].Conversation.Add(new PrototypeMessage("Reviewer",
-            "The focused tests passed. The ready candidate contains a narrowly scoped tolerance fix and regression coverage."));
+            "The focused tests and review passed. The proposal is published and waiting to be merged."));
         geometry.Tasks.Add(new PrototypeTask(156, "Unexpected null result from solid intersection",
             "Intersecting two adjacent solids sometimes returns null. I observed the issue after updating to the latest build.")
             { IssueAuthor = "alex-dev", });
@@ -55,7 +55,7 @@ internal static class PrototypeData
         geometry.Conversation.Add(new PrototypeMessage("You",
             "Review the active Geometry tasks. Prioritize work that unblocks other issues."));
         geometry.Conversation.Add(new PrototypeMessage("DevAgents",
-            "The intersection investigation (#148) blocks the regression task (#151). The tolerance fix (#147) is ready for review. "
+            "The intersection investigation (#148) blocks the regression task (#151). The tolerance fix (#147) awaits merge. "
             + "I suggest leaving #153 in the backlog until its evidence is clearer."));
         geometry.Conversation.Add(new PrototypeMessage("Developer",
             "The Red tests for #148 reproduced both intersection failures. I am implementing the Green phase."));
@@ -107,7 +107,6 @@ internal static class PrototypeData
         manufacturing.Conversation.Add(new PrototypeMessage("DevAgents", "The example self-managed GitLab project has one queued task."));
 
         var tedToolkit = new PrototypeGroup("TedToolkit", "GitHub", "github.com", "TedToolkit", [geometry, devAgents,], []);
-        tedToolkit.Guidance.Coding = "Follow the shared TedToolkit development conventions and reuse suitable packages.";
         tedToolkit.Conversation.Add(new PrototypeMessage("Planner",
             "Geometry has the active implementation and review work. DevAgents has one follow-up in its backlog."));
         var zaneris = new PrototypeGroup("Zaneris", "GitHub", "github.com", "Zaneris", [passenger,], []);
@@ -117,7 +116,6 @@ internal static class PrototypeData
         var engineering = new PrototypeGroup("Engineering", "GitLab", "gitlab.example.com", "engineering", [], [subgroup,]);
         engineering.Conversation.Add(new PrototypeMessage("Planner",
             "The nested Manufacturing subgroup contains a queued Factory task."));
-        engineering.Guidance.Architecture = "Maintain the engineering group's documented integration contracts.";
         var groups = new PrototypeGroup[] { tedToolkit, zaneris, engineering, };
         foreach (var project in groups.SelectMany(group => group.AllProjects))
         {

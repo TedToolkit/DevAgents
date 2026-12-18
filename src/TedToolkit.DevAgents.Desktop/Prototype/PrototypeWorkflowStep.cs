@@ -35,6 +35,7 @@ internal sealed record PrototypeWorkflowStep(
                 "Verify" or "Acceptance · Verify" => MaterialIconKind.CheckDecagramOutline,
                 "Review" => MaterialIconKind.ClipboardCheckOutline,
                 "Deliver" => MaterialIconKind.SourcePull,
+                "Merge" => MaterialIconKind.SourceMerge,
                 "Issue proposal" or "Issue link" => MaterialIconKind.LinkVariant,
                 "Discover" => MaterialIconKind.Magnify,
                 _ => MaterialIconKind.ClockOutline,
@@ -74,7 +75,7 @@ internal sealed record PrototypeWorkflowStep(
             {
                 "Completed" or "Red proven" => Brushes.SeaGreen,
                 "Running" => Brushes.RoyalBlue,
-                "Ready for owner" => Brushes.MediumPurple,
+                "Ready for owner" or "Waiting for merge" => Brushes.MediumPurple,
                 "Changes requested" => Brushes.DarkOrange,
                 "Failed" => Brushes.IndianRed,
                 "Blocked" => Brushes.DarkOrange,

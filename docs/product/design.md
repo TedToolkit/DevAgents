@@ -10,7 +10,7 @@ The initial target audience is developers and maintainers using GitHub or GitLab
 
 The desktop prototype is the reference for the interaction model. Its sample repositories, issue numbers, labels, agent replies, workflow results, and settings are illustrative. This document defines production behavior independently of the current implementation.
 
-The [engineering principles](../principles/README.md) establish deterministic software first, harness-governed AI, Git-managed files, independent task worktrees and test-driven delivery.
+The [engineering principles](../principles/README.md) establish deterministic software first, harness-governed AI, repository-owned engineering files, independent task worktrees and test-driven delivery.
 
 ## User journeys and outcomes
 
@@ -70,7 +70,7 @@ erDiagram
 
 ### File-based workspace and provider connections
 
-The maintainer requires a Git-managed, file-oriented operating model. A user opens a workspace manifest, created in a dedicated Git repository for DevAgents configuration and documentation. Provider, server, and native group/subgroup/project paths organize its hierarchy. The manifest and scoped settings files identify registered repositories, optional per-project overrides, and connection references. Git records configuration and guidance changes for review, portability and recovery. Managed repositories, task worktrees and runtime files have dedicated local locations excluded from configuration version control. The architecture record gives the proposed file layout.
+The maintainer confirmed a simple folder-based workspace on 2026-12-18. The selected workspace directory contains a small JSON manifest and the independent Git repository checkouts. Directory names can mirror the provider's native hierarchy, including nested groups. The manifest identifies registered repositories, relative checkout paths, non-secret connection references and necessary operational settings. Engineering documentation belongs to each source repository and is versioned through its Git history. Copying or moving the workspace directory preserves repository registration and document ownership; credentials can be reconnected on another device. Recoverable runtime files and temporary worktrees live in a local application-managed directory outside the workspace's source checkouts. The workspace folder opens directly without separate Git initialization.
 
 GitHub connections request a personal access token. GitLab connections request a server URL and personal access token, including a self-managed installation. The connected account and repository access are verified after entry. The workspace stores a credential reference and provider endpoint, with secrets held by the host credential store. The same repository connection is used by issue, PR/MR and Git operations through the appropriate credential mechanism.
 
@@ -87,7 +87,7 @@ The maintainer confirmed native issue ownership on 2026-12-18. Every published T
 | PR/MR, commits, native reviews and merge status | GitHub or GitLab. |
 | Unpublished task requests, discovery findings and edit proposals | DevAgents until published. |
 
-DevAgents synchronizes existing issues, accepts new work from project conversation or manual entry, and can publish accepted proposals. Triage and investigation can begin against an existing issue before implementation is authorized. A stable native identity prevents duplicate tasks. Edits to published requirements from DevAgents are proposed against the observed issue revision and written through the owning provider under the applicable authority. A failed or conflicting update remains an identifiable local proposal. Native closure and local completion are distinct observations; their relationship follows the completion-policy decision below.
+DevAgents synchronizes existing issues, accepts new work from project conversation or manual entry, and can publish accepted proposals. Triage and investigation can begin against an existing issue before implementation is authorized. A stable native identity prevents duplicate tasks. Edits to published requirements from DevAgents are proposed against the observed issue revision and written through the owning provider under the applicable authority. A failed or conflicting update remains an identifiable local proposal. Native issue closure is an independent observation. Development completion requires confirmed integration into the intended target branch.
 
 The task list includes newly received issues, ongoing work, blocked dependencies, review-ready results, and finished work. A provisional local task can hold an owner request or discovery investigation before publication. When a repository issue is created, the existing task acquires that issue reference. Source information, author, native status, and links remain visible. Updates to an issue are reconciled with the local task and active work so the owner can see and resolve conflicting intent.
 
@@ -111,14 +111,16 @@ An optional issue-label rule can queue matching issues automatically under proje
 | Blocked | A prerequisite, clarification, or external condition is outstanding. |
 | Ready | The task is queued and can be dispatched when an agent is available. |
 | Running | An agent is handling a stage of the task. |
-| Review | The required agent stages have produced a result that awaits an applicable review decision or final delivery action. |
+| Review | A candidate awaits an applicable review decision or delivery preparation. |
+| Awaiting merge | A reviewed PR/MR has been published and is waiting for confirmed merge into the target branch. A periodic API check monitors its native state. |
 | Paused | The owner paused a queued or active task. Resume re-evaluates readiness and the current workflow. |
-| Completed | The required deliverable and the configured completion conditions are satisfied. |
+| Completed | For development, the verified result has been integrated into the intended target branch. For analysis or other work without code changes, the requested outcome has been delivered and verified. |
 | Failed | Work requires recovery or a new attempt after an execution or delivery error. |
 | Canceled | The owner or authorized policy stopped the task. Its history and existing artifacts remain available. |
 
 ```mermaid
 stateDiagram-v2
+    state "Awaiting merge" as AwaitingMerge
     [*] --> Backlog
     Backlog --> Ready: queue with prerequisites satisfied
     Backlog --> Blocked: queue with unresolved prerequisite
@@ -127,10 +129,13 @@ stateDiagram-v2
     Ready --> Blocked: dependency or policy changed
     Running --> Blocked: intervention or missing prerequisite
     Running --> Review: candidate ready
-    Running --> Completed: authorized result satisfies completion conditions
+    Running --> Completed: non-code result verified or direct commit integrated
     Review --> Ready: changes requested
     Review --> Blocked: prerequisite or authority changed
-    Review --> Completed: completion conditions met
+    Review --> AwaitingMerge: reviewed PR/MR published
+    Review --> Completed: direct commit integrated or non-code result verified
+    AwaitingMerge --> Completed: merge confirmed
+    AwaitingMerge --> Review: candidate changes or PR/MR closed unmerged
     Running --> Failed: recoverable error
     Review --> Failed: delivery or verification error
     Failed --> Ready: retry authorized
@@ -146,6 +151,7 @@ stateDiagram-v2
     Ready --> Canceled
     Running --> Canceled
     Review --> Canceled
+    AwaitingMerge --> Canceled
     Failed --> Canceled
     Paused --> Canceled
 ```
@@ -160,7 +166,7 @@ The user can add, remove, and navigate prerequisite relationships. A project-lev
 
 Every task has a dedicated conversation. The user can clarify acceptance criteria, request a change, challenge a decision, or create a follow-up task. A new actionable finding becomes a visible task or a revision of the current task's requirements, with its relationship and execution impact recorded. An agent receives the current authorized task and relevant conversation context at the next appropriate execution boundary. The UI shows when a clarification requires the current attempt to pause and when a queued dependent task is ready.
 
-Task detail provides Description, Acceptance Criteria, Workflow, and Delivery views. Its persistent task header shows the current execution status, reason for waiting or active stage, and context-sensitive actions such as Queue task, Pause, Resume, Retry, and Accept result. Cancellation is a secondary action. Description and Acceptance Criteria are dedicated to issue requirements; changing tabs leaves task controls available. Task history preserves revisions to the description and acceptance criteria, state changes, agent activity, findings, and linked results. The workflow diagram shows actual execution stages, the responsible agent, attempt or revision, state, and one-sentence outcome of each stage. A new candidate revision creates a subsequent iteration while earlier reports and findings remain visible and tied to their own candidate. Select a stage to inspect its complete result, including review findings, verification details, and their resolution. The current review outcome governs delivery readiness. Candidate links, changed files, and PR/MR evidence are available in delivery details.
+Task detail provides Description, Acceptance Criteria, Workflow, and Delivery views. Its persistent task header shows clickable namespace and repository breadcrumbs, current execution status, reason for waiting or active stage, and context-sensitive actions such as Queue task, Pause, Resume, Retry, and Refresh merge status. Cancellation is a secondary action. Description and Acceptance Criteria are dedicated to issue requirements; changing tabs leaves task controls available. Task history preserves revisions to the description and acceptance criteria, state changes, agent activity, findings, and linked results. The workflow groups actual stage cards into planning, acceptance tests, TDD slices and rework iterations, review, issue coordination and delivery. Each group displays the relevant agent, state and concise outcome; expand or collapse groups and select an individual card for its detailed findings and evidence. A new candidate revision creates a subsequent iteration while earlier reports and findings remain visible and tied to their own candidate. The current review outcome governs delivery readiness. Candidate links, changed files, and PR/MR evidence are available in delivery details.
 
 ### Workflow and delivery requirements
 
@@ -186,9 +192,9 @@ flowchart TD
     B --> P
     E -->|"Non-blocking follow-up"| R
     R -->|"Required findings addressed"| D["Prepare or update delivery"]
-    D --> O["Configured completion decision"]
+    D --> O["Confirm integration into target branch"]
     O -->|"Further changes required"| P
-    O -->|"Completion conditions satisfied"| C["Complete task"]
+    O -->|"Merge or direct integration confirmed"| C["Complete task"]
 ```
 
 - Overall acceptance tests express externally observable behavior and task acceptance criteria before implementation; the Test Engineer establishes the relevant Red baseline. Slice-level unit or integration tests specify the behavior needed for each vertical slice, record its expected failure, and drive that slice's Green implementation and refactoring. Earlier green proofs remain regression checks as later slices advance. A compilation, fixture, or infrastructure error does not establish a behavioral failure. Final acceptance verification runs the overall criteria and project checks against the integrated candidate. Existing valid failing proof may be reused with provenance. Behavior-preserving maintenance uses characterization and regression proof; documentation, investigation, and design-only work use evidence appropriate to their deliverable.
@@ -198,8 +204,9 @@ flowchart TD
 - Verification runs the configured project checks and records their outcomes against the actual candidate. Review examines requirements, code, tests, architecture and project rules, and records findings. Blocking findings lead to another iteration. A changed candidate receives fresh applicable verification and review.
 - Each development task has one isolated Git worktree and task branch. Red, Green, refactoring and subsequent corrective stages make separate meaningful commits when they change tracked files. Test and review stages that produce only evidence record that evidence. The workflow shows stage commit identities and proof outcomes.
 - Deliver through a single squashed commit on the configured target branch or a PR/MR containing one squashed commit. Project Settings selects the default delivery method and automatic integration policy. The owner can specify a different method or explicitly authorize automatic integration for a particular task, subject to repository protection and project capability restrictions. A project capability set to Disabled must be changed by the owner before an applicable task can integrate. An authorized direct commit updates the target branch using the single verified commit; an authorized PR/MR is automatically merged after required review and checks. The delivery view shows the method, policy, stage commits, final candidate, native link and required decisions. Squashing happens before the final candidate is delivered and verified as applicable. Preserve original stage commit identities and associated evidence for inspection.
-- After confirmed successful delivery and task completion, remove the isolated task worktree. Retain the required evidence and recoverable Git references. Failed, paused or interrupted tasks retain their candidate until an authorized recovery or disposal decision.
-- If the task's desired result is a review-ready draft, completion follows its configured acceptance decision. Repository merge and issue closure follow their applicable project policy and native repository status. The application records observed outcomes and distinguishes a proposed result from a verified, published or accepted one.
+- The maintainer confirmed on 2026-12-18 that a development task completes only once its verified change is integrated into the target branch. Publishing a draft or approved PR/MR leaves it Awaiting merge. Direct commit delivery completes after the target-branch update has been verified remotely. An issue closure or review approval alone does not establish integration. Prerequisites for development are satisfied when the required change is integrated. Analysis, discovery and other work without code changes complete when their requested result is verified and delivered.
+- A coordinator checks each outstanding native PR/MR on a default 30-second polling interval. The user can refresh immediately. Polling uses the configured GitHub or GitLab API connection, works for manual and automatic merges, and consumes no AI run capacity. Display the last successful check, current native status and any connection errors. A temporarily unavailable connection preserves the waiting state and retries with bounded backoff; a closed unmerged PR/MR requires recovery or an owner decision. Polling resumes after restart. Webhook infrastructure is unnecessary for this operating model.
+- After merge or direct integration is confirmed and task completion is recorded, remove the isolated task worktree. Retain essential evidence and recoverable Git references. A task awaiting merge retains its worktree. Failed, paused or interrupted tasks retain their candidate until an authorized recovery or disposal decision. Repository issue closure follows its independent authority policy.
 - Execution limits prevent indefinite rework. When an iteration requires human judgment, exceeds the permitted scope or available capacity, or remains unsuccessful, show the reason and available actions such as clarify, pause, cancel or retry.
 
 ### Review findings outside the task scope
@@ -241,20 +248,20 @@ The discovery agent analyzes a project's repository, existing issues, changes, e
 
 Projects can use ordinary repository documentation as engineering context. The owner selects or reviews the paths, scope, and precedence of the rules. DevAgents can discover conventional files including `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, architecture decisions and principles under `docs/`, build instructions, code conventions, and existing project Skills. Teams can keep their existing documentation structure and explicitly configure additional paths. A detected file list and a short context preview make the active sources understandable to the owner.
 
-Engineering guidance has explicit settings scopes. Workspace rules express common architecture, coding, and verification expectations. Native groups and nested GitLab subgroups can supply shared guidance to descendants. Individual project settings supplement these defaults with repository-specific requirements and selected documentation. The effective guidance view identifies every contributing scope and highlights conflicts that require the owner to resolve. The inheritance rules concern engineering context only and preserve independent repository authorization and task ownership.
+Engineering guidance is owned by the source repository. Project Settings discovers and shows the repository's existing rule files, their paths and effective contents. The owner edits those documents through ordinary repository tools and commits them through Git. Workspace and native group views aggregate project information. Shared engineering conventions may be referenced explicitly by each repository's guidance. The effective guidance view identifies contributing files and highlights unresolved conflicts. Operational project settings are reserved for values required by DevAgents, such as local paths, concurrency, task automation and delivery authority.
 
 | Scope | Owner-facing input |
 | --- | --- |
-| Workspace | Common architecture principles, coding conventions, and verification expectations. |
-| Group / subgroup | Engineering guidance shared by repositories in the native namespace and its descendants. |
-| Project | Repository-specific architecture, code and verification requirements, workspace and native provider settings, and selected guidance files. |
+| Workspace | Registered repository paths, connections and global execution capacity. |
+| Group / subgroup | Native namespace identity and aggregated repository context. |
+| Project | Repository-owned principles, architecture, contribution guide and verification documents; local operational settings and selected guidance paths. |
 | Task | The authorized description, acceptance criteria, relevant issue context, and task-specific constraints. |
 
 For every run, DevAgents resolves relevant guidance from the selected repository revision and provides it to the executing agent together with the task. Project policy governs delegation and external writes. Conventional engineering documents guide implementation, verification, and review. The selected guidance and repository revision are recorded with execution evidence so a changed rule can trigger appropriate reassessment.
 
 Suggested conventional documentation for a project includes a product or project overview, engineering principles, current architecture and ADRs, contribution and coding guidelines, and build and verification instructions. These documents remain useful to engineers and ordinary development tooling independently of DevAgents.
 
-DevAgents recommends conventional repository paths and discovers equivalent locations through `AGENTS.md`, `CONTRIBUTING.md`, and configured file references. `docs/principles/README.md` records engineering principles, `docs/architecture/README.md` describes current architecture, and `docs/development/commits.md` can describe required commit messages, examples and squash conventions. `docs/development/verification.md` can describe build, test and review expectations. A repository may point to its existing documents or root contribution guide. Commit message generation consumes this guidance; deterministic validation applies to rules that can be expressed mechanically. The desktop presents the source paths and an editable preview of file-backed guidance. Structured settings are reserved for operational values such as concurrency, delivery method, capability modes, selected repository and explicit execution limits.
+DevAgents recommends conventional repository paths and discovers equivalent locations through `AGENTS.md`, `CONTRIBUTING.md`, and configured file references. `docs/principles/README.md` records engineering principles, `docs/architecture/README.md` describes current architecture, and `docs/development/commits.md` can describe required commit messages, examples and squash conventions. `docs/development/verification.md` can describe build, test and review expectations. A repository may point to its existing documents or root contribution guide. Commit message generation consumes this guidance; deterministic validation applies to rules that can be expressed mechanically. The desktop presents source paths and read-only guidance previews for inspection. Structured settings are reserved for operational values such as concurrency, delivery method, capability modes, selected repository and explicit execution limits.
 
 ## User interfaces
 
@@ -262,10 +269,10 @@ DevAgents recommends conventional repository paths and discovers equivalent loca
 | --- | --- |
 | Project navigation | Compact provider-native group, subgroup, and repository tree. Switch between aggregate group views and individual projects. |
 | Group and project chat | Discuss direction, backlog, priorities, findings, or requested work. Distinct agent roles identify their contributions. Proposals become project-scoped tasks after the applicable authorization decision. |
-| Task list | View issue-backed work throughout the selected group or project, status, dependency summaries, and active agent progress. Use one status filter and switch between the task list and project dependency graph. |
-| Task detail | Read and edit Description and Acceptance Criteria, follow iterative agent contributions in Workflow, and inspect Delivery evidence. Analyze an issue and prepare a comment from its task. Converse with the agents, request changes, and create follow-up work. |
+| Task list | View issue-backed work throughout the selected group or project, status, dependency summaries, and active agent progress. Search by issue number, task title and relevant text. Multi-select status filters combine with search, and sortable column headers change ascending or descending order. Independent View selection chooses the list or dependency canvas. The canvas retains the prerequisites of matching tasks and supports panning and zooming. |
+| Task detail | Follow clickable namespace and repository breadcrumbs, read and edit Description and Acceptance Criteria, inspect grouped dynamic Workflow stages by plan, acceptance tests, TDD slices, findings and delivery, and inspect Delivery evidence. Select a stage for detailed results. Converse with the agents and request follow-up work. |
 | Project actions | Discover repository issues and open project-specific settings directly from the project's own workspace. Untriaged issues appear in its task backlog. |
-| Engineering settings | Review or edit file-backed workspace, group and project guidance. Structured settings configure repository and workspace, automatic assignment, agent limits, delivery method and capability policy. |
+| Engineering settings | Inspect the repository-owned guidance files and their effective context. Structured settings configure repository and workspace, automatic assignment, agent limits, delivery method and capability policy. |
 | MCP and CLI | Access the same project, task, status, result, and authorized control capabilities from compatible tools and automation. |
 
 The main interface keeps compact project navigation, a scrollable task list, and a resizable conversation close together. A unified window title bar contains Back and Forward navigation and workspace-level settings. Opening a group or project scopes the task view and its conversation. Opening a task scopes the conversation to that task and exposes its description, acceptance criteria, workflow, and delivery. Header navigation moves through previously visited views in the current scope, preserving the relevant task, tab or list filter. Selecting a new namespace establishes a new scope; navigating to a new destination after going back replaces the forward history. Workspace, group and project settings open in a separate scoped settings window while preserving the main conversation and task navigation. Status icons, provider logos, and tooltips convey state and context compactly while retaining accessible labels. The status bar summarizes the active scope, ready and running work, blockers, review-ready results, and unsuccessful or canceled work. Project discovery and settings are available within the selected repository's own context. Views emphasize decisions and outcomes. Technical details such as Codex turns, MCP calls, worktree paths, retries, and repository transport requests belong in expandable execution details and diagnostics.
@@ -320,15 +327,14 @@ The following decisions materially affect product behavior or architectural cont
 
 | Priority | Decision | Why it matters | Recommended direction for discussion |
 | --- | --- | --- | --- |
-| 3 | Delivery and completion semantics | Delivery method, stage commits, final squash and automatic integration settings are confirmed. Determine when a draft-only task completes and when its dependents advance. | Define the required deliverable and completion condition per workflow or task, including draft handoff, direct commit and merged outcomes. |
 | 4 | Background execution and application lifetime | Determines whether the desktop owns a coordinator or connects to a long-lived local service, and how MCP and CLI attach. | A single durable local coordinator, with the desktop able to reconnect to long-running work. Confirm expected behavior when the main window closes. |
-| 5 | Data locality and team collaboration | File-based state and Git-managed workspace configuration are confirmed. Determine how installations coordinate the same issue and share runtime history. | Local recoverable records and provider-native issue/PR visibility. Establish shared ownership before supporting simultaneous independent coordinators on the same work. |
-| 6 | Engineering context precedence and conflict handling | Determines which instructions govern a run and how inherited rules and repository documentation combine. | Workspace, ancestor group, project and scoped repository guidance with source provenance. Explicit project policy controls execution authority; material guidance conflicts prompt an owner decision. |
+| 5 | Data locality and team collaboration | A regular workspace directory with a minimal JSON manifest and repository-owned engineering files is confirmed. Determine how installations coordinate the same issue and share runtime history. | Local recoverable records and provider-native issue/PR visibility. Establish shared ownership before supporting simultaneous independent coordinators on the same work. |
+| 6 | Engineering context precedence and conflict handling | Determines which repository instructions govern a run and how referenced shared or scoped documentation combines. | Resolve the owning repository's guidance and explicit referenced sources with provenance. Explicit project policy controls execution authority; material guidance conflicts prompt an owner decision. |
 | 7 | Workflow roles, verification and rework | Dynamic planning, overall acceptance tests, TDD vertical slices and separate issue handling are confirmed. Detailed stage contracts and reviewer independence remain open. | Use plan-defined slices and candidate-bound findings, record revisions, and limit rework through project policy. |
 | 8 | Discovery, issue intake and intervention | Determines scheduled discovery authority, duplicate checking, which findings become issues and when changes or external issue closure pause an active run. | Discovery and explicit investigation produce evidence-backed proposals. Policy governs publication. Accepted requirement changes create a task revision, and external issue changes trigger reconciliation before affected operations advance. |
 | 9 | Conversation context and coordination | Determines which messages govern later work and how project, task and multi-role conversations contribute to execution. | Persistent scoped messages with explicit proposal, task and run links. Distinguish conversational advice from accepted work and bind the latter to a task revision. |
 | 10 | Onboarding, repository selection and provider synchronization | Determines how users discover and register repositories, where credentials live, and which native updates are monitored. | Register only selected accessible repositories, with connection and workspace verification. Define refresh, reconciliation, conflict presentation, and publication within the confirmed native issue ownership model. |
 
-The prototype uses illustrative data for product review. Actual automatic assignment rules, synchronization fields, completion, background lifecycle, concurrency, retry and context-selection settings follow the corresponding decisions.
+The prototype uses illustrative data for product review. Actual automatic assignment rules, synchronization fields, background lifecycle, concurrency, retry and context-selection settings follow the corresponding decisions.
 
 The desktop prototype exercises these product concepts using illustrative information and local presentation interactions. It is a design review aid and makes no repository or agent calls.

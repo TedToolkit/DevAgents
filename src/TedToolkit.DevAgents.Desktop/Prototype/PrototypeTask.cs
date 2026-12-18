@@ -48,7 +48,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StateBrush))]
-    [NotifyPropertyChangedFor(nameof(CanAcceptResult))]
+    [NotifyPropertyChangedFor(nameof(IsAwaitingMerge))]
     [NotifyPropertyChangedFor(nameof(CanChangeDependencies))]
     [NotifyPropertyChangedFor(nameof(CanRetry))]
     [NotifyPropertyChangedFor(nameof(CanCancel))]
@@ -73,7 +73,21 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     [NotifyPropertyChangedFor(nameof(ExecutionHint))]
     public partial string Agent { get; set; } = "Unassigned";
 
-    public string Delivery { get; init; } = "Pending execution";
+    [ObservableProperty]
+    public partial string Delivery { get; set; } = "Pending execution";
+
+    public string NativeProposal { get; init; } = "";
+
+    public IReadOnlyList<string> SampleMergeStates { get; } = ["Open", "Merged",];
+
+    [ObservableProperty]
+    public partial string SampleMergeState { get; set; } = "Open";
+
+    [ObservableProperty]
+    public partial string ObservedMergeState { get; set; } = "Open";
+
+    [ObservableProperty]
+    public partial string LastMergeCheck { get; set; } = "Not checked yet";
 
     public IReadOnlyList<string> DeliveryMethods { get; } = ["Use project default", "Pull / merge request", "Direct commit",];
 
@@ -93,11 +107,11 @@ internal sealed partial class PrototypeTask(int number, string title, string des
 
     public ObservableCollection<PrototypeMessage> Conversation { get; } = [];
 
-    public bool CanAcceptResult
+    public bool IsAwaitingMerge
     {
         get
         {
-            return State == "Review";
+            return State == "Awaiting merge";
         }
     }
 
@@ -148,7 +162,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
             return State switch
             {
                 "Completed" => "Worktree removed after confirmed delivery",
-                "Running" or "Review" or "Failed" => "Isolated task worktree retained",
+                "Running" or "Review" or "Awaiting merge" or "Failed" => "Isolated task worktree retained",
                 "Paused" or "Canceled" => "Retain any existing worktree for recovery or cleanup",
                 _ => "Worktree allocated when development starts",
             };
@@ -162,7 +176,8 @@ internal sealed partial class PrototypeTask(int number, string title, string des
             return State switch
             {
                 "Running" => $"{Agent} is working on this task.",
-                "Review" => "Inspect the workflow and delivery before accepting the result.",
+                "Review" => "Review and prepare delivery for integration.",
+                "Awaiting merge" => "The reviewed proposal is waiting for merge. Status is checked every 30 seconds.",
                 "Failed" => "Execution failed. Inspect the workflow before retrying.",
                 "Completed" => "The required result has been accepted.",
                 "Canceled" => "Execution was stopped. History is available.",
@@ -191,7 +206,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
             {
                 "Running" => Brushes.RoyalBlue,
                 "Ready" => Brushes.SeaGreen,
-                "Review" => Brushes.MediumPurple,
+                "Review" or "Awaiting merge" => Brushes.MediumPurple,
                 "Blocked" => Brushes.DarkOrange,
                 "Paused" => Brushes.SlateGray,
                 "Completed" => Brushes.SeaGreen,
@@ -210,6 +225,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
                 "Running" => MaterialIconKind.PlayCircleOutline,
                 "Ready" => MaterialIconKind.CheckCircleOutline,
                 "Review" => MaterialIconKind.ClipboardCheckOutline,
+                "Awaiting merge" => MaterialIconKind.SourceMerge,
                 "Blocked" => MaterialIconKind.LockOutline,
                 "Paused" => MaterialIconKind.PauseCircleOutline,
                 "Completed" => MaterialIconKind.CheckCircle,
@@ -229,9 +245,10 @@ internal sealed partial class PrototypeTask(int number, string title, string des
                 "Running" => "Agent execution is active.",
                 "Ready" => "Queued task with prerequisites satisfied.",
                 "Review" => "A candidate or result is ready for assessment.",
+                "Awaiting merge" => "Waiting for confirmation that the proposal was merged into the target branch.",
                 "Blocked" => "A prerequisite, input or project policy decision is outstanding.",
                 "Paused" => "The owner has paused the task.",
-                "Completed" => "The configured completion conditions were satisfied.",
+                "Completed" => "The required result is verified. Development changes are integrated.",
                 "Failed" => "An execution attempt failed and can be retried with authorization.",
                 "Canceled" => "Work was stopped and its history remains available.",
                 _ => "Issue is recorded in the backlog and awaits preparation.",

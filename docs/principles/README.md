@@ -10,13 +10,13 @@ Use ordinary software for operations that have defined inputs, rules and verifia
 
 Every AI execution has a scoped task and role, explicit inputs, controlled workspace and tool access, bounded time and concurrency, structured expected outputs, and an observable result. The application harness evaluates outputs against the relevant contract, actual Git state and independent tool evidence. A run may request an action. The coordinator determines whether the action is authorized and advances the workflow only when its deterministic conditions are satisfied. Keep evidence and recovery information for failed, interrupted and repeated work.
 
-## File-based, Git-managed engineering context
+## Repository-owned engineering context
 
-Git repositories and provider-native issues and pull or merge requests are authoritative engineering artifacts. Use human-readable, versioned files for workspace configuration, engineering guidance, task relationships and necessary execution records. Keep host secrets and transient execution artifacts in appropriate local storage. Favor existing repository documentation and ordinary development tools. Derived indexes can be rebuilt from their sources.
+Git repositories and provider-native issues and pull or merge requests are authoritative engineering artifacts. Use a regular workspace directory with one minimal JSON manifest and independent repository checkouts. Keep engineering guidance in the owning Git repository. Use scoped local files for necessary execution records and task coordination metadata. Keep host secrets and temporary execution artifacts in appropriate local storage. Favor existing repository documentation and ordinary development tools. Derived indexes can be rebuilt from their sources.
 
 ## Independent projects and isolated task candidates
 
-One project represents one Git repository. Cross-project collaboration uses provider-native issues and dependencies. Each development task has its own Git worktree and branch. Commit meaningful stage changes separately, retain evidence for each stage, and squash the final verified change into one delivery commit. Remove the task worktree after the delivery has been reconciled and the required outcome is complete.
+One project represents one Git repository. Cross-project collaboration uses provider-native issues and dependencies. Each development task has its own Git worktree and branch. Commit meaningful stage changes separately, retain evidence for each stage, and squash the final verified change into one delivery commit. Complete the task and remove its worktree after integration into the intended target branch is confirmed. Monitor outstanding merge proposals using deterministic provider API polling.
 
 ## Observable, test-driven delivery
 

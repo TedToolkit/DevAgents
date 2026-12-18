@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,6 +18,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     private string _lastRequest = "";
 
+    private bool _updatingFilters;
+
     public PrototypeViewModel()
     {
         NavigationRoots = Groups.Cast<object>().ToArray();
@@ -24,16 +27,31 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         SelectedProject = SelectedGroup.Projects[0];
         SelectedNavigation = SelectedProject;
         WorkspaceSettings.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ActiveAgents));
+        foreach (var filter in StatusFilters)
+        {
+            filter.PropertyChanged += (_, _) =>
+            {
+                if (_updatingFilters)
+                {
+                    return;
+                }
+
+                RefreshTaskQuery();
+            };
+        }
     }
 
     public IReadOnlyList<PrototypeGroup> Groups { get; } = PrototypeData.CreateGroups();
 
     public object[] NavigationRoots { get; }
 
-    public IReadOnlyList<string> Filters { get; } =
-        ["All", "Ready", "Running", "Blocked", "Review", "Backlog", "Paused", "Completed", "Failed", "Canceled",];
+    public IReadOnlyList<PrototypeStatusFilter> StatusFilters { get; } =
+        [new("Backlog"), new("Ready"), new("Running"), new("Blocked"), new("Review"), new("Awaiting merge"),
+            new("Paused"), new("Completed"), new("Failed"), new("Canceled"),];
 
     public IReadOnlyList<string> TaskTabs { get; } = ["Workflow", "Description", "Acceptance", "Delivery",];
+
+    public IReadOnlyList<string> TaskViews { get; } = ["List", "Canvas",];
 
     public event EventHandler? SettingsRequested;
 
@@ -80,13 +98,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
     }
 
-    public PrototypeGuidance WorkspaceGuidance { get; } = new()
-    {
-        Architecture = "Keep module responsibilities explicit and prefer small, coherent changes.",
-        Coding = "Follow shared C# conventions, reuse existing libraries, and keep implementation readable.",
-        Verification = "Run the repository's applicable build and tests, and retain candidate-specific evidence.",
-    };
-
     public PrototypeWorkspaceSettings WorkspaceSettings { get; } = new();
 
     [ObservableProperty]
@@ -113,8 +124,25 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ChatMessages), nameof(ChatTitle), nameof(ChatAction), nameof(TaskDetails), nameof(CanCreateTask))]
-    [NotifyPropertyChangedFor(nameof(DependencyOptions))]
+    [NotifyPropertyChangedFor(nameof(DependencyOptions), nameof(TaskBreadcrumbs))]
     public partial PrototypeTask? SelectedTask { get; set; }
+
+    public IReadOnlyList<PrototypeBreadcrumb> TaskBreadcrumbs
+    {
+        get
+        {
+            if (SelectedTask is not { } task)
+            {
+                return [];
+            }
+
+            var project = Groups.SelectMany(group => group.AllProjects).First(item => item.Remote == task.ProjectRemote);
+            var groups = Groups.SelectMany(group => group.AllGroups).Where(group => group.AllProjects.Contains(project))
+                .OrderBy(group => group.NamespacePath.Count(character => character == '/'));
+            return [.. groups.Select(group => new PrototypeBreadcrumb(group.Name, new RelayCommand(() => OpenBreadcrumb(group)))),
+                new(project.Name, new RelayCommand(() => OpenBreadcrumb(project))), new(task.Reference, null),];
+        }
+    }
 
     [ObservableProperty]
     public partial PrototypeTask? TaskListSelection { get; set; }
@@ -134,12 +162,88 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplayedTasks))]
-    public partial string Filter { get; set; } = "All";
+    [NotifyPropertyChangedFor(nameof(DisplayedTasks), nameof(DependencyGraph), nameof(TaskCountSummary))]
+    public partial string SearchText { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowTaskList), nameof(DependencyGraph))]
-    public partial bool ShowDependencyGraph { get; set; }
+    [NotifyPropertyChangedFor(nameof(DisplayedTasks), nameof(IssueHeader), nameof(TaskHeader))]
+    [NotifyPropertyChangedFor(nameof(StatusHeader), nameof(DependencyHeader))]
+    public partial string SortColumn { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayedTasks), nameof(IssueHeader), nameof(TaskHeader))]
+    [NotifyPropertyChangedFor(nameof(StatusHeader), nameof(DependencyHeader))]
+    public partial bool SortDescending { get; set; }
+
+    public string FilterSummary
+    {
+        get
+        {
+            var selected = StatusFilters.Where(filter => filter.IsSelected).ToArray();
+            return selected.Length switch
+            {
+                0 => "No statuses",
+                1 => selected[0].Name,
+                _ => selected.Length == StatusFilters.Count ? "All statuses" : $"{selected.Length} statuses",
+            };
+        }
+    }
+
+    public string IssueHeader
+    {
+        get
+        {
+            return SortLabel("Issue");
+        }
+    }
+
+    public string TaskHeader
+    {
+        get
+        {
+            return SortLabel("Task");
+        }
+    }
+
+    public string StatusHeader
+    {
+        get
+        {
+            return SortLabel("Status");
+        }
+    }
+
+    public string DependencyHeader
+    {
+        get
+        {
+            return SortLabel("Depends on");
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTaskList), nameof(ShowDependencyGraph), nameof(DependencyGraph))]
+    public partial string TaskView { get; set; } = "List";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GraphZoomLabel))]
+    public partial double GraphZoom { get; set; } = 1;
+
+    public string GraphZoomLabel
+    {
+        get
+        {
+            return GraphZoom.ToString("P0", CultureInfo.InvariantCulture);
+        }
+    }
+
+    public bool ShowDependencyGraph
+    {
+        get
+        {
+            return TaskView == "Canvas";
+        }
+    }
 
     public bool ShowTaskList
     {
@@ -153,7 +257,21 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return PrototypeDependencyGraph.Create(SelectedProject.Tasks, task =>
+            var visible = SelectedProject.Tasks.Where(MatchesTask).ToHashSet();
+            var pending = new Stack<PrototypeTask>(visible);
+            while (pending.TryPop(out var task))
+            {
+                foreach (var prerequisite in SelectedProject.Tasks.Where(item => task.Prerequisites.Any(reference =>
+                    reference.StartsWith(item.Reference + " ·", StringComparison.Ordinal))))
+                {
+                    if (visible.Add(prerequisite))
+                    {
+                        pending.Push(prerequisite);
+                    }
+                }
+            }
+
+            return PrototypeDependencyGraph.Create(SelectedProject.Tasks.Where(visible.Contains).ToArray(), task =>
             {
                 RememberLocation();
                 SelectedTask = task;
@@ -164,6 +282,9 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WorkflowOverview))]
     public partial IReadOnlyList<PrototypeWorkflowStep> Workflow { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<PrototypeWorkflowGroup> WorkflowGroups { get; set; } = [];
 
     public string WorkflowOverview
     {
@@ -177,6 +298,14 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WorkflowDetails))]
     public partial PrototypeWorkflowStep? SelectedStep { get; set; }
+
+    partial void OnSelectedStepChanged(PrototypeWorkflowStep? value)
+    {
+        foreach (var card in WorkflowGroups.SelectMany(group => group.Cards))
+        {
+            card.IsSelected = ReferenceEquals(card.Step, value);
+        }
+    }
 
     [ObservableProperty]
     public partial string ChatInput { get; set; } = "";
@@ -252,7 +381,45 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return Filter == "All" ? ScopeTasks : ScopeTasks.Where(task => task.State == Filter);
+            var tasks = ScopeTasks.Where(MatchesTask);
+            var sorted = SortColumn switch
+            {
+                "Issue" => tasks.OrderBy(task => task.Number),
+                "Task" => tasks.OrderBy(task => task.Title, StringComparer.OrdinalIgnoreCase),
+                "Status" => tasks.OrderBy(task => task.State, StringComparer.OrdinalIgnoreCase),
+                "Depends on" => tasks.OrderBy(task => task.Dependency, StringComparer.OrdinalIgnoreCase),
+                _ => null,
+            };
+            if (sorted is null)
+            {
+                return tasks;
+            }
+
+            return SortDescending ? sorted.Reverse() : sorted;
+        }
+    }
+
+    private bool MatchesTask(PrototypeTask task)
+    {
+        if (!StatusFilters.Any(filter => filter.IsSelected && filter.Name == task.State))
+        {
+            return false;
+        }
+
+        var query = SearchText?.Trim() ?? "";
+        return query.Length == 0 || task.Reference.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || task.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || task.ProjectName.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || task.Agent.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || task.Description.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public string TaskCountSummary
+    {
+        get
+        {
+            var visible = DisplayedTasks.Count();
+            return visible == TaskCount ? $"{TaskCount} tasks" : $"{visible} of {TaskCount} tasks";
         }
     }
 
@@ -272,6 +439,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
                    + $"{ScopeTasks.Count(task => task.State == "Running")} running  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Blocked")} blocked  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Review")} in review  ·  "
+                   + $"{ScopeTasks.Count(task => task.State == "Awaiting merge")} awaiting merge  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Backlog")} backlog  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Paused")} paused  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Completed")} completed  ·  "
@@ -411,6 +579,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         else
         {
             Workflow = [];
+            WorkflowGroups = [];
             SelectedStep = null;
         }
     }
@@ -433,8 +602,9 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         TaskListSelection = null;
         SelectedTask = null;
         Page = PrototypePage.Tasks;
-        Filter = "All";
-        ShowDependencyGraph = false;
+        ResetTaskFilters();
+        TaskView = "List";
+        GraphZoom = 1;
         _lastRequest = "";
         ChatInput = "";
     }
@@ -465,27 +635,112 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         NotifyNavigation();
     }
 
+    private void OpenBreadcrumb(object node)
+    {
+        if (!ReferenceEquals(SelectedNavigation, node))
+        {
+            SelectedNavigation = node;
+            return;
+        }
+
+        RememberLocation();
+        TaskListSelection = null;
+        SelectedTask = null;
+        Page = PrototypePage.Tasks;
+        ResetTaskFilters();
+        TaskView = "List";
+    }
+
+    [RelayCommand]
+    private void ResetGraphZoom()
+    {
+        GraphZoom = 1;
+    }
+
+    [RelayCommand]
+    private void SortTasks(string column)
+    {
+        if (SortColumn == column)
+        {
+            SortDescending = !SortDescending;
+            return;
+        }
+
+        SortColumn = column;
+        SortDescending = false;
+    }
+
+    private string SortLabel(string column)
+    {
+        return SortColumn == column ? column + (SortDescending ? " ↓" : " ↑") : column;
+    }
+
+    [RelayCommand]
+    private void SelectAllStatuses()
+    {
+        SetStatusSelection(StatusFilters.Select(filter => filter.Name));
+    }
+
+    [RelayCommand]
+    private void ClearStatuses()
+    {
+        SetStatusSelection([]);
+    }
+
+    private void SetStatusSelection(IEnumerable<string> names)
+    {
+        var selected = names.ToHashSet(StringComparer.Ordinal);
+        _updatingFilters = true;
+        try
+        {
+            foreach (var filter in StatusFilters)
+            {
+                filter.IsSelected = selected.Contains(filter.Name);
+            }
+        }
+        finally
+        {
+            _updatingFilters = false;
+        }
+
+        RefreshTaskQuery();
+    }
+
+    private void ResetTaskFilters()
+    {
+        SelectAllStatuses();
+        SearchText = "";
+        SortColumn = "";
+        SortDescending = false;
+    }
+
+    private void RefreshTaskQuery()
+    {
+        OnPropertyChanged(nameof(FilterSummary));
+        OnPropertyChanged(nameof(DisplayedTasks));
+        OnPropertyChanged(nameof(TaskCountSummary));
+        OnPropertyChanged(nameof(DependencyGraph));
+    }
+
     [RelayCommand]
     private void OpenWorkspaceRules()
     {
-        RequestSettings(new PrototypeSettingsViewModel("Workspace engineering rules", "Workspace", WorkspaceGuidance,
-            "devagents.workspace.json · docs/", SelectedProject, false, WorkspaceSettings, true));
+        RequestSettings(new PrototypeSettingsViewModel("Workspace settings", "Workspace",
+            "Workspace folder · devagents.workspace.json", SelectedProject, false, WorkspaceSettings, true));
     }
 
     [RelayCommand]
     private void OpenGroupRules()
     {
-        RequestSettings(new PrototypeSettingsViewModel("Group engineering rules", SelectedGroup.Tooltip, SelectedGroup.Guidance,
-            GuidancePath(SelectedGroup), SelectedProject, false, WorkspaceSettings));
+        RequestSettings(new PrototypeSettingsViewModel("Group overview", SelectedGroup.Tooltip,
+            "Native repository namespace", SelectedProject, false, WorkspaceSettings, GroupProjects: SelectedGroup.AllProjects.ToArray()));
     }
 
     [RelayCommand]
     private void OpenSettings()
     {
-        var group = Groups.SelectMany(item => item.AllGroups).First(item => item.Projects.Contains(SelectedProject));
-        var sources = $"{GuidancePath(group)} → {SelectedProject.Name} → repository documentation";
-        RequestSettings(new PrototypeSettingsViewModel("Project settings", SelectedProject.Remote, SelectedProject.Guidance,
-            sources, SelectedProject, true, WorkspaceSettings));
+        RequestSettings(new PrototypeSettingsViewModel("Project settings", SelectedProject.Remote,
+            "Operational settings · Repository documents", SelectedProject, true, WorkspaceSettings));
     }
 
     [RelayCommand]
@@ -628,20 +883,63 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void AcceptResult()
+    private void RefreshMergeStatus()
     {
-        if (SelectedTask is not { } task || !task.CanAcceptResult)
+        if (SelectedTask is not { IsAwaitingMerge: true, } task)
         {
             return;
         }
 
-        task.PriorWorkflowSteps = Workflow.Select(step => step.State == "Ready for owner"
-            ? step with { State = "Completed", Summary = "The owner accepted the reviewed result." }
-            : step).ToArray();
-        task.State = "Completed";
-        Notice = "Prototype: result accepted. Dependent tasks can be reassessed.";
+        CheckPendingMerges();
+        Notice = task.State == "Completed" ? "Prototype: merge observed. Task completed." : "Prototype: proposal remains open.";
+    }
+
+    public void CheckPendingMerges()
+    {
+        var completed = false;
+        foreach (var project in Groups.SelectMany(group => group.AllProjects))
+        {
+            foreach (var task in project.Tasks.Where(task => task.IsAwaitingMerge))
+            {
+                task.LastMergeCheck = DateTimeOffset.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+                task.ObservedMergeState = task.SampleMergeState;
+                if (task.ObservedMergeState == "Merged")
+                {
+                    RecordMerge(project, task);
+                    completed = true;
+                }
+            }
+        }
+
+        if (!completed)
+        {
+            return;
+        }
+
         RefreshScope();
+        if (SelectedTask is null)
+        {
+            return;
+        }
+
         RefreshWorkflow();
+    }
+
+    private static void RecordMerge(PrototypeProject project, PrototypeTask task)
+    {
+        task.PriorWorkflowSteps = PrototypeWorkflowData.ForTask(task).Select(step => step.Stage == "Merge"
+            ? step with { State = "Completed", Summary = "Observed integration into the target branch.", }
+            : step).ToArray();
+        task.Delivery = $"{task.NativeProposal} · Merged";
+        task.State = "Completed";
+        foreach (var dependent in project.Tasks.Where(item => item.State == "Blocked" && item.Prerequisites.Count > 0))
+        {
+            if (dependent.Prerequisites.All(reference => project.Tasks.Any(item => item.State == "Completed"
+                && reference.StartsWith(item.Reference + " ·", StringComparison.Ordinal))))
+            {
+                dependent.State = "Ready";
+            }
+        }
     }
 
     [RelayCommand]
@@ -776,15 +1074,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             : "Prototype: the comment is ready for the repository publication step.";
     }
 
-    private string GuidancePath(PrototypeGroup group)
-    {
-        var ancestors = Groups.SelectMany(item => item.AllGroups)
-            .Where(item => item.Server == group.Server && item.Provider == group.Provider
-                && (item == group || group.NamespacePath.StartsWith(item.NamespacePath + '/', StringComparison.Ordinal)))
-            .OrderBy(item => item.NamespacePath.Length).Select(item => item.Name);
-        return string.Join(" → ", ancestors.Prepend("Workspace defaults"));
-    }
-
     private void RequestSettings(PrototypeSettingsViewModel settings)
     {
         Settings = settings;
@@ -805,7 +1094,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             ProjectName = SelectedProject.Name,
             ProjectRemote = SelectedProject.Remote,
         };
-        Filter = "All";
+        ResetTaskFilters();
         SelectedProject.Tasks.Add(task);
         SelectedTask = task;
         RefreshScope();
@@ -815,6 +1104,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     private void RefreshScope()
     {
         OnPropertyChanged(nameof(TaskCount));
+        OnPropertyChanged(nameof(TaskCountSummary));
         OnPropertyChanged(nameof(StatusSummary));
         OnPropertyChanged(nameof(ActiveAgents));
         OnPropertyChanged(nameof(DisplayedTasks));
@@ -825,9 +1115,11 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     private void RefreshWorkflow()
     {
         Workflow = PrototypeWorkflowData.ForTask(TaskDetails);
+        WorkflowGroups = PrototypeWorkflowGroup.Create(Workflow, step => SelectedStep = step);
         SelectedStep = (TaskDetails.State == "Review" ? Workflow.LastOrDefault(step => step.Stage == "Review") : null)
                        ?? Workflow.LastOrDefault(step =>
-                           step.State is "Running" or "Ready for owner" or "Failed" or "Canceled" or "Paused" or "Blocked")
+                           step.State is "Running" or "Ready for owner" or "Waiting for merge" or "Failed" or "Canceled" or "Paused"
+                               or "Blocked")
                        ?? (TaskDetails.State == "Completed" ? Workflow[^1] : Workflow[0]);
     }
 
@@ -840,7 +1132,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     private PrototypeLocation CaptureLocation()
     {
-        return new(Page, SelectedTask, Filter, TaskTab, SelectedStep, ShowDependencyGraph);
+        return new(Page, SelectedTask, StatusFilters.Where(filter => filter.IsSelected).Select(filter => filter.Name).ToArray(),
+            SearchText, SortColumn, SortDescending, TaskTab, SelectedStep, TaskView);
     }
 
     private void RestoreLocation(PrototypeLocation location)
@@ -848,8 +1141,11 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         TaskListSelection = null;
         SelectedTask = location.Task;
         Page = location.Page;
-        Filter = location.Filter;
-        ShowDependencyGraph = location.ShowDependencyGraph;
+        SetStatusSelection(location.Statuses);
+        SearchText = location.Search;
+        SortColumn = location.Sort;
+        SortDescending = location.Descending;
+        TaskView = location.TaskView;
         TaskTab = location.TaskTab;
         if (location.Step is not { } step)
         {
@@ -870,5 +1166,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     }
 
     private sealed record PrototypeLocation(
-        PrototypePage Page, PrototypeTask? Task, string Filter, string TaskTab, PrototypeWorkflowStep? Step, bool ShowDependencyGraph);
+        PrototypePage Page, PrototypeTask? Task, string[] Statuses, string Search, string Sort, bool Descending,
+        string TaskTab, PrototypeWorkflowStep? Step, string TaskView);
 }

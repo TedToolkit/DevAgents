@@ -38,6 +38,17 @@ internal sealed class PrototypeGraphEdges : Control
             return;
         }
 
+        var gridPen = new Pen(new SolidColorBrush(Color.FromRgb(231, 237, 244)), 1);
+        for (var x = 0; x < Bounds.Width; x += 24)
+        {
+            context.DrawLine(gridPen, new Point(x, 0), new Point(x, Bounds.Height));
+        }
+
+        for (var y = 0; y < Bounds.Height; y += 24)
+        {
+            context.DrawLine(gridPen, new Point(0, y), new Point(Bounds.Width, y));
+        }
+
         var pen = new Pen(Brushes.SlateGray, 1.5);
         foreach (var edge in Edges)
         {

@@ -62,8 +62,8 @@ internal sealed record PrototypeDependencyGraph(
             return new PrototypeGraphEdge(new Point(source.X + NodeWidth, source.Y + (NodeHeight / 2)),
                 new Point(target.X, target.Y + (NodeHeight / 2)));
         })).ToArray();
-        var width = nodes.Count == 0 ? 0 : nodes.Max(node => node.X) + NodeWidth + Padding;
-        var height = nodes.Count == 0 ? 0 : nodes.Max(node => node.Y) + NodeHeight + Padding;
+        var width = nodes.Count == 0 ? 900 : Math.Max(900, nodes.Max(node => node.X) + NodeWidth + Padding);
+        var height = nodes.Count == 0 ? 650 : Math.Max(650, nodes.Max(node => node.Y) + NodeHeight + Padding);
         return new(nodes, edges, width, height);
 
         int GetLevel(string reference, HashSet<string> visiting)

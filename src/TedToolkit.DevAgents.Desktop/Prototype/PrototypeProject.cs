@@ -55,13 +55,4 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
                 IssueClosure, ScheduledDiscovery,];
         }
     }
-
-    [ObservableProperty]
-    public partial bool IncludeArchitecture { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool IncludePrinciples { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool IncludeContributing { get; set; } = true;
 }
