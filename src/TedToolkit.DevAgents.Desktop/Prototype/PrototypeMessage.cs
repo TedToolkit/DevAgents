@@ -1,9 +1,19 @@
 using Avalonia.Media;
 
+using CommunityToolkit.Mvvm.Input;
+
 namespace TedToolkit.DevAgents.Desktop.Prototype;
 
-internal sealed record PrototypeMessage(string Author, string Text)
+internal sealed record PrototypeMessage(string Author, string Text, string ActionLabel = "", IRelayCommand? Action = null)
 {
+    public bool HasAction
+    {
+        get
+        {
+            return Action is not null;
+        }
+    }
+
     public string Initial
     {
         get
@@ -22,6 +32,7 @@ internal sealed record PrototypeMessage(string Author, string Text)
                 "Developer" => Brushes.SeaGreen,
                 "Reviewer" => Brushes.MediumPurple,
                 "Discovery agent" => Brushes.DarkOrange,
+                "Issue Author" => Brushes.DarkOrange,
                 "You" => Brushes.SlateGray,
                 _ => Brushes.SteelBlue,
             };

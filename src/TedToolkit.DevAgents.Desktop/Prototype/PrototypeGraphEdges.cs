@@ -12,9 +12,25 @@ internal sealed class PrototypeGraphEdges : Control
     public static readonly StyledProperty<IReadOnlyList<PrototypeGraphEdge>?> EdgesProperty =
         AvaloniaProperty.Register<PrototypeGraphEdges, IReadOnlyList<PrototypeGraphEdge>?>(nameof(Edges));
 
+    public static readonly StyledProperty<bool> IsBackgroundProperty =
+        AvaloniaProperty.Register<PrototypeGraphEdges, bool>(nameof(IsBackground));
+
     static PrototypeGraphEdges()
     {
-        AffectsRender<PrototypeGraphEdges>(EdgesProperty);
+        AffectsRender<PrototypeGraphEdges>(EdgesProperty, IsBackgroundProperty);
+    }
+
+    public bool IsBackground
+    {
+        get
+        {
+            return GetValue(IsBackgroundProperty);
+        }
+
+        set
+        {
+            SetValue(IsBackgroundProperty, value);
+        }
     }
 
     public IReadOnlyList<PrototypeGraphEdge>? Edges
@@ -33,20 +49,15 @@ internal sealed class PrototypeGraphEdges : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        if (Edges is null)
+        if (IsBackground)
         {
+            DrawGrid(context);
             return;
         }
 
-        var gridPen = new Pen(new SolidColorBrush(Color.FromRgb(231, 237, 244)), 1);
-        for (var x = 0; x < Bounds.Width; x += 24)
+        if (Edges is null)
         {
-            context.DrawLine(gridPen, new Point(x, 0), new Point(x, Bounds.Height));
-        }
-
-        for (var y = 0; y < Bounds.Height; y += 24)
-        {
-            context.DrawLine(gridPen, new Point(0, y), new Point(Bounds.Width, y));
+            return;
         }
 
         var pen = new Pen(Brushes.SlateGray, 1.5);
@@ -60,6 +71,20 @@ internal sealed class PrototypeGraphEdges : Control
             context.DrawLine(pen, second, edge.End);
             context.DrawLine(pen, edge.End, new Point(edge.End.X - 7, edge.End.Y - 4));
             context.DrawLine(pen, edge.End, new Point(edge.End.X - 7, edge.End.Y + 4));
+        }
+    }
+
+    private void DrawGrid(DrawingContext context)
+    {
+        var gridPen = new Pen(new SolidColorBrush(Color.FromRgb(231, 237, 244)), 1);
+        for (var x = 0; x < Bounds.Width; x += 24)
+        {
+            context.DrawLine(gridPen, new Point(x, 0), new Point(x, Bounds.Height));
+        }
+
+        for (var y = 0; y < Bounds.Height; y += 24)
+        {
+            context.DrawLine(gridPen, new Point(0, y), new Point(Bounds.Width, y));
         }
     }
 }

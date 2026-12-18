@@ -24,6 +24,14 @@ internal sealed partial class PrototypeTask(int number, string title, string des
         }
     }
 
+    public string BranchName { get; init; } = "No branch yet";
+
+    public string IssueLabel { get; init; } = "devagents";
+
+    public string IssueMilestone { get; init; } = "";
+
+    public string IssueAssignee { get; init; } = "";
+
     [ObservableProperty]
     public partial string Title { get; set; } = title;
 
@@ -98,6 +106,12 @@ internal sealed partial class PrototypeTask(int number, string title, string des
 
     [ObservableProperty]
     public partial string IntegrationMode { get; set; } = "Use project policy";
+
+    public IReadOnlyList<string> AgentAllocationModes { get; } =
+        ["Use project default", "Per task", "Per TDD slice", "Per role", "Per stage",];
+
+    [ObservableProperty]
+    public partial string AgentAllocation { get; set; } = "Use project default";
 
     public string Changes { get; init; } = "A change summary and verification results will appear here when a candidate is available.";
 

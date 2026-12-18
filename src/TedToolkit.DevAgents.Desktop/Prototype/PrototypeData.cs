@@ -5,10 +5,15 @@ internal static class PrototypeData
     public static IReadOnlyList<PrototypeGroup> CreateGroups()
     {
         var geometry = new PrototypeProject("Geometry", "TedToolkit/Geometry", "GitHub", "development");
+        geometry.Reviews.Add(new("PR #162", "Improve surface intersection diagnostics", "alex-dev", "alex/diagnostics", "development"));
+        geometry.Reviews.Add(new("PR #164", "Add mesh export validation", "contributor-42", "mesh-validation", "development")
+        {
+            State = "Review ready", Summary = "The candidate is ready for an independent review.",
+        });
         geometry.Tasks.Add(new PrototypeTask(148, "Verify boolean intersection edge cases",
             "Investigate the failing intersection cases, establish the cause, and implement a verified fix.")
         {
-            State = "Running", Agent = "Developer",
+            State = "Running", Agent = "Developer", BranchName = "devagents/issue-148",
             AcceptanceCriteria = "• Reproduce the reported intersection failures.\n• Fix the verified cause.\n"
                                  + "• Pass the focused regression checks.",
             Delivery = "Candidate branch in progress", Changes = "The developer is reproducing two failures before preparing a candidate.",
@@ -23,7 +28,7 @@ internal static class PrototypeData
         geometry.Tasks.Add(new PrototypeTask(147, "Fix tolerance in surface comparison",
             "Correct the tolerance comparison and verify the previous failing boundary cases.")
         {
-            State = "Awaiting merge", Agent = "Unassigned", NativeProposal = "PR #154",
+            State = "Awaiting merge", Agent = "Unassigned", NativeProposal = "PR #154", BranchName = "devagents/issue-147",
             AcceptanceCriteria = "• Preserve the equality boundary behavior.\n• Add targeted regression coverage.\n"
                                  + "• Pass Release verification and review.",
             Delivery = "PR #154 · Open, awaiting merge",
@@ -63,6 +68,7 @@ internal static class PrototypeData
             "The candidate for #147 passed the focused tests. My findings are available in its workflow."));
 
         var passenger = new PrototypeProject("Passenger", "Zaneris/Passenger", "GitHub", "main");
+        passenger.Reviews.Add(new("PR #96", "Improve navigation result ordering", "contributor", "navigation-order", "main"));
         passenger.Tasks.Add(new PrototypeTask(82, "Expose a stable diagnostics result",
             "Investigate the diagnostic contract reported by Geometry.") { State = "Ready", });
         passenger.Tasks.Add(new PrototypeTask(86, "Improve semantic navigation error details",
@@ -75,7 +81,7 @@ internal static class PrototypeData
         devAgents.Tasks.Add(new PrototypeTask(1, "Enable repository issue creation",
             "Create and reuse repository issues through the configured provider.")
         {
-            State = "Completed", Delivery = "PR #3 · Merged",
+            State = "Completed", Delivery = "PR #3 · Merged", BranchName = "devagents/issue-1",
             Changes = "Issue creation, deduplication, and typed repository providers.",
         });
         devAgents.Tasks.Add(new PrototypeTask(2, "Implement isolated issue-to-draft delivery",
@@ -87,6 +93,7 @@ internal static class PrototypeData
 
         var manufacturing = new PrototypeProject("Factory", "gitlab.example.com/engineering/manufacturing/automation/factory",
             "GitLab", "main");
+        manufacturing.Reviews.Add(new("MR !12", "Validate assembly output metadata", "engineer", "assembly-validation", "main"));
         manufacturing.Tasks.Add(new PrototypeTask(34, "Validate assembly export results",
             "Check the exported assembly against the acceptance cases.") { State = "Ready", });
         manufacturing.Tasks.Add(new PrototypeTask(35, "Clarify export error reporting",
@@ -94,7 +101,7 @@ internal static class PrototypeData
         manufacturing.Tasks.Add(new PrototypeTask(36, "Verify the exported assembly metadata",
             "Check the metadata from the sample assembly export against the expected format.")
         {
-            State = "Failed",
+            State = "Failed", BranchName = "devagents/issue-36",
             Activity = "Verification stopped when an expected fixture could not be loaded. The sample candidate remains available.",
         });
         passenger.Tasks.Add(new PrototypeTask(88, "Explore an alternative indexing strategy",
@@ -124,8 +131,24 @@ internal static class PrototypeData
                 task.ProjectName = project.Name;
                 task.ProjectRemote = project.Remote;
             }
+
+            foreach (var review in project.Reviews)
+            {
+                review.ProjectName = project.Name;
+                review.ProjectRemote = project.Remote;
+            }
         }
 
         return groups;
+    }
+
+    public static IReadOnlyList<PrototypeGroup> CreateLabGroups()
+    {
+        var project = new PrototypeProject("Experiments", "Research/Experiments", "GitHub", "main");
+        project.Tasks.Add(new PrototypeTask(12, "Compare indexing strategies", "Prepare evidence for the proposed indexing approach.")
+        {
+            ProjectName = project.Name, ProjectRemote = project.Remote, IsInvestigation = true,
+        });
+        return [new("Research", "GitHub", "github.com", "Research", [project,], []),];
     }
 }

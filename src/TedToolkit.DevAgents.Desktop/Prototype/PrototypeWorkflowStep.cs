@@ -6,7 +6,7 @@ namespace TedToolkit.DevAgents.Desktop.Prototype;
 
 internal sealed record PrototypeWorkflowStep(
     string Stage, string Agent, string State, string Summary, string Detail, IReadOnlyList<PrototypeFinding> Findings, int Iteration = 0,
-    int Slice = 0)
+    int Slice = 0, string AgentId = "")
 {
     public string IterationLabel
     {
@@ -48,6 +48,19 @@ internal sealed record PrototypeWorkflowStep(
         get
         {
             return Findings.Count > 0;
+        }
+    }
+
+    public string ActorLabel
+    {
+        get
+        {
+            if (AgentId.Length > 0)
+            {
+                return $"{AgentId} · {Agent}";
+            }
+
+            return Agent == "Verifier" ? "Harness · Verification" : Agent;
         }
     }
 

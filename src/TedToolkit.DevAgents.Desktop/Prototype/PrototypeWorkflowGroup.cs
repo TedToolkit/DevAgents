@@ -1,7 +1,39 @@
+using Avalonia;
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
 namespace TedToolkit.DevAgents.Desktop.Prototype;
 
-internal sealed record PrototypeWorkflowGroup(string Title, IReadOnlyList<PrototypeWorkflowCard> Cards)
+internal sealed partial class PrototypeWorkflowGroup(string title, IReadOnlyList<PrototypeWorkflowCard> cards) : ObservableObject
 {
+    public string Title { get; } = title;
+
+    public IReadOnlyList<PrototypeWorkflowCard> Cards { get; } = cards;
+
+    public IRelayCommand? Select { get; set; }
+
+    public bool StartsSlices { get; set; }
+
+    public bool IsSlice
+    {
+        get
+        {
+            return Cards.Count > 0 && Cards[0].Step.Slice > 0;
+        }
+    }
+
+    public Thickness Indent
+    {
+        get
+        {
+            return new(IsSlice ? 18 : 0, 0, 0, 8);
+        }
+    }
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+
     public string Overview
     {
         get
@@ -14,8 +46,17 @@ internal sealed record PrototypeWorkflowGroup(string Title, IReadOnlyList<Protot
         }
     }
 
+    public string Agents
+    {
+        get
+        {
+            var ids = Cards.Select(card => card.Step.AgentId).Where(id => id.Length > 0).Distinct().ToArray();
+            return ids.Length == 0 ? "Harness only" : $"Agents: {string.Join(", ", ids)}";
+        }
+    }
+
     public static IReadOnlyList<PrototypeWorkflowGroup> Create(
-        IReadOnlyList<PrototypeWorkflowStep> steps, Action<PrototypeWorkflowStep> select)
+        IReadOnlyList<PrototypeWorkflowStep> steps, Action<PrototypeWorkflowStep> select, Action<PrototypeWorkflowGroup> selectGroup)
     {
         var groups = new List<PrototypeWorkflowGroup>();
         var currentTitle = "";
@@ -36,6 +77,13 @@ internal sealed record PrototypeWorkflowGroup(string Title, IReadOnlyList<Protot
         if (current.Count > 0)
         {
             groups.Add(new(currentTitle, current));
+        }
+
+        for (var index = 0; index < groups.Count; index++)
+        {
+            var group = groups[index];
+            group.StartsSlices = group.IsSlice && (index == 0 || !groups[index - 1].IsSlice);
+            group.Select = new RelayCommand(() => selectGroup(group));
         }
 
         return groups;

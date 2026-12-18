@@ -5,6 +5,7 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -45,6 +46,7 @@ internal sealed partial class PrototypeWindow : SukiWindow
         _viewModel = model;
         model.PropertyChanged += OnViewModelChanged;
         model.SettingsRequested += OnSettingsRequested;
+        model.FocusChatRequested += OnFocusChatRequested;
         _mergeTimer.Tick += OnMergeTimerTick;
         model.CheckPendingMerges();
         _mergeTimer.Start();
@@ -56,30 +58,48 @@ internal sealed partial class PrototypeWindow : SukiWindow
         _viewModel?.CheckPendingMerges();
     }
 
+    private void OnFocusChatRequested(object? sender, EventArgs e)
+    {
+        ChatInputBox.Focus();
+    }
+
+    private void OnWorkspaceSwitchClicked(object? sender, RoutedEventArgs e)
+    {
+        WorkspaceMenuButton.Flyout?.Hide();
+    }
+
+    private void OnAgentRowClicked(object? sender, RoutedEventArgs e)
+    {
+        AgentStatusButton.Flyout?.Hide();
+    }
+
     private void OnCanvasPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!e.GetCurrentPoint(DependencyCanvas).Properties.IsLeftButtonPressed
-            || (e.Source is Control control && (control is Button || control.FindAncestorOfType<Button>() is not null)))
+        var buttons = e.GetCurrentPoint(DependencyViewport).Properties;
+        var isNode = e.Source is Control control && (control is Button || control.FindAncestorOfType<Button>() is not null);
+        if (_viewModel is null || !(buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed
+                || (buttons.IsLeftButtonPressed && !isNode)))
         {
             return;
         }
 
         _canvasPointer = e.Pointer;
-        _canvasOrigin = e.GetPosition(DependencyScroll);
-        _canvasOffset = DependencyScroll.Offset;
-        e.Pointer.Capture(DependencyCanvas);
+        _canvasOrigin = e.GetPosition(DependencyViewport);
+        _canvasOffset = new(_viewModel.GraphOffsetX, _viewModel.GraphOffsetY);
+        e.Pointer.Capture(DependencyViewport);
         e.Handled = true;
     }
 
     private void OnCanvasMoved(object? sender, PointerEventArgs e)
     {
-        if (_canvasPointer != e.Pointer)
+        if (_canvasPointer != e.Pointer || _viewModel is null)
         {
             return;
         }
 
-        var delta = e.GetPosition(DependencyScroll) - _canvasOrigin;
-        DependencyScroll.Offset = _canvasOffset - delta;
+        var delta = e.GetPosition(DependencyViewport) - _canvasOrigin;
+        _viewModel.GraphOffsetX = _canvasOffset.X + delta.X;
+        _viewModel.GraphOffsetY = _canvasOffset.Y + delta.Y;
         e.Handled = true;
     }
 
@@ -100,6 +120,38 @@ internal sealed partial class PrototypeWindow : SukiWindow
         _canvasPointer = null;
     }
 
+    private void OnCanvasWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (_viewModel is null || e.Delta.Y == 0)
+        {
+            return;
+        }
+
+        var previous = _viewModel.GraphZoom;
+        var zoom = Math.Clamp(previous * Math.Pow(1.15, e.Delta.Y), 0.25, 3);
+        var point = e.GetPosition(DependencyViewport);
+        var ratio = zoom / previous;
+        _viewModel.GraphOffsetX = point.X - ((point.X - _viewModel.GraphOffsetX) * ratio);
+        _viewModel.GraphOffsetY = point.Y - ((point.Y - _viewModel.GraphOffsetY) * ratio);
+        _viewModel.GraphZoom = zoom;
+        e.Handled = true;
+    }
+
+    private void OnFitCanvas(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        var graph = _viewModel.DependencyGraph;
+        var bounds = DependencyViewport.Bounds;
+        var zoom = Math.Clamp(Math.Min(bounds.Width / graph.Width, bounds.Height / graph.Height), 0.25, 3);
+        _viewModel.GraphZoom = zoom;
+        _viewModel.GraphOffsetX = (bounds.Width - (graph.Width * zoom)) / 2;
+        _viewModel.GraphOffsetY = (bounds.Height - (graph.Height * zoom)) / 2;
+    }
+
     private async void OnSettingsRequested(object? sender, EventArgs e)
     {
         if (_settingsWindow is not null || _viewModel?.Settings is not { } settings)
@@ -116,6 +168,7 @@ internal sealed partial class PrototypeWindow : SukiWindow
         finally
         {
             _settingsWindow = null;
+            _viewModel?.RefreshAllocationPreview();
         }
     }
 
@@ -163,6 +216,7 @@ internal sealed partial class PrototypeWindow : SukiWindow
         {
             _viewModel.PropertyChanged -= OnViewModelChanged;
             _viewModel.SettingsRequested -= OnSettingsRequested;
+            _viewModel.FocusChatRequested -= OnFocusChatRequested;
         }
 
         if (_conversation is null)

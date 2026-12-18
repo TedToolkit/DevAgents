@@ -28,12 +28,13 @@
             <Setter Property="Padding" Value="15" />
         </Style>
     </suki:SukiWindow.Styles>
-    <Grid RowDefinitions="*,Auto" Background="#F4F6FA">
+    <Grid Background="#F4F6FA">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="20" Spacing="14">
                 <StackPanel Spacing="4">
                     <TextBlock Text="{Binding Scope}" FontWeight="SemiBold" FontSize="18" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding GuidanceSources}" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="Changes take effect immediately." Classes="muted" />
                 </StackPanel>
                 <Border Classes="panel" IsVisible="{Binding IsWorkspace}">
                     <StackPanel Spacing="10">
@@ -44,6 +45,8 @@
                             <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding Workspace.MaxAgents}" />
                         </Grid>
                         <TextBlock Text="This limit is shared by all registered projects." Classes="muted" />
+                        <TextBlock Text="Default agent allocation" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding Workspace.AgentAllocationModes}" SelectedItem="{Binding Workspace.AgentAllocation}" HorizontalAlignment="Stretch" />
                     </StackPanel>
                 </Border>
                 <Border Classes="panel" IsVisible="{Binding IsGroup}">
@@ -68,7 +71,7 @@
                         <TextBlock Text="GitHub" FontWeight="SemiBold" />
                         <TextBox PasswordChar="●" PlaceholderText="Personal access token (prototype)" />
                         <TextBlock Text="GitLab" FontWeight="SemiBold" />
-                        <TextBox Text="{Binding Workspace.GitLabUrl}" PlaceholderText="GitLab server URL" />
+                        <TextBox Text="{Binding Workspace.GitLabUrl, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="GitLab server URL" />
                         <TextBox PasswordChar="●" PlaceholderText="Personal access token (prototype)" />
                         <TextBlock Text="Production tokens are held by the host. These prototype inputs are illustrative." Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
@@ -105,17 +108,47 @@
                 </Border>
                 <Border Classes="panel" IsVisible="{Binding IsProject}">
                     <StackPanel Spacing="10">
+                        <TextBlock Text="Issue enrollment" Classes="section" />
+                        <TextBlock Text="Only issues matching all specified requirements become managed Tasks. Leave a field empty to ignore it." Classes="muted" TextWrapping="Wrap" />
+                        <TextBlock Text="Required label" Classes="muted" />
+                        <TextBox Text="{Binding Project.TaskLabel, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional issue label" />
+                        <TextBlock Text="Required milestone" Classes="muted" />
+                        <TextBox Text="{Binding Project.TaskMilestone, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional milestone" />
+                        <TextBlock Text="Required assignee" Classes="muted" />
+                        <TextBox Text="{Binding Project.TaskAssignee, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional username" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel" IsVisible="{Binding IsProject}">
+                    <StackPanel Spacing="10">
                         <TextBlock Text="Task automation" Classes="section" />
                         <Grid ColumnDefinitions="*,110" ColumnSpacing="12">
                             <TextBlock Text="Maximum concurrent agents in this project" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding Project.MaxAgents}" />
                         </Grid>
+                        <TextBlock Text="Agent allocation" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding Project.AgentAllocationModes}" SelectedItem="{Binding Project.AgentAllocation}" HorizontalAlignment="Stretch" />
+                        <CheckBox Content="Require independent reviewer sessions" IsChecked="{Binding Project.IndependentReviewer}" />
                         <TextBlock Text="Default delivery method" Classes="muted" />
                         <ComboBox ItemsSource="{Binding Project.DeliveryMethods}" SelectedItem="{Binding Project.DeliveryMethod}" HorizontalAlignment="Stretch" />
                         <TextBlock Text="Tasks use one worktree and checkpoint commits. Delivery squashes the reviewed changes into one commit." Classes="muted" TextWrapping="Wrap" />
                         <TextBlock Text="Automatically queue issues with this label" Classes="muted" />
-                        <TextBox Text="{Binding Project.AutoQueueLabel}" PlaceholderText="Optional label" />
+                        <TextBox Text="{Binding Project.AutoQueueLabel, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional label" />
                         <TextBlock Text="Leave empty to queue tasks manually. Matching issues enter the queue under project policy." Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel" IsVisible="{Binding IsProject}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Continuous quality" Classes="section" />
+                        <CheckBox Content="Enable recurring repository audits" IsChecked="{Binding Project.QualityAuditEnabled}" />
+                        <Grid ColumnDefinitions="*,110" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="7" IsEnabled="{Binding Project.QualityAuditEnabled}">
+                            <TextBlock Text="Audit after integrated tasks" VerticalAlignment="Center" />
+                            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="100" Increment="1" FormatString="0" Value="{Binding Project.AuditAfterIntegrations}" />
+                            <TextBlock Grid.Row="1" Text="Or after days" VerticalAlignment="Center" />
+                            <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="90" Increment="1" FormatString="0" Value="{Binding Project.AuditIntervalDays}" />
+                        </Grid>
+                        <CheckBox Content="Automatically queue published audit issues" IsChecked="{Binding Project.QueueAuditIssues}" />
+                        <CheckBox Content="Send a recurring activity summary to project chat" IsChecked="{Binding Project.RecurringDigest}" />
+                        <TextBlock Text="Issue publication and integration follow Agent permissions." Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
                 <Border Classes="panel" IsVisible="{Binding IsProject}">
@@ -137,11 +170,5 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
-        <Border Grid.Row="1" Background="White" BorderBrush="#DAE2EE" BorderThickness="0,1,0,0" Padding="18,12">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <TextBlock Text="Changes apply to this prototype session." Classes="muted" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Content="Done" Click="OnDone" Background="#2563D5" Foreground="White" Padding="18,8" />
-            </Grid>
-        </Border>
     </Grid>
 </suki:SukiWindow>

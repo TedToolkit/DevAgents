@@ -16,6 +16,8 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
 
     public ObservableCollection<PrototypeTask> Tasks { get; } = [];
 
+    public ObservableCollection<PrototypeCodeReview> Reviews { get; } = [];
+
     public ObservableCollection<PrototypeMessage> Conversation { get; } = [];
 
     public PrototypeGuidance Guidance { get; } = new();
@@ -24,7 +26,42 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
     public partial string AutoQueueLabel { get; set; } = "";
 
     [ObservableProperty]
+    public partial string TaskLabel { get; set; } = "devagents";
+
+    [ObservableProperty]
+    public partial string TaskMilestone { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string TaskAssignee { get; set; } = "";
+
+    public int PublishedIssueNumber { get; set; }
+
+    [ObservableProperty]
     public partial int MaxAgents { get; set; } = 2;
+
+    public IReadOnlyList<string> AgentAllocationModes { get; } =
+        ["Use workspace default", "Per task", "Per TDD slice", "Per role", "Per stage",];
+
+    [ObservableProperty]
+    public partial string AgentAllocation { get; set; } = "Use workspace default";
+
+    [ObservableProperty]
+    public partial bool IndependentReviewer { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool QualityAuditEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial int AuditAfterIntegrations { get; set; } = 5;
+
+    [ObservableProperty]
+    public partial int AuditIntervalDays { get; set; } = 7;
+
+    [ObservableProperty]
+    public partial bool QueueAuditIssues { get; set; }
+
+    [ObservableProperty]
+    public partial bool RecurringDigest { get; set; }
 
     public IReadOnlyList<string> DeliveryMethods { get; } = ["Pull / merge request", "Direct commit",];
 
@@ -45,14 +82,16 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
 
     public PrototypeCapability IssueClosure { get; } = new("Close issues", "Ask for approval");
 
-    public PrototypeCapability ScheduledDiscovery { get; } = new("Scheduled discovery", "Disabled");
+    public PrototypeCapability IncomingReview { get; } = new("Analyze incoming PR/MR", "Automatic");
+
+    public PrototypeCapability ReviewPublication { get; } = new("Publish code reviews", "Ask for approval");
 
     public IReadOnlyList<PrototypeCapability> Capabilities
     {
         get
         {
             return [IssueAnalysis, Implementation, DraftDelivery, IssuePublication, Comments, Integration,
-                IssueClosure, ScheduledDiscovery,];
+                IssueClosure, IncomingReview, ReviewPublication,];
         }
     }
 }
