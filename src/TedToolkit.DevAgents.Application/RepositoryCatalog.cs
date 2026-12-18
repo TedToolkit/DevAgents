@@ -31,7 +31,12 @@ public sealed class RepositoryCatalog(IEnumerable<IRepositoryProvider> providers
 
     public Task<RepositorySnapshot> InspectAsync(RepositoryReference repository, in CancellationToken cancellationToken)
     {
+        return GetProvider(repository).InspectAsync(repository, cancellationToken);
+    }
+
+    public IRepositoryProvider GetProvider(RepositoryReference repository)
+    {
         ArgumentNullException.ThrowIfNull(repository);
-        return _providers[repository.Platform].InspectAsync(repository, cancellationToken);
+        return _providers[repository.Platform];
     }
 }

@@ -4,6 +4,7 @@
 - All source comments, user-facing text, documentation, Issues, and pull requests are written in English.
 - Use `TedToolkit.Build.Sdk` for common build and analysis policy, and prefer existing TedToolkit packages for suitable reusable capabilities.
 - Application owns use cases, repository models, and external service contracts. Reuse Codex SDK account, thread, turn, and item types directly. Infrastructure implements execution and repository integration. The Desktop executable's `Program` composes generated `TedToolkit.DependencyInjection` modules.
+- Prefer typed, maintained library clients for external systems. Use Octokit for GitHub, NGitLab for GitLab, and typed C# models for Codex structured output.
 - Use the current [product intent](docs/product/README.md), [architecture](docs/architecture/README.md), and [development plan](docs/development-plan.md) when designing changes.
 - Use TedToolkit project-development Skills for design, implementation, verification, and independent review. Preserve the documented approval source for delegated actions.
 - Passenger and Codex are required execution tools. Open `TedToolkit.DevAgents.slnx` specifically when using Passenger for this project. Prefer its semantic navigation, diagnostics, and refactoring capabilities for authorized C# changes. Verify the resulting candidate with the repository's build and tests.

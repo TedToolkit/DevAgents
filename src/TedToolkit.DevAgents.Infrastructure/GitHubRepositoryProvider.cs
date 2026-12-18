@@ -1,10 +1,12 @@
+using Octokit;
+
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application;
 
 namespace TedToolkit.DevAgents.Infrastructure;
 
 [Singleton<IRepositoryProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-public sealed class GitHubRepositoryProvider(HttpClient client) : IRepositoryProvider
+public sealed class GitHubRepositoryProvider : IRepositoryProvider
 {
     public RepositoryPlatform Platform
     {
@@ -14,15 +16,72 @@ public sealed class GitHubRepositoryProvider(HttpClient client) : IRepositoryPro
         }
     }
 
-    public async Task<RepositorySnapshot> InspectAsync(RepositoryReference repository, CancellationToken cancellationToken)
+    public async Task<RepositorySnapshot> InspectAsync(Application.RepositoryReference repository, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);
-        var segments = RepositoryApi.ParseProjectPath(repository.Project, 2, 2);
-        var path = "repos/" + string.Join('/', segments.Select(Uri.EscapeDataString));
-        var result = await RepositoryApi.GetAsync(client, repository, path, false, cancellationToken).ConfigureAwait(false);
-        return new RepositorySnapshot(
-            result.GetProperty("full_name").GetString()!,
-            result.GetProperty("default_branch").GetString() ?? "",
-            new Uri(result.GetProperty("html_url").GetString()!, UriKind.Absolute));
+        var (client, owner, name) = Connect(repository);
+        try
+        {
+            var result = await client.Repository.Get(owner, name).WaitAsync(cancellationToken).ConfigureAwait(false);
+            return new(result.FullName, result.DefaultBranch ?? "", new Uri(result.HtmlUrl));
+        }
+        catch (ApiException exception)
+        {
+            throw new HttpRequestException(exception.Message, exception, exception.StatusCode);
+        }
+    }
+
+    public async Task<IReadOnlyList<RepositoryIssue>> ListIssuesAsync(
+        Application.RepositoryReference repository, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        var (client, owner, name) = Connect(repository);
+        try
+        {
+            var request = new RepositoryIssueRequest() { State = ItemStateFilter.All, };
+            var issues = await client.Issue.GetAllForRepository(owner, name, request).WaitAsync(cancellationToken).ConfigureAwait(false);
+            return issues.Where(issue => issue.PullRequest is null).Select(ReadIssue).ToArray();
+        }
+        catch (ApiException exception)
+        {
+            throw new HttpRequestException(exception.Message, exception, exception.StatusCode);
+        }
+    }
+
+    public async Task<RepositoryIssue> CreateIssueAsync(
+        Application.RepositoryReference repository, string title, string body, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        ArgumentException.ThrowIfNullOrWhiteSpace(repository.CredentialVariable);
+        var (client, owner, name) = Connect(repository);
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            var issue = await client.Issue.Create(owner, name, new NewIssue(title) { Body = body, }).ConfigureAwait(false);
+            return ReadIssue(issue);
+        }
+        catch (ApiException exception)
+        {
+            throw new HttpRequestException(exception.Message, exception, exception.StatusCode);
+        }
+    }
+
+    private static (GitHubClient Client, string Owner, string Name) Connect(Application.RepositoryReference repository)
+    {
+        var token = RepositoryConnection.ReadCredential(repository);
+        var segments = RepositoryConnection.ParseProjectPath(repository.Project, 2, 2);
+        var client = new GitHubClient(new Connection(new ProductHeaderValue("TedToolkit.DevAgents"), repository.ApiBaseUri));
+        client.SetRequestTimeout(TimeSpan.FromSeconds(30));
+        if (token is not null)
+        {
+            client.Credentials = new(token);
+        }
+
+        return (client, segments[0], segments[1]);
+    }
+
+    private static RepositoryIssue ReadIssue(Issue issue)
+    {
+        return new(issue.Number, issue.Title, issue.Body ?? "", issue.State.Value == ItemState.Closed, new Uri(issue.HtmlUrl));
     }
 }

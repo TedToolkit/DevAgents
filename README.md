@@ -12,7 +12,7 @@ dotnet build -c Release
 dotnet run --project src/TedToolkit.DevAgents.Desktop
 ```
 
-The Avalonia desktop window uses SukiUI for a consistent interface and lets you check the Codex connection, inspect a GitHub or GitLab repository, and run a read-only analysis task in a local workspace.
+The Avalonia desktop window uses SukiUI for a consistent interface and lets you check the Codex connection, inspect a GitHub or GitLab repository, analyze a local workspace, and create a repository issue from a development objective.
 
 The host uses the `codex` executable on PATH by default. Set `DEVAGENTS_CODEX_EXECUTABLE` to select a different official CLI installation. Use `codex login` for ChatGPT subscription access. Passenger uses its standard platform installation path, or `DEVAGENTS_PASSENGER_EXECUTABLE` when installed elsewhere. DevAgents uses `JKToolKit.CodexSDK` to connect to the installed Codex and configures Passenger MCP for each dispatched workspace.
 
@@ -25,9 +25,14 @@ The command-line host also provides the following operations:
 ```shell
 dotnet run --project src/TedToolkit.DevAgents.Desktop -- --check-codex
 dotnet run --project src/TedToolkit.DevAgents.Desktop -- --analyze "/absolute/path/to/repository" "Summarize this repository's current architecture."
+dotnet run --project src/TedToolkit.DevAgents.Desktop -- --create-issue GitHub https://api.github.com/ owner/project DEVAGENTS_GITHUB_TOKEN "/absolute/path/to/repository" "Plan the issue-to-draft delivery workflow."
 ```
 
 For private repository inspection, provide a credential through a host environment variable and enter its name in the workspace interface. GitLab accepts a custom API base URL, including a self-managed server, port, and path prefix.
+
+Repository integrations use [Octokit](https://github.com/octokit/octokit.net) for GitHub and [NGitLab](https://github.com/ubisoft/NGitLab) for GitLab.
+
+Issue creation requires a repository credential with issue read/write access. The agent inspects the local workspace and proposes an issue using Codex subscription authentication. DevAgents checks existing issues and publishes or reuses the issue through the selected repository API. Repeating the same objective reuses the issue, including closed issues. The desktop action and `--create-issue` command authorize this repository write.
 
 ## Project guide
 
@@ -36,4 +41,4 @@ For private repository inspection, provide a credential through a host environme
 - [Development plan](docs/development-plan.md)
 - [Contributor guidance](CLAUDE.md)
 
-This initial implementation provides a subscription-connected agent console and read-only repository inspection. The development plan describes automated issue management, isolated implementation, independent review, persisted scheduling, and further integrations.
+The development plan describes the path from subscription-connected issue planning to isolated implementation, independent review, persisted scheduling, and further integrations.

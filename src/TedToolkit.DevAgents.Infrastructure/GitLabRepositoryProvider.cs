@@ -1,10 +1,13 @@
+using NGitLab;
+using NGitLab.Models;
+
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application;
 
 namespace TedToolkit.DevAgents.Infrastructure;
 
 [Singleton<IRepositoryProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-public sealed class GitLabRepositoryProvider(HttpClient client) : IRepositoryProvider
+public sealed class GitLabRepositoryProvider : IRepositoryProvider
 {
     public RepositoryPlatform Platform
     {
@@ -17,12 +20,72 @@ public sealed class GitLabRepositoryProvider(HttpClient client) : IRepositoryPro
     public async Task<RepositorySnapshot> InspectAsync(RepositoryReference repository, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);
-        var segments = RepositoryApi.ParseProjectPath(repository.Project, 2);
-        var path = "projects/" + Uri.EscapeDataString(string.Join('/', segments));
-        var result = await RepositoryApi.GetAsync(client, repository, path, true, cancellationToken).ConfigureAwait(false);
-        return new RepositorySnapshot(
-            result.GetProperty("path_with_namespace").GetString()!,
-            result.GetProperty("default_branch").GetString() ?? "",
-            new Uri(result.GetProperty("web_url").GetString()!, UriKind.Absolute));
+        var (client, path) = Connect(repository);
+        try
+        {
+            var result = await client.Projects.GetByNamespacedPathAsync(path, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return new(result.PathWithNamespace, result.DefaultBranch ?? "", new Uri(result.WebUrl));
+        }
+        catch (GitLabException exception)
+        {
+            throw new HttpRequestException(exception.Message, exception, exception.StatusCode);
+        }
+    }
+
+    public async Task<IReadOnlyList<RepositoryIssue>> ListIssuesAsync(RepositoryReference repository, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        var (client, path) = Connect(repository);
+        try
+        {
+            var project = await client.Projects.GetByNamespacedPathAsync(path, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var issues = new List<RepositoryIssue>();
+            await foreach (var issue in client.Issues.ForProjectAsync(project.Id).WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                issues.Add(ReadIssue(issue));
+            }
+
+            return issues;
+        }
+        catch (GitLabException exception)
+        {
+            throw new HttpRequestException(exception.Message, exception, exception.StatusCode);
+        }
+    }
+
+    public async Task<RepositoryIssue> CreateIssueAsync(
+        RepositoryReference repository, string title, string body, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        ArgumentException.ThrowIfNullOrWhiteSpace(repository.CredentialVariable);
+        var (client, path) = Connect(repository);
+        try
+        {
+            var project = await client.Projects.GetByNamespacedPathAsync(path, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var request = new IssueCreate() { ProjectId = project.Id, Title = title, Description = body, };
+            var issue = await client.Issues.CreateAsync(request, cancellationToken).ConfigureAwait(false);
+            return ReadIssue(issue);
+        }
+        catch (GitLabException exception)
+        {
+            throw new HttpRequestException(exception.Message, exception, exception.StatusCode);
+        }
+    }
+
+    private static (GitLabClient Client, string ProjectPath) Connect(RepositoryReference repository)
+    {
+        var token = RepositoryConnection.ReadCredential(repository);
+        var path = string.Join('/', RepositoryConnection.ParseProjectPath(repository.Project, 2));
+        var options = RequestOptions.Default;
+        options.HttpClientTimeout = TimeSpan.FromSeconds(30);
+        var server = repository.ApiBaseUri.AbsoluteUri.TrimEnd('/');
+        var client = token is null ? new GitLabClient(server, options) : new GitLabClient(server, token, options);
+        return (client, path);
+    }
+
+    private static RepositoryIssue ReadIssue(Issue issue)
+    {
+        return new(checked((int)issue.IssueId), issue.Title, issue.Description ?? "",
+            string.Equals(issue.State, nameof(IssueState.closed), StringComparison.OrdinalIgnoreCase), new Uri(issue.WebUrl));
     }
 }

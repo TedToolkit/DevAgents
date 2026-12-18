@@ -11,8 +11,6 @@ internal sealed class DependencyRegistrationTests
     public async Task GeneratedModulesResolveBothRepositoryProvidersAsync()
     {
         var services = new ServiceCollection();
-        using var client = new HttpClient();
-        services.AddSingleton(client);
         services.AddSingleton(new CodexRuntimeOptions("codex"));
         services.AddTedToolkitDevAgentsInfrastructureModule();
         var provider = services.BuildServiceProvider(new ServiceProviderOptions() { ValidateOnBuild = true, });
@@ -24,6 +22,7 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(platforms.Length).IsEqualTo(2);
         await Assert.That(provider.GetRequiredService<AgentWorkflow>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<RepositoryCatalog>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<IssueWorkflow>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<ICodexRuntime>()).IsNotNull();
     }
 }

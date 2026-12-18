@@ -43,7 +43,9 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : ICodexRunti
         string workingDirectory,
         string prompt,
         IProgress<string>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        JsonElement? outputSchema = null,
+        string? credentialVariable = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
@@ -53,7 +55,8 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : ICodexRunti
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
         try
         {
-            return await ExecuteAsync(workingDirectory, prompt, passenger, progress, timeout.Token).ConfigureAwait(false);
+            return await ExecuteAsync(workingDirectory, prompt, passenger, progress, outputSchema, credentialVariable, timeout.Token)
+                .ConfigureAwait(false);
         }
         catch (Exception exception) when (IsConnectionFailure(exception))
         {
@@ -66,9 +69,11 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : ICodexRunti
         string prompt,
         string passenger,
         IProgress<string>? progress,
+        JsonElement? outputSchema,
+        string? credentialVariable,
         CancellationToken cancellationToken)
     {
-        var codex = await StartAsync(workingDirectory, cancellationToken).ConfigureAwait(false);
+        var codex = await StartAsync(workingDirectory, cancellationToken, credentialVariable).ConfigureAwait(false);
         await using var codexLifetime = codex.ConfigureAwait(false);
         await ReadAccountAsync(codex, cancellationToken).ConfigureAwait(false);
 
@@ -92,7 +97,8 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : ICodexRunti
         }, cancellationToken).ConfigureAwait(false);
 
         var turn = await codex.StartTurnAsync(
-            thread.Id, new TurnStartOptions() { Input = [TurnInputItem.Text(prompt),], }, cancellationToken).ConfigureAwait(false);
+            thread.Id, new TurnStartOptions() { Input = [TurnInputItem.Text(prompt),], OutputSchema = outputSchema, }, cancellationToken)
+            .ConfigureAwait(false);
         await using var turnLifetime = turn.ConfigureAwait(false);
         if (progress is not null)
         {
@@ -108,7 +114,8 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : ICodexRunti
         return await turn.RunAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private Task<CodexAppServerClient> StartAsync(string workingDirectory, in CancellationToken cancellationToken)
+    private Task<CodexAppServerClient> StartAsync(
+        string workingDirectory, in CancellationToken cancellationToken, string? credentialVariable = null)
     {
         var launch = CodexLaunch.FromFileName(options.Executable)
             .WithArgs("app-server")
@@ -120,6 +127,11 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options) : ICodexRunti
             .WithEnvironment("GITLAB_TOKEN", "")
             .WithEnvironment("DEVAGENTS_GITHUB_TOKEN", "")
             .WithEnvironment("DEVAGENTS_GITLAB_TOKEN", "");
+        if (!string.IsNullOrWhiteSpace(credentialVariable))
+        {
+            launch = launch.WithEnvironment(credentialVariable, "");
+        }
+
         return CodexAppServerClient.StartAsync(new CodexAppServerClientOptions()
         {
             Launch = launch,

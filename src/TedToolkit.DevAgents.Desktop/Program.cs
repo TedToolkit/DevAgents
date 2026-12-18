@@ -19,11 +19,6 @@ internal static class Program
         var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE") ?? "codex";
         var services = new ServiceCollection();
         services.AddSingleton(new CodexRuntimeOptions(executable));
-        services.AddSingleton(_ =>
-        {
-            var handler = new HttpClientHandler() { AllowAutoRedirect = false, CheckCertificateRevocationList = true, };
-            return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30), };
-        });
         services.AddTedToolkitDevAgentsDesktopModule();
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions() { ValidateOnBuild = true, ValidateScopes = true, });
         var workflow = provider.GetRequiredService<AgentWorkflow>();
@@ -35,6 +30,12 @@ internal static class Program
         if (args is ["--analyze", var workingDirectory, var prompt])
         {
             return AnalyzeAsync(workflow, workingDirectory, prompt).GetAwaiter().GetResult();
+        }
+
+        if (args is ["--create-issue", var platform, var apiAddress, var project, var credential, var workspace, var objective])
+        {
+            var issues = provider.GetRequiredService<IssueWorkflow>();
+            return CreateIssueAsync(issues, platform, apiAddress, project, credential, workspace, objective).GetAwaiter().GetResult();
         }
 
         using var lifetime = new ClassicDesktopStyleApplicationLifetime()
@@ -73,5 +74,26 @@ internal static class Program
 
         Console.WriteLine($"Turn {result.TurnId} {result.Status}.");
         return result.Status == "completed" ? 0 : 1;
+    }
+
+    private static async Task<int> CreateIssueAsync(
+        IssueWorkflow workflow, string platform, string apiAddress, string project,
+        string credential, string workspace, string objective)
+    {
+        try
+        {
+            var repository = new RepositoryReference(Enum.Parse<RepositoryPlatform>(platform, true),
+                new Uri(apiAddress, UriKind.Absolute), project, credential);
+            var result = await workflow.CreateAsync(repository, workspace, objective, CancellationToken.None).ConfigureAwait(false);
+            Console.WriteLine($"{(result.Created ? "Created" : "Reused")} #{result.Issue.Number}: {result.Issue.Title}");
+            Console.WriteLine(result.Issue.WebUrl);
+            return 0;
+        }
+        catch (Exception exception) when (exception is ArgumentException or UriFormatException or HttpRequestException
+            or InvalidOperationException or IOException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            await Console.Error.WriteLineAsync(exception.Message).ConfigureAwait(false);
+            return 1;
+        }
     }
 }
