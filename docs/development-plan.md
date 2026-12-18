@@ -1,6 +1,6 @@
 # V0.1 development plan
 
-Status: paused pending review of the complete [product design](product/design.md) and [architecture proposal](architecture/project-task-orchestration.md). The milestones below record the prior bootstrap direction. Release scope and sequencing will be reconsidered after product review.
+Status: paused pending review of the complete [product design](product/design.md) and [architecture proposal](architecture/project-task-orchestration.md), consolidated from the confirmed desktop prototype direction. The milestones below record the prior bootstrap direction. Release scope and sequencing will be reconsidered after product and architecture review.
 
 The first release will discover one evidence-backed repository issue, create it once, implement the authorized change in isolation, create a draft PR or MR, obtain independent review and CI proof, and place the final candidate before the owner for merge.
 
@@ -15,7 +15,7 @@ The first release will discover one evidence-backed repository issue, create it 
 
 Initial work establishes the application and first vertical slice. The subsequent milestones introduce external repository mutations and autonomous scheduling only through explicitly configured project authority.
 
-The SDK-based adapter has verified ChatGPT subscription authentication and an installed Passenger IDE. A read-only turn returned the exact first heading of this repository's product document and the App Server emitted a completed `passenger/editor_text` MCP tool call. This establishes the first self-development tool integration using the new application. The consolidated Desktop solution builds in Release with zero warnings and errors, all four deterministic tests pass, and the SukiUI desktop window starts successfully.
+The bootstrap verified ChatGPT subscription authentication and installed Passenger IDE integration. A read-only turn returned the first heading of the product document and the App Server emitted a completed `passenger/editor_text` MCP tool call. Repository issue creation and retry deduplication were subsequently exercised against the DevAgents repository. The desktop prototype and seven existing automated tests have been verified during product design. The implementation order remains pending review.
 
 Each new delivery is scoped and verified using the TedToolkit project-development workflow. The first release uses Codex subscription authentication. Additional Agent runtimes, a richer management UI, and automatic merges under explicit repository policy are subsequent expansions.
 

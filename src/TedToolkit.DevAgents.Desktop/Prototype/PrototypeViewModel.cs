@@ -11,6 +11,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     private readonly PrototypeTask _emptyTask = new(0, "", "");
 
+    private readonly Stack<PrototypeLocation> _history = [];
+
     private string _lastRequest = "";
 
     public PrototypeViewModel()
@@ -28,6 +30,33 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     public IReadOnlyList<string> Filters { get; } = ["All", "Ready", "Running", "Blocked", "Review", "Backlog", "Completed",];
 
     public IReadOnlyList<string> TaskTabs { get; } = ["Workflow", "Description", "Acceptance", "Delivery",];
+
+    public bool CanGoBack
+    {
+        get
+        {
+            return _history.Count > 0;
+        }
+    }
+
+    public string BackTooltip
+    {
+        get
+        {
+            if (!_history.TryPeek(out var location))
+            {
+                return "Back";
+            }
+
+            return location.Page switch
+            {
+                PrototypePage.Task => $"Back to task {location.Task?.Reference}",
+                PrototypePage.Settings => "Back to project settings",
+                PrototypePage.Guidance => "Back to engineering rules",
+                _ => "Back to tasks",
+            };
+        }
+    }
 
     public PrototypeGuidance WorkspaceGuidance { get; } = new()
     {
@@ -363,8 +392,9 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     partial void OnTaskListSelectionChanged(PrototypeTask? value)
     {
-        if (value is not null)
+        if (value is not null && value != SelectedTask)
         {
+            RememberLocation();
             SelectedTask = value;
         }
     }
@@ -372,6 +402,9 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void OpenTasks()
     {
+        _history.Clear();
+        OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(BackTooltip));
         TaskListSelection = null;
         SelectedTask = null;
         Page = PrototypePage.Tasks;
@@ -381,8 +414,37 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void GoBack()
+    {
+        if (!_history.TryPop(out var location))
+        {
+            return;
+        }
+
+        TaskListSelection = null;
+        SelectedTask = location.Task;
+        Page = location.Page;
+        WorkspaceRules = location.WorkspaceRules;
+        Filter = location.Filter;
+        TaskTab = location.TaskTab;
+        if (location.Step is { } step)
+        {
+            SelectedStep = Workflow.FirstOrDefault(item => item.Stage == step.Stage && item.Iteration == step.Iteration) ?? SelectedStep;
+        }
+
+        OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(BackTooltip));
+    }
+
+    [RelayCommand]
     private void OpenWorkspaceRules()
     {
+        if (Page == PrototypePage.Guidance && WorkspaceRules)
+        {
+            return;
+        }
+
+        RememberLocation();
         SelectedTask = null;
         WorkspaceRules = true;
         Page = PrototypePage.Guidance;
@@ -391,6 +453,12 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void OpenGroupRules()
     {
+        if (Page == PrototypePage.Guidance && !WorkspaceRules)
+        {
+            return;
+        }
+
+        RememberLocation();
         SelectedTask = null;
         WorkspaceRules = false;
         Page = PrototypePage.Guidance;
@@ -399,6 +467,12 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void OpenSettings()
     {
+        if (Page == PrototypePage.Settings)
+        {
+            return;
+        }
+
+        RememberLocation();
         SelectedTask = null;
         Page = PrototypePage.Settings;
     }
@@ -527,6 +601,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             item => task.Dependency.StartsWith(item.Reference + " ·", StringComparison.Ordinal));
         if (dependency is not null)
         {
+            RememberLocation();
             SelectedTask = dependency;
         }
         else
@@ -562,7 +637,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void Discover()
     {
-        OpenTasks();
         var task = AddTask("Discover repository maintenance opportunities",
             "Inspect the repository and its issue backlog for actionable findings.");
         task.Eligibility = "Allowed";
@@ -612,6 +686,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     private PrototypeTask AddTask(string title, string objective)
     {
+        RememberLocation();
         if (GroupScope && SelectedTask is null && TaskTargetProject is { } target)
         {
             SelectedProject = target;
@@ -644,4 +719,14 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         SelectedStep = Workflow.LastOrDefault(step => step.State is "Running" or "Ready for owner")
                        ?? (TaskDetails.State == "Completed" ? Workflow[^1] : Workflow[0]);
     }
+
+    private void RememberLocation()
+    {
+        _history.Push(new PrototypeLocation(Page, SelectedTask, Filter, TaskTab, WorkspaceRules, SelectedStep));
+        OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(BackTooltip));
+    }
+
+    private sealed record PrototypeLocation(
+        PrototypePage Page, PrototypeTask? Task, string Filter, string TaskTab, bool WorkspaceRules, PrototypeWorkflowStep? Step);
 }

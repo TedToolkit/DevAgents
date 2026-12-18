@@ -1,8 +1,10 @@
 # Architecture
 
-Status: initial architecture, approved product direction on 2026-12-18. The implementation develops incrementally against the development plan.
+Status: existing foundation with a maintainer-confirmed prototype direction, 2026-12-18. The complete product architecture is under review.
 
-The [project and task orchestration proposal](project-task-orchestration.md) extends these boundaries for the complete product described in the [product design draft](../product/design.md). It retains the three existing projects and introduces explicit project isolation, issue-backed task dependency management, execution eligibility, agent runs, conversations, and a shared application surface for the desktop, CLI, and MCP.
+The [project and task orchestration proposal](project-task-orchestration.md) is the intended architecture for the complete product described in the [product design draft](../product/design.md). It consolidates the domain model, native repository namespaces, task dependency and eligibility rules, the agent execution and iterative review lifecycle, application state, remote operation recovery, and shared entry points. It retains the three existing production projects. The baseline below describes the current solution direction and its verified foundation; backend implementation planning remains paused during design review.
+
+The existing foundation provides authenticated read-only Codex and Passenger runs, typed GitHub and GitLab repository adapters, repository issue creation and retry deduplication, and the desktop product prototype. The proposed coordinator and durable task lifecycle are architectural requirements for subsequent delivery design.
 
 ## Dependency boundaries
 
