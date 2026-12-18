@@ -8,7 +8,7 @@ The primary consumers are individual developers and maintainers of one or more i
 
 The product offers a conversational workspace, issue-backed task management, explicit task dependencies, automated engineering work, and reviewable delivery. Provider-native groups and subgroups organize independent projects for aggregate management. Each project represents exactly one Git repository, and cross-repository collaboration occurs through repository issues. Codex provides model inference and subscription authentication. Passenger provides semantic engineering tooling for C# workspaces.
 
-Published task requirements and native issue status are authoritative in GitHub or GitLab. DevAgents owns task status, dependencies, orchestration and agent history. The task lifecycle is the assignment and progress interface. Development follows test-driven development (TDD). The detailed role, delegation, and delivery policies remain under product review.
+Published task requirements and native issue status are authoritative in GitHub or GitLab. DevAgents owns task status, dependencies, orchestration and agent history. The task lifecycle is the assignment and progress interface. Development follows test-driven development (TDD). The confirmed default delegation policy permits autonomous development, review and draft PR/MR delivery. Issue or comment publication and merging require approval by default. Detailed role and completion policies remain under product review.
 
 The product succeeds when maintainers can understand what needs attention, see which work is ready or blocked, guide agents through conversations and tasks, and receive verifiable results with minimal manual coordination. Human owners determine project direction and delegation rules.
 

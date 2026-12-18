@@ -35,6 +35,28 @@
                     <TextBlock Text="{Binding Scope}" FontWeight="SemiBold" FontSize="18" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding GuidanceSources}" Classes="muted" TextWrapping="Wrap" />
                 </StackPanel>
+                <Border Classes="panel" IsVisible="{Binding IsWorkspace}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Workspace" Classes="section" />
+                        <TextBlock Text="devagents.workspace.json · Git-managed configuration" Classes="muted" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="*,110" ColumnSpacing="12">
+                            <TextBlock Text="Maximum concurrent agents" VerticalAlignment="Center" />
+                            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding Workspace.MaxAgents}" />
+                        </Grid>
+                        <TextBlock Text="This limit is shared by all registered projects." Classes="muted" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel" IsVisible="{Binding IsWorkspace}">
+                    <StackPanel Spacing="9">
+                        <TextBlock Text="Repository connections" Classes="section" />
+                        <TextBlock Text="GitHub" FontWeight="SemiBold" />
+                        <TextBox PasswordChar="●" PlaceholderText="Personal access token (prototype)" />
+                        <TextBlock Text="GitLab" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding Workspace.GitLabUrl}" PlaceholderText="GitLab server URL" />
+                        <TextBox PasswordChar="●" PlaceholderText="Personal access token (prototype)" />
+                        <TextBlock Text="Production tokens are held by the host. These prototype inputs are illustrative." Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
                 <Border Classes="panel" IsVisible="{Binding IsProject}">
                     <StackPanel Spacing="9">
                         <TextBlock Text="Repository" Classes="section" />
@@ -48,16 +70,19 @@
                 </Border>
                 <Border Classes="panel">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="Engineering rules" Classes="section" />
-                        <TextBlock Text="Architecture" Classes="muted" />
+                        <TextBlock Text="Engineering documents" Classes="section" />
+                        <TextBlock Text="docs/architecture/README.md" Classes="muted" />
                         <TextBox Text="{Binding Guidance.Architecture}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="78"
                                  PlaceholderText="Architecture requirements and design principles..." />
-                        <TextBlock Text="Code and conventions" Classes="muted" />
+                        <TextBlock Text="docs/principles/README.md" Classes="muted" />
                         <TextBox Text="{Binding Guidance.Coding}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="78"
                                  PlaceholderText="Coding conventions, libraries and tooling..." />
-                        <TextBlock Text="Verification" Classes="muted" />
+                        <TextBlock Text="docs/development/verification.md" Classes="muted" />
                         <TextBox Text="{Binding Guidance.Verification}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="78"
                                  PlaceholderText="Build, test and review expectations..." />
+                        <TextBlock Text="docs/development/commits.md" Classes="muted" />
+                        <TextBox Text="{Binding Guidance.Commits}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="78"
+                                 PlaceholderText="Commit message and squash conventions..." />
                     </StackPanel>
                 </Border>
                 <Border Classes="panel" IsVisible="{Binding IsProject}">
@@ -73,21 +98,33 @@
                 <Border Classes="panel" IsVisible="{Binding IsProject}">
                     <StackPanel Spacing="10">
                         <TextBlock Text="Task automation" Classes="section" />
+                        <Grid ColumnDefinitions="*,110" ColumnSpacing="12">
+                            <TextBlock Text="Maximum concurrent agents in this project" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding Project.MaxAgents}" />
+                        </Grid>
+                        <TextBlock Text="Default delivery method" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding Project.DeliveryMethods}" SelectedItem="{Binding Project.DeliveryMethod}" HorizontalAlignment="Stretch" />
+                        <TextBlock Text="Tasks use one worktree and checkpoint commits. Delivery squashes the reviewed changes into one commit." Classes="muted" TextWrapping="Wrap" />
                         <TextBlock Text="Automatically queue issues with this label" Classes="muted" />
                         <TextBox Text="{Binding Project.AutoQueueLabel}" PlaceholderText="Optional label" />
                         <TextBlock Text="Leave empty to queue tasks manually. Matching issues enter the queue under project policy." Classes="muted" TextWrapping="Wrap" />
-                        <CheckBox Content="Allow agent implementation" IsChecked="{Binding Project.AllowImplementation}" />
-                        <CheckBox Content="Allow draft PR/MR publication" IsChecked="{Binding Project.AllowPublication}" />
-                        <CheckBox Content="Allow issue analysis" IsChecked="{Binding Project.AllowIssueAnalysis}" />
-                        <CheckBox Content="Allow issue creation" IsChecked="{Binding Project.AllowIssueCreation}" />
-                        <CheckBox Content="Allow issue comments" IsChecked="{Binding Project.AllowComments}" />
                     </StackPanel>
                 </Border>
                 <Border Classes="panel" IsVisible="{Binding IsProject}">
                     <StackPanel Spacing="9">
-                        <TextBlock Text="Discovery" Classes="section" />
-                        <CheckBox Content="Allow scheduled repository discovery" IsChecked="{Binding Project.AllowDiscovery}" />
-                        <TextBlock Text="Findings enter the repository backlog under the project's policy." Classes="muted" TextWrapping="Wrap" />
+                        <TextBlock Text="Agent permissions" Classes="section" />
+                        <TextBlock Text="Automatic actions run within project policy. Approval requests appear on the task." Classes="muted" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding Project.Capabilities}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PrototypeCapability">
+                                    <Grid ColumnDefinitions="*,175" ColumnSpacing="12" Margin="0,4">
+                                        <TextBlock Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Mode}"
+                                                  HorizontalAlignment="Stretch" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </Border>
             </StackPanel>

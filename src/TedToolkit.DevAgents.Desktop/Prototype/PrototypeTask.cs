@@ -52,7 +52,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     [NotifyPropertyChangedFor(nameof(CanChangeDependencies))]
     [NotifyPropertyChangedFor(nameof(CanRetry))]
     [NotifyPropertyChangedFor(nameof(CanCancel))]
-    [NotifyPropertyChangedFor(nameof(CanQueue), nameof(CanPause), nameof(QueueAction), nameof(ExecutionHint))]
+    [NotifyPropertyChangedFor(nameof(CanQueue), nameof(CanPause), nameof(QueueAction), nameof(ExecutionHint), nameof(WorktreeStatus))]
     [NotifyPropertyChangedFor(nameof(StateIcon))]
     [NotifyPropertyChangedFor(nameof(StateTooltip))]
     public partial string State { get; set; } = "Backlog";
@@ -74,6 +74,16 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     public partial string Agent { get; set; } = "Unassigned";
 
     public string Delivery { get; init; } = "Pending execution";
+
+    public IReadOnlyList<string> DeliveryMethods { get; } = ["Use project default", "Pull / merge request", "Direct commit",];
+
+    [ObservableProperty]
+    public partial string DeliveryMethod { get; set; } = "Use project default";
+
+    public IReadOnlyList<string> IntegrationModes { get; } = ["Use project policy", "Ask for approval", "Automatic",];
+
+    [ObservableProperty]
+    public partial string IntegrationMode { get; set; } = "Use project policy";
 
     public string Changes { get; init; } = "A change summary and verification results will appear here when a candidate is available.";
 
@@ -128,6 +138,20 @@ internal sealed partial class PrototypeTask(int number, string title, string des
         get
         {
             return State == "Paused" ? "Resume" : "Queue task";
+        }
+    }
+
+    public string WorktreeStatus
+    {
+        get
+        {
+            return State switch
+            {
+                "Completed" => "Worktree removed after confirmed delivery",
+                "Running" or "Review" or "Failed" => "Isolated task worktree retained",
+                "Paused" or "Canceled" => "Retain any existing worktree for recovery or cleanup",
+                _ => "Worktree allocated when development starts",
+            };
         }
     }
 

@@ -31,7 +31,8 @@ internal static class PrototypeWorkflowData
 
             var next = task.PriorWorkflowSteps.LastOrDefault(step => step.State == "Failed") is { } failedStage
                 ? new PrototypeWorkflowStep(failedStage.Stage, failedStage.Agent, "Waiting", "A new attempt is queued.",
-                    "The previous failure remains visible. Readiness will be reassessed before execution.", [], failedStage.Iteration)
+                    "Previous failure remains visible. Reassess readiness before execution.",
+                    [], failedStage.Iteration, failedStage.Slice)
                 : new PrototypeWorkflowStep("Resume", "Coordinator", "Waiting", "The task is queued for continuation.",
                     "The previous stages remain visible. Check current requirements, prerequisites and project policy.", []);
             return [.. task.PriorWorkflowSteps, next,];
@@ -46,6 +47,22 @@ internal static class PrototypeWorkflowData
                     [new("Candidate", "Intermittent mesh report", "Reproduction and issue deduplication are needed before publication."),]),
                 new("Triage", "Planner", "Waiting", "Prepare findings as repository issue proposals.",
                     "Discovery evidence is required first.", []),
+            ];
+        }
+
+        if (task.State == "Blocked" && task.Dependency.Contains("External issue", StringComparison.Ordinal))
+        {
+            return
+            [
+                new("Plan", "Planner", "Completed", "Investigated the compatibility requirement.", task.Description, []),
+                new("Review", "Reviewer", "Changes requested", "The correction belongs to the dependency repository.",
+                    "The original change needs a stable diagnostic contract before implementation can continue.",
+                    [new("Blocking", "External contract required", "Track the required behavior in the Passenger issue."),]),
+                new("Issue proposal", "Issue Author", "Completed", "Prepared a sanitized issue using the destination contribution guide.",
+                    "Checked for duplicates and included only a reproducible contract requirement and acceptance criteria.", []),
+                new("Issue link", "Coordinator", "Completed", "Linked the authorized native issue.", task.Dependency, []),
+                new("Wait", "Coordinator", "Blocked", "Waiting for the external prerequisite.",
+                    "The coordinator will reassess the plan after the linked issue delivers the required contract.", []),
             ];
         }
 
@@ -66,27 +83,33 @@ internal static class PrototypeWorkflowData
         {
             return
             [
-                new("Plan", "Planner", "Completed", "Confirmed the scope and acceptance criteria.", task.Description, []),
-                Red(1, "Reproduced the tolerance regression with a failing assertion."),
+                new("Plan", "Planner", "Completed", "Planned two vertical slices: comparison behavior and equality boundary.",
+                    "The whole task acceptance test covers both comparison cases. Each slice has focused regression proof.", []),
+                AcceptanceRed(),
+                Red(1, "Reproduced the tolerance regression with a failing unit assertion."),
                 new("Green · Code", "Developer", "Completed", "Implemented the first correction; the regression test passed.",
-                    task.Changes, [], 1),
+                    task.Changes, [], 1, 1),
                 Refactor(1),
-                new("Verify", "Verifier", "Completed", "The first candidate passed focused checks.",
-                    "The original tests passed on candidate 1.", [], 1),
-                new("Review", "Reviewer", "Changes requested", "Missing equality-boundary test. Return to Red.",
+                new("Verify", "Verifier", "Completed", "Slice 1 passed its focused checks.",
+                    "The original tests passed on candidate 1.", [], 1, 1),
+                new("Review", "Reviewer", "Changes requested", "Refine slice 2 with an equality-boundary regression test.",
                     "The first candidate requires additional regression coverage.",
-                    [new("Blocking", "Equality-boundary coverage missing", "Add a focused test near the tolerance boundary."),], 1),
+                    [new("Blocking", "Equality-boundary coverage missing", "Add a focused test near the tolerance boundary."),], 1, 1),
+                new("Plan", "Planner", "Completed", "Updated the next slice with the review finding.",
+                    "The task's acceptance criteria and approved scope remain the same.", [], 1, 2),
                 Red(2, "Added the boundary test and demonstrated the failure on candidate 1."),
                 new("Green · Code", "Developer", "Completed", "Corrected the boundary case; both regression tests pass.",
-                    task.Changes, [], 2),
+                    task.Changes, [], 1, 2),
                 Refactor(2),
-                new("Verify", "Verifier", "Completed", "Release build and focused regression checks passed on candidate 2.",
-                    task.Changes, [], 2),
+                new("Verify", "Verifier", "Completed", "Slice 2 and earlier regression checks passed on candidate 2.",
+                    task.Changes, [], 1, 2),
+                new("Acceptance · Verify", "Verifier", "Completed", "The overall acceptance tests pass on the integrated candidate.",
+                    "Both planned slices and all configured acceptance checks passed.", []),
                 new("Review", "Reviewer", "Completed", "Confirmed both regressions and resolved the blocking finding.",
                     "This review is bound to candidate 2. Earlier results remain visible.",
                     [new("Resolved", "Boundary coverage", "The targeted equality-boundary test now passes."),
-                     new("Passed", "Candidate verification", "No blocking findings remain in the sample review."),], 2),
-                new("Deliver", "Delivery Agent", "Ready for owner", "Prepared the reviewed draft delivery.", task.Delivery, [], 2),
+                     new("Passed", "Candidate verification", "No blocking findings remain in the sample review."),]),
+                new("Deliver", "Delivery Agent", "Ready for owner", "Prepared the one-commit draft delivery.", task.Delivery, []),
             ];
         }
 
@@ -96,25 +119,28 @@ internal static class PrototypeWorkflowData
             var failed = task.State == "Failed";
             var verification = task.State switch
             {
-                "Running" => Waiting("Verify", "Verifier", "Verify the exact candidate after implementation.", 1),
+                "Running" => Waiting("Verify", "Verifier", "Verify the exact candidate after implementation.", 1, 1),
                 "Failed" => new("Verify", "Verifier", "Failed", "A verification command failed. Inspect the failure before retrying.",
-                    task.Activity, [new("Blocking", "Verification failed", "Investigate the failed check before retrying."),], 1),
-                _ => new("Verify", "Verifier", "Completed", "Configured checks passed on the candidate.", task.Changes, [], 1),
+                    task.Activity, [new("Blocking", "Verification failed", "Investigate the failed check before retrying."),], 1, 1),
+                _ => new("Verify", "Verifier", "Completed", "Configured checks passed on the candidate.", task.Changes, [], 1, 1),
             };
             return
             [
-                new("Plan", "Planner", "Completed", "Confirmed the scope and acceptance criteria.", task.Description, []),
-                Red(1, "Acceptance tests reproduced the missing or incorrect behavior."),
+                new("Plan", "Planner", "Completed", "Planned one vertical slice with overall acceptance criteria.", task.Description, []),
+                AcceptanceRed(),
+                Red(1, "The slice unit tests reproduced the missing or incorrect behavior."),
                 new("Green · Code", "Developer", running ? "Running" : "Completed",
                     running ? "Implementing against the failing tests." : "Implemented the change; the acceptance tests pass.",
-                    task.Changes, [], 1),
-                running ? Waiting("Refactor", "Developer", "Improve structure while preserving green tests.", 1) : Refactor(1),
+                    task.Changes, [], 1, 1),
+                running ? Waiting("Refactor", "Developer", "Improve structure while preserving green tests.", 1, 1) : Refactor(1),
                 verification,
-                running || failed ? Waiting("Review", "Reviewer", "Review requirements, implementation and proof.", 1)
+                running || failed ? Waiting("Acceptance · Verify", "Verifier", "Run overall acceptance tests on the integrated candidate.")
+                    : new("Acceptance · Verify", "Verifier", "Completed", "Overall acceptance tests passed.", task.Changes, []),
+                running || failed ? Waiting("Review", "Reviewer", "Review requirements, implementation and proof.")
                     : new("Review", "Reviewer", "Completed", "Reviewed the candidate and its evidence.",
-                        "The sample result met the review requirements.", [], 1),
-                running || failed ? Waiting("Deliver", "Delivery Agent", "Prepare delivery after review.", 1)
-                    : new("Deliver", "Delivery Agent", "Completed", "Recorded the accepted repository outcome.", task.Delivery, [], 1),
+                        "The sample result met the review requirements.", []),
+                running || failed ? Waiting("Deliver", "Delivery Agent", "Prepare delivery after review.")
+                    : new("Deliver", "Delivery Agent", "Completed", "Recorded the accepted repository outcome.", task.Delivery, []),
             ];
         }
 
@@ -125,29 +151,37 @@ internal static class PrototypeWorkflowData
             .. task.RequiresUxDesign
                 ? new[] { Waiting("Design", "UX Designer", "Define the interaction, states, accessibility and acceptance criteria."), }
                 : [],
-            Waiting("Red · Tests", "Test Engineer", "Write acceptance tests and demonstrate the expected baseline failure."),
-            Waiting("Green · Code", "Developer", "Make the acceptance tests pass."),
-            Waiting("Refactor", "Developer", "Improve structure while preserving behavior when needed."),
-            Waiting("Verify", "Verifier", "Run the configured checks on the exact final candidate."),
+            Waiting("Acceptance · Red", "Test Engineer", "Write overall acceptance tests and establish baseline proof."),
+            Waiting("Unit · Red", "Test Engineer", "Plan the first slice and reproduce its behavioral failure.", 1, 1),
+            Waiting("Green · Code", "Developer", "Make the slice tests pass.", 1, 1),
+            Waiting("Refactor", "Developer", "Improve structure while preserving behavior when needed.", 1, 1),
+            Waiting("Verify", "Verifier", "Run the configured slice checks.", 1, 1),
+            Waiting("Acceptance · Verify", "Verifier", "Run overall acceptance tests on the integrated candidate."),
             Waiting("Review", "Reviewer", "Independently review the candidate and proof."),
             Waiting("Deliver", "Delivery Agent", "Prepare the reviewed delivery."),
         ];
     }
 
-    private static PrototypeWorkflowStep Red(int iteration, string summary)
+    private static PrototypeWorkflowStep AcceptanceRed()
     {
-        return new("Red · Tests", "Test Engineer", "Red proven", summary,
-            "The expected assertion failed on the recorded baseline. This qualifies the test as regression evidence.", [], iteration);
+        return new("Acceptance · Red", "Test Engineer", "Red proven", "Established the overall observable acceptance tests.",
+            "Recorded the expected baseline failure against the full task requirements.", []);
     }
 
-    private static PrototypeWorkflowStep Refactor(int iteration)
+    private static PrototypeWorkflowStep Red(int slice, string summary)
+    {
+        return new("Unit · Red", "Test Engineer", "Red proven", summary,
+            "The expected slice assertion failed on the recorded baseline and qualifies as regression evidence.", [], 1, slice);
+    }
+
+    private static PrototypeWorkflowStep Refactor(int slice)
     {
         return new("Refactor", "Developer", "Skipped", "The small correction needs no additional refactoring.",
-            "The green tests and the existing structure support the scoped change.", [], iteration);
+            "The green tests and the existing structure support the scoped change.", [], 1, slice);
     }
 
-    private static PrototypeWorkflowStep Waiting(string stage, string agent, string summary, int iteration = 0)
+    private static PrototypeWorkflowStep Waiting(string stage, string agent, string summary, int iteration = 0, int slice = 0)
     {
-        return new(stage, agent, "Waiting", summary, "Awaiting the preceding stage and applicable authorization.", [], iteration);
+        return new(stage, agent, "Waiting", summary, "Awaiting the preceding stage and applicable authorization.", [], iteration, slice);
     }
 }

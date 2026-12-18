@@ -24,22 +24,37 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
     public partial string AutoQueueLabel { get; set; } = "";
 
     [ObservableProperty]
-    public partial bool AllowDiscovery { get; set; } = true;
+    public partial int MaxAgents { get; set; } = 2;
+
+    public IReadOnlyList<string> DeliveryMethods { get; } = ["Pull / merge request", "Direct commit",];
 
     [ObservableProperty]
-    public partial bool AllowComments { get; set; } = true;
+    public partial string DeliveryMethod { get; set; } = "Pull / merge request";
 
-    [ObservableProperty]
-    public partial bool AllowIssueAnalysis { get; set; } = true;
+    public PrototypeCapability IssueAnalysis { get; } = new("Read and analyze issues", "Automatic");
 
-    [ObservableProperty]
-    public partial bool AllowIssueCreation { get; set; } = true;
+    public PrototypeCapability Implementation { get; } = new("Implement, test and review", "Automatic");
 
-    [ObservableProperty]
-    public partial bool AllowImplementation { get; set; } = true;
+    public PrototypeCapability DraftDelivery { get; } = new("Create or update draft PR/MR", "Automatic");
 
-    [ObservableProperty]
-    public partial bool AllowPublication { get; set; } = true;
+    public PrototypeCapability IssuePublication { get; } = new("Publish or update issues", "Ask for approval");
+
+    public PrototypeCapability Comments { get; } = new("Publish issue comments", "Ask for approval");
+
+    public PrototypeCapability Integration { get; } = new("Direct commit or merge PR/MR", "Ask for approval");
+
+    public PrototypeCapability IssueClosure { get; } = new("Close issues", "Ask for approval");
+
+    public PrototypeCapability ScheduledDiscovery { get; } = new("Scheduled discovery", "Disabled");
+
+    public IReadOnlyList<PrototypeCapability> Capabilities
+    {
+        get
+        {
+            return [IssueAnalysis, Implementation, DraftDelivery, IssuePublication, Comments, Integration,
+                IssueClosure, ScheduledDiscovery,];
+        }
+    }
 
     [ObservableProperty]
     public partial bool IncludeArchitecture { get; set; } = true;

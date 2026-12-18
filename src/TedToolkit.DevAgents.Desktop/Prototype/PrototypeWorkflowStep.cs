@@ -5,12 +5,18 @@ using Material.Icons;
 namespace TedToolkit.DevAgents.Desktop.Prototype;
 
 internal sealed record PrototypeWorkflowStep(
-    string Stage, string Agent, string State, string Summary, string Detail, IReadOnlyList<PrototypeFinding> Findings, int Iteration = 0)
+    string Stage, string Agent, string State, string Summary, string Detail, IReadOnlyList<PrototypeFinding> Findings, int Iteration = 0,
+    int Slice = 0)
 {
     public string IterationLabel
     {
         get
         {
+            if (Slice > 0)
+            {
+                return Iteration > 1 ? $"Slice {Slice} · Round {Iteration}" : $"Slice {Slice}";
+            }
+
             return Iteration > 0 ? $"Round {Iteration}" : "";
         }
     }
@@ -23,12 +29,13 @@ internal sealed record PrototypeWorkflowStep(
             {
                 "Plan" => MaterialIconKind.FileDocumentOutline,
                 "Design" => MaterialIconKind.PencilOutline,
-                "Red · Tests" => MaterialIconKind.TestTube,
+                "Acceptance · Red" or "Unit · Red" => MaterialIconKind.TestTube,
                 "Green · Code" => MaterialIconKind.CodeBraces,
                 "Refactor" => MaterialIconKind.CodeBraces,
-                "Verify" => MaterialIconKind.CheckDecagramOutline,
+                "Verify" or "Acceptance · Verify" => MaterialIconKind.CheckDecagramOutline,
                 "Review" => MaterialIconKind.ClipboardCheckOutline,
                 "Deliver" => MaterialIconKind.SourcePull,
+                "Issue proposal" or "Issue link" => MaterialIconKind.LinkVariant,
                 "Discover" => MaterialIconKind.Magnify,
                 _ => MaterialIconKind.ClockOutline,
             };
@@ -40,6 +47,22 @@ internal sealed record PrototypeWorkflowStep(
         get
         {
             return Findings.Count > 0;
+        }
+    }
+
+    public bool HasCheckpoint
+    {
+        get
+        {
+            return State == "Red proven" || (State == "Completed" && Stage is "Green · Code" or "Refactor");
+        }
+    }
+
+    public string Checkpoint
+    {
+        get
+        {
+            return string.IsNullOrEmpty(IterationLabel) ? $"Git checkpoint · {Stage}" : $"Git checkpoint · {Stage} · {IterationLabel}";
         }
     }
 

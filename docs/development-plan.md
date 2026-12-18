@@ -10,7 +10,7 @@ The first release will discover one evidence-backed repository issue, create it 
 | 2. Self-created issue | Inspect a workspace, list and create GitHub or self-managed GitLab issues, and reuse matching issues | DevAgents creates its own follow-up issue and reuses it on retry |
 | 3. Issue-to-draft delivery | Load an authorized issue, create a branch and isolated Git worktree, dispatch a writable Codex turn, verify, commit, push, and open a draft PR/MR | DevAgents implements a small issue in its own repository and produces a draft candidate |
 | 4. Review and verification | Independent review, CI status, bounded rework, and an owner merge decision | Candidate-bound delivery and verification on both platforms |
-| 5. Durable execution | Persisted scheduling and run state, SQLite recovery, cancellation, and quota handling | Restart, duplicate dispatch, stale candidate, and interruption tests |
+| 5. Durable execution | Persisted file-based scheduling and run state, recovery, cancellation, and quota handling | Restart, duplicate dispatch, stale candidate, and interruption tests |
 | 6. Proactive maintenance | Evidence-backed repository audit, authorized issue creation, and automatic dispatch | DevAgents discovers and delivers its own maintenance task without repeated issue or PR creation |
 
 Initial work establishes the application and first vertical slice. The subsequent milestones introduce external repository mutations and autonomous scheduling only through explicitly configured project authority.
