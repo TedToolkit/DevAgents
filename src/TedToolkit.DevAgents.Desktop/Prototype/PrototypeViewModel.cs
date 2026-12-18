@@ -30,7 +30,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     public object[] NavigationRoots { get; }
 
     public IReadOnlyList<string> Filters { get; } =
-        ["All", "Ready", "Running", "Blocked", "Review", "Backlog", "Completed", "Failed", "Canceled",];
+        ["All", "Ready", "Running", "Blocked", "Review", "Backlog", "Paused", "Completed", "Failed", "Canceled",];
 
     public IReadOnlyList<string> TaskTabs { get; } = ["Workflow", "Description", "Acceptance", "Delivery",];
 
@@ -236,6 +236,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
                    + $"{ScopeTasks.Count(task => task.State == "Blocked")} blocked  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Review")} in review  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Backlog")} backlog  ·  "
+                   + $"{ScopeTasks.Count(task => task.State == "Paused")} paused  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Completed")} completed  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Failed")} failed  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Canceled")} canceled";
@@ -512,41 +513,45 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
         var link = $"{task.Reference} · Owner follow-up";
         original.Dependency = original.Dependency == "None" ? link : $"{original.Dependency}\n{link}";
-        original.State = "Blocked";
+        if (original.State is not ("Backlog" or "Paused" or "Failed"))
+        {
+            original.State = "Blocked";
+        }
+
         RefreshScope();
         Notice = $"Prototype: {original.Reference} now waits for {task.Reference}.";
     }
 
     [RelayCommand]
-    private void PermitTask()
+    private void QueueTask()
     {
-        if (SelectedTask is not { } task || !task.CanChangeEligibility)
+        if (SelectedTask is not { } task || !task.CanQueue)
         {
             return;
         }
 
-        task.Eligibility = "Allowed";
-        if (task.State is "Backlog" or "Blocked" && task.Dependency == "None")
-        {
-            task.State = "Ready";
-        }
-
-        Notice = "Prototype: the task is eligible under the illustrated policy.";
+        task.State = task.Dependency == "None" ? "Ready" : "Blocked";
+        Notice = "Prototype: the task is queued and will start when its prerequisites and project policy allow it.";
         RefreshScope();
         RefreshWorkflow();
     }
 
     [RelayCommand]
-    private void HoldTask()
+    private void PauseTask()
     {
-        if (SelectedTask is not { } task || !task.CanChangeEligibility)
+        if (SelectedTask is not { } task || !task.CanPause)
         {
             return;
         }
 
-        task.Eligibility = "Needs approval";
-        task.State = "Blocked";
-        Notice = "Prototype: agent execution is on hold for this task.";
+        if (task.State is "Running" or "Review")
+        {
+            task.PriorWorkflowSteps = Workflow.Where(step => step.State != "Waiting")
+                .Select(step => step.State == "Running" ? step with { State = "Paused" } : step).ToArray();
+        }
+
+        task.State = "Paused";
+        Notice = "Prototype: the owner paused further task execution.";
         RefreshScope();
         RefreshWorkflow();
     }
@@ -561,12 +566,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
         task.PriorWorkflowSteps = Workflow;
 
-        task.State = (task.Eligibility, task.Dependency) switch
-        {
-            ("Allowed", "None") => "Ready",
-            ("Allowed", _) => "Blocked",
-            _ => "Backlog",
-        };
+        task.State = task.Dependency == "None" ? "Ready" : "Blocked";
         Notice = "Prototype: the failed task is queued for a new readiness assessment.";
         RefreshScope();
         RefreshWorkflow();
@@ -582,7 +582,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
         task.PriorWorkflowSteps = Workflow;
         task.State = "Canceled";
-        task.Eligibility = "Needs approval";
         Notice = "Prototype: task cancellation recorded.";
         RefreshScope();
         RefreshWorkflow();
@@ -596,6 +595,9 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             return;
         }
 
+        task.PriorWorkflowSteps = Workflow.Select(step => step.State == "Ready for owner"
+            ? step with { State = "Completed", Summary = "The owner accepted the reviewed result." }
+            : step).ToArray();
         task.State = "Completed";
         Notice = "Prototype: result accepted. Dependent tasks can be reassessed.";
         RefreshScope();
@@ -629,7 +631,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void AddDependency()
     {
-        if (SelectedTask is not { } task || !task.CanChangeEligibility || SuggestedDependency is not { } dependency || task == dependency)
+        if (SelectedTask is not { } task || !task.CanChangeDependencies || SuggestedDependency is not { } dependency || task == dependency)
         {
             Notice = "Choose a different task in this project as a prerequisite.";
             return;
@@ -644,7 +646,11 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
         task.Dependency = task.Dependency == "None" ? link : $"{task.Dependency}\n{link}";
         SelectedPrerequisite = link;
-        task.State = "Blocked";
+        if (task.State is not ("Backlog" or "Paused"))
+        {
+            task.State = "Blocked";
+        }
+
         RefreshScope();
         RefreshWorkflow();
         Notice = $"Prototype: {task.Reference} waits for {dependency.Reference}.";
@@ -653,7 +659,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void RemoveDependency()
     {
-        if (SelectedTask is not { } task || !task.CanChangeEligibility || SelectedPrerequisite is not { } reference)
+        if (SelectedTask is not { } task || !task.CanChangeDependencies || SelectedPrerequisite is not { } reference)
         {
             return;
         }
@@ -661,7 +667,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         var remaining = task.Prerequisites.Where(item => item != reference).ToArray();
         task.Dependency = remaining.Length == 0 ? "None" : string.Join('\n', remaining);
         SelectedPrerequisite = remaining.FirstOrDefault();
-        if (remaining.Length == 0 && task.State == "Blocked" && task.Eligibility == "Allowed")
+        if (remaining.Length == 0 && task.State == "Blocked")
         {
             task.State = "Ready";
         }
@@ -676,7 +682,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         var task = AddTask("Discover repository maintenance opportunities",
             "Inspect the repository and its issue backlog for actionable findings.");
-        task.Eligibility = "Allowed";
         task.State = "Running";
         task.Agent = "Discovery agent";
         RefreshScope();
@@ -757,7 +762,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     private void RefreshWorkflow()
     {
         Workflow = PrototypeWorkflowData.ForTask(TaskDetails);
-        SelectedStep = Workflow.LastOrDefault(step => step.State is "Running" or "Ready for owner" or "Failed" or "Canceled")
+        SelectedStep = (TaskDetails.State == "Review" ? Workflow.LastOrDefault(step => step.Stage == "Review") : null)
+                       ?? Workflow.LastOrDefault(step => step.State is "Running" or "Ready for owner" or "Failed" or "Canceled" or "Paused")
                        ?? (TaskDetails.State == "Completed" ? Workflow[^1] : Workflow[0]);
     }
 

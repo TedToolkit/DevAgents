@@ -22,9 +22,13 @@ internal sealed record PrototypeWorkflowStep(
             return Stage switch
             {
                 "Plan" => MaterialIconKind.FileDocumentOutline,
-                "Implement" => MaterialIconKind.CodeBraces,
+                "Design" => MaterialIconKind.PencilOutline,
+                "Red · Tests" => MaterialIconKind.TestTube,
+                "Green · Code" => MaterialIconKind.CodeBraces,
+                "Refactor" => MaterialIconKind.CodeBraces,
                 "Verify" => MaterialIconKind.CheckDecagramOutline,
                 "Review" => MaterialIconKind.ClipboardCheckOutline,
+                "Deliver" => MaterialIconKind.SourcePull,
                 "Discover" => MaterialIconKind.Magnify,
                 _ => MaterialIconKind.ClockOutline,
             };
@@ -45,12 +49,13 @@ internal sealed record PrototypeWorkflowStep(
         {
             return State switch
             {
-                "Completed" => Brushes.SeaGreen,
+                "Completed" or "Red proven" => Brushes.SeaGreen,
                 "Running" => Brushes.RoyalBlue,
                 "Ready for owner" => Brushes.MediumPurple,
                 "Changes requested" => Brushes.DarkOrange,
                 "Failed" => Brushes.IndianRed,
                 "Blocked" => Brushes.DarkOrange,
+                "Paused" => Brushes.SlateGray,
                 _ => Brushes.SlateGray,
             };
         }

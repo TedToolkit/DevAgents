@@ -169,12 +169,11 @@
                     <Border Grid.Row="2" Classes="panel" Padding="0">
                         <Grid RowDefinitions="Auto,*">
                             <Border Background="#EDF2F9" Padding="15,12" CornerRadius="8,8,0,0">
-                                <Grid ColumnDefinitions="53,2*,105,106,1.15*" ColumnSpacing="9">
+                                <Grid ColumnDefinitions="53,2*,110,1.15*" ColumnSpacing="9">
                                     <TextBlock Text="Issue" Classes="muted" FontWeight="SemiBold" />
                                     <TextBlock Grid.Column="1" Text="Task" Classes="muted" FontWeight="SemiBold" />
                                     <TextBlock Grid.Column="2" Text="Status" Classes="muted" FontWeight="SemiBold" />
-                                    <TextBlock Grid.Column="3" Text="Eligibility" Classes="muted" FontWeight="SemiBold" />
-                                    <TextBlock Grid.Column="4" Text="Depends on" Classes="muted" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Column="3" Text="Depends on" Classes="muted" FontWeight="SemiBold" />
                                 </Grid>
                             </Border>
                             <ListBox Grid.Row="1" Classes="transparent" ItemsSource="{Binding DisplayedTasks}" SelectedItem="{Binding TaskListSelection}"
@@ -182,7 +181,7 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:PrototypeTask">
                                         <Border Padding="7,13" BorderBrush="#E6EBF3" BorderThickness="0,0,0,1">
-                                            <Grid ColumnDefinitions="53,2*,105,106,1.15*" ColumnSpacing="9">
+                                            <Grid ColumnDefinitions="53,2*,110,1.15*" ColumnSpacing="9">
                                                 <TextBlock Text="{Binding Reference}" Foreground="#3264B8" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -197,12 +196,7 @@
                                                     <icons:MaterialIcon Kind="{Binding StateIcon}" Foreground="{Binding StateBrush}" Width="16" Height="16" />
                                                     <TextBlock Text="{Binding State}" FontSize="12" />
                                                 </StackPanel>
-                                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
-                                                            ToolTip.Tip="{Binding Eligibility}">
-                                                    <icons:MaterialIcon Kind="{Binding EligibilityIcon}" Foreground="#65758B" Width="14" Height="14" />
-                                                    <TextBlock Text="{Binding EligibilityLabel}" FontSize="12" TextWrapping="Wrap" />
-                                                </StackPanel>
-                                                <TextBlock Grid.Column="4" Text="{Binding Dependency}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Dependency}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -212,26 +206,43 @@
                     </Border>
                 </Grid>
 
-                <ScrollViewer IsVisible="{Binding ShowTask}" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="12">
-                        <StackPanel Spacing="5">
+                <Grid IsVisible="{Binding ShowTask}" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+                        <StackPanel Spacing="8">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <TextBlock Text="{Binding TaskDetails.ProjectName}" Classes="muted" />
                                 <TextBlock Text="{Binding TaskDetails.Reference}" Foreground="#3769B9" FontWeight="SemiBold" />
                             </StackPanel>
                             <TextBlock Text="{Binding TaskDetails.Title}" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Spacing="7">
-                                <icons:MaterialIcon Kind="{Binding TaskDetails.StateIcon}" Foreground="{Binding TaskDetails.StateBrush}"
-                                                    Width="18" Height="18" ToolTip.Tip="{Binding TaskDetails.StateTooltip}" />
-                                <TextBlock Text="{Binding TaskDetails.State}" FontWeight="SemiBold" />
-                                <icons:MaterialIcon Kind="{Binding TaskDetails.EligibilityIcon}" Width="15" Height="15"
-                                                    Foreground="#65758B" ToolTip.Tip="{Binding TaskDetails.Eligibility}" />
-                                <TextBlock Text="{Binding TaskDetails.Eligibility}" Foreground="#65758B" />
-                                <Button Content="Retry" IsVisible="{Binding TaskDetails.CanRetry}" Command="{Binding RetryTaskCommand}"
-                                        ToolTip.Tip="Request a new readiness assessment for the failed task" />
-                            </StackPanel>
+                            <Border Background="White" BorderBrush="#DAE2EE" BorderThickness="1" CornerRadius="8" Padding="12,9">
+                                <StackPanel Spacing="7">
+                                    <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="{Binding TaskDetails.StateIcon}" Foreground="{Binding TaskDetails.StateBrush}"
+                                                                Width="18" Height="18" ToolTip.Tip="{Binding TaskDetails.StateTooltip}" />
+                                            <TextBlock Text="{Binding TaskDetails.State}" Foreground="{Binding TaskDetails.StateBrush}" FontWeight="SemiBold" />
+                                        </StackPanel>
+                                        <Button Classes="primary" Content="{Binding TaskDetails.QueueAction}" IsVisible="{Binding TaskDetails.CanQueue}"
+                                                Command="{Binding QueueTaskCommand}" ToolTip.Tip="Queue this task for an available agent" />
+                                        <Button Content="Pause" IsVisible="{Binding TaskDetails.CanPause}" Command="{Binding PauseTaskCommand}"
+                                                ToolTip.Tip="Pause further task execution" />
+                                        <Button Classes="primary" Content="Retry" IsVisible="{Binding TaskDetails.CanRetry}" Command="{Binding RetryTaskCommand}"
+                                                ToolTip.Tip="Request a new readiness assessment for the failed task" />
+                                        <Button Classes="primary" Content="Accept result" IsVisible="{Binding TaskDetails.CanAcceptResult}"
+                                                Command="{Binding AcceptResultCommand}" ToolTip.Tip="Accept the current reviewed result" />
+                                        <Button IsVisible="{Binding TaskDetails.CanCancel}" ToolTip.Tip="More task actions" AutomationProperties.Name="More task actions">
+                                            <icons:MaterialIcon Kind="DotsHorizontal" Width="18" Height="18" />
+                                            <Button.Flyout>
+                                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                    <MenuItem Header="Cancel task" Command="{Binding CancelTaskCommand}" />
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding TaskDetails.ExecutionHint}" Classes="muted" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
-                        <ListBox Classes="transparent filters" ItemsSource="{Binding TaskTabs}" SelectedItem="{Binding TaskTab}"
+                        <ListBox Grid.Row="1" Classes="transparent filters" ItemsSource="{Binding TaskTabs}" SelectedItem="{Binding TaskTab}"
                                  ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
                             <ListBox.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -239,7 +250,7 @@
                                 </ItemsPanelTemplate>
                             </ListBox.ItemsPanel>
                         </ListBox>
-                        <Border Classes="panel" IsVisible="{Binding ShowWorkflow}">
+                        <Border Grid.Row="2" Classes="panel" IsVisible="{Binding ShowWorkflow}">
                             <Grid RowDefinitions="Auto,*" ColumnDefinitions="1.1*,*" RowSpacing="12" ColumnSpacing="14">
                                 <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="7">
                                     <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="#3769B9" />
@@ -247,7 +258,7 @@
                                     <TextBlock Text="· Select an agent stage" Classes="muted" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <ListBox Grid.Row="1" Classes="transparent" ItemsSource="{Binding Workflow}" SelectedItem="{Binding SelectedStep}"
-                                         ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PrototypeWorkflowStep">
                                             <Grid ColumnDefinitions="28,*" ColumnSpacing="9" MinHeight="58" Margin="2,1"
@@ -275,7 +286,8 @@
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
-                                <Border Grid.Row="1" Grid.Column="1" Background="#EFF4FB" CornerRadius="6" Padding="13" VerticalAlignment="Top">
+                                <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <Border Background="#EFF4FB" CornerRadius="6" Padding="13" VerticalAlignment="Top">
                                     <StackPanel Spacing="9">
                                         <StackPanel Orientation="Horizontal" Spacing="7">
                                             <icons:MaterialIcon Kind="{Binding WorkflowDetails.Icon}" Foreground="{Binding WorkflowDetails.StateBrush}" Width="20" Height="20" />
@@ -302,8 +314,11 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </Border>
+                                </ScrollViewer>
                             </Grid>
                         </Border>
+                    <ScrollViewer Grid.Row="2" IsVisible="{Binding !ShowWorkflow}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                      <StackPanel Spacing="12">
                         <StackPanel Spacing="12" IsVisible="{Binding ShowDescription}">
                             <Border Classes="panel">
                                 <StackPanel Spacing="10">
@@ -315,14 +330,6 @@
                                         <TextBlock Text="Issue author:" Classes="muted" />
                                         <TextBlock Text="{Binding TaskDetails.IssueAuthor}" Classes="muted" />
                                     </StackPanel>
-                                    <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                                        <Button Content="Allow agent execution" Command="{Binding PermitTaskCommand}" IsEnabled="{Binding TaskDetails.CanChangeEligibility}"
-                                                ToolTip.Tip="Make the issue eligible for agent execution" />
-                                        <Button Content="Hold execution" Command="{Binding HoldTaskCommand}" IsEnabled="{Binding TaskDetails.CanChangeEligibility}"
-                                                ToolTip.Tip="Pause eligibility for this task" />
-                                        <Button Content="Cancel task" Command="{Binding CancelTaskCommand}" IsEnabled="{Binding TaskDetails.CanCancel}"
-                                                ToolTip.Tip="Record cancellation while preserving the task" />
-                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
                             <Border Classes="panel">
@@ -333,11 +340,11 @@
                                                   PlaceholderText="Select an existing prerequisite" HorizontalAlignment="Stretch" />
                                         <Button Grid.Column="1" Content="Open" Command="{Binding OpenDependencyCommand}" ToolTip.Tip="Open the selected prerequisite" />
                                         <Button Grid.Column="2" Content="Remove" Command="{Binding RemoveDependencyCommand}"
-                                                IsEnabled="{Binding TaskDetails.CanChangeEligibility}" ToolTip.Tip="Remove the selected prerequisite relationship" />
+                                                IsEnabled="{Binding TaskDetails.CanChangeDependencies}" ToolTip.Tip="Remove the selected prerequisite relationship" />
                                     </Grid>
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <ComboBox ItemsSource="{Binding DependencyOptions}" SelectedItem="{Binding SuggestedDependency}"
-                                                  IsEnabled="{Binding TaskDetails.CanChangeEligibility}"
+                                                  IsEnabled="{Binding TaskDetails.CanChangeDependencies}"
                                                   PlaceholderText="Choose a task in this project" HorizontalAlignment="Stretch">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:PrototypeTask">
@@ -346,7 +353,7 @@
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
                                         <Button Grid.Column="1" Content="Add prerequisite" Command="{Binding AddDependencyCommand}"
-                                                IsEnabled="{Binding TaskDetails.CanChangeEligibility}" />
+                                                IsEnabled="{Binding TaskDetails.CanChangeDependencies}" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -386,12 +393,11 @@
                                     <TextBlock Text="{Binding TaskDetails.Changes}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" TextWrapping="Wrap" />
                                 </Border>
                                 <TextBlock Text="{Binding TaskDetails.Activity}" TextWrapping="Wrap" LineHeight="22" />
-                                <Button Content="Accept result" Command="{Binding AcceptResultCommand}"
-                                        IsEnabled="{Binding TaskDetails.CanAcceptResult}" HorizontalAlignment="Left" />
                             </StackPanel>
                         </Border>
-                    </StackPanel>
-                </ScrollViewer>
+                      </StackPanel>
+                    </ScrollViewer>
+                </Grid>
 
             </Grid>
 

@@ -21,7 +21,7 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
     public PrototypeGuidance Guidance { get; } = new();
 
     [ObservableProperty]
-    public partial string EligibleLabel { get; set; } = "agent-ready";
+    public partial string AutoQueueLabel { get; set; } = "";
 
     [ObservableProperty]
     public partial bool AllowDiscovery { get; set; } = true;

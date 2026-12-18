@@ -2,12 +2,14 @@
 
 Status: approved product direction, refined in the product planning conversation on 2026-12-18.
 
-TedToolkit.DevAgents is an AI-powered software development and repository management workspace. It helps developers and maintainers organize repository issues, coordinate dependent work, delegate eligible tasks to agents, and intervene when engineering judgment is required.
+TedToolkit.DevAgents is an AI-powered software development and repository management workspace. It helps developers and maintainers organize repository issues, coordinate dependent work, assign tasks to agents, and intervene when engineering judgment is required.
 
 The primary consumers are individual developers and maintainers of one or more independent repositories on GitHub or GitLab, including a self-managed GitLab instance. They can delegate development and maintenance under their established engineering rules using their own Codex subscription.
 
 The product offers a conversational workspace, issue-backed task management, explicit task dependencies, automated engineering work, and reviewable delivery. Provider-native groups and subgroups organize independent projects for aggregate management. Each project represents exactly one Git repository, and cross-repository collaboration occurs through repository issues. Codex provides model inference and subscription authentication. Passenger provides semantic engineering tooling for C# workspaces.
 
-The product succeeds when maintainers can understand what needs attention, see which work is eligible or blocked, guide agents through conversations and tasks, and receive verifiable results with minimal manual coordination. Human owners determine project direction and delegation rules.
+Published task requirements and native issue status are authoritative in GitHub or GitLab. DevAgents owns task status, dependencies, orchestration and agent history. The task lifecycle is the assignment and progress interface. Development follows test-driven development (TDD). The detailed role, delegation, and delivery policies remain under product review.
+
+The product succeeds when maintainers can understand what needs attention, see which work is ready or blocked, guide agents through conversations and tasks, and receive verifiable results with minimal manual coordination. Human owners determine project direction and delegation rules.
 
 See the [product design](design.md) for the complete product requirements draft based on the confirmed prototype direction, including user journeys, task and agent behavior, acceptance scenarios, and outstanding product decisions. Release scope will be planned separately after product review.

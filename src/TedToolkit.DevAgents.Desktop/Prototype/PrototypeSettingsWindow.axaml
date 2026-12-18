@@ -72,10 +72,10 @@
                 </Border>
                 <Border Classes="panel" IsVisible="{Binding IsProject}">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="Issue eligibility and execution" Classes="section" />
-                        <TextBlock Text="Eligible issue label" Classes="muted" />
-                        <TextBox Text="{Binding Project.EligibleLabel}" />
-                        <TextBlock Text="The label or an owner approval allows the task to enter the readiness checks." Classes="muted" TextWrapping="Wrap" />
+                        <TextBlock Text="Task automation" Classes="section" />
+                        <TextBlock Text="Automatically queue issues with this label" Classes="muted" />
+                        <TextBox Text="{Binding Project.AutoQueueLabel}" PlaceholderText="Optional label" />
+                        <TextBlock Text="Leave empty to queue tasks manually. Matching issues enter the queue under project policy." Classes="muted" TextWrapping="Wrap" />
                         <CheckBox Content="Allow agent implementation" IsChecked="{Binding Project.AllowImplementation}" />
                         <CheckBox Content="Allow draft PR/MR publication" IsChecked="{Binding Project.AllowPublication}" />
                         <CheckBox Content="Allow issue analysis" IsChecked="{Binding Project.AllowIssueAnalysis}" />

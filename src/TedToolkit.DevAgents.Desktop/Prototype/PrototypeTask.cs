@@ -36,6 +36,10 @@ internal sealed partial class PrototypeTask(int number, string title, string des
 
     public string IssueAuthor { get; init; } = "maintainer";
 
+    public bool RequiresUxDesign { get; init; }
+
+    public bool IsInvestigation { get; init; }
+
     [ObservableProperty]
     public partial string IssueAnalysis { get; set; } = "Ready to investigate the issue when requested.";
 
@@ -45,20 +49,16 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StateBrush))]
     [NotifyPropertyChangedFor(nameof(CanAcceptResult))]
-    [NotifyPropertyChangedFor(nameof(CanChangeEligibility))]
+    [NotifyPropertyChangedFor(nameof(CanChangeDependencies))]
     [NotifyPropertyChangedFor(nameof(CanRetry))]
     [NotifyPropertyChangedFor(nameof(CanCancel))]
+    [NotifyPropertyChangedFor(nameof(CanQueue), nameof(CanPause), nameof(QueueAction), nameof(ExecutionHint))]
     [NotifyPropertyChangedFor(nameof(StateIcon))]
     [NotifyPropertyChangedFor(nameof(StateTooltip))]
     public partial string State { get; set; } = "Backlog";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EligibilityIcon))]
-    [NotifyPropertyChangedFor(nameof(EligibilityLabel))]
-    public partial string Eligibility { get; set; } = "Needs approval";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Prerequisites))]
+    [NotifyPropertyChangedFor(nameof(Prerequisites), nameof(ExecutionHint))]
     public partial string Dependency { get; set; } = "None";
 
     public IReadOnlyList<string> Prerequisites
@@ -70,6 +70,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExecutionHint))]
     public partial string Agent { get; set; } = "Unassigned";
 
     public string Delivery { get; init; } = "Pending execution";
@@ -90,7 +91,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
         }
     }
 
-    public bool CanChangeEligibility
+    public bool CanChangeDependencies
     {
         get
         {
@@ -103,6 +104,50 @@ internal sealed partial class PrototypeTask(int number, string title, string des
         get
         {
             return State == "Failed";
+        }
+    }
+
+    public bool CanQueue
+    {
+        get
+        {
+            return State is "Backlog" or "Paused";
+        }
+    }
+
+    public bool CanPause
+    {
+        get
+        {
+            return State is "Ready" or "Running" or "Blocked" or "Review";
+        }
+    }
+
+    public string QueueAction
+    {
+        get
+        {
+            return State == "Paused" ? "Resume" : "Queue task";
+        }
+    }
+
+    public string ExecutionHint
+    {
+        get
+        {
+            return State switch
+            {
+                "Running" => $"{Agent} is working on this task.",
+                "Review" => "Inspect the workflow and delivery before accepting the result.",
+                "Failed" => "Execution failed. Inspect the workflow before retrying.",
+                "Completed" => "The required result has been accepted.",
+                "Canceled" => "Execution was stopped. History is available.",
+                "Paused" => "Paused by the owner. Resume when work should continue.",
+                "Backlog" => "Queue this task when it is ready to be assigned.",
+                _ when Dependency != "None" => $"Waiting for {string.Join(", ", Prerequisites)}.",
+                "Ready" => "Queued for an available agent.",
+                _ => StateTooltip,
+            };
         }
     }
 
@@ -124,6 +169,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
                 "Ready" => Brushes.SeaGreen,
                 "Review" => Brushes.MediumPurple,
                 "Blocked" => Brushes.DarkOrange,
+                "Paused" => Brushes.SlateGray,
                 "Completed" => Brushes.SeaGreen,
                 "Failed" => Brushes.IndianRed,
                 _ => Brushes.SlateGray,
@@ -141,6 +187,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
                 "Ready" => MaterialIconKind.CheckCircleOutline,
                 "Review" => MaterialIconKind.ClipboardCheckOutline,
                 "Blocked" => MaterialIconKind.LockOutline,
+                "Paused" => MaterialIconKind.PauseCircleOutline,
                 "Completed" => MaterialIconKind.CheckCircle,
                 "Failed" => MaterialIconKind.AlertCircleOutline,
                 "Canceled" => MaterialIconKind.CloseCircleOutline,
@@ -156,30 +203,15 @@ internal sealed partial class PrototypeTask(int number, string title, string des
             return State switch
             {
                 "Running" => "Agent execution is active.",
-                "Ready" => "Eligible task with prerequisites satisfied.",
+                "Ready" => "Queued task with prerequisites satisfied.",
                 "Review" => "A candidate or result is ready for assessment.",
-                "Blocked" => "An authorization decision or prerequisite is outstanding.",
+                "Blocked" => "A prerequisite, input or project policy decision is outstanding.",
+                "Paused" => "The owner has paused the task.",
                 "Completed" => "The configured completion conditions were satisfied.",
                 "Failed" => "An execution attempt failed and can be retried with authorization.",
                 "Canceled" => "Work was stopped and its history remains available.",
                 _ => "Issue is recorded in the backlog and awaits preparation.",
             };
-        }
-    }
-
-    public MaterialIconKind EligibilityIcon
-    {
-        get
-        {
-            return Eligibility == "Allowed" ? MaterialIconKind.CheckDecagramOutline : MaterialIconKind.LockOutline;
-        }
-    }
-
-    public string EligibilityLabel
-    {
-        get
-        {
-            return Eligibility == "Allowed" ? "Allowed" : "Approval";
         }
     }
 }
