@@ -1,0 +1,36 @@
+# Architecture
+
+Status: initial architecture, approved product direction on 2026-12-18. The implementation develops incrementally against the development plan.
+
+## Dependency boundaries
+
+| Module | Responsibility | Dependencies |
+| --- | --- | --- |
+| `Core` | Domain values, task outcomes, repository identities, and lifecycle rules | BCL |
+| `Application` | Use cases, orchestration, and external service interfaces | Core |
+| `Infrastructure` | Codex and Passenger adapters, repository providers, Git workspaces, persistence, and other external adapters | Application |
+| `Desktop` | Runnable Avalonia app, composition root, local CLI, thin views, input bindings, and presentation commands | Application, Infrastructure |
+
+The application is a modular monolith. Core describes relevant facts and invariants of development work. Application coordinates actions that accomplish a use case, using abstractions implemented by infrastructure. The Desktop executable's entry point supplies environment-specific configuration and composes generated service-registration modules through `TedToolkit.DependencyInjection` and Microsoft.Extensions.DependencyInjection. Only the composition root references concrete infrastructure. Views and view models use application-level services.
+
+## Repository platforms
+
+GitHub and GitLab implement the same application-facing repository contracts while retaining native identifiers and semantics. A repository connection includes its platform, absolute API base URI, repository path, and credential reference. A GitLab URI may designate a self-managed instance with a custom port and path prefix. Hosted repository status, candidate revisions, native comments, and check results are authoritative for remote work.
+
+The host owns credentials and authorized external actions. Agent results are treated as proposals, and candidate evidence is independently validated before accepting them. Repository content may define project engineering requirements and remains task data for privileged decisions.
+
+## Agent execution
+
+DevAgents uses the published `JKToolKit.CodexSDK` library to manage the official `codex app-server` process. The adapter checks ChatGPT authentication before starting a task, creates a bounded thread and turn, and returns observed events and outcome. The first console permits read-only tasks. Future implementation workers will receive isolated workspaces and explicit write boundaries.
+
+The scheduler will use deterministic state transitions, bounded concurrency, cancellation, and recovery. A SQLite store will persist dispatch and operation identities, attempt state, and evidence references. GitHub and GitLab will remain the authority for issue and merge proposal state. Review evidence binds to the exact candidate and relevant base revision. New candidate content invalidates prior review evidence.
+
+An installed Passenger IDE is required. App-server threads configure a per-workspace Passenger MCP process in headless mode. When the workspace has one solution, the MCP process is scoped to that exact solution. Read-only tasks receive only the semantic inspection and diagnostic tools. Future implementation tasks can receive the authorized editing, refactoring, building, and test tools. Verify workspace and role boundaries when expanding this tool set.
+
+## Skills integration
+
+TedToolkit Skills provide the instructions and proof obligations for professional roles. DevAgents selects a bounded task and supplies the appropriate skill and approved context. Project-specific workflow and authorization policy govern remote mutations. Reuse existing skill instructions directly and extend the Skills repository when recurring workflow changes become necessary.
+
+## Frontend
+
+The frontend is a simple Avalonia desktop application using SukiUI and MVVM with CommunityToolkit.Mvvm. Views and presentation-only view models bind user input, commands, and observable output. Application owns validation, workflows, lifecycle decisions, and authorization. The UI depends on the application contracts and carries no repository, execution, or scheduling logic. Subsequent capabilities can add jobs and review queues without changing the direction of application dependencies.

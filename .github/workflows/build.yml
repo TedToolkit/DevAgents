@@ -1,0 +1,21 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet restore TedToolkit.DevAgents.slnx
+      - run: dotnet build TedToolkit.DevAgents.slnx -c Release --no-restore
+      - run: dotnet run --project tests/TedToolkit.DevAgents.Tests -c Release --no-build

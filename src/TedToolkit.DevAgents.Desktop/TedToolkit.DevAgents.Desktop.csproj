@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="SukiUI" />
+    <PackageReference Include="TedToolkit.DependencyInjection" />
+    <ProjectReference Include="../TedToolkit.DevAgents.Application/TedToolkit.DevAgents.Application.csproj" />
+    <ProjectReference Include="../TedToolkit.DevAgents.Infrastructure/TedToolkit.DevAgents.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

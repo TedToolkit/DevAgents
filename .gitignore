@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+artifacts/
+TestResults/
+.tedtoolkit/runs/
+.tedtoolkit/worktrees/
+appsettings.Local.json
+*.db
+*.db-shm
+*.db-wal
