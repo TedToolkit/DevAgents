@@ -161,8 +161,9 @@
                     <icons:MaterialIcon Kind="RobotOutline" Foreground="White" Width="16" Height="16" />
                 </Border>
             </Button>
-            <Button Classes="breadcrumb" Content="{Binding SelectedWorkspace.Name}" Command="{Binding OpenWorkspaceHomeCommand}"
-                    ToolTip.Tip="Open workspace root" FontWeight="SemiBold" />
+            <Button Classes="breadcrumb" Command="{Binding OpenWorkspaceHomeCommand}" ToolTip.Tip="Open workspace root">
+                <TextBlock Text="{Binding SelectedWorkspace.Name}" FontFamily="Segoe UI" FontSize="14" Foreground="#334762" />
+            </Button>
             <Button x:Name="WorkspaceMenuButton" Classes="WindowControlsButton" ToolTip.Tip="Switch workspace">
                 <icons:MaterialIcon Kind="ChevronDown" Width="15" Height="15" />
                 <Button.Flyout>
@@ -188,7 +189,9 @@
                     <DataTemplate x:DataType="vm:PrototypeBreadcrumb">
                         <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                             <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="#91A0B5" />
-                            <Button Classes="breadcrumb" Content="{Binding Label}" Command="{Binding Navigate}" IsVisible="{Binding IsLink}" />
+                            <Button Classes="breadcrumb" Command="{Binding Navigate}" IsVisible="{Binding IsLink}">
+                                <TextBlock Text="{Binding Label}" FontFamily="Segoe UI" FontSize="14" Foreground="#334762" />
+                            </Button>
                             <TextBlock Text="{Binding Label}" Foreground="#53677F" FontWeight="SemiBold" IsVisible="{Binding !IsLink}" VerticalAlignment="Center" />
                         </StackPanel>
                     </DataTemplate>
