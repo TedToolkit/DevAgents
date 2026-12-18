@@ -70,6 +70,10 @@
                     ToolTip.Tip="{Binding BackTooltip}">
                 <icons:MaterialIcon Kind="ArrowLeft" Width="17" Height="17" />
             </Button>
+            <Button Classes="WindowControlsButton" Command="{Binding GoForwardCommand}" IsEnabled="{Binding CanGoForward}"
+                    ToolTip.Tip="{Binding ForwardTooltip}">
+                <icons:MaterialIcon Kind="ArrowRight" Width="17" Height="17" />
+            </Button>
             <Border Background="#2458B8" CornerRadius="5" Width="22" Height="22" VerticalAlignment="Center">
                 <icons:MaterialIcon Kind="RobotOutline" Foreground="White" Width="16" Height="16" />
             </Border>
@@ -223,6 +227,8 @@
                                 <icons:MaterialIcon Kind="{Binding TaskDetails.EligibilityIcon}" Width="15" Height="15"
                                                     Foreground="#65758B" ToolTip.Tip="{Binding TaskDetails.Eligibility}" />
                                 <TextBlock Text="{Binding TaskDetails.Eligibility}" Foreground="#65758B" />
+                                <Button Content="Retry" IsVisible="{Binding TaskDetails.CanRetry}" Command="{Binding RetryTaskCommand}"
+                                        ToolTip.Tip="Request a new readiness assessment for the failed task" />
                             </StackPanel>
                         </StackPanel>
                         <ListBox Classes="transparent filters" ItemsSource="{Binding TaskTabs}" SelectedItem="{Binding TaskTab}"
@@ -310,18 +316,28 @@
                                         <TextBlock Text="{Binding TaskDetails.IssueAuthor}" Classes="muted" />
                                     </StackPanel>
                                     <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                                        <Button Content="Allow agent execution" Command="{Binding PermitTaskCommand}" ToolTip.Tip="Make the issue eligible for agent execution" />
-                                        <Button Content="Hold execution" Command="{Binding HoldTaskCommand}" ToolTip.Tip="Pause eligibility for this task" />
+                                        <Button Content="Allow agent execution" Command="{Binding PermitTaskCommand}" IsEnabled="{Binding TaskDetails.CanChangeEligibility}"
+                                                ToolTip.Tip="Make the issue eligible for agent execution" />
+                                        <Button Content="Hold execution" Command="{Binding HoldTaskCommand}" IsEnabled="{Binding TaskDetails.CanChangeEligibility}"
+                                                ToolTip.Tip="Pause eligibility for this task" />
+                                        <Button Content="Cancel task" Command="{Binding CancelTaskCommand}" IsEnabled="{Binding TaskDetails.CanCancel}"
+                                                ToolTip.Tip="Record cancellation while preserving the task" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
                             <Border Classes="panel">
                                 <StackPanel Spacing="9">
                                     <TextBlock Text="Dependencies" Classes="section" />
-                                    <TextBlock Text="{Binding TaskDetails.Dependency}" TextWrapping="Wrap" />
-                                    <Button Content="Open first prerequisite" Command="{Binding OpenDependencyCommand}" HorizontalAlignment="Left" />
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                        <ComboBox ItemsSource="{Binding TaskDetails.Prerequisites}" SelectedItem="{Binding SelectedPrerequisite}"
+                                                  PlaceholderText="Select an existing prerequisite" HorizontalAlignment="Stretch" />
+                                        <Button Grid.Column="1" Content="Open" Command="{Binding OpenDependencyCommand}" ToolTip.Tip="Open the selected prerequisite" />
+                                        <Button Grid.Column="2" Content="Remove" Command="{Binding RemoveDependencyCommand}"
+                                                IsEnabled="{Binding TaskDetails.CanChangeEligibility}" ToolTip.Tip="Remove the selected prerequisite relationship" />
+                                    </Grid>
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <ComboBox ItemsSource="{Binding SelectedProject.Tasks}" SelectedItem="{Binding SuggestedDependency}"
+                                        <ComboBox ItemsSource="{Binding DependencyOptions}" SelectedItem="{Binding SuggestedDependency}"
+                                                  IsEnabled="{Binding TaskDetails.CanChangeEligibility}"
                                                   PlaceholderText="Choose a task in this project" HorizontalAlignment="Stretch">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:PrototypeTask">
@@ -329,7 +345,8 @@
                                                 </DataTemplate>
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
-                                        <Button Grid.Column="1" Content="Add prerequisite" Command="{Binding AddDependencyCommand}" />
+                                        <Button Grid.Column="1" Content="Add prerequisite" Command="{Binding AddDependencyCommand}"
+                                                IsEnabled="{Binding TaskDetails.CanChangeEligibility}" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -337,11 +354,13 @@
                                 <StackPanel Spacing="9">
                                     <TextBlock Text="Issue discussion" Classes="section" />
                                     <Button Content="Analyze issue" Command="{Binding AnalyzeIssueCommand}" HorizontalAlignment="Left"
+                                            IsEnabled="{Binding SelectedProject.AllowIssueAnalysis}"
                                             ToolTip.Tip="Prepare a repository-specific analysis and comment" />
                                     <TextBlock Text="{Binding TaskDetails.IssueAnalysis}" TextWrapping="Wrap" Classes="muted" />
                                     <TextBox Text="{Binding TaskDetails.CommentDraft}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="68"
                                              PlaceholderText="Draft a repository issue comment..." />
-                                    <Button Content="Preview comment publication" Command="{Binding PreviewCommentCommand}" HorizontalAlignment="Left" />
+                                    <Button Content="Preview comment publication" Command="{Binding PreviewCommentCommand}" HorizontalAlignment="Left"
+                                            IsEnabled="{Binding SelectedProject.AllowComments}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -374,98 +393,6 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <ScrollViewer IsVisible="{Binding ShowGuidance}" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="14">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="{Binding GuidanceTitle}" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding GuidanceSources}" Classes="muted" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="Save rules" Classes="primary" Command="{Binding SaveGuidanceCommand}" VerticalAlignment="Center" />
-                        </Grid>
-                        <Border Classes="panel">
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="Architecture" Classes="section" />
-                                <TextBox Text="{Binding GuidanceDetails.Architecture}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
-                                         PlaceholderText="Architecture requirements and design principles..." />
-                                <TextBlock Text="Code and conventions" Classes="section" />
-                                <TextBox Text="{Binding GuidanceDetails.Coding}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
-                                         PlaceholderText="Coding conventions, libraries and tooling..." />
-                                <TextBlock Text="Verification" Classes="section" />
-                                <TextBox Text="{Binding GuidanceDetails.Verification}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
-                                         PlaceholderText="Build, test and review expectations..." />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-
-                <ScrollViewer IsVisible="{Binding ShowSettings}">
-                    <StackPanel Spacing="15">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="Project settings" FontSize="28" FontWeight="SemiBold" />
-                                <TextBlock Text="{Binding SelectedProject.Remote}" Classes="muted" />
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="Save settings" Classes="primary" Command="{Binding SaveSettingsCommand}" VerticalAlignment="Center" />
-                        </Grid>
-                        <Border Classes="panel">
-                            <StackPanel Spacing="9">
-                                <TextBlock Text="Repository" Classes="section" />
-                                <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
-                                    <TextBlock Text="Provider" Classes="muted" />
-                                    <TextBlock Grid.Column="1" Text="{Binding SelectedProject.Platform}" />
-                                    <TextBlock Grid.Row="1" Text="Repository" Classes="muted" />
-                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedProject.Remote}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Row="2" Text="Base branch" Classes="muted" />
-                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedProject.Branch}" />
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-                        <Border Classes="panel">
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="Issue eligibility" Classes="section" />
-                                <TextBlock Text="An issue is eligible when approved by the owner or marked with the configured label. Prerequisites must also be satisfied." TextWrapping="Wrap" />
-                                <TextBlock Text="Eligible issue label" Classes="muted" />
-                                <TextBox Text="{Binding SelectedProject.EligibleLabel}" />
-                                <CheckBox Content="Allow agent implementation" IsChecked="{Binding SelectedProject.AllowImplementation}" />
-                                <CheckBox Content="Allow draft PR/MR publication" IsChecked="{Binding SelectedProject.AllowPublication}" />
-                                <CheckBox Content="Allow issue analysis and comments" IsChecked="{Binding SelectedProject.AllowComments}" />
-                            </StackPanel>
-                        </Border>
-                        <Border Classes="panel">
-                            <StackPanel Spacing="9">
-                                <TextBlock Text="Engineering rules" Classes="section" />
-                                <TextBlock Text="{Binding ProjectGuidanceSources}" Classes="muted" TextWrapping="Wrap" />
-                                <TextBlock Text="Project architecture requirements" Classes="muted" />
-                                <TextBox Text="{Binding SelectedProject.Guidance.Architecture}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"
-                                         PlaceholderText="Project-specific architecture requirements..." />
-                                <TextBlock Text="Project coding conventions" Classes="muted" />
-                                <TextBox Text="{Binding SelectedProject.Guidance.Coding}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"
-                                         PlaceholderText="Additional coding requirements..." />
-                                <TextBlock Text="Project verification requirements" Classes="muted" />
-                                <TextBox Text="{Binding SelectedProject.Guidance.Verification}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"
-                                         PlaceholderText="Additional build, testing and review requirements..." />
-                            </StackPanel>
-                        </Border>
-                        <Border Classes="panel">
-                            <StackPanel Spacing="9">
-                                <TextBlock Text="Repository guidance" Classes="section" />
-                                <TextBlock Text="Detected conventional engineering documentation" Classes="muted" />
-                                <CheckBox Content="docs/architecture/ · Architecture" IsChecked="{Binding SelectedProject.IncludeArchitecture}" />
-                                <CheckBox Content="docs/principles/ · Engineering principles" IsChecked="{Binding SelectedProject.IncludePrinciples}" />
-                                <CheckBox Content="CONTRIBUTING.md · Development guidelines" IsChecked="{Binding SelectedProject.IncludeContributing}" />
-                                <TextBlock Text="AGENTS.md and relevant repository instructions are included when present." Classes="muted" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-                        <Border Classes="panel">
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="Discovery" Classes="section" />
-                                <CheckBox Content="Allow scheduled repository discovery" IsChecked="{Binding SelectedProject.AllowDiscovery}" />
-                                <TextBlock Text="Findings become proposed repository issues with evidence and dependency links." TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
             </Grid>
 
             <GridSplitter Grid.Column="2" Background="#DCE3EE" ResizeDirection="Columns" HorizontalAlignment="Stretch" />

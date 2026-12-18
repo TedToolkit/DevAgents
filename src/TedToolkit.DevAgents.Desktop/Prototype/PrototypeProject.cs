@@ -30,6 +30,12 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
     public partial bool AllowComments { get; set; } = true;
 
     [ObservableProperty]
+    public partial bool AllowIssueAnalysis { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool AllowIssueCreation { get; set; } = true;
+
+    [ObservableProperty]
     public partial bool AllowImplementation { get; set; } = true;
 
     [ObservableProperty]

@@ -86,6 +86,8 @@ An issue triage action can inspect the issue and relevant code, propose an impro
 
 Execution eligibility is independent of status. A project owner defines which issues agents can process, using explicit approval, issue labels, source, task category, or a project-wide policy. The eligibility decision is visible on each task. A task becomes runnable only when its required inputs, authorization, and prerequisites are satisfied.
 
+An issue label is an eligibility signal interpreted under the owning project's policy. Permission to analyze an issue, create or comment on issues, execute writable development, publish a candidate, and merge or close repository artifacts is evaluated independently. Changes to labels or issue content from collaborators are observed and evaluated according to that policy before advancing work.
+
 | State | User meaning |
 | --- | --- |
 | Backlog | Issue or task exists and awaits preparation or an owner decision. |
@@ -107,14 +109,19 @@ stateDiagram-v2
     Ready --> Blocked: hold or dependency changed
     Running --> Blocked: intervention or missing prerequisite
     Running --> Review: candidate ready
+    Running --> Completed: authorized result satisfies completion conditions
     Review --> Ready: changes requested
+    Review --> Blocked: prerequisite or authority changed
     Review --> Completed: completion conditions met
     Running --> Failed: recoverable error
+    Review --> Failed: delivery or verification error
     Failed --> Ready: retry authorized
     Backlog --> Canceled
+    Blocked --> Canceled
     Ready --> Canceled
     Running --> Canceled
     Review --> Canceled
+    Failed --> Canceled
 ```
 
 The state is derived from authoritative task and execution events. Holding execution revokes or suspends eligibility and the scheduler stops dispatching additional work under that authority. A currently running agent receives the appropriate cancellation or pause instruction, and the task records the point at which that instruction became effective. A task status such as Ready represents eligibility and completed prerequisites, while actual dispatch depends on available execution capacity and current authorization. Failed attempts have an inspectable cause and a recoverable result or workspace where available.
@@ -171,6 +178,7 @@ The discovery agent analyzes a project's repository, existing issues, changes, e
 
 - Group chat can inspect the aggregate backlog, discuss priorities, and propose tasks for an explicitly selected project. Project chat can discuss architecture, active work, maintenance, and incoming issues. Task chat focuses on its requirements, workflow, findings and deliverables.
 - Messages retain their scope, author, role, and relevant task or run references. Multiple agent contributions remain separately attributable. Conversation history can be revisited and supplied as relevant context to subsequent task execution.
+- Conversational assistance can discuss information, interpret requests, and prepare proposals. Long-running work and repository-changing operations enter the tracked task and authorization flow; a message labeled with an engineering role retains the corresponding provenance, and an active managed agent run is shown when actual task execution begins.
 - The user can enter a request and accept a proposed task, revise an existing task, or create a blocking follow-up. A proposal becomes a tracked task or task revision through an authorized application action, with its relationship to the conversation recorded.
 - A blocking follow-up appears as a separate task and prerequisite. The original task shows why it is blocked and resumes only after the required outcome and authorization conditions are satisfied.
 - The product surfaces requests for clarification, approvals, failure reasons, progress, and completed outcomes without requiring the user to monitor every tool call. Relevant result details, diagnostics, and native artifact links remain available on demand.
@@ -204,7 +212,7 @@ Suggested conventional documentation for a project includes a product or project
 | Engineering settings | Configure shared workspace rules, native group or subgroup guidance, project-specific requirements and recognized repository documentation. Project settings manage repository and workspace, issue eligibility rules, review policy, discovery, and run limits. |
 | MCP and CLI | Access the same project, task, status, result, and authorized control capabilities from compatible tools and automation. |
 
-The main interface keeps compact project navigation, a scrollable task list, and a resizable conversation close together. A unified window title bar contains navigation history and workspace-level settings. Opening a group or project scopes the task view and its conversation. Opening a task scopes the conversation to that task and exposes its description, acceptance criteria, workflow, and delivery. Header back navigation returns to the preceding view in the current scope, preserving the relevant task, tab or list filter. Project selection starts a new scope. Status icons, provider logos, and tooltips convey state and context compactly while retaining accessible labels. The status bar summarizes the active scope, ready and running work, blockers, and review-ready results. Project discovery and settings are available within the selected repository's own context. Views emphasize decisions and outcomes. Technical details such as Codex turns, MCP calls, worktree paths, retries, and repository transport requests belong in expandable execution details and diagnostics.
+The main interface keeps compact project navigation, a scrollable task list, and a resizable conversation close together. A unified window title bar contains Back and Forward navigation and workspace-level settings. Opening a group or project scopes the task view and its conversation. Opening a task scopes the conversation to that task and exposes its description, acceptance criteria, workflow, and delivery. Header navigation moves through previously visited views in the current scope, preserving the relevant task, tab or list filter. Selecting a new namespace establishes a new scope; navigating to a new destination after going back replaces the forward history. Workspace, group and project settings open in a separate scoped settings window while preserving the main conversation and task navigation. Status icons, provider logos, and tooltips convey state and context compactly while retaining accessible labels. The status bar summarizes the active scope, ready and running work, blockers, review-ready results, and unsuccessful or canceled work. Project discovery and settings are available within the selected repository's own context. Views emphasize decisions and outcomes. Technical details such as Codex turns, MCP calls, worktree paths, retries, and repository transport requests belong in expandable execution details and diagnostics.
 
 Compact status displays retain accessible names and explanatory tooltips. The task list and conversation scroll independently, and new conversation messages scroll into view when the user is following the latest messages. Progress and pending decisions remain meaningful when one task contains many rounds or a group contains many repositories.
 
@@ -235,15 +243,23 @@ The complete product is successful when a maintainer can guide several independe
 | Request project discovery | Findings include repository evidence and duplicate checks, and actionable findings enter the issue-backed backlog under project policy. |
 | Configure guidance and use multiple entry points | Workspace, group, project and task context are visible, and the UI, CLI and MCP see the same task and authorization decisions. |
 
-## Open design questions
+## Design decisions for discussion
 
-- Which default issue labels and approval rules are most useful across GitHub and GitLab projects? The prototype uses `agent-ready` as an illustrative label.
-- How much task state should be synchronized to native repository labels or project boards versus maintained as local scheduling state?
-- Which delivery actions may execute automatically under a project policy, and which should require an explicit owner decision?
-- How should project conversations, task conversations, and human follow-ups be summarized across multiple execution attempts?
-- What background execution lifecycle is expected when the desktop window is closed?
-- What default concurrency, retry and review-iteration limits should individual owners be offered? The product should expose meaningful settings and waiting states.
-- Which exact review roles and proof obligations should each engineering workflow require? Existing TedToolkit Skills and project conventions will inform this decision.
-- Which local task metadata should be shared across installations for team coordination, and how should concurrent owners resolve conflicting changes?
+The following decisions materially affect product behavior or architectural contracts. The discussion recommendations are proposals for owner review rather than adopted requirements. Resolve the first decisions before planning backend delivery.
+
+| Priority | Decision | Why it matters | Recommended direction for discussion |
+| --- | --- | --- | --- |
+| 1 | Task and native issue authority | Determines task identity, field synchronization, conflicts, native issue closure, cross-installation collaboration, and provisional tasks. | Native issues own published task requirements and issue status. DevAgents owns scheduling, eligibility, dependencies, execution history, and local proposals until publication. Explicit reconciliation handles external edits. |
+| 2 | Delegation and automation policy | Determines when an issue can enter execution and which remote side effects are authorized. | Owner-configured project policy with separate authority for analysis, discovery, issue creation, comments, implementation, draft delivery, and merge or closure. Use eligibility labels within that policy. |
+| 3 | Delivery and completion semantics | Determines whether a development task finishes at a verified draft, accepted review, or merged result and how dependent tasks advance. | Define the required deliverable and completion condition per workflow or task, with explicit handling of verified, published, and accepted results. |
+| 4 | Background execution and application lifetime | Determines whether the desktop owns a coordinator or connects to a long-lived local service, and how MCP and CLI attach. | A single durable local coordinator, with the desktop able to reconnect to long-running work. Confirm expected behavior when the main window closes. |
+| 5 | Data locality and team collaboration | Determines whether SQLite is sufficient, how different installations coordinate the same issue, and whether team-wide execution locks are needed. | Local durable state as the initial operating model and provider-native issue/PR visibility for collaboration. Establish shared state and execution claims before supporting simultaneous independent coordinators on the same work. |
+| 6 | Engineering context precedence and conflict handling | Determines which instructions govern a run and how inherited rules and repository documentation combine. | Workspace, ancestor group, project and scoped repository guidance with source provenance. Explicit project policy controls execution authority; material guidance conflicts prompt an owner decision. |
+| 7 | Workflow roles, verification and rework | Determines stage contracts, proof obligations, acceptance, retry limits, and reviewer independence. | Reusable workflow and role definitions based on TedToolkit Skills, project verification commands, and candidate-bound findings. Expose concurrency and rework limits through project policy. |
+| 8 | Discovery, issue intake and intervention | Determines scheduled discovery authority, duplicate checking, which findings become issues and when changes or external issue closure pause an active run. | Discovery and explicit investigation produce evidence-backed proposals. Policy governs publication. Accepted requirement changes create a task revision, and external issue changes trigger reconciliation before affected operations advance. |
+| 9 | Conversation context and coordination | Determines which messages govern later work and how project, task and multi-role conversations contribute to execution. | Persistent scoped messages with explicit proposal, task and run links. Distinguish conversational advice from accepted work and bind the latter to a task revision. |
+| 10 | Onboarding, repository selection and provider synchronization | Determines how users discover and register repositories, where credentials live, and which native updates are monitored. | Register only selected accessible repositories, with connection and workspace verification. Define refresh, reconciliation, conflict presentation, and any native state publication within the authoritative-task decision. |
+
+Illustrative values in the prototype, including `agent-ready`, are available for product review. Actual label defaults, synchronization fields, automatic completion, background lifecycle, concurrency, retry and context-selection settings follow the corresponding decisions.
 
 The desktop prototype exercises these product concepts using illustrative information and local presentation interactions. It is a design review aid and makes no repository or agent calls.

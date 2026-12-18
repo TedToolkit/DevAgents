@@ -14,6 +14,8 @@ internal sealed partial class PrototypeWindow : SukiWindow
 
     private ObservableCollection<PrototypeMessage>? _conversation;
 
+    private PrototypeSettingsWindow? _settingsWindow;
+
     public PrototypeWindow()
     {
         InitializeComponent();
@@ -30,7 +32,27 @@ internal sealed partial class PrototypeWindow : SukiWindow
 
         _viewModel = model;
         model.PropertyChanged += OnViewModelChanged;
+        model.SettingsRequested += OnSettingsRequested;
         AttachConversation();
+    }
+
+    private async void OnSettingsRequested(object? sender, EventArgs e)
+    {
+        if (_settingsWindow is not null || _viewModel?.Settings is not { } settings)
+        {
+            return;
+        }
+
+        var window = new PrototypeSettingsWindow() { DataContext = settings, Height = settings.IsProject ? 810 : 640, };
+        _settingsWindow = window;
+        try
+        {
+            await window.ShowDialog(this).ConfigureAwait(true);
+        }
+        finally
+        {
+            _settingsWindow = null;
+        }
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
@@ -74,6 +96,7 @@ internal sealed partial class PrototypeWindow : SukiWindow
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged -= OnViewModelChanged;
+            _viewModel.SettingsRequested -= OnSettingsRequested;
         }
 
         if (_conversation is null)

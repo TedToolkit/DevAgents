@@ -96,6 +96,18 @@ internal static class PrototypeData
         });
         manufacturing.Tasks.Add(new PrototypeTask(35, "Clarify export error reporting",
             "The export dialog needs actionable error details when conversion fails.") { IssueAuthor = "engineer", });
+        manufacturing.Tasks.Add(new PrototypeTask(36, "Verify the exported assembly metadata",
+            "Check the metadata from the sample assembly export against the expected format.")
+        {
+            State = "Failed", Eligibility = "Allowed",
+            Activity = "Verification stopped when an expected fixture could not be loaded. The sample candidate remains available.",
+        });
+        passenger.Tasks.Add(new PrototypeTask(88, "Explore an alternative indexing strategy",
+            "Compare the current indexing approach with a proposed alternative.")
+        {
+            State = "Canceled", Eligibility = "Needs approval",
+            Activity = "The maintainer stopped the investigation after reprioritization.",
+        });
         manufacturing.Conversation.Add(new PrototypeMessage("DevAgents", "The example self-managed GitLab project has one eligible task."));
 
         var tedToolkit = new PrototypeGroup("TedToolkit", "GitHub", "github.com", "TedToolkit", [geometry, devAgents,], []);

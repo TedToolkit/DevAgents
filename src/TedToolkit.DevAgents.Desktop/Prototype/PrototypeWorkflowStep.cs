@@ -49,6 +49,7 @@ internal sealed record PrototypeWorkflowStep(
                 "Running" => Brushes.RoyalBlue,
                 "Ready for owner" => Brushes.MediumPurple,
                 "Changes requested" => Brushes.DarkOrange,
+                "Failed" => Brushes.IndianRed,
                 "Blocked" => Brushes.DarkOrange,
                 _ => Brushes.SlateGray,
             };

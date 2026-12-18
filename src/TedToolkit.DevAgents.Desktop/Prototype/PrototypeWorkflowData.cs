@@ -4,6 +4,47 @@ internal static class PrototypeWorkflowData
 {
     public static IReadOnlyList<PrototypeWorkflowStep> ForTask(PrototypeTask task)
     {
+        if (task.State == "Failed")
+        {
+            return
+            [
+                new("Plan", "Planner", "Completed", "Established the task scope.", task.Description, []),
+                new("Implement", "Developer", "Completed", "Prepared a candidate for verification.", task.Changes, [], 1),
+                new("Verify", "Verifier", "Failed", "A verification command failed. The candidate is available for investigation.",
+                    task.Activity, [new("Blocking", "Verification failed", "Inspect the failed check before authorizing a retry."),], 1),
+                new("Review", "Reviewer", "Waiting", "Awaiting successful verification.", "Review has not started.", [], 1),
+            ];
+        }
+
+        if (task.State == "Canceled")
+        {
+            if (task.PriorWorkflowSteps.Count > 0)
+            {
+                return
+                [
+                    .. task.PriorWorkflowSteps,
+                    new("Cancel", "Owner", "Canceled", "The owner stopped further execution.",
+                        "The previous stage results remain available for review.", []),
+                ];
+            }
+
+            return
+            [
+                new("Plan", "Planner", "Completed", "Established the task scope.", task.Description, []),
+                new("Implement", "Developer", "Canceled", "The maintainer stopped the task.", task.Activity, [], 1),
+            ];
+        }
+
+        if (task.PriorWorkflowSteps.Count > 0)
+        {
+            return
+            [
+                .. task.PriorWorkflowSteps,
+                new("Verify", "Verifier", "Waiting", "A new verification attempt is requested.",
+                    "The previous failed attempt remains visible. Readiness will be reassessed before starting another check.", [], 1),
+            ];
+        }
+
         if (task.Agent == "Discovery agent")
         {
             return

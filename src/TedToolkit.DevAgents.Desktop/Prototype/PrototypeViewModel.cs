@@ -13,6 +13,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     private readonly Stack<PrototypeLocation> _history = [];
 
+    private readonly Stack<PrototypeLocation> _forwardHistory = [];
+
     private string _lastRequest = "";
 
     public PrototypeViewModel()
@@ -27,9 +29,14 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     public object[] NavigationRoots { get; }
 
-    public IReadOnlyList<string> Filters { get; } = ["All", "Ready", "Running", "Blocked", "Review", "Backlog", "Completed",];
+    public IReadOnlyList<string> Filters { get; } =
+        ["All", "Ready", "Running", "Blocked", "Review", "Backlog", "Completed", "Failed", "Canceled",];
 
     public IReadOnlyList<string> TaskTabs { get; } = ["Workflow", "Description", "Acceptance", "Delivery",];
+
+    public event EventHandler? SettingsRequested;
+
+    public PrototypeSettingsViewModel? Settings { get; private set; }
 
     public bool CanGoBack
     {
@@ -51,10 +58,24 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             return location.Page switch
             {
                 PrototypePage.Task => $"Back to task {location.Task?.Reference}",
-                PrototypePage.Settings => "Back to project settings",
-                PrototypePage.Guidance => "Back to engineering rules",
                 _ => "Back to tasks",
             };
+        }
+    }
+
+    public bool CanGoForward
+    {
+        get
+        {
+            return _forwardHistory.Count > 0;
+        }
+    }
+
+    public string ForwardTooltip
+    {
+        get
+        {
+            return _forwardHistory.TryPeek(out var location) && location.Task is { } task ? $"Forward to task {task.Reference}" : "Forward";
         }
     }
 
@@ -84,10 +105,12 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayedTasks), nameof(ChatMessages), nameof(ChatTitle), nameof(TaskCount))]
     [NotifyPropertyChangedFor(nameof(ScopeName), nameof(ScopeInfo), nameof(StatusSummary))]
+    [NotifyPropertyChangedFor(nameof(DependencyOptions))]
     public partial PrototypeProject SelectedProject { get; set; } = null!;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ChatMessages), nameof(ChatTitle), nameof(ChatAction), nameof(TaskDetails), nameof(CanCreateTask))]
+    [NotifyPropertyChangedFor(nameof(DependencyOptions))]
     public partial PrototypeTask? SelectedTask { get; set; }
 
     [ObservableProperty]
@@ -95,6 +118,17 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     [ObservableProperty]
     public partial PrototypeTask? SuggestedDependency { get; set; }
+
+    [ObservableProperty]
+    public partial string? SelectedPrerequisite { get; set; }
+
+    public IEnumerable<PrototypeTask> DependencyOptions
+    {
+        get
+        {
+            return SelectedProject.Tasks.Where(task => task != SelectedTask);
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayedTasks))]
@@ -118,11 +152,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     public partial string TaskTab { get; set; } = "Workflow";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(GuidanceDetails), nameof(GuidanceTitle), nameof(GuidanceSources))]
-    public partial bool WorkspaceRules { get; set; } = true;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowTasks), nameof(ShowTask), nameof(ShowGuidance), nameof(ShowSettings))]
+    [NotifyPropertyChangedFor(nameof(ShowTasks), nameof(ShowTask))]
     public partial PrototypePage Page { get; set; }
 
     public PrototypeTask TaskDetails
@@ -138,39 +168,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         get
         {
             return SelectedStep ?? EmptyStep;
-        }
-    }
-
-    public PrototypeGuidance GuidanceDetails
-    {
-        get
-        {
-            return WorkspaceRules ? WorkspaceGuidance : SelectedGroup.Guidance;
-        }
-    }
-
-    public string GuidanceTitle
-    {
-        get
-        {
-            return WorkspaceRules ? "Workspace engineering rules" : $"{SelectedGroup.NamespacePath} engineering rules";
-        }
-    }
-
-    public string GuidanceSources
-    {
-        get
-        {
-            return WorkspaceRules ? "Default guidance for registered repositories."
-                : "Workspace defaults and ancestor group rules are inherited.";
-        }
-    }
-
-    public string ProjectGuidanceSources
-    {
-        get
-        {
-            return $"Workspace defaults → {SelectedGroup.NamespacePath} → {SelectedProject.Name} → selected repository documentation";
         }
     }
 
@@ -239,7 +236,9 @@ internal sealed partial class PrototypeViewModel : ObservableObject
                    + $"{ScopeTasks.Count(task => task.State == "Blocked")} blocked  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Review")} in review  ·  "
                    + $"{ScopeTasks.Count(task => task.State == "Backlog")} backlog  ·  "
-                   + $"{ScopeTasks.Count(task => task.State == "Completed")} completed";
+                   + $"{ScopeTasks.Count(task => task.State == "Completed")} completed  ·  "
+                   + $"{ScopeTasks.Count(task => task.State == "Failed")} failed  ·  "
+                   + $"{ScopeTasks.Count(task => task.State == "Canceled")} canceled";
         }
     }
 
@@ -271,7 +270,12 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return SelectedTask is null ? "Create task from request" : "Create blocking follow-up";
+            return SelectedTask switch
+            {
+                null => "Create task from request",
+                { State: "Completed" or "Canceled", } => "Create follow-up task",
+                _ => "Create blocking follow-up",
+            };
         }
     }
 
@@ -288,14 +292,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         get
         {
             return Page == PrototypePage.Task;
-        }
-    }
-
-    public bool ShowGuidance
-    {
-        get
-        {
-            return Page == PrototypePage.Guidance;
         }
     }
 
@@ -331,18 +327,9 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
     }
 
-    public bool ShowSettings
-    {
-        get
-        {
-            return Page == PrototypePage.Settings;
-        }
-    }
-
     partial void OnSelectedProjectChanged(PrototypeProject value)
     {
         Notice = "";
-        OnPropertyChanged(nameof(ProjectGuidanceSources));
     }
 
     partial void OnSelectedNavigationChanged(object? value)
@@ -364,9 +351,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
 
         TaskTargetProject = null;
-        OnPropertyChanged(nameof(GuidanceDetails));
-        OnPropertyChanged(nameof(GuidanceTitle));
-        OnPropertyChanged(nameof(ProjectGuidanceSources));
         OpenTasks();
         RefreshScope();
     }
@@ -376,6 +360,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         _lastRequest = "";
         ChatInput = "";
         SuggestedDependency = null;
+        SelectedPrerequisite = value?.Prerequisites.FirstOrDefault();
         if (value is not null)
         {
             SelectedProject = Groups.SelectMany(group => group.AllProjects).First(project => project.Remote == value.ProjectRemote);
@@ -403,8 +388,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     private void OpenTasks()
     {
         _history.Clear();
-        OnPropertyChanged(nameof(CanGoBack));
-        OnPropertyChanged(nameof(BackTooltip));
+        _forwardHistory.Clear();
+        NotifyNavigation();
         TaskListSelection = null;
         SelectedTask = null;
         Page = PrototypePage.Tasks;
@@ -421,60 +406,45 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             return;
         }
 
-        TaskListSelection = null;
-        SelectedTask = location.Task;
-        Page = location.Page;
-        WorkspaceRules = location.WorkspaceRules;
-        Filter = location.Filter;
-        TaskTab = location.TaskTab;
-        if (location.Step is { } step)
+        _forwardHistory.Push(CaptureLocation());
+        RestoreLocation(location);
+        NotifyNavigation();
+    }
+
+    [RelayCommand]
+    private void GoForward()
+    {
+        if (!_forwardHistory.TryPop(out var location))
         {
-            SelectedStep = Workflow.FirstOrDefault(item => item.Stage == step.Stage && item.Iteration == step.Iteration) ?? SelectedStep;
+            return;
         }
 
-        OnPropertyChanged(nameof(CanGoBack));
-        OnPropertyChanged(nameof(BackTooltip));
+        _history.Push(CaptureLocation());
+        RestoreLocation(location);
+        NotifyNavigation();
     }
 
     [RelayCommand]
     private void OpenWorkspaceRules()
     {
-        if (Page == PrototypePage.Guidance && WorkspaceRules)
-        {
-            return;
-        }
-
-        RememberLocation();
-        SelectedTask = null;
-        WorkspaceRules = true;
-        Page = PrototypePage.Guidance;
+        RequestSettings(new PrototypeSettingsViewModel("Workspace engineering rules", "Workspace", WorkspaceGuidance,
+            "Defaults for registered repositories", SelectedProject, false));
     }
 
     [RelayCommand]
     private void OpenGroupRules()
     {
-        if (Page == PrototypePage.Guidance && !WorkspaceRules)
-        {
-            return;
-        }
-
-        RememberLocation();
-        SelectedTask = null;
-        WorkspaceRules = false;
-        Page = PrototypePage.Guidance;
+        RequestSettings(new PrototypeSettingsViewModel("Group engineering rules", SelectedGroup.Tooltip, SelectedGroup.Guidance,
+            GuidancePath(SelectedGroup), SelectedProject, false));
     }
 
     [RelayCommand]
     private void OpenSettings()
     {
-        if (Page == PrototypePage.Settings)
-        {
-            return;
-        }
-
-        RememberLocation();
-        SelectedTask = null;
-        Page = PrototypePage.Settings;
+        var group = Groups.SelectMany(item => item.AllGroups).First(item => item.Projects.Contains(SelectedProject));
+        var sources = $"{GuidancePath(group)} → {SelectedProject.Name} → repository documentation";
+        RequestSettings(new PrototypeSettingsViewModel("Project settings", SelectedProject.Remote, SelectedProject.Guidance,
+            sources, SelectedProject, true));
     }
 
     [RelayCommand]
@@ -534,6 +504,12 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             return;
         }
 
+        if (original.State is "Completed" or "Canceled")
+        {
+            Notice = $"Prototype: follow-up {task.Reference} was created for {original.Reference}.";
+            return;
+        }
+
         var link = $"{task.Reference} · Owner follow-up";
         original.Dependency = original.Dependency == "None" ? link : $"{original.Dependency}\n{link}";
         original.State = "Blocked";
@@ -544,7 +520,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void PermitTask()
     {
-        if (SelectedTask is not { } task)
+        if (SelectedTask is not { } task || !task.CanChangeEligibility)
         {
             return;
         }
@@ -563,7 +539,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void HoldTask()
     {
-        if (SelectedTask is not { } task)
+        if (SelectedTask is not { } task || !task.CanChangeEligibility)
         {
             return;
         }
@@ -571,6 +547,43 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         task.Eligibility = "Needs approval";
         task.State = "Blocked";
         Notice = "Prototype: agent execution is on hold for this task.";
+        RefreshScope();
+        RefreshWorkflow();
+    }
+
+    [RelayCommand]
+    private void RetryTask()
+    {
+        if (SelectedTask is not { } task || !task.CanRetry)
+        {
+            return;
+        }
+
+        task.PriorWorkflowSteps = Workflow;
+
+        task.State = (task.Eligibility, task.Dependency) switch
+        {
+            ("Allowed", "None") => "Ready",
+            ("Allowed", _) => "Blocked",
+            _ => "Backlog",
+        };
+        Notice = "Prototype: the failed task is queued for a new readiness assessment.";
+        RefreshScope();
+        RefreshWorkflow();
+    }
+
+    [RelayCommand]
+    private void CancelTask()
+    {
+        if (SelectedTask is not { } task || !task.CanCancel)
+        {
+            return;
+        }
+
+        task.PriorWorkflowSteps = Workflow;
+        task.State = "Canceled";
+        task.Eligibility = "Needs approval";
+        Notice = "Prototype: task cancellation recorded.";
         RefreshScope();
         RefreshWorkflow();
     }
@@ -597,8 +610,10 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             return;
         }
 
+        var prerequisites = task.Prerequisites;
+        var reference = SelectedPrerequisite ?? (prerequisites.Count > 0 ? prerequisites[0] : null);
         var dependency = SelectedProject.Tasks.FirstOrDefault(
-            item => task.Dependency.StartsWith(item.Reference + " ·", StringComparison.Ordinal));
+            item => reference?.StartsWith(item.Reference + " ·", StringComparison.Ordinal) == true);
         if (dependency is not null)
         {
             RememberLocation();
@@ -614,7 +629,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void AddDependency()
     {
-        if (SelectedTask is not { } task || SuggestedDependency is not { } dependency || task == dependency)
+        if (SelectedTask is not { } task || !task.CanChangeEligibility || SuggestedDependency is not { } dependency || task == dependency)
         {
             Notice = "Choose a different task in this project as a prerequisite.";
             return;
@@ -628,10 +643,32 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
 
         task.Dependency = task.Dependency == "None" ? link : $"{task.Dependency}\n{link}";
+        SelectedPrerequisite = link;
         task.State = "Blocked";
         RefreshScope();
         RefreshWorkflow();
         Notice = $"Prototype: {task.Reference} waits for {dependency.Reference}.";
+    }
+
+    [RelayCommand]
+    private void RemoveDependency()
+    {
+        if (SelectedTask is not { } task || !task.CanChangeEligibility || SelectedPrerequisite is not { } reference)
+        {
+            return;
+        }
+
+        var remaining = task.Prerequisites.Where(item => item != reference).ToArray();
+        task.Dependency = remaining.Length == 0 ? "None" : string.Join('\n', remaining);
+        SelectedPrerequisite = remaining.FirstOrDefault();
+        if (remaining.Length == 0 && task.State == "Blocked" && task.Eligibility == "Allowed")
+        {
+            task.State = "Ready";
+        }
+
+        Notice = "Prototype: prerequisite removed.";
+        RefreshScope();
+        RefreshWorkflow();
     }
 
     [RelayCommand]
@@ -672,16 +709,19 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             : "Prototype: the comment is ready for the repository publication step.";
     }
 
-    [RelayCommand]
-    private void SaveSettings()
+    private string GuidancePath(PrototypeGroup group)
     {
-        Notice = $"Prototype: settings for {SelectedProject.Name} were updated for this session.";
+        var ancestors = Groups.SelectMany(item => item.AllGroups)
+            .Where(item => item.Server == group.Server && item.Provider == group.Provider
+                && (item == group || group.NamespacePath.StartsWith(item.NamespacePath + '/', StringComparison.Ordinal)))
+            .OrderBy(item => item.NamespacePath.Length).Select(item => item.Name);
+        return string.Join(" → ", ancestors.Prepend("Workspace defaults"));
     }
 
-    [RelayCommand]
-    private void SaveGuidance()
+    private void RequestSettings(PrototypeSettingsViewModel settings)
     {
-        Notice = $"Prototype: {GuidanceTitle} updated for this session.";
+        Settings = settings;
+        SettingsRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private PrototypeTask AddTask(string title, string objective)
@@ -711,22 +751,51 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         OnPropertyChanged(nameof(StatusSummary));
         OnPropertyChanged(nameof(ActiveAgents));
         OnPropertyChanged(nameof(DisplayedTasks));
+        OnPropertyChanged(nameof(ChatAction));
     }
 
     private void RefreshWorkflow()
     {
         Workflow = PrototypeWorkflowData.ForTask(TaskDetails);
-        SelectedStep = Workflow.LastOrDefault(step => step.State is "Running" or "Ready for owner")
+        SelectedStep = Workflow.LastOrDefault(step => step.State is "Running" or "Ready for owner" or "Failed" or "Canceled")
                        ?? (TaskDetails.State == "Completed" ? Workflow[^1] : Workflow[0]);
     }
 
     private void RememberLocation()
     {
-        _history.Push(new PrototypeLocation(Page, SelectedTask, Filter, TaskTab, WorkspaceRules, SelectedStep));
+        _history.Push(CaptureLocation());
+        _forwardHistory.Clear();
+        NotifyNavigation();
+    }
+
+    private PrototypeLocation CaptureLocation()
+    {
+        return new(Page, SelectedTask, Filter, TaskTab, SelectedStep);
+    }
+
+    private void RestoreLocation(PrototypeLocation location)
+    {
+        TaskListSelection = null;
+        SelectedTask = location.Task;
+        Page = location.Page;
+        Filter = location.Filter;
+        TaskTab = location.TaskTab;
+        if (location.Step is not { } step)
+        {
+            return;
+        }
+
+        SelectedStep = Workflow.FirstOrDefault(item => item.Stage == step.Stage && item.Iteration == step.Iteration) ?? SelectedStep;
+    }
+
+    private void NotifyNavigation()
+    {
         OnPropertyChanged(nameof(CanGoBack));
         OnPropertyChanged(nameof(BackTooltip));
+        OnPropertyChanged(nameof(CanGoForward));
+        OnPropertyChanged(nameof(ForwardTooltip));
     }
 
     private sealed record PrototypeLocation(
-        PrototypePage Page, PrototypeTask? Task, string Filter, string TaskTab, bool WorkspaceRules, PrototypeWorkflowStep? Step);
+        PrototypePage Page, PrototypeTask? Task, string Filter, string TaskTab, PrototypeWorkflowStep? Step);
 }

@@ -45,6 +45,9 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StateBrush))]
     [NotifyPropertyChangedFor(nameof(CanAcceptResult))]
+    [NotifyPropertyChangedFor(nameof(CanChangeEligibility))]
+    [NotifyPropertyChangedFor(nameof(CanRetry))]
+    [NotifyPropertyChangedFor(nameof(CanCancel))]
     [NotifyPropertyChangedFor(nameof(StateIcon))]
     [NotifyPropertyChangedFor(nameof(StateTooltip))]
     public partial string State { get; set; } = "Backlog";
@@ -55,7 +58,16 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     public partial string Eligibility { get; set; } = "Needs approval";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Prerequisites))]
     public partial string Dependency { get; set; } = "None";
+
+    public IReadOnlyList<string> Prerequisites
+    {
+        get
+        {
+            return Dependency == "None" ? [] : Dependency.Split('\n');
+        }
+    }
 
     [ObservableProperty]
     public partial string Agent { get; set; } = "Unassigned";
@@ -66,6 +78,8 @@ internal sealed partial class PrototypeTask(int number, string title, string des
 
     public string Activity { get; init; } = "Issue recorded in the project backlog. No execution has started.";
 
+    public IReadOnlyList<PrototypeWorkflowStep> PriorWorkflowSteps { get; set; } = [];
+
     public ObservableCollection<PrototypeMessage> Conversation { get; } = [];
 
     public bool CanAcceptResult
@@ -73,6 +87,30 @@ internal sealed partial class PrototypeTask(int number, string title, string des
         get
         {
             return State == "Review";
+        }
+    }
+
+    public bool CanChangeEligibility
+    {
+        get
+        {
+            return State is not ("Completed" or "Canceled" or "Failed");
+        }
+    }
+
+    public bool CanRetry
+    {
+        get
+        {
+            return State == "Failed";
+        }
+    }
+
+    public bool CanCancel
+    {
+        get
+        {
+            return State is not ("Completed" or "Canceled");
         }
     }
 
@@ -87,6 +125,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
                 "Review" => Brushes.MediumPurple,
                 "Blocked" => Brushes.DarkOrange,
                 "Completed" => Brushes.SeaGreen,
+                "Failed" => Brushes.IndianRed,
                 _ => Brushes.SlateGray,
             };
         }
@@ -103,6 +142,8 @@ internal sealed partial class PrototypeTask(int number, string title, string des
                 "Review" => MaterialIconKind.ClipboardCheckOutline,
                 "Blocked" => MaterialIconKind.LockOutline,
                 "Completed" => MaterialIconKind.CheckCircle,
+                "Failed" => MaterialIconKind.AlertCircleOutline,
+                "Canceled" => MaterialIconKind.CloseCircleOutline,
                 _ => MaterialIconKind.ClockOutline,
             };
         }
@@ -119,6 +160,8 @@ internal sealed partial class PrototypeTask(int number, string title, string des
                 "Review" => "A candidate or result is ready for assessment.",
                 "Blocked" => "An authorization decision or prerequisite is outstanding.",
                 "Completed" => "The configured completion conditions were satisfied.",
+                "Failed" => "An execution attempt failed and can be retried with authorization.",
+                "Canceled" => "Work was stopped and its history remains available.",
                 _ => "Issue is recorded in the backlog and awaits preparation.",
             };
         }
