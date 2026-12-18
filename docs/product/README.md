@@ -1,11 +1,13 @@
 # Product intent
 
-Status: approved initial direction in the project planning conversation, 2026-12-18.
+Status: approved product direction, refined in the product planning conversation on 2026-12-18.
 
-TedToolkit.DevAgents serves project maintainers who want a continuously operating, evidence-driven software development team powered by task-executing agents. It supports discovering work, managing repository-native tasks, implementing changes, reviewing and verifying candidates, and advancing approved work with bounded human intervention.
+TedToolkit.DevAgents is an AI-powered software development and repository management workspace. It helps developers and maintainers organize repository issues, coordinate dependent work, delegate eligible tasks to agents, and intervene when engineering judgment is required.
 
-The initial consumers are maintainers of TedToolkit repositories and other trusted repositories using GitHub or a self-managed GitLab instance. They can delegate repository maintenance within their established engineering and authorization policies using their own Codex subscription.
+The primary consumers are individual developers and maintainers of one or more independent repositories on GitHub or GitLab, including a self-managed GitLab instance. They can delegate development and maintenance under their established engineering rules using their own Codex subscription.
 
-The product provides an Avalonia desktop management interface, durable coordination, repository integration, isolated workspaces, and reusable engineering workflows. Codex provides model inference and subscription authentication. Passenger provides semantic engineering tooling for C# agent workspaces. The initial application requires both installations and is intended to support self-hosted development of DevAgents through measured operational experience.
+The product offers a conversational project workspace, issue-backed task management, explicit task dependencies, automated engineering work, and reviewable delivery. Each project represents exactly one Git repository. Independent projects can remain open concurrently, and cross-repository collaboration occurs through repository issues. Codex provides model inference and subscription authentication. Passenger provides semantic engineering tooling for C# workspaces.
 
-The product succeeds when it can autonomously identify a verifiable issue, avoid duplication, implement the approved change, independently review the exact candidate, verify its checks, and present a complete review-ready PR or MR on both supported platforms. Human owners control product strategy, major contract changes, and the scope of delegated actions.
+The product succeeds when maintainers can understand what needs attention, see which work is eligible or blocked, guide agents through conversations and tasks, and receive verifiable results with minimal manual coordination. Human owners determine project direction and delegation rules.
+
+See the [product design](design.md) for the proposed complete user experience, functional requirements, and outstanding design decisions. Release scope will be planned separately after product review.

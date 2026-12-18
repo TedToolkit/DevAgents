@@ -28,6 +28,14 @@ dotnet run --project src/TedToolkit.DevAgents.Desktop -- --analyze "/absolute/pa
 dotnet run --project src/TedToolkit.DevAgents.Desktop -- --create-issue GitHub https://api.github.com/ owner/project DEVAGENTS_GITHUB_TOKEN "/absolute/path/to/repository" "Plan the issue-to-draft delivery workflow."
 ```
 
+To explore the proposed product experience using illustrative local data and presentation-only interactions:
+
+```shell
+dotnet run --project src/TedToolkit.DevAgents.Desktop -- --prototype
+```
+
+The prototype includes multiple project workspaces, issue-backed task dependencies, project and task conversations, incoming issue triage, delivery evidence, discovery, and per-project settings. It is intended for iterative design review.
+
 For private repository inspection, provide a credential through a host environment variable and enter its name in the workspace interface. GitLab accepts a custom API base URL, including a self-managed server, port, and path prefix.
 
 Repository integrations use [Octokit](https://github.com/octokit/octokit.net) for GitHub and [NGitLab](https://github.com/ubisoft/NGitLab) for GitLab.
@@ -37,6 +45,7 @@ Issue creation requires a repository credential with issue read/write access. Th
 ## Project guide
 
 - [Product intent](docs/product/README.md)
+- [Product design](docs/product/design.md)
 - [Architecture](docs/architecture/README.md)
 - [Development plan](docs/development-plan.md)
 - [Contributor guidance](CLAUDE.md)

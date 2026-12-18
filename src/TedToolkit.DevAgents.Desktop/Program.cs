@@ -7,6 +7,7 @@ using JKToolKit.CodexSDK.AppServer.ThreadRead;
 using Microsoft.Extensions.DependencyInjection;
 
 using TedToolkit.DevAgents.Application;
+using TedToolkit.DevAgents.Desktop.Prototype;
 using TedToolkit.DevAgents.Infrastructure.Agents;
 
 namespace TedToolkit.DevAgents.Desktop;
@@ -16,6 +17,11 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--prototype"])
+        {
+            return RunDesktop(() => new PrototypeWindow() { DataContext = new PrototypeViewModel(), }, []);
+        }
+
         var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE") ?? "codex";
         var services = new ServiceCollection();
         services.AddSingleton(new CodexRuntimeOptions(executable));
@@ -38,13 +44,18 @@ internal static class Program
             return CreateIssueAsync(issues, platform, apiAddress, project, credential, workspace, objective).GetAwaiter().GetResult();
         }
 
+        return RunDesktop(() => new MainWindow() { DataContext = provider.GetRequiredService<WorkspaceViewModel>(), }, args);
+    }
+
+    private static int RunDesktop(Func<Window> createWindow, string[] args)
+    {
         using var lifetime = new ClassicDesktopStyleApplicationLifetime()
         {
             Args = args,
             ShutdownMode = ShutdownMode.OnLastWindowClose,
         };
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
-        lifetime.MainWindow = new MainWindow() { DataContext = provider.GetRequiredService<WorkspaceViewModel>(), };
+        lifetime.MainWindow = createWindow();
         return lifetime.Start(args);
     }
 

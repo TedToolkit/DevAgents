@@ -2,6 +2,8 @@
 
 Status: initial architecture, approved product direction on 2026-12-18. The implementation develops incrementally against the development plan.
 
+The [project and task orchestration proposal](project-task-orchestration.md) extends these boundaries for the complete product described in the [product design draft](../product/design.md). It retains the three existing projects and introduces explicit project isolation, issue-backed task dependency management, execution eligibility, agent runs, conversations, and a shared application surface for the desktop, CLI, and MCP.
+
 ## Dependency boundaries
 
 | Module | Responsibility | Dependencies |

@@ -1,5 +1,7 @@
 # V0.1 development plan
 
+Status: paused pending review of the complete [product design](product/design.md) and [architecture proposal](architecture/project-task-orchestration.md). The milestones below record the prior bootstrap direction. Release scope and sequencing will be reconsidered after product review.
+
 The first release will discover one evidence-backed repository issue, create it once, implement the authorized change in isolation, create a draft PR or MR, obtain independent review and CI proof, and place the final candidate before the owner for merge.
 
 | Milestone | Outcome | Verification |
