@@ -4,7 +4,7 @@ Status: Draft for product review, 2026-12-18.
 
 ## Product experience
 
-DevAgents is a repository-centric workspace for organizing and delegating software engineering work. A maintainer can open multiple independent projects, guide their direction through conversation, manage the issue backlog and dependencies, and inspect or intervene in active work. The desired result is a predictable engineering process that increasingly handles routine maintenance and implementation autonomously.
+DevAgents is a repository-centric workspace for organizing and delegating software engineering work. A maintainer can organize independent projects into groups, guide their direction through conversation, manage issue backlogs and dependencies, and inspect or intervene in active work. The desired result is a predictable engineering process that increasingly handles routine maintenance and implementation autonomously.
 
 The initial target audience is developers and maintainers using GitHub or GitLab, including self-managed instances. Projects use the maintainer's own Codex subscription and installed Passenger tooling. All requirements below describe the intended complete product; release sequencing is a separate decision.
 
@@ -12,6 +12,7 @@ The initial target audience is developers and maintainers using GitHub or GitLab
 
 ```mermaid
 erDiagram
+    GROUP ||--o{ PROJECT : organizes
     PROJECT ||--o{ TASK : owns
     TASK ||--o{ TASK_DEPENDENCY : requires
     TASK ||--o{ RUN : produces
@@ -22,6 +23,7 @@ erDiagram
 
 | Concept | Meaning |
 | --- | --- |
+| Group | A user-defined organizational collection of independent projects for aggregated task views, status, and management conversation. |
 | Project | One Git repository, its workspace, remote connection, engineering rules, and delegation policy. |
 | Task | An issue-backed unit of work with an objective, acceptance criteria, dependencies, eligibility, status, and conversation. |
 | Task dependency | A prerequisite task in the same project, or a tracked external repository issue. Its outcome can unblock dependent work. |
@@ -32,6 +34,7 @@ erDiagram
 ## Projects and repository boundaries
 
 - A project represents exactly one Git repository. The user can open and operate several projects concurrently.
+- A group collects projects for navigation and management. Group views aggregate tasks and status while preserving repository ownership and project policies. The user selects a project for repository-specific settings and operations. Group conversations can discuss priorities across member projects and propose project-scoped tasks.
 - Projects have independent task graphs, execution policies, workspaces, and repository credentials. Cross-repository work creates an issue in the destination repository and links it as an external dependency when required. A task never edits another project's checkout directly.
 - The repository connection supports GitHub and custom GitLab instances, including their native issue and PR/MR identities. The user can register a local checkout or select a remote repository to obtain a local workspace.
 - A project settings view presents repository and branch configuration, engineering context, issue eligibility, agent permissions, automatic discovery, and execution limits. Normal onboarding discovers suitable defaults and allows explicit correction.
@@ -64,7 +67,7 @@ Dependencies form an acyclic graph within each project. The UI exposes what a ta
 
 Every task has a dedicated conversation. The user can clarify acceptance criteria, request a change, challenge a decision, or create a follow-up task. A new actionable finding becomes a visible task or a revision of the current task's requirements, with its relationship and execution impact recorded. An agent receives the current authorized task and relevant conversation context at the next appropriate execution boundary. The UI shows when a clarification requires the current attempt to pause and when a dependent task has become eligible.
 
-Task history preserves the objective, state changes, agent activity, findings, and linked results. Implementation tasks show a compact PR/MR-style summary, changed files, verification evidence, review findings, and the linked native candidate. The product handles review and verification internally according to project policy, while the user can inspect evidence and request further work.
+Task history preserves the objective, state changes, agent activity, findings, and linked results. Its primary detail view is a workflow diagram showing actual execution stages, the responsible agent, state, and one-sentence outcome of each stage. A user can select a stage to inspect its complete result, including individual review findings and verification details. Candidate links, changed files, and PR/MR evidence are available in the delivery details. The product handles review and verification internally according to project policy, while the user can inspect evidence and request further work.
 
 ## Agents and discovery
 
@@ -84,15 +87,15 @@ Suggested conventional documentation for a project includes a product or project
 
 | Surface | Experience |
 | --- | --- |
-| Project navigation | Keep independent repositories open, switch the active project, and see tasks requiring attention. |
-| Project chat | Discuss repository direction, backlog, priorities, findings, or a requested piece of work. Agent proposals can become tasks after the applicable authorization decision. |
-| Task list | View issue-backed work, eligibility, status, dependency summaries, and active agent progress. Create tasks, open a task, or filter by state. |
-| Task detail | Read objectives, acceptance criteria, dependencies, activity, results and PR/MR evidence. Converse with the task agent, request changes, and create follow-up work. |
+| Project navigation | Compact group and repository tree. Switch between aggregate group views and individual projects. |
+| Group and project chat | Discuss direction, backlog, priorities, findings, or requested work. Distinct agent roles identify their contributions. Proposals become project-scoped tasks after the applicable authorization decision. |
+| Task list | View issue-backed work throughout the selected group or project, eligibility, status, dependency summaries, and active agent progress. Filter by state using direct controls, scroll the task list, and open individual work. |
+| Task detail | Follow agent contributions in a workflow overview and expand a selected stage for its detailed report or review findings. Inspect task requirements, dependencies and delivery evidence. Converse with the agents, request changes, and create follow-up work. |
 | Incoming issues | Inspect an issue from a contributor, analyze it, draft or publish a comment, and decide whether it is eligible for implementation. |
 | Project settings | Manage repository and workspace, guidance paths, issue eligibility rules, review policy, discovery, and run limits. |
 | MCP and CLI | Access the same project, task, status, result, and authorized control capabilities from compatible tools and automation. |
 
-The main interface keeps project navigation, task management, and a project conversation close together. Opening a task switches the conversation scope to that task. Views should emphasize decisions and outcomes. Technical details such as Codex turns, MCP calls, worktree paths, retries, and repository transport requests belong in expandable execution details and diagnostics.
+The main interface keeps compact project navigation, a scrollable task list, and a resizable conversation close together. Opening a group or project scopes the task view and its conversation. Opening a task scopes the conversation to that task and exposes the agent workflow. The status bar summarizes the active scope, ready and running work, blockers, and review-ready results. Project settings are available within the selected repository's own context. Views emphasize decisions and outcomes. Technical details such as Codex turns, MCP calls, worktree paths, retries, and repository transport requests belong in expandable execution details and diagnostics.
 
 ## Authorization and user-visible outcomes
 

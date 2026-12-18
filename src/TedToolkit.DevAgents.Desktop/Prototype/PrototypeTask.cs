@@ -10,6 +10,8 @@ internal sealed partial class PrototypeTask(int number, string title, string obj
 {
     public int Number { get; } = number;
 
+    public string ProjectName { get; set; } = "";
+
     public string Reference
     {
         get

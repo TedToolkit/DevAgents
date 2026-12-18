@@ -2,7 +2,7 @@ namespace TedToolkit.DevAgents.Desktop.Prototype;
 
 internal static class PrototypeData
 {
-    public static IReadOnlyList<PrototypeProject> CreateProjects()
+    public static IReadOnlyList<PrototypeGroup> CreateGroups()
     {
         var geometry = new PrototypeProject("Geometry", "TedToolkit/Geometry", "GitHub", "development");
         geometry.Tasks.Add(new PrototypeTask(148, "Verify boolean intersection edge cases",
@@ -49,6 +49,10 @@ internal static class PrototypeData
         geometry.Conversation.Add(new PrototypeMessage("DevAgents",
             "The intersection investigation (#148) blocks the regression task (#151). The tolerance fix (#147) is ready for review. "
             + "I suggest leaving #153 in the backlog until its evidence is clearer."));
+        geometry.Conversation.Add(new PrototypeMessage("Developer",
+            "I am reproducing the intersection cases in #148 before changing the implementation."));
+        geometry.Conversation.Add(new PrototypeMessage("Reviewer",
+            "The candidate for #147 passed the focused tests. My findings are available in its workflow."));
 
         var passenger = new PrototypeProject("Passenger", "Zaneris/Passenger", "GitHub", "main");
         passenger.Tasks.Add(new PrototypeTask(82, "Expose a stable diagnostics result",
@@ -87,6 +91,19 @@ internal static class PrototypeData
             "The export dialog needs actionable error details when conversion fails."));
         manufacturing.Conversation.Add(new PrototypeMessage("DevAgents", "The example self-managed GitLab project has one eligible task."));
 
-        return [geometry, passenger, devAgents, manufacturing,];
+        var tedToolkit = new PrototypeGroup("TedToolkit", [geometry, devAgents,]);
+        tedToolkit.Conversation.Add(new PrototypeMessage("Planner",
+            "Geometry has the active implementation and review work. DevAgents has one follow-up in its backlog."));
+        var external = new PrototypeGroup("Other repositories", [passenger, manufacturing,]);
+        external.Conversation.Add(new PrototypeMessage("Planner", "Both repositories have work ready to be scheduled independently."));
+        foreach (var project in tedToolkit.Projects.Concat(external.Projects))
+        {
+            foreach (var task in project.Tasks)
+            {
+                task.ProjectName = project.Name;
+            }
+        }
+
+        return [tedToolkit, external,];
     }
 }

@@ -9,26 +9,50 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 {
     private static readonly PrototypeIssue EmptyIssue = new(0, "", "", "");
 
+    private static readonly PrototypeWorkflowStep EmptyStep = new("", "", "Waiting", "Select a workflow stage.", "", []);
+
     private readonly PrototypeTask _emptyTask = new(0, "", "");
 
     private string _lastRequest = "";
 
     public PrototypeViewModel()
     {
-        SelectedProject = Projects[0];
+        SelectedGroup = Groups[0];
+        SelectedProject = SelectedGroup.Projects[0];
+        SelectedNavigation = SelectedProject;
     }
 
-    public IReadOnlyList<PrototypeProject> Projects { get; } = PrototypeData.CreateProjects();
+    public IReadOnlyList<PrototypeGroup> Groups { get; } = PrototypeData.CreateGroups();
 
-    public IReadOnlyList<string> Filters { get; } = ["All tasks", "Ready", "Running", "Blocked", "Review", "Backlog", "Completed",];
+    public IReadOnlyList<string> Filters { get; } = ["All", "Ready", "Running", "Blocked", "Review", "Backlog", "Completed",];
+
+    [ObservableProperty]
+    public partial object? SelectedNavigation { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScopeName), nameof(ScopeInfo), nameof(DisplayedTasks), nameof(ChatMessages), nameof(ChatTitle))]
+    public partial PrototypeGroup SelectedGroup { get; set; } = null!;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScopeName), nameof(ScopeInfo), nameof(DisplayedTasks), nameof(ChatMessages), nameof(ChatTitle))]
+    [NotifyPropertyChangedFor(nameof(ShowProjectTools), nameof(CanCreateTask), nameof(StatusSummary), nameof(TaskCount))]
+    public partial bool GroupScope { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCreateTask))]
+    public partial PrototypeProject? TaskTargetProject { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayedTasks), nameof(ChatMessages), nameof(ChatTitle), nameof(TaskCount))]
+    [NotifyPropertyChangedFor(nameof(ScopeName), nameof(ScopeInfo), nameof(StatusSummary))]
     public partial PrototypeProject SelectedProject { get; set; } = null!;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ChatMessages), nameof(ChatTitle), nameof(ChatAction), nameof(TaskDetails))]
+    [NotifyPropertyChangedFor(nameof(ChatMessages), nameof(ChatTitle), nameof(ChatAction), nameof(TaskDetails), nameof(CanCreateTask))]
     public partial PrototypeTask? SelectedTask { get; set; }
+
+    [ObservableProperty]
+    public partial PrototypeTask? TaskListSelection { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IssueDetails))]
@@ -39,7 +63,14 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayedTasks))]
-    public partial string Filter { get; set; } = "All tasks";
+    public partial string Filter { get; set; } = "All";
+
+    [ObservableProperty]
+    public partial IReadOnlyList<PrototypeWorkflowStep> Workflow { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WorkflowDetails))]
+    public partial PrototypeWorkflowStep? SelectedStep { get; set; }
 
     [ObservableProperty]
     public partial string ChatInput { get; set; } = "";
@@ -65,6 +96,54 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
     }
 
+    public PrototypeWorkflowStep WorkflowDetails
+    {
+        get
+        {
+            return SelectedStep ?? EmptyStep;
+        }
+    }
+
+    public string ScopeName
+    {
+        get
+        {
+            return GroupScope ? SelectedGroup.Name : SelectedProject.Name;
+        }
+    }
+
+    public string ScopeInfo
+    {
+        get
+        {
+            return GroupScope ? $"{SelectedGroup.Projects.Count} projects" : SelectedProject.Branch;
+        }
+    }
+
+    public bool ShowProjectTools
+    {
+        get
+        {
+            return !GroupScope;
+        }
+    }
+
+    public bool CanCreateTask
+    {
+        get
+        {
+            return !GroupScope || SelectedTask is not null || TaskTargetProject is not null;
+        }
+    }
+
+    private IEnumerable<PrototypeTask> ScopeTasks
+    {
+        get
+        {
+            return GroupScope ? SelectedGroup.Projects.SelectMany(project => project.Tasks) : SelectedProject.Tasks;
+        }
+    }
+
     public PrototypeIssue IssueDetails
     {
         get
@@ -77,7 +156,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return Filter == "All tasks" ? SelectedProject.Tasks : SelectedProject.Tasks.Where(task => task.State == Filter);
+            return Filter == "All" ? ScopeTasks : ScopeTasks.Where(task => task.State == Filter);
         }
     }
 
@@ -85,7 +164,28 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return SelectedProject.Tasks.Count;
+            return ScopeTasks.Count();
+        }
+    }
+
+    public string StatusSummary
+    {
+        get
+        {
+            return $"{ScopeTasks.Count(task => task.State == "Ready")} ready  ·  "
+                   + $"{ScopeTasks.Count(task => task.State == "Running")} running  ·  "
+                   + $"{ScopeTasks.Count(task => task.State == "Blocked")} blocked  ·  "
+                   + $"{ScopeTasks.Count(task => task.State == "Review")} in review  ·  "
+                   + $"{ScopeTasks.Count(task => task.State == "Backlog")} backlog  ·  "
+                   + $"{ScopeTasks.Count(task => task.State == "Completed")} completed";
+        }
+    }
+
+    public string ActiveAgents
+    {
+        get
+        {
+            return $"Agents active: {ScopeTasks.Count(task => task.State == "Running")}";
         }
     }
 
@@ -93,7 +193,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return SelectedTask?.Conversation ?? SelectedProject.Conversation;
+            return SelectedTask?.Conversation ?? (GroupScope ? SelectedGroup.Conversation : SelectedProject.Conversation);
         }
     }
 
@@ -101,7 +201,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return SelectedTask is { } task ? $"Task {task.Reference} conversation" : $"{SelectedProject.Name} chat";
+            return SelectedTask is { } task ? $"Task {task.Reference} conversation" : $"{ScopeName} chat";
         }
     }
 
@@ -147,9 +247,31 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     partial void OnSelectedProjectChanged(PrototypeProject value)
     {
-        OpenTasks();
         SelectedIssue = value.Issues.FirstOrDefault();
         Notice = "";
+    }
+
+    partial void OnSelectedNavigationChanged(object? value)
+    {
+        switch (value)
+        {
+            case PrototypeGroup group:
+                SelectedGroup = group;
+                GroupScope = true;
+                SelectedProject = group.Projects[0];
+                break;
+            case PrototypeProject project:
+                SelectedGroup = Groups.First(group => group.Projects.Contains(project));
+                GroupScope = false;
+                SelectedProject = project;
+                break;
+            default:
+                return;
+        }
+
+        TaskTargetProject = null;
+        OpenTasks();
+        RefreshScope();
     }
 
     partial void OnSelectedTaskChanged(PrototypeTask? value)
@@ -159,7 +281,22 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         SuggestedDependency = null;
         if (value is not null)
         {
+            SelectedProject = Groups.SelectMany(group => group.Projects).First(project => project.Name == value.ProjectName);
             Page = PrototypePage.Task;
+            RefreshWorkflow();
+        }
+        else
+        {
+            Workflow = [];
+            SelectedStep = null;
+        }
+    }
+
+    partial void OnTaskListSelectionChanged(PrototypeTask? value)
+    {
+        if (value is not null)
+        {
+            SelectedTask = value;
         }
     }
 
@@ -172,9 +309,10 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void OpenTasks()
     {
+        TaskListSelection = null;
         SelectedTask = null;
         Page = PrototypePage.Tasks;
-        Filter = "All tasks";
+        Filter = "All";
         _lastRequest = "";
         ChatInput = "";
     }
@@ -196,6 +334,11 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     [RelayCommand]
     private void NewTask()
     {
+        if (!CanCreateTask)
+        {
+            return;
+        }
+
         AddTask("New development task", "Describe the expected outcome and acceptance criteria.");
     }
 
@@ -210,16 +353,32 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
         _lastRequest = request;
         ChatMessages.Add(new PrototypeMessage("You", request));
-        var response = SelectedTask is null
-            ? "I can turn this request into a task. Review the scope and eligibility before assigning it to an agent."
-            : "I have recorded your feedback. A blocking follow-up can be added to this task's dependencies before the next agent run.";
-        ChatMessages.Add(new PrototypeMessage("Prototype response", response));
+        if (SelectedTask is null)
+        {
+            ChatMessages.Add(new PrototypeMessage("Planner",
+                "I can turn this request into a scoped task with explicit acceptance criteria."));
+            ChatMessages.Add(new PrototypeMessage("Discovery agent",
+                "I would check existing issues for related work before adding a new task."));
+        }
+        else
+        {
+            ChatMessages.Add(new PrototypeMessage("Developer", "I have recorded your feedback for the next implementation attempt."));
+            ChatMessages.Add(new PrototypeMessage("Reviewer",
+                "I can reassess the candidate after the follow-up and verification are complete."));
+        }
+
         ChatInput = "";
     }
 
     [RelayCommand]
     private void CreateFromChat()
     {
+        if (!CanCreateTask)
+        {
+            Notice = "Choose the owning project for this task.";
+            return;
+        }
+
         var original = SelectedTask;
         var objective = string.IsNullOrWhiteSpace(_lastRequest) ? "Review the requested follow-up with the project owner." : _lastRequest;
         var title = original is null ? objective.Split('\n')[0] : $"Follow up on {original.Reference}";
@@ -232,6 +391,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         var link = $"{task.Reference} · Owner follow-up";
         original.Dependency = original.Dependency == "None" ? link : $"{original.Dependency}\n{link}";
         original.State = "Blocked";
+        RefreshScope();
         Notice = $"Prototype: {original.Reference} now waits for {task.Reference}.";
     }
 
@@ -250,6 +410,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
 
         Notice = "Prototype: the task is eligible under the illustrated policy.";
+        RefreshScope();
+        RefreshWorkflow();
     }
 
     [RelayCommand]
@@ -263,6 +425,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         task.Eligibility = "Needs approval";
         task.State = "Blocked";
         Notice = "Prototype: agent execution is on hold for this task.";
+        RefreshScope();
+        RefreshWorkflow();
     }
 
     [RelayCommand]
@@ -275,6 +439,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
         task.State = "Completed";
         Notice = "Prototype: result accepted. Dependent tasks can be reassessed.";
+        RefreshScope();
+        RefreshWorkflow();
     }
 
     [RelayCommand]
@@ -316,6 +482,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
         task.Dependency = task.Dependency == "None" ? link : $"{task.Dependency}\n{link}";
         task.State = "Blocked";
+        RefreshScope();
+        RefreshWorkflow();
         Notice = $"Prototype: {task.Reference} waits for {dependency.Reference}.";
     }
 
@@ -328,6 +496,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         task.Eligibility = "Allowed";
         task.State = "Running";
         task.Agent = "Discovery agent";
+        RefreshScope();
+        RefreshWorkflow();
         ChatMessages.Add(new PrototypeMessage("Discovery agent",
             "Example finding: the open issue backlog contains reports that may need reproduction and prioritization. "
             + "I would propose an evidence-backed investigation task and check for existing issues before publication."));
@@ -367,14 +537,13 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         var task = SelectedProject.Tasks.FirstOrDefault(item => item.Number == issue.Number);
         if (task is null)
         {
-            task = new(issue.Number, issue.Title, issue.Body);
+            task = new(issue.Number, issue.Title, issue.Body) { ProjectName = SelectedProject.Name, };
             SelectedProject.Tasks.Add(task);
         }
 
-        Filter = "All tasks";
+        Filter = "All";
         SelectedTask = task;
-        OnPropertyChanged(nameof(TaskCount));
-        OnPropertyChanged(nameof(DisplayedTasks));
+        RefreshScope();
         Notice = $"Prototype: {task.Reference} is in the task backlog.";
     }
 
@@ -386,14 +555,32 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     private PrototypeTask AddTask(string title, string objective)
     {
+        if (GroupScope && SelectedTask is null && TaskTargetProject is { } target)
+        {
+            SelectedProject = target;
+        }
+
         var number = SelectedProject.Tasks.Select(task => task.Number).Concat(SelectedProject.Issues.Select(issue => issue.Number))
             .DefaultIfEmpty().Max() + 1;
-        var task = new PrototypeTask(number, title, objective);
-        Filter = "All tasks";
+        var task = new PrototypeTask(number, title, objective) { ProjectName = SelectedProject.Name, };
+        Filter = "All";
         SelectedProject.Tasks.Add(task);
         SelectedTask = task;
-        OnPropertyChanged(nameof(TaskCount));
-        OnPropertyChanged(nameof(DisplayedTasks));
+        RefreshScope();
         return task;
+    }
+
+    private void RefreshScope()
+    {
+        OnPropertyChanged(nameof(TaskCount));
+        OnPropertyChanged(nameof(StatusSummary));
+        OnPropertyChanged(nameof(ActiveAgents));
+        OnPropertyChanged(nameof(DisplayedTasks));
+    }
+
+    private void RefreshWorkflow()
+    {
+        Workflow = PrototypeWorkflowData.ForTask(TaskDetails);
+        SelectedStep = Workflow.FirstOrDefault(step => step.State is "Running" or "Needs review") ?? Workflow[0];
     }
 }

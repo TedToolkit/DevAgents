@@ -47,6 +47,8 @@ flowchart TD
 
 A project identifies a single independent Git repository by its provider, server and native repository identity. Local workspace locations are subordinate to that project. Project-scoped services receive the explicit project identity, and task ownership and execution records are bound to it. Project configuration, credentials, guidance, task graph, and worktrees have separate scopes. The scheduler may coordinate resource usage among projects while maintaining those boundaries.
 
+A group is an organizational scope containing projects. It aggregates queries and management conversation without sharing repository identity, policies, or execution workspaces. A group-level work proposal resolves to an explicit owning project before task creation or dispatch. Project settings and writable operations remain individually scoped.
+
 Task dependencies are internal to a project. Cross-repository collaboration uses a native issue reference, including the server, repository and issue identity. A project can track an external issue as a prerequisite. An authorized follow-up issue in another repository enters that repository's own task graph when it is registered. No project-to-project code or configuration reference is required.
 
 ## Task and workflow lifecycle
@@ -55,7 +57,7 @@ The existing repository inspection and issue creation use cases become capabilit
 
 A task records a versioned objective, acceptance criteria, dependency links, requested result, and the authorization governing its execution. The scheduler evaluates the dependency graph and eligibility before starting a run. It handles project concurrency, execution capacity and cancellation deterministically. Agents are started for a bounded stage with a particular task version, project context, role and workspace scope. Manual and scheduled discovery submit project-scoped discovery tasks whose findings feed the same task intake flow.
 
-Human feedback changes a task's requirements or yields an explicit related task. The orchestration layer is responsible for deciding when an active run must pause and which task and context version may subsequently execute. A prior candidate and review become stale when relevant requirements, repository base or governing context change. Recovery reconciles local run records and native repository artifacts before issuing another remote operation.
+Human feedback changes a task's requirements or yields an explicit related task. The orchestration layer is responsible for deciding when an active run must pause and which task and context version may subsequently execute. A prior candidate and review become stale when relevant requirements, repository base or governing context change. Recovery reconciles local run records and native repository artifacts before issuing another remote operation. Each workflow stage records its agent role, concise outcome, detailed structured result, and evidence references. The UI and MCP can query the ordered workflow summary and the details of an individual stage.
 
 ## Engineering instructions
 
@@ -66,6 +68,8 @@ Use repository-native `AGENTS.md`, documentation, build configuration, contribut
 Reuse `JKToolKit.CodexSDK` for authenticated Codex execution and installed Passenger MCP for semantic tooling. Use typed SDK models and library clients in their appropriate boundaries. Store application-level task identity and run state for product continuity across SDK calls. Bind writable execution to a declared project worktree and task authorization.
 
 The desktop UI, CLI and a future DevAgents MCP server expose common application commands and queries. They share one authoritative task coordinator and durable state. An optional local MCP endpoint can be hosted with the desktop process or a single local coordinator. The transport and background lifetime will be chosen after product review. The proposed MCP surface includes project and task listing, task submission, task status and results, and authorized task control. Long-running work returns a durable task identity so callers can reconnect to progress independently of one invocation.
+
+Conversation events retain the group, project, or task scope and the speaking agent's identity and role. Group chat can coordinate priorities through aggregate queries and propose independent repository tasks. Task conversation and workflow stage details preserve provenance for review and follow-up.
 
 ## Review constraints
 
