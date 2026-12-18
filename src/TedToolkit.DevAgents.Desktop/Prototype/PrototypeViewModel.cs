@@ -15,12 +15,15 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     public PrototypeViewModel()
     {
+        NavigationRoots = Groups.Cast<object>().ToArray();
         SelectedGroup = Groups[0];
         SelectedProject = SelectedGroup.Projects[0];
         SelectedNavigation = SelectedProject;
     }
 
     public IReadOnlyList<PrototypeGroup> Groups { get; } = PrototypeData.CreateGroups();
+
+    public object[] NavigationRoots { get; }
 
     public IReadOnlyList<string> Filters { get; } = ["All", "Ready", "Running", "Blocked", "Review", "Backlog", "Completed",];
 

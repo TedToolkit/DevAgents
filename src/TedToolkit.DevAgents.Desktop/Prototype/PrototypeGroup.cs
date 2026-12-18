@@ -12,13 +12,10 @@ internal sealed record PrototypeGroup(
 
     public PrototypeGuidance Guidance { get; } = new();
 
-    public IEnumerable<object> Children
-    {
-        get
-        {
-            return Subgroups.Cast<object>().Concat(Projects);
-        }
-    }
+    /// <summary>
+    /// Mixed navigation nodes that support item lookup across sibling collections.
+    /// </summary>
+    public object[] Children { get; } = [.. Subgroups, .. Projects,];
 
     public IEnumerable<PrototypeProject> AllProjects
     {

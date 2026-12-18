@@ -91,7 +91,7 @@
                         </Button>
                         <TextBlock Text="GROUPS &amp; PROJECTS" FontWeight="SemiBold" FontSize="11" Foreground="#697A91" Margin="5,5,0,0" />
                     </StackPanel>
-                    <TreeView Grid.Row="1" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedNavigation}"
+                    <TreeView Grid.Row="1" ItemsSource="{Binding NavigationRoots}" SelectedItem="{Binding SelectedNavigation}"
                               Background="Transparent" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <TreeView.DataTemplates>
                             <TreeDataTemplate DataType="{x:Type vm:PrototypeGroup}" ItemsSource="{Binding Children}" x:DataType="vm:PrototypeGroup">
