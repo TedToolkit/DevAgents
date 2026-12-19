@@ -4,7 +4,7 @@ Status: existing foundation with a maintainer-confirmed prototype direction, 202
 
 The [project and task orchestration proposal](project-task-orchestration.md) is the intended architecture for the complete product described in the [product design draft](../product/design.md). It consolidates the domain model, native repository namespaces, task dependencies and assignment lifecycle, agent execution and iterative review, application state, remote operation recovery, and shared entry points. It retains the three existing production projects. The baseline below describes the current solution direction and its verified foundation; backend implementation planning remains paused during design review.
 
-The existing foundation provides authenticated read-only Codex and Passenger runs, typed GitHub and GitLab repository adapters, repository issue creation and retry deduplication, and the desktop product prototype. The proposed coordinator and durable task lifecycle are architectural requirements for subsequent delivery design.
+The existing foundation provides authenticated read-only Codex and Passenger runs, typed GitHub and GitLab repository adapters, repository issue creation and retry deduplication, and the desktop product prototype. The proposed coordinator, durable task lifecycle and runtime-neutral boundary for Codex, Claude Code and Antigravity are architectural requirements for subsequent delivery design.
 
 ## Dependency boundaries
 
@@ -24,7 +24,7 @@ The host owns credentials and authorized external actions. Agent results are tre
 
 ## Agent execution
 
-DevAgents uses the published `JKToolKit.CodexSDK` library to manage the official `codex app-server` process. The adapter checks ChatGPT authentication before starting a task, creates a bounded thread and turn, and returns observed events and outcome. The first console permits read-only tasks. Future implementation workers will receive isolated workspaces and explicit write boundaries.
+The existing foundation uses the published `JKToolKit.CodexSDK` library to manage the official `codex app-server` process. The adapter checks ChatGPT authentication before starting a task, creates a bounded thread and turn, and returns observed events and outcome. The first console permits read-only tasks. The complete product will retain the Codex adapter behind a runtime-neutral boundary and add official subscription-backed Claude Code and Antigravity adapters where their harness and usage capabilities are validated. Future implementation workers will receive isolated workspaces and explicit write boundaries. See [runtime integration candidates](project-task-orchestration.md#agent-runtime-and-entry-points) for the intended architecture.
 
 The scheduler uses deterministic state transitions, bounded concurrency, cancellation, and recovery. A regular workspace folder holds a minimal JSON manifest and independent Git repository checkouts. Engineering rules come from each repository. Recoverable local run and operation files retain execution state and evidence references. GitHub and GitLab remain the authority for issue and merge proposal state. Development completion requires confirmed target-branch integration, observed through provider API polling for outstanding merges at a default 30-second interval. Review evidence binds to the exact candidate and relevant base revision. New candidate content invalidates prior review evidence. The [engineering principles](../principles/README.md) and [workspace architecture](project-task-orchestration.md) govern this direction.
 

@@ -6,9 +6,17 @@ Status: maintainer-confirmed product and engineering direction, 2026-12-18.
 
 Use ordinary software for operations that have defined inputs, rules and verifiable effects. Repository synchronization, native identity mapping, queue management, dependencies, authorization, Git operations, commit validation, test execution and evidence collection belong to deterministic application services. Reserve AI for engineering judgment, investigation, design, implementation and review where semantic reasoning adds value.
 
+Resolve required project documents from fixed, conventional repository paths through ordinary file operations. Generate standard templates mechanically when required files are missing. The agent authors the substantive content of those documents and the repository's verification script. Once established, the application invokes the fixed `build/verify.ps1` entry point and records its actual results deterministically. It must not ask a model to discover, choose, interpret, or simulate routine commands. A task can add a required test or improve the script through the normal agent-authored, reviewed Git workflow.
+
+## Human direction and agent authorship
+
+The maintainer expresses intent, offers feedback, chooses settings and approves decisions. DevAgents delegates authorship of source code, tests, comments, engineering documentation, issue descriptions and review content to agents. When a deliverable requires human-like drafting, the agent prepares it from the maintainer's direction and project evidence. Repository content changes use the normal controlled Git and publication path.
+
 ## Govern AI through a harness
 
 Every AI execution has a scoped task and role, explicit inputs, controlled workspace and tool access, bounded time and concurrency, structured expected outputs, and an observable result. The application harness evaluates outputs against the relevant contract, actual Git state and independent tool evidence. A run may request an action. The coordinator determines whether the action is authorized and advances the workflow only when its deterministic conditions are satisfied. Keep evidence and recovery information for failed, interrupted and repeated work.
+
+Execute agents through a supported official runtime using the maintainer's subscription. Observe availability and usage through its documented telemetry without spending model capacity on operational queries. Never switch to API-key billing automatically. Treat the selected runtime as execution provenance and retain provider-neutral engineering and evidence contracts.
 
 ## Repository-owned engineering context
 
@@ -20,7 +28,7 @@ One project represents one Git repository. Cross-project collaboration uses prov
 
 ## Observable, test-driven delivery
 
-Use TDD for behavioral changes. Define the overall acceptance proof, then deliver the task in one or more planned vertical slices with applicable unit or integration Red tests, Green implementation and refactoring. Verify the exact integrated candidate against the acceptance criteria and review independently. Preserve the provenance of test and review results across slices and rework. Let the workflow adapt to evidence, record a new plan when warranted, and route independent findings to separate issues. A project or task may choose direct commit or PR/MR delivery, subject to owner authority, provider protection and current evidence. Keep the number of active agents bounded so the application retains capacity for interaction and predictable execution.
+Use TDD for behavioral changes. Define the overall acceptance proof, then deliver the task in one or more planned vertical slices with applicable unit or integration Red tests, Green implementation and refactoring. Each engineering stage runs its applicable checks through the harness, which records and validates objective evidence. Verify the exact integrated candidate against the acceptance criteria. Default to an independent Reviewer; project policy may permit the implementing agent to review its own work. Preserve the provenance of test and review results across slices and rework. Let the workflow adapt to evidence, record a new plan when warranted, and route independent findings to separate issues. A project or task may choose direct commit or PR/MR delivery, subject to owner authority, provider protection and current evidence. Keep the number of active agents bounded so the application retains capacity for interaction and predictable execution.
 
 ## Simple product interactions
 

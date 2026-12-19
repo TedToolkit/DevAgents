@@ -17,7 +17,7 @@ Initial work establishes the application and first vertical slice. The subsequen
 
 The bootstrap verified ChatGPT subscription authentication and installed Passenger IDE integration. A read-only turn returned the first heading of the product document and the App Server emitted a completed `passenger/editor_text` MCP tool call. Repository issue creation and retry deduplication were subsequently exercised against the DevAgents repository. The desktop prototype and seven existing automated tests have been verified during product design. The implementation order remains pending review.
 
-Each new delivery is scoped and verified using the TedToolkit project-development workflow. The first release uses Codex subscription authentication. Additional Agent runtimes, a richer management UI, and automatic merges under explicit repository policy are subsequent expansions.
+Each new delivery is scoped and verified using the TedToolkit project-development workflow. The original bootstrap targeted Codex subscription authentication. The revised complete-product design includes subscription-backed Codex, Claude Code and Antigravity runtimes, a runtime-neutral orchestration contract and quota reporting. The order of runtime integration, management capabilities and automatic delivery will be established in the post-review release plan.
 
 ## Self-development workflow
 
