@@ -17,8 +17,6 @@ namespace TedToolkit.DevAgents.Desktop.Prototype;
 
 internal sealed partial class PrototypeWindow : SukiWindow
 {
-    private readonly DispatcherTimer _mergeTimer = new() { Interval = TimeSpan.FromSeconds(30), };
-
     private PrototypeViewModel? _viewModel;
 
     private ObservableCollection<PrototypeMessage>? _conversation;
@@ -49,15 +47,7 @@ internal sealed partial class PrototypeWindow : SukiWindow
         model.PropertyChanged += OnViewModelChanged;
         model.SettingsRequested += OnSettingsRequested;
         model.FocusChatRequested += OnFocusChatRequested;
-        _mergeTimer.Tick += OnMergeTimerTick;
-        model.CheckPendingMerges();
-        _mergeTimer.Start();
         AttachConversation();
-    }
-
-    private void OnMergeTimerTick(object? sender, EventArgs e)
-    {
-        _viewModel?.CheckPendingMerges();
     }
 
     private void OnFocusChatRequested(object? sender, EventArgs e)
@@ -65,12 +55,12 @@ internal sealed partial class PrototypeWindow : SukiWindow
         ChatInputBox.Focus();
     }
 
-    private void OnWorkspaceSwitchClicked(object? sender, RoutedEventArgs e)
+    private void OnExitClicked(object? sender, RoutedEventArgs e)
     {
-        WorkspaceMenuButton.Flyout?.Hide();
+        _viewModel?.Session.Exit();
     }
 
-    private void OnExitClicked(object? sender, RoutedEventArgs e)
+    private void OnCloseWorkspaceClicked(object? sender, RoutedEventArgs e)
     {
         Close();
     }
@@ -218,7 +208,7 @@ internal sealed partial class PrototypeWindow : SukiWindow
             return;
         }
 
-        var window = new PrototypeSettingsWindow() { DataContext = settings, Height = settings.IsProject ? 810 : 640, };
+        var window = new PrototypeSettingsWindow() { DataContext = settings, Height = 640, };
         _settingsWindow = window;
         try
         {
@@ -269,8 +259,6 @@ internal sealed partial class PrototypeWindow : SukiWindow
 
     private void OnWindowClosed(object? sender, EventArgs e)
     {
-        _mergeTimer.Stop();
-        _mergeTimer.Tick -= OnMergeTimerTick;
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged -= OnViewModelChanged;

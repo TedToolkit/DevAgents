@@ -19,7 +19,7 @@ internal static class Program
     {
         if (args is ["--prototype"])
         {
-            return RunDesktop(() => new PrototypeWindow() { DataContext = new PrototypeViewModel(), }, []);
+            return RunDesktop(() => new PrototypeWorkspaceSession().CreateInitialWindow(), []);
         }
 
         var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE") ?? "codex";

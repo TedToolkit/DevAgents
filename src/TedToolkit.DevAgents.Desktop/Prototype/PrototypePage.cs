@@ -9,4 +9,8 @@ internal enum PrototypePage
     Reviews = 2,
 
     Review = 3,
+
+    Issues = 4,
+
+    ProjectSettings = 5,
 }

@@ -50,11 +50,35 @@ internal static class PrototypeData
             "The Test Engineer reproduced two failing assertions. I am implementing the correction against those tests."));
         geometry.Tasks[2].Conversation.Add(new PrototypeMessage("Reviewer",
             "The focused tests and review passed. The proposal is published and waiting to be merged."));
-        geometry.Tasks.Add(new PrototypeTask(156, "Unexpected null result from solid intersection",
+        geometry.Issues.Add(new PrototypeIssue(156, "Unexpected null result from solid intersection",
             "Intersecting two adjacent solids sometimes returns null. I observed the issue after updating to the latest build.")
-            { IssueAuthor = "alex-dev", });
-        geometry.Tasks.Add(new PrototypeTask(157, "Document the SolidCore verification workflow",
-            "Could the project provide a short example for running a targeted verification batch?") { IssueAuthor = "contributor-42", });
+        {
+            Author = "alex-dev", Label = "bug",
+            PreparedDefinition = new("Development", "Reproduce and correct the unexpected null result for adjacent solids.",
+                "Identify the affected intersection path and add a focused regression test. Preserve other intersection behavior.",
+                "Keep the public SolidCore contracts and use an isolated worktree.",
+                ["A minimal regression case reproduces the reported null result.", "The corrected operation returns the documented result.",
+                    "Focused and full verification pass.",],
+                "Reviewed implementation and regression tests in a single delivery commit.", "Issue #156 · revision 1"),
+        });
+        geometry.Issues.Add(new PrototypeIssue(157, "Document the SolidCore verification workflow",
+            "Could the project provide a short example for running a targeted verification batch?")
+        {
+            Author = "contributor-42", Label = "documentation",
+            PreparedDefinition = new("Documentation", "Document how to run a targeted SolidCore verification batch.",
+                "Update the existing verification guide with a reproducible command and expected evidence.",
+                "Follow repository documentation conventions and preserve existing verification behavior.",
+                ["The example command is verified against the repository tooling.",
+                    "The guide identifies the expected output and evidence.",],
+                "Reviewed documentation change through the configured delivery method.", "Issue #157 · revision 1"),
+        });
+        geometry.Issues.Add(new PrototypeIssue(158, "Investigate slower mesh generation",
+            "Mesh generation feels slower in my workspace. I have not identified a reproducer.")
+        {
+            Author = "engineer", Label = "performance", Assignee = "",
+        });
+        geometry.Issues.Add(new PrototypeIssue(159, "Investigate an unexpected geometry import failure",
+            "Import sometimes fails, but the input model and error output are missing.") { Author = "engineer", Label = "bug", });
         geometry.Guidance.Architecture = "Preserve the geometry library's documented SolidCore boundaries and public contracts.";
         geometry.Guidance.Verification = "Use the repository's focused geometry verification and release batch evidence.";
         geometry.Conversation.Add(new PrototypeMessage("You",
@@ -130,6 +154,7 @@ internal static class PrototypeData
             {
                 task.ProjectName = project.Name;
                 task.ProjectRemote = project.Remote;
+                AddIssueForTask(project, task);
             }
 
             foreach (var review in project.Reviews)
@@ -149,6 +174,31 @@ internal static class PrototypeData
         {
             ProjectName = project.Name, ProjectRemote = project.Remote, IsInvestigation = true,
         });
+        AddIssueForTask(project, project.Tasks[0]);
+        project.Issues.Add(new PrototypeIssue(13, "Document indexing benchmark results",
+            "Record the setup and findings for the current benchmark.")
+        {
+            PreparedDefinition = new("Documentation", "Document reproducible indexing benchmark setup and results.",
+                "Use the existing benchmark fixture.",
+                "Keep experimental results within the research repository.", ["Record commands, environment, and observed outcomes.",],
+                "Reviewed benchmark report.", "Issue #13 · revision 1"),
+        });
         return [new("Research", "GitHub", "github.com", "Research", [project,], []),];
+    }
+
+    private static void AddIssueForTask(PrototypeProject project, PrototypeTask task)
+    {
+        if (task.IsInvestigation)
+        {
+            task.Definition = task.Definition with { Kind = "Investigation", ExpectedDelivery = "A verified investigation report.", };
+        }
+
+        var issue = new PrototypeIssue(task.Number, task.Title, task.Description)
+        {
+            Author = task.IssueAuthor, Assignee = task.IssueAssignee, Label = task.IssueLabel, Milestone = task.IssueMilestone,
+            Task = task, IntakeState = "Converted",
+        };
+        task.SourceIssue = issue;
+        project.Issues.Add(issue);
     }
 }

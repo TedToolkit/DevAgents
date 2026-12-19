@@ -1,0 +1,119 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TedToolkit.DevAgents.Desktop.Prototype"
+             x:Class="TedToolkit.DevAgents.Desktop.Prototype.PrototypeProjectSettingsView" x:DataType="vm:PrototypeProject">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="12">
+                <Border Classes="panel">
+                    <StackPanel Spacing="9">
+                        <TextBlock Text="Repository" Classes="section" />
+                        <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+                            <TextBlock Text="Provider" Classes="muted" />
+                            <TextBlock Grid.Column="1" Text="{Binding Platform}" />
+                            <TextBlock Grid.Row="1" Text="Base branch" Classes="muted" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Branch}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Repository documents" Classes="section" />
+                        <TextBlock Text="Required repository paths. Agents prepare missing files and revisions for approval through chat." Classes="muted" TextWrapping="Wrap" />
+                        <Expander Header="docs/architecture/README.md" HorizontalAlignment="Stretch">
+                            <TextBlock Text="{Binding Guidance.Architecture}" TextWrapping="Wrap" Margin="10" />
+                        </Expander>
+                        <Expander Header="docs/principles/README.md" HorizontalAlignment="Stretch">
+                            <TextBlock Text="{Binding Guidance.Coding}" TextWrapping="Wrap" Margin="10" />
+                        </Expander>
+                        <Expander Header="docs/development/verification.md" HorizontalAlignment="Stretch">
+                            <TextBlock Text="{Binding Guidance.Verification}" TextWrapping="Wrap" Margin="10" />
+                        </Expander>
+                        <Expander Header="docs/development/commits.md" HorizontalAlignment="Stretch">
+                            <TextBlock Text="{Binding Guidance.Commits}" TextWrapping="Wrap" Margin="10" />
+                        </Expander>
+                        <Expander Header="build/verify.ps1" HorizontalAlignment="Stretch">
+                            <TextBlock Text="Fixed verification script entry point. The harness executes the script and captures its actual results." TextWrapping="Wrap" Margin="10" />
+                        </Expander>
+                        <TextBlock Text="AGENTS.md and CONTRIBUTING.md are discovered when present." Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Issue enrollment" Classes="section" />
+                        <TextBlock Text="These rules identify Issue candidates. Matching issues enter Tasks only after preparation and validation. Leave a field empty to ignore it." Classes="muted" TextWrapping="Wrap" />
+                        <TextBlock Text="Required label" Classes="muted" />
+                        <TextBox Text="{Binding TaskLabel, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional issue label" />
+                        <TextBlock Text="Required milestone" Classes="muted" />
+                        <TextBox Text="{Binding TaskMilestone, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional milestone" />
+                        <TextBlock Text="Required assignee" Classes="muted" />
+                        <TextBox Text="{Binding TaskAssignee, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="@me or an assignee username" />
+                        <TextBlock Text="@me means the connected repository account. Only this condition is enabled by default." Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Task automation" Classes="section" />
+                        <Grid ColumnDefinitions="*,110" ColumnSpacing="12">
+                            <TextBlock Text="Maximum concurrent agents in this project" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding MaxAgents}" />
+                        </Grid>
+                        <TextBlock Text="Agent allocation" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding AgentAllocationModes}" SelectedItem="{Binding AgentAllocation}" HorizontalAlignment="Stretch" />
+                        <TextBlock Text="Default runtime for this project" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding RuntimeOptions}" SelectedItem="{Binding Runtime}" HorizontalAlignment="Stretch" />
+                        <Expander Header="Runtime by agent role" HorizontalAlignment="Stretch">
+                            <ItemsControl ItemsSource="{Binding RoleRuntimes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PrototypeRoleRuntime">
+                                        <Grid ColumnDefinitions="*,190" ColumnSpacing="8" Margin="0,4">
+                                            <TextBlock Text="{Binding Role}" VerticalAlignment="Center" />
+                                            <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Runtime}" HorizontalAlignment="Stretch" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Expander>
+                        <CheckBox Content="Require independent reviewer sessions" IsChecked="{Binding IndependentReviewer}" />
+                        <TextBlock Text="Default delivery method" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding DeliveryMethods}" SelectedItem="{Binding DeliveryMethod}" HorizontalAlignment="Stretch" />
+                        <TextBlock Text="Tasks use one worktree and checkpoint commits. Delivery squashes the reviewed changes into one commit." Classes="muted" TextWrapping="Wrap" />
+                        <CheckBox Content="Automatically prepare and queue matching issues" IsChecked="{Binding AutoPrepareIssues}" />
+                        <TextBlock Text="Optional automatic intake label" Classes="muted" />
+                        <TextBox Text="{Binding AutoQueueLabel, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional label" />
+                        <TextBlock Text="When enabled, matching issues are prepared automatically. An additional label can narrow automatic intake." Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Continuous quality" Classes="section" />
+                        <CheckBox Content="Enable recurring repository audits" IsChecked="{Binding QualityAuditEnabled}" />
+                        <Grid ColumnDefinitions="*,110" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="7" IsEnabled="{Binding QualityAuditEnabled}">
+                            <TextBlock Text="Audit after integrated tasks" VerticalAlignment="Center" />
+                            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="100" Increment="1" FormatString="0" Value="{Binding AuditAfterIntegrations}" />
+                            <TextBlock Grid.Row="1" Text="Or after days" VerticalAlignment="Center" />
+                            <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="90" Increment="1" FormatString="0" Value="{Binding AuditIntervalDays}" />
+                        </Grid>
+                        <CheckBox Content="Automatically queue published audit issues" IsChecked="{Binding QueueAuditIssues}" />
+                        <CheckBox Content="Send a recurring activity summary to project chat" IsChecked="{Binding RecurringDigest}" />
+                        <TextBlock Text="Issue publication and integration follow Agent permissions." Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel">
+                    <StackPanel Spacing="9">
+                        <TextBlock Text="Agent permissions" Classes="section" />
+                        <TextBlock Text="Automatic actions run within project policy. Approval requests appear on the task." Classes="muted" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding Capabilities}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PrototypeCapability">
+                                    <Grid ColumnDefinitions="*,175" ColumnSpacing="12" Margin="0,4">
+                                        <TextBlock Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Mode}"
+                                                  HorizontalAlignment="Stretch" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -16,6 +16,8 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
 
     public ObservableCollection<PrototypeTask> Tasks { get; } = [];
 
+    public ObservableCollection<PrototypeIssue> Issues { get; } = [];
+
     public ObservableCollection<PrototypeCodeReview> Reviews { get; } = [];
 
     public ObservableCollection<PrototypeMessage> Conversation { get; } = [];
@@ -24,6 +26,9 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
 
     [ObservableProperty]
     public partial string AutoQueueLabel { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool AutoPrepareIssues { get; set; }
 
     [ObservableProperty]
     public partial string TaskLabel { get; set; } = "";

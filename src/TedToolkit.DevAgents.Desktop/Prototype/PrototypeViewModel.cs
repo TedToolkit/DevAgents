@@ -19,21 +19,18 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     private readonly PrototypeWorkflowGroup _emptyWorkflowGroup = new("", []);
 
+    private readonly PrototypeWorkspaceSession _session;
+
     private string _lastRequest = "";
 
     private bool _updatingFilters;
 
-    public PrototypeViewModel()
+    public PrototypeViewModel(PrototypeWorkspaceSession session, PrototypeWorkspace workspace)
     {
-        ApplicationSettings.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ActiveAgents));
-        PendingDecisions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PendingDecisionCount));
-        SelectedWorkspace = Workspaces[0];
-        foreach (var workspace in Workspaces)
-        {
-            workspace.Settings.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ActiveAgents));
-            workspace.Switch = new RelayCommand(() => SelectedWorkspace = workspace);
-            workspace.Conversation.Add(new("DevAgents", "Select a project to focus its work, or ask for a workspace summary."));
-        }
+        _session = session;
+        SelectedWorkspace = workspace;
+        SelectedNavigation = workspace.Groups[0].AllProjects.First();
+        OpenWorkspaceHome();
 
         foreach (var filter in StatusFilters)
         {
@@ -49,13 +46,29 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<PrototypeWorkspace> Workspaces { get; } =
-        [new("Development", "C:/Workspaces/Development", PrototypeData.CreateGroups()),
-            new("Research Lab", "C:/Workspaces/Research", PrototypeData.CreateLabGroups()),];
+    public PrototypeWorkspaceSession Session
+    {
+        get
+        {
+            return _session;
+        }
+    }
 
-    public PrototypeApplicationSettings ApplicationSettings { get; } = new();
+    public PrototypeApplicationSettings ApplicationSettings
+    {
+        get
+        {
+            return _session.ApplicationSettings;
+        }
+    }
 
-    public ObservableCollection<PrototypePendingDecision> PendingDecisions { get; } = [];
+    public ObservableCollection<PrototypePendingDecision> PendingDecisions
+    {
+        get
+        {
+            return _session.PendingDecisions;
+        }
+    }
 
     public int PendingDecisionCount
     {
@@ -65,9 +78,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Groups), nameof(WorkspaceSettings), nameof(ActiveAgents))]
-    public partial PrototypeWorkspace SelectedWorkspace { get; set; } = null!;
+    public PrototypeWorkspace SelectedWorkspace { get; }
 
     public IReadOnlyList<PrototypeGroup> Groups
     {
@@ -83,13 +94,6 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         {
             return Groups.Cast<object>().ToArray();
         }
-    }
-
-    partial void OnSelectedWorkspaceChanged(PrototypeWorkspace value)
-    {
-        OnPropertyChanged(nameof(NavigationRoots));
-        SelectedNavigation = value.Groups[0].AllProjects.First();
-        OpenWorkspaceHome();
     }
 
     public IReadOnlyList<PrototypeStatusFilter> StatusFilters { get; } =
@@ -522,7 +526,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     public partial int TaskTabIndex { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowTasks), nameof(ShowTask), nameof(ShowReviews), nameof(ShowReview))]
+    [NotifyPropertyChangedFor(nameof(ShowTasks), nameof(ShowTask), nameof(ShowReviews), nameof(ShowReview), nameof(ShowIssues))]
+    [NotifyPropertyChangedFor(nameof(ShowProjectSettings), nameof(ShowProjectTabs), nameof(ProjectTabIndex))]
     public partial PrototypePage Page { get; set; }
 
     public PrototypeTask TaskDetails
@@ -677,13 +682,10 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return Workspaces.SelectMany(workspace => workspace.Groups.SelectMany(group => group.AllProjects)
+            return _session.Workspaces.SelectMany(workspace => workspace.Groups.SelectMany(group => group.AllProjects)
                 .SelectMany(project => project.Tasks.Where(task => task.State == "Running")
-                    .Select(task => new PrototypeActiveAgent(task, new RelayCommand(() =>
-                    {
-                        SelectedWorkspace = workspace;
-                        OpenActiveTask(task);
-                    }))))).ToArray();
+                    .Select(task => new PrototypeActiveAgent(workspace.Name, task,
+                        new RelayCommand(() => _session.OpenWorkspace(workspace, model => model.OpenActiveTask(task))))))).ToArray();
         }
     }
 
@@ -780,6 +782,17 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     partial void OnSelectedProjectChanged(PrototypeProject value)
     {
         Notice = "";
+        RefreshIssueIntake();
+    }
+
+    partial void OnSelectedProjectChanged(PrototypeProject oldValue, PrototypeProject newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.PropertyChanged -= OnProjectIntakeSettingsChanged;
+        }
+
+        newValue.PropertyChanged += OnProjectIntakeSettingsChanged;
     }
 
     partial void OnSelectedNavigationChanged(object? value)
@@ -1088,7 +1101,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     private void OpenWorkspaceRules()
     {
         RequestSettings(new PrototypeSettingsViewModel("Workspace settings", SelectedWorkspace.Name,
-            SelectedWorkspace.Folder + "/devagents.workspace.json", SelectedProject, false, WorkspaceSettings,
+            SelectedWorkspace.Folder + "/devagents.workspace.json", WorkspaceSettings,
             ApplicationSettings, true));
     }
 
@@ -1096,7 +1109,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     private void OpenApplicationSettings()
     {
         RequestSettings(new PrototypeSettingsViewModel("Application settings", "DevAgents",
-            "Runtime subscriptions and global execution limits", SelectedProject, false, WorkspaceSettings,
+            "Runtime subscriptions and global execution limits", WorkspaceSettings,
             ApplicationSettings, IsApplication: true));
     }
 
@@ -1104,15 +1117,16 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     private void OpenGroupRules()
     {
         RequestSettings(new PrototypeSettingsViewModel("Group overview", SelectedGroup.Tooltip,
-            "Native repository namespace", SelectedProject, false, WorkspaceSettings, ApplicationSettings,
+            "Native repository namespace", WorkspaceSettings, ApplicationSettings,
             GroupProjects: SelectedGroup.AllProjects.ToArray()));
     }
 
     [RelayCommand]
     private void OpenSettings()
     {
-        RequestSettings(new PrototypeSettingsViewModel("Project settings", SelectedProject.Remote,
-            "Operational settings · Repository documents", SelectedProject, true, WorkspaceSettings, ApplicationSettings));
+        SelectedTask = null;
+        SelectedReview = null;
+        Page = PrototypePage.ProjectSettings;
     }
 
     [RelayCommand]
@@ -1225,28 +1239,27 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         var task = SelectedTask;
         var review = SelectedReview;
         var context = $"{workspace.Name} / {ScopeName} / {ChatTitle}";
-        var decision = new PrototypePendingDecision(label, context, new RelayCommand(() =>
+        var decision = new PrototypePendingDecision(label, context, new RelayCommand(() => _session.OpenWorkspace(workspace, model =>
         {
-            SelectedWorkspace = workspace;
             if (task is not null)
             {
-                OpenActiveTask(task);
+                model.OpenActiveTask(task);
             }
             else if (review is not null)
             {
-                SelectedNavigation = workspace.Groups.SelectMany(group => group.AllProjects)
+                model.SelectedNavigation = workspace.Groups.SelectMany(group => group.AllProjects)
                     .First(project => project.Remote == review.ProjectRemote);
-                SelectedReview = review;
+                model.SelectedReview = review;
             }
             else if (node is not null)
             {
-                OpenBreadcrumb(node);
+                model.OpenBreadcrumb(node);
             }
             else
             {
-                OpenWorkspaceHome();
+                model.OpenWorkspaceHome();
             }
-        }));
+        })));
         RelayCommand? command = null;
         command = new(() =>
         {
@@ -1278,28 +1291,33 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         }
 
         proposal.Published = true;
-        var number = Math.Max(project.PublishedIssueNumber, project.Tasks.Select(task => task.Number).DefaultIfEmpty().Max()) + 1;
+        var number = Math.Max(project.PublishedIssueNumber, project.Issues.Select(issue => issue.Number).DefaultIfEmpty().Max()) + 1;
         project.PublishedIssueNumber = number;
-        var enrolled = (project.TaskLabel.Length == 0 || project.TaskLabel == proposal.Label)
-                       && (project.TaskMilestone.Length == 0 || project.TaskMilestone == proposal.Milestone)
-                       && (project.ResolvedTaskAssignee.Length == 0 || project.ResolvedTaskAssignee == proposal.Assignee);
-        if (enrolled)
+        var issue = new PrototypeIssue(number, proposal.Title, proposal.Description)
         {
-            var task = new PrototypeTask(number, proposal.Title, proposal.Description)
-            {
-                ProjectName = project.Name, ProjectRemote = project.Remote, IssueAuthor = "Agent proposal",
-                IssueLabel = proposal.Label, IssueMilestone = proposal.Milestone, IssueAssignee = proposal.Assignee,
-                State = queue || (project.AutoQueueLabel.Length > 0 && proposal.Label == project.AutoQueueLabel) ? "Ready" : "Backlog",
-            };
-            project.Tasks.Add(task);
-            if (original is { State: not ("Completed" or "Canceled"), })
-            {
-                var link = $"{task.Reference} · Agent follow-up";
-                original.Dependency = original.Dependency == "None" ? link : $"{original.Dependency}\n{link}";
-            }
+            Author = "Agent proposal", Label = proposal.Label, Milestone = proposal.Milestone, Assignee = proposal.Assignee,
+            PreparedDefinition = PrototypeTaskDefinition.ForSample(proposal.Description, $"Issue #{number} · revision 1"),
+        };
+        issue.MatchesPolicy = MatchesIssuePolicy(project, issue);
+        project.Issues.Add(issue);
+        var automatic = project.AutoPrepareIssues && (project.AutoQueueLabel.Length == 0 || project.AutoQueueLabel == issue.Label);
+        if (issue.MatchesPolicy && (queue || original is not null || automatic))
+        {
+            PrepareIssueTask(project, issue);
         }
 
-        var result = enrolled ? "Enrolled as a managed Task." : "Issue only; it does not match task enrollment rules.";
+        if (original is { State: not ("Completed" or "Canceled"), })
+        {
+            var link = $"{issue.Reference} · Agent follow-up";
+            original.Dependency = original.Dependency == "None" ? link : $"{original.Dependency}\n{link}";
+        }
+
+        var result = (issue.HasTask, issue.MatchesPolicy) switch
+        {
+            (true, _) => "Task definition prepared and queued.",
+            (_, true) => "Available to prepare from the project Issues tab.",
+            _ => "Issue only; outside intake rules.",
+        };
         conversation.Add(new PrototypeMessage("DevAgents", $"Prototype: published #{number} in {project.Name}. {result}"));
         RefreshScope();
     }
@@ -1377,56 +1395,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             return;
         }
 
-        CheckPendingMerges();
+        _session.CheckPendingMerges();
         Notice = task.State == "Completed" ? "Prototype: merge observed. Task completed." : "Prototype: proposal remains open.";
-    }
-
-    public void CheckPendingMerges()
-    {
-        var completed = false;
-        foreach (var project in Workspaces.SelectMany(workspace => workspace.Groups).SelectMany(group => group.AllProjects))
-        {
-            foreach (var task in project.Tasks.Where(task => task.IsAwaitingMerge))
-            {
-                task.LastMergeCheck = DateTimeOffset.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-                task.ObservedMergeState = task.SampleMergeState;
-                if (task.ObservedMergeState == "Merged")
-                {
-                    RecordMerge(project, task);
-                    completed = true;
-                }
-            }
-        }
-
-        if (!completed)
-        {
-            return;
-        }
-
-        RefreshScope();
-        if (SelectedTask is null)
-        {
-            return;
-        }
-
-        RefreshWorkflow();
-    }
-
-    private static void RecordMerge(PrototypeProject project, PrototypeTask task)
-    {
-        task.PriorWorkflowSteps = PrototypeWorkflowData.ForTask(task).Select(step => step.Stage == "Merge"
-            ? step with { State = "Completed", Summary = "Observed integration into the target branch.", }
-            : step).ToArray();
-        task.Delivery = $"{task.NativeProposal} · Merged";
-        task.State = "Completed";
-        foreach (var dependent in project.Tasks.Where(item => item.State == "Blocked" && item.Prerequisites.Count > 0))
-        {
-            if (dependent.Prerequisites.All(reference => project.Tasks.Any(item => item.State == "Completed"
-                && reference.StartsWith(item.Reference + " ·", StringComparison.Ordinal))))
-            {
-                dependent.State = "Ready";
-            }
-        }
     }
 
     [RelayCommand]
@@ -1615,7 +1585,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             enroll ? project.ResolvedTaskAssignee : "");
     }
 
-    private void RefreshScope()
+    private void RefreshScope(bool notifyOtherWindows = true)
     {
         OnPropertyChanged(nameof(TaskCount));
         OnPropertyChanged(nameof(TaskCountSummary));
@@ -1634,6 +1604,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         OnPropertyChanged(nameof(HasScopeChildren));
         OnPropertyChanged(nameof(ScopeProjects));
         OnPropertyChanged(nameof(ShowProjectTools));
+        OnPropertyChanged(nameof(ShowProjectTabs));
+        RefreshIssueIntake();
         OnPropertyChanged(nameof(ShowProjectPicker));
         OnPropertyChanged(nameof(CanCreateTask));
         OnPropertyChanged(nameof(ChatMessages));
@@ -1641,6 +1613,37 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         OnPropertyChanged(nameof(DisplayedTasks));
         OnPropertyChanged(nameof(DependencyGraph));
         OnPropertyChanged(nameof(ChatAction));
+        if (!notifyOtherWindows)
+        {
+            return;
+        }
+
+        _session.RefreshViews(this);
+    }
+
+    public void RefreshGlobalStatus()
+    {
+        OnPropertyChanged(nameof(ActiveAgents));
+        OnPropertyChanged(nameof(ActiveAgentRows));
+        OnPropertyChanged(nameof(HasActiveAgents));
+        OnPropertyChanged(nameof(PendingDecisionCount));
+    }
+
+    public void RefreshWorkspace()
+    {
+        RefreshScope(false);
+        RefreshAllocationPreview();
+    }
+
+    public void Detach()
+    {
+        SelectedProject.PropertyChanged -= OnProjectIntakeSettingsChanged;
+        if (SelectedTask is null)
+        {
+            return;
+        }
+
+        SelectedTask.PropertyChanged -= OnTaskSettingsChanged;
     }
 
     private void RefreshWorkflow()

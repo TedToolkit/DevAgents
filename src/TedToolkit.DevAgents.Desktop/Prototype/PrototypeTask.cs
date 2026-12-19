@@ -36,11 +36,40 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     public partial string Title { get; set; } = title;
 
     [ObservableProperty]
-    public partial string Description { get; set; } = description;
+    [NotifyPropertyChangedFor(nameof(Description), nameof(AcceptanceCriteria))]
+    public partial PrototypeTaskDefinition Definition { get; set; } =
+        PrototypeTaskDefinition.ForSample(description, $"Issue #{number} · revision 1");
 
-    [ObservableProperty]
-    public partial string AcceptanceCriteria { get; set; } = "• Confirm the expected behavior.\n"
-        + "• Verify the result with relevant evidence.";
+    public PrototypeIssue? SourceIssue { get; set; }
+
+    public string SourceIssueBody
+    {
+        get
+        {
+            return SourceIssue?.Body ?? "No native issue snapshot is available in this preview.";
+        }
+    }
+
+    public string Description
+    {
+        get
+        {
+            return Definition.Objective;
+        }
+    }
+
+    public string AcceptanceCriteria
+    {
+        get
+        {
+            return string.Join('\n', Definition.AcceptanceCriteria.Select(criterion => $"• {criterion}"));
+        }
+
+        init
+        {
+            Definition = Definition with { AcceptanceCriteria = value.Split('\n').Select(line => line.TrimStart('•', ' ')).ToArray(), };
+        }
+    }
 
     public string IssueAuthor { get; init; } = "maintainer";
 
