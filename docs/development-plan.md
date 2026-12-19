@@ -21,7 +21,7 @@ Each new delivery is scoped and verified using the TedToolkit project-developmen
 
 ## Self-development workflow
 
-- Capture each independently deliverable change in a repository issue, starting with [issue #1](https://github.com/TedToolkit/TedToolkit.DevAgents/issues/1).
+- Capture each independently deliverable change in a repository issue, starting with [issue #1](https://github.com/TedToolkit/DevAgents/issues/1).
 - Develop from `development` using an issue-specific branch. Use a Git worktree for agent-dispatched development so concurrent tasks have isolated checkouts.
 - Verify the candidate locally, open a draft pull or merge request linked to the issue, and use CI and independent review before owner-directed merge.
 - Once issue creation is available, use DevAgents to plan the next issue. Once draft delivery is available, use DevAgents to implement an authorized small issue in its own repository.

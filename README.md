@@ -1,4 +1,4 @@
-# TedToolkit.DevAgents
+# DevAgents
 
 An autonomous software development and repository management application for individual maintainers and engineering teams. DevAgents coordinates AI agents through reusable TedToolkit Skills, using official Codex subscription authentication and repository-native development tools.
 
@@ -34,7 +34,7 @@ To explore the proposed product experience using illustrative local data and pre
 dotnet run --project src/TedToolkit.DevAgents.Desktop -- --prototype
 ```
 
-The prototype includes provider-native namespace and subgroup navigation, issue-backed tasks and dependencies, task descriptions and acceptance criteria, iterative agent workflows, project and task conversations, issue triage within tasks, delivery evidence, discovery, and scoped engineering rules. It is intended for iterative design review.
+The prototype includes provider-native namespace and subgroup navigation, many-to-many Issue and Task relationships, dependencies, structured definitions and acceptance criteria, iterative agent workflows, project and task conversations, issue triage within tasks, delivery evidence, discovery, guided repository setup, collaborator reviews, configurable agent roles and scoped engineering rules. DevAgents is written in C#/.NET, and managed repositories may define their own technologies. The prototype is intended for iterative design review.
 
 For private repository inspection, provide a credential through a host environment variable and enter its name in the workspace interface. GitLab accepts a custom API base URL, including a self-managed server, port, and path prefix.
 

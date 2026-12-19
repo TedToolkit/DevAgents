@@ -337,7 +337,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return SortLabel("Issue");
+            return SortLabel("Task ID");
         }
     }
 
@@ -527,7 +527,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowTasks), nameof(ShowTask), nameof(ShowReviews), nameof(ShowReview), nameof(ShowIssues))]
-    [NotifyPropertyChangedFor(nameof(ShowProjectSettings), nameof(ShowProjectTabs), nameof(ProjectTabIndex))]
+    [NotifyPropertyChangedFor(nameof(ShowProjectSettings), nameof(ShowProjectSetup), nameof(ShowProjectTabs), nameof(ProjectTabIndex))]
     public partial PrototypePage Page { get; set; }
 
     public PrototypeTask TaskDetails
@@ -606,7 +606,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             var tasks = ScopeTasks.Where(MatchesTask);
             var sorted = SortColumn switch
             {
-                "Issue" => tasks.OrderBy(task => task.Number),
+                "Task ID" => tasks.OrderBy(task => task.Number),
                 "Task" => tasks.OrderBy(task => task.Title, StringComparer.OrdinalIgnoreCase),
                 "Status" => tasks.OrderBy(task => task.State, StringComparer.OrdinalIgnoreCase),
                 "Depends on" => tasks.OrderBy(task => task.Dependency, StringComparer.OrdinalIgnoreCase),
@@ -630,6 +630,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
         var query = SearchText?.Trim() ?? "";
         return query.Length == 0 || task.Reference.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || task.SourceIssueSummary.Contains(query, StringComparison.OrdinalIgnoreCase)
             || task.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
             || task.ProjectName.Contains(query, StringComparison.OrdinalIgnoreCase)
             || task.Agent.Contains(query, StringComparison.OrdinalIgnoreCase)
@@ -701,9 +702,10 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return ScopeTasks.GroupBy(task => task.State).Select(group =>
-                new PrototypeStatusSummaryItem(group.Key, group.Count(), group.First().StateIcon, group.First().StateBrush,
-                    new RelayCommand(() => OpenStatusTasks(group.Key)))).ToArray();
+            var counts = ScopeTasks.GroupBy(task => task.State).ToDictionary(group => group.Key, group => group.Count());
+            return StatusFilters.Select(filter => new PrototypeStatusSummaryItem(filter.Name, counts.GetValueOrDefault(filter.Name),
+                PrototypeTask.IconFor(filter.Name), PrototypeTask.BrushFor(filter.Name),
+                new RelayCommand(() => OpenStatusTasks(filter.Name)))).ToArray();
         }
     }
 
@@ -947,6 +949,9 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             return;
         }
 
+        var profile = RuntimeForRole("PR/MR Reviewer");
+        review.ReviewerProfile = $"PR/MR Reviewer · {profile.Runtime} · {profile.Model}";
+        review.Verdict = "Changes requested";
         review.State = "Review ready";
         review.Summary = "Sample review: focused checks require stronger regression evidence before integration.";
         review.Findings.Clear();
@@ -956,18 +961,18 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         if (SelectedProject.ReviewPublication.Mode == "Automatic")
         {
             review.State = "Review published";
-            review.Conversation.Add(new("Reviewer", message + " Prototype: published the review."));
+            review.Conversation.Add(new("PR/MR Reviewer", message + " Prototype: published the review."));
             return;
         }
 
         var project = SelectedProject;
         if (!project.ReviewPublication.IsAvailable)
         {
-            review.Conversation.Add(new("Reviewer", message));
+            review.Conversation.Add(new("PR/MR Reviewer", message));
             return;
         }
 
-        AddPendingDecision(review.Conversation, "Reviewer", message, "Approve review", () =>
+        AddPendingDecision(review.Conversation, "PR/MR Reviewer", message, "Approve review", () =>
         {
             if (!project.ReviewPublication.IsAvailable)
             {
@@ -1140,6 +1145,13 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
         _lastRequest = request;
         ChatMessages.Add(new PrototypeMessage("You", request));
+        if (ContinueProjectSetup(request))
+        {
+            ChatInput = "";
+            IsVoiceInputActive = false;
+            return;
+        }
+
         if (SelectedTask is null)
         {
             ChatMessages.Add(new PrototypeMessage("Planner",
@@ -1238,6 +1250,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         var node = SelectedNavigation;
         var task = SelectedTask;
         var review = SelectedReview;
+        var setupPage = ShowProjectSetup;
         var context = $"{workspace.Name} / {ScopeName} / {ChatTitle}";
         var decision = new PrototypePendingDecision(label, context, new RelayCommand(() => _session.OpenWorkspace(workspace, model =>
         {
@@ -1254,6 +1267,10 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             else if (node is not null)
             {
                 model.OpenBreadcrumb(node);
+                if (setupPage)
+                {
+                    model.OpenProjectSetup();
+                }
             }
             else
             {
@@ -1308,7 +1325,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
         if (original is { State: not ("Completed" or "Canceled"), })
         {
-            var link = $"{issue.Reference} · Agent follow-up";
+            var link = $"{issue.TaskLinks.FirstOrDefault()?.Task.Reference ?? issue.Reference} · Agent follow-up";
             original.Dependency = original.Dependency == "None" ? link : $"{original.Dependency}\n{link}";
         }
 
@@ -1666,19 +1683,32 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             return TaskDetails.AgentAllocation;
         }
 
-        return SelectedProject.AgentAllocation == "Use workspace default"
-            ? WorkspaceSettings.AgentAllocation : SelectedProject.AgentAllocation;
-    }
-
-    private string RuntimeForRole(string role)
-    {
-        var configured = SelectedProject.RoleRuntimes.FirstOrDefault(item => item.Role == role)?.Runtime;
-        if (configured is not null and not "Use project default")
+        if (SelectedProject.AgentAllocation != "Use workspace default")
         {
-            return configured;
+            return SelectedProject.AgentAllocation;
         }
 
-        return SelectedProject.Runtime == "Use application default" ? ApplicationSettings.DefaultRuntime : SelectedProject.Runtime;
+        return WorkspaceSettings.AgentAllocation == "Use application default"
+            ? ApplicationSettings.AgentAllocation : WorkspaceSettings.AgentAllocation;
+    }
+
+    private (string Runtime, string Model) RuntimeForRole(string role)
+    {
+        var projectRole = SelectedProject.RoleRuntimes.FirstOrDefault(item => item.Role == role);
+        if (projectRole is { Runtime: not "Use project default", })
+        {
+            return (projectRole.Runtime, projectRole.Model);
+        }
+
+        var appRole = ApplicationSettings.RoleRuntimes.FirstOrDefault(item => item.Role == role);
+        if (appRole is { Runtime: not "Use application default", })
+        {
+            return (appRole.Runtime, appRole.Model);
+        }
+
+        return SelectedProject.Runtime == "Use application default"
+            ? (ApplicationSettings.DefaultRuntime, ApplicationSettings.DefaultModel)
+            : (SelectedProject.Runtime, SelectedProject.Model);
     }
 
     public void RefreshAllocationPreview()

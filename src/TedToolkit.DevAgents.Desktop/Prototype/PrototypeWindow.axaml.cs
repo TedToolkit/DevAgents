@@ -78,7 +78,7 @@ internal sealed partial class PrototypeWindow : SukiWindow
         {
             Title = "Cancel task?", Width = 440, SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false,
-            Background = Brushes.White, ShowInTaskbar = false,
+            Background = ThemeBrush("PrototypePanelBrush", Brushes.White), ShowInTaskbar = false,
             Content = new StackPanel()
             {
                 Margin = new(22), Spacing = 16,

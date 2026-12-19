@@ -17,6 +17,8 @@ internal sealed partial class PrototypeCodeReview(
 
     public string TargetBranch { get; } = target;
 
+    public string CandidateRevision { get; init; } = "Sample revision · current candidate";
+
     public string ProjectName { get; set; } = "";
 
     public string ProjectRemote { get; set; } = "";
@@ -26,6 +28,12 @@ internal sealed partial class PrototypeCodeReview(
 
     [ObservableProperty]
     public partial string Summary { get; set; } = "Review the exact native candidate against repository requirements.";
+
+    [ObservableProperty]
+    public partial string ReviewerProfile { get; set; } = "PR/MR Reviewer · inherited profile";
+
+    [ObservableProperty]
+    public partial string Verdict { get; set; } = "Pending review";
 
     public ObservableCollection<PrototypeFinding> Findings { get; } = [];
 

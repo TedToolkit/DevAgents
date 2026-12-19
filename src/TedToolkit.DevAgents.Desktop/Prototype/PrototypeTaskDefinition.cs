@@ -14,7 +14,7 @@ internal sealed record PrototypeTaskDefinition(
 
     public static PrototypeTaskDefinition ForSample(string objective, string sourceRevision)
     {
-        return new("Development", objective, "Limit the change to the behavior requested by the owning issue.",
+        return new("Development", objective, "Limit the change to the behavior requested by the linked issue requirements.",
             "Follow the repository principles and architecture. Preserve existing supported behavior and use TDD.",
             ["Confirm the expected behavior.", "Verify the result with relevant evidence.",],
             "A reviewed change with candidate-bound verification and one delivery commit.", sourceRevision);

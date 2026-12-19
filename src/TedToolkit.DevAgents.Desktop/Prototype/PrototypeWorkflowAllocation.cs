@@ -3,7 +3,8 @@ namespace TedToolkit.DevAgents.Desktop.Prototype;
 internal static class PrototypeWorkflowAllocation
 {
     public static IReadOnlyList<PrototypeWorkflowStep> Assign(
-        IReadOnlyList<PrototypeWorkflowStep> steps, string mode, bool independentReviewer, Func<string, string> runtimeForRole)
+        IReadOnlyList<PrototypeWorkflowStep> steps, string mode, bool independentReviewer,
+        Func<string, (string Runtime, string Model)> runtimeForRole)
     {
         var assignments = new Dictionary<string, string>(StringComparer.Ordinal);
         var result = new List<PrototypeWorkflowStep>(steps.Count);
@@ -15,15 +16,15 @@ internal static class PrototypeWorkflowAllocation
                 continue;
             }
 
-            var runtime = runtimeForRole(step.Agent);
-            var key = $"{KeyFor(step, mode, independentReviewer, result.Count)}:{runtime}";
+            var (runtime, model) = runtimeForRole(step.Agent);
+            var key = $"{KeyFor(step, mode, independentReviewer, result.Count)}:{runtime}:{model}";
             if (!assignments.TryGetValue(key, out var id))
             {
                 id = $"A{assignments.Count + 1}";
                 assignments.Add(key, id);
             }
 
-            result.Add(step with { AgentId = id, Runtime = runtime, });
+            result.Add(step with { AgentId = id, Runtime = runtime, Model = model, });
         }
 
         return result;

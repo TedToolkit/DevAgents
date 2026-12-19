@@ -6,7 +6,7 @@ namespace TedToolkit.DevAgents.Desktop.Prototype;
 
 internal sealed record PrototypeWorkflowStep(
     string Stage, string Agent, string State, string Summary, string Detail, IReadOnlyList<PrototypeFinding> Findings, int Iteration = 0,
-    int Slice = 0, string AgentId = "", string Runtime = "")
+    int Slice = 0, string AgentId = "", string Runtime = "", string Model = "")
 {
     public string IterationLabel
     {

@@ -12,7 +12,7 @@
                  Width="1460" Height="880" MinWidth="1060" MinHeight="680">
     <suki:SukiWindow.Resources>
         <DataTemplate x:Key="StatusFilterPanel" x:DataType="vm:PrototypeViewModel">
-            <Border Background="White" BorderBrush="#DAE2EE" BorderThickness="1" CornerRadius="6" Padding="12">
+            <Border Background="{DynamicResource PrototypePanelBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
             <StackPanel Width="205" Spacing="7">
                 <TextBlock Text="Task status" FontWeight="SemiBold" />
                 <StackPanel Orientation="Horizontal" Spacing="7">
@@ -35,17 +35,17 @@
             <Setter Property="IsVisible" Value="False" />
         </Style>
         <Style Selector="TextBlock.muted">
-            <Setter Property="Foreground" Value="#65758B" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeMutedTextBrush}" />
             <Setter Property="FontSize" Value="12" />
         </Style>
         <Style Selector="TextBlock.section">
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="FontSize" Value="15" />
-            <Setter Property="Foreground" Value="#26364D" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeHeadingBrush}" />
         </Style>
         <Style Selector="Border.panel">
-            <Setter Property="Background" Value="White" />
-            <Setter Property="BorderBrush" Value="#DAE2EE" />
+            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="16" />
@@ -56,10 +56,10 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="10,7" />
-            <Setter Property="Foreground" Value="#334762" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
         </Style>
         <Style Selector="Button.nav.active">
-            <Setter Property="Background" Value="#DCE8FC" />
+            <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="#1D56AE" />
         </Style>
@@ -72,7 +72,7 @@
         <Style Selector="Button.breadcrumb">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Foreground" Value="#3769B9" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeLinkBrush}" />
             <Setter Property="Padding" Value="3,2" />
             <Setter Property="MinHeight" Value="0" />
         </Style>
@@ -82,7 +82,7 @@
             <Setter Property="Padding" Value="0" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Foreground" Value="#65758B" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeMutedTextBrush}" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="MinHeight" Value="0" />
@@ -94,8 +94,8 @@
             <Setter Property="Padding" Value="10,7" />
         </Style>
         <Style Selector="Button.viewOption.active">
-            <Setter Property="Background" Value="#DCE8FC" />
-            <Setter Property="Foreground" Value="#2458B8" />
+            <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeAccentTextBrush}" />
         </Style>
         <Style Selector="Button.filterHeader">
             <Setter Property="Background" Value="Transparent" />
@@ -103,35 +103,35 @@
             <Setter Property="Padding" Value="3" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Foreground" Value="#65758B" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeMutedTextBrush}" />
         </Style>
         <Style Selector="Button.filterHeader.active">
             <Setter Property="Foreground" Value="#2563D5" />
-            <Setter Property="Background" Value="#DCE8FC" />
+            <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
         </Style>
         <Style Selector="FlyoutPresenter">
-            <Setter Property="Background" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
         </Style>
         <Style Selector="MenuFlyoutPresenter">
-            <Setter Property="Background" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
         </Style>
         <Style Selector="Button.stage">
-            <Setter Property="Background" Value="White" />
-            <Setter Property="BorderBrush" Value="#DAE2EE" />
+            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Top" />
         </Style>
         <Style Selector="Button.stage.selected">
-            <Setter Property="Background" Value="#DCE8FC" />
+            <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
             <Setter Property="BorderBrush" Value="#3574D3" />
         </Style>
         <Style Selector="Border.workflowGroup.selected">
             <Setter Property="BorderBrush" Value="#3574D3" />
         </Style>
         <Style Selector="Border.workflowGroup">
-            <Setter Property="BorderBrush" Value="#DCE4EF" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeSubtleOutlineBrush}" />
         </Style>
         <Style Selector="ListBox.transparent">
             <Setter Property="Background" Value="Transparent" />
@@ -147,7 +147,7 @@
             <Setter Property="Foreground" Value="White" />
         </Style>
         <Style Selector="primitives|TabStripItem.projectTab">
-            <Setter Property="Foreground" Value="#53677F" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeSecondaryTextBrush}" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Grid RowDefinitions="Auto,3">
@@ -173,7 +173,7 @@
                 <icons:MaterialIcon Kind="Menu" Width="17" Height="17" />
             </Button>
             <Button Classes="WindowControlsButton" ToolTip.Tip="DevAgents main menu" AutomationProperties.Name="Main menu" Padding="0">
-                <Border Background="#2458B8" CornerRadius="5" Width="22" Height="22" VerticalAlignment="Center">
+                <Border Background="{DynamicResource PrototypeAccentTextBrush}" CornerRadius="5" Width="22" Height="22" VerticalAlignment="Center">
                     <icons:MaterialIcon Kind="RobotOutline" Foreground="White" Width="16" Height="16" />
                 </Border>
                 <Button.Flyout>
@@ -195,7 +195,7 @@
                 </Button.Flyout>
             </Button>
             <Button x:Name="WorkspaceMenuButton" Classes="breadcrumb" ToolTip.Tip="Open or switch workspace" Click="OnWorkspaceMenuClicked">
-                <TextBlock Text="{Binding SelectedWorkspace.Name}" FontFamily="Segoe UI" FontSize="14" Foreground="#334762" />
+                <TextBlock Text="{Binding SelectedWorkspace.Name}" FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource PrototypeDetailTextBrush}" />
             </Button>
             <ItemsControl ItemsSource="{Binding HeaderBreadcrumbs}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -204,9 +204,9 @@
                         <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                             <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="#91A0B5" />
                             <Button Classes="breadcrumb" Command="{Binding Navigate}" IsVisible="{Binding IsLink}">
-                                <TextBlock Text="{Binding Label}" FontFamily="Segoe UI" FontSize="14" Foreground="#334762" />
+                                <TextBlock Text="{Binding Label}" FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource PrototypeDetailTextBrush}" />
                             </Button>
-                            <TextBlock Text="{Binding Label}" Foreground="#53677F" FontWeight="SemiBold" IsVisible="{Binding !IsLink}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Label}" Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontWeight="SemiBold" IsVisible="{Binding !IsLink}" VerticalAlignment="Center" />
                         </StackPanel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -214,15 +214,15 @@
         </StackPanel>
     </suki:SukiWindow.LogoContent>
     <suki:SukiWindow.RightWindowTitleBarControls>
-        <Border Background="#EAF0FD" CornerRadius="4" Padding="8,3" VerticalAlignment="Center" Margin="8,0"
+        <Border Background="{DynamicResource PrototypeSelectedSurfaceBrush}" CornerRadius="4" Padding="8,3" VerticalAlignment="Center" Margin="8,0"
                 ToolTip.Tip="Interactive prototype using sample data">
-            <TextBlock Text="Prototype" Foreground="#315DA9" FontSize="11" FontWeight="SemiBold" />
+            <TextBlock Text="Prototype" Foreground="{DynamicResource PrototypeNoticeBrush}" FontSize="11" FontWeight="SemiBold" />
         </Border>
         <Button Classes="WindowControlsButton" Command="{Binding OpenApplicationSettingsCommand}" ToolTip.Tip="Application settings">
             <icons:MaterialIcon Kind="CogOutline" Width="17" Height="17" />
         </Button>
     </suki:SukiWindow.RightWindowTitleBarControls>
-    <Grid RowDefinitions="*,Auto" Background="#F4F6FA">
+    <Grid RowDefinitions="*,Auto" Background="{DynamicResource PrototypeCanvasBrush}">
 
         <Grid>
             <Grid.ColumnDefinitions>
@@ -231,7 +231,7 @@
                 <ColumnDefinition Width="5" />
                 <ColumnDefinition Width="390" MinWidth="300" />
             </Grid.ColumnDefinitions>
-            <Border Background="#F8FAFD" BorderBrush="#DAE2EE" BorderThickness="0,0,1,0" Padding="11,16" IsVisible="{Binding ShowNavigation}">
+            <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="0,0,1,0" Padding="11,16" IsVisible="{Binding ShowNavigation}">
                 <Grid RowDefinitions="Auto,*" RowSpacing="10">
                     <StackPanel Spacing="9">
                         <Button Classes="nav" Classes.active="{Binding ShowTasks}" Command="{Binding OpenTasksCommand}" ToolTip.Tip="Tasks in the selected namespace">
@@ -279,6 +279,7 @@
                         <primitives:TabStripItem Classes="projectTab" Content="Tasks" />
                         <primitives:TabStripItem Classes="projectTab" Content="Reviews" />
                         <primitives:TabStripItem Classes="projectTab" Content="Settings" />
+                        <primitives:TabStripItem Classes="projectTab" Content="Setup" />
                     </primitives:TabStrip>
                 </Grid>
                 <Grid Grid.Row="1">
@@ -287,10 +288,10 @@
                         <StackPanel Spacing="4">
                             <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding !ShowProjectTabs}">
                                 <TextBlock Text="{Binding ScopeName}" FontSize="25" FontWeight="SemiBold" />
-                                <TextBlock Text=" / Tasks" FontSize="25" Foreground="#65758B" />
+                                <TextBlock Text=" / Tasks" FontSize="25" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <TextBlock Text="{Binding TaskCountSummary}" FontWeight="SemiBold" Foreground="#53677F" />
+                                <TextBlock Text="{Binding TaskCountSummary}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeSecondaryTextBrush}" />
                                 <TextBlock Text="·" Classes="muted" />
                                 <TextBlock Text="{Binding ScopeInfo}" Classes="muted" VerticalAlignment="Center" />
                             </StackPanel>
@@ -307,7 +308,7 @@
                             <DataTemplate x:DataType="vm:PrototypeScopeChild">
                                 <Button Command="{Binding Open}" Width="180" Padding="10,8" HorizontalContentAlignment="Stretch">
                                     <Grid ColumnDefinitions="22,*" ColumnSpacing="8">
-                                        <icons:MaterialIcon Kind="{Binding Icon}" Width="18" Height="18" Foreground="#3769B9" />
+                                        <icons:MaterialIcon Kind="{Binding Icon}" Width="18" Height="18" Foreground="{DynamicResource PrototypeLinkBrush}" />
                                         <StackPanel Grid.Column="1" Spacing="3">
                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding Detail}" Classes="muted" />
@@ -335,7 +336,7 @@
                                 </Button.Flyout>
                             </Button>
                         </StackPanel>
-                        <Border Grid.Column="2" Background="White" BorderBrush="#DAE2EE" BorderThickness="1" CornerRadius="7"
+                        <Border Grid.Column="2" Background="{DynamicResource PrototypePanelBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="7"
                                 IsVisible="{Binding ShowProjectTools}">
                             <StackPanel Orientation="Horizontal" Spacing="1" Margin="2">
                                 <Button Classes="viewOption" Classes.active="{Binding ShowTaskList}" Command="{Binding SelectTaskViewCommand}"
@@ -351,10 +352,10 @@
                     </Grid>
                     <Border Grid.Row="3" Classes="panel" Padding="0" IsVisible="{Binding ShowTaskList}">
                         <Grid RowDefinitions="Auto,*">
-                            <Border Background="#EDF2F9" Padding="15,12" CornerRadius="8,8,0,0">
-                                <Grid ColumnDefinitions="53,2*,110,1.15*" ColumnSpacing="9">
+                            <Border Background="{DynamicResource PrototypeTableHeaderBrush}" Padding="15,12" CornerRadius="8,8,0,0">
+                                <Grid ColumnDefinitions="61,2*,110,1.15*" ColumnSpacing="9">
                                     <Button Classes="columnHeader" Content="{Binding IssueHeader}" Command="{Binding SortTasksCommand}"
-                                            CommandParameter="Issue" ToolTip.Tip="Sort by issue number" />
+                                            CommandParameter="Task ID" ToolTip.Tip="Sort by task identifier" />
                                     <Button Grid.Column="1" Classes="columnHeader" Content="{Binding TaskHeader}" Command="{Binding SortTasksCommand}"
                                             CommandParameter="Task" ToolTip.Tip="Sort by task title" />
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left">
@@ -378,13 +379,14 @@
                                      ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:PrototypeTask">
-                                        <Border Padding="7,13" BorderBrush="#E6EBF3" BorderThickness="0,0,0,1">
-                                            <Grid ColumnDefinitions="53,2*,110,1.15*" ColumnSpacing="9">
-                                                <TextBlock Text="{Binding Reference}" Foreground="#3264B8" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Border Padding="7,13" BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1">
+                                            <Grid ColumnDefinitions="61,2*,110,1.15*" ColumnSpacing="9">
+                                                <TextBlock Text="{Binding Reference}" Foreground="{DynamicResource PrototypeIssueLinkBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                                         <TextBlock Text="{Binding ProjectName}" Classes="muted" />
+                                                        <TextBlock Text="{Binding SourceIssueSummary}" Classes="muted" />
                                                         <TextBlock Text="·" Classes="muted" />
                                                         <TextBlock Text="{Binding Agent}" Classes="muted" />
                                                     </StackPanel>
@@ -407,12 +409,12 @@
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="7,0,7,0">
                             <TextBlock Text="Right-drag to pan · Wheel to zoom" Classes="muted" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                <icons:MaterialIcon Kind="Magnify" Width="16" Height="16" Foreground="#65758B" />
+                                <icons:MaterialIcon Kind="Magnify" Width="16" Height="16" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
                                 <Button Content="Fit" Click="OnFitCanvas" ToolTip.Tip="Fit all dependency nodes" />
                                 <Button Content="{Binding GraphZoomLabel}" Command="{Binding ResetGraphZoomCommand}" ToolTip.Tip="Reset zoom" />
                             </StackPanel>
                           </Grid>
-                        <Grid Grid.Row="1" Background="#F9FBFD" ClipToBounds="True">
+                        <Grid Grid.Row="1" Background="{DynamicResource PrototypeAltSurfaceBrush}" ClipToBounds="True">
                             <vm:PrototypeGraphEdges IsBackground="True" IsHitTestVisible="False" />
                             <Canvas x:Name="DependencyViewport" Background="Transparent" ClipToBounds="True" Cursor="Hand"
                                     PointerPressed="OnCanvasPressed" PointerMoved="OnCanvasMoved" PointerReleased="OnCanvasReleased"
@@ -434,7 +436,7 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PrototypeGraphNode">
                                             <Button Command="{Binding Open}" Width="220" Height="88" Padding="10,7" HorizontalContentAlignment="Stretch"
-                                                    Background="#F8FAFD" BorderBrush="#DAE2EE" ToolTip.Tip="{Binding Title}">
+                                                    Background="{DynamicResource PrototypeRaisedSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}" ToolTip.Tip="{Binding Title}">
                                                 <Grid Width="196" RowDefinitions="Auto,*,Auto" RowSpacing="2">
                                                     <TextBlock Text="{Binding Reference}" Classes="muted" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Grid.Row="1" Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
@@ -460,39 +462,48 @@
                             <TextBlock Text="Select Issues to prepare executable Tasks." FontWeight="SemiBold" />
                             <CheckBox Content="Matching intake rules only" IsChecked="{Binding MatchingIssuesOnly}" />
                         </StackPanel>
-                        <Button Grid.Column="1" Classes="primary" Command="{Binding PrepareSelectedIssuesCommand}" VerticalAlignment="Center"
-                                ToolTip.Tip="Prepare a structured definition, validate it and queue each selected issue">
-                            <StackPanel Orientation="Horizontal" Spacing="6"><icons:MaterialIcon Kind="PlayCircleOutline" Width="19" Height="19" /><TextBlock Text="Prepare &amp; queue" /></StackPanel>
-                        </Button>
+                        <StackPanel Grid.Column="1" Spacing="5">
+                            <ComboBox ItemsSource="{Binding PreparationModes}" SelectedItem="{Binding PreparationMode}" HorizontalAlignment="Stretch" />
+                            <Button Classes="primary" Command="{Binding PrepareSelectedIssuesCommand}" HorizontalAlignment="Stretch"
+                                    ToolTip.Tip="Prepare structured definitions and queue them">
+                                <StackPanel Orientation="Horizontal" Spacing="6"><icons:MaterialIcon Kind="PlayCircleOutline" Width="19" Height="19" /><TextBlock Text="Prepare &amp; queue" /></StackPanel>
+                            </Button>
+                        </StackPanel>
                     </Grid>
                     <Border Grid.Row="1" Classes="panel" Padding="8">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding DisplayedIssues}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:PrototypeIssue">
-                                        <Border BorderBrush="#E6EBF3" BorderThickness="0,0,0,1" Padding="9,13">
+                                        <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1" Padding="9,13">
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                                                 <CheckBox IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" VerticalAlignment="Top"
                                                           ToolTip.Tip="Select this issue for task preparation" />
                                                 <StackPanel Grid.Column="1" Spacing="6">
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                                        <TextBlock Text="{Binding Reference}" Foreground="#3264B8" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding Reference}" Foreground="{DynamicResource PrototypeIssueLinkBrush}" FontWeight="SemiBold" />
                                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                     </StackPanel>
-                                                    <TextBlock Text="{Binding Body}" TextWrapping="Wrap" Foreground="#53677F" />
+                                                    <TextBlock Text="{Binding Body}" TextWrapping="Wrap" Foreground="{DynamicResource PrototypeSecondaryTextBrush}" />
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                                        <icons:MaterialIcon Kind="AccountOutline" Width="14" Height="14" Foreground="#65758B" />
+                                                        <icons:MaterialIcon Kind="AccountOutline" Width="14" Height="14" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
                                                         <TextBlock Text="{Binding Assignee, StringFormat='Assignee: {0}'}" Classes="muted" />
                                                         <TextBlock Text="{Binding Label}" Classes="muted" />
                                                     </StackPanel>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Spacing="6" HorizontalAlignment="Right">
-                                                    <Border Background="#EDF3F9" CornerRadius="5" Padding="7,4">
-                                                        <TextBlock Text="{Binding StatusLabel}" FontSize="11" Foreground="#53677F" />
+                                                    <Border Background="{DynamicResource PrototypeBadgeSurfaceBrush}" CornerRadius="5" Padding="7,4">
+                                                        <TextBlock Text="{Binding StatusLabel}" FontSize="11" Foreground="{DynamicResource PrototypeSecondaryTextBrush}" />
                                                     </Border>
-                                                    <Button IsVisible="{Binding HasTask}" Classes="breadcrumb" Content="Open task"
-                                                            Command="{Binding $parent[ItemsControl].((vm:PrototypeViewModel)DataContext).OpenIssueTaskCommand}"
-                                                            CommandParameter="{Binding}" HorizontalAlignment="Right" />
+                                                    <ItemsControl ItemsSource="{Binding TaskLinks}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:PrototypeTaskIssueLink">
+                                                                <Button Classes="breadcrumb" Content="{Binding Task.Reference}" HorizontalAlignment="Right"
+                                                                        Command="{Binding $parent[ItemsControl;1].((vm:PrototypeViewModel)DataContext).OpenIssueTaskCommand}"
+                                                                        CommandParameter="{Binding}" ToolTip.Tip="{Binding Coverage}" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
                                                 </StackPanel>
                                             </Grid>
                                         </Border>
@@ -502,6 +513,36 @@
                         </ScrollViewer>
                     </Border>
                 </Grid>
+                <ScrollViewer IsVisible="{Binding ShowProjectSetup}" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="12">
+                        <Border Classes="panel">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="Repository setup" Classes="section" />
+                                        <TextBlock Text="{Binding SelectedProject.Setup.State}" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Classes="primary" Command="{Binding StartProjectSetupCommand}" Content="Review setup" />
+                                </Grid>
+                                <TextBlock Text="Discuss missing engineering requirements with the Architect in chat. Review the generated repository files before approving setup." TextWrapping="Wrap" Classes="muted" />
+                            </StackPanel>
+                        </Border>
+                        <ItemsControl ItemsSource="{Binding SelectedProject.Setup.Questions}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PrototypeSetupQuestion">
+                                    <Border Classes="panel" Margin="0,0,0,8">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="{Binding Title}" Classes="section" />
+                                            <TextBlock Text="{Binding Path}" Classes="muted" />
+                                            <TextBlock Text="{Binding Prompt}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Answer}" TextWrapping="Wrap" Classes="muted" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
                 <Grid IsVisible="{Binding ShowProjectSettings}">
                     <vm:PrototypeProjectSettingsView DataContext="{Binding SelectedProject}" />
                 </Grid>
@@ -515,7 +556,7 @@
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:PrototypeCodeReview">
                                     <Grid ColumnDefinitions="85,*,130" ColumnSpacing="10" Margin="12,13">
-                                        <TextBlock Text="{Binding Reference}" Foreground="#3769B9" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Reference}" Foreground="{DynamicResource PrototypeLinkBrush}" FontWeight="SemiBold" />
                                         <StackPanel Grid.Column="1" Spacing="4">
                                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                             <StackPanel Orientation="Horizontal" Spacing="5">
@@ -524,7 +565,7 @@
                                                 <TextBlock Text="{Binding Author}" Classes="muted" />
                                             </StackPanel>
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="{Binding State}" Foreground="#3769B9" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="2" Text="{Binding State}" Foreground="{DynamicResource PrototypeLinkBrush}" TextWrapping="Wrap" />
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -533,19 +574,22 @@
                 </Grid>
                 <ScrollViewer IsVisible="{Binding ShowReview}" VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="{Binding ReviewDetails.Reference}" Foreground="#3769B9" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding ReviewDetails.Reference}" Foreground="{DynamicResource PrototypeLinkBrush}" FontWeight="SemiBold" />
                         <TextBlock Text="{Binding ReviewDetails.Title}" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <Border Classes="panel">
                             <StackPanel Spacing="8">
                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                    <icons:MaterialIcon Kind="SourcePull" Width="17" Height="17" Foreground="#3769B9" />
+                                    <icons:MaterialIcon Kind="SourcePull" Width="17" Height="17" Foreground="{DynamicResource PrototypeLinkBrush}" />
                                     <TextBlock Text="{Binding ReviewDetails.SourceBranch}" />
                                     <TextBlock Text="→" Classes="muted" />
                                     <TextBlock Text="{Binding ReviewDetails.TargetBranch}" />
                                 </StackPanel>
                                 <TextBlock Text="{Binding ReviewDetails.Author}" Classes="muted" />
+                                <TextBlock Text="{Binding ReviewDetails.CandidateRevision}" Classes="muted" />
+                                <TextBlock Text="{Binding ReviewDetails.ReviewerProfile}" Classes="muted" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding ReviewDetails.Verdict}" FontWeight="SemiBold" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="{Binding ReviewDetails.State}" FontWeight="SemiBold" Foreground="#3769B9" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding ReviewDetails.State}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" VerticalAlignment="Center" />
                                     <Button Content="Review candidate" Command="{Binding ReviewCandidateCommand}" IsEnabled="{Binding SelectedProject.IncomingReview.IsAvailable}" />
                                 </StackPanel>
                                 <TextBlock Text="{Binding ReviewDetails.Summary}" TextWrapping="Wrap" />
@@ -557,9 +601,9 @@
                                 <ItemsControl ItemsSource="{Binding ReviewDetails.Findings}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PrototypeFinding">
-                                            <Border Background="#EFF4FB" Padding="10" CornerRadius="6" Margin="0,0,0,7">
+                                            <Border Background="{DynamicResource PrototypeDetailSurfaceBrush}" Padding="10" CornerRadius="6" Margin="0,0,0,7">
                                                 <StackPanel Spacing="5">
-                                                    <TextBlock Text="{Binding Severity}" Foreground="#3769B9" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding Severity}" Foreground="{DynamicResource PrototypeLinkBrush}" FontWeight="SemiBold" />
                                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                     <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
                                                 </StackPanel>
@@ -575,10 +619,10 @@
                         <StackPanel Spacing="8">
                             <TextBlock Text="{Binding TaskDetails.Title}" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="Task worktree branch">
-                                <icons:MaterialIcon Kind="SourceBranch" Width="16" Height="16" Foreground="#3769B9" />
-                                <TextBlock Text="{Binding TaskDetails.BranchName}" Foreground="#53677F" FontSize="12" />
+                                <icons:MaterialIcon Kind="SourceBranch" Width="16" Height="16" Foreground="{DynamicResource PrototypeLinkBrush}" />
+                                <TextBlock Text="{Binding TaskDetails.BranchName}" Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontSize="12" />
                             </StackPanel>
-                            <Border Background="White" BorderBrush="#DAE2EE" BorderThickness="1" CornerRadius="8" Padding="12,9">
+                            <Border Background="{DynamicResource PrototypePanelBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9">
                                 <StackPanel Spacing="7">
                                     <Grid ColumnDefinitions="148,46,*,46" ColumnSpacing="8">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -599,7 +643,7 @@
                                                 ToolTip.Tip="Check merge status" AutomationProperties.Name="Check merge status"><icons:MaterialIcon Kind="Refresh" Width="19" Height="19" /></Button>
                                     </Grid>
                                     <Button Grid.Column="3" Width="46" Height="34" Padding="0" IsVisible="{Binding TaskDetails.CanCancel}" Click="OnCancelTaskClicked" ToolTip.Tip="Cancel task"
-                                            AutomationProperties.Name="Cancel task" Foreground="#AD4141">
+                                            AutomationProperties.Name="Cancel task" Foreground="{DynamicResource PrototypeDangerTextBrush}">
                                         <icons:MaterialIcon Kind="CloseCircleOutline" Width="19" Height="19" />
                                     </Button>
                                     </Grid>
@@ -614,7 +658,7 @@
                                 <StackPanel Grid.ColumnSpan="2" Spacing="5">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                            <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="#3769B9" />
+                                            <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="{DynamicResource PrototypeLinkBrush}" />
                                             <TextBlock Text="Execution workflow" Classes="section" />
                                             <TextBlock Text="{Binding WorkflowOverview}" Classes="muted" VerticalAlignment="Center" />
                                         </StackPanel>
@@ -629,10 +673,10 @@
                                             <DataTemplate x:DataType="vm:PrototypeWorkflowGroup">
                                               <StackPanel>
                                                 <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,7,0,6" IsVisible="{Binding StartsSlices}">
-                                                    <icons:MaterialIcon Kind="SourceMerge" Width="17" Height="17" Foreground="#3769B9" />
+                                                    <icons:MaterialIcon Kind="SourceMerge" Width="17" Height="17" Foreground="{DynamicResource PrototypeLinkBrush}" />
                                                     <TextBlock Text="Implementation · TDD slices" FontWeight="SemiBold" />
                                                 </StackPanel>
-                                                <Border Classes="workflowGroup" Classes.selected="{Binding IsSelected}" Background="#F1F5FA"
+                                                <Border Classes="workflowGroup" Classes.selected="{Binding IsSelected}" Background="{DynamicResource PrototypeSubtleSurfaceBrush}"
                                                         BorderThickness="1" CornerRadius="8" Padding="8" Margin="{Binding Indent}">
                                                     <Expander IsExpanded="True" HorizontalAlignment="Stretch">
                                                         <Expander.Header>
@@ -657,7 +701,7 @@
                                                                                 <TextBlock Grid.Column="1" Text="{Binding Step.Stage}" TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold" />
                                                                             </Grid>
                                                                             <TextBlock Text="{Binding Step.Summary}" FontSize="11" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="3" />
-                                                                            <Border Background="#E8EFF8" Padding="5,2" CornerRadius="4" HorizontalAlignment="Left">
+                                                                            <Border Background="{DynamicResource PrototypeListHoverBrush}" Padding="5,2" CornerRadius="4" HorizontalAlignment="Left">
                                                                                 <TextBlock Text="{Binding Step.ActorKind}" Foreground="{Binding Step.ActorBrush}" FontSize="10" FontWeight="SemiBold" />
                                                                             </Border>
                                                                             <TextBlock Text="{Binding Step.ActorLabel}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
@@ -680,38 +724,39 @@
                                 </ScrollViewer>
                                 <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                   <StackPanel>
-                                <Border Background="#EFF4FB" CornerRadius="6" Padding="13" VerticalAlignment="Top" IsVisible="{Binding ShowStageDetails}">
+                                <Border Background="{DynamicResource PrototypeDetailSurfaceBrush}" CornerRadius="6" Padding="13" VerticalAlignment="Top" IsVisible="{Binding ShowStageDetails}">
                                     <StackPanel Spacing="9">
                                         <StackPanel Orientation="Horizontal" Spacing="7">
                                             <icons:MaterialIcon Kind="{Binding WorkflowDetails.Icon}" Foreground="{Binding WorkflowDetails.StateBrush}" Width="20" Height="20" />
                                             <TextBlock Text="{Binding WorkflowDetails.ActorLabel}" Classes="section" TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <Border Background="#DFE8F4" Padding="6,2" CornerRadius="4" HorizontalAlignment="Left">
+                                        <Border Background="{DynamicResource PrototypeEdgeBrush}" Padding="6,2" CornerRadius="4" HorizontalAlignment="Left">
                                             <TextBlock Text="{Binding WorkflowDetails.ActorKind}" Foreground="{Binding WorkflowDetails.ActorBrush}" FontSize="11" FontWeight="SemiBold" />
                                         </Border>
                                         <TextBlock Text="{Binding WorkflowDetails.Runtime}" Classes="muted" IsVisible="{Binding WorkflowDetails.HasRuntime}" />
+                                        <TextBlock Text="{Binding WorkflowDetails.Model}" Classes="muted" IsVisible="{Binding WorkflowDetails.HasRuntime}" />
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <TextBlock Text="{Binding WorkflowDetails.IterationLabel}" Classes="muted" />
                                             <TextBlock Text="{Binding WorkflowDetails.State}" Foreground="{Binding WorkflowDetails.StateBrush}" FontSize="12" />
                                         </StackPanel>
                                         <TextBlock Text="{Binding WorkflowDetails.Detail}" TextWrapping="Wrap" />
-                                        <Border Background="#E3EDE8" CornerRadius="5" Padding="8" IsVisible="{Binding WorkflowDetails.HasHarnessEvidence}">
+                                        <Border Background="{DynamicResource PrototypeSuccessSurfaceBrush}" CornerRadius="5" Padding="8" IsVisible="{Binding WorkflowDetails.HasHarnessEvidence}">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <icons:MaterialIcon Kind="CheckDecagramOutline" Width="16" Height="16" Foreground="#375D4C" />
-                                                <TextBlock Text="{Binding WorkflowDetails.HarnessEvidence}" Foreground="#375D4C" TextWrapping="Wrap" />
+                                                <icons:MaterialIcon Kind="CheckDecagramOutline" Width="16" Height="16" Foreground="{DynamicResource PrototypeSuccessTextBrush}" />
+                                                <TextBlock Text="{Binding WorkflowDetails.HarnessEvidence}" Foreground="{DynamicResource PrototypeSuccessTextBrush}" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Border>
                                         <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding WorkflowDetails.HasCheckpoint}">
-                                            <icons:MaterialIcon Kind="SourceCommit" Width="15" Height="15" Foreground="#3769B9" />
+                                            <icons:MaterialIcon Kind="SourceCommit" Width="15" Height="15" Foreground="{DynamicResource PrototypeLinkBrush}" />
                                             <TextBlock Text="{Binding WorkflowDetails.Checkpoint}" Classes="muted" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <TextBlock Text="Findings" Classes="section" IsVisible="{Binding WorkflowDetails.HasFindings}" />
                                         <ItemsControl ItemsSource="{Binding WorkflowDetails.Findings}" IsVisible="{Binding WorkflowDetails.HasFindings}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:PrototypeFinding">
-                                                    <Border Background="White" CornerRadius="5" Padding="10,8" Margin="0,0,0,6">
+                                                    <Border Background="{DynamicResource PrototypePanelBrush}" CornerRadius="5" Padding="10,8" Margin="0,0,0,6">
                                                         <StackPanel Spacing="4">
-                                                            <TextBlock Text="{Binding Severity}" Foreground="#2857A1" FontSize="12" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding Severity}" Foreground="{DynamicResource PrototypeAccentDeepBrush}" FontSize="12" FontWeight="SemiBold" />
                                                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                             <TextBlock Text="{Binding Detail}" Classes="muted" TextWrapping="Wrap" />
                                                         </StackPanel>
@@ -721,18 +766,18 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </Border>
-                                <Border Background="#EFF4FB" CornerRadius="6" Padding="13" VerticalAlignment="Top" IsVisible="{Binding ShowGroupDetails}">
+                                <Border Background="{DynamicResource PrototypeDetailSurfaceBrush}" CornerRadius="6" Padding="13" VerticalAlignment="Top" IsVisible="{Binding ShowGroupDetails}">
                                     <StackPanel Spacing="9">
                                         <TextBlock Text="{Binding GroupDetails.Title}" Classes="section" TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding GroupDetails.Overview}" Classes="muted" />
-                                        <TextBlock Text="{Binding GroupDetails.Agents}" Foreground="#3769B9" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding GroupDetails.Agents}" Foreground="{DynamicResource PrototypeLinkBrush}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                         <ItemsControl ItemsSource="{Binding GroupDetails.Cards}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:PrototypeWorkflowCard">
-                                                    <Border Background="White" CornerRadius="5" Padding="9" Margin="0,0,0,6">
+                                                    <Border Background="{DynamicResource PrototypePanelBrush}" CornerRadius="5" Padding="9" Margin="0,0,0,6">
                                                         <StackPanel Spacing="4">
                                                             <Button Classes="breadcrumb" Content="{Binding Step.Stage}" Command="{Binding Select}" HorizontalAlignment="Left" />
-                                                            <Border Background="#E8EFF8" Padding="5,2" CornerRadius="4" HorizontalAlignment="Left">
+                                                            <Border Background="{DynamicResource PrototypeListHoverBrush}" Padding="5,2" CornerRadius="4" HorizontalAlignment="Left">
                                                                 <TextBlock Text="{Binding Step.ActorKind}" Foreground="{Binding Step.ActorBrush}" FontSize="10" FontWeight="SemiBold" />
                                                             </Border>
                                                             <TextBlock Text="{Binding Step.ActorLabel}" Classes="muted" TextWrapping="Wrap" />
@@ -757,8 +802,8 @@
                                 <StackPanel Spacing="10">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <TextBlock Text="Task definition" Classes="section" />
-                                        <Border Grid.Column="1" Background="#E5F1EA" CornerRadius="4" Padding="7,3">
-                                            <TextBlock Text="{Binding TaskDetails.Definition.Kind, StringFormat='Validated · {0}'}" FontSize="11" Foreground="#30684B" />
+                                        <Border Grid.Column="1" Background="{DynamicResource PrototypeSuccessBadgeBrush}" CornerRadius="4" Padding="7,3">
+                                            <TextBlock Text="{Binding TaskDetails.Definition.Kind, StringFormat='Validated · {0}'}" FontSize="11" Foreground="{DynamicResource PrototypeSuccessDeepBrush}" />
                                         </Border>
                                     </Grid>
                                     <TextBlock Text="Objective" Classes="muted" />
@@ -774,19 +819,23 @@
                             </Border>
                             <Border Classes="panel">
                                 <StackPanel Spacing="8">
-                                    <TextBlock Text="Source issue" Classes="section" />
-                                    <TextBlock Text="{Binding TaskDetails.SourceIssueBody}" TextWrapping="Wrap" />
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <icons:MaterialIcon Kind="AccountGroupOutline" Width="15" Height="15" Foreground="#65758B" />
-                                        <TextBlock Text="Issue author:" Classes="muted" />
-                                        <TextBlock Text="{Binding TaskDetails.IssueAuthor}" Classes="muted" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <icons:MaterialIcon Kind="TagOutline" Width="14" Height="14" Foreground="#65758B" />
-                                        <TextBlock Text="{Binding TaskDetails.IssueLabel}" Classes="muted" />
-                                        <TextBlock Text="{Binding TaskDetails.IssueMilestone}" Classes="muted" />
-                                        <TextBlock Text="{Binding TaskDetails.IssueAssignee}" Classes="muted" />
-                                    </StackPanel>
+                                    <TextBlock Text="Source Issues" Classes="section" />
+                                    <ItemsControl ItemsSource="{Binding TaskDetails.SourceIssues}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PrototypeTaskIssueLink">
+                                                <Border Background="{DynamicResource PrototypeDetailSurfaceBrush}" CornerRadius="6" Padding="9" Margin="0,0,0,6">
+                                                    <StackPanel Spacing="6">
+                                                        <TextBlock Text="{Binding Issue.Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" />
+                                                        <TextBlock Text="{Binding Issue.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Issue.Body}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Task acceptance coverage" Classes="muted" />
+                                                        <TextBlock Text="{Binding Coverage}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding SourceRevision}" Classes="muted" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
                             </Border>
                             <Border Classes="panel">
@@ -827,7 +876,7 @@
                         <Border Classes="panel">
                             <StackPanel Spacing="10">
                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                    <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="19" Height="19" Foreground="#3769B9" />
+                                    <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="19" Height="19" Foreground="{DynamicResource PrototypeLinkBrush}" />
                                     <TextBlock Text="Acceptance criteria" Classes="section" />
                                 </StackPanel>
                                 <TextBlock Text="{Binding TaskDetails.AcceptanceCriteria}" TextWrapping="Wrap" LineHeight="24" />
@@ -840,15 +889,15 @@
                         <Border Classes="panel">
                             <StackPanel Spacing="10">
                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                    <icons:MaterialIcon Kind="SourcePull" Width="19" Height="19" Foreground="#3769B9" />
+                                    <icons:MaterialIcon Kind="SourcePull" Width="19" Height="19" Foreground="{DynamicResource PrototypeLinkBrush}" />
                                     <TextBlock Text="Delivery and verification" Classes="section" />
                                 </StackPanel>
-                                <TextBlock Text="{Binding TaskDetails.Delivery}" Foreground="#2857A1" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                <Border Background="#EFF4FB" CornerRadius="6" Padding="10" IsVisible="{Binding TaskDetails.IsAwaitingMerge}">
+                                <TextBlock Text="{Binding TaskDetails.Delivery}" Foreground="{DynamicResource PrototypeAccentDeepBrush}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <Border Background="{DynamicResource PrototypeDetailSurfaceBrush}" CornerRadius="6" Padding="10" IsVisible="{Binding TaskDetails.IsAwaitingMerge}">
                                     <StackPanel Spacing="9">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" RowDefinitions="Auto,Auto" RowSpacing="5">
                                             <TextBlock Text="Native proposal" FontWeight="SemiBold" />
-                                            <TextBlock Grid.Column="1" Text="{Binding TaskDetails.ObservedMergeState}" Foreground="#3769B9" />
+                                            <TextBlock Grid.Column="1" Text="{Binding TaskDetails.ObservedMergeState}" Foreground="{DynamicResource PrototypeLinkBrush}" />
                                             <TextBlock Grid.Row="1" Text="Last check · Every 30 seconds" Classes="muted" />
                                             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding TaskDetails.LastMergeCheck}" Classes="muted" />
                                         </Grid>
@@ -870,10 +919,10 @@
                                 </Grid>
                                 <TextBlock Text="{Binding TaskDetails.WorktreeStatus}" Classes="muted" TextWrapping="Wrap" />
                                 <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="Each change-producing stage has its own checkpoint commit; delivery uses a single squashed commit">
-                                    <icons:MaterialIcon Kind="SourceCommit" Width="16" Height="16" Foreground="#3769B9" />
+                                    <icons:MaterialIcon Kind="SourceCommit" Width="16" Height="16" Foreground="{DynamicResource PrototypeLinkBrush}" />
                                     <TextBlock Text="Stage checkpoints → one squashed delivery commit" Classes="muted" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <Border Background="#F1F5FA" CornerRadius="5" Padding="12">
+                                <Border Background="{DynamicResource PrototypeSubtleSurfaceBrush}" CornerRadius="5" Padding="12">
                                     <TextBlock Text="{Binding TaskDetails.Changes}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" TextWrapping="Wrap" />
                                 </Border>
                                 <TextBlock Text="{Binding TaskDetails.Activity}" TextWrapping="Wrap" LineHeight="22" />
@@ -887,8 +936,8 @@
             </Grid>
 
             </Grid>
-            <GridSplitter Grid.Column="2" Background="#DCE3EE" ResizeDirection="Columns" HorizontalAlignment="Stretch" />
-            <Border Grid.Column="3" Background="White" Padding="17,20,17,15">
+            <GridSplitter Grid.Column="2" Background="{DynamicResource PrototypeGraphOutlineBrush}" ResizeDirection="Columns" HorizontalAlignment="Stretch" />
+            <Border Grid.Column="3" Background="{DynamicResource PrototypePanelBrush}" Padding="17,20,17,15">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
                     <StackPanel Spacing="5">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -908,7 +957,7 @@
                                         </Border>
                                         <StackPanel Grid.Column="1" Spacing="6">
                                             <TextBlock Text="{Binding Author}" Foreground="{Binding RoleBrush}" FontWeight="SemiBold" FontSize="12" />
-                                            <Border Background="#F0F4FA" CornerRadius="7" Padding="10,9">
+                                            <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="7" Padding="10,9">
                                                 <StackPanel Spacing="7">
                                                     <TextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="20" />
                                                     <Button Content="{Binding ActionLabel}" Command="{Binding Action}" IsVisible="{Binding HasAction}"
@@ -930,7 +979,7 @@
                         </ComboBox>
                         <TextBox x:Name="ChatInputBox" Text="{Binding ChatInput}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="77"
                                  PlaceholderText="Ask about the project or describe a change..." />
-                        <TextBlock Text="Voice input preview" IsVisible="{Binding IsVoiceInputActive}" Foreground="#3769B9" FontSize="12" />
+                        <TextBlock Text="Voice input preview" IsVisible="{Binding IsVoiceInputActive}" Foreground="{DynamicResource PrototypeLinkBrush}" FontSize="12" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                             <WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="4">
                                 <Button Classes="breadcrumb" Command="{Binding CreateFromChatCommand}" IsEnabled="{Binding CanCreateTask}" ToolTip.Tip="Have an agent prepare an issue proposal">
@@ -959,10 +1008,9 @@
             </Border>
         </Grid>
 
-        <Border Grid.Row="1" Background="#E9EFF8" BorderBrush="#DAE2EE" BorderThickness="0,1,0,0" Padding="15,8">
+        <Border Grid.Row="1" Background="{DynamicResource PrototypeFooterBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="0,1,0,0" Padding="15,8">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
                 <StackPanel Orientation="Horizontal" Spacing="7">
-                    <icons:MaterialIcon Kind="SourceBranch" Foreground="#5284CA" Width="15" Height="15" ToolTip.Tip="{Binding ScopeName}" />
                     <ItemsControl ItemsSource="{Binding StatusItems}">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
@@ -970,14 +1018,14 @@
                                 <Button Classes="breadcrumb" Command="{Binding Open}" ToolTip.Tip="{Binding Tooltip}" AutomationProperties.Name="{Binding Tooltip}">
                                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                         <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="16" Height="16" />
-                                        <TextBlock Text="{Binding Count}" FontSize="12" Foreground="#334762" />
+                                        <TextBlock Text="{Binding Count}" FontSize="12" Foreground="{DynamicResource PrototypeDetailTextBrush}" />
                                     </StackPanel>
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding Notice}" FontSize="12" Foreground="#315DA9" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding Notice}" FontSize="12" Foreground="{DynamicResource PrototypeNoticeBrush}" TextTrimming="CharacterEllipsis" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
                     <Button x:Name="PendingDecisionButton" Classes="breadcrumb" ToolTip.Tip="Pending decisions across workspaces" AutomationProperties.Name="Pending decisions">
                         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -986,7 +1034,7 @@
                         </StackPanel>
                         <Button.Flyout>
                             <Flyout Placement="TopEdgeAlignedRight">
-                                <Border Background="White" BorderBrush="#DAE2EE" BorderThickness="1" CornerRadius="6" Padding="12">
+                                <Border Background="{DynamicResource PrototypePanelBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
                                     <StackPanel Width="300" Spacing="8">
                                         <TextBlock Text="{Binding PendingDecisionCount, StringFormat='Pending decisions · {0}'}" Classes="section" />
                                         <ItemsControl ItemsSource="{Binding PendingDecisions}">
@@ -1013,7 +1061,7 @@
                         </StackPanel>
                         <Button.Flyout>
                             <Flyout Placement="TopEdgeAlignedRight">
-                                <Border Background="White" BorderBrush="#DAE2EE" BorderThickness="1" CornerRadius="6" Padding="12">
+                                <Border Background="{DynamicResource PrototypePanelBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
                                     <StackPanel Width="280" Spacing="8">
                                         <TextBlock Text="Subscription quota · sample" Classes="section" />
                                         <ItemsControl ItemsSource="{Binding ApplicationSettings.Usage}">
@@ -1043,7 +1091,7 @@
                         </StackPanel>
                         <Button.Flyout>
                             <Flyout Placement="TopEdgeAlignedRight">
-                                <Border Background="White" BorderBrush="#DAE2EE" BorderThickness="1" CornerRadius="6" Padding="12">
+                                <Border Background="{DynamicResource PrototypePanelBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
                                 <StackPanel Width="300" Spacing="8">
                                     <TextBlock Text="{Binding ActiveAgents, StringFormat='Active agents · {0}'}" FontWeight="SemiBold" />
                                     <TextBlock Text="No active agent runs" Classes="muted" IsVisible="{Binding !HasActiveAgents}" />
@@ -1052,7 +1100,7 @@
                                             <DataTemplate x:DataType="vm:PrototypeActiveAgent">
                                                 <Button Command="{Binding Open}" Click="OnAgentRowClicked" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                                     <StackPanel Spacing="4">
-                                                        <TextBlock Text="{Binding Task.Reference}" Foreground="#3769B9" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding Task.Reference}" Foreground="{DynamicResource PrototypeLinkBrush}" FontWeight="SemiBold" />
                                                         <TextBlock Text="{Binding Task.Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
                                                         <StackPanel Orientation="Horizontal" Spacing="4">
                                                             <TextBlock Text="{Binding WorkspaceName}" Classes="muted" />
@@ -1071,7 +1119,7 @@
                             </Flyout>
                         </Button.Flyout>
                     </Button>
-                    <icons:MaterialIcon Kind="Monitor" Width="15" Height="15" Foreground="#65758B" ToolTip.Tip="Local prototype preview" />
+                    <icons:MaterialIcon Kind="Monitor" Width="15" Height="15" Foreground="{DynamicResource PrototypeMutedTextBrush}" ToolTip.Tip="Local prototype preview" />
                 </StackPanel>
             </Grid>
         </Border>

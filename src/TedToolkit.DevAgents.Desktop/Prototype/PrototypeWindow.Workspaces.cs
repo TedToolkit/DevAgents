@@ -10,6 +10,12 @@ namespace TedToolkit.DevAgents.Desktop.Prototype;
 
 internal sealed partial class PrototypeWindow
 {
+    private IBrush ThemeBrush(string key, IBrush fallback)
+    {
+        return Avalonia.Application.Current?.TryGetResource(key, ActualThemeVariant, out var value) == true && value is IBrush brush
+            ? brush : fallback;
+    }
+
     private void OnWorkspaceMenuClicked(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is not { } model)
@@ -20,7 +26,7 @@ internal sealed partial class PrototypeWindow
         var menu = new ContextMenu()
         {
             Placement = PlacementMode.BottomEdgeAlignedLeft,
-            Background = Brushes.White,
+            Background = ThemeBrush("PrototypePanelBrush", Brushes.White),
             MinWidth = 280,
         };
         menu.ItemsSource = WorkspaceMenuItems(menu, model);
@@ -59,7 +65,10 @@ internal sealed partial class PrototypeWindow
             Children =
             {
                 new TextBlock() { Text = workspace.Name, FontWeight = FontWeight.SemiBold, },
-                new TextBlock() { Text = workspace.Folder, FontSize = 11, Foreground = Brushes.SlateGray, },
+                new TextBlock()
+                {
+                    Text = workspace.Folder, FontSize = 11, Foreground = ThemeBrush("PrototypeMutedTextBrush", Brushes.SlateGray),
+                },
             },
         };
         if (isOpen)
@@ -68,7 +77,7 @@ internal sealed partial class PrototypeWindow
             item.IsChecked = workspace == model.SelectedWorkspace;
         }
 
-        var actions = new ContextMenu() { Background = Brushes.White, };
+        var actions = new ContextMenu() { Background = ThemeBrush("PrototypePanelBrush", Brushes.White), };
         actions.Items.Add(WorkspaceAction("Open", () =>
         {
             parent.Close();

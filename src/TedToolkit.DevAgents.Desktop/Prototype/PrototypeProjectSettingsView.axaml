@@ -60,13 +60,16 @@
                         <ComboBox ItemsSource="{Binding AgentAllocationModes}" SelectedItem="{Binding AgentAllocation}" HorizontalAlignment="Stretch" />
                         <TextBlock Text="Default runtime for this project" Classes="muted" />
                         <ComboBox ItemsSource="{Binding RuntimeOptions}" SelectedItem="{Binding Runtime}" HorizontalAlignment="Stretch" />
-                        <Expander Header="Runtime by agent role" HorizontalAlignment="Stretch">
+                        <TextBlock Text="Default model for this project" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding ModelOptions}" SelectedItem="{Binding Model}" HorizontalAlignment="Stretch" />
+                        <Expander Header="Runtime and model by agent role" HorizontalAlignment="Stretch">
                             <ItemsControl ItemsSource="{Binding RoleRuntimes}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:PrototypeRoleRuntime">
-                                        <Grid ColumnDefinitions="*,190" ColumnSpacing="8" Margin="0,4">
+                                        <Grid ColumnDefinitions="*,155,145" ColumnSpacing="8" Margin="0,4">
                                             <TextBlock Text="{Binding Role}" VerticalAlignment="Center" />
                                             <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Runtime}" HorizontalAlignment="Stretch" />
+                                            <ComboBox Grid.Column="2" ItemsSource="{Binding ModelOptions}" SelectedItem="{Binding Model}" HorizontalAlignment="Stretch" />
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

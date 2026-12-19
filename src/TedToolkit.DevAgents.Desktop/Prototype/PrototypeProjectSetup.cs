@@ -1,0 +1,24 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace TedToolkit.DevAgents.Desktop.Prototype;
+
+internal sealed partial class PrototypeProjectSetup : ObservableObject
+{
+    [ObservableProperty]
+    public partial string State { get; set; } = "Ready";
+
+    public IReadOnlyList<PrototypeSetupQuestion> Questions { get; } =
+        [
+            new("Purpose and principles", "docs/principles/README.md",
+                "What should this repository achieve and what principles should guide changes?"),
+            new("Architecture and technology", "docs/architecture/README.md",
+                "What languages, components and architecture boundaries should changes respect?"),
+            new("Engineering and verification", "docs/development/verification.md",
+                "What development conventions, tests and verification commands are required?"),
+            new("Executable verification", "build/verify.ps1",
+                "Which existing build, test and lint tools should the verification script call?"),
+            new("Delivery and commits", "docs/development/commits.md", "What commit and contribution conventions should apply?"),
+        ];
+
+    public int NextQuestion { get; set; }
+}

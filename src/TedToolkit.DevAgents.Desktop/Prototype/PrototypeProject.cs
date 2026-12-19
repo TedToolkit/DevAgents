@@ -24,6 +24,8 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
 
     public PrototypeGuidance Guidance { get; } = new();
 
+    public PrototypeProjectSetup Setup { get; } = new();
+
     [ObservableProperty]
     public partial string AutoQueueLabel { get; set; } = "";
 
@@ -55,11 +57,26 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
     public IReadOnlyList<string> RuntimeOptions { get; } = ["Use application default", "Codex", "Claude Code", "Antigravity",];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ModelOptions))]
     public partial string Runtime { get; set; } = "Use application default";
 
-    public IReadOnlyList<PrototypeRoleRuntime> RoleRuntimes { get; } =
-        [new("Planner"), new("Architect"), new("UX Designer"), new("Test Engineer"), new("Developer"), new("Reviewer"),
-            new("Delivery Agent"), new("Issue Author"), new("Discovery agent"), new("Audit agent"),];
+    public IReadOnlyList<string> ModelOptions
+    {
+        get
+        {
+            return PrototypeModelCatalog.ForRuntime(Runtime);
+        }
+    }
+
+    [ObservableProperty]
+    public partial string Model { get; set; } = "Inherit model";
+
+    partial void OnRuntimeChanged(string value)
+    {
+        Model = ModelOptions[0];
+    }
+
+    public IReadOnlyList<PrototypeRoleRuntime> RoleRuntimes { get; } = PrototypeRoleRuntime.CreateProfiles("Use project default");
 
     public IReadOnlyList<string> AgentAllocationModes { get; } =
         ["Use workspace default", "Per task", "Per TDD slice", "Per role", "Per stage",];

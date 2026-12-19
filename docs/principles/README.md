@@ -22,6 +22,8 @@ Execute agents through a supported official runtime using the maintainer's subsc
 
 Git repositories and provider-native issues and pull or merge requests are authoritative engineering artifacts. Use a regular workspace directory with one minimal JSON manifest and independent repository checkouts. Keep engineering guidance in the owning Git repository. Use scoped local files for necessary execution records and task coordination metadata. Keep host secrets and temporary execution artifacts in appropriate local storage. Favor existing repository documentation and ordinary development tools. Derived indexes can be rebuilt from their sources.
 
+DevAgents developers use C#/.NET and Passenger. Managed projects may use any language or framework. Each repository documents its own technology and design requirements in the standard engineering documentation paths and exposes a deterministic verification script. Setup guides the owner through the missing decisions and delegates file authorship to an agent.
+
 ## Independent projects and isolated task candidates
 
 One project represents one Git repository. Cross-project collaboration uses provider-native issues and dependencies. Each development task has its own Git worktree and branch. Commit meaningful stage changes separately, retain evidence for each stage, and squash the final verified change into one delivery commit. Complete the task and remove its worktree after integration into the intended target branch is confirmed. Monitor outstanding merge proposals using deterministic provider API polling.

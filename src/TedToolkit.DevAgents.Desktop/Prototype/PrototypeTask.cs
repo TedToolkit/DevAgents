@@ -20,7 +20,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     {
         get
         {
-            return $"#{Number}";
+            return $"T-{Number}";
         }
     }
 
@@ -40,13 +40,13 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     public partial PrototypeTaskDefinition Definition { get; set; } =
         PrototypeTaskDefinition.ForSample(description, $"Issue #{number} · revision 1");
 
-    public PrototypeIssue? SourceIssue { get; set; }
+    public ObservableCollection<PrototypeTaskIssueLink> SourceIssues { get; } = [];
 
-    public string SourceIssueBody
+    public string SourceIssueSummary
     {
         get
         {
-            return SourceIssue?.Body ?? "No native issue snapshot is available in this preview.";
+            return string.Join(", ", SourceIssues.Select(link => link.Issue.Reference));
         }
     }
 
@@ -245,38 +245,48 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     {
         get
         {
-            return State switch
-            {
-                "Running" => Brushes.RoyalBlue,
-                "Ready" => Brushes.SeaGreen,
-                "Review" or "Awaiting merge" => Brushes.MediumPurple,
-                "Blocked" => Brushes.DarkOrange,
-                "Paused" => Brushes.SlateGray,
-                "Completed" => Brushes.SeaGreen,
-                "Failed" => Brushes.IndianRed,
-                _ => Brushes.SlateGray,
-            };
+            return BrushFor(State);
         }
+    }
+
+    public static IBrush BrushFor(string state)
+    {
+        return state switch
+        {
+            "Running" => Brushes.RoyalBlue,
+            "Ready" => Brushes.SeaGreen,
+            "Review" or "Awaiting merge" => Brushes.MediumPurple,
+            "Blocked" => Brushes.DarkOrange,
+            "Paused" => Brushes.SlateGray,
+            "Completed" => Brushes.SeaGreen,
+            "Failed" => Brushes.IndianRed,
+            _ => Brushes.SlateGray,
+        };
     }
 
     public MaterialIconKind StateIcon
     {
         get
         {
-            return State switch
-            {
-                "Running" => MaterialIconKind.PlayCircleOutline,
-                "Ready" => MaterialIconKind.CheckCircleOutline,
-                "Review" => MaterialIconKind.ClipboardCheckOutline,
-                "Awaiting merge" => MaterialIconKind.SourceMerge,
-                "Blocked" => MaterialIconKind.LockOutline,
-                "Paused" => MaterialIconKind.PauseCircleOutline,
-                "Completed" => MaterialIconKind.CheckCircle,
-                "Failed" => MaterialIconKind.AlertCircleOutline,
-                "Canceled" => MaterialIconKind.CloseCircleOutline,
-                _ => MaterialIconKind.ClockOutline,
-            };
+            return IconFor(State);
         }
+    }
+
+    public static MaterialIconKind IconFor(string state)
+    {
+        return state switch
+        {
+            "Running" => MaterialIconKind.PlayCircleOutline,
+            "Ready" => MaterialIconKind.CheckCircleOutline,
+            "Review" => MaterialIconKind.ClipboardCheckOutline,
+            "Awaiting merge" => MaterialIconKind.SourceMerge,
+            "Blocked" => MaterialIconKind.LockOutline,
+            "Paused" => MaterialIconKind.PauseCircleOutline,
+            "Completed" => MaterialIconKind.CheckCircle,
+            "Failed" => MaterialIconKind.AlertCircleOutline,
+            "Canceled" => MaterialIconKind.CloseCircleOutline,
+            _ => MaterialIconKind.ClockOutline,
+        };
     }
 
     public string StateTooltip

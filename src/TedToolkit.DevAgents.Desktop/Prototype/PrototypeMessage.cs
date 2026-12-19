@@ -30,7 +30,7 @@ internal sealed record PrototypeMessage(string Author, string Text, string Actio
             {
                 "Planner" => Brushes.CornflowerBlue,
                 "Developer" => Brushes.SeaGreen,
-                "Reviewer" => Brushes.MediumPurple,
+                "Reviewer" or "PR/MR Reviewer" => Brushes.MediumPurple,
                 "Discovery agent" => Brushes.DarkOrange,
                 "Issue Author" => Brushes.DarkOrange,
                 "You" => Brushes.SlateGray,

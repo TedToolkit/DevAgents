@@ -23,7 +23,7 @@ internal static class PrototypeData
         geometry.Tasks.Add(new PrototypeTask(151, "Add regression cases for degenerate faces",
             "Add regression coverage once the intersection behaviour is established.")
         {
-            State = "Blocked", Dependency = "#148 · Intersection verification",
+            State = "Blocked", Dependency = "T-148 · Intersection verification",
         });
         geometry.Tasks.Add(new PrototypeTask(147, "Fix tolerance in surface comparison",
             "Correct the tolerance comparison and verify the previous failing boundary cases.")
@@ -72,6 +72,15 @@ internal static class PrototypeData
                     "The guide identifies the expected output and evidence.",],
                 "Reviewed documentation change through the configured delivery method.", "Issue #157 · revision 1"),
         });
+        geometry.Issues.Add(new PrototypeIssue(160, "Correct adjacent-solid result classification",
+            "The solid intersection response should correctly classify touching faces in the same operation.")
+        {
+            Label = "bug",
+            PreparedDefinition = new("Development", "Correct adjacent-solid result classification.",
+                "Preserve the documented touching-face behavior.", "Use the existing SolidCore contracts.",
+                ["Touching faces are classified as documented.", "Existing intersection checks pass.",],
+                "Reviewed candidate with targeted evidence.", "Issue #160 · revision 1"),
+        });
         geometry.Issues.Add(new PrototypeIssue(158, "Investigate slower mesh generation",
             "Mesh generation feels slower in my workspace. I have not identified a reproducer.")
         {
@@ -84,12 +93,12 @@ internal static class PrototypeData
         geometry.Conversation.Add(new PrototypeMessage("You",
             "Review the active Geometry tasks. Prioritize work that unblocks other issues."));
         geometry.Conversation.Add(new PrototypeMessage("DevAgents",
-            "The intersection investigation (#148) blocks the regression task (#151). The tolerance fix (#147) awaits merge. "
-            + "I suggest leaving #153 in the backlog until its evidence is clearer."));
+            "The intersection investigation (T-148) blocks the regression task (T-151). The tolerance fix (T-147) awaits merge. "
+            + "I suggest leaving T-153 in the backlog until its evidence is clearer."));
         geometry.Conversation.Add(new PrototypeMessage("Developer",
-            "The Red tests for #148 reproduced both intersection failures. I am implementing the Green phase."));
+            "The Red tests for T-148 reproduced both intersection failures. I am implementing the Green phase."));
         geometry.Conversation.Add(new PrototypeMessage("Reviewer",
-            "The candidate for #147 passed the focused tests. My findings are available in its workflow."));
+            "The candidate for T-147 passed the focused tests. My findings are available in its workflow."));
 
         var passenger = new PrototypeProject("Passenger", "Zaneris/Passenger", "GitHub", "main");
         passenger.Reviews.Add(new("PR #96", "Improve navigation result ordering", "contributor", "navigation-order", "main"));
@@ -101,7 +110,7 @@ internal static class PrototypeData
         passenger.Conversation.Add(new PrototypeMessage("DevAgents",
             "Passenger has two tracked tasks. Issue #82 is ready for an agent and links to a reported Geometry dependency."));
 
-        var devAgents = new PrototypeProject("DevAgents", "TedToolkit/TedToolkit.DevAgents", "GitHub", "development");
+        var devAgents = new PrototypeProject("DevAgents", "TedToolkit/DevAgents", "GitHub", "development");
         devAgents.Tasks.Add(new PrototypeTask(1, "Enable repository issue creation",
             "Create and reuse repository issues through the configured provider.")
         {
@@ -183,7 +192,9 @@ internal static class PrototypeData
                 "Keep experimental results within the research repository.", ["Record commands, environment, and observed outcomes.",],
                 "Reviewed benchmark report.", "Issue #13 · revision 1"),
         });
-        return [new("Research", "GitHub", "github.com", "Research", [project,], []),];
+        var starter = new PrototypeProject("Starter", "Research/Starter", "GitHub", "main");
+        starter.Setup.State = "Not started";
+        return [new("Research", "GitHub", "github.com", "Research", [project, starter,], []),];
     }
 
     private static void AddIssueForTask(PrototypeProject project, PrototypeTask task)
@@ -196,9 +207,9 @@ internal static class PrototypeData
         var issue = new PrototypeIssue(task.Number, task.Title, task.Description)
         {
             Author = task.IssueAuthor, Assignee = task.IssueAssignee, Label = task.IssueLabel, Milestone = task.IssueMilestone,
-            Task = task, IntakeState = "Converted",
+            IntakeState = "Converted",
         };
-        task.SourceIssue = issue;
+        issue.Link(task, task.Description);
         project.Issues.Add(issue);
     }
 }

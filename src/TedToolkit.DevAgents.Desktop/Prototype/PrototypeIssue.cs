@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace TedToolkit.DevAgents.Desktop.Prototype;
@@ -43,9 +45,17 @@ internal sealed partial class PrototypeIssue(int number, string title, string bo
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSelect), nameof(StatusLabel), nameof(HasTask))]
-    public partial PrototypeTask? Task { get; set; }
+    public ObservableCollection<PrototypeTaskIssueLink> TaskLinks { get; } = [];
+
+    public void Link(PrototypeTask task, string coverage)
+    {
+        var link = new PrototypeTaskIssueLink(task, this, coverage, SourceRevision);
+        TaskLinks.Add(link);
+        task.SourceIssues.Add(link);
+        task.PropertyChanged += (_, _) => OnPropertyChanged(nameof(StatusLabel));
+        OnPropertyChanged(nameof(StatusLabel));
+        OnPropertyChanged(nameof(HasTask));
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusLabel), nameof(CanSelect))]
@@ -55,7 +65,7 @@ internal sealed partial class PrototypeIssue(int number, string title, string bo
     {
         get
         {
-            return Task is not null;
+            return TaskLinks.Count > 0;
         }
     }
 
@@ -63,7 +73,7 @@ internal sealed partial class PrototypeIssue(int number, string title, string bo
     {
         get
         {
-            return MatchesPolicy && Task is null && IntakeState != "Preparing";
+            return MatchesPolicy && IntakeState != "Preparing";
         }
     }
 
@@ -71,9 +81,10 @@ internal sealed partial class PrototypeIssue(int number, string title, string bo
     {
         get
         {
-            if (Task is not null)
+            if (HasTask)
             {
-                return $"Task · {Task.State}";
+                var complete = TaskLinks.Count(link => link.Task.State == "Completed");
+                return $"{complete}/{TaskLinks.Count} Tasks complete";
             }
 
             return MatchesPolicy ? IntakeState : "Outside intake rules";

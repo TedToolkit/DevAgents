@@ -13,4 +13,6 @@ internal enum PrototypePage
     Issues = 4,
 
     ProjectSettings = 5,
+
+    ProjectSetup = 6,
 }
