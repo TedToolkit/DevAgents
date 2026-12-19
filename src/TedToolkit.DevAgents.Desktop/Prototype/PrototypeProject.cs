@@ -26,18 +26,35 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
     public partial string AutoQueueLabel { get; set; } = "";
 
     [ObservableProperty]
-    public partial string TaskLabel { get; set; } = "devagents";
+    public partial string TaskLabel { get; set; } = "";
 
     [ObservableProperty]
     public partial string TaskMilestone { get; set; } = "";
 
     [ObservableProperty]
-    public partial string TaskAssignee { get; set; } = "";
+    public partial string TaskAssignee { get; set; } = "@me";
+
+    public string ResolvedTaskAssignee
+    {
+        get
+        {
+            return TaskAssignee == "@me" ? "maintainer" : TaskAssignee;
+        }
+    }
 
     public int PublishedIssueNumber { get; set; }
 
     [ObservableProperty]
     public partial int MaxAgents { get; set; } = 2;
+
+    public IReadOnlyList<string> RuntimeOptions { get; } = ["Use application default", "Codex", "Claude Code", "Antigravity",];
+
+    [ObservableProperty]
+    public partial string Runtime { get; set; } = "Use application default";
+
+    public IReadOnlyList<PrototypeRoleRuntime> RoleRuntimes { get; } =
+        [new("Planner"), new("Architect"), new("UX Designer"), new("Test Engineer"), new("Developer"), new("Reviewer"),
+            new("Delivery Agent"), new("Issue Author"), new("Discovery agent"), new("Audit agent"),];
 
     public IReadOnlyList<string> AgentAllocationModes { get; } =
         ["Use workspace default", "Per task", "Per TDD slice", "Per role", "Per stage",];

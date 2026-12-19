@@ -6,6 +6,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -68,9 +70,66 @@ internal sealed partial class PrototypeWindow : SukiWindow
         WorkspaceMenuButton.Flyout?.Hide();
     }
 
+    private void OnExitClicked(object? sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
+    private async void OnCancelTaskClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel?.SelectedTask is not { CanCancel: true, } task)
+        {
+            return;
+        }
+
+        var keep = new Button() { Content = "Keep task", };
+        var cancel = new Button() { Content = "Cancel task", Foreground = Brushes.White, Background = Brushes.IndianRed, };
+        var dialog = new Window()
+        {
+            Title = "Cancel task?", Width = 440, SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false,
+            Background = Brushes.White, ShowInTaskbar = false,
+            Content = new StackPanel()
+            {
+                Margin = new(22), Spacing = 16,
+                Children =
+                {
+                    new TextBlock()
+                    {
+                        Text = $"Cancel {task.Reference} · {task.Title}?", FontSize = 18,
+                        FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap,
+                    },
+                    new TextBlock()
+                    {
+                        Text = "Further execution will stop. Existing work and history remain available for recovery.",
+                        TextWrapping = TextWrapping.Wrap,
+                    },
+                    new StackPanel()
+                    {
+                        Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8, Children = { keep, cancel, },
+                    },
+                },
+            },
+        };
+        keep.Click += (_, _) => dialog.Close(false);
+        cancel.Click += (_, _) => dialog.Close(true);
+        if (!await dialog.ShowDialog<bool>(this).ConfigureAwait(true) || !ReferenceEquals(task, _viewModel.SelectedTask))
+        {
+            return;
+        }
+
+        _viewModel.CancelTaskCommand.Execute(null);
+    }
+
     private void OnAgentRowClicked(object? sender, RoutedEventArgs e)
     {
         AgentStatusButton.Flyout?.Hide();
+    }
+
+    private void OnDecisionClicked(object? sender, RoutedEventArgs e)
+    {
+        PendingDecisionButton.Flyout?.Hide();
     }
 
     private void OnCanvasPressed(object? sender, PointerPressedEventArgs e)

@@ -6,7 +6,7 @@ namespace TedToolkit.DevAgents.Desktop.Prototype;
 
 internal sealed record PrototypeWorkflowStep(
     string Stage, string Agent, string State, string Summary, string Detail, IReadOnlyList<PrototypeFinding> Findings, int Iteration = 0,
-    int Slice = 0, string AgentId = "")
+    int Slice = 0, string AgentId = "", string Runtime = "")
 {
     public string IterationLabel
     {
@@ -32,7 +32,7 @@ internal sealed record PrototypeWorkflowStep(
                 "Acceptance · Red" or "Unit · Red" => MaterialIconKind.TestTube,
                 "Green · Code" => MaterialIconKind.CodeBraces,
                 "Refactor" => MaterialIconKind.CodeBraces,
-                "Verify" or "Acceptance · Verify" => MaterialIconKind.CheckDecagramOutline,
+                "Acceptance · Verify" => MaterialIconKind.CheckDecagramOutline,
                 "Review" => MaterialIconKind.ClipboardCheckOutline,
                 "Deliver" => MaterialIconKind.SourcePull,
                 "Merge" => MaterialIconKind.SourceMerge,
@@ -60,7 +60,63 @@ internal sealed record PrototypeWorkflowStep(
                 return $"{AgentId} · {Agent}";
             }
 
-            return Agent == "Verifier" ? "Harness · Verification" : Agent;
+            return Agent;
+        }
+    }
+
+    public bool HasRuntime
+    {
+        get
+        {
+            return Runtime.Length > 0;
+        }
+    }
+
+    public string ActorKind
+    {
+        get
+        {
+            return Agent switch
+            {
+                "Coordinator" => "Harness",
+                "Owner" => "Human",
+                _ => "Agent",
+            };
+        }
+    }
+
+    public IBrush ActorBrush
+    {
+        get
+        {
+            return ActorKind switch
+            {
+                "Harness" => Brushes.DarkSlateGray,
+                "Human" => Brushes.SlateGray,
+                _ => Brushes.RoyalBlue,
+            };
+        }
+    }
+
+    public bool HasHarnessEvidence
+    {
+        get
+        {
+            return Stage is "Acceptance · Red" or "Unit · Red" or "Green · Code" or "Refactor" or "Acceptance · Verify"
+                   && State is "Red proven" or "Completed" or "Failed";
+        }
+    }
+
+    public string HarnessEvidence
+    {
+        get
+        {
+            return State switch
+            {
+                "Failed" => "Harness · check failed",
+                "Red proven" => "Harness · expected failure observed",
+                _ => "Harness · candidate checks passed",
+            };
         }
     }
 

@@ -30,7 +30,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
 
     public string IssueMilestone { get; init; } = "";
 
-    public string IssueAssignee { get; init; } = "";
+    public string IssueAssignee { get; init; } = "maintainer";
 
     [ObservableProperty]
     public partial string Title { get; set; } = title;

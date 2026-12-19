@@ -5,7 +5,7 @@
                  xmlns:vm="using:TedToolkit.DevAgents.Desktop.Prototype"
                  x:Class="TedToolkit.DevAgents.Desktop.Prototype.PrototypeSettingsWindow"
                  x:DataType="vm:PrototypeSettingsViewModel"
-                 Title="{Binding Title}" BackgroundStyle="Flat" WindowStartupLocation="CenterOwner"
+                 Title="{Binding Title}" BackgroundStyle="Flat" Background="#F4F6FA" TransparencyLevelHint="None" WindowStartupLocation="CenterOwner"
                  Width="680" Height="690" MinWidth="530" MinHeight="410" CanResize="True">
     <suki:SukiWindow.LogoContent>
         <icons:MaterialIcon Kind="CogOutline" Foreground="#2458B8" Width="19" Height="19" Margin="9,0" />
@@ -36,6 +36,28 @@
                     <TextBlock Text="{Binding GuidanceSources}" Classes="muted" TextWrapping="Wrap" />
                     <TextBlock Text="Changes take effect immediately." Classes="muted" />
                 </StackPanel>
+                <Border Classes="panel" IsVisible="{Binding IsApplication}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Agent runtimes" Classes="section" />
+                        <TextBlock Text="Use your existing subscription sign-in with an installed runtime. This prototype uses sample availability and usage." Classes="muted" TextWrapping="Wrap" />
+                        <ComboBox ItemsSource="{Binding Application.Runtimes}" SelectedItem="{Binding Application.DefaultRuntime}" HorizontalAlignment="Stretch" />
+                        <Grid ColumnDefinitions="*,110" ColumnSpacing="12">
+                            <TextBlock Text="Maximum concurrent agents across all workspaces" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding Application.MaxAgents}" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding Application.Usage}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PrototypeRuntimeUsage">
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="3" Margin="0,6">
+                                        <TextBlock Text="{Binding Runtime}" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="1" Text="{Binding ShortWindow, StringFormat='{}{0} used'}" />
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Reset}" Classes="muted" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
                 <Border Classes="panel" IsVisible="{Binding IsWorkspace}">
                     <StackPanel Spacing="10">
                         <TextBlock Text="Workspace" Classes="section" />
@@ -44,7 +66,7 @@
                             <TextBlock Text="Maximum concurrent agents" VerticalAlignment="Center" />
                             <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding Workspace.MaxAgents}" />
                         </Grid>
-                        <TextBlock Text="This limit is shared by all registered projects." Classes="muted" />
+                        <TextBlock Text="This limit applies within this workspace and is bounded by the application-wide limit." Classes="muted" TextWrapping="Wrap" />
                         <TextBlock Text="Default agent allocation" Classes="muted" />
                         <ComboBox ItemsSource="{Binding Workspace.AgentAllocationModes}" SelectedItem="{Binding Workspace.AgentAllocation}" HorizontalAlignment="Stretch" />
                     </StackPanel>
@@ -90,7 +112,7 @@
                 <Border Classes="panel" IsVisible="{Binding IsProject}">
                     <StackPanel Spacing="10">
                         <TextBlock Text="Repository documents" Classes="section" />
-                        <TextBlock Text="Discovered in the repository and edited through Git. Expand to inspect the sample content." Classes="muted" TextWrapping="Wrap" />
+                        <TextBlock Text="Required repository paths. Agents prepare missing files and revisions for approval through chat." Classes="muted" TextWrapping="Wrap" />
                         <Expander Header="docs/architecture/README.md" HorizontalAlignment="Stretch">
                             <TextBlock Text="{Binding Project.Guidance.Architecture}" TextWrapping="Wrap" Margin="10" />
                         </Expander>
@@ -102,6 +124,9 @@
                         </Expander>
                         <Expander Header="docs/development/commits.md" HorizontalAlignment="Stretch">
                             <TextBlock Text="{Binding Project.Guidance.Commits}" TextWrapping="Wrap" Margin="10" />
+                        </Expander>
+                        <Expander Header="build/verify.ps1" HorizontalAlignment="Stretch">
+                            <TextBlock Text="Fixed verification script entry point. The harness executes the script and captures its actual results." TextWrapping="Wrap" Margin="10" />
                         </Expander>
                         <TextBlock Text="AGENTS.md and CONTRIBUTING.md are discovered when present." Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
@@ -115,7 +140,8 @@
                         <TextBlock Text="Required milestone" Classes="muted" />
                         <TextBox Text="{Binding Project.TaskMilestone, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional milestone" />
                         <TextBlock Text="Required assignee" Classes="muted" />
-                        <TextBox Text="{Binding Project.TaskAssignee, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Optional username" />
+                        <TextBox Text="{Binding Project.TaskAssignee, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="@me or an assignee username" />
+                        <TextBlock Text="@me means the connected repository account. Only this condition is enabled by default." Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
                 <Border Classes="panel" IsVisible="{Binding IsProject}">
@@ -127,6 +153,20 @@
                         </Grid>
                         <TextBlock Text="Agent allocation" Classes="muted" />
                         <ComboBox ItemsSource="{Binding Project.AgentAllocationModes}" SelectedItem="{Binding Project.AgentAllocation}" HorizontalAlignment="Stretch" />
+                        <TextBlock Text="Default runtime for this project" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding Project.RuntimeOptions}" SelectedItem="{Binding Project.Runtime}" HorizontalAlignment="Stretch" />
+                        <Expander Header="Runtime by agent role" HorizontalAlignment="Stretch">
+                            <ItemsControl ItemsSource="{Binding Project.RoleRuntimes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PrototypeRoleRuntime">
+                                        <Grid ColumnDefinitions="*,190" ColumnSpacing="8" Margin="0,4">
+                                            <TextBlock Text="{Binding Role}" VerticalAlignment="Center" />
+                                            <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Runtime}" HorizontalAlignment="Stretch" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Expander>
                         <CheckBox Content="Require independent reviewer sessions" IsChecked="{Binding Project.IndependentReviewer}" />
                         <TextBlock Text="Default delivery method" Classes="muted" />
                         <ComboBox ItemsSource="{Binding Project.DeliveryMethods}" SelectedItem="{Binding Project.DeliveryMethod}" HorizontalAlignment="Stretch" />

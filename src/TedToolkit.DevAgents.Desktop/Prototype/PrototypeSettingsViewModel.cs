@@ -2,7 +2,8 @@ namespace TedToolkit.DevAgents.Desktop.Prototype;
 
 internal sealed record PrototypeSettingsViewModel(
     string Title, string Scope, string GuidanceSources, PrototypeProject Project, bool IsProject,
-    PrototypeWorkspaceSettings Workspace, bool IsWorkspace = false, IReadOnlyList<PrototypeProject>? GroupProjects = null)
+    PrototypeWorkspaceSettings Workspace, PrototypeApplicationSettings Application, bool IsWorkspace = false,
+    IReadOnlyList<PrototypeProject>? GroupProjects = null, bool IsApplication = false)
 {
     public bool IsGroup
     {

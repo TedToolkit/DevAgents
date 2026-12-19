@@ -88,10 +88,9 @@ internal static class PrototypeWorkflowData
                 AcceptanceRed(),
                 Red(1, "Reproduced the tolerance regression with a failing unit assertion."),
                 new("Green · Code", "Developer", "Completed", "Implemented the first correction; the regression test passed.",
-                    task.Changes, [], 1, 1),
+                    "The Developer ran the focused tests through the harness and recorded passing candidate-bound evidence. "
+                    + task.Changes, [], 1, 1),
                 Refactor(1),
-                new("Verify", "Verifier", "Completed", "Slice 1 passed its focused checks.",
-                    "The original tests passed on candidate 1.", [], 1, 1),
                 new("Review", "Reviewer", "Changes requested", "Refine slice 2 with an equality-boundary regression test.",
                     "The first candidate requires additional regression coverage.",
                     [new("Blocking", "Equality-boundary coverage missing", "Add a focused test near the tolerance boundary."),], 1, 1),
@@ -99,12 +98,12 @@ internal static class PrototypeWorkflowData
                     "The task's acceptance criteria and approved scope remain the same.", [], 1, 2),
                 Red(2, "Added the boundary test and demonstrated the failure on candidate 1."),
                 new("Green · Code", "Developer", "Completed", "Corrected the boundary case; both regression tests pass.",
-                    task.Changes, [], 1, 2),
+                    "The Developer ran the current and earlier slice regression checks through the harness; both passed. "
+                    + task.Changes, [], 1, 2),
                 Refactor(2),
-                new("Verify", "Verifier", "Completed", "Slice 2 and earlier regression checks passed on candidate 2.",
-                    task.Changes, [], 1, 2),
-                new("Acceptance · Verify", "Verifier", "Completed", "The overall acceptance tests pass on the integrated candidate.",
-                    "Both planned slices and all configured acceptance checks passed.", []),
+                new("Acceptance · Verify", "Test Engineer", "Completed", "The overall acceptance tests pass on the integrated candidate.",
+                    "The Test Engineer ran both planned slices and configured acceptance checks through the harness. "
+                    + "The recorded evidence is bound to candidate 2.", []),
                 new("Review", "Reviewer", "Completed", "Confirmed both regressions and resolved the blocking finding.",
                     "This review is bound to candidate 2. Earlier results remain visible.",
                     [new("Resolved", "Boundary coverage", "The targeted equality-boundary test now passes."),
@@ -119,25 +118,28 @@ internal static class PrototypeWorkflowData
         {
             var running = task.State == "Running";
             var failed = task.State == "Failed";
-            var verification = task.State switch
+            var implementationSummary = task.State switch
             {
-                "Running" => Waiting("Verify", "Verifier", "Verify the exact candidate after implementation.", 1, 1),
-                "Failed" => new("Verify", "Verifier", "Failed", "A verification command failed. Inspect the failure before retrying.",
-                    task.Activity, [new("Blocking", "Verification failed", "Investigate the failed check before retrying."),], 1, 1),
-                _ => new("Verify", "Verifier", "Completed", "Configured checks passed on the candidate.", task.Changes, [], 1, 1),
+                "Running" => "Implementing and running slice checks through the harness.",
+                "Failed" => "A required candidate check failed.",
+                _ => "Implemented the change and demonstrated passing slice checks.",
             };
             return
             [
                 new("Plan", "Planner", "Completed", "Planned one vertical slice with overall acceptance criteria.", task.Description, []),
                 AcceptanceRed(),
                 Red(1, "The slice unit tests reproduced the missing or incorrect behavior."),
-                new("Green · Code", "Developer", running ? "Running" : "Completed",
-                    running ? "Implementing against the failing tests." : "Implemented the change; the acceptance tests pass.",
-                    task.Changes, [], 1, 1),
-                running ? Waiting("Refactor", "Developer", "Improve structure while preserving green tests.", 1, 1) : Refactor(1),
-                verification,
-                running || failed ? Waiting("Acceptance · Verify", "Verifier", "Run overall acceptance tests on the integrated candidate.")
-                    : new("Acceptance · Verify", "Verifier", "Completed", "Overall acceptance tests passed.", task.Changes, []),
+                new("Green · Code", "Developer", task.State, implementationSummary,
+                    failed ? task.Activity : task.Changes,
+                    failed ? [new("Blocking", "Required check failed", "Investigate the check before retrying implementation."),] : [],
+                    1, 1),
+                running || failed
+                    ? Waiting("Refactor", "Developer", "Improve structure while preserving green tests and recording proof.", 1, 1)
+                    : Refactor(1),
+                running || failed
+                    ? Waiting("Acceptance · Verify", "Test Engineer", "Run overall acceptance tests on the integrated candidate.")
+                    : new("Acceptance · Verify", "Test Engineer", "Completed", "Overall acceptance tests passed using harness evidence.",
+                        task.Changes, []),
                 running || failed ? Waiting("Review", "Reviewer", "Review requirements, implementation and proof.")
                     : new("Review", "Reviewer", "Completed", "Reviewed the candidate and its evidence.",
                         "The sample result met the review requirements.", []),
@@ -157,8 +159,7 @@ internal static class PrototypeWorkflowData
             Waiting("Unit · Red", "Test Engineer", "Plan the first slice and reproduce its behavioral failure.", 1, 1),
             Waiting("Green · Code", "Developer", "Make the slice tests pass.", 1, 1),
             Waiting("Refactor", "Developer", "Improve structure while preserving behavior when needed.", 1, 1),
-            Waiting("Verify", "Verifier", "Run the configured slice checks.", 1, 1),
-            Waiting("Acceptance · Verify", "Verifier", "Run overall acceptance tests on the integrated candidate."),
+            Waiting("Acceptance · Verify", "Test Engineer", "Run overall acceptance tests through the harness."),
             Waiting("Review", "Reviewer", "Independently review the candidate and proof."),
             Waiting("Deliver", "Delivery Agent", "Prepare the reviewed delivery."),
         ];
