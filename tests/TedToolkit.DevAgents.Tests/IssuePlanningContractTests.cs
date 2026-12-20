@@ -20,7 +20,7 @@ internal sealed class IssuePlanningContractTests
             Status = status, IsPartial = partial, FinalResponse = response,
             ToolCalls = inspected ? runtime.Result.ToolCalls : [],
         };
-        using var settings = new RuntimeService(runtime, runtime, TimeProvider.System);
+        using var settings = new RuntimeService(runtime, runtime, new RuntimeTestClock(RuntimeFixture.ObservedAt));
         var provider = new ControlledProvider();
         var workflow = new IssueWorkflow(new AgentWorkflow(runtime, settings), new RepositoryCatalog([provider,]));
         var reference = new RepositoryReference(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), "owner/repo", "TOKEN");
@@ -38,7 +38,7 @@ internal sealed class IssuePlanningContractTests
         {
             FinalResponse = "{\"title\":\"New issue\",\"body\":\"Details\",\"existingIssueNumber\":null}",
         };
-        using var settings = new RuntimeService(runtime, runtime, TimeProvider.System);
+        using var settings = new RuntimeService(runtime, runtime, new RuntimeTestClock(RuntimeFixture.ObservedAt));
         var provider = new ControlledProvider();
         var workflow = new IssueWorkflow(new AgentWorkflow(runtime, settings), new RepositoryCatalog([provider,]));
         var reference = new RepositoryReference(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), "owner/repo", "TOKEN");
@@ -48,6 +48,7 @@ internal sealed class IssuePlanningContractTests
         await Assert.That(provider.Created).IsEqualTo(1);
         await Assert.That(runtime.LastRequest?.OutputSchema).IsNotNull();
         await Assert.That(runtime.LastRequest?.CredentialVariable).IsEqualTo("TOKEN");
+        await Assert.That(runtime.LastInspectionCredential).IsEqualTo("TOKEN");
         await Assert.That(result.Issue.Body.Contains("devagents:goal:", StringComparison.Ordinal)).IsTrue();
     }
 

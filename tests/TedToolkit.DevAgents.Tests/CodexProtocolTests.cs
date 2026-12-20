@@ -13,7 +13,7 @@ internal sealed class CodexProtocolTests
     {
         using var fixture = new CodexProtocolFixture("paid");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var result = await fixture.Runtime.InspectAsync(fixture.Workspace, timeout.Token).ConfigureAwait(false);
+        var result = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Connection).IsEqualTo(RuntimeConnection.Connected);
         await Assert.That(result.Models.Select(model => model.Id).SequenceEqual(["model-a", "model-b",])).IsTrue();
         await Assert.That(result.Models[0].ReasoningEfforts.SequenceEqual(["low", "high",])).IsTrue();
@@ -58,7 +58,7 @@ internal sealed class CodexProtocolTests
     public async Task UnsupportedAuthenticationIsRejectedAsync(string scenario, RuntimeConnection expected)
     {
         using var fixture = new CodexProtocolFixture(scenario);
-        var result = await fixture.Runtime.InspectAsync(fixture.Workspace, CancellationToken.None).ConfigureAwait(false);
+        var result = await fixture.Runtime.InspectAsync(fixture.Workspace, null, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result.Connection).IsEqualTo(expected);
     }
 
@@ -66,12 +66,13 @@ internal sealed class CodexProtocolTests
     [Test]
     [Arguments("paid")]
     [Arguments("contradictory-cap")]
+    [Arguments("contradictory-map")]
     [Arguments("account-change")]
     public async Task UnsafeRouteCannotDispatchAsync(string scenario)
     {
         using var fixture = new CodexProtocolFixture(scenario);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, timeout.Token).ConfigureAwait(false);
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), state.AccountKey!, true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Failed);
@@ -84,7 +85,7 @@ internal sealed class CodexProtocolTests
     {
         using var fixture = new CodexProtocolFixture("safe");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, timeout.Token).ConfigureAwait(false);
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(state.Usage.PaidFallbackExcluded).IsTrue();
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(RuntimeKind.Codex, "model-a", "high"),
             state.AccountKey!, true, CredentialVariable: fixture.SecretName);
@@ -106,6 +107,47 @@ internal sealed class CodexProtocolTests
             await Assert.That(turn.GetProperty("effort").GetString()).IsEqualTo("high");
             await Assert.That(requests.Where(item => item.GetProperty("method").GetString() == "fixture/environment")
                 .All(item => item.GetProperty("credentialPresent").ValueKind == JsonValueKind.False)).IsTrue();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(fixture.SecretName, null);
+        }
+    }
+
+    /// <summary>Normalizes the documented native usage-limit error independently of the generic failed status.</summary>
+    [Test]
+    public async Task NativeUsageLimitIsNormalizedAsync()
+    {
+        using var fixture = new CodexProtocolFixture("usage-limit");
+        var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, CancellationToken.None).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.UsageLimited);
+    }
+
+    /// <summary>A native update invalidating the paid-credit guard interrupts the controlled execution.</summary>
+    [Test]
+    public async Task PaidPolicyUpdateInterruptsExecutionAsync()
+    {
+        using var fixture = new CodexProtocolFixture("billing-change");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Interrupted);
+    }
+
+    /// <summary>The caller credential is scrubbed on the actual native preflight subprocess as well as execution.</summary>
+    [Test]
+    public async Task CredentialIsAbsentFromNativeInspectionAsync()
+    {
+        using var fixture = new CodexProtocolFixture("paid");
+        Environment.SetEnvironmentVariable(fixture.SecretName, "controlled-test-secret");
+        try
+        {
+            await fixture.Runtime.InspectAsync(fixture.Workspace, fixture.SecretName, CancellationToken.None).ConfigureAwait(false);
+            var environment = fixture.ReadRequests().Single(item => item.GetProperty("method").GetString() == "fixture/environment");
+            await Assert.That(environment.GetProperty("credentialPresent").GetBoolean()).IsFalse();
         }
         finally
         {

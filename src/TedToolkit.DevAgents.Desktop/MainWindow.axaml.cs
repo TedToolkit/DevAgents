@@ -1,4 +1,6 @@
+using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 
 using SukiUI.Controls;
 
@@ -10,13 +12,17 @@ internal sealed partial class MainWindow : SukiWindow
 
     private Task? _monitor;
 
+    private bool _closing;
+
+    private bool _readyToClose;
+
     private RuntimeSettingsWindow? _settings;
 
     public MainWindow()
     {
         InitializeComponent();
         Opened += OnOpened;
-        Closed += OnClosed;
+        Closing += OnClosing;
     }
 
     private void OnOpened(object? sender, EventArgs args)
@@ -29,11 +35,28 @@ internal sealed partial class MainWindow : SukiWindow
         _monitor = viewModel.MonitorAsync(_monitorCancellation.Token);
     }
 
-    private async void OnClosed(object? sender, EventArgs args)
+    private async void OnClosing(object? sender, WindowClosingEventArgs args)
     {
-        _monitorCancellation.Cancel();
+        if (_readyToClose)
+        {
+            return;
+        }
+
+        args.Cancel = true;
+        if (_closing)
+        {
+            return;
+        }
+
+        _closing = true;
         try
         {
+            await _monitorCancellation.CancelAsync().ConfigureAwait(true);
+            if (DataContext is WorkspaceViewModel viewModel)
+            {
+                await viewModel.StopAsync().ConfigureAwait(true);
+            }
+
             if (_monitor is not null)
             {
                 await _monitor.ConfigureAwait(true);
@@ -42,7 +65,14 @@ internal sealed partial class MainWindow : SukiWindow
         finally
         {
             _monitorCancellation.Dispose();
+            _readyToClose = true;
+            Dispatcher.UIThread.Post(Close);
         }
+    }
+
+    private void ExitClicked(object? sender, RoutedEventArgs args)
+    {
+        Close();
     }
 
     private async void OpenSettings(object? sender, RoutedEventArgs args)

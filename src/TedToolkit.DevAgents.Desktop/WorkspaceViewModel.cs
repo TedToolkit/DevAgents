@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
+using Avalonia.Controls;
 using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -25,6 +26,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private readonly IRuntimeService _runtime;
 
     private bool _applyingState;
+
+    private bool _stopping;
+
+    private Task? _preferenceSave;
 
     public WorkspaceViewModel(IAgentService workflow, IRepositoryService repositories, IIssueService issues, IRuntimeService runtime)
     {
@@ -55,6 +60,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial string RepositoryStatus { get; set; } = "No repository inspected.";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WorkspaceTitle))]
     public partial string WorkspaceDirectory { get; set; } = Environment.CurrentDirectory;
 
     [ObservableProperty]
@@ -64,6 +70,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial string RunStatus { get; set; } = "Idle";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOutput))]
     public partial string Output { get; set; } = "";
 
     [ObservableProperty]
@@ -102,6 +109,59 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<string> UsageDetails { get; set; } = [];
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NavigationWidth))]
+    public partial bool ShowNavigation { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool ShowRepository { get; set; }
+
+    [ObservableProperty]
+    public partial string CatalogStatus { get; set; } = "Model catalog · Unknown";
+
+    public GridLength NavigationWidth
+    {
+        get
+        {
+            return new(ShowNavigation ? 216 : 0);
+        }
+    }
+
+    public string WorkspaceTitle
+    {
+        get
+        {
+            var directory = WorkspaceDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return string.IsNullOrWhiteSpace(directory) ? "Local workspace" : Path.GetFileName(directory);
+        }
+    }
+
+    public bool HasOutput
+    {
+        get
+        {
+            return Output.Length > 0;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleNavigation()
+    {
+        ShowNavigation = !ShowNavigation;
+    }
+
+    [RelayCommand]
+    private void OpenTasks()
+    {
+        ShowRepository = false;
+    }
+
+    [RelayCommand]
+    private void OpenRepository()
+    {
+        ShowRepository = true;
+    }
+
     public IReadOnlyList<RepositoryPlatform> Platforms { get; } = Enum.GetValues<RepositoryPlatform>();
 
     partial void OnPlatformChanged(RepositoryPlatform value)
@@ -113,7 +173,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         if (!_applyingState && value is not null)
         {
-            _ = SavePreferenceAsync(value.Id, null);
+            _preferenceSave = SavePreferenceAsync(value.Id, null);
         }
     }
 
@@ -121,7 +181,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         if (!_applyingState && value is not null)
         {
-            _ = SavePreferenceAsync(SelectedModel?.Id, value.Id);
+            _preferenceSave = SavePreferenceAsync(SelectedModel?.Id, value.Id);
         }
     }
 
@@ -130,7 +190,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _runtime.Changed += RuntimeChanged;
         try
         {
-            await _runtime.MonitorAsync(cancellationToken).ConfigureAwait(true);
+            await _runtime.MonitorAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -142,9 +202,32 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
+    public async Task StopAsync()
+    {
+        _stopping = true;
+        var commands = new IAsyncRelayCommand[]
+        {
+            CheckConnectionCommand, SignInCommand, InspectRepositoryCommand, AnalyzeCommand, CreateIssueCommand,
+        };
+        foreach (var command in commands)
+        {
+            command.Cancel();
+        }
+
+        var tasks = commands.Select(command => command.ExecutionTask).Append(_preferenceSave).OfType<Task>();
+        try
+        {
+            await Task.WhenAll(tasks).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // All command tasks are settled by WhenAll.
+        }
+    }
+
     private void RuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
     {
-        Dispatcher.UIThread.Post(() => ApplyState(args.State));
+        Dispatcher.UIThread.Post(() => ApplyState(_runtime.State));
     }
 
     private void ApplyState(RuntimeSettingsState state)
@@ -155,7 +238,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             var snapshot = state.Snapshot;
             ConnectionStatus = $"{snapshot.Runtime} · {snapshot.Connection} · {snapshot.Plan ?? "Unknown plan"} · "
                 + $"Passenger {(snapshot.PassengerAvailable ? "available" : "missing")}";
-            CanSignIn = snapshot.Connection is RuntimeConnection.SignInRequired or RuntimeConnection.UnsupportedAuthentication;
+            CanSignIn = snapshot.Connection is RuntimeConnection.SignInRequired
+                or RuntimeConnection.UnsupportedAuthentication or RuntimeConnection.Failed;
+            CatalogStatus = $"Model catalog · {snapshot.CatalogState} · {snapshot.Models.Count} selectable";
             var models = new List<RuntimeOption>() { new(null, "Runtime default"), };
             models.AddRange(snapshot.Models.Select(model => new RuntimeOption(model.Id, model.DisplayName)));
             if (state.Preference.ModelId is { } saved && models.All(model => model.Id != saved))
@@ -265,7 +350,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            ApplyState(await _runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(true));
+            if (!_stopping)
+            {
+                ApplyState(await _runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(true));
+            }
         }
         finally
         {

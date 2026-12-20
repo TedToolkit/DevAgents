@@ -31,13 +31,14 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         }
     }
 
-    public async Task<RuntimeSnapshot> InspectAsync(string workingDirectory, CancellationToken cancellationToken)
+    public async Task<RuntimeSnapshot> InspectAsync(
+        string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         try
         {
-            var codex = await StartAsync(workingDirectory, timeout.Token).ConfigureAwait(false);
+            var codex = await StartAsync(workingDirectory, timeout.Token, credentialVariable).ConfigureAwait(false);
             await using var lifetime = codex.ConfigureAwait(false);
             return await ReadSnapshotAsync(codex, workingDirectory, timeout.Token).ConfigureAwait(false);
         }
@@ -324,9 +325,14 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         {
             await foreach (var notification in codex.Notifications(cancellationToken).ConfigureAwait(false))
             {
-                if (notification is AccountRateLimitsUpdatedNotification)
+                if (notification is AccountRateLimitsUpdatedNotification update)
                 {
                     CapabilitiesChanged?.Invoke(this, EventArgs.Empty);
+                    if (CodexUsageMapping.HasConflictingPaidEvidence(update.RateLimits))
+                    {
+                        cancel();
+                        return;
+                    }
                 }
                 else if (notification is AccountUpdatedNotification)
                 {
@@ -362,11 +368,16 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         await using var turnLifetime = turn.ConfigureAwait(false);
         string? modelId = thread.Thread.Model ?? request.Preference.ModelId;
         var changed = false;
+        var usageLimited = false;
         await foreach (var notification in turn.Events(cancellationToken).ConfigureAwait(false))
         {
             if (notification is AgentMessageDeltaNotification delta)
             {
                 progress?.Report(new AgentRunEvent(delta.Delta));
+            }
+            else if (notification is ErrorNotification { WillRetry: false, } failure && IsUsageLimit(failure.Error))
+            {
+                usageLimited = true;
             }
             else if (notification is ModelReroutedNotification rerouted)
             {
@@ -383,15 +394,28 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         var calls = result.Items.OfType<CodexThreadItemMcpToolCall>()
             .Select(call => new AgentToolCall(call.Server, call.Tool,
                 call.Status == CodexMcpToolCallStatus.Completed ? AgentRunStatus.Completed : AgentRunStatus.Failed)).ToArray();
+        usageLimited |= result.Error is { } error && IsUsageLimit(error);
+        var status = usageLimited ? AgentRunStatus.UsageLimited : MapStatus(result.Status);
         var diagnostic = result.Status == "completed" ? null : "The native run did not complete successfully.";
+        if (usageLimited)
+        {
+            diagnostic = "The native runtime reached a usage limit. Wait for confirmed recovery.";
+        }
+
         if (changed)
         {
             diagnostic = "The runtime changed the explicitly selected model.";
         }
 
         return new AgentRunResult(Kind, modelId, request.Preference.ReasoningEffort ?? thread.Thread.ReasoningEffort?.Value,
-            result.ThreadId, result.TurnId, changed ? AgentRunStatus.Failed : MapStatus(result.Status), result.IsPartial || changed,
+            result.ThreadId, result.TurnId, changed ? AgentRunStatus.Failed : status, result.IsPartial || changed,
             result.FinalResponse, calls, diagnostic);
+    }
+
+    private static bool IsUsageLimit(in JsonElement error)
+    {
+        return error.ValueKind == JsonValueKind.Object && error.TryGetProperty("codexErrorInfo", out var info)
+            && info.ValueKind == JsonValueKind.String && info.GetString() == "usageLimitExceeded";
     }
 
     private static AgentRunStatus MapStatus(string? status)

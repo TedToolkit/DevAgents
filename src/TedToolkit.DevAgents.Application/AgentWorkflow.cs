@@ -28,7 +28,13 @@ public sealed class AgentWorkflow(IAgentRuntime runtime, RuntimeService settings
 
         var request = await settings.PrepareRunAsync(fullPath, prompt, outputSchema, credentialVariable, cancellationToken)
             .ConfigureAwait(false);
-        return await runtime.RunReadOnlyAsync(request, progress, cancellationToken).ConfigureAwait(false);
+        var result = await runtime.RunReadOnlyAsync(request, progress, cancellationToken).ConfigureAwait(false);
+        if (result.Status == AgentRunStatus.UsageLimited)
+        {
+            await settings.RecordUsageLimitAsync(request.AccountKey).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     [Singleton<IAgentService>]

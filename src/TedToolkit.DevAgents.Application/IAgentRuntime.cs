@@ -8,7 +8,7 @@ public interface IAgentRuntime
 
     RuntimeKind Kind { get; }
 
-    Task<RuntimeSnapshot> InspectAsync(string workingDirectory, CancellationToken cancellationToken);
+    Task<RuntimeSnapshot> InspectAsync(string workingDirectory, string? credentialVariable, CancellationToken cancellationToken);
 
     Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken);
 

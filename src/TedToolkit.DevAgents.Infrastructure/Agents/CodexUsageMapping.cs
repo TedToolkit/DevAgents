@@ -32,8 +32,31 @@ internal static class CodexUsageMapping
 
         included ??= ReadReached(result.RateLimits) ? false : null;
         var paidExcluded = !string.IsNullOrWhiteSpace(result.AccountId) && HasZeroSpendCap(result.RateLimits);
+        if (result.RateLimitsByLimitId is { Count: > 0, } mapped)
+        {
+            paidExcluded &= mapped.TryGetValue("codex", out var primary) && HasZeroSpendCap(primary)
+                && !mapped.Values.Any(bucket => HasConflictingPaidEvidence(bucket));
+        }
+
         return new(windows.Count > 0 ? ObservationState.Current : ObservationState.Unknown,
             observedAt, windows, included, paidExcluded, observedAt);
+    }
+
+    public static bool HasConflictingPaidEvidence(in JsonElement bucket)
+    {
+        if (TryProperty(bucket, "credits", out var credits))
+        {
+            if ((TryProperty(credits, "hasCredits", out var available) && available.ValueKind == JsonValueKind.True)
+                || (TryProperty(credits, "unlimited", out var unlimited) && unlimited.ValueKind == JsonValueKind.True)
+                || (TryProperty(credits, "balance", out var balance) && balance.ValueKind != JsonValueKind.Null && !IsZero(balance)))
+            {
+                return true;
+            }
+        }
+
+        return TryProperty(bucket, "individualLimit", out var limit)
+            && (limit.ValueKind == JsonValueKind.Null || !TryProperty(limit, "limit", out var amount) || !IsZero(amount)
+                || !TryProperty(bucket, "spendControlReached", out var reached) || reached.ValueKind != JsonValueKind.True);
     }
 
     private static bool ReadReached(in JsonElement bucket)

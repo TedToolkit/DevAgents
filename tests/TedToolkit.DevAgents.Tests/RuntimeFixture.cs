@@ -34,6 +34,8 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
 
     public int RunCalls { get; private set; }
 
+    public string? LastInspectionCredential { get; private set; }
+
     public AgentRunRequest? LastRequest { get; private set; }
 
     public AgentRunResult Result { get; set; } = new(RuntimeKind.Codex, "model-a", "high", "session", "turn",
@@ -48,9 +50,10 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
                 true, true, ObservedAt), null);
     }
 
-    public Task<RuntimeSnapshot> InspectAsync(string workingDirectory, CancellationToken cancellationToken)
+    public Task<RuntimeSnapshot> InspectAsync(string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
     {
         InspectCalls++;
+        LastInspectionCredential = credentialVariable;
         return Task.FromResult(Snapshot);
     }
 

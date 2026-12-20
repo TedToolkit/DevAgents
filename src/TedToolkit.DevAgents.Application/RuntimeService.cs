@@ -23,6 +23,8 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
 
     private readonly Channel<bool> _refreshRequests = Channel.CreateBounded<bool>(1);
 
+    private readonly HashSet<string> _exhaustedAccounts = new(StringComparer.Ordinal);
+
     private RuntimeSettingsState _state;
 
     private int _disposed;
@@ -57,13 +59,13 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
         get
         {
             var state = Volatile.Read(ref _state);
-            return CreateState(Age(state.Snapshot), state.Preference, state.PreferenceError);
+            return CreateState(state.Snapshot, state.Preference, state.PreferenceError);
         }
     }
 
     public Task<RuntimeSettingsState> RefreshAsync(CancellationToken cancellationToken)
     {
-        return RefreshAsync(Environment.CurrentDirectory, cancellationToken);
+        return RefreshAsync(Environment.CurrentDirectory, null, cancellationToken);
     }
 
     public async Task<RuntimeSettingsState> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
@@ -72,7 +74,7 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
         try
         {
             var snapshot = await _runtime.SignInAsync(browser, cancellationToken).ConfigureAwait(false);
-            return Publish(CreateState(snapshot, _state.Preference, _state.PreferenceError));
+            return Publish(CreateState(ApplyExhaustion(snapshot), _state.Preference, _state.PreferenceError));
         }
         finally
         {
@@ -130,7 +132,7 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
     internal async Task<AgentRunRequest> PrepareRunAsync(
         string directory, string prompt, JsonElement? schema, string? credentialVariable, CancellationToken cancellationToken)
     {
-        var state = await RefreshAsync(directory, cancellationToken).ConfigureAwait(false);
+        var state = await RefreshAsync(directory, credentialVariable, cancellationToken).ConfigureAwait(false);
         if (!state.CanRunManually || state.Snapshot.AccountKey is null)
         {
             throw new InvalidOperationException(state.DispatchDiagnostic ?? "Runtime execution is unavailable.");
@@ -139,13 +141,14 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
         return new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey, true, schema, credentialVariable);
     }
 
-    private async Task<RuntimeSettingsState> RefreshAsync(string directory, CancellationToken cancellationToken)
+    private async Task<RuntimeSettingsState> RefreshAsync(string directory, string? credentialVariable, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var snapshot = await _runtime.InspectAsync(directory, cancellationToken).ConfigureAwait(false);
-            return Publish(CreateState(MergeObservations(_state.Snapshot, snapshot), _state.Preference, _state.PreferenceError));
+            var snapshot = await _runtime.InspectAsync(directory, credentialVariable, cancellationToken).ConfigureAwait(false);
+            var merged = MergeObservations(_state.Snapshot, ApplyExhaustion(snapshot));
+            return Publish(CreateState(merged, _state.Preference, _state.PreferenceError));
         }
         finally
         {
@@ -165,11 +168,55 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
         return state;
     }
 
-    private static RuntimeSettingsState CreateState(RuntimeSnapshot snapshot, RuntimePreference preference, string? error)
+    private RuntimeSettingsState CreateState(RuntimeSnapshot snapshot, RuntimePreference preference, string? error)
     {
+        snapshot = Age(snapshot);
         var manual = RuntimeDispatchPolicy.Evaluate(snapshot, preference, true, error);
         var automatic = RuntimeDispatchPolicy.Evaluate(snapshot, preference, false, error);
         return new(snapshot, preference, manual is null, automatic is null, manual ?? automatic, error);
+    }
+
+    internal async Task RecordUsageLimitAsync(string accountKey)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            _exhaustedAccounts.Add(accountKey);
+            var snapshot = _state.Snapshot;
+            if (snapshot.AccountKey == accountKey)
+            {
+                snapshot = snapshot with { Usage = snapshot.Usage with { OrdinaryUsageAllowed = false, }, };
+                Publish(CreateState(snapshot, _state.Preference, _state.PreferenceError));
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private RuntimeSnapshot ApplyExhaustion(RuntimeSnapshot snapshot)
+    {
+        if (snapshot.AccountKey is not { } account)
+        {
+            return snapshot;
+        }
+
+        if (snapshot.Usage.OrdinaryUsageAllowed is false)
+        {
+            _exhaustedAccounts.Add(account);
+        }
+        else if (snapshot.Usage.OrdinaryUsageAllowed is true && snapshot.Usage.BillingObservedAt is { } observed
+            && _time.GetUtcNow() - observed < StaleAfter)
+        {
+            _exhaustedAccounts.Remove(account);
+        }
+        else if (_exhaustedAccounts.Contains(account))
+        {
+            return snapshot with { Usage = snapshot.Usage with { OrdinaryUsageAllowed = false, }, };
+        }
+
+        return snapshot;
     }
 
     private RuntimeSnapshot Age(RuntimeSnapshot snapshot)
@@ -214,11 +261,6 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
             {
                 State = ObservationState.Stale, ObservedAt = previous.Usage.ObservedAt, Windows = previous.Usage.Windows,
             };
-        }
-
-        if (usage.OrdinaryUsageAllowed is null && previous.Usage.OrdinaryUsageAllowed is false)
-        {
-            usage = usage with { OrdinaryUsageAllowed = false, };
         }
 
         return current with { Usage = usage, };

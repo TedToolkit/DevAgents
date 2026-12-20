@@ -11,4 +11,6 @@ public enum AgentRunStatus
     Interrupted = 3,
 
     Unknown = 4,
+
+    UsageLimited = 5,
 }

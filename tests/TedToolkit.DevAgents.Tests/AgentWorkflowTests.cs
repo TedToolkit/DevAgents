@@ -9,7 +9,7 @@ internal sealed class AgentWorkflowTests
     public async Task InvalidWorkspaceDoesNotDispatchCodexAsync()
     {
         var runtime = new RuntimeFixture();
-        using var settings = new RuntimeService(runtime, runtime, TimeProvider.System);
+        using var settings = new RuntimeService(runtime, runtime, new RuntimeTestClock(RuntimeFixture.ObservedAt));
         var workflow = new AgentWorkflow(runtime, settings);
         var missingWorkspace = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
 
@@ -26,7 +26,7 @@ internal sealed class AgentWorkflowTests
             "<!-- devagents:goal:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD -->", false,
             new Uri("https://github.com/owner/project/issues/42"));
         var runtime = new RuntimeFixture();
-        using var settings = new RuntimeService(runtime, runtime, TimeProvider.System);
+        using var settings = new RuntimeService(runtime, runtime, new RuntimeTestClock(RuntimeFixture.ObservedAt));
         var workflow = new IssueWorkflow(new AgentWorkflow(runtime, settings),
             new RepositoryCatalog([new ExistingIssueProvider(issue),]));
         var repository = new RepositoryReference(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), "owner/project", "TOKEN");

@@ -65,13 +65,15 @@ internal sealed class CodexProtocolFixture : IDisposable
                         secondary=@{usedPercent=40;windowDurationMins=10080;resetsAt=1798383600};
                         credits=@{hasCredits=$true;unlimited=$false;balance='100'};
                         individualLimit=$null;spendControlReached=$false;rateLimitReachedType=$null}
-                    if ($scenario -in @('safe','account-change','contradictory-cap')) {
+                    if ($scenario -in @('safe','account-change','contradictory-cap','contradictory-map','usage-limit','billing-change')) {
                         $bucket.individualLimit=@{unit='credit';limit='0';used='0';remainingPercent=0;resetsAt=1798383600}
                         $bucket.spendControlReached=$true
                         if ($scenario -ne 'contradictory-cap') { $bucket.credits=@{hasCredits=$false;unlimited=$false;balance='0'} }
                     }
                     $other=@{limitId='other';limitName='Additional bucket';primary=@{usedPercent=3;windowDurationMins=60;resetsAt=1797778800}}
-                    Reply $id @{accountId='fixture-account';ordinaryUsageAllowed=$true;rateLimits=$bucket;rateLimitsByLimitId=@{codex=$bucket;other=$other}}
+                    $mapped=$bucket.Clone()
+                    if ($scenario -eq 'contradictory-map') { $mapped.credits=@{hasCredits=$true;unlimited=$false;balance='100'} }
+                    Reply $id @{accountId='fixture-account';ordinaryUsageAllowed=$true;rateLimits=$bucket;rateLimitsByLimitId=@{codex=$mapped;other=$other}}
                 }
                 'account/login/start' {
                     Reply $id @{type='chatgpt';loginId='fixture-login';authUrl='https://auth.openai.com/devagents-test'}
@@ -95,6 +97,16 @@ internal sealed class CodexProtocolFixture : IDisposable
                 'turn/start' {
                     $turn=@{id='turn-fixture';items=@();status='inProgress';error=$null}
                     Reply $id @{turn=$turn}
+                    if ($scenario -eq 'usage-limit') {
+                        $errorData=@{message='Fixture exhausted';codexErrorInfo='usageLimitExceeded'}
+                        Notify 'error' @{threadId='thread-fixture';turnId='turn-fixture';error=$errorData;willRetry=$false}
+                        Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='failed';items=@();error=$errorData}}
+                        continue
+                    }
+                    if ($scenario -eq 'billing-change') {
+                        Notify 'account/rateLimits/updated' @{rateLimits=@{limitId='codex';credits=@{hasCredits=$true;unlimited=$false;balance='100'}}}
+                        continue
+                    }
                     Notify 'item/agentMessage/delta' @{threadId='thread-fixture';turnId='turn-fixture';itemId='agent-1';delta='Fixture response'}
                     $tool=@{id='mcp-1';type='mcpToolCall';server='passenger';tool='workspace';status='completed';arguments=@{};
                         result=@{content=@()};error=$null;durationMs=1}
