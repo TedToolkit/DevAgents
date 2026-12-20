@@ -1,6 +1,6 @@
 # V0.1 development plan
 
-Status: paused pending review of the complete [product design](product/design.md) and [architecture proposal](architecture/project-task-orchestration.md), consolidated from the confirmed desktop prototype direction. The milestones below record the prior bootstrap direction. Release scope and sequencing will be reconsidered after product and architecture review.
+Status: paused pending formal delivery planning. The core [product design](product/design.md) and corresponding [architecture proposal](architecture/project-task-orchestration.md) were refined through the maintainer's product review on 2026-12-20. The milestones below record the prior bootstrap direction. Release scope and sequencing will be reconsidered during delivery planning. The maintainer confirmed on 2026-12-20 that standalone collaborator PR/MR Reviews is lower priority and remains a draft for refinement after the core Task and independent task-review workflow.
 
 The first release will discover one evidence-backed repository issue, create it once, implement the authorized change in isolation, create a draft PR or MR, obtain independent review and CI proof, and place the final candidate before the owner for merge.
 
