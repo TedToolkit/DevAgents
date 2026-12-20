@@ -12,9 +12,12 @@ internal static class PassengerInstallation
 
         if (OperatingSystem.IsWindows())
         {
-            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "PassengerIDE", "current", "Passenger.exe");
-            return File.Exists(path) ? path : null;
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PassengerIDE");
+            var candidates = new string[]
+            {
+                Path.Combine(directory, "current", "Passenger.exe"), Path.Combine(directory, "Passenger.exe"),
+            };
+            return candidates.FirstOrDefault(File.Exists);
         }
 
         if (OperatingSystem.IsMacOS())

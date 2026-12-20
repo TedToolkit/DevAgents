@@ -1,0 +1,126 @@
+using System.Text.Json;
+
+using TedToolkit.DevAgents.Application;
+using TedToolkit.DevAgents.Application.Contracts;
+
+namespace TedToolkit.DevAgents.Tests;
+
+internal sealed class CodexProtocolTests
+{
+    /// <summary>Discovers all visible models and quota buckets via real SDK requests while denying unsupported paid fallback.</summary>
+    [Test]
+    public async Task NativeCatalogAndUsageAreMappedAsync()
+    {
+        using var fixture = new CodexProtocolFixture("paid");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var result = await fixture.Runtime.InspectAsync(fixture.Workspace, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Connection).IsEqualTo(RuntimeConnection.Connected);
+        await Assert.That(result.Models.Select(model => model.Id).SequenceEqual(["model-a", "model-b",])).IsTrue();
+        await Assert.That(result.Models[0].ReasoningEfforts.SequenceEqual(["low", "high",])).IsTrue();
+        await Assert.That(result.Usage.Windows.Count).IsEqualTo(3);
+        await Assert.That(result.Usage.PaidFallbackExcluded).IsFalse();
+        await Assert.That(result.Usage.OrdinaryUsageAllowed).IsTrue();
+        await Assert.That(fixture.ReadRequests().Count(request => request.GetProperty("method").GetString() == "model/list")).IsEqualTo(2);
+    }
+
+    /// <summary>Only a completed matching native login attempt causes actual account and catalog refresh.</summary>
+    [Test]
+    [Arguments("login-success", RuntimeConnection.Connected)]
+    [Arguments("login-failure", RuntimeConnection.Failed)]
+    public async Task NativeSignInUsesCorrelatedCompletionAsync(string scenario, RuntimeConnection expected)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var browser = new LoginBrowser();
+        var result = await fixture.Runtime.SignInAsync(browser, timeout.Token).ConfigureAwait(false);
+        await Assert.That(browser.Url?.Host).IsEqualTo("auth.openai.com");
+        await Assert.That(result.Connection).IsEqualTo(expected);
+        await Assert.That(result.Models.Count).IsEqualTo(expected == RuntimeConnection.Connected ? 2 : 0);
+    }
+
+    /// <summary>Cancellation of a browser sign-in cancels the corresponding native login and does not claim a successful session.</summary>
+    [Test]
+    public async Task NativeSignInCancellationIsDeliveredAsync()
+    {
+        using var fixture = new CodexProtocolFixture("login-cancel");
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var browser = new LoginBrowser(cancel.Cancel);
+        await Assert.That(() => fixture.Runtime.SignInAsync(browser, cancel.Token)).Throws<OperationCanceledException>();
+        var canceled = fixture.ReadRequests().Any(request => request.GetProperty("method").GetString() == "account/login/cancel");
+        await Assert.That(canceled).IsTrue();
+    }
+
+    /// <summary>Non-subscription accounts and custom model providers cannot authorize a connection.</summary>
+    [Test]
+    [Arguments("api-key", RuntimeConnection.UnsupportedAuthentication)]
+    [Arguments("custom-provider", RuntimeConnection.UnsupportedAuthentication)]
+    [Arguments("logged-out", RuntimeConnection.SignInRequired)]
+    public async Task UnsupportedAuthenticationIsRejectedAsync(string scenario, RuntimeConnection expected)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        var result = await fixture.Runtime.InspectAsync(fixture.Workspace, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Connection).IsEqualTo(expected);
+    }
+
+    /// <summary>Rejects a paid route or an account change before a model turn, even when earlier discovery succeeded.</summary>
+    [Test]
+    [Arguments("paid")]
+    [Arguments("contradictory-cap")]
+    [Arguments("account-change")]
+    public async Task UnsafeRouteCannotDispatchAsync(string scenario)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), state.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Failed);
+        await Assert.That(fixture.ReadRequests().Any(item => item.GetProperty("method").GetString() == "turn/start")).IsFalse();
+    }
+
+    /// <summary>Uses scoped native thread/turn requests, passes the selected profile and preserves completed MCP result evidence.</summary>
+    [Test]
+    public async Task ControlledIncludedOnlyRunUsesPassengerAndProfileAsync()
+    {
+        using var fixture = new CodexProtocolFixture("safe");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, timeout.Token).ConfigureAwait(false);
+        await Assert.That(state.Usage.PaidFallbackExcluded).IsTrue();
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(RuntimeKind.Codex, "model-a", "high"),
+            state.AccountKey!, true, CredentialVariable: fixture.SecretName);
+        Environment.SetEnvironmentVariable(fixture.SecretName, "controlled-test-secret");
+        try
+        {
+            var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+            await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+            await Assert.That(result.ModelId).IsEqualTo("model-a");
+            await Assert.That(result.ReasoningEffort).IsEqualTo("high");
+            await Assert.That(result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed)).IsTrue();
+            var requests = fixture.ReadRequests();
+            var thread = requests.Single(item => item.GetProperty("method").GetString() == "thread/start").GetProperty("params");
+            await Assert.That(thread.GetProperty("sandbox").GetString()).IsEqualTo("read-only");
+            var config = thread.GetProperty("config").GetRawText();
+            await Assert.That(config.Contains("TedToolkit.DevAgents.slnx", StringComparison.Ordinal)).IsTrue();
+            var turn = requests.Single(item => item.GetProperty("method").GetString() == "turn/start").GetProperty("params");
+            await Assert.That(turn.GetProperty("model").GetString()).IsEqualTo("model-a");
+            await Assert.That(turn.GetProperty("effort").GetString()).IsEqualTo("high");
+            await Assert.That(requests.Where(item => item.GetProperty("method").GetString() == "fixture/environment")
+                .All(item => item.GetProperty("credentialPresent").ValueKind == JsonValueKind.False)).IsTrue();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(fixture.SecretName, null);
+        }
+    }
+
+    private sealed class LoginBrowser(Action? onReport = null) : IProgress<Uri>
+    {
+        public Uri? Url { get; private set; }
+
+        public void Report(Uri value)
+        {
+            Url = value;
+            onReport?.Invoke();
+        }
+    }
+}

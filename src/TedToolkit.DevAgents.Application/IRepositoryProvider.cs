@@ -1,3 +1,5 @@
+using TedToolkit.DevAgents.Application.Contracts;
+
 namespace TedToolkit.DevAgents.Application;
 
 public interface IRepositoryProvider

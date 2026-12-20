@@ -1,28 +1,30 @@
 using Microsoft.Extensions.DependencyInjection;
 
 using TedToolkit.DevAgents.Application;
+using TedToolkit.DevAgents.Application.Contracts;
 using TedToolkit.DevAgents.Infrastructure.Agents;
 
 namespace TedToolkit.DevAgents.Tests;
 
 internal sealed class DependencyRegistrationTests
 {
+    /// <summary>Resolves the client-facing services and both repository providers from the real composition root.</summary>
     [Test]
     public async Task GeneratedModulesResolveBothRepositoryProvidersAsync()
     {
-        var services = new ServiceCollection();
-        services.AddSingleton(new CodexRuntimeOptions("codex"));
-        services.AddTedToolkitDevAgentsInfrastructureModule();
-        var provider = services.BuildServiceProvider(new ServiceProviderOptions() { ValidateOnBuild = true, });
+        var path = Path.Combine(Path.GetTempPath(), $"devagents-{Guid.NewGuid():N}", "runtime.json");
+        var provider = DevAgentsComposition.Create(new CodexRuntimeOptions("codex"), new RuntimePreferenceStoreOptions(path));
         await using var providerLifetime = provider.ConfigureAwait(false);
         var platforms = provider.GetServices<IRepositoryProvider>().Select(repository => repository.Platform).ToArray();
 
         await Assert.That(platforms).Contains(RepositoryPlatform.GitHub);
         await Assert.That(platforms).Contains(RepositoryPlatform.GitLab);
         await Assert.That(platforms.Length).IsEqualTo(2);
-        await Assert.That(provider.GetRequiredService<AgentWorkflow>()).IsNotNull();
-        await Assert.That(provider.GetRequiredService<RepositoryCatalog>()).IsNotNull();
-        await Assert.That(provider.GetRequiredService<IssueWorkflow>()).IsNotNull();
-        await Assert.That(provider.GetRequiredService<ICodexRuntime>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<IAgentService>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<IRepositoryService>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<IIssueService>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<IAgentRuntime>()).IsNotNull();
+        var runtime = provider.GetRequiredService<IRuntimeService>();
+        await Assert.That(ReferenceEquals(runtime, provider.GetRequiredService<RuntimeService>())).IsTrue();
     }
 }

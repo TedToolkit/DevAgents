@@ -1,3 +1,3 @@
-namespace TedToolkit.DevAgents.Application;
+namespace TedToolkit.DevAgents.Application.Contracts;
 
 public sealed record RepositorySnapshot(string Name, string DefaultBranch, Uri WebUrl);

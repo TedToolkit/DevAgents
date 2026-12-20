@@ -1,0 +1,9 @@
+using System.Text.Json;
+
+using TedToolkit.DevAgents.Application.Contracts;
+
+namespace TedToolkit.DevAgents.Application;
+
+public sealed record AgentRunRequest(
+    string WorkingDirectory, string Prompt, RuntimePreference Preference, string AccountKey, bool IsInteractive,
+    JsonElement? OutputSchema = null, string? CredentialVariable = null);

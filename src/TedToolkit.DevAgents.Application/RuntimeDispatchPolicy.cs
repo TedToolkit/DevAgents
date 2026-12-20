@@ -1,0 +1,78 @@
+using TedToolkit.DevAgents.Application.Contracts;
+
+namespace TedToolkit.DevAgents.Application;
+
+public static class RuntimeDispatchPolicy
+{
+    public static string? Evaluate(
+        RuntimeSnapshot snapshot, RuntimePreference preference, bool isInteractive, string? preferenceError = null)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(preference);
+        if (preferenceError is not null)
+        {
+            return preferenceError;
+        }
+
+        if (snapshot.Connection != RuntimeConnection.Connected || string.IsNullOrWhiteSpace(snapshot.AccountKey))
+        {
+            return snapshot.Diagnostic ?? "A verified ChatGPT subscription is required.";
+        }
+
+        if (!snapshot.PassengerAvailable)
+        {
+            return "Passenger is required for engineering execution.";
+        }
+
+        if (preference.Runtime != snapshot.Runtime)
+        {
+            return "The selected runtime is unavailable.";
+        }
+
+        var selectionError = ValidateSelection(snapshot, preference);
+        if (selectionError is not null)
+        {
+            return selectionError;
+        }
+
+        if (snapshot.Usage.OrdinaryUsageAllowed is false)
+        {
+            return "The native runtime reports that included usage is exhausted. Wait for confirmed recovery.";
+        }
+
+        if (!snapshot.Usage.PaidFallbackExcluded)
+        {
+            return "Included-only execution cannot be established. Check the Codex account's paid-credit settings.";
+        }
+
+        return !isInteractive && (snapshot.Usage.State != ObservationState.Current || snapshot.Usage.OrdinaryUsageAllowed is not true)
+            ? "Current subscription usage is required for automatic execution."
+            : null;
+    }
+
+    private static string? ValidateSelection(RuntimeSnapshot snapshot, RuntimePreference preference)
+    {
+        if (preference.ModelId is null && preference.ReasoningEffort is null)
+        {
+            return null;
+        }
+
+        if (snapshot.CatalogState != ObservationState.Current)
+        {
+            return "The saved model or reasoning effort cannot be verified against the current catalog.";
+        }
+
+        var model = preference.ModelId is null
+            ? snapshot.Models.FirstOrDefault(item => item.IsDefault)
+            : snapshot.Models.FirstOrDefault(item => item.Id == preference.ModelId);
+        if (model is null)
+        {
+            return "The saved model is unavailable. Choose an available model or Runtime default.";
+        }
+
+        return preference.ReasoningEffort is not null
+            && !model.ReasoningEfforts.Contains(preference.ReasoningEffort, StringComparer.Ordinal)
+            ? "The saved reasoning effort is unavailable for the selected model."
+            : null;
+    }
+}

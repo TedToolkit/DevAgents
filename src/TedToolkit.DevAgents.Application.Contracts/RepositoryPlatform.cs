@@ -1,4 +1,4 @@
-namespace TedToolkit.DevAgents.Application;
+namespace TedToolkit.DevAgents.Application.Contracts;
 
 public enum RepositoryPlatform
 {

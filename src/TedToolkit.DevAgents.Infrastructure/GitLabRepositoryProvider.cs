@@ -3,6 +3,7 @@ using NGitLab.Models;
 
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application;
+using TedToolkit.DevAgents.Application.Contracts;
 
 namespace TedToolkit.DevAgents.Infrastructure;
 

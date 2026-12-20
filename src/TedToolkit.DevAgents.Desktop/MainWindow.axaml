@@ -1,13 +1,28 @@
 <suki:SukiWindow xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:TedToolkit.DevAgents.Desktop"
+        xmlns:icons="using:Material.Icons.Avalonia"
         xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
         x:Class="TedToolkit.DevAgents.Desktop.MainWindow"
         x:DataType="vm:WorkspaceViewModel"
         Title="DevAgents"
         BackgroundStyle="Flat" WindowStartupLocation="CenterScreen"
         Width="1000" Height="690" MinWidth="780" MinHeight="560">
-    <ScrollViewer>
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Padding="16,6" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PrototypeOutlineBrush}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Click="OpenSettings" ToolTip.Tip="{Binding UsageTooltip}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <icons:MaterialIcon Kind="Gauge" Width="16" Height="16" />
+                        <TextBlock Text="{Binding UsageStatus}" />
+                    </StackPanel>
+                </Button>
+                <Button Click="OpenSettings" ToolTip.Tip="Agents settings">
+                    <icons:MaterialIcon Kind="CogOutline" Width="18" Height="18" />
+                </Button>
+            </StackPanel>
+        </Border>
+        <ScrollViewer>
         <StackPanel Margin="24" Spacing="16">
             <StackPanel Spacing="5">
                 <TextBlock Text="DevAgents" FontSize="26" FontWeight="SemiBold" />
@@ -16,7 +31,7 @@
             <suki:GlassCard Padding="16" IsOpaque="True">
                 <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
                     <TextBlock Text="Codex subscription" FontSize="16" FontWeight="SemiBold" />
-                    <Button Grid.Column="1" Grid.RowSpan="2" Content="Check connection" Command="{Binding CheckConnectionCommand}" />
+                    <Button Grid.Column="1" Grid.RowSpan="2" Content="Settings" Click="OpenSettings" />
                     <TextBlock Grid.Row="1" Text="{Binding ConnectionStatus}" TextWrapping="Wrap" Margin="0,5,12,0" />
                 </Grid>
             </suki:GlassCard>
@@ -45,7 +60,7 @@
                         <TextBox Text="{Binding Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88"
                                  PlaceholderText="Summarize the repository architecture." />
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="Run task" Command="{Binding AnalyzeCommand}" />
+                            <Button Content="Run task" Command="{Binding AnalyzeCommand}" IsEnabled="{Binding CanRun}" />
                             <Button Content="Cancel" Command="{Binding AnalyzeCancelCommand}" />
                             <TextBlock Text="{Binding RunStatus}" VerticalAlignment="Center" Opacity="0.7" />
                         </StackPanel>
@@ -61,5 +76,6 @@
                 </suki:GlassCard>
             </Grid>
         </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </DockPanel>
 </suki:SukiWindow>
