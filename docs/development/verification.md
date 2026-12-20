@@ -2,11 +2,44 @@
 
 Use acceptance tests to define the overall observable outcome of behavior changes and bug fixes. For each planned vertical slice, establish relevant failing unit or integration tests, implement the correction, and retain the passing evidence. Keep earlier slice tests green and run the overall acceptance checks on the integrated candidate. Behavior-preserving maintenance uses relevant characterization and regression checks. Review applies to the exact final candidate and its governing requirements.
 
-From the repository root, run the existing solution build and tests:
+## Verification entry point
+
+Install PowerShell 7 and the .NET SDK selected by `global.json`. Use the same entry point on Windows, macOS, and Linux:
 
 ```powershell
-dotnet build TedToolkit.DevAgents.slnx -c Release
-dotnet run --project tests/TedToolkit.DevAgents.Tests -c Release --no-build
+pwsh -NoProfile -NonInteractive -File ./build/verify.ps1
+pwsh -NoProfile -NonInteractive -File ./build/verify.ps1 -Mode Targeted -Filter '/*/*/AgentWorkflowTests/InvalidWorkspaceDoesNotDispatchCodexAsync'
+pwsh -NoProfile -NonInteractive -File ./build/verify.ps1 -OutputDirectory artifacts/verification/candidate
 ```
+
+The script resolves the repository root from its own location, including when called by absolute path from another directory.
+
+| Parameter | Contract |
+| --- | --- |
+| `-Mode Full\|Targeted` | Full is the default. It restores and builds the solution in Release and runs the entire TUnit test project. Targeted restores and builds the test project and its references in Release and runs the selected tests. Both explicitly restore, build with `--no-restore`, and test with `--no-build`. |
+| `-Filter` | Required and nonblank in Targeted mode; prohibited in Full mode. Passed unchanged as one TUnit treenode filter argument. A selection with zero executed tests fails. |
+| `-OutputDirectory` | A new or empty directory, either absolute or relative to the repository root. By default, each invocation allocates a unique ignored directory under `artifacts/verification/`. One invocation exclusively claims each directory. Use a fresh directory for retries. |
+
+## Verification evidence (schema version 1)
+
+The script streams native diagnostics, preserves the first nonzero native exit code, and publishes `verification.json` atomically on orderly completion or failure. A successful test step requires a valid TRX with at least one executed and passed test and no reported failures, errors, timeouts, or aborted tests. The script returns a nonzero exit code for failed commands, failed launches, unusable test evidence, or failure to publish the summary.
+
+| JSON field | Type and meaning |
+| --- | --- |
+| `schemaVersion` | Integer, currently `1`. |
+| `mode` | String, `Full` or `Targeted`. |
+| `filter` | String containing the supplied filter, or null for Full. |
+| `status` | String, `passed` or `failed`. |
+| `exitCode` | Integer, the script's process exit code. |
+| `steps` | Ordered array of restore, build, and test step objects. |
+| `reports` | Array of available native report descriptors. |
+
+Each step contains `name` (`restore`, `build`, or `test`), `status` (`passed`, `failed`, or `notRun`), `exitCode` (actual native exit code or null if the step did not run or launch), and `command` (array containing the executable name and arguments). A step may include a `diagnostic` string for launch or evidence failures.
+
+An available native report has `kind: "test-results"`, `format: "trx"`, `path: "tests.trx"` relative to the output directory, and Boolean `valid`. Validity describes the parseable TRX counter structure; the test step's status determines whether the test passed. An unusable report is retained with `valid: false`; an absent report has no entry. Invalid invocation arguments, unusable output paths, interrupted runs, and failed summary publication may leave no completed summary. A retained claim or partial file cannot serve as completed verification evidence.
+
+For a Red TDD step, assess the native nonzero result and the identity of the expected failed assertion in the TRX. The script preserves that failure so the later Harness can make this determination from evidence.
+
+The GitHub Actions matrix executes Full on Ubuntu, Windows, and macOS and runs a real Targeted smoke test after Full passes. Each platform uploads its available evidence even when verification fails; failed required invocations fail the platform job.
 
 For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. The prototype launches with `--prototype` and uses illustrative data. Open `TedToolkit.DevAgents.slnx` in Passenger for semantic inspection and UI verification.
