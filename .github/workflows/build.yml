@@ -10,12 +10,29 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - run: dotnet restore TedToolkit.DevAgents.slnx
-      - run: dotnet build TedToolkit.DevAgents.slnx -c Release --no-restore
-      - run: dotnet run --project tests/TedToolkit.DevAgents.Tests -c Release --no-build
+      - name: Full verification
+        shell: pwsh
+        run: pwsh -NoProfile -NonInteractive -File ./build/verify.ps1 -OutputDirectory artifacts/verification/full
+      - name: Targeted smoke verification
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -NonInteractive -File ./build/verify.ps1
+          -Mode Targeted -Filter '/*/*/AgentWorkflowTests/InvalidWorkspaceDoesNotDispatchCodexAsync'
+          -OutputDirectory artifacts/verification/targeted
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verification-${{ matrix.os }}
+          path: artifacts/verification/
+          if-no-files-found: warn
