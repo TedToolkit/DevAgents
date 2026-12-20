@@ -80,10 +80,12 @@ function Read-TestEvidence {
             }
             $counts[$name] = $count
         }
+        $failure = $document.SelectSingleNode("//*[local-name()='UnitTestResult' and (@outcome='Failed' or @outcome='Error' or @outcome='Timeout' or @outcome='Aborted')]")
         $evidence.Valid = $true
         $evidence.Passed = $counts.executed -gt 0 -and $counts.passed -gt 0 -and
             $counts.passed -le $counts.executed -and $counts.executed -le $counts.total -and
-            $counts.failed -eq 0 -and $counts.error -eq 0 -and $counts.timeout -eq 0 -and $counts.aborted -eq 0
+            $counts.failed -eq 0 -and $counts.error -eq 0 -and $counts.timeout -eq 0 -and $counts.aborted -eq 0 -and
+            $null -eq $failure
 
         if (-not $evidence.Passed) {
             $evidence.Diagnostic = 'TRX does not establish a successful nonempty test run.'

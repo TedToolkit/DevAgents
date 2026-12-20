@@ -27,6 +27,12 @@ internal sealed class VerificationFixture : IDisposable
                 'failed' {
                     $xml = '<TestRun><ResultSummary><Counters total="1" executed="1" passed="0" failed="1" error="0" timeout="0" aborted="0" /></ResultSummary></TestRun>'
                 }
+                'contradictory-counters' {
+                    $xml = '<TestRun><ResultSummary><Counters total="1" executed="1" passed="2" failed="0" error="0" timeout="0" aborted="0" /></ResultSummary></TestRun>'
+                }
+                'contradictory-result' {
+                    $xml = '<TestRun><Results><UnitTestResult outcome="Failed" /></Results><ResultSummary><Counters ' + $counters + ' /></ResultSummary></TestRun>'
+                }
                 'malformed' { $xml = '<TestRun>' }
                 'wrong-root' { $xml = '<Other><ResultSummary><Counters ' + $counters + ' /></ResultSummary></Other>' }
                 'missing-counters' { $xml = '<TestRun><ResultSummary /></TestRun>' }
@@ -59,7 +65,7 @@ internal sealed class VerificationFixture : IDisposable
 
             var source = FindScript();
             File.Copy(source, ScriptPath);
-            File.WriteAllText(Path.Combine(Repository, "TedToolkit.DevAgents.slnx"), "<Solution />");
+            File.WriteAllText(Path.Combine(Repository, "TedToolkit.DevAgents.slnx"), $"<Solution><!-- {_root} --></Solution>");
             File.WriteAllText(Path.Combine(Repository, "global.json"), "{}");
             File.WriteAllText(Path.Combine(Repository, "tests", "TedToolkit.DevAgents.Tests", "TedToolkit.DevAgents.Tests.csproj"),
                 "<Project />");
@@ -179,6 +185,13 @@ internal sealed class VerificationFixture : IDisposable
                 await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
+    }
+
+    public bool IsRepositoryDirectory(string directory)
+    {
+        var solution = Path.Combine(directory, "TedToolkit.DevAgents.slnx");
+        var expected = Path.Combine(Repository, "TedToolkit.DevAgents.slnx");
+        return File.Exists(solution) && File.ReadAllText(solution) == File.ReadAllText(expected);
     }
 
     public Invocation[] ReadInvocations()

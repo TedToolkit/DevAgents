@@ -14,7 +14,7 @@ internal sealed class InvocationTests
         await Assert.That(result.ExitCode).IsEqualTo(0);
         var calls = fixture.ReadInvocations();
         await Assert.That(calls.Select(call => call.Arguments[0]).SequenceEqual(["restore", "build", "run",])).IsTrue();
-        await Assert.That(calls.All(call => call.Directory == fixture.Repository)).IsTrue();
+        await Assert.That(calls.All(call => fixture.IsRepositoryDirectory(call.Directory))).IsTrue();
         await Assert.That(calls[0].Arguments[1]).IsEqualTo("TedToolkit.DevAgents.slnx");
         await Assert.That(calls[1].Arguments.Contains("--no-restore")).IsTrue();
         await Assert.That(calls[1].Arguments.Contains("Release")).IsTrue();
@@ -28,9 +28,21 @@ internal sealed class InvocationTests
         await Assert.That(root.GetProperty("filter").ValueKind).IsEqualTo(JsonValueKind.Null);
         await Assert.That(root.GetProperty("status").GetString()).IsEqualTo("passed");
         await Assert.That(root.GetProperty("exitCode").GetInt32()).IsEqualTo(0);
-        await Assert.That(root.GetProperty("steps").EnumerateArray().All(step =>
-            step.GetProperty("status").GetString() == "passed" && step.GetProperty("exitCode").GetInt32() == 0)).IsTrue();
-        var report = root.GetProperty("reports")[0];
+        var steps = root.GetProperty("steps").EnumerateArray().ToArray();
+        var expectedNames = new string[] { "restore", "build", "test", };
+        await Assert.That(steps.Select(step => step.GetProperty("name").GetString()).SequenceEqual(expectedNames)).IsTrue();
+        for (var index = 0; index < steps.Length; index++)
+        {
+            var step = steps[index];
+            await Assert.That(step.GetProperty("status").GetString()).IsEqualTo("passed");
+            await Assert.That(step.GetProperty("exitCode").GetInt32()).IsEqualTo(0);
+            var command = step.GetProperty("command").EnumerateArray().Select(argument => argument.GetString());
+            await Assert.That(command.SequenceEqual(calls[index].Arguments.Prepend("dotnet"))).IsTrue();
+        }
+
+        var reports = root.GetProperty("reports");
+        await Assert.That(reports.GetArrayLength()).IsEqualTo(1);
+        var report = reports[0];
         await Assert.That(report.GetProperty("path").GetString()).IsEqualTo("tests.trx");
         await Assert.That(report.GetProperty("format").GetString()).IsEqualTo("trx");
         await Assert.That(report.GetProperty("kind").GetString()).IsEqualTo("test-results");
@@ -111,6 +123,8 @@ internal sealed class InvocationTests
     [Test]
     [Arguments("zero", true, true)]
     [Arguments("failed", true, true)]
+    [Arguments("contradictory-counters", true, true)]
+    [Arguments("contradictory-result", true, true)]
     [Arguments("malformed", true, false)]
     [Arguments("wrong-root", true, false)]
     [Arguments("missing-counters", true, false)]
