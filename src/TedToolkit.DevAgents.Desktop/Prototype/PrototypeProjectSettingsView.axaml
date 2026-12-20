@@ -6,11 +6,13 @@
                 <Border Classes="panel">
                     <StackPanel Spacing="9">
                         <TextBlock Text="Repository" Classes="section" />
-                        <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+                        <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
                             <TextBlock Text="Provider" Classes="muted" />
                             <TextBlock Grid.Column="1" Text="{Binding Platform}" />
                             <TextBlock Grid.Row="1" Text="Base branch" Classes="muted" />
                             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Branch}" />
+                            <TextBlock Grid.Row="2" Text="Visibility" Classes="muted" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Visibility}" />
                         </Grid>
                     </StackPanel>
                 </Border>

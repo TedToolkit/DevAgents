@@ -22,6 +22,13 @@ internal sealed partial class PrototypeIssue(int number, string title, string bo
 
     public PrototypeTaskDefinition? PreparedDefinition { get; init; }
 
+    /// <summary>
+    /// Illustrative Planner grouping for the prototype fixtures.
+    /// </summary>
+    public string PreparationGroup { get; init; } = "";
+
+    public IReadOnlyList<PrototypeTaskDefinition> SplitDefinitions { get; init; } = [];
+
     public string Reference
     {
         get
@@ -55,6 +62,7 @@ internal sealed partial class PrototypeIssue(int number, string title, string bo
         task.PropertyChanged += (_, _) => OnPropertyChanged(nameof(StatusLabel));
         OnPropertyChanged(nameof(StatusLabel));
         OnPropertyChanged(nameof(HasTask));
+        OnPropertyChanged(nameof(CanSelect));
     }
 
     [ObservableProperty]
@@ -73,7 +81,7 @@ internal sealed partial class PrototypeIssue(int number, string title, string bo
     {
         get
         {
-            return MatchesPolicy && IntakeState != "Preparing";
+            return MatchesPolicy && !HasTask && IntakeState != "Preparing";
         }
     }
 

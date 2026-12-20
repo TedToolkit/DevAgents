@@ -14,6 +14,8 @@ internal sealed partial class PrototypeProject(string name, string remote, strin
 
     public string Branch { get; } = branch;
 
+    public string Visibility { get; init; } = "Unknown";
+
     public ObservableCollection<PrototypeTask> Tasks { get; } = [];
 
     public ObservableCollection<PrototypeIssue> Issues { get; } = [];

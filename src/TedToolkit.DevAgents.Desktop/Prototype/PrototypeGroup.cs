@@ -4,16 +4,34 @@ using Material.Icons;
 
 namespace TedToolkit.DevAgents.Desktop.Prototype;
 
-internal sealed record PrototypeGroup(
-    string Name, string Provider, string Server, string NamespacePath,
-    IReadOnlyList<PrototypeProject> Projects, IReadOnlyList<PrototypeGroup> Subgroups)
+internal sealed class PrototypeGroup(
+    string name, string provider, string server, string namespacePath,
+    IReadOnlyList<PrototypeProject> projects, IReadOnlyList<PrototypeGroup> subgroups)
 {
+    public string Name { get; } = name;
+
+    public string Provider { get; } = provider;
+
+    public string Server { get; } = server;
+
+    public string NamespacePath { get; } = namespacePath;
+
+    public ObservableCollection<PrototypeProject> Projects { get; } = new(projects);
+
+    public IReadOnlyList<PrototypeGroup> Subgroups { get; } = subgroups;
+
     public ObservableCollection<PrototypeMessage> Conversation { get; } = [];
 
     /// <summary>
     /// Mixed navigation nodes that support item lookup across sibling collections.
     /// </summary>
-    public object[] Children { get; } = [.. Subgroups, .. Projects,];
+    public ObservableCollection<object> Children { get; } = new([.. subgroups, .. projects,]);
+
+    public void AddProject(PrototypeProject project)
+    {
+        Projects.Add(project);
+        Children.Add(project);
+    }
 
     public IEnumerable<PrototypeProject> AllProjects
     {

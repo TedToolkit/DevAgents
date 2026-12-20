@@ -32,6 +32,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         SelectedNavigation = workspace.Groups[0].AllProjects.First();
         OpenWorkspaceHome();
 
+        InitializeReviewFilters();
         foreach (var filter in StatusFilters)
         {
             filter.PropertyChanged += (_, _) =>
@@ -483,7 +484,8 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             var used = assigned.Where(step => step.State is not ("Waiting" or "Blocked" or "Skipped"))
                 .Select(step => step.AgentId).Distinct().Count();
             var total = assigned.Select(step => step.AgentId).Distinct().Count();
-            return $"{used} agents used · {total} assigned · {EffectiveAllocation()}";
+            var allocation = SelectedReview is null ? EffectiveAllocation() : "Dedicated review session";
+            return $"{used} agents used · {total} assigned · {allocation}";
         }
     }
 
@@ -907,12 +909,25 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         if (value is null)
         {
+            if (SelectedTask is null)
+            {
+                Workflow = [];
+                WorkflowGroups = [];
+                SelectedWorkflowGroup = null;
+                SelectedStep = null;
+            }
+
             return;
         }
 
         SelectedTask = null;
         SelectedProject = Groups.SelectMany(group => group.AllProjects).First(project => project.Remote == value.ProjectRemote);
+        _lastRequest = "";
+        ChatInput = "";
+        IsVoiceInputActive = false;
         Page = PrototypePage.Review;
+        ReviewTabIndex = 0;
+        RefreshReviewWorkflow();
     }
 
     [RelayCommand]
@@ -939,28 +954,34 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         ReviewListSelection = null;
         Page = PrototypePage.Reviews;
         OnPropertyChanged(nameof(ScopeReviews));
+        RefreshReviewQuery();
     }
 
     [RelayCommand]
     private void ReviewCandidate()
     {
-        if (SelectedReview is not { } review)
+        if (SelectedReview is not { CanReview: true, } review || !SelectedProject.IncomingReview.IsAvailable)
         {
             return;
         }
 
         var profile = RuntimeForRole("PR/MR Reviewer");
-        review.ReviewerProfile = $"PR/MR Reviewer · {profile.Runtime} · {profile.Model}";
+        review.Runtime = profile.Runtime;
+        review.Model = profile.Model;
         review.Verdict = "Changes requested";
-        review.State = "Review ready";
         review.Summary = "Sample review: focused checks require stronger regression evidence before integration.";
         review.Findings.Clear();
         review.Findings.Add(new("Blocking", "Regression coverage", "Add a focused test for the reported boundary condition."));
         review.Findings.Add(new("Observation", "Architecture consistency", "Document the intended ownership of the new behavior."));
+        review.State = "Review ready";
+        RefreshReviewWorkflow();
+        RefreshReviewQuery();
         const string message = "Review ready. I found one blocking regression coverage gap and one architecture observation.";
         if (SelectedProject.ReviewPublication.Mode == "Automatic")
         {
             review.State = "Review published";
+            RefreshReviewWorkflow();
+            RefreshReviewQuery();
             review.Conversation.Add(new("PR/MR Reviewer", message + " Prototype: published the review."));
             return;
         }
@@ -980,6 +1001,12 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             }
 
             review.State = "Review published";
+            if (ReferenceEquals(SelectedReview, review))
+            {
+                RefreshReviewWorkflow();
+            }
+
+            RefreshReviewQuery();
             review.Conversation.Add(new("DevAgents", "Prototype: approved and published the native review."));
             return true;
         });
@@ -1152,7 +1179,12 @@ internal sealed partial class PrototypeViewModel : ObservableObject
             return;
         }
 
-        if (SelectedTask is null)
+        if (SelectedReview is not null)
+        {
+            ChatMessages.Add(new PrototypeMessage("PR/MR Reviewer",
+                "I have recorded your review guidance. I can reassess the findings against the current candidate."));
+        }
+        else if (SelectedTask is null)
         {
             ChatMessages.Add(new PrototypeMessage("Planner",
                 "I can turn this request into a scoped task with explicit acceptance criteria."));
@@ -1613,6 +1645,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         OnPropertyChanged(nameof(StatusItems));
         OnPropertyChanged(nameof(DependencyLinks));
         OnPropertyChanged(nameof(ScopeReviews));
+        RefreshReviewQuery();
         OnPropertyChanged(nameof(HasDependencyLinks));
         OnPropertyChanged(nameof(HeaderBreadcrumbs));
         OnPropertyChanged(nameof(ScopeName));
@@ -1654,6 +1687,12 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     public void Detach()
     {
+        foreach (var issue in _observedIssues)
+        {
+            issue.PropertyChanged -= OnIssueSelectionChanged;
+        }
+
+        _observedIssues.Clear();
         SelectedProject.PropertyChanged -= OnProjectIntakeSettingsChanged;
         if (SelectedTask is null)
         {
@@ -1713,6 +1752,12 @@ internal sealed partial class PrototypeViewModel : ObservableObject
 
     public void RefreshAllocationPreview()
     {
+        if (SelectedReview is not null)
+        {
+            RefreshReviewWorkflow();
+            return;
+        }
+
         if (SelectedTask is null)
         {
             return;

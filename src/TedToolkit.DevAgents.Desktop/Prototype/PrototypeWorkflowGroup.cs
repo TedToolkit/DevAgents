@@ -40,7 +40,7 @@ internal sealed partial class PrototypeWorkflowGroup(string title, IReadOnlyList
         {
             var count = Cards.Count == 1 ? "1 stage" : $"{Cards.Count} stages";
             var state = Cards.Select(card => card.Step.State).FirstOrDefault(value =>
-                value is "Failed" or "Blocked" or "Changes requested" or "Waiting for merge"
+                value is "Failed" or "Blocked" or "Changes requested" or "Waiting for merge" or "Ready for owner"
                     or "Running" or "Waiting" or "Paused" or "Canceled");
             return $"{count} · {state ?? "Complete"}";
         }
@@ -103,6 +103,8 @@ internal sealed partial class PrototypeWorkflowGroup(string title, IReadOnlyList
             "Discover" or "Investigate" or "Triage" => "Investigation",
             "Cancel" or "Pause" or "Resume" => "Task control",
             "Merge" or "Deliver" => "Delivery & integration",
+            "Candidate snapshot" or "Candidate checks" => "Candidate & evidence",
+            "Publish review" or "Review decision" => "Publication",
             _ => "Verification & review",
         };
     }

@@ -5,10 +5,20 @@ internal static class PrototypeData
     public static IReadOnlyList<PrototypeGroup> CreateGroups()
     {
         var geometry = new PrototypeProject("Geometry", "TedToolkit/Geometry", "GitHub", "development");
-        geometry.Reviews.Add(new("PR #162", "Improve surface intersection diagnostics", "alex-dev", "alex/diagnostics", "development"));
+        geometry.Reviews.Add(new("PR #162", "Improve surface intersection diagnostics", "alex-dev", "alex/diagnostics", "development")
+        {
+            CandidateRevision = "Sample head · 7bc1e28",
+            Description = "Improve the diagnostic output when surface intersection fails near a boundary.",
+            ChangedFiles = "IntersectionDiagnostics.cs · +24 / −8\nIntersectionDiagnosticsTests.cs · +18 / −0",
+        });
         geometry.Reviews.Add(new("PR #164", "Add mesh export validation", "contributor-42", "mesh-validation", "development")
         {
-            State = "Review ready", Summary = "The candidate is ready for an independent review.",
+            State = "Review published", Verdict = "Changes requested", Runtime = "Codex", Model = "Provider default",
+            CandidateRevision = "Sample head · 94da21c", Summary = "The review was published with one blocking finding.",
+            Description = "Add validation before mesh export produces an output file.",
+            ChangedFiles = "MeshExport.cs · +28 / −4\nMeshExportTests.cs · +12 / −0",
+            Findings = { new("Blocking", "Missing empty mesh regression", "Add evidence for the empty mesh case."), },
+            Conversation = { new("PR/MR Reviewer", "Sample: published a request for additional regression coverage."), },
         });
         geometry.Tasks.Add(new PrototypeTask(148, "Verify boolean intersection edge cases",
             "Investigate the failing intersection cases, establish the cause, and implement a verified fix.")
@@ -53,7 +63,7 @@ internal static class PrototypeData
         geometry.Issues.Add(new PrototypeIssue(156, "Unexpected null result from solid intersection",
             "Intersecting two adjacent solids sometimes returns null. I observed the issue after updating to the latest build.")
         {
-            Author = "alex-dev", Label = "bug",
+            Author = "alex-dev", Label = "bug", PreparationGroup = "Correct adjacent solid intersection results",
             PreparedDefinition = new("Development", "Reproduce and correct the unexpected null result for adjacent solids.",
                 "Identify the affected intersection path and add a focused regression test. Preserve other intersection behavior.",
                 "Keep the public SolidCore contracts and use an isolated worktree.",
@@ -71,15 +81,35 @@ internal static class PrototypeData
                 ["The example command is verified against the repository tooling.",
                     "The guide identifies the expected output and evidence.",],
                 "Reviewed documentation change through the configured delivery method.", "Issue #157 · revision 1"),
+            SplitDefinitions =
+            [
+                new("Documentation", "Document the targeted verification command",
+                    "Add a reproducible, tested command example to the existing guide.", "Follow the repository documentation conventions.",
+                    ["The example command is verified against the repository tooling.",],
+                    "Reviewed documentation change.", "Issue #157 · revision 1"),
+                new("Documentation", "Document how to interpret verification evidence",
+                    "Explain the outputs and evidence produced by the documented command.", "Preserve existing verification behavior.",
+                    ["The guide identifies the expected output and evidence.",],
+                    "Reviewed documentation change.", "Issue #157 · revision 1"),
+            ],
         });
         geometry.Issues.Add(new PrototypeIssue(160, "Correct adjacent-solid result classification",
             "The solid intersection response should correctly classify touching faces in the same operation.")
         {
-            Label = "bug",
+            Label = "bug", PreparationGroup = "Correct adjacent solid intersection results",
             PreparedDefinition = new("Development", "Correct adjacent-solid result classification.",
                 "Preserve the documented touching-face behavior.", "Use the existing SolidCore contracts.",
                 ["Touching faces are classified as documented.", "Existing intersection checks pass.",],
                 "Reviewed candidate with targeted evidence.", "Issue #160 · revision 1"),
+        });
+        geometry.Issues.Add(new PrototypeIssue(161, "Clarify supported geometry import formats",
+            "Document the supported input extensions in the import troubleshooting guide.")
+        {
+            Author = "contributor-42", Label = "documentation",
+            PreparedDefinition = new("Documentation", "Clarify the supported input formats.",
+                "Update the existing import troubleshooting guide.", "Preserve the current supported import behavior.",
+                ["The guide lists the supported extensions based on the existing importer.",],
+                "A reviewed documentation change.", "Issue #161 · revision 1"),
         });
         geometry.Issues.Add(new PrototypeIssue(158, "Investigate slower mesh generation",
             "Mesh generation feels slower in my workspace. I have not identified a reproducer.")

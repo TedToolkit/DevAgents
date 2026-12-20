@@ -65,6 +65,21 @@ internal sealed partial class PrototypeWindow : SukiWindow
         Close();
     }
 
+    private void OnNewProjectClicked(object? sender, RoutedEventArgs e)
+    {
+        _viewModel?.BeginNewProject();
+    }
+
+    private void OnCreateProjectClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel?.TryCreateProject() != true)
+        {
+            return;
+        }
+
+        NewProjectButton.Flyout?.Hide();
+    }
+
     private async void OnCancelTaskClicked(object? sender, RoutedEventArgs e)
     {
         if (_viewModel?.SelectedTask is not { CanCancel: true, } task)

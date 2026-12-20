@@ -5,7 +5,24 @@ namespace TedToolkit.DevAgents.Desktop.Prototype;
 internal sealed partial class PrototypeProjectSetup : ObservableObject
 {
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStart), nameof(StartAction))]
     public partial string State { get; set; } = "Ready";
+
+    public bool CanStart
+    {
+        get
+        {
+            return State is "Ready" or "Not started";
+        }
+    }
+
+    public string StartAction
+    {
+        get
+        {
+            return State == "Ready" ? "Review setup" : "Start setup";
+        }
+    }
 
     public IReadOnlyList<PrototypeSetupQuestion> Questions { get; } =
         [
