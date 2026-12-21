@@ -1,4 +1,8 @@
-# DevAgents
+<p align="center">
+  <img src="assets/logo.svg" alt="DevAgents logo" width="96" height="96" />
+</p>
+
+<h1 align="center">DevAgents</h1>
 
 An autonomous software development and repository management application for individual maintainers and engineering teams. DevAgents coordinates AI agents through reusable TedToolkit Skills, using official Codex subscription authentication and repository-native development tools.
 
