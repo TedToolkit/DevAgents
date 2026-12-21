@@ -14,4 +14,5 @@ namespace TedToolkit.DevAgents.Application.Tasks;
 [JsonSerializable(typeof(PreparationReceipt))]
 [JsonSerializable(typeof(PreparationAttempt))]
 [JsonSerializable(typeof(RequirementInventory))]
+[JsonSerializable(typeof(ObservedIssue))]
 internal sealed partial class PlannerJsonContext : JsonSerializerContext;

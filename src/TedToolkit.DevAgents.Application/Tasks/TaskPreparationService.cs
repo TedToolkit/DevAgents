@@ -35,7 +35,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             throw new InvalidOperationException("The selected Workspace changed.");
         }
 
-        return new(views.ToArray(), data.Preparations);
+        return new(views.ToArray(), data.Preparations, data.IssueSnapshots, data.Inventories);
     }
 
     public async Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
@@ -51,10 +51,12 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             throw new InvalidOperationException("The selected Workspace changed.");
         }
 
-        var prior = claim.Data.Preparations.FirstOrDefault(item => item.EffectiveTarget == context.Target.Branch
-            && SameSelection(item.Sources, context.Sources));
+        var snapshots = claim.Data.WithIssueSnapshots(context.Sources);
+        var selected = context.Sources.Select(item => item.Reference).ToArray();
+        var prior = snapshots.Preparations.FirstOrDefault(item => item.EffectiveTarget == context.Target.Branch
+            && item.Sources.ToHashSet().SetEquals(selected));
         var preparation = prior is null
-            ? new TaskPreparation(Guid.NewGuid(), context.Sources, context.Target.Branch, queue, PreparationStatus.Preparing,
+            ? new TaskPreparation(Guid.NewGuid(), selected, context.Target.Branch, queue, PreparationStatus.Preparing,
                 [], [], [], null, null)
             : prior with { Queue = prior.Queue || queue, Status = PreparationStatus.Preparing, Diagnostic = null, };
         preparation = preparation with { PlanningRevision = context.Target.Revision, ConnectionId = context.Registration.ConnectionId, };
@@ -64,19 +66,19 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             {
                 Status = PreparationStatus.NeedsInput,
                 Diagnostic = targetDiagnostic,
-                Questions = preparation.Sources.Select(source => new PreparationQuestion(source.Issue.Id, "", targetDiagnostic)).ToArray(),
+                Questions = preparation.Sources.Select(source => new PreparationQuestion(source.IssueId, "", targetDiagnostic)).ToArray(),
             };
-            await claim.WriteAsync(WithPreparation(claim.Data, unresolved), cancellationToken).ConfigureAwait(false);
+            await claim.WriteAsync(WithPreparation(snapshots, unresolved), cancellationToken).ConfigureAwait(false);
             return unresolved;
         }
 
         var changed = ChangedAdmittedSources(claim.Data, preparation.Sources);
-        var eligible = preparation.Sources.Where(source => !changed.Contains(source.Issue.Id)).ToArray();
+        var eligible = preparation.Sources.Where(source => !changed.Contains(source.IssueId)).ToArray();
         var scoped = preparation with { Sources = eligible, };
         var targets = new Dictionary<string, TaskBranchContext>(StringComparer.Ordinal) { [context.Target.Branch] = context.Target, };
         try
         {
-            await claim.WriteAsync(WithPreparation(claim.Data, preparation), cancellationToken).ConfigureAwait(false);
+            await claim.WriteAsync(WithPreparation(snapshots, preparation), cancellationToken).ConfigureAwait(false);
             var data = await PrepareCoreAsync(context, claim, scoped, targets, cancellationToken).ConfigureAwait(false);
             var stored = data.Preparations.Single(item => item.Id == preparation.Id);
             var questions = stored.Questions.Concat(changed.Select(id =>
@@ -108,7 +110,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await RecordFailureAsync(claim, preparation, PreparationStatus.Interrupted,
+            await RecordFailureAsync(claim, preparation, context.Sources, PreparationStatus.Interrupted,
                 "Preparation was interrupted.", CancellationToken.None)
                 .ConfigureAwait(false);
             throw;
@@ -116,7 +118,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or JsonException
             or ArgumentException or IOException or UnauthorizedAccessException)
         {
-            return await RecordFailureAsync(claim, preparation, PreparationStatus.Failed,
+            return await RecordFailureAsync(claim, preparation, context.Sources, PreparationStatus.Failed,
                 exception.Message, CancellationToken.None)
                 .ConfigureAwait(false);
         }
@@ -136,8 +138,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             return;
         }
 
-        var selection = task.Current.Sources.Select(source =>
-            new TaskIssueSelection(source.Snapshot.Issue.Id, source.Snapshot.Revision)).ToArray();
+        var selection = task.Current.Sources.Select(source => source.Source).ToArray();
         var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
         if (context.WorkspaceId != workspaceId)
         {
@@ -161,7 +162,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         TaskPreparation preparation, Dictionary<string, TaskBranchContext> targets, CancellationToken cancellationToken)
     {
         var data = claim.Data;
-        if (FullyCovered(data, preparation.Sources))
+        if (TaskProjectData.CoversRequirements(preparation.Sources, data.Tasks.Select(task => task.Current),
+                data.Inventories.ToDictionary(item => item.Source)))
         {
             var tasks = data.Tasks.ToList();
             var linked = TaskAdmission.LinkedTasks(tasks, preparation.Sources);
@@ -243,9 +245,11 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     private async Task<AgentRunResult> RunPlannerAsync(TaskWorkspaceContext context, TaskProjectData data, TaskPreparation preparation,
         Dictionary<string, TaskBranchContext> targets, List<string> unavailable, CancellationToken cancellationToken)
     {
-        var input = new PlannerInput(context.Registration.Identity, preparation.Sources,
-            data.Inventories.Where(item => preparation.Sources.Any(source => source.Issue.Id == item.Source.Issue.Id
-                && source.Revision == item.Source.Revision)).ToArray(), data.Tasks.Select(PlannerExistingTask.From).ToArray(),
+        var existingCoverage = data.Tasks.SelectMany(task => task.Current.Sources).Select(source => source.Source).ToHashSet();
+        var input = new PlannerInput(context.Registration.Identity,
+            data.IssueSnapshots.Where(item => preparation.Sources.Contains(item.Reference)).ToArray(),
+            data.Inventories.Where(item => preparation.Sources.Contains(item.Source) || existingCoverage.Contains(item.Source)).ToArray(),
+            data.Tasks.Select(task => new PlannerExistingTask(task.Id, task.Current)).ToArray(),
             targets.Values.ToArray(), context.Target.Branch,
             unavailable.ToArray());
         var prompt = $"""
@@ -258,16 +262,19 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             Preserve each Issue ID and exact revision. Derive an inventory of independently verifiable source requirements.
             Each requirement records its kind (Outcome for a result or Frame for behavior that must remain intact) and the
             target branch explicitly stated by the source, or null for the default target.
-            When an existing inventory is provided, return its exact stored requirement IDs and text and do not renumber it.
+            For a selected Issue with an existing inventory, return its exact stored requirement IDs and text and do not renumber it.
+            Other inventories are context for recognizing duplicate coverage; do not allocate their requirements.
             Requirements already allocated to existing Tasks need no further allocation. Allocate every remaining requirement
             to exactly one proposed Task, to the corresponding existing Task's unchanged acceptance criteria, or to a concrete
             unresolved clarification question. Use all existing Tasks to detect semantic duplicates and reuse their identity.
             Avoid modifying their scope, target or criteria. A cohesive delivery stays one Task; unrelated independent outcomes
             may be separate Tasks. Include a rationale for grouping, splitting or reuse.
-            Each proposed delivery requires an objective, context, scope, constraints, individually verifiable Outcome or Frame acceptance
+            Each proposed delivery requires a concrete objective, context, scope specifying the behavior or components to change,
+            constraints, individually verifiable Outcome or Frame acceptance
             criteria with local keys and future proof obligations, per-Issue requirement allocations referencing criterion keys,
             expected delivery and explicit target branch. Frame requirements must map to Frame criteria. Outcome requirements
-            must include an Outcome criterion. Use the default target unless the Issue specifies another valid target.
+            must include an Outcome criterion. Each proof obligation states an observable check and expected result.
+            Use the default target unless the Issue specifies another valid target.
             If an explicitly requested target is listed as unavailable, report the affected requirements as unresolved.
             Use known local Task IDs or proposal keys for local dependencies and only explicit native Issue URLs for external
             dependencies. Each dependency specifies the required outcome and applicable target. If a prerequisite is an unresolved
@@ -337,30 +344,11 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         return targets.ToDictionary(item => item.Key, item => item.Value.Revision, StringComparer.Ordinal);
     }
 
-    private static bool FullyCovered(TaskProjectData data, IReadOnlyList<ObservedIssue> sources)
-    {
-        return sources.All(source =>
-        {
-            var inventory = data.Inventories.FirstOrDefault(item => item.Source.Issue.Id == source.Issue.Id
-                && item.Source.Revision == source.Revision);
-            var covered = data.Tasks.SelectMany(task => task.Current.Sources)
-                .Where(item => item.Snapshot.Issue.Id == source.Issue.Id && item.Snapshot.Revision == source.Revision)
-                .SelectMany(item => item.Coverage.Select(coverage => coverage.RequirementId)).ToHashSet(StringComparer.Ordinal);
-            return inventory?.Requirements.All(item => covered.Contains(item.Id)) == true;
-        });
-    }
-
-    private static HashSet<long> ChangedAdmittedSources(TaskProjectData data, IReadOnlyList<ObservedIssue> sources)
+    private static HashSet<long> ChangedAdmittedSources(TaskProjectData data, IReadOnlyList<TaskIssueSelection> sources)
     {
         return data.Tasks.SelectMany(task => task.Current.Sources)
-            .Where(item => sources.Any(source => source.Issue.Id == item.Snapshot.Issue.Id && source.Revision != item.Snapshot.Revision))
-            .Select(item => item.Snapshot.Issue.Id).ToHashSet();
-    }
-
-    private static bool SameSelection(IReadOnlyList<ObservedIssue> first, IReadOnlyList<ObservedIssue> second)
-    {
-        return first.Select(item => (item.Issue.Id, item.Revision)).Order().SequenceEqual(
-            second.Select(item => (item.Issue.Id, item.Revision)).Order());
+            .Where(item => sources.Any(source => source.IssueId == item.Source.IssueId && source.Revision != item.Source.Revision))
+            .Select(item => item.Source.IssueId).ToHashSet();
     }
 
     private static Guid WorkspaceId(WorkspaceState state, RepositoryIdentity project)
@@ -378,8 +366,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         string? blocker = null;
         try
         {
-            var selection = task.Current.Sources.Select(source =>
-                new TaskIssueSelection(source.Snapshot.Issue.Id, source.Snapshot.Revision)).ToArray();
+            var selection = task.Current.Sources.Select(source => source.Source).ToArray();
             var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
             var target = task.Current.TargetBranch == context.Target.Branch ? context.Target
                 : await workspace.ReadTaskBranchAsync(context, task.Current.TargetBranch, cancellationToken).ConfigureAwait(false);
@@ -431,11 +418,11 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     }
 
     private static async Task<TaskPreparation> RecordFailureAsync(ITaskProjectClaim claim, TaskPreparation preparation,
-        PreparationStatus status, string diagnostic, CancellationToken cancellationToken)
+        IReadOnlyList<ObservedIssue> observed, PreparationStatus status, string diagnostic, CancellationToken cancellationToken)
     {
         var current = claim.Data.Preparations.FirstOrDefault(item => item.Id == preparation.Id) ?? preparation;
         var failed = current with { Status = status, Diagnostic = diagnostic, };
-        await claim.WriteAsync(WithPreparation(claim.Data, failed), cancellationToken).ConfigureAwait(false);
+        await claim.WriteAsync(WithPreparation(claim.Data.WithIssueSnapshots(observed), failed), cancellationToken).ConfigureAwait(false);
         return failed;
     }
 }

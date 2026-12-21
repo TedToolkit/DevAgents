@@ -1,3 +1,3 @@
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
-public sealed record TaskSource(ObservedIssue Snapshot, IReadOnlyList<TaskCoverage> Coverage);
+public sealed record TaskSource(TaskIssueSelection Source, IReadOnlyList<TaskCoverage> Coverage);

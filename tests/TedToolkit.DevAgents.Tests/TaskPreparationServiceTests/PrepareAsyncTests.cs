@@ -30,8 +30,8 @@ internal sealed class PrepareAsyncTests
         var initialReceipt = result.Receipts!.Single();
         await Assert.That(initialReceipt.Checks).Contains(PreparationCheck.StructuredPlannerResult);
         await Assert.That(initialReceipt.Checks).Contains(PreparationCheck.AtomicAdmission);
-        await Assert.That(initialReceipt.Sources.Single().Revision).IsEqualTo(source.Revision);
-        await Assert.That(initialReceipt.ProposalDigest).IsNotNull();
+        await Assert.That(initialReceipt.Sources.Single().Source.Revision).IsEqualTo(source.Revision);
+        await Assert.That(initialReceipt.AttemptDigest).IsNotNull();
         var read = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(read.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Backlog);
         var id = read.Tasks.Single().Task.Id;
@@ -47,7 +47,23 @@ internal sealed class PrepareAsyncTests
         await Assert.That(restored.Tasks.Single().Task.Id).IsEqualTo(id);
         await Assert.That(restored.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Ready);
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
-        await Assert.That(restored.Tasks.Single().Task.Current.Sources.Single().Snapshot.Issue.Body).IsEqualTo(source.Issue.Body);
+        await Assert.That(restored.IssueSnapshots.Single().Issue.Body).IsEqualTo(source.Issue.Body);
+        await Assert.That(restored.Tasks.Single().Task.Current.Sources.Single().Source).IsEqualTo(source.Reference);
+        await Assert.That(restored.Inventories.Single().Source).IsEqualTo(source.Reference);
+
+        var file = Directory.EnumerateFiles(statePath, "*.json", SearchOption.AllDirectories).Single();
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false));
+        var state = document.RootElement;
+        await Assert.That(state.GetProperty("schemaVersion").GetInt32()).IsEqualTo(TaskProjectData.CurrentSchemaVersion);
+        await Assert.That(state.GetProperty("issueSnapshots").GetArrayLength()).IsEqualTo(1);
+        await Assert.That(state.GetProperty("inventories").GetArrayLength()).IsEqualTo(1);
+        var persistedTaskSource = state.GetProperty("tasks")[0].GetProperty("revisions")[0].GetProperty("sources")[0];
+        await Assert.That(persistedTaskSource.TryGetProperty("snapshot", out _)).IsFalse();
+        await Assert.That(persistedTaskSource.GetProperty("source").GetProperty("issueId").GetInt64()).IsEqualTo(source.Issue.Id);
+        await Assert.That(persistedTaskSource.GetProperty("coverage")[0].TryGetProperty("requirement", out _)).IsFalse();
+        var persistedRequest = state.GetProperty("preparations")[0];
+        await Assert.That(persistedRequest.GetProperty("sources")[0].TryGetProperty("issue", out _)).IsFalse();
+        await Assert.That(persistedRequest.GetProperty("receipts")[0].TryGetProperty("checks", out _)).IsFalse();
     }
 
     /// <summary>
@@ -78,7 +94,8 @@ internal sealed class PrepareAsyncTests
         await Assert.That(receipt.TaskRevisions.Count).IsEqualTo(0);
         await Assert.That(receipt.Checks).Contains(PreparationCheck.AtomicPreparation);
         await Assert.That(receipt.Checks.Contains(PreparationCheck.AtomicAdmission)).IsFalse();
-        await Assert.That(receipt.Inventories.Single().IssueId).IsEqualTo(source.Issue.Id);
+        await Assert.That(receipt.Sources.Single().Source.IssueId).IsEqualTo(source.Issue.Id);
+        await Assert.That(receipt.Sources.Single().InventoryDigest).IsNotNull();
         var restored = await new TaskPreparationService(fixture.Service, new TaskProjectStore(statePath), agents, TimeProvider.System)
             .ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(restored.Tasks.Count).IsEqualTo(0);
@@ -224,6 +241,10 @@ internal sealed class PrepareAsyncTests
         var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(view.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Backlog);
         await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNull();
+        await Assert.That(view.IssueSnapshots.Count).IsEqualTo(2);
+        await Assert.That(view.IssueSnapshots.Single(item => item.Reference == source.Reference).Issue.Body).IsEqualTo(source.Issue.Body);
+        await Assert.That(view.IssueSnapshots.Single(item => item.Reference == updated.Reference).Issue.Body).IsEqualTo(updated.Issue.Body);
+        await Assert.That(view.Tasks.Single().Task.Current.Sources.Single().Source).IsEqualTo(source.Reference);
     }
 
     /// <summary>
@@ -358,7 +379,7 @@ internal sealed class PrepareAsyncTests
         var claim = await store.ClaimAsync(workspaceId, project, CancellationToken.None).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
-            var changed = receipt with { ProposalDigest = "changed", };
+            var changed = receipt with { AttemptDigest = "changed", };
             var corrupted = prepared with { Receipts = [changed,], };
             var current = claim.Data;
             await Assert.That(() => claim.WriteAsync(current with { Preparations = [corrupted,], }, CancellationToken.None))
@@ -370,6 +391,10 @@ internal sealed class PrepareAsyncTests
             var inventory = current.Inventories.Single();
             var changedInventory = inventory with { Requirements = [.. inventory.Requirements, new("added", "Other", "main"),], };
             await Assert.That(() => claim.WriteAsync(current with { Inventories = [changedInventory,], }, CancellationToken.None))
+                .Throws<InvalidOperationException>();
+            var snapshot = current.IssueSnapshots.Single();
+            var changedSnapshot = snapshot with { Issue = snapshot.Issue with { Url = new("https://github.com/other/issues/1"), }, };
+            await Assert.That(() => claim.WriteAsync(current with { IssueSnapshots = [changedSnapshot,], }, CancellationToken.None))
                 .Throws<InvalidOperationException>();
             await Assert.That(claim.Data.Preparations.Single().Receipts!.Single().Id).IsEqualTo(receipt.Id);
             var duplicate = current.Tasks.Single() with { Id = Guid.NewGuid(), Number = current.Tasks.Single().Number + 1, };
@@ -398,6 +423,23 @@ internal sealed class PrepareAsyncTests
         var file = Directory.EnumerateFiles(path, "*.json", SearchOption.AllDirectories).Single();
         var original = await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false);
         var node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        node["preparations"]![0]!["receipts"]![1]!["sources"]![0]!["inventoryDigest"] = null;
+        await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        node["issueSnapshots"]![0]!["issue"]!["url"] = "https://github.com/other/issues/1";
+        await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        node["issueSnapshots"] = new System.Text.Json.Nodes.JsonArray();
+        await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        var snapshots = node["issueSnapshots"]!.AsArray();
+        snapshots.Add(snapshots[0]!.DeepClone());
+        await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
         node["preparations"]![0]!["attempts"]![0]!["sessionId"] = "changed";
         await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
@@ -407,6 +449,33 @@ internal sealed class PrepareAsyncTests
         await File.WriteAllTextAsync(file, invalid, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
         await Assert.That(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(invalid);
+    }
+
+    /// <summary>
+    /// An unpublished legacy schema cannot be silently replaced by an empty state that permits duplicated work.
+    /// </summary>
+    [Test]
+    public async Task PreservesUnsupportedLegacyStateAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(source);
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var path = Path.Combine(fixture.Root, "task-state");
+        var store = new TaskProjectStore(path);
+        var service = new TaskPreparationService(fixture.Service, store, new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        var prepared = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        var file = Directory.EnumerateFiles(path, "*.json", SearchOption.AllDirectories).Single();
+        const string legacy = "{ \"schemaVersion\": 1, \"tasks\": [] }";
+        await File.WriteAllTextAsync(file, legacy, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => service.ReadAsync(project, CancellationToken.None)).Throws<InvalidDataException>();
+        await Assert.That(() => service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None))
+            .Throws<InvalidDataException>();
+        await Assert.That(() => service.QueueAsync(project, prepared.TaskIds.Single(), CancellationToken.None))
+            .Throws<InvalidDataException>();
+        await Assert.That(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(legacy);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
     }
 
     internal static RuntimeFixture CreateRuntime(ObservedIssue source)

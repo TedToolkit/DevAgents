@@ -229,7 +229,7 @@
                             <ComboBox x:Name="PreparationRequests" ItemsSource="{Binding PreparationRequests}" SelectedItem="{Binding SelectedPreparation}"
                                       HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="dto:TaskPreparation">
+                                    <DataTemplate x:DataType="models:TaskPreparationItem">
                                         <TextBlock Text="{Binding ., Converter={StaticResource TaskPresentation}}" />
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>

@@ -24,10 +24,12 @@ internal sealed class RoundTripTests
             var claim = await store.ClaimAsync(workspace, project, CancellationToken.None).ConfigureAwait(false);
             await using (claim.ConfigureAwait(false))
             {
-                var request = new TaskPreparation(id, [Source(project),], "development", false, PreparationStatus.NeedsInput,
+                var source = Source(project);
+                var request = new TaskPreparation(id, [source.Reference,], "development", false, PreparationStatus.NeedsInput,
                     [], [], [], null, "Clarify");
                 var before = claim.Data;
-                await claim.WriteAsync(before with { Preparations = [request,], }, CancellationToken.None).ConfigureAwait(false);
+                await claim.WriteAsync(before with { Preparations = [request,], IssueSnapshots = [source,], }, CancellationToken.None)
+                    .ConfigureAwait(false);
                 await Assert.That(() => claim.WriteAsync(before, CancellationToken.None)).Throws<InvalidOperationException>();
             }
 
@@ -61,9 +63,11 @@ internal sealed class RoundTripTests
             {
                 var attempt = new PreparationAttempt(DateTimeOffset.UnixEpoch, RuntimeKind.Codex, "fixture", "session", "run", null,
                     Targets: [new("development", new string('a', 40)),]);
-                var request = new TaskPreparation(id, [Source(project),], "development", false, PreparationStatus.Preparing,
+                var source = Source(project);
+                var request = new TaskPreparation(id, [source.Reference,], "development", false, PreparationStatus.Preparing,
                     [attempt,], [], [], null, null);
-                await claim.WriteAsync(claim.Data with { Preparations = [request,], }, CancellationToken.None).ConfigureAwait(false);
+                await claim.WriteAsync(claim.Data with { Preparations = [request,], IssueSnapshots = [source,], }, CancellationToken.None)
+                    .ConfigureAwait(false);
                 var active = await store.ReadAsync(workspace, project, CancellationToken.None).ConfigureAwait(false);
                 await Assert.That(active.Preparations.Single().Status).IsEqualTo(PreparationStatus.Preparing);
             }

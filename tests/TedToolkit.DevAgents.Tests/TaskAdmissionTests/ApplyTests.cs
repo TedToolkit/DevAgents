@@ -20,10 +20,10 @@ internal sealed class ApplyTests
         var preparation = Prepare([source,]);
         var proposal = Plan([source,],
             [Delivery("first", source, "r1", "One"), Delivery("second", source, "r2", "Two"),]);
-        var applied = TaskAdmission.Apply(Empty(), preparation, proposal, _targets);
+        var applied = Apply(Empty(), preparation, proposal, _targets);
         await Assert.That(applied.Tasks.Count).IsEqualTo(2);
         await Assert.That(applied.Tasks.Select(task => task.Id).Distinct().Count()).IsEqualTo(2);
-        await Assert.That(applied.Tasks.All(task => task.Current.Sources[0].Snapshot.Revision == source.Revision)).IsTrue();
+        await Assert.That(applied.Tasks.All(task => task.Current.Sources[0].Source.Revision == source.Revision)).IsTrue();
         await Assert.That(applied.Tasks.All(task => task.QueueOrder is null)).IsTrue();
         await Assert.That(applied.Inventories[0].Requirements.Count).IsEqualTo(2);
     }
@@ -38,7 +38,7 @@ internal sealed class ApplyTests
         var preparation = Prepare([source,]);
         var proposal = Plan([source,],
             [Delivery("first", source, "r1", "One"), Delivery("second", source, "r1", "Two"),]);
-        await Assert.That(() => TaskAdmission.Apply(Empty(), preparation, proposal, _targets))
+        await Assert.That(() => Apply(Empty(), preparation, proposal, _targets))
             .Throws<InvalidDataException>();
     }
 
@@ -50,13 +50,13 @@ internal sealed class ApplyTests
     {
         var first = Source(10);
         var second = Source(11);
-        var prior = TaskAdmission.Apply(Empty(), Prepare([first,]), Plan([first,],
+        var prior = Apply(Empty(), Prepare([first,]), Plan([first,],
             [Delivery("first", first, "r1", "One"),]), _targets);
         var task = prior.Tasks.Single();
         var criterion = task.Current.AcceptanceCriteria.Single();
         var next = new PlannerProposal([new(second.Issue.Id, second.Revision, [new("r1", "One"),]),], [],
             [new(task.Id, task.Current.Revision, [new(second.Issue.Id, second.Revision, "r1", [criterion.Id,]),]),], [], "Reuse");
-        var applied = TaskAdmission.Apply(prior, Prepare([second,]), next, _targets);
+        var applied = Apply(prior, Prepare([second,]), next, _targets);
         await Assert.That(applied.Tasks.Count).IsEqualTo(1);
         await Assert.That(applied.Tasks[0].Id).IsEqualTo(task.Id);
         await Assert.That(applied.Tasks[0].Revisions.Count).IsEqualTo(2);
@@ -74,7 +74,7 @@ internal sealed class ApplyTests
         var first = Delivery("a", source, "r1", "One") with { Prerequisites = [new("b", null, null, "B completed"),], };
         var second = Delivery("b", source, "r2", "Two") with { Prerequisites = [new("a", null, null, "A completed"),], };
         var proposal = Plan([source,], [first, second,]);
-        await Assert.That(() => TaskAdmission.Apply(Empty(), Prepare([source,]), proposal, _targets)).Throws<InvalidDataException>();
+        await Assert.That(() => Apply(Empty(), Prepare([source,]), proposal, _targets)).Throws<InvalidDataException>();
     }
 
     /// <summary>
@@ -88,16 +88,16 @@ internal sealed class ApplyTests
         var first = Delivery("a", source, "r1", "One");
         var plan = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("r1", "One"), new("r2", "Two"),]),],
             [first,], [], [new(source.Issue.Id, source.Revision, "r2", "Clarify the second outcome."),], "Partial");
-        var prior = TaskAdmission.Apply(Empty(), preparation, plan, _targets);
+        var prior = Apply(Empty(), preparation, plan, _targets);
         await Assert.That(prior.Tasks.Count).IsEqualTo(1);
         await Assert.That(prior.Preparations.Single().Status).IsEqualTo(PreparationStatus.NeedsInput);
         var stored = prior.Inventories.Single().Requirements;
         var retry = new PlannerProposal([new(source.Issue.Id, source.Revision, stored),],
             [Delivery("b", source, stored[1].Id, "Two"),], [], [], "Resolve remaining work");
-        var applied = TaskAdmission.Apply(prior, preparation, retry, _targets);
+        var applied = Apply(prior, preparation, retry, _targets);
         await Assert.That(applied.Tasks.Count).IsEqualTo(2);
         await Assert.That(applied.Tasks[0].Id).IsEqualTo(prior.Tasks[0].Id);
-        await Assert.That(() => TaskAdmission.Apply(prior, preparation, plan, _targets)).Throws<InvalidDataException>();
+        await Assert.That(() => Apply(prior, preparation, plan, _targets)).Throws<InvalidDataException>();
     }
 
     /// <summary>
@@ -108,10 +108,50 @@ internal sealed class ApplyTests
     {
         var first = Source(10);
         var second = Source(11);
-        var prior = TaskAdmission.Apply(Empty(), Prepare([first,]), Plan([first,],
+        var prior = Apply(Empty(), Prepare([first,]), Plan([first,],
             [Delivery("a", first, "r1", "One"),]), _targets);
         var duplicate = Plan([second,], [Delivery("b", second, "r2", "One"),]);
-        await Assert.That(() => TaskAdmission.Apply(prior, Prepare([second,]), duplicate, _targets)).Throws<InvalidDataException>();
+        await Assert.That(() => Apply(prior, Prepare([second,]), duplicate, _targets)).Throws<InvalidDataException>();
+    }
+
+    /// <summary>
+    /// Cosmetic title, delivery or proof changes cannot create another Task for the same change and result.
+    /// </summary>
+    [Test]
+    public async Task RejectsDuplicateDespiteDifferentProofAsync()
+    {
+        var first = Source(10);
+        var second = Source(11);
+        var prior = Apply(Empty(), Prepare([first,]), Plan([first,],
+            [Delivery("a", first, "r1", "One"),]), _targets);
+        var other = Delivery("b", second, "r2", "One") with
+        {
+            Title = "Different title", Deliverable = "Different delivery wording",
+            AcceptanceCriteria = [new("criterion", "One", "Different proof wording"),],
+        };
+        var duplicate = Plan([second,], [other,]);
+        await Assert.That(() => Apply(prior, Prepare([second,]), duplicate, _targets)).Throws<InvalidDataException>();
+    }
+
+    /// <summary>
+    /// A delivery must describe the intended change and how its acceptance result will be verified.
+    /// </summary>
+    [Test]
+    [Arguments("scope")]
+    [Arguments("objective")]
+    [Arguments("proof")]
+    public async Task RejectsIncompleteChangeContractAsync(string field)
+    {
+        var source = Source(10);
+        var delivery = Delivery("a", source, "r1", "One");
+        delivery = field switch
+        {
+            "scope" => delivery with { Scope = [], },
+            "objective" => delivery with { Objective = "", },
+            _ => delivery with { AcceptanceCriteria = [new("criterion", "One", ""),], },
+        };
+        var proposal = Plan([source,], [delivery,]);
+        await Assert.That(() => Apply(Empty(), Prepare([source,]), proposal, _targets)).Throws<InvalidDataException>();
     }
 
     /// <summary>
@@ -138,7 +178,7 @@ internal sealed class ApplyTests
                 [new("r1", "Requirement"),])).ToArray(),
             [Delivery("independent", independent, "r1", "Independent"), dependentDelivery, thirdDelivery,], [],
             [new(missing.Issue.Id, missing.Revision, "r1", "Clarify this requirement."),], "Independent work stays available.");
-        var result = TaskAdmission.Apply(Empty(), Prepare(sources), proposal, _targets);
+        var result = Apply(Empty(), Prepare(sources), proposal, _targets);
         await Assert.That(result.Tasks.Count).IsEqualTo(1);
         await Assert.That(result.Tasks.Single().Current.Title).IsEqualTo("Independent");
         await Assert.That(result.Preparations.Single().Questions.Count).IsEqualTo(3);
@@ -153,7 +193,7 @@ internal sealed class ApplyTests
         var source = Source(10);
         var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("r1", "Release work", "release"),]),],
             [Delivery("main", source, "r1", "Release work"),], [], [], "Incompatible target");
-        await Assert.That(() => TaskAdmission.Apply(Empty(), Prepare([source,]), proposal, _targets)).Throws<InvalidDataException>();
+        await Assert.That(() => Apply(Empty(), Prepare([source,]), proposal, _targets)).Throws<InvalidDataException>();
     }
 
     /// <summary>
@@ -168,7 +208,7 @@ internal sealed class ApplyTests
             [Delivery("main", source, "r1", "Outcome"), Delivery("release", source, "r2", "Outcome") with { TargetBranch = "release", },],
             [], [], "Same outcome on two targets");
         var targets = new Dictionary<string, string>(_targets) { ["release"] = new('b', 40), };
-        var result = TaskAdmission.Apply(Empty(), Prepare([source,]), proposal, targets);
+        var result = Apply(Empty(), Prepare([source,]), proposal, targets);
         await Assert.That(result.Tasks.Count).IsEqualTo(2);
         await Assert.That(result.Tasks.Select(task => task.Current.TargetBranch)).Contains("development");
         await Assert.That(result.Tasks.Select(task => task.Current.TargetBranch)).Contains("release");
@@ -192,7 +232,7 @@ internal sealed class ApplyTests
         var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision,
                 [new("outcome", "Change behavior"), new("frame", "Preserve the existing API", Kind: TaskCriterionKind.Frame),]),],
             [delivery,], [], [], "Outcome and preserved API");
-        var result = TaskAdmission.Apply(Empty(), Prepare([source,]), proposal, _targets);
+        var result = Apply(Empty(), Prepare([source,]), proposal, _targets);
         await Assert.That(result.Tasks.Single().Current.AcceptanceCriteria.Select(item => item.Kind)).Contains(TaskCriterionKind.Frame);
         await Assert.That(result.Inventories.Single().Requirements.Select(item => item.Kind)).Contains(TaskCriterionKind.Frame);
     }
@@ -212,7 +252,7 @@ internal sealed class ApplyTests
         };
         var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("r1", "Result", Kind: requirementKind),]),],
             [delivery,], [], [], "Incompatible classification");
-        await Assert.That(() => TaskAdmission.Apply(Empty(), Prepare([source,]), proposal, _targets)).Throws<InvalidDataException>();
+        await Assert.That(() => Apply(Empty(), Prepare([source,]), proposal, _targets)).Throws<InvalidDataException>();
     }
 
     private static TaskProjectData Empty()
@@ -227,9 +267,16 @@ internal sealed class ApplyTests
         return new(issue, IssueIntake.Revision(issue, _project.RepositoryId), true);
     }
 
-    private static TaskPreparation Prepare(ObservedIssue[] sources)
+    private static (TaskPreparation Request, ObservedIssue[] Sources) Prepare(ObservedIssue[] sources)
     {
-        return new(Guid.NewGuid(), sources, "development", false, PreparationStatus.Preparing, [], [], [], null, null);
+        return (new(Guid.NewGuid(), sources.Select(item => item.Reference).ToArray(), "development", false,
+            PreparationStatus.Preparing, [], [], [], null, null), sources);
+    }
+
+    private static TaskProjectData Apply(TaskProjectData data, (TaskPreparation Request, ObservedIssue[] Sources) input,
+        PlannerProposal proposal, IReadOnlyDictionary<string, string> targets)
+    {
+        return TaskAdmission.Apply(data.WithIssueSnapshots(input.Sources), input.Request, proposal, targets);
     }
 
     private static PlannerProposal Plan(ObservedIssue[] sources, PlannerProposal.Delivery[] tasks)

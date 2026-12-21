@@ -168,7 +168,7 @@ internal sealed class PreparationControlsTests
                 await Assert.That(retry.IsEnabled).IsTrue();
                 await ((IAsyncRelayCommand)retry.Command!).ExecuteAsync(null).ConfigureAwait(true);
                 var task = model.ProjectTasks.Single().Task;
-                await Assert.That(task.Current.Sources.Single().Snapshot.Revision).IsEqualTo(current.Revision);
+                await Assert.That(task.Current.Sources.Single().Source.Revision).IsEqualTo(current.Revision);
                 await Assert.That(task.QueueOrder).IsNull();
                 await Assert.That(model.PreparationRequests.Count).IsEqualTo(2);
             }

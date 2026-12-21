@@ -126,8 +126,17 @@ public sealed class TaskProjectStore : ITaskProjectStore
 
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         await using var lifetime = stream.ConfigureAwait(false);
-        var data = await JsonSerializer.DeserializeAsync(stream, TaskProjectJsonContext.Default.TaskProjectData, cancellationToken)
-            .ConfigureAwait(false) ?? throw new InvalidDataException("Task state is empty.");
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var version)
+            || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var schema)
+            || schema != TaskProjectData.CurrentSchemaVersion)
+        {
+            throw new InvalidDataException("Task state uses an unsupported schema. The existing file has been preserved.");
+        }
+
+        var data = root.Deserialize(TaskProjectJsonContext.Default.TaskProjectData)
+            ?? throw new InvalidDataException("Task state is empty.");
         TaskProjectData.Validate(data, workspaceId, project);
         return data;
     }

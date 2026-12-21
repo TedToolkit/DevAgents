@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Data.Converters;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Desktop.Models;
 using TedToolkit.DevAgents.Desktop.ViewModels;
 
 namespace TedToolkit.DevAgents.Desktop.Services;
@@ -14,8 +15,7 @@ internal sealed class TaskPresentationConverter : IValueConverter
         return value switch
         {
             PreparedTaskStatus status => WorkspaceBrowserViewModel.TaskStatusText(status),
-            TaskPreparation preparation => WorkspaceBrowserViewModel.PreparationStatusText(preparation.Status) + " · "
-                + string.Join(", ", preparation.Sources.Select(source => $"#{source.Issue.Number}")),
+            TaskPreparationItem item => WorkspaceBrowserViewModel.PreparationStatusText(item.Request.Status) + " · " + item.SourceLabel,
             _ => null,
         };
     }

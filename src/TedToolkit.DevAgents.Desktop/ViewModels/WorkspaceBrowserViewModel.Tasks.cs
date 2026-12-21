@@ -5,12 +5,17 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Desktop.Models;
 
 namespace TedToolkit.DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
     private long _taskReadGeneration;
+
+    private Dictionary<TaskIssueSelection, ObservedIssue> _issueSnapshots = [];
+
+    private Dictionary<TaskIssueSelection, RequirementInventory> _requirementInventories = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
@@ -30,7 +35,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial IReadOnlyList<TaskOverview> ProjectTasks { get; set; } = [];
 
     [ObservableProperty]
-    public partial IReadOnlyList<TaskPreparation> PreparationRequests { get; set; } = [];
+    public partial IReadOnlyList<TaskPreparationItem> PreparationRequests { get; set; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskDetail))]
@@ -40,7 +45,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PreparationDetail))]
     [NotifyPropertyChangedFor(nameof(CanRetryPreparation))]
-    public partial TaskPreparation? SelectedPreparation { get; set; }
+    public partial TaskPreparationItem? SelectedPreparation { get; set; }
 
     public bool CanPrepareIssues
     {
@@ -66,10 +71,10 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _taskService is not null && !TaskBusy && SelectedProject is { Issues.State: IssueSyncState.Fresh, } project
-                && SelectedPreparation is { } request
+                && SelectedPreparation?.Request is { } request
                 && request.Status is PreparationStatus.NeedsInput or PreparationStatus.Failed or PreparationStatus.Interrupted
                 && request.Sources.All(previous => project.Issues.Issues.Any(source =>
-                    source.IsCandidate && source.Issue.Id == previous.Issue.Id));
+                    source.IsCandidate && source.Issue.Id == previous.IssueId));
         }
     }
 
@@ -85,7 +90,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return ProjectTasks.Where(task => task.Task.Current.Sources.Any(source => source.Snapshot.Issue.Id == SelectedIssue?.Issue.Id))
+            return ProjectTasks.Where(task => task.Task.Current.Sources.Any(source => source.Source.IssueId == SelectedIssue?.Issue.Id))
                 .ToArray();
         }
     }
@@ -131,9 +136,15 @@ internal sealed partial class WorkspaceBrowserViewModel
             text.AppendLine().AppendLine(Localization.Tasks.SourceIssues);
             foreach (var source in definition.Sources)
             {
-                var issue = source.Snapshot.Issue;
+                if (!_issueSnapshots.TryGetValue(source.Source, out var snapshot)
+                    || !_requirementInventories.TryGetValue(source.Source, out var inventory))
+                {
+                    continue;
+                }
+
+                var issue = snapshot.Issue;
                 text.AppendLine(CultureInfo.CurrentCulture, $"#{issue.Number} · {issue.Title}").AppendLine(issue.Url.ToString())
-                    .AppendLine(source.Snapshot.Revision).AppendLine(issue.Body)
+                    .AppendLine(snapshot.Revision).AppendLine(issue.Body)
                     .AppendLine(CultureInfo.CurrentCulture, $"State: {issue.State} · Updated: {issue.UpdatedAt:g}")
                     .AppendLine(CultureInfo.CurrentCulture, $"Assignees: {string.Join(", ", issue.Assignees.Select(item => item.Login))}")
                     .AppendLine(CultureInfo.CurrentCulture, $"Labels: {string.Join(", ", issue.Labels.Select(item => item.Name))}")
@@ -142,7 +153,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 {
                     var criteria = definition.AcceptanceCriteria.Where(item => coverage.CriterionIds.Contains(item.Id))
                         .Select(item => item.Outcome);
-                    text.AppendLine(CultureInfo.CurrentCulture, $"• {coverage.Requirement} → {string.Join("; ", criteria)}");
+                    var requirement = inventory.Requirements.FirstOrDefault(item => item.Id == coverage.RequirementId)?.Text;
+                    text.AppendLine(CultureInfo.CurrentCulture, $"• {requirement} → {string.Join("; ", criteria)}");
                 }
 
                 text.AppendLine();
@@ -156,14 +168,14 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            if (SelectedPreparation is not { } request)
+            if (SelectedPreparation is not { } selected)
             {
                 return "";
             }
 
             var text = new StringBuilder();
-            var references = string.Join(", ", request.Sources.Select(source => $"#{source.Issue.Number}"));
-            text.AppendLine(CultureInfo.CurrentCulture, $"{PreparationStatusText(request.Status)} · {references}")
+            var request = selected.Request;
+            text.AppendLine(CultureInfo.CurrentCulture, $"{PreparationStatusText(request.Status)} · {selected.SourceLabel}")
                 .AppendLine(request.Diagnostic)
                 .AppendLine(CultureInfo.CurrentCulture, $"Target: {request.EffectiveTarget} · {request.PlanningRevision}")
                 .AppendLine().AppendLine(Localization.Tasks.AssessedByPlanner).AppendLine(request.Rationale)
@@ -208,7 +220,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             foreach (var question in request.Questions)
             {
-                var number = request.Sources.FirstOrDefault(source => source.Issue.Id == question.IssueId)?.Issue.Number;
+                var reference = request.Sources.First(source => source.IssueId == question.IssueId);
+                var number = _issueSnapshots.GetValueOrDefault(reference)?.Issue.Number;
                 text.AppendLine(CultureInfo.CurrentCulture, $"• #{number}: {question.Question}");
             }
 
@@ -232,13 +245,13 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private Task RetryPreparationAsync(CancellationToken cancellationToken)
     {
-        if (!CanRetryPreparation || SelectedPreparation is not { } request || SelectedProject is not { } project)
+        if (!CanRetryPreparation || SelectedPreparation?.Request is not { } request || SelectedProject is not { } project)
         {
             return Task.CompletedTask;
         }
 
         var selected = project.Issues.Issues.Where(source => source.IsCandidate
-            && request.Sources.Any(previous => previous.Issue.Id == source.Issue.Id)).ToArray();
+            && request.Sources.Any(previous => previous.IssueId == source.Issue.Id)).ToArray();
         return PrepareSelectedAsync(request.Queue, selected, cancellationToken);
     }
 
@@ -301,7 +314,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             await LoadTaskDataAsync().ConfigureAwait(true);
             if (SamePresentationScope(root, project.Registration.Identity))
             {
-                SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Id == result.Id);
+                SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == result.Id);
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
@@ -345,11 +358,14 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             var task = SelectedTask?.Task.Id;
-            var preparation = SelectedPreparation?.Id;
+            var preparation = SelectedPreparation?.Request.Id;
+            _issueSnapshots = result.IssueSnapshots.ToDictionary(item => item.Reference);
+            _requirementInventories = result.Inventories.ToDictionary(item => item.Source);
             ProjectTasks = result.Tasks;
-            PreparationRequests = result.Preparations;
+            PreparationRequests = result.Preparations.Select(request => new TaskPreparationItem(request,
+                string.Join(", ", request.Sources.Select(source => $"#{_issueSnapshots[source].Issue.Number}")))).ToArray();
             SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == task);
-            SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Id == preparation);
+            SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == preparation);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or System.Text.Json.JsonException)
