@@ -80,4 +80,31 @@ internal sealed class IssueSynchronizationTests
         await Assert.That(current.State).IsEqualTo(IssueSyncState.Fresh);
         await Assert.That(current.Issues.Count).IsEqualTo(0);
     }
+
+    [Test]
+    public async Task ExplicitAccountCheckInvalidatesPreviouslyFreshIssuesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var connection = fixture.Service.State.Connections[0].Connection;
+        fixture.AccountId = 99;
+        await Assert.That(() => fixture.Service.RegisterAsync(fixture.Checkout, "origin", connection.Id, false, CancellationToken.None))
+            .Throws<ProviderReadException>();
+        await Assert.That(fixture.Service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Disconnected);
+        await Assert.That(fixture.Service.State.Projects[0].Issues.Issues.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task CorruptExternalManifestReportsMetadataConflictWithoutLosingObservationAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        fixture.Repository = fixture.Repository with { FullName = "owner/renamed", };
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "devagents.workspace.json"), "{").ConfigureAwait(false);
+        await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        var project = fixture.Service.State.Projects[0];
+        await Assert.That(project.Diagnostic).IsEqualTo("Workspace metadata changed externally. Reopen the workspace.");
+        await Assert.That(project.Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        await Assert.That(project.Registration.LastKnownFullName).IsEqualTo("owner/repo");
+    }
 }

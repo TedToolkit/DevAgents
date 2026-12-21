@@ -523,21 +523,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
 
             if (invalidAuthority)
             {
-                _connected.Remove(connection.Id);
-                var linked = _slots.Values.Where(item => item.Observation.Registration.ConnectionId == connection.Id)
-                    .Select(item => item.Observation.Registration).ToArray();
-                foreach (var linkedProject in linked)
-                {
-                    ReplaceSlot(linkedProject);
-                    var disconnected = _slots[linkedProject.Identity];
-                    disconnected.Observation = disconnected.Observation with
-                    {
-                        Issues = Empty(IssueSyncState.Disconnected, "Reconnect the GitHub account."),
-                    };
-                    disconnected.Due = DateTimeOffset.UtcNow.AddSeconds(linkedProject.IssueSyncIntervalSeconds);
-                }
-
-                Publish();
+                InvalidateConnection(connection.Id);
                 return;
             }
 
@@ -567,7 +553,8 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
                         }, CancellationToken.None).ConfigureAwait(false);
                         registration = updated;
                     }
-                    catch (Exception exception) when (exception is IOException or InvalidOperationException)
+                    catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException
+                        or UnauthorizedAccessException or System.Text.Json.JsonException)
                     {
                         localDiagnostic = "Workspace metadata changed externally. Reopen the workspace.";
                     }
@@ -654,20 +641,48 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
 
     private async Task<string> GetVerifiedTokenAsync(GitHubConnection connection, CancellationToken cancellationToken)
     {
-        var secret = await credentials.ReadAsync(connection.Id, cancellationToken).ConfigureAwait(false);
-        var token = secret?.Token;
-        if (string.IsNullOrWhiteSpace(token))
+        try
         {
-            throw new ProviderReadException("No credential is available. Reconnect the GitHub account.", true, false);
+            var secret = await credentials.ReadAsync(connection.Id, cancellationToken).ConfigureAwait(false);
+            var token = secret?.Token;
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                throw new ProviderReadException("No credential is available. Reconnect the GitHub account.", true, false);
+            }
+
+            var account = await github.VerifyAccountAsync(token, cancellationToken).ConfigureAwait(false);
+            if (account.Id != connection.AccountId)
+            {
+                throw new ProviderReadException("The credential belongs to a different GitHub account. Reconnect.", true, false);
+            }
+
+            SetConnected(connection.Id, secret!.SessionOnly);
+            return token;
+        }
+        catch (ProviderReadException exception) when (exception.AuthorityInvalid)
+        {
+            InvalidateConnection(connection.Id);
+            throw;
+        }
+    }
+
+    private void InvalidateConnection(Guid connectionId)
+    {
+        _connected.Remove(connectionId);
+        var linked = _slots.Values.Where(item => item.Observation.Registration.ConnectionId == connectionId)
+            .Select(item => item.Observation.Registration).ToArray();
+        foreach (var project in linked)
+        {
+            ReplaceSlot(project);
+            var disconnected = _slots[project.Identity];
+            disconnected.Observation = disconnected.Observation with
+            {
+                Issues = Empty(IssueSyncState.Disconnected, "Reconnect the GitHub account."),
+            };
+            disconnected.Due = DateTimeOffset.UtcNow.AddSeconds(project.IssueSyncIntervalSeconds);
         }
 
-        var account = await github.VerifyAccountAsync(token, cancellationToken).ConfigureAwait(false);
-        if (account.Id != connection.AccountId)
-        {
-            throw new ProviderReadException("The credential belongs to a different GitHub account. Reconnect.", true, false);
-        }
-
-        return token;
+        Publish();
     }
 
     private static IssueObservation Reevaluate(IssueObservation issues, ProjectRegistration registration, long accountId)

@@ -16,6 +16,10 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
 
     private bool _running;
 
+    private bool _switching;
+
+    private long _workspaceGeneration;
+
     private Task _settingsSave = Task.CompletedTask;
 
     [ObservableProperty]
@@ -161,11 +165,27 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
 #pragma warning restore RCS1231
     private async Task OpenCoreAsync(bool create, CancellationToken cancellationToken)
     {
-        await _settingsSave.ConfigureAwait(true);
-        var root = RootInput;
-        await RunAsync(() => workspace.OpenAsync(root, create, cancellationToken)).ConfigureAwait(true);
-        SelectedProject = null;
-        ShowManagement = true;
+        if (_switching)
+        {
+            return;
+        }
+
+        _switching = true;
+        try
+        {
+            await _settingsSave.ConfigureAwait(true);
+            _workspaceGeneration++;
+            var root = RootInput;
+            await RunAsync(() => workspace.OpenAsync(root, create, cancellationToken)).ConfigureAwait(true);
+            SelectedProject = null;
+            ShowManagement = true;
+            Remotes = [];
+            SelectedRemote = null;
+        }
+        finally
+        {
+            _switching = false;
+        }
     }
 
     [RelayCommand]
@@ -199,9 +219,15 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     [RelayCommand]
     private Task InspectCheckoutAsync(CancellationToken cancellationToken)
     {
+        var generation = _workspaceGeneration;
         return RunAsync(async () =>
         {
             var result = await workspace.InspectCheckoutAsync(CheckoutInput, cancellationToken).ConfigureAwait(true);
+            if (generation != _workspaceGeneration)
+            {
+                return;
+            }
+
             Remotes = result.Remotes;
             SelectedRemote = result.Remotes.FirstOrDefault(item => item.Name == "origin")
                 ?? (result.Remotes.Count == 1 ? result.Remotes[0] : null);
@@ -309,12 +335,18 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
 
     private Task RegisterCoreAsync(bool relink, CancellationToken cancellationToken)
     {
+        var generation = _workspaceGeneration;
         return RunAsync(async () =>
         {
             var remote = SelectedRemote ?? throw new InvalidOperationException("Inspect the checkout and select a remote.");
             var connection = SelectedConnection ?? throw new InvalidOperationException("Select a connection.");
             var identity = await workspace.RegisterAsync(CheckoutInput, remote.Name, connection.Connection.Id, relink, cancellationToken)
                 .ConfigureAwait(true);
+            if (generation != _workspaceGeneration)
+            {
+                return;
+            }
+
             ApplyState();
             SelectedProject = workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == identity);
             ShowManagement = false;
@@ -456,7 +488,7 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
 
     private void SaveSettings()
     {
-        if (_applying || SelectedProject is not { } project || ProjectConnection is not { } connection
+        if (_switching || _applying || SelectedProject is not { } project || ProjectConnection is not { } connection
             || !int.TryParse(Interval, CultureInfo.InvariantCulture, out var interval) || interval <= 0
             || (AssigneeMode == AssigneeMode.SpecificAccount && SelectedAssignee?.Id is null))
         {
@@ -471,12 +503,17 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
             Intake = new(AssigneeMode, SelectedAssignee?.Id, Labels.Where(item => item.Selected).Select(item => item.Id).ToArray(),
                 SelectedMilestone?.Id),
         };
-        _settingsSave = SaveAfterAsync(_settingsSave, registration);
+        _settingsSave = SaveAfterAsync(_settingsSave, registration, _workspaceGeneration);
     }
 
-    private async Task SaveAfterAsync(Task previous, ProjectRegistration registration)
+    private async Task SaveAfterAsync(Task previous, ProjectRegistration registration, long generation)
     {
         await previous.ConfigureAwait(true);
+        if (generation != _workspaceGeneration)
+        {
+            return;
+        }
+
         await RunAsync(() => workspace.UpdateSettingsAsync(registration, CancellationToken.None)).ConfigureAwait(true);
     }
 }

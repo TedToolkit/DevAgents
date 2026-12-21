@@ -69,6 +69,22 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(after!.Revision).IsEqualTo(before.Revision);
     }
 
+    [Test]
+    public async Task CopiedManifestReopensWithTheSameRelativeRegistrationAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        using var copy = new TemporaryWorkspace();
+        Directory.CreateDirectory(Path.Combine(copy.Root, "repo"));
+        File.Copy(Path.Combine(fixture.Root, "devagents.workspace.json"), Path.Combine(copy.Root, "devagents.workspace.json"));
+        var store = new WorkspaceManifestStore();
+        var original = await store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var relocated = await store.ReadAsync(copy.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(relocated!.Manifest.WorkspaceId).IsEqualTo(original!.Manifest.WorkspaceId);
+        await Assert.That(relocated.Manifest.Projects[0].Identity).IsEqualTo(original.Manifest.Projects[0].Identity);
+        await Assert.That(relocated.Manifest.Projects[0].CheckoutPath).IsEqualTo("repo");
+    }
+
     private sealed class TemporaryWorkspace : IDisposable
     {
         public TemporaryWorkspace()

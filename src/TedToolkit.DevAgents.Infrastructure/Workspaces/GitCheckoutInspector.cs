@@ -121,7 +121,13 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             start.Environment.Remove(key);
         }
 
-        foreach (var argument in new[] { "--no-replace-objects", "--no-lazy-fetch", "--literal-pathspecs", "-C", checkout, })
+        if (arguments[0] is "cat-file" or "ls-tree")
+        {
+            start.ArgumentList.Add("--no-replace-objects");
+            start.ArgumentList.Add("--no-lazy-fetch");
+        }
+
+        foreach (var argument in new[] { "--literal-pathspecs", "-C", checkout, })
         {
             start.ArgumentList.Add(argument);
         }

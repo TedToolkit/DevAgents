@@ -27,12 +27,12 @@ public static class WorkspacePaths
     public static string Resolve(string root, string relative)
     {
         ValidateRelative(relative);
-        var physicalRoot = ResolveExisting(new DirectoryInfo(Path.GetFullPath(root)));
+        var physicalRoot = ResolvePhysical(Path.GetFullPath(root));
         var current = physicalRoot;
         var prefix = Path.EndsInDirectorySeparator(physicalRoot) ? physicalRoot : physicalRoot + Path.DirectorySeparatorChar;
         foreach (var segment in relative.Split('/'))
         {
-            current = ResolveExisting(new DirectoryInfo(Path.Combine(current, segment)));
+            current = ResolvePhysical(Path.Combine(current, segment));
             if (!current.StartsWith(prefix, StringComparison.Ordinal))
             {
                 throw new ArgumentException("The checkout path resolves outside the workspace.", nameof(relative));
@@ -42,10 +42,25 @@ public static class WorkspacePaths
         return current;
     }
 
-    private static string ResolveExisting(DirectoryInfo directory)
+    private static string ResolvePhysical(string path, int depth = 0)
     {
-        return directory.LinkTarget is null
-            ? directory.FullName
-            : (directory.ResolveLinkTarget(true) ?? throw new IOException("The checkout link cannot be resolved.")).FullName;
+        if (depth > 64)
+        {
+            throw new IOException("Too many checkout path links.");
+        }
+
+        var absolute = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(absolute)!;
+        var current = root;
+        foreach (var segment in absolute[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var entry = new DirectoryInfo(Path.Combine(current, segment));
+            current = entry.LinkTarget is null
+                ? entry.FullName
+                : ResolvePhysical((entry.ResolveLinkTarget(true) ?? throw new IOException("Checkout link could not resolve.")).FullName,
+                    depth + 1);
+        }
+
+        return current;
     }
 }
