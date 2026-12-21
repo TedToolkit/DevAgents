@@ -22,6 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Test release version lookup
+        shell: pwsh
+        run: ./build/test-release-version.ps1
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -32,26 +35,6 @@ jobs:
       - name: Verify code style formatting
         run: dotnet format style TedToolkit.DevAgents.slnx --verify-no-changes --no-restore
 
-  preview-version:
-    if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.value }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Verify version reuse and lookup failures
-        shell: pwsh
-        run: pwsh -NoProfile -NonInteractive -File ./build/test-release-version.ps1
-      - name: Resolve a provisional CI version
-        id: version
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $timestamp = git show -s --format=%ct HEAD
-          $date = [DateTimeOffset]::FromUnixTimeSeconds([long]$timestamp).UtcDateTime
-          $day = $date.ToString('yyyy.M.d', [Globalization.CultureInfo]::InvariantCulture)
-          "value=$day.0" >> $env:GITHUB_OUTPUT
-
   release-version:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -59,17 +42,14 @@ jobs:
       # Draft releases are only listed for identities with push access.
       contents: write
     outputs:
-      version: ${{ steps.version.outputs.value }}
+      version: ${{ steps.existing.outputs.value || steps.daily.outputs.value }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify version reuse and lookup failures
-        shell: pwsh
-        run: pwsh -NoProfile -NonInteractive -File ./build/test-release-version.ps1
       - name: Resolve an existing release for this revision
-        id: candidate
+        id: existing
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -78,35 +58,21 @@ jobs:
           $version = & ./build/find-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Revision $env:GITHUB_SHA
           if ($version) { "value=$version" >> $env:GITHUB_OUTPUT }
       - uses: actions/setup-dotnet@v6
-        if: steps.candidate.outputs.value == ''
+        if: steps.existing.outputs.value == ''
         with:
           global-json-file: global.json
       - name: Resolve the next TedToolkit daily release version
         id: daily
-        if: steps.candidate.outputs.value == ''
+        if: steps.existing.outputs.value == ''
         uses: TedToolkit/TedToolkit/.github/actions/run-build@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
         env:
           BUILD_STAGE: version
           GH_TOKEN: ${{ github.token }}
-      - name: Freeze the version for all package targets
-        id: version
-        shell: pwsh
-        env:
-          CANDIDATE_VERSION: ${{ steps.candidate.outputs.value }}
-          DAILY_VERSION: ${{ steps.daily.outputs.value }}
-        run: |
-          $version = if ($env:CANDIDATE_VERSION) { $env:CANDIDATE_VERSION } else { $env:DAILY_VERSION }
-          if ($version -notmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d+$') {
-            throw "Invalid resolved application version: $version"
-          }
-          "value=$version" >> $env:GITHUB_OUTPUT
 
   verify:
     name: verify (${{ matrix.os }})
-    needs: [preview-version, release-version]
-    if: ${{ !cancelled() && (needs.preview-version.result == 'success' || needs.release-version.result == 'success') }}
-    env:
-      RELEASE_VERSION: ${{ needs.release-version.outputs.version || needs.preview-version.outputs.version }}
+    needs: release-version
+    if: ${{ !cancelled() && (github.ref != 'refs/heads/main' || needs.release-version.result == 'success') }}
     strategy:
       fail-fast: false
       matrix:
@@ -122,6 +88,23 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - name: Select the application version
+        id: version
+        shell: pwsh
+        env:
+          OFFICIAL_VERSION: ${{ needs.release-version.outputs.version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = $env:OFFICIAL_VERSION
+          if ($env:GITHUB_REF -ne 'refs/heads/main') {
+            $timestamp = git show -s --format=%ct HEAD
+            $date = [DateTimeOffset]::FromUnixTimeSeconds([long]$timestamp).UtcDateTime
+            $version = $date.ToString('yyyy.M.d', [Globalization.CultureInfo]::InvariantCulture) + '.0'
+          }
+          if ($version -notmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d+$') {
+            throw "Invalid application version: $version"
+          }
+          "value=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -144,6 +127,7 @@ jobs:
       - name: Publish and smoke-test native release archive
         shell: pwsh
         env:
+          RELEASE_VERSION: ${{ steps.version.outputs.value }}
           RUNTIME_IDENTIFIER: ${{ matrix.rid }}
         run: >
           pwsh -NoProfile -NonInteractive -File ./build/publish.ps1
@@ -152,7 +136,7 @@ jobs:
       - name: Upload verified release files
         uses: actions/upload-artifact@v7
         with:
-          name: release-${{ matrix.rid }}-${{ env.RELEASE_VERSION }}
+          name: release-${{ matrix.rid }}-${{ steps.version.outputs.value }}
           path: artifacts/release/package/
           if-no-files-found: error
           overwrite: true

@@ -32,15 +32,11 @@ $matchingVersions = @(
                 throw 'Invalid release record in paginated response.'
             }
             $tag = [string]$release.tag_name
-            if ($tag -cin $revisionTags) {
-                $tag
+            if ($tag -cnotin $revisionTags) {
+                if (-not $release.draft -or $release.target_commitish -cne $Revision) { continue }
+                if ($tag -cin $allTags) { throw "Draft release tag '$tag' targets a different revision." }
             }
-            elseif ($release.draft -and $release.target_commitish -ceq $Revision) {
-                if ($tag -cin $allTags) {
-                    throw "Draft release tag '$tag' targets a different revision."
-                }
-                $tag
-            }
+            $tag
         }
     }
 )
@@ -48,9 +44,7 @@ $matchingVersions = @(
 if ($matchingVersions.Count -gt 1) {
     throw 'Multiple releases refer to the candidate revision.'
 }
-if ($matchingVersions.Count -eq 1) {
-    if ($matchingVersions[0] -cnotmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d+$') {
-        throw "Existing release '$($matchingVersions[0])' does not use the daily version convention."
-    }
-    $matchingVersions[0]
+if ($matchingVersions.Count -eq 1 -and $matchingVersions[0] -cnotmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d+$') {
+    throw "Existing release '$($matchingVersions[0])' does not use the daily version convention."
 }
+$matchingVersions
