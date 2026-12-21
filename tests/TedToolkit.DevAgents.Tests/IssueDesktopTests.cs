@@ -27,7 +27,7 @@ internal sealed class IssueDesktopTests
     public async Task IssueDetailUsesLocalIdentityAndRoutesGuidanceThroughScopedChatAsync()
     {
         using var fixture = new WorkspaceFixture();
-        var native = fixture.Issues.Single() with { Number = 83, Author = new NativeAccount(45, "issue-author"), };
+        var native = fixture.Issues.Single() with { Number = 83, Author = new(45, "issue-author"), };
         fixture.Issues = [native,];
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var observation = fixture.Service.State.Projects.Single().Issues.Issues.Single();

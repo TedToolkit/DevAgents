@@ -400,6 +400,36 @@ internal sealed class ChatServiceTests
     }
 
     [Test]
+    public async Task IssueScopedApprovalRejectsARevisedDefinitionAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var issue = (await fixture.ManagedIssues.ReadAsync(context.Project, CancellationToken.None).ConfigureAwait(false)).Single();
+        var issueScope = context with { IssueId = issue.Id, };
+        var proposalResult = fixture.Runtime.Result;
+        var draft = new IssueDefinitionDraft("Clarified requirement", "Implement the result", "The native Issue requests work.",
+            ["Implement the result",], [], [new("requirement", "Implement the result", "main"),],
+            [new("criterion", "requirement", "Result is implemented", "Verify the result", TaskCriterionKind.Outcome),], []);
+        var analysisResult = proposalResult with
+        {
+            FinalResponse = JsonSerializer.Serialize(draft, IssueDefinitionJsonContext.Default.IssueDefinitionDraft),
+        };
+        fixture.Runtime.Result = analysisResult;
+        await fixture.ManagedIssues.AnalyzeAsync(context.Project, issue.Id, "Initial guidance", CancellationToken.None)
+            .ConfigureAwait(false);
+        fixture.Runtime.Result = proposalResult;
+        var pending = await fixture.PrepareIssueAsync(issueScope).ConfigureAwait(false);
+        fixture.Runtime.Result = analysisResult;
+        var revised = await fixture.ManagedIssues.AnalyzeAsync(context.Project, issue.Id, "Revised guidance", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(revised.Current!.Version).IsEqualTo(2);
+        var result = await fixture.Chat.DecideAsync(issueScope, pending.Id, pending.Revision, true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.Decisions.Single().State).IsEqualTo(ChatDecisionState.Stale);
+        await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task DiscussResolvesTypedProjectObjectsBeforeDispatchAsync()
     {
         using var fixture = new Fixture();
