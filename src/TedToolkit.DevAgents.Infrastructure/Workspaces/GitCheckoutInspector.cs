@@ -29,6 +29,44 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         "build/verify.ps1",
     ];
 
+    public async Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
+    {
+        var path = WorkspacePaths.Resolve(root, ".");
+        if (!HasGitMarker(path) || !await IsLinkedWorktreeAsync(path, cancellationToken).ConfigureAwait(false))
+        {
+            return path;
+        }
+
+        var worktrees = await RunAsync(path, ["worktree", "list", "--porcelain", "-z",], cancellationToken).ConfigureAwait(false);
+        const string prefix = "worktree ";
+        var first = worktrees?.Split('\0', 2)[0];
+        if (first?.StartsWith(prefix, StringComparison.Ordinal) != true
+            || !Path.IsPathFullyQualified(first[prefix.Length..]))
+        {
+            throw new InvalidOperationException("Git could not locate the owning repository for the selected worktree.");
+        }
+
+        var owner = WorkspacePaths.Resolve(first[prefix.Length..], ".");
+        if (!HasGitMarker(owner) || await IsLinkedWorktreeAsync(owner, cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("The selected worktree has no available independent checkout.");
+        }
+
+        var common = await RunAsync(path, ["rev-parse", "--path-format=absolute", "--git-common-dir",], cancellationToken)
+            .ConfigureAwait(false);
+        var ownerCommon = await RunAsync(owner, ["rev-parse", "--path-format=absolute", "--git-common-dir",], cancellationToken)
+            .ConfigureAwait(false);
+        if (common is null || ownerCommon is null || !Path.IsPathFullyQualified(common.TrimEnd('\n'))
+            || !Path.IsPathFullyQualified(ownerCommon.TrimEnd('\n'))
+            || Path.GetRelativePath(WorkspacePaths.Resolve(common.TrimEnd('\n'), "."),
+                WorkspacePaths.Resolve(ownerCommon.TrimEnd('\n'), ".")) != ".")
+        {
+            throw new InvalidOperationException("The selected worktree and its owning repository could not be matched.");
+        }
+
+        return owner;
+    }
+
     public async Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
     {
         var checkoutRoot = WorkspacePaths.Resolve(root, ".");
@@ -43,6 +81,11 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         while (directories.TryPop(out var directory))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (string.Equals(Path.GetFileName(directory), ProjectStoragePaths.DIRECTORY_NAME, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             if (HasGitMarker(directory))
             {
                 candidates.Add(directory);

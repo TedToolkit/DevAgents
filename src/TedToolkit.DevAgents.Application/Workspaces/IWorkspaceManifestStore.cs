@@ -11,6 +11,8 @@ namespace TedToolkit.DevAgents.Application.Workspaces;
 
 public interface IWorkspaceManifestStore
 {
+    Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken);
+
     Task<IAsyncDisposable> ClaimAsync(string root, CancellationToken cancellationToken);
 
     Task<WorkspaceDocument?> ReadAsync(string root, CancellationToken cancellationToken);

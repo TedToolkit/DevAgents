@@ -108,7 +108,7 @@ internal sealed class IssueSynchronizationTests
         using var fixture = new WorkspaceFixture();
         var identity = await fixture.RegisterAsync().ConfigureAwait(false);
         fixture.Repository = fixture.Repository with { FullName = "owner/renamed", };
-        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "devagents.workspace.json"), "{").ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Checkout, ".devagents", "project.json"), "{").ConfigureAwait(false);
         await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
         var project = fixture.Service.State.Projects[0];
         await Assert.That(project.Diagnostic).IsEqualTo("Workspace metadata changed externally. Reopen the workspace.");

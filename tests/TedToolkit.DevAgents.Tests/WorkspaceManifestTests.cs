@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Workspaces;
 using TedToolkit.DevAgents.Infrastructure.Workspaces;
@@ -13,26 +15,31 @@ namespace TedToolkit.DevAgents.Tests;
 
 internal sealed class WorkspaceManifestTests
 {
+    /// <summary>Registration persists in the repository and is shared by parent and direct workspace views.</summary>
     [Test]
-    public async Task ManifestReopensAndRetainsRelativeIdentityAsync()
+    public async Task RegistrationReopensWithTheSameProjectStateAsync()
     {
-        using var folder = new TemporaryWorkspace();
-        var store = new WorkspaceManifestStore();
-        var connection = new GitHubConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 12, "owner");
-        var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, connection.ApiBaseUri, 42);
-        Directory.CreateDirectory(Path.Combine(folder.Root, "repo"));
-        var project = new ProjectRegistration(identity, connection.Id, 34, "owner/repo", "development", "repo", "origin", null,
-            IssueIntakeRule.Default, 60);
-        var manifest = new WorkspaceManifest(1, Guid.NewGuid(), [connection,], [project,]);
-        var written = await store.WriteAsync(folder.Root, manifest, null, CancellationToken.None).ConfigureAwait(false);
-        var reopened = await store.ReadAsync(folder.Root, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(reopened!.Revision).IsEqualTo(written.Revision);
-        await Assert.That(reopened.Manifest.Projects[0].Identity).IsEqualTo(identity);
-        await Assert.That(reopened.Manifest.Projects[0].CheckoutPath).IsEqualTo("repo");
-        await Assert.That(reopened.Manifest.Connections[0].AccountId).IsEqualTo(12);
-        var json = await File.ReadAllTextAsync(Path.Combine(folder.Root, "devagents.workspace.json")).ConfigureAwait(false);
-        await Assert.That(json.Contains("checkoutPath", StringComparison.Ordinal)).IsTrue();
-        await Assert.That(json.Contains(folder.Root, StringComparison.OrdinalIgnoreCase)).IsFalse();
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var parent = (await fixture.Store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false))!;
+        var direct = await fixture.Store.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var project = parent.Manifest.Projects.Single();
+        await Assert.That(project.Identity).IsEqualTo(identity);
+        await Assert.That(project.CheckoutPath).IsEqualTo("repo");
+        await Assert.That(direct.Manifest.Projects.Single().CheckoutPath).IsEqualTo(".");
+        await Assert.That(direct.Manifest.Projects.Single().ProjectStateId).IsEqualTo(project.ProjectStateId);
+        await Assert.That(direct.Manifest.Connections.Single().Id).IsEqualTo(project.ConnectionId);
+        await Assert.That(project.ProjectStateId).IsNotEqualTo(Guid.Empty);
+
+        var directory = Path.Combine(fixture.Checkout, ".devagents");
+        var json = await File.ReadAllTextAsync(Path.Combine(directory, "project.json")).ConfigureAwait(false);
+        await Assert.That(json.Contains("checkoutPath", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(json.Contains("lastKnown", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(json.Contains("issueSyncIntervalSeconds", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(json.Contains(fixture.Root, StringComparison.OrdinalIgnoreCase)).IsFalse();
+        await Assert.That((await File.ReadAllTextAsync(Path.Combine(directory, ".gitignore")).ConfigureAwait(false)).Trim()).IsEqualTo("*");
+        await Assert.That(Directory.Exists(Path.Combine(directory, "worktrees"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(fixture.Root, "devagents.workspace.json"))).IsFalse();
     }
 
     [Test]
@@ -45,19 +52,21 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(() => WorkspacePaths.ValidateRelative(path)).Throws<ArgumentException>();
     }
 
+    /// <summary>Overlapping views fence conflicting writes to the same repository.</summary>
     [Test]
-    public async Task ConflictingWritePreservesExistingManifestAsync()
+    public async Task ConflictingWritePreservesExistingRegistrationAsync()
     {
-        using var folder = new TemporaryWorkspace();
-        var store = new WorkspaceManifestStore();
-        var first = new WorkspaceManifest(1, Guid.NewGuid(), [], []);
-        var saved = await store.WriteAsync(folder.Root, first, null, CancellationToken.None).ConfigureAwait(false);
-        var changed = first with { WorkspaceId = Guid.NewGuid(), };
-        await store.WriteAsync(folder.Root, changed, saved.Revision, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(() => store.WriteAsync(folder.Root, first, saved.Revision, CancellationToken.None))
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var parent = (await fixture.Store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false))!;
+        var direct = await fixture.Store.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var changed = direct.Manifest.Projects.Single() with { TargetBranchOverride = "release", };
+        await fixture.Store.WriteAsync(fixture.Checkout, direct.Manifest with { Projects = [changed,], }, direct.Revision,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => fixture.Store.WriteAsync(fixture.Root, parent.Manifest, parent.Revision, CancellationToken.None))
             .Throws<InvalidOperationException>();
-        var retained = await store.ReadAsync(folder.Root, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(retained!.Manifest.WorkspaceId).IsEqualTo(changed.WorkspaceId);
+        var retained = await fixture.Store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(retained!.Manifest.Projects.Single().TargetBranchOverride).IsEqualTo("release");
     }
 
     [Test]
@@ -65,45 +74,59 @@ internal sealed class WorkspaceManifestTests
     {
         using var fixture = new WorkspaceFixture();
         await fixture.RegisterAsync().ConfigureAwait(false);
-        var store = new WorkspaceManifestStore();
-        var before = (await store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false))!;
+        var before = (await fixture.Store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false))!;
         var project = before.Manifest.Projects[0];
-        await Assert.That(() => store.WriteAsync(fixture.Root, before.Manifest with { Projects = [project, project,], },
+        await Assert.That(() => fixture.Store.WriteAsync(fixture.Root, before.Manifest with { Projects = [project, project,], },
             before.Revision, CancellationToken.None)).Throws<InvalidDataException>();
-        await Assert.That(() => store.WriteAsync(fixture.Root, before.Manifest with { SchemaVersion = 2, },
+        await Assert.That(() => fixture.Store.WriteAsync(fixture.Root, before.Manifest with { SchemaVersion = 2, },
             before.Revision, CancellationToken.None)).Throws<InvalidDataException>();
-        var after = await store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var after = await fixture.Store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(after!.Revision).IsEqualTo(before.Revision);
     }
 
+    /// <summary>A copied repository retains its local registration even when the application Connection is unavailable.</summary>
     [Test]
-    public async Task CopiedManifestReopensWithTheSameRelativeRegistrationAsync()
+    public async Task CopiedRepositoryRetainsIdentityAndUnresolvedConnectionAsync()
     {
         using var fixture = new WorkspaceFixture();
         await fixture.RegisterAsync().ConfigureAwait(false);
-        using var copy = new TemporaryWorkspace();
-        Directory.CreateDirectory(Path.Combine(copy.Root, "repo"));
-        File.Copy(Path.Combine(fixture.Root, "devagents.workspace.json"), Path.Combine(copy.Root, "devagents.workspace.json"));
-        var store = new WorkspaceManifestStore();
-        var original = await store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
-        var relocated = await store.ReadAsync(copy.Root, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(relocated!.Manifest.WorkspaceId).IsEqualTo(original!.Manifest.WorkspaceId);
-        await Assert.That(relocated.Manifest.Projects[0].Identity).IsEqualTo(original.Manifest.Projects[0].Identity);
-        await Assert.That(relocated.Manifest.Projects[0].CheckoutPath).IsEqualTo("repo");
+        using var copy = new WorkspaceFixture();
+        await copy.InspectAsync(copy.Root, copy.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var source = Path.Combine(fixture.Checkout, ".devagents");
+        var target = Path.Combine(copy.Checkout, ".devagents");
+        Directory.CreateDirectory(Path.Combine(target, "issues"));
+        File.Copy(Path.Combine(source, "project.json"), Path.Combine(target, "project.json"));
+        File.Copy(Path.Combine(source, ".gitignore"), Path.Combine(target, ".gitignore"));
+        File.Copy(Path.Combine(source, "issues", "repository.json"), Path.Combine(target, "issues", "repository.json"));
+        var original = (await fixture.Store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false))!
+            .Manifest.Projects.Single();
+        var relocated = await copy.Store.OpenAsync(copy.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(relocated.Manifest.Projects.Single().ProjectStateId).IsEqualTo(original.ProjectStateId);
+        await Assert.That(relocated.Manifest.Projects.Single().Identity).IsEqualTo(original.Identity);
+        await Assert.That(relocated.Manifest.Projects.Single().ConnectionId).IsEqualTo(original.ConnectionId);
+        await Assert.That(relocated.Manifest.Connections.Count).IsEqualTo(0);
     }
 
-    private sealed class TemporaryWorkspace : IDisposable
+    /// <summary>Legacy workspace migrations retain the original history key and converge on repeated openings.</summary>
+    [Test]
+    public async Task LegacyWorkspaceMigrationPreservesIdentityAndSourceAsync()
     {
-        public TemporaryWorkspace()
-        {
-            Directory.CreateDirectory(Root);
-        }
+        using var fixture = new WorkspaceFixture();
+        await fixture.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var connection = new GitHubConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 12, "owner");
+        var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, connection.ApiBaseUri, 42);
+        var project = new ProjectRegistration(identity, connection.Id, 34, "owner/repo", "development", "repo", "origin", null,
+            IssueIntakeRule.Default, 60);
+        var legacy = new WorkspaceManifest(1, Guid.NewGuid(), [connection,], [project,]);
+        var path = Path.Combine(fixture.Root, "devagents.workspace.json");
+        var previous = JsonSerializer.Serialize(legacy, RepositoryLocalProjectStore.Json);
+        await File.WriteAllTextAsync(path, previous).ConfigureAwait(false);
 
-        public string Root { get; } = Path.Combine(Path.GetTempPath(), $"devagents-workspace-{Guid.NewGuid():N}");
-
-        public void Dispose()
-        {
-            Directory.Delete(Root, true);
-        }
+        var direct = await fixture.Store.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var parent = await fixture.Store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(direct.Manifest.Projects.Single().ProjectStateId).IsEqualTo(legacy.WorkspaceId);
+        await Assert.That(parent.Manifest.Projects.Single().ProjectStateId).IsEqualTo(legacy.WorkspaceId);
+        await Assert.That(parent.Manifest.Connections.Single().Id).IsEqualTo(connection.Id);
+        await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(false)).IsEqualTo(previous);
     }
 }

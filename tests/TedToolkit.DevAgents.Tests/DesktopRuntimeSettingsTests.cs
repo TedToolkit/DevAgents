@@ -34,8 +34,9 @@ internal sealed class DesktopRuntimeSettingsTests
             var agents = fixture.CreateWorkflow(runtime);
             var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new InstalledPassenger());
+            using var workspaceFixture = new WorkspaceFixture();
             using var workspace = new WorkspaceService(
-                new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
+                workspaceFixture.Store,
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.HostCredentialStore(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),

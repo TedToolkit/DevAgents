@@ -53,6 +53,41 @@ internal sealed class RoundTripTests
     }
 
     /// <summary>
+    /// Existing preparation history migrates to the owning checkout with its identity and original document preserved.
+    /// </summary>
+    [Test]
+    public async Task MigratesLegacyStateIntoRepositoryAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var root = Path.Combine(fixture.Root, "legacy-tasks");
+        var stateId = Guid.NewGuid();
+        var project = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 42);
+        var store = new TaskProjectStore(root);
+        var source = Source(project);
+        var request = new TaskPreparation(Guid.NewGuid(), [source.Reference,], "development", false, PreparationStatus.NeedsInput,
+            [], [], [], null, "Clarify");
+        var legacy = await store.ClaimAsync(stateId, project, CancellationToken.None).ConfigureAwait(false);
+        await using (legacy.ConfigureAwait(false))
+        {
+            await legacy.WriteAsync(legacy.Data with { Preparations = [request,], IssueSnapshots = [source,], }, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        var sourceFile = Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories).Single();
+        var original = await File.ReadAllTextAsync(sourceFile).ConfigureAwait(false);
+        var migrated = await store.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(migrated.Preparations.Single().Id).IsEqualTo(request.Id);
+        await Assert.That(migrated.WorkspaceId).IsEqualTo(stateId);
+        await Assert.That(migrated.Revision).IsEqualTo(1);
+        var local = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
+        await Assert.That(await File.ReadAllTextAsync(local).ConfigureAwait(false)).IsEqualTo(original);
+        await Assert.That(await File.ReadAllTextAsync(sourceFile).ConfigureAwait(false)).IsEqualTo(original);
+        var reopened = await new TaskProjectStore(root).ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(reopened.Preparations.Single().Id).IsEqualTo(request.Id);
+    }
+
+    /// <summary>
     /// A persisted Preparing record is reported as interrupted after its operation claim is released.
     /// </summary>
     [Test]

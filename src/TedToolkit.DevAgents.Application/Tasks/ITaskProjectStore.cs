@@ -11,7 +11,8 @@ namespace TedToolkit.DevAgents.Application.Tasks;
 
 public interface ITaskProjectStore
 {
-    Task<TaskProjectData> ReadAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken);
+    Task<TaskProjectData> ReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout, CancellationToken cancellationToken);
 
-    Task<ITaskProjectClaim> ClaimAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken);
+    Task<ITaskProjectClaim> ClaimAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        CancellationToken cancellationToken);
 }
