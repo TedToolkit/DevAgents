@@ -39,6 +39,7 @@
     "Tasks": "Taken",
     "Reviews": "Beoordelingen",
     "Projects": "Projecten",
+    "SearchProjectsPlaceholder": "Groepen of projecten zoeken",
     "DiscoverRepositories": "Git-repository's detecteren"
   },
   "Reviews": {
@@ -231,7 +232,9 @@
     "VerifyingAccount": "GitHub-account verifiëren…",
     "VerifyingRepoAccess": "Toegang tot {{name}} verifiëren…",
     "VerifyingGitHubAccess": "Toegang tot GitHub-repository verifiëren…",
-    "ConnectGitHubToSync": "Verbind GitHub om Issues te synchroniseren."
+    "ConnectGitHubToSync": "Verbind GitHub om Issues te synchroniseren.",
+    "SingleProjectCount": "1 project",
+    "MultipleProjectsCount": "{{count}} projecten"
   },
   "Issues": {
     "Tab": "Issues",

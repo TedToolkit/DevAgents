@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 
@@ -52,9 +51,9 @@ internal sealed partial class WorkspaceWelcomeView : UserControl
         await OpenFolderAsync(TopLevel.GetTopLevel(this), model).ConfigureAwait(true);
     }
 
-    private async void OpenRecent(object? sender, TappedEventArgs args)
+    private async void OpenRecent(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel model || RecentList.SelectedItem is not RecentWorkspace recent)
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: RecentWorkspace recent, })
         {
             return;
         }

@@ -185,4 +185,62 @@ internal sealed class WorkspaceOpeningTests
         var relative = TedToolkit.DevAgents.Application.Workspaces.WorkspacePaths.GetRelative(root, fixture.Checkout);
         await Assert.That(relative).IsEqualTo("repo");
     }
+
+    [Test]
+    public async Task OpeningWorkspaceFinishesBeforeIssueSynchronizationAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.IssueGate = gate;
+        fixture.IssueStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await fixture.IssueStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(1);
+        await Assert.That(fixture.Service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Pending);
+
+        gate.TrySetResult();
+        await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.Service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ReopeningWorkspaceHydratesCachedObservationsBeforeNetworkRefreshAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var cacheDir = Path.Combine(fixture.Root, "cache");
+        using var cache = new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceCacheStore(cacheDir);
+        using var service = new TedToolkit.DevAgents.Application.Workspaces.WorkspaceService(
+            new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
+            fixture, fixture, fixture, fixture, cache);
+
+        await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var identity = await service.RegisterAsync(fixture.Checkout, "origin",
+            service.State.Connections[0].Connection.Id, false, CancellationToken.None).ConfigureAwait(false);
+        await service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.IssueGate = gate;
+        fixture.IssueStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var hydrated = service.State.Projects[0];
+        await Assert.That(hydrated.Guidance).IsNotNull();
+        await Assert.That(hydrated.Guidance!.RevisionAvailable).IsTrue();
+        await Assert.That(hydrated.Issues.State).IsEqualTo(IssueSyncState.Stale);
+        await Assert.That(hydrated.Issues.Issues.Count).IsEqualTo(1);
+        await Assert.That(hydrated.Issues.Issues[0].Issue.Title).IsEqualTo("Work");
+
+        gate.TrySetResult();
+        await service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+    }
 }
