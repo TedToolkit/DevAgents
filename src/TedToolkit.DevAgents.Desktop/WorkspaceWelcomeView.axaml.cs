@@ -23,7 +23,7 @@ internal sealed partial class WorkspaceWelcomeView : UserControl
 
         var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions()
         {
-            Title = "Open Workspace Folder",
+            Title = Localization.Welcome.OpenWorkspaceFolder,
             AllowMultiple = false,
         }).ConfigureAwait(true);
         if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } path)

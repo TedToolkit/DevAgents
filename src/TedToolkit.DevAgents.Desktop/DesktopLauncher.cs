@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Desktop.Prototype;
 
 namespace TedToolkit.DevAgents.Desktop;
@@ -17,8 +18,13 @@ public static class DesktopLauncher
             return RunDesktop(() => new PrototypeWorkspaceSession().CreateInitialWindow(), []);
         }
 
+        var appearance = provider.GetRequiredService<IAppearanceService>();
         var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
-        return RunDesktop(() => new MainWindow() { DataContext = viewModel, }, args);
+        return RunDesktop(() =>
+        {
+            DesktopAppearanceApplier.Apply(Avalonia.Application.Current, appearance.State);
+            return new MainWindow() { DataContext = viewModel, };
+        }, args);
     }
 
     private static int RunDesktop(Func<Window> createWindow, string[] args)

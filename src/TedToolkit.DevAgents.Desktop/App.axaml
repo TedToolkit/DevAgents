@@ -3,7 +3,7 @@
              xmlns:suki="clr-namespace:SukiUI;assembly=SukiUI"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="TedToolkit.DevAgents.Desktop.App"
-             RequestedThemeVariant="Light">
+             RequestedThemeVariant="Default">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>

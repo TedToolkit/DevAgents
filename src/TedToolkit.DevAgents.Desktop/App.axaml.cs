@@ -8,5 +8,6 @@ internal sealed class App : Avalonia.Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        DesktopLocalizationResources.Apply(this);
     }
 }

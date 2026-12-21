@@ -26,7 +26,7 @@
         <Style Selector="Button.nav.active">
             <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#1D56AE" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeAccentTextBrush}" />
         </Style>
         <Style Selector="Button.primary">
             <Setter Property="Background" Value="#2563D5" />
