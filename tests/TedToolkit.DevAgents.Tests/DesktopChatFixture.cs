@@ -18,6 +18,8 @@ internal sealed class DesktopChatFixture : IChatService
 
     public ChatDecision? Decision { get; set; }
 
+    public InvalidDataException? ReadFailure { get; set; }
+
     public IReadOnlyList<ChatMessage> Messages { get; set; } = [];
 
     public ChatContext? SentContext { get; private set; }
@@ -32,6 +34,11 @@ internal sealed class DesktopChatFixture : IChatService
 
     public Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
     {
+        if (ReadFailure is { } failure)
+        {
+            return Task.FromException<ChatSnapshot>(failure);
+        }
+
         return Task.FromResult(Snapshot(context));
     }
 

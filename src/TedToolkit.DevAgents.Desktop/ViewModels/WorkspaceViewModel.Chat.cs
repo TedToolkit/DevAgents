@@ -602,7 +602,7 @@ internal sealed partial class WorkspaceViewModel
 
     private static bool IsChatFailure(Exception exception)
     {
-        return exception is ArgumentException or IOException or InvalidOperationException or OperationCanceledException
-            or UnauthorizedAccessException or System.Text.Json.JsonException or HttpRequestException;
+        return exception is ArgumentException or IOException or InvalidDataException or InvalidOperationException
+            or OperationCanceledException or UnauthorizedAccessException or System.Text.Json.JsonException or HttpRequestException;
     }
 }

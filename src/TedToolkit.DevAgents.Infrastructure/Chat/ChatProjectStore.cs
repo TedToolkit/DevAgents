@@ -63,6 +63,31 @@ public sealed class ChatProjectStore : IChatProjectStore
         return await AcquireAsync(path, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<ChatDecision?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
+        string currentOperation, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        foreach (var directory in Directory.EnumerateDirectories(_root))
+        {
+            if (!Guid.TryParseExact(Path.GetFileName(directory), "N", out var workspaceId))
+            {
+                continue;
+            }
+
+            var data = await ReadAsync(workspaceId, project, cancellationToken).ConfigureAwait(false);
+            var unresolved = data.Proposals.FirstOrDefault(item => item.Decision.State == ChatDecisionState.Reconcile
+                && item.Decision.Kind == ChatDecisionKind.PublishIssue && item.OperationMarker != currentOperation
+                && (item.IssueBody?.Contains(goalMarker, StringComparison.Ordinal) == true
+                    || string.Equals(item.IssueTitle, title, StringComparison.OrdinalIgnoreCase)));
+            if (unresolved is not null)
+            {
+                return unresolved.Decision;
+            }
+        }
+
+        return null;
+    }
+
     private static async Task<FileStream> AcquireAsync(string path, CancellationToken cancellationToken)
     {
         while (true)

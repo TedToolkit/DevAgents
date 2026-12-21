@@ -1332,24 +1332,30 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var manifest = RequireManifest();
-            if (manifest.WorkspaceId != context.WorkspaceId || manifest.Projects.All(item => item.Identity != context.Project))
-            {
-                throw new InvalidOperationException("The selected Workspace or Project changed.");
-            }
-
-            foreach (var connection in manifest.Connections)
-            {
-                var credential = await credentials.ReadAsync(connection.Id, cancellationToken).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(credential?.Token) && text.Contains(credential.Token, StringComparison.Ordinal))
-                {
-                    throw new InvalidDataException("Chat content contains a host credential.");
-                }
-            }
+            await CheckChatTextWhileAuthorityHeldAsync(context, text, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>Checks content while the Workspace authority gate is already held by the caller.</summary>
+    internal async Task CheckChatTextWhileAuthorityHeldAsync(ChatContext context, string text, CancellationToken cancellationToken)
+    {
+        var manifest = RequireManifest();
+        if (manifest.WorkspaceId != context.WorkspaceId || manifest.Projects.All(item => item.Identity != context.Project))
+        {
+            throw new InvalidOperationException("The selected Workspace or Project changed.");
+        }
+
+        foreach (var connection in manifest.Connections)
+        {
+            var credential = await credentials.ReadAsync(connection.Id, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(credential?.Token) && text.Contains(credential.Token, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Chat content contains a host credential.");
+            }
         }
     }
 

@@ -146,6 +146,30 @@ internal sealed class WorkspaceDesktopTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    /// <summary>Shows durable Chat read corruption as an actionable diagnostic without faulting the Desktop command.</summary>
+    [Test]
+    public async Task CorruptChatStateShowsDiagnosticAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(new RepositoryCatalog([]), chat, runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            chat.ReadFailure = new("Chat state is invalid. The existing file has been preserved.");
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.ChatDiagnostic).IsEqualTo(chat.ReadFailure.Message);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     /// <summary>Requests a revision in the production Chat and explicitly approves the exact displayed version through its card.</summary>
     [Test]
     public async Task ActualChatDecisionCardUsesDisplayedRevisionAsync()

@@ -21,8 +21,7 @@ public sealed record ChatProposal(ChatDecision Decision, string PayloadDigest, s
             && SourceMessageId != Guid.Empty
             && !string.IsNullOrWhiteSpace(Decision.Title) && !string.IsNullOrWhiteSpace(Decision.Markdown)
             && !string.IsNullOrWhiteSpace(PayloadDigest) && !string.IsNullOrWhiteSpace(ContextDigest)
-            && (Decision.State is ChatDecisionState.Pending or ChatDecisionState.Rejected or ChatDecisionState.Superseded
-                || ApprovedAt is not null || Decision is { State: ChatDecisionState.Completed, Issue: not null, })
+            && ValidDecisionState()
             && (Decision.Kind == ChatDecisionKind.PublishIssue
                 ? TaskRevision is null && !string.IsNullOrWhiteSpace(Objective) && ValidIssue()
                 : Objective is null && OperationMarker is null && IssueTitle is null && IssueBody is null
@@ -31,6 +30,22 @@ public sealed record ChatProposal(ChatDecision Decision, string PayloadDigest, s
                     && TaskRevisionProof.PayloadDigest(revision) == PayloadDigest
                     && Decision.Title == revision.Definition.Title
                     && Decision.Markdown == TaskRevisionPreview.Markdown(revision.Definition));
+    }
+
+    private bool ValidDecisionState()
+    {
+        var approved = ApprovedAt is { } at && at != default;
+        return Decision.State switch
+        {
+            ChatDecisionState.Pending or ChatDecisionState.Rejected or ChatDecisionState.Superseded
+                => ApprovedAt is null && Decision.Issue is null,
+            ChatDecisionState.Approved or ChatDecisionState.Failed or ChatDecisionState.Stale => approved && Decision.Issue is null,
+            ChatDecisionState.Reconcile => approved && Decision.Kind == ChatDecisionKind.PublishIssue && Decision.Issue is null,
+            ChatDecisionState.Completed when Decision.Kind == ChatDecisionKind.PublishIssue
+                => (ApprovedAt is null || approved) && Decision.Issue is { Id: > 0, Number: > 0, Url.IsAbsoluteUri: true, },
+            ChatDecisionState.Completed => approved && Decision.Issue is null,
+            _ => false,
+        };
     }
 
     internal bool PreservesHistory(ChatProposal next)

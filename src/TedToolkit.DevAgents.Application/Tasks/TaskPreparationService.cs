@@ -444,7 +444,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         var scope = new ChatContext(context.WorkspaceId, context.Registration.Identity, PreparationId: preparation.Id);
         await workspace.CheckChatTextAsync(scope, prompt, cancellationToken).ConfigureAwait(false);
         var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schema, null, cancellationToken,
-                isInteractive: false)
+                usesInteractiveSlot: false)
             .ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(result.FinalResponse))
         {

@@ -39,7 +39,7 @@ public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService 
 
     internal async Task<AgentRunResult> AnalyzeAsync(
         string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress,
-        JsonElement? outputSchema, string? credentialVariable, CancellationToken cancellationToken, bool isInteractive = true)
+        JsonElement? outputSchema, string? credentialVariable, CancellationToken cancellationToken, bool usesInteractiveSlot = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
@@ -50,9 +50,9 @@ public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService 
             throw new DirectoryNotFoundException("The selected workspace does not exist.");
         }
 
-        if (!isInteractive)
+        if (!usesInteractiveSlot)
         {
-            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, false, cancellationToken)
+            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -68,7 +68,7 @@ public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService 
 
         try
         {
-            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, true, cancellationToken)
+            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -78,13 +78,12 @@ public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService 
     }
 
     private async Task<AgentRunResult> RunAsync(string fullPath, string prompt, IProgress<AgentRunEvent>? progress,
-        JsonElement? outputSchema, string? credentialVariable, bool isInteractive, CancellationToken cancellationToken)
+        JsonElement? outputSchema, string? credentialVariable, CancellationToken cancellationToken)
     {
         LogAnalysisStarted(runtime.Kind);
         try
         {
-            var request = await settings.PrepareRunAsync(fullPath, prompt, outputSchema, credentialVariable, cancellationToken,
-                isInteractive)
+            var request = await settings.PrepareRunAsync(fullPath, prompt, outputSchema, credentialVariable, cancellationToken)
                 .ConfigureAwait(false);
             var result = await runtime.RunReadOnlyAsync(request, progress, cancellationToken).ConfigureAwait(false);
             if (result.Status == AgentRunStatus.UsageLimited)

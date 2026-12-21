@@ -5,6 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
 using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Authorization;
 using TedToolkit.DevAgents.Application.Chat;
@@ -114,6 +117,135 @@ internal sealed class ChatServiceTests
         await Assert.That(fixture.Publisher.Writes).IsEqualTo(1);
     }
 
+    /// <summary>Holds a fresh approval for the same objective while an earlier publication may already have succeeded.</summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task FreshApprovalCannotRepeatUncertainPublicationAsync(bool otherWorkspace)
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var original = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        fixture.Publisher.Ambiguous = true;
+        await fixture.Chat.DecideAsync(context, original.Id, original.Revision, true, CancellationToken.None).ConfigureAwait(false);
+        var delayedIssue = new NativeIssue(92, 2, fixture.Publisher.Title!, fixture.Publisher.Body,
+            new Uri("https://github.com/owner/repo/issues/2"), "open", null, [], [], null, RuntimeFixture.ObservedAt);
+        fixture.Publisher.Ambiguous = false;
+
+        using var second = otherWorkspace ? new Fixture(Path.Combine(fixture.Workspace.Root, "chatstate")) : null;
+        var requester = second ?? fixture;
+        var requesterContext = second is null ? context : await second.OpenAsync().ConfigureAwait(false);
+        var fresh = await requester.PrepareIssueAsync(requesterContext).ConfigureAwait(false);
+        var blocked = await requester.Chat.DecideAsync(requesterContext, fresh.Id, fresh.Revision, true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(blocked.Decisions.Single(item => item.Id == fresh.Id).State).IsEqualTo(ChatDecisionState.Failed);
+        await Assert.That(fixture.Publisher.Writes + (second?.Publisher.Writes ?? 0)).IsEqualTo(1);
+
+        fixture.Workspace.Issues = [.. fixture.Workspace.Issues, delayedIssue,];
+        if (second is not null)
+        {
+            second.Workspace.Issues = [.. second.Workspace.Issues, delayedIssue,];
+        }
+
+        var recovered = await fixture.CreateChat().RetryAsync(context, original.Id, original.Revision, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(recovered.Decisions.Single(item => item.Id == original.Id).Issue?.Id).IsEqualTo(delayedIssue.Id);
+        var reused = await requester.Chat.RetryAsync(requesterContext, fresh.Id, fresh.Revision, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(reused.Decisions.Single(item => item.Id == fresh.Id).Issue?.Id).IsEqualTo(delayedIssue.Id);
+        await Assert.That(fixture.Publisher.Writes + (second?.Publisher.Writes ?? 0)).IsEqualTo(1);
+    }
+
+    /// <summary>Rejects corrupted approval and completion state instead of showing a false decision on reopen.</summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task InvalidPersistedDecisionCannotReopenAsync(bool completed)
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var proposal = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        if (completed)
+        {
+            await fixture.Chat.DecideAsync(context, proposal.Id, proposal.Revision, true, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        var file = Directory.EnumerateFiles(Path.Combine(fixture.Workspace.Root, "chatstate"), "*.json", SearchOption.AllDirectories)
+            .Single();
+        var node = JsonNode.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false))!;
+        if (completed)
+        {
+            node["proposals"]![0]!["decision"]!["issue"] = null;
+        }
+        else
+        {
+            node["proposals"]![0]!["approvedAt"] = DateTimeOffset.UtcNow;
+        }
+
+        var corrupted = node.ToJsonString();
+        await File.WriteAllTextAsync(file, corrupted, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => fixture.CreateChat().ReadAsync(context, CancellationToken.None)).Throws<InvalidDataException>();
+        await Assert.That(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(corrupted);
+    }
+
+    /// <summary>Prevents persistence of another registered Connection's credential in a matching native Issue's metadata.</summary>
+    [Test]
+    public async Task NativeDuplicateMetadataCannotPersistCredentialAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        fixture.Workspace.AccountId = 8;
+        await fixture.Workspace.Service.ConnectAsync("other-connection-credential", true, null, CancellationToken.None)
+            .ConfigureAwait(false);
+        fixture.Workspace.AccountId = 7;
+        var proposal = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        var duplicate = new NativeIssue(92, 2, proposal.Title, "Existing result", new Uri("https://github.com/owner/repo/issues/2"),
+            "open", null, [], [new(3, "other-connection-credential", "123456"),], null, RuntimeFixture.ObservedAt);
+        fixture.Workspace.Issues = [.. fixture.Workspace.Issues, duplicate,];
+        var result = await fixture.Chat.DecideAsync(context, proposal.Id, proposal.Revision, true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.Decisions.Single().State).IsEqualTo(ChatDecisionState.Stale);
+        await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
+        var file = Directory.EnumerateFiles(Path.Combine(fixture.Workspace.Root, "chatstate"), "*.json", SearchOption.AllDirectories)
+            .Single();
+        await Assert.That(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false))
+            .DoesNotContain("other-connection-credential");
+    }
+
+    /// <summary>Reopens and approves a real Chat Task proposal, appending one immutable definition and its approval evidence.</summary>
+    [Test]
+    public async Task ChatTaskRevisionAdmitsExactApprovedDefinitionAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var source = fixture.Workspace.Service.State.Projects.Single().Issues.Issues.Single();
+        fixture.Runtime.Result = TaskPreparationServiceTests.PrepareAsyncTests.CreateRuntime(source).Result;
+        await fixture.Tasks.PrepareAsync(context.Project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
+        var original = (await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, CancellationToken.None)
+            .ConfigureAwait(false)).Tasks.Single();
+        var definition = original.Current with { Revision = 2, Objective = "Implement the result with explicit validation", };
+        fixture.Runtime.Result = fixture.Runtime.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(definition, PlannerJsonContext.Default.TaskDefinition),
+        };
+        var scope = context with { TaskId = original.Id, };
+        var proposed = await fixture.Chat.SendAsync(scope, "Clarify validation", ChatIntent.ReviseTask, null, null,
+            CancellationToken.None).ConfigureAwait(false);
+        var pending = proposed.Decisions.Single();
+        await Assert.That(pending.State).IsEqualTo(ChatDecisionState.Pending);
+        var reopened = fixture.CreateChat();
+        var stored = await reopened.ReadAsync(scope, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(stored.Decisions.Single()).IsEqualTo(pending);
+        var approved = await reopened.DecideAsync(scope, pending.Id, pending.Revision, true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(approved.Decisions.Single().State).IsEqualTo(ChatDecisionState.Completed);
+        var updated = await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(updated.Tasks.Single().Id).IsEqualTo(original.Id);
+        await Assert.That(updated.Tasks.Single().Revisions.Count).IsEqualTo(2);
+        await Assert.That(VerifiedTaskAdmission.DefinitionDigest(updated.Tasks.Single().Current))
+            .IsEqualTo(VerifiedTaskAdmission.DefinitionDigest(definition));
+        await Assert.That(updated.RevisionReceipts!.Single().ProposalId).IsEqualTo(pending.Id);
+    }
+
     /// <summary>Permits a retry of a provider-confirmed non-mutation but does not publish through the Agent author.</summary>
     [Test]
     public async Task DefiniteProviderRejectionAllowsRetryAsync()
@@ -208,11 +340,9 @@ internal sealed class ChatServiceTests
 
         private readonly AgentWorkflow _agents;
 
-        private readonly ITaskProjectStore _taskStore;
+        private readonly string _chatRoot;
 
-        private readonly TaskPreparationService _tasks;
-
-        internal Fixture()
+        internal Fixture(string? chatRoot = null)
         {
             Runtime.Result = Runtime.Result with
             {
@@ -220,8 +350,9 @@ internal sealed class ChatServiceTests
             };
             _runtimeService = Runtime.CreateService(_clock);
             _agents = Runtime.CreateWorkflow(_runtimeService);
-            _taskStore = new TaskProjectStore(Path.Combine(Workspace.Root, "taskstate"));
-            _tasks = new(Workspace.Service, _taskStore, _agents, _clock);
+            _chatRoot = chatRoot ?? Path.Combine(Workspace.Root, "chatstate");
+            TaskStore = new(Path.Combine(Workspace.Root, "taskstate"));
+            Tasks = new(Workspace.Service, TaskStore, _agents, _clock);
             Publisher = new(Workspace);
             Chat = CreateChat();
         }
@@ -234,9 +365,13 @@ internal sealed class ChatServiceTests
 
         internal ChatService Chat { get; }
 
+        internal TaskProjectStore TaskStore { get; }
+
+        internal TaskPreparationService Tasks { get; }
+
         internal ChatService CreateChat()
         {
-            return new(Workspace.Service, new ChatProjectStore(Path.Combine(Workspace.Root, "chatstate")), _taskStore, _tasks,
+            return new(Workspace.Service, new ChatProjectStore(_chatRoot), TaskStore, Tasks,
                 _agents, new IssueWorkflow(_agents), Publisher, _clock);
         }
 

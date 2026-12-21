@@ -60,11 +60,15 @@ internal sealed class AgentWorkflowTests
         await Assert.That(runtime.RunCalls).IsEqualTo(0);
     }
 
-    /// <summary>Allows background preparation to dispatch independently and releases the interactive slot after cancellation.</summary>
+    /// <summary>Allows manually requested preparation independently of the Chat slot, retaining its established usage policy.</summary>
     [Test]
     public async Task BackgroundPreparationIsIndependentAsync()
     {
         var runtime = new RuntimeFixture();
+        runtime.Snapshot = runtime.Snapshot with
+        {
+            Usage = runtime.Snapshot.Usage with { State = ObservationState.Unknown, OrdinaryUsageAllowed = null, },
+        };
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         runtime.RunHook = async (request, cancellationToken) =>
         {
@@ -87,7 +91,7 @@ internal sealed class AgentWorkflowTests
             var background = await workflow.AnalyzeAsync(Environment.CurrentDirectory, "Prepare", null, null, null,
                 CancellationToken.None, false).ConfigureAwait(false);
             await Assert.That(background.Status).IsEqualTo(AgentRunStatus.Completed);
-            await Assert.That(runtime.LastRequest?.IsInteractive).IsFalse();
+            await Assert.That(runtime.LastRequest?.IsInteractive).IsTrue();
         }
         finally
         {
