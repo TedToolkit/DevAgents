@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 public sealed record IssueDefinitionProvenance(DateTimeOffset CreatedAt, string Branch, string? TargetRevision,
@@ -14,4 +16,7 @@ public sealed record IssueDefinitionProvenance(DateTimeOffset CreatedAt, string 
     public string? ContextDigest { get; init; }
 
     public string? LegacyInventoryDigest { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NativeIssueDiscussion? Discussion { get; init; }
 }

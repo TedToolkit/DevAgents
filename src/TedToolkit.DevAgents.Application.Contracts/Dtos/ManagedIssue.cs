@@ -10,7 +10,10 @@ using System.Text.Json.Serialization;
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 public sealed record ManagedIssue(int Id, IReadOnlyList<ObservedIssue> Observations, IReadOnlyList<IssueDefinition> Definitions,
-    string? Diagnostic = null)
+    string? Diagnostic = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeIssueDiscussion? Discussion = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskIssueSelection? CurrentSource = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CurrentDefinitionVersion = null)
 {
     [JsonIgnore]
     public bool ObservationStale { get; init; }
@@ -20,7 +23,7 @@ public sealed record ManagedIssue(int Id, IReadOnlyList<ObservedIssue> Observati
     {
         get
         {
-            return Observations[^1];
+            return CurrentSource is { } current ? Observations.Single(item => item.Reference == current) : Observations[^1];
         }
     }
 
@@ -29,6 +32,11 @@ public sealed record ManagedIssue(int Id, IReadOnlyList<ObservedIssue> Observati
     {
         get
         {
+            if (CurrentDefinitionVersion is { } version)
+            {
+                return Definitions.Single(item => item.Version == version);
+            }
+
             return Definitions.Count > 0 ? Definitions[^1] : null;
         }
     }
@@ -38,7 +46,9 @@ public sealed record ManagedIssue(int Id, IReadOnlyList<ObservedIssue> Observati
     {
         get
         {
-            return ObservationStale || (Current is not null && Current.Source != Source.Reference);
+            return ObservationStale || (Current is not null && (Current.Source != Source.Reference
+                || (Discussion is not null && (Discussion.Source != Source.Reference || !Discussion.IsAvailable
+                    || Discussion.Digest != Current.Provenance.Discussion?.Digest))));
         }
     }
 
