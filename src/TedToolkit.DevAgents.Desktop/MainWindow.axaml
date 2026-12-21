@@ -126,9 +126,8 @@
                     <TreeView Grid.Row="1" x:Name="NavigationTree" Classes="navigationTree"
                               ItemsSource="{Binding Browser.NavigationRoots}" SelectedItem="{Binding Browser.SelectedNavigation}"
                               Background="Transparent" BorderThickness="0"
-                              ScrollViewer.VerticalScrollBarVisibility="Auto"
                               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                              ScrollViewer.AllowAutoHide="True"
+                              ScrollViewer.AllowAutoHide="False"
                               Tapped="NavigationTreeTapped">
                         <TreeView.DataTemplates>
                             <TreeDataTemplate DataType="{x:Type vm:WorkspaceProjectGroup}" ItemsSource="{Binding Children}" x:DataType="vm:WorkspaceProjectGroup">

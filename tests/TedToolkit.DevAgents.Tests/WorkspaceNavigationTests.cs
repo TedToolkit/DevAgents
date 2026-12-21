@@ -1,6 +1,10 @@
+using System.Globalization;
+
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Threading;
@@ -416,7 +420,13 @@ internal sealed class WorkspaceNavigationTests
         {
             DiscoveredCheckouts =
             [
-                new("repo", [new("origin", "owner/repo", RepositoryPlatform.GitHub, "https://github.com/owner/repo.git"),]),
+                .. Enumerable.Range(1, 40).Select(index => new GitCheckout(
+                    $"repo-{index.ToString("D2", CultureInfo.InvariantCulture)}",
+                    [
+                        new("origin", $"owner/repo-{index.ToString("D2", CultureInfo.InvariantCulture)}",
+                            RepositoryPlatform.GitHub,
+                            $"https://github.com/owner/repo-{index.ToString("D2", CultureInfo.InvariantCulture)}.git"),
+                    ])),
             ],
         };
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
@@ -454,22 +464,44 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(splitView.OpenPaneLength).IsEqualTo(270);
                 await Assert.That(paneContent!.Width).IsEqualTo(270);
                 await Assert.That(paneContent.HorizontalAlignment).IsEqualTo(HorizontalAlignment.Right);
+                await Assert.That(ScrollViewer.GetVerticalScrollBarVisibility(tree!))
+                    .IsEqualTo(ScrollBarVisibility.Hidden);
                 await Assert.That(ScrollViewer.GetHorizontalScrollBarVisibility(tree!))
                     .IsEqualTo(ScrollBarVisibility.Disabled);
-                await Assert.That(ScrollViewer.GetAllowAutoHide(tree!)).IsTrue();
+                await Assert.That(ScrollViewer.GetAllowAutoHide(tree!)).IsFalse();
                 var scrollViewer = tree!.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
                 var presenter = tree.GetVisualDescendants()
                     .OfType<ScrollContentPresenter>()
                     .FirstOrDefault(item => item.Name == "PART_ContentPresenter");
+                var verticalScrollBar = tree.GetVisualDescendants()
+                    .OfType<ScrollBar>()
+                    .FirstOrDefault(bar => bar.Orientation == Orientation.Vertical);
                 await Assert.That(scrollViewer).IsNotNull();
                 await Assert.That(presenter).IsNotNull();
-                await Assert.That(Grid.GetColumnSpan(presenter!)).IsEqualTo(2);
-                await Assert.That(Math.Abs(presenter!.Bounds.Width - scrollViewer!.Bounds.Width)).IsLessThan(1);
-                foreach (var scrollBar in tree.GetVisualDescendants().OfType<ScrollBar>())
-                {
-                    await Assert.That(scrollBar.Opacity).IsEqualTo(0);
-                    await Assert.That(scrollBar.IsHitTestVisible).IsFalse();
-                }
+                await Assert.That(verticalScrollBar).IsNotNull();
+                await Assert.That(scrollViewer!.Extent.Height).IsGreaterThan(scrollViewer.Viewport.Height);
+                await Assert.That(verticalScrollBar!.IsVisible).IsFalse();
+                await Assert.That(Math.Abs(presenter!.Bounds.Width - scrollViewer.Bounds.Width)).IsLessThan(1);
+
+                var treePoint = tree.TranslatePoint(new Point(20, 20), window);
+                await Assert.That(treePoint.HasValue).IsTrue();
+                window.MouseMove(treePoint!.Value);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(tree.IsPointerOver).IsTrue();
+                await Assert.That(ScrollViewer.GetVerticalScrollBarVisibility(tree))
+                    .IsEqualTo(ScrollBarVisibility.Auto);
+                await Assert.That(verticalScrollBar.IsVisible).IsTrue();
+                await Assert.That(verticalScrollBar.Bounds.Width).IsGreaterThan(0);
+                await Assert.That(presenter.Bounds.Right).IsLessThanOrEqualTo(verticalScrollBar.Bounds.Left + 0.5);
+                await Assert.That(presenter.Bounds.Width).IsLessThan(scrollViewer.Bounds.Width);
+
+                window.MouseMove(new Point(window.Bounds.Width - 20, window.Bounds.Height - 20));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(tree.IsPointerOver).IsFalse();
+                await Assert.That(ScrollViewer.GetVerticalScrollBarVisibility(tree))
+                    .IsEqualTo(ScrollBarVisibility.Hidden);
+                await Assert.That(verticalScrollBar.IsVisible).IsFalse();
+                await Assert.That(Math.Abs(presenter.Bounds.Width - scrollViewer.Bounds.Width)).IsLessThan(1);
 
                 model.ResizeNavigation(70);
                 Dispatcher.UIThread.RunJobs();

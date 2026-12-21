@@ -66,22 +66,11 @@
         <Style Selector="TreeViewItem:selected">
             <Setter Property="Foreground" Value="White" />
         </Style>
-        <Style Selector="TreeView.navigationTree /template/ ScrollViewer /template/ ScrollContentPresenter#PART_ContentPresenter">
-            <Setter Property="Grid.ColumnSpan" Value="2" />
+        <Style Selector="TreeView.navigationTree">
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
         </Style>
-        <Style Selector="TreeView.navigationTree /template/ ScrollViewer /template/ ScrollBar">
-            <Setter Property="Opacity" Value="0" />
-            <Setter Property="IsHitTestVisible" Value="False" />
-            <Setter Property="ZIndex" Value="1" />
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
-                </Transitions>
-            </Setter>
-        </Style>
-        <Style Selector="TreeView.navigationTree:pointerover /template/ ScrollViewer /template/ ScrollBar">
-            <Setter Property="Opacity" Value="1" />
-            <Setter Property="IsHitTestVisible" Value="True" />
+        <Style Selector="TreeView.navigationTree:pointerover">
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
         </Style>
         <Style Selector="SplitView#NavigationSplitView /template/ Panel#PART_PaneRoot">
             <Setter Property="ClipToBounds" Value="True" />
