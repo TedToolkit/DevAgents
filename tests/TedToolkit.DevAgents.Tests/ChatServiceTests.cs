@@ -221,7 +221,9 @@ internal sealed class ChatServiceTests
         var source = fixture.Workspace.Service.State.Projects.Single().Issues.Issues.Single();
         fixture.Runtime.Result = TaskPreparationServiceTests.PrepareAsyncTests.CreateRuntime(source).Result;
         await fixture.Tasks.PrepareAsync(context.Project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
-        var original = (await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, CancellationToken.None)
+        var projectStateId = fixture.Workspace.Service.State.Projects.Single().Registration.ProjectStateId;
+        var original = (await fixture.TaskStore.ReadAsync(projectStateId, context.Project, fixture.Workspace.Checkout,
+            CancellationToken.None)
             .ConfigureAwait(false)).Tasks.Single();
         var definition = original.Current with { Revision = 2, Objective = "Implement the result with explicit validation", };
         fixture.Runtime.Result = fixture.Runtime.Result with
@@ -238,7 +240,9 @@ internal sealed class ChatServiceTests
         await Assert.That(stored.Decisions.Single()).IsEqualTo(pending);
         var approved = await reopened.DecideAsync(scope, pending.Id, pending.Revision, true, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(approved.Decisions.Single().State).IsEqualTo(ChatDecisionState.Completed);
-        var updated = await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, CancellationToken.None).ConfigureAwait(false);
+        var updated = await fixture.TaskStore.ReadAsync(projectStateId, context.Project, fixture.Workspace.Checkout,
+            CancellationToken.None)
+            .ConfigureAwait(false);
         await Assert.That(updated.Tasks.Single().Id).IsEqualTo(original.Id);
         await Assert.That(updated.Tasks.Single().Revisions.Count).IsEqualTo(2);
         await Assert.That(VerifiedTaskAdmission.DefinitionDigest(updated.Tasks.Single().Current))
