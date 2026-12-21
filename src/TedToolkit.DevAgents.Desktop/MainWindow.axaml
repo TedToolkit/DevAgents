@@ -94,7 +94,6 @@
                        PaneBackground="Transparent">
                 <SplitView.Pane>
                     <Grid x:Name="NavigationPaneContent"
-                          ColumnDefinitions="*,5"
                           Width="{Binding NavigationPaneLength}"
                           HorizontalAlignment="Right">
                         <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
@@ -146,7 +145,7 @@
                                 </TreeView>
                             </Grid>
                         </Border>
-                        <Thumb x:Name="NavigationSplitter" Grid.Column="1" Classes="splitter"
+                        <Thumb x:Name="NavigationSplitter" HorizontalAlignment="Right" Classes="splitter"
                                DragStarted="NavigationSplitterDragStarted"
                                DragDelta="NavigationSplitterDragDelta"
                                DragCompleted="NavigationSplitterDragCompleted" />

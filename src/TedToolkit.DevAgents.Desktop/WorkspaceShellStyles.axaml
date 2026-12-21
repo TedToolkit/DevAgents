@@ -1,4 +1,5 @@
-<Styles xmlns="https://github.com/avaloniaui">
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
         <Style Selector="TextBlock.muted">
             <Setter Property="Foreground" Value="{DynamicResource PrototypeMutedTextBrush}" />
             <Setter Property="FontSize" Value="12" />
@@ -78,12 +79,31 @@
             <Setter Property="Background" Value="{DynamicResource PrototypeGraphOutlineBrush}" />
             <Setter Property="Template">
                 <ControlTemplate>
-                    <Border Background="{TemplateBinding Background}" />
+                    <Border Background="Transparent">
+                        <Border x:Name="PART_GripLine"
+                                Width="2"
+                                Height="300"
+                                MaxHeight="300"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                CornerRadius="1"
+                                Background="{DynamicResource PrototypeMutedTextBrush}"
+                                Opacity="0">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                                </Transitions>
+                            </Border.Transitions>
+                        </Border>
+                    </Border>
                 </ControlTemplate>
             </Setter>
         </Style>
-        <Style Selector="Thumb.splitter:pointerover">
-            <Setter Property="Background" Value="{DynamicResource PrototypeAccentTextBrush}" />
+        <Style Selector="Thumb.splitter:pointerover /template/ Border#PART_GripLine">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="SplitView#NavigationSplitView.resizing Thumb.splitter /template/ Border#PART_GripLine">
+            <Setter Property="Opacity" Value="0.75" />
         </Style>
         <Style Selector="SplitView#NavigationSplitView /template/ Panel#PART_PaneRoot">
             <Setter Property="ClipToBounds" Value="True" />

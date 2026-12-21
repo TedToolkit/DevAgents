@@ -461,8 +461,12 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(tree).IsNotNull();
                 var paneRoot = splitView!.GetVisualDescendants().OfType<Panel>()
                     .FirstOrDefault(panel => panel.Name == "PART_PaneRoot");
+                var gripLine = navSplitter!.GetVisualDescendants().OfType<Border>()
+                    .FirstOrDefault(border => border.Name == "PART_GripLine");
                 await Assert.That(paneRoot).IsNotNull();
-                await Assert.That(navSplitter!.GetVisualChildren().Any()).IsTrue();
+                await Assert.That(gripLine).IsNotNull();
+                await Assert.That(gripLine!.Opacity).IsEqualTo(0);
+                await Assert.That(navSplitter.GetVisualChildren().Any()).IsTrue();
                 await Assert.That(splitView.DisplayMode).IsEqualTo(SplitViewDisplayMode.Inline);
                 await Assert.That(splitView.IsPaneOpen).IsTrue();
                 await Assert.That(splitView.CompactPaneLength).IsEqualTo(0);
