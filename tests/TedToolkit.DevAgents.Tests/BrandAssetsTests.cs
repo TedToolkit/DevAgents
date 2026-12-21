@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Xml.Linq;
 
 using Avalonia;
@@ -6,15 +5,12 @@ using Avalonia.Controls;
 using Avalonia.Styling;
 
 using TedToolkit.DevAgents.Application.Agents;
-using TedToolkit.DevAgents.Application.Appearance;
-using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.EngineeringTools;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Desktop;
 using TedToolkit.DevAgents.Desktop.Prototype;
-using TedToolkit.Localizations;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -64,54 +60,40 @@ internal sealed class BrandAssetsTests
         using var workspace = new WorkspaceFixture();
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            var previousCulture = LocalizationSettings.Culture;
-            var previousTheme = Avalonia.Application.Current?.RequestedThemeVariant;
-            try
+            var fixture = new RuntimeFixture();
+            using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var appearance = new AppearanceFixture().CreateService();
+            var agents = new AgentWorkflow(fixture, runtime);
+            var repository = new RepositoryCatalog([]);
+            var tools = new EngineeringToolsService(new MissingPassenger());
+            var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository), runtime, tools,
+                workspace.Service, appearance);
+
+            var mainWindow = new MainWindow() { DataContext = model, };
+            await Assert.That(mainWindow.Icon).IsNotNull();
+            var mainLogo = mainWindow.FindControl<DevAgentsLogo>("TitleBarLogo");
+            await Assert.That(mainLogo).IsNotNull();
+            var welcomeLogo = new WorkspaceWelcomeView().FindControl<DevAgentsLogo>("WelcomeLogo");
+            await Assert.That(welcomeLogo).IsNotNull();
+
+            var prototypeWindow = new PrototypeWindow();
+            await Assert.That(prototypeWindow.Icon).IsNotNull();
+            var prototypeLogo = prototypeWindow.FindControl<DevAgentsLogo>("TitleBarLogo");
+            await Assert.That(prototypeLogo).IsNotNull();
+
+            var settingsWindow = new PrototypeSettingsWindow();
+            await Assert.That(settingsWindow.Icon).IsNotNull();
+
+            foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark, })
             {
-                var fixture = new RuntimeFixture();
-                using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
-                using var appearance = new AppearanceService(new MemoryAppearanceStore(), new FixedCultureProvider("en-US"));
-                var agents = new AgentWorkflow(fixture, runtime);
-                var repository = new RepositoryCatalog([]);
-                var tools = new EngineeringToolsService(new MissingPassenger());
-                var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository), runtime, tools,
-                    workspace.Service, appearance);
-
-                var mainWindow = new MainWindow() { DataContext = model, };
-                await Assert.That(mainWindow.Icon).IsNotNull();
-                var mainLogo = mainWindow.FindControl<DevAgentsLogo>("TitleBarLogo");
-                await Assert.That(mainLogo).IsNotNull();
-                var welcomeLogo = new WorkspaceWelcomeView().FindControl<DevAgentsLogo>("WelcomeLogo");
-                await Assert.That(welcomeLogo).IsNotNull();
-
-                var prototypeWindow = new PrototypeWindow();
-                await Assert.That(prototypeWindow.Icon).IsNotNull();
-                var prototypeLogo = prototypeWindow.FindControl<DevAgentsLogo>("TitleBarLogo");
-                await Assert.That(prototypeLogo).IsNotNull();
-
-                var settingsWindow = new PrototypeSettingsWindow();
-                await Assert.That(settingsWindow.Icon).IsNotNull();
-
-                foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark, })
-                {
-                    var logo = new DevAgentsLogo() { Width = 22, Height = 22, };
-                    var scope = new ThemeVariantScope() { RequestedThemeVariant = variant, Child = logo, };
-                    scope.Measure(new Size(22, 22));
-                    await Assert.That(logo.DesiredSize.Width).IsEqualTo(22);
-                    await Assert.That(logo.DesiredSize.Height).IsEqualTo(22);
-                }
-
-                return true;
+                var logo = new DevAgentsLogo() { Width = 22, Height = 22, };
+                var scope = new ThemeVariantScope() { RequestedThemeVariant = variant, Child = logo, };
+                scope.Measure(new Size(22, 22));
+                await Assert.That(logo.DesiredSize.Width).IsEqualTo(22);
+                await Assert.That(logo.DesiredSize.Height).IsEqualTo(22);
             }
-            finally
-            {
-                LocalizationSettings.Culture = previousCulture;
-                DesktopLocalizationResources.Apply(Avalonia.Application.Current);
-                if (Avalonia.Application.Current is { } application && previousTheme is not null)
-                {
-                    application.RequestedThemeVariant = previousTheme;
-                }
-            }
+
+            return true;
         }, timeout.Token).ConfigureAwait(false);
     }
 
@@ -132,25 +114,5 @@ internal sealed class BrandAssetsTests
         {
             return "";
         }
-    }
-
-    private sealed class MemoryAppearanceStore : IAppearancePreferenceStore
-    {
-        private AppearancePreference _preference = new();
-
-        public AppearancePreference Read()
-        {
-            return _preference;
-        }
-
-        public void Write(AppearancePreference preference)
-        {
-            _preference = preference;
-        }
-    }
-
-    private sealed class FixedCultureProvider(string culture) : ISystemCultureProvider
-    {
-        public CultureInfo CurrentUICulture { get; } = CultureInfo.GetCultureInfo(culture);
     }
 }

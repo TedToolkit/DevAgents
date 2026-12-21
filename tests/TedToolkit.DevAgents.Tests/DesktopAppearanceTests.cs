@@ -32,168 +32,141 @@ internal sealed class DesktopAppearanceTests
         {
             await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
             {
-                var previousCulture = LocalizationSettings.Culture;
-                var previousTheme = Avalonia.Application.Current?.RequestedThemeVariant;
+                var store = new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path));
+                var cultureProvider = new AppearanceFixture();
+                using var appearance = new AppearanceService(store, cultureProvider);
+                var runtimeFixture = new RuntimeFixture();
+                using var runtime = new RuntimeService(runtimeFixture, runtimeFixture,
+                    new RuntimeTestClock(RuntimeFixture.ObservedAt));
+                var agents = new AgentWorkflow(runtimeFixture, runtime);
+                var repositories = new RepositoryCatalog([]);
+                var tools = new EngineeringToolsService(new StubPassenger());
+                using var workspace = new TedToolkit.DevAgents.Application.Workspaces.WorkspaceService(
+                    new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
+                    new TedToolkit.DevAgents.Infrastructure.Workspaces.HostCredentialStore(),
+                    new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),
+                    new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
+                    new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore());
+
+                var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
+                    runtime, tools, workspace, appearance);
+                var settings = new RuntimeSettingsView() { DataContext = model, };
+                var window = new Window() { Content = settings, };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
                 try
                 {
-                    var store = new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path));
-                    var cultureProvider = new MutableCultureProvider("en-US");
-                    using var appearance = new AppearanceService(store, cultureProvider);
-                    var runtimeFixture = new RuntimeFixture();
-                    using var runtime = new RuntimeService(runtimeFixture, runtimeFixture,
-                        new RuntimeTestClock(RuntimeFixture.ObservedAt));
-                    var agents = new AgentWorkflow(runtimeFixture, runtime);
-                    var repositories = new RepositoryCatalog([]);
-                    var tools = new EngineeringToolsService(new StubPassenger());
-                    using var workspace = new TedToolkit.DevAgents.Application.Workspaces.WorkspaceService(
-                        new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
-                        new TedToolkit.DevAgents.Infrastructure.Workspaces.HostCredentialStore(),
-                        new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),
-                        new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
-                        new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore());
-
-                    var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
-                        runtime, tools, workspace, appearance);
-                    var settings = new RuntimeSettingsView() { DataContext = model, };
-                    var window = new Window() { Content = settings, };
-                    window.Show();
+                    var tabs = settings.FindControl<TabControl>("SettingsTabs")!;
+                    tabs.SelectedIndex = 2;
                     Dispatcher.UIThread.RunJobs();
 
+                    var languageSelector = settings.FindControl<ComboBox>("LanguageSelector")!;
+                    var themeSelector = settings.FindControl<ComboBox>("ThemeSelector")!;
+                    await Assert.That(languageSelector.ItemCount).IsEqualTo(3);
+                    await Assert.That(themeSelector.ItemCount).IsEqualTo(3);
+                    await Assert.That(model.Browser.SelectedIssueStateFilter).IsNotNull();
+                    await Assert.That(model.Browser.SelectedIssueStateFilter!.Label).IsEqualTo("All states");
+                    await Assert.That(model.Browser.SelectedAssigneeMode).IsNotNull();
+                    await Assert.That(model.Browser.SelectedAssigneeMode!.Label).IsEqualTo("Connected account");
+
+                    var appearanceTab = (TabItem)tabs.Items[2]!;
+                    var appearanceTexts = ((Control)appearanceTab.Content!).GetVisualDescendants()
+                        .OfType<TextBlock>()
+                        .Select(text => text.Text)
+                        .ToArray();
+                    await Assert.That(appearanceTexts).DoesNotContain("Unavailable");
+
+                    themeSelector.SelectedIndex = 2;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Dark);
+
+                    themeSelector.SelectedIndex = 1;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Light);
+
+                    themeSelector.SelectedIndex = 0;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Default);
+
+                    languageSelector.SelectedIndex = 2;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(LocalizationSettings.Culture).IsEqualTo("zh-CN");
+                    await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("zh-CN");
+                    await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("外观");
+                    await Assert.That(settings.FindControl<TextBlock>("PassengerAvailability")!.Text).IsEqualTo("可用");
+                    await Assert.That(model.RunStatus).IsEqualTo("空闲");
+                    await Assert.That(model.RepositoryStatus).IsEqualTo("尚未检查仓库。");
+                    await Assert.That(model.Browser.IssueStateFilters[0].Label).IsEqualTo("全部状态");
+                    await Assert.That(model.Browser.SelectedIssueStateFilter!.Label).IsEqualTo("全部状态");
+                    await Assert.That(model.LanguageOptions[0].Label).IsEqualTo("跟随系统");
+                    await Assert.That(model.LanguageOptions[1].Label).IsEqualTo("English");
+                    await Assert.That(model.LanguageOptions[2].Label).IsEqualTo("简体中文");
+                    await Assert.That(model.ThemeOptions[1].Label).IsEqualTo("浅色");
+                    await Assert.That(model.ThemeOptions[2].Label).IsEqualTo("深色");
+
+                    var welcomeView = new WorkspaceWelcomeView() { DataContext = model.Browser, };
+                    var welcomeWindow = new Window() { Content = welcomeView, };
+                    welcomeWindow.Show();
+                    Dispatcher.UIThread.RunJobs();
                     try
                     {
-                        var tabs = settings.FindControl<TabControl>("SettingsTabs")!;
-                        tabs.SelectedIndex = 2;
-                        Dispatcher.UIThread.RunJobs();
+                        var welcomeTexts = welcomeView.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
+                        await Assert.That(welcomeTexts).Contains("打开文件夹");
 
-                        var languageSelector = settings.FindControl<ComboBox>("LanguageSelector")!;
-                        var themeSelector = settings.FindControl<ComboBox>("ThemeSelector")!;
-                        await Assert.That(languageSelector.ItemCount).IsEqualTo(3);
-                        await Assert.That(themeSelector.ItemCount).IsEqualTo(3);
-                        await Assert.That(model.Browser.SelectedIssueStateFilter).IsNotNull();
-                        await Assert.That(model.Browser.SelectedIssueStateFilter!.Label).IsEqualTo("All states");
-                        await Assert.That(model.Browser.SelectedAssigneeMode).IsNotNull();
-                        await Assert.That(model.Browser.SelectedAssigneeMode!.Label).IsEqualTo("Connected account");
-
-                        var appearanceTab = (TabItem)tabs.Items[2]!;
-                        var appearanceTexts = ((Control)appearanceTab.Content!).GetVisualDescendants()
-                            .OfType<TextBlock>()
-                            .Select(text => text.Text)
-                            .ToArray();
-                        await Assert.That(appearanceTexts).DoesNotContain("Unavailable");
-
-                        themeSelector.SelectedIndex = 2;
-                        await Task.Delay(50).ConfigureAwait(true);
-                        Dispatcher.UIThread.RunJobs();
-                        await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Dark);
-
-                        themeSelector.SelectedIndex = 1;
-                        await Task.Delay(50).ConfigureAwait(true);
-                        Dispatcher.UIThread.RunJobs();
-                        await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Light);
-
-                        themeSelector.SelectedIndex = 0;
-                        await Task.Delay(50).ConfigureAwait(true);
-                        Dispatcher.UIThread.RunJobs();
-                        await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Default);
-
-                        languageSelector.SelectedIndex = 2;
-                        await Task.Delay(50).ConfigureAwait(true);
-                        Dispatcher.UIThread.RunJobs();
-                        await Assert.That(LocalizationSettings.Culture).IsEqualTo("zh-CN");
-                        await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("zh-CN");
-                        await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("外观");
-                        await Assert.That(settings.FindControl<TextBlock>("PassengerAvailability")!.Text).IsEqualTo("可用");
-                        await Assert.That(model.RunStatus).IsEqualTo("空闲");
-                        await Assert.That(model.RepositoryStatus).IsEqualTo("尚未检查仓库。");
-                        await Assert.That(model.Browser.IssueStateFilters[0].Label).IsEqualTo("全部状态");
-                        await Assert.That(model.Browser.SelectedIssueStateFilter!.Label).IsEqualTo("全部状态");
-                        await Assert.That(model.LanguageOptions[0].Label).IsEqualTo("跟随系统");
-                        await Assert.That(model.LanguageOptions[1].Label).IsEqualTo("English");
-                        await Assert.That(model.LanguageOptions[2].Label).IsEqualTo("简体中文");
-                        await Assert.That(model.ThemeOptions[1].Label).IsEqualTo("浅色");
-                        await Assert.That(model.ThemeOptions[2].Label).IsEqualTo("深色");
-
-                        var welcomeView = new WorkspaceWelcomeView() { DataContext = model.Browser, };
-                        var welcomeWindow = new Window() { Content = welcomeView, };
-                        welcomeWindow.Show();
-                        Dispatcher.UIThread.RunJobs();
-                        try
-                        {
-                            var welcomeTexts = welcomeView.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
-                            await Assert.That(welcomeTexts).Contains("打开文件夹");
-
-                            languageSelector.SelectedIndex = 1;
-                            await Task.Delay(50).ConfigureAwait(true);
-                            Dispatcher.UIThread.RunJobs();
-                            await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
-                            await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("en-US");
-                            await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
-                            await Assert.That(model.Browser.SelectedIssueStateFilter!.Label).IsEqualTo("All states");
-                            welcomeTexts = welcomeView.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
-                            await Assert.That(welcomeTexts).Contains("Open Folder");
-                        }
-                        finally
-                        {
-                            welcomeWindow.Close();
-                        }
-
-                        cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
-                        languageSelector.SelectedIndex = 0;
-                        await Task.Delay(50).ConfigureAwait(true);
-                        Dispatcher.UIThread.RunJobs();
-                        await Assert.That(LocalizationSettings.Culture).IsEqualTo("zh-CN");
-                        await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("外观");
-
-                        cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
-                        languageSelector.SelectedIndex = 2;
-                        await Task.Delay(50).ConfigureAwait(true);
-                        languageSelector.SelectedIndex = 0;
+                        languageSelector.SelectedIndex = 1;
                         await Task.Delay(50).ConfigureAwait(true);
                         Dispatcher.UIThread.RunJobs();
                         await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
+                        await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("en-US");
                         await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
-
-                        languageSelector.SelectedIndex = 2;
-                        themeSelector.SelectedIndex = 2;
-                        await Task.Delay(50).ConfigureAwait(true);
-                        Dispatcher.UIThread.RunJobs();
-                        await model.StopAsync().ConfigureAwait(true);
+                        await Assert.That(model.Browser.SelectedIssueStateFilter!.Label).IsEqualTo("All states");
+                        welcomeTexts = welcomeView.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
+                        await Assert.That(welcomeTexts).Contains("Open Folder");
                     }
                     finally
                     {
-                        window.Close();
+                        welcomeWindow.Close();
                     }
 
-                    using var reopenedAppearance = new AppearanceService(
-                        new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path)),
-                        cultureProvider);
-                    await Assert.That(reopenedAppearance.State.Preference)
-                        .IsEqualTo(new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.Dark));
-                    await Assert.That(reopenedAppearance.State.ResolvedCulture).IsEqualTo("zh-CN");
-                    return true;
+                    cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
+                    languageSelector.SelectedIndex = 0;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(LocalizationSettings.Culture).IsEqualTo("zh-CN");
+                    await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("外观");
+
+                    cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
+                    languageSelector.SelectedIndex = 2;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    languageSelector.SelectedIndex = 0;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
+                    await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
+
+                    languageSelector.SelectedIndex = 2;
+                    themeSelector.SelectedIndex = 2;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await model.StopAsync().ConfigureAwait(true);
                 }
                 finally
                 {
-                    LocalizationSettings.Culture = previousCulture;
-                    DesktopLocalizationResources.Apply(Avalonia.Application.Current);
-                    if (Avalonia.Application.Current is { } application)
-                    {
-                        var sukiTheme = application.Styles.OfType<SukiTheme>().FirstOrDefault();
-                        if (sukiTheme is not null)
-                        {
-                            sukiTheme.Locale = previousCulture;
-                            if (previousTheme is not null)
-                            {
-                                sukiTheme.ChangeBaseTheme(previousTheme);
-                            }
-                        }
-
-                        if (previousTheme is not null)
-                        {
-                            application.RequestedThemeVariant = previousTheme;
-                        }
-                    }
+                    window.Close();
                 }
+
+                using var reopenedAppearance = new AppearanceService(
+                    new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path)),
+                    cultureProvider);
+                await Assert.That(reopenedAppearance.State.Preference)
+                    .IsEqualTo(new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.Dark));
+                await Assert.That(reopenedAppearance.State.ResolvedCulture).IsEqualTo("zh-CN");
+                return true;
             }, CancellationToken.None).ConfigureAwait(false);
         }
         finally
@@ -248,11 +221,6 @@ internal sealed class DesktopAppearanceTests
                 yield return new(key, value.ToString());
             }
         }
-    }
-
-    private sealed class MutableCultureProvider(string culture) : ISystemCultureProvider
-    {
-        public CultureInfo CurrentUICulture { get; set; } = CultureInfo.GetCultureInfo(culture);
     }
 
     private sealed class StubPassenger : IEngineeringToolLocator

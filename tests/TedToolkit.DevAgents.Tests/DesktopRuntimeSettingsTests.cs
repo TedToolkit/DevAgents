@@ -1,18 +1,12 @@
-using System.Globalization;
-
 using Avalonia.Controls;
-using Avalonia.Styling;
 using Avalonia.Threading;
 
 using TedToolkit.DevAgents.Application.Agents;
-using TedToolkit.DevAgents.Application.Appearance;
-using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.EngineeringTools;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Desktop;
-using TedToolkit.Localizations;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -24,12 +18,10 @@ internal sealed class DesktopRuntimeSettingsTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            var previousCulture = LocalizationSettings.Culture;
-            var previousTheme = Avalonia.Application.Current?.RequestedThemeVariant;
             var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var fixture = new RuntimeFixture() { InspectionGate = gate, };
             using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
-            using var appearance = new AppearanceService(new MemoryAppearanceStore(), new FixedCultureProvider("en-US"));
+            using var appearance = new AppearanceFixture().CreateService();
             var agents = new AgentWorkflow(fixture, runtime);
             var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new InstalledPassenger());
@@ -81,12 +73,6 @@ internal sealed class DesktopRuntimeSettingsTests
                 await monitorCancellation.CancelAsync().ConfigureAwait(true);
                 await monitor.ConfigureAwait(true);
                 window.Close();
-                LocalizationSettings.Culture = previousCulture;
-                DesktopLocalizationResources.Apply(Avalonia.Application.Current);
-                if (Avalonia.Application.Current is { } application && previousTheme is not null)
-                {
-                    application.RequestedThemeVariant = previousTheme;
-                }
             }
 
             return true;
@@ -99,25 +85,5 @@ internal sealed class DesktopRuntimeSettingsTests
         {
             return "Passenger";
         }
-    }
-
-    private sealed class MemoryAppearanceStore : IAppearancePreferenceStore
-    {
-        private AppearancePreference _preference = new();
-
-        public AppearancePreference Read()
-        {
-            return _preference;
-        }
-
-        public void Write(AppearancePreference preference)
-        {
-            _preference = preference;
-        }
-    }
-
-    private sealed class FixedCultureProvider(string culture) : ISystemCultureProvider
-    {
-        public CultureInfo CurrentUICulture { get; } = CultureInfo.GetCultureInfo(culture);
     }
 }

@@ -287,10 +287,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial bool CandidatesOnly { get; set; } = true;
 
     [ObservableProperty]
-    public partial IReadOnlyList<IssueStateFilterOption> IssueStateFilters { get; set; } = [];
+    public partial IReadOnlyList<LocalizedOption<string?>> IssueStateFilters { get; set; } = [];
 
     [ObservableProperty]
-    public partial IssueStateFilterOption? SelectedIssueStateFilter { get; set; }
+    public partial LocalizedOption<string?>? SelectedIssueStateFilter { get; set; }
 
     [ObservableProperty]
     public partial bool NewestFirst { get; set; } = true;
@@ -316,16 +316,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [ObservableProperty]
     public partial ConnectionObservation? ProjectConnection { get; set; }
 
-    public IReadOnlyList<AssigneeMode> AssigneeModes { get; } = Enum.GetValues<AssigneeMode>();
-
     [ObservableProperty]
     public partial AssigneeMode AssigneeMode { get; set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<AppearanceOption<AssigneeMode>> AssigneeModeOptions { get; set; } = CreateAssigneeModeOptions();
+    public partial IReadOnlyList<LocalizedOption<AssigneeMode>> AssigneeModeOptions { get; set; } = CreateAssigneeModeOptions();
 
     [ObservableProperty]
-    public partial AppearanceOption<AssigneeMode>? SelectedAssigneeMode { get; set; }
+    public partial LocalizedOption<AssigneeMode>? SelectedAssigneeMode { get; set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<WorkspaceChoice> Assignees { get; set; } = [];
@@ -382,7 +380,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    private static IssueStateFilterOption[] CreateIssueStateFilters()
+    private static LocalizedOption<string?>[] CreateIssueStateFilters()
     {
         return
         [
@@ -392,7 +390,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         ];
     }
 
-    private static AppearanceOption<AssigneeMode>[] CreateAssigneeModeOptions()
+    private static LocalizedOption<AssigneeMode>[] CreateAssigneeModeOptions()
     {
         return
         [
@@ -712,7 +710,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         FilterIssues();
     }
 
-    partial void OnSelectedIssueStateFilterChanged(IssueStateFilterOption? value)
+    partial void OnSelectedIssueStateFilterChanged(LocalizedOption<string?>? value)
     {
         FilterIssues();
     }
@@ -759,7 +757,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         SaveSettings();
     }
 
-    partial void OnSelectedAssigneeModeChanged(AppearanceOption<AssigneeMode>? value)
+    partial void OnSelectedAssigneeModeChanged(LocalizedOption<AssigneeMode>? value)
     {
         if (!_applying && value is not null && AssigneeMode != value.Value)
         {

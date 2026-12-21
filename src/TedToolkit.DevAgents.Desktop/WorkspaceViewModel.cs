@@ -58,7 +58,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _runtime = runtime;
         _engineeringTools = engineeringTools;
         _appearance = appearance;
-        DesktopAppearanceApplier.Apply(Avalonia.Application.Current, appearance.State);
+        TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
         Browser = new(workspace);
         Browser.ContextChanging += (_, _) =>
         {
@@ -212,16 +212,16 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial string UsageObserved { get; set; } = Localization.Common.Unknown;
 
     [ObservableProperty]
-    public partial IReadOnlyList<AppearanceOption<AppearanceLanguage>> LanguageOptions { get; set; } = [];
+    public partial IReadOnlyList<LocalizedOption<AppearanceLanguage>> LanguageOptions { get; set; } = [];
 
     [ObservableProperty]
-    public partial AppearanceOption<AppearanceLanguage>? SelectedLanguage { get; set; }
+    public partial LocalizedOption<AppearanceLanguage>? SelectedLanguage { get; set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<AppearanceOption<AppearanceTheme>> ThemeOptions { get; set; } = [];
+    public partial IReadOnlyList<LocalizedOption<AppearanceTheme>> ThemeOptions { get; set; } = [];
 
     [ObservableProperty]
-    public partial AppearanceOption<AppearanceTheme>? SelectedTheme { get; set; }
+    public partial LocalizedOption<AppearanceTheme>? SelectedTheme { get; set; }
 
     [ObservableProperty]
     public partial bool IsAppearanceBusy { get; set; }
@@ -364,7 +364,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    partial void OnSelectedLanguageChanged(AppearanceOption<AppearanceLanguage>? value)
+    partial void OnSelectedLanguageChanged(LocalizedOption<AppearanceLanguage>? value)
     {
         if (!_applyingAppearance && value is not null)
         {
@@ -372,7 +372,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    partial void OnSelectedThemeChanged(AppearanceOption<AppearanceTheme>? value)
+    partial void OnSelectedThemeChanged(LocalizedOption<AppearanceTheme>? value)
     {
         if (!_applyingAppearance && value is not null)
         {
@@ -443,7 +443,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _applyingAppearance = true;
         try
         {
-            var languages = new AppearanceOption<AppearanceLanguage>[]
+            var languages = new LocalizedOption<AppearanceLanguage>[]
             {
                 new(AppearanceLanguage.System, Localization.Appearance.LanguageSystem),
                 new(AppearanceLanguage.English, Localization.Appearance.LanguageEnglish),
@@ -452,7 +452,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             LanguageOptions = languages;
             SelectedLanguage = languages.FirstOrDefault(item => item.Value == state.Preference.Language);
 
-            var themes = new AppearanceOption<AppearanceTheme>[]
+            var themes = new LocalizedOption<AppearanceTheme>[]
             {
                 new(AppearanceTheme.System, Localization.Appearance.ThemeSystem),
                 new(AppearanceTheme.Light, Localization.Appearance.ThemeLight),
