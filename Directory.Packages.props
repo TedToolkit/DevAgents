@@ -10,6 +10,7 @@
     <PackageVersion Include="JKToolKit.CodexSDK" Version="0.160.0" />
     <PackageVersion Include="Material.Icons.Avalonia" Version="3.0.2" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
     <PackageVersion Include="KeySharp" Version="1.0.5" />
     <PackageVersion Include="NGitLab" Version="13.0.2" />
     <PackageVersion Include="Octokit" Version="14.0.0" />

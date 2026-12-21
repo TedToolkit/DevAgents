@@ -7,6 +7,9 @@
 
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
@@ -15,8 +18,11 @@ using TedToolkit.DevAgents.Application.Runtimes;
 namespace TedToolkit.DevAgents.Application.Agents;
 
 [Singleton]
-public sealed class AgentWorkflow(IAgentRuntime runtime, RuntimeService settings) : IAgentService
+public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService settings,
+    ILogger<AgentWorkflow>? logger = null) : IAgentService
 {
+    private readonly ILogger<AgentWorkflow> _logger = logger ?? NullLogger<AgentWorkflow>.Instance;
+
     public Task<AgentRunResult> AnalyzeAsync(
         string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
     {
@@ -32,19 +38,51 @@ public sealed class AgentWorkflow(IAgentRuntime runtime, RuntimeService settings
         var fullPath = Path.GetFullPath(workingDirectory);
         if (!Directory.Exists(fullPath))
         {
+            LogMissingWorkspace();
             throw new DirectoryNotFoundException("The selected workspace does not exist.");
         }
 
-        var request = await settings.PrepareRunAsync(fullPath, prompt, outputSchema, credentialVariable, cancellationToken)
-            .ConfigureAwait(false);
-        var result = await runtime.RunReadOnlyAsync(request, progress, cancellationToken).ConfigureAwait(false);
-        if (result.Status == AgentRunStatus.UsageLimited)
+        LogAnalysisStarted(runtime.Kind);
+        try
         {
-            await settings.RecordUsageLimitAsync(request.AccountKey).ConfigureAwait(false);
-        }
+            var request = await settings.PrepareRunAsync(fullPath, prompt, outputSchema, credentialVariable, cancellationToken)
+                .ConfigureAwait(false);
+            var result = await runtime.RunReadOnlyAsync(request, progress, cancellationToken).ConfigureAwait(false);
+            if (result.Status == AgentRunStatus.UsageLimited)
+            {
+                await settings.RecordUsageLimitAsync(request.AccountKey).ConfigureAwait(false);
+            }
 
-        return result;
+            LogAnalysisFinished((result.Status is AgentRunStatus.Completed or AgentRunStatus.Canceled) && !result.IsPartial
+                ? LogLevel.Information : LogLevel.Warning, result.Status, result.IsPartial);
+            return result;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            LogAnalysisCanceled();
+            throw;
+        }
+        catch (Exception exception)
+        {
+            LogAnalysisFailed(exception.GetType().Name);
+            throw;
+        }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Analysis rejected because the workspace does not exist.")]
+    private partial void LogMissingWorkspace();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Starting read-only analysis using {Runtime}.")]
+    private partial void LogAnalysisStarted(RuntimeKind runtime);
+
+    [LoggerMessage(Message = "Read-only analysis finished with status {Status}; partial: {IsPartial}.")]
+    private partial void LogAnalysisFinished(LogLevel level, AgentRunStatus status, bool isPartial);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Read-only analysis canceled.")]
+    private partial void LogAnalysisCanceled();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Read-only analysis could not complete ({ExceptionType}).")]
+    private partial void LogAnalysisFailed(string exceptionType);
 
     [Singleton<IAgentService>]
     internal static IAgentService AsContract(AgentWorkflow service)

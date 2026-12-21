@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Microsoft.Extensions.Logging;
+
 using TedToolkit.DevAgents.Application.Connections;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Projects;
@@ -20,11 +22,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     private readonly List<string> _recent = [];
 
-    public WorkspaceFixture()
+    public WorkspaceFixture(ILogger<WorkspaceService>? logger = null)
     {
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Checkout);
-        Service = new(new WorkspaceManifestStore(), this, this, this, this);
+        Service = new(new WorkspaceManifestStore(), this, this, this, this, logger: logger);
     }
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "devagents-test-" + Guid.NewGuid().ToString("N"));
@@ -48,6 +50,10 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
     public GitRemote? AlternateRemote { get; set; }
 
     public ProviderReadException? RepositoryLookupFailure { get; set; }
+
+    public ProviderReadException? AccountVerificationFailure { get; set; }
+
+    public InvalidOperationException? GuidanceFailure { get; set; }
 
     public string? FirstRequestedRepository { get; private set; }
 
@@ -110,6 +116,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public Task<NativeAccount> VerifyAccountAsync(string token, CancellationToken cancellationToken)
     {
+        if (AccountVerificationFailure is { } failure)
+        {
+            throw failure;
+        }
+
         return Task.FromResult(new NativeAccount(AccountId, "owner"));
     }
 
@@ -211,6 +222,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
     public Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision,
         CancellationToken cancellationToken)
     {
+        if (GuidanceFailure is { } failure)
+        {
+            throw failure;
+        }
+
         return Task.FromResult(new GuidanceObservation(branch, revision, true, [new("docs/product/README.md", true),]));
     }
 

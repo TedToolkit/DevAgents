@@ -6,6 +6,8 @@
 // -----------------------------------------------------------------------
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 
 using TedToolkit.DevAgents.Application;
 using TedToolkit.DevAgents.Desktop;
@@ -39,7 +41,22 @@ internal static class DevAgentsComposition
         services.AddSingleton(preferences);
         services.AddSingleton(appearanceOptions);
         services.AddSingleton(time ?? TimeProvider.System);
+        services.AddLogging(ConfigureLogging);
         services.AddTedToolkitDevAgentsModule();
         return services.BuildServiceProvider(new ServiceProviderOptions() { ValidateOnBuild = true, ValidateScopes = true, });
+    }
+
+    internal static void ConfigureLogging(ILoggingBuilder logging)
+    {
+        logging.SetMinimumLevel(LogLevel.None);
+        logging.AddFilter("TedToolkit.DevAgents", LogLevel.Information);
+        logging.AddSimpleConsole(options =>
+        {
+            options.SingleLine = true;
+            options.ColorBehavior = LoggerColorBehavior.Disabled;
+            options.UseUtcTimestamp = true;
+            options.TimestampFormat = "yyyy-MM-dd HH:mm:ss.fff'Z' ";
+        });
+        logging.Services.Configure<ConsoleLoggerOptions>(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
     }
 }

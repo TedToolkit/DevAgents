@@ -8,6 +8,9 @@
 using System.Security.Cryptography;
 using System.Text;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Connections;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
@@ -19,11 +22,13 @@ using TedToolkit.DevAgents.Application.Tasks;
 namespace TedToolkit.DevAgents.Application.Workspaces;
 
 [Singleton]
-public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
+public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
     IGitHubProjectProvider github, IGitCheckoutInspector git, IWorkspaceHistoryStore history,
-    IWorkspaceCacheStore? cache = null) : IWorkspaceService, IDisposable
+    IWorkspaceCacheStore? cache = null, ILogger<WorkspaceService>? logger = null) : IWorkspaceService, IDisposable
 {
     private static readonly Uri _githubEndpoint = new("https://api.github.com/");
+
+    private readonly ILogger<WorkspaceService> _logger = logger ?? NullLogger<WorkspaceService>.Instance;
 
     private readonly SemaphoreSlim _gate = new(1);
 
@@ -63,6 +68,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         root = WorkspacePaths.Resolve(Path.GetFullPath(root), ".");
         if (!Directory.Exists(root))
         {
+            LogWorkspaceMissing();
             throw new DirectoryNotFoundException("Choose an existing workspace folder.");
         }
 
@@ -107,6 +113,13 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             {
                 TrackFlight(AttachInBackgroundAsync(_workspaceCancellation.Token));
             }
+
+            LogWorkspaceOpened(document.Manifest.Projects.Count, discovered.Count);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogWorkspaceOpenFailed(exception.GetType().Name);
+            throw;
         }
         finally
         {
@@ -120,6 +133,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             // Recent history is optional; workspace registration is already durable.
+            LogWorkspaceHistoryFailed(exception.GetType().Name);
         }
 
         await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
@@ -193,6 +207,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         }
 
         await Task.WhenAll(pending).WaitAsync(cancellationToken).ConfigureAwait(false);
+        LogWorkspaceClosed();
     }
 
     public async Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken,
@@ -263,6 +278,12 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             }
 
             Publish();
+            LogConnectionCompleted();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogConnectionFailed(exception.GetType().Name);
+            throw;
         }
         finally
         {
@@ -351,6 +372,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
                     throw new InvalidOperationException("Repository already registered. Relink explicitly to replace the checkout.");
                 }
 
+                LogProjectRegistered(identity.RepositoryId);
                 return identity;
             }
 
@@ -367,6 +389,12 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             _connected.Add(connectionId);
             ReplaceSlot(project);
             Publish();
+            LogProjectRegistered(identity.RepositoryId);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogProjectRegistrationFailed(exception.GetType().Name);
+            throw;
         }
         finally
         {
@@ -625,11 +653,13 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             }
             catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)
             {
+                LogGuidanceFailed(project.Identity.RepositoryId, exception.GetType().Name);
                 localDiagnostic = exception.Message;
             }
             catch (Exception exception) when (exception is not ProviderReadException
                 && exception is (IOException or InvalidOperationException or ArgumentException))
             {
+                LogGuidanceFailed(project.Identity.RepositoryId, exception.GetType().Name);
                 localDiagnostic = "Checkout or target revision needs verification. Check the registered checkout and branch.";
             }
 
@@ -654,6 +684,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         }
         catch (ProviderReadException exception)
         {
+            LogSynchronizationRejected(project.Identity.RepositoryId, exception.AuthorityInvalid, exception.Transient);
             invalidAuthority = exception.AuthorityInvalid;
             verified = !invalidAuthority && (verified || (fingerprint is not null && slot.CredentialFingerprint == fingerprint));
             var prior = slot.Observation.Issues;
@@ -665,6 +696,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
             or HttpRequestException or TimeoutException or OperationCanceledException or InvalidDataException)
         {
+            LogSynchronizationFailed(project.Identity.RepositoryId, exception.GetType().Name);
             verified = verified || (fingerprint is not null && slot.CredentialFingerprint == fingerprint);
             var prior = slot.Observation.Issues;
             const string message = "Synchronization could not complete. Refresh to retry.";
@@ -763,6 +795,11 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             }
 
             slot.Observation = new(registration, guidance, Reevaluate(observation, registration, connection.AccountId), localDiagnostic);
+            if (observation.State == IssueSyncState.Fresh)
+            {
+                LogSynchronizationCompleted(project.Identity.RepositoryId);
+            }
+
             slot.Due = DateTimeOffset.UtcNow.AddSeconds(registration.IssueSyncIntervalSeconds);
             if (observation.RetryAt > slot.Due)
             {
@@ -777,6 +814,49 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             _gate.Release();
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Opened workspace with {ProjectCount} registered projects and {CheckoutCount} discovered checkouts.")]
+    private partial void LogWorkspaceOpened(int projectCount, int checkoutCount);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The selected workspace folder does not exist.")]
+    private partial void LogWorkspaceMissing();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not open the workspace ({ExceptionType}).")]
+    private partial void LogWorkspaceOpenFailed(string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not remember the workspace in recent history ({ExceptionType}).")]
+    private partial void LogWorkspaceHistoryFailed(string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Closed workspace.")]
+    private partial void LogWorkspaceClosed();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Connected workspace to the repository provider.")]
+    private partial void LogConnectionCompleted();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Workspace repository connection failed ({ExceptionType}).")]
+    private partial void LogConnectionFailed(string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Registered repository {RepositoryId} in the workspace.")]
+    private partial void LogProjectRegistered(long repositoryId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Workspace repository registration failed ({ExceptionType}).")]
+    private partial void LogProjectRegistrationFailed(string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Target guidance verification failed for repository {RepositoryId} ({ExceptionType}).")]
+    private partial void LogGuidanceFailed(long repositoryId, string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Synchronized issues for repository {RepositoryId}.")]
+    private partial void LogSynchronizationCompleted(long repositoryId);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Issue synchronization rejected for repository {RepositoryId}. "
+            + "Invalid authority: {InvalidAuthority}, transient: {Transient}.")]
+    private partial void LogSynchronizationRejected(long repositoryId, bool invalidAuthority, bool transient);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Issue synchronization failed for repository {RepositoryId} ({ExceptionType}).")]
+    private partial void LogSynchronizationFailed(long repositoryId, string exceptionType);
 
     private async Task<bool> CheckCredentialGenerationAsync(RefreshSlot slot, GitHubConnection connection, string fingerprint,
         CancellationToken cancellationToken)
