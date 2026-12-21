@@ -26,7 +26,7 @@
                     <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
                 </Button>
             </Grid>
-            <TabControl Grid.Row="1" Margin="0,6,0,0">
+            <TabControl x:Name="SettingsTabs" Grid.Row="1" Margin="0,6,0,0">
                 <TabItem Header="Agents">
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="15,12,15,22" Spacing="19">
@@ -45,14 +45,14 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                                                 <TextBlock Text="Codex" FontSize="15" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding AccountStatus}" Classes="muted" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="CodexAccountStatus" Text="{Binding AccountStatus}" Classes="muted" TextWrapping="Wrap" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <Button Classes="primary" Content="Sign in" Command="{Binding SignInCommand}"
                                                 IsVisible="{Binding CanSignIn}" IsEnabled="{Binding !IsRuntimeBusy}" />
                                                 <Button Content="Cancel sign-in" Command="{Binding SignInCancelCommand}"
                                                 IsVisible="{Binding SignInCommand.IsRunning}" />
-                                                <Button Command="{Binding CheckConnectionCommand}" IsEnabled="{Binding !IsRuntimeBusy}"
+                                                <Button Command="{Binding CheckConnectionCommand}" IsEnabled="{Binding CanRefreshRuntime}"
                                                 ToolTip.Tip="Refresh account, models and usage" AutomationProperties.Name="Refresh runtime">
                                                     <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
                                                 </Button>
@@ -65,13 +65,10 @@
                                             <Button Grid.Column="1" Content="Open browser" Command="{Binding OpenSignInBrowserCommand}"
                                                     IsVisible="{Binding HasSignInUri}" />
                                         </Grid>
-                                        <Separator />
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                            <icons:MaterialIcon Kind="PuzzleOutline" Width="19" Height="19"
-                                                        Foreground="{DynamicResource PrototypeMutedTextBrush}" />
-                                            <TextBlock Grid.Column="1" Text="Passenger" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{Binding PassengerStatus}" Classes="muted" VerticalAlignment="Center" />
-                                        </Grid>
+                                        <StackPanel Spacing="5" IsVisible="{Binding IsCheckingRuntime}">
+                                            <ProgressBar IsIndeterminate="True" Height="4" HorizontalAlignment="Stretch" />
+                                            <TextBlock Text="Checking account, models and usage..." Classes="muted" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
                                 <Border Classes="panel" Padding="16,12">
@@ -176,6 +173,40 @@
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Engineering tools">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="15,12,15,22" Spacing="16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Engineering tools" FontSize="24" FontWeight="SemiBold" />
+                                <TextBlock Text="Local software used during development and code inspection." Classes="muted" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Border Classes="panel">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                        <Border Classes="settingIcon">
+                                            <icons:MaterialIcon Kind="CodeBraces" Width="23" Height="23"
+                                                                Foreground="{DynamicResource PrototypeAccentTextBrush}" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                            <TextBlock Text="Passenger" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Code editor and semantic development tools" Classes="muted" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Command="{Binding RefreshEngineeringToolsCommand}"
+                                                ToolTip.Tip="Detect engineering tools" AutomationProperties.Name="Refresh engineering tools">
+                                            <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                                        </Button>
+                                    </Grid>
+                                    <Separator />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Text="Installation" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="PassengerAvailability" Grid.Column="1" Text="{Binding PassengerStatus}" Classes="muted" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding PassengerLocation}" Classes="muted" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>

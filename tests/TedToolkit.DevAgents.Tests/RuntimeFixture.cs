@@ -30,6 +30,8 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
 
     public bool FailWrite { get; set; }
 
+    public TaskCompletionSource? InspectionGate { get; set; }
+
     public int InspectCalls { get; private set; }
 
     public int RunCalls { get; private set; }
@@ -50,11 +52,17 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
                 true, true, ObservedAt), null);
     }
 
-    public Task<RuntimeSnapshot> InspectAsync(string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+    public async Task<RuntimeSnapshot> InspectAsync(
+        string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
     {
         InspectCalls++;
         LastInspectionCredential = credentialVariable;
-        return Task.FromResult(Snapshot);
+        if (InspectionGate is { } gate)
+        {
+            await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return Snapshot;
     }
 
     public Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)

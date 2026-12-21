@@ -12,12 +12,14 @@ using JKToolKit.CodexSDK.Models;
 
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.EngineeringTools;
 using TedToolkit.DevAgents.Application.Runtimes;
+using TedToolkit.DevAgents.Infrastructure.EngineeringTools;
 
 namespace TedToolkit.DevAgents.Infrastructure.Agents;
 
 [Singleton<IAgentRuntime>]
-public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider time) : IAgentRuntime
+public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider time, IEngineeringToolLocator tools) : IAgentRuntime
 {
     private const string Provider = "openai";
 
@@ -467,7 +469,7 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
 
     private string? FindPassenger()
     {
-        return options.PassengerExecutableOverride ?? PassengerInstallation.Find();
+        return options.PassengerExecutableOverride ?? tools.FindPassenger();
     }
 
     private RuntimeSnapshot Unavailable(RuntimeConnection state, string diagnostic)
@@ -489,6 +491,7 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
     private static bool IsConnectionFailure(Exception exception)
     {
         return exception is InvalidOperationException or IOException or Win32Exception or JsonException
+            or UnauthorizedAccessException or TimeoutException
             or CodexAppServerDisconnectedException or CodexAppServerInitializeException or CodexAppServerRequestFailedException;
     }
 }

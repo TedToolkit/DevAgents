@@ -26,20 +26,25 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private readonly IRuntimeService _runtime;
 
+    private readonly IEngineeringToolsService _engineeringTools;
+
     private bool _applyingState;
 
     private bool _stopping;
 
     private Task? _preferenceSave;
 
-    public WorkspaceViewModel(IAgentService workflow, IRepositoryService repositories, IIssueService issues, IRuntimeService runtime)
+    public WorkspaceViewModel(IAgentService workflow, IRepositoryService repositories, IIssueService issues,
+        IRuntimeService runtime, IEngineeringToolsService engineeringTools)
     {
         _workflow = workflow;
         _repositories = repositories;
         _issues = issues;
         _runtime = runtime;
+        _engineeringTools = engineeringTools;
         ApiAddress = repositories.DefaultApiAddress(Platform);
         ApplyState(runtime.State);
+        RefreshEngineeringTools();
     }
 
     [ObservableProperty]
@@ -90,7 +95,20 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial RuntimeOption? SelectedEffort { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
     public partial bool IsRuntimeBusy { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
+    public partial bool IsCheckingRuntime { get; set; } = true;
+
+    public bool CanRefreshRuntime
+    {
+        get
+        {
+            return !IsRuntimeBusy && !IsCheckingRuntime;
+        }
+    }
 
     [ObservableProperty]
     public partial bool CanSignIn { get; set; }
@@ -139,6 +157,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string PassengerStatus { get; set; } = "Not checked";
+
+    [ObservableProperty]
+    public partial string PassengerLocation { get; set; } = "";
 
     [ObservableProperty]
     public partial string UsageObserved { get; set; } = "Unknown";
@@ -273,11 +294,15 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _runtime.Changed += RuntimeChanged;
         try
         {
-            await _runtime.MonitorAsync(cancellationToken).ConfigureAwait(false);
+            await Task.Run(() => _runtime.MonitorAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // Window lifetime cancellation.
+        }
+        catch (Exception exception) when (IsRuntimeCheckFailure(exception))
+        {
+            Dispatcher.UIThread.Post(ReportRuntimeCheckFailure);
         }
         finally
         {
@@ -319,11 +344,22 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         try
         {
             var snapshot = state.Snapshot;
-            ConnectionStatus = $"{snapshot.Runtime} · {snapshot.Connection} · {snapshot.Plan ?? "Unknown plan"} · "
-                + $"Passenger {(snapshot.PassengerAvailable ? "available" : "missing")}";
-            AccountStatus = $"{snapshot.Connection} · {snapshot.Plan ?? "Unknown plan"}";
+            AccountStatus = snapshot.Connection switch
+            {
+                RuntimeConnection.Unknown => "Checking Codex...",
+                RuntimeConnection.Connected => $"Connected · {snapshot.Plan ?? "Unknown plan"}",
+                RuntimeConnection.SignInRequired => "Sign in required",
+                RuntimeConnection.UnsupportedAuthentication => "ChatGPT subscription sign-in required",
+                RuntimeConnection.MissingRuntime => "Runtime unavailable",
+                _ => "Connection failed",
+            };
+            ConnectionStatus = $"{snapshot.Runtime} · {AccountStatus}";
             AccountDiagnostic = snapshot.Diagnostic;
-            PassengerStatus = snapshot.PassengerAvailable ? "Available" : "Missing";
+            if (snapshot.Connection != RuntimeConnection.Unknown)
+            {
+                IsCheckingRuntime = false;
+            }
+
             CanSignIn = snapshot.Connection is RuntimeConnection.SignInRequired
                 or RuntimeConnection.UnsupportedAuthentication or RuntimeConnection.Failed;
             CatalogStatus = $"Model catalog · {snapshot.CatalogState} · {snapshot.Models.Count} selectable";
@@ -400,21 +436,54 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void RefreshEngineeringTools()
+    {
+        var passenger = _engineeringTools.InspectPassenger();
+        PassengerStatus = passenger.Available ? "Available" : "Missing";
+        PassengerLocation = passenger.ExecutablePath ?? "No Passenger executable detected. Install Passenger or configure its executable.";
+    }
+
+    [RelayCommand]
     private async Task CheckConnectionAsync(CancellationToken cancellationToken)
     {
+        IsCheckingRuntime = true;
         IsRuntimeBusy = true;
         try
         {
-            ApplyState(await _runtime.RefreshAsync(cancellationToken).ConfigureAwait(true));
+            var state = await Task.Run(() => _runtime.RefreshAsync(cancellationToken), cancellationToken).ConfigureAwait(true);
+            ApplyState(state);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // The next refresh supplies current state.
         }
+        catch (Exception exception) when (IsRuntimeCheckFailure(exception))
+        {
+            ReportRuntimeCheckFailure();
+        }
         finally
         {
+            IsCheckingRuntime = false;
             IsRuntimeBusy = false;
         }
+    }
+
+    private void ReportRuntimeCheckFailure()
+    {
+        IsCheckingRuntime = false;
+        AccountStatus = "Connection failed";
+        ConnectionStatus = "Codex · Connection failed";
+        AccountDiagnostic = "Could not complete the runtime check. Refresh to try again.";
+        DispatchStatus = AccountDiagnostic;
+        CanRun = false;
+        CanSignIn = false;
+    }
+
+    private static bool IsRuntimeCheckFailure(Exception exception)
+    {
+        return exception is IOException or InvalidOperationException or UnauthorizedAccessException or ArgumentException
+            or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or NotSupportedException or TimeoutException
+            or OperationCanceledException;
     }
 
     [RelayCommand(IncludeCancelCommand = true)]

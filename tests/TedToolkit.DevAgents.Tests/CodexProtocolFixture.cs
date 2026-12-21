@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using TedToolkit.DevAgents.Infrastructure.Agents;
+using TedToolkit.DevAgents.Infrastructure.EngineeringTools;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -135,7 +136,7 @@ internal sealed class CodexProtocolFixture : IDisposable
         {
             PrefixArguments = ["-NoProfile", "-NonInteractive", "-File", Script, scenario, Log, SecretName,],
             PassengerExecutableOverride = Script,
-        }, TimeProvider.System);
+        }, TimeProvider.System, new PassengerInstallation());
     }
 
     public CodexAgentRuntime Runtime { get; }

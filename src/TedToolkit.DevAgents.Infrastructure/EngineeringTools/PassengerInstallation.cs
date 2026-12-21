@@ -1,8 +1,12 @@
-namespace TedToolkit.DevAgents.Infrastructure.Agents;
+using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.EngineeringTools;
 
-internal static class PassengerInstallation
+namespace TedToolkit.DevAgents.Infrastructure.EngineeringTools;
+
+[Singleton<IEngineeringToolLocator>]
+internal sealed class PassengerInstallation : IEngineeringToolLocator
 {
-    public static string? Find()
+    public string? FindPassenger()
     {
         var configured = Environment.GetEnvironmentVariable("DEVAGENTS_PASSENGER_EXECUTABLE");
         if (!string.IsNullOrWhiteSpace(configured))

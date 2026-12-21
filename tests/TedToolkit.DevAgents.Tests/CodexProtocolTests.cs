@@ -3,6 +3,7 @@ using System.Text.Json;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Infrastructure.Agents;
+using TedToolkit.DevAgents.Infrastructure.EngineeringTools;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -29,7 +30,7 @@ internal sealed class CodexProtocolTests
     public async Task MissingExecutableIsReportedBeforeLoginAsync()
     {
         var path = Path.Combine(Path.GetTempPath(), $"missing-codex-{Guid.NewGuid():N}", "codex");
-        var runtime = new CodexAgentRuntime(new CodexRuntimeOptions(path), TimeProvider.System);
+        var runtime = new CodexAgentRuntime(new CodexRuntimeOptions(path), TimeProvider.System, new PassengerInstallation());
         var browser = new LoginBrowser();
         var state = await runtime.InspectAsync(Environment.CurrentDirectory, null, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(state.Connection).IsEqualTo(RuntimeConnection.MissingRuntime);

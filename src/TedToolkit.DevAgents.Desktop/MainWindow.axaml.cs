@@ -92,6 +92,6 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        _ = viewModel.CheckConnectionCommand.ExecuteAsync(null);
+        viewModel.RefreshEngineeringToolsCommand.Execute(null);
     }
 }
