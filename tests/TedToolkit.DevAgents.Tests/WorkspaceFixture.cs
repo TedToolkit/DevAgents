@@ -30,7 +30,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
     {
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Checkout);
-        Store = new(new ConnectionCatalogStore(CatalogPath), new GitCheckoutInspector());
+        Relinks = new(Path.Combine(Root, "application", "relinks"));
+        Store = new(new ConnectionCatalogStore(CatalogPath), new GitCheckoutInspector(), Relinks);
         Service = new(Store, this, this, this, this, logger ?? NullLogger<WorkspaceService>.Instance);
     }
 
@@ -47,6 +48,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
     public WorkspaceService Service { get; }
 
     public WorkspaceManifestStore Store { get; }
+
+    public ProjectRelinkReceiptStore Relinks { get; }
 
     public string CatalogPath
     {

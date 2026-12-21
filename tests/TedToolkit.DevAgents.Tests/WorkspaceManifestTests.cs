@@ -122,6 +122,13 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(copy.Service.State.Projects.Single().Registration.ExpectedAccountId).IsEqualTo(original.ExpectedAccountId);
         await Assert.That(copy.Service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Disconnected);
         await Assert.That(copy.Reads).IsEqualTo(0);
+        await copy.Service.ConnectAsync("replacement-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var compatible = copy.Service.State.Connections.Single(item => item.Connection.AccountId == 7).Connection;
+        await copy.Service.UpdateSettingsAsync(copy.Service.State.Projects.Single().Registration with { ConnectionId = compatible.Id, },
+            CancellationToken.None).ConfigureAwait(false);
+        await copy.Service.RefreshAsync(original.Identity, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(copy.Service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(compatible.Id);
+        await Assert.That(copy.Service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Fresh);
     }
 
     /// <summary>Legacy workspace migrations retain the original history key and converge on repeated openings.</summary>
@@ -130,11 +137,13 @@ internal sealed class WorkspaceManifestTests
     {
         using var fixture = new WorkspaceFixture();
         await fixture.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
-        var connection = new GitHubConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 12, "owner");
+        var connection = new GitHubConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 12, "owner")
+        { CredentialId = Guid.NewGuid(), };
+        var unrelated = new GitHubConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, connection.ApiBaseUri, 88, "unrelated");
         var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, connection.ApiBaseUri, 42);
         var project = new ProjectRegistration(identity, connection.Id, 34, "owner/repo", "development", "repo", "origin", null,
             IssueIntakeRule.Default, 60);
-        var legacy = new WorkspaceManifest(1, Guid.NewGuid(), [connection,], [project,]);
+        var legacy = new WorkspaceManifest(1, Guid.NewGuid(), [connection, unrelated,], [project,]);
         var path = Path.Combine(fixture.Root, "devagents.workspace.json");
         var previous = JsonSerializer.Serialize(legacy, RepositoryLocalProjectStore.Json);
         await File.WriteAllTextAsync(path, previous).ConfigureAwait(false);
@@ -142,8 +151,10 @@ internal sealed class WorkspaceManifestTests
         var direct = await fixture.Store.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var parent = await fixture.Store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(direct.Manifest.Projects.Single().ProjectStateId).IsEqualTo(legacy.WorkspaceId);
+        await Assert.That(direct.Manifest.Connections.Single().Id).IsEqualTo(connection.Id);
+        await Assert.That(direct.Manifest.Connections.Single().CredentialId).IsEqualTo(connection.Id);
         await Assert.That(parent.Manifest.Projects.Single().ProjectStateId).IsEqualTo(legacy.WorkspaceId);
-        await Assert.That(parent.Manifest.Connections.Single().Id).IsEqualTo(connection.Id);
+        await Assert.That(parent.Manifest.Connections.Count).IsEqualTo(2);
         await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(false)).IsEqualTo(previous);
     }
 
@@ -178,5 +189,89 @@ internal sealed class WorkspaceManifestTests
             .ConfigureAwait(false);
         await Assert.That(restored.Preparations.Single().Id).IsEqualTo(request.Id);
         await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json"))).IsTrue();
+    }
+
+    /// <summary>Reopening resumes the durable relink intent before or after retirement of the prior checkout.</summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task InterruptedRelinkRecoversOneActiveRegistrationAsync(bool sourceRetired)
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var previous = fixture.Service.State.Projects.Single().Registration;
+        var replacement = Path.Combine(fixture.Root, "replacement");
+        Directory.CreateDirectory(replacement);
+        await fixture.InspectAsync(fixture.Root, replacement, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Relinks.BeginAsync(fixture.Checkout, replacement, previous with { CheckoutPath = "replacement", },
+            CancellationToken.None).ConfigureAwait(false);
+        await RepositoryLocalProjectStore.WriteAsync(replacement, previous with { CheckoutPath = "replacement", }, CancellationToken.None)
+            .ConfigureAwait(false);
+        var destinationConfiguration = (await RepositoryLocalProjectStore.ReadConfigurationAsync(replacement, CancellationToken.None)
+            .ConfigureAwait(false))!;
+        await RepositoryLocalProjectStore.WriteAsync(Path.Combine(replacement, ".devagents", "project.json"),
+            destinationConfiguration with { Removed = true, RelinkSource = fixture.Checkout, }, CancellationToken.None)
+            .ConfigureAwait(false);
+        if (sourceRetired)
+        {
+            var sourceConfiguration = (await RepositoryLocalProjectStore.ReadConfigurationAsync(fixture.Checkout, CancellationToken.None)
+                .ConfigureAwait(false))!;
+            await RepositoryLocalProjectStore.WriteAsync(Path.Combine(fixture.Checkout, ".devagents", "project.json"),
+                sourceConfiguration with { Removed = true, RelinkDestination = replacement, }, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        var previousView = await fixture.Store.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(previousView.Manifest.Projects.Count).IsEqualTo(0);
+        var reopened = await fixture.Store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened.Manifest.Projects.Single().Identity).IsEqualTo(identity);
+        await Assert.That(reopened.Manifest.Projects.Single().CheckoutPath).IsEqualTo("replacement");
+        await Assert.That(reopened.Manifest.Projects.Single().ProjectStateId).IsEqualTo(previous.ProjectStateId);
+        var confirmed = await fixture.Store.OpenAsync(replacement, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(confirmed.Manifest.Projects.Single().Identity).IsEqualTo(identity);
+        var retired = await fixture.Store.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(retired.Manifest.Projects.Count).IsEqualTo(0);
+    }
+
+    /// <summary>A portable repository configuration cannot authorize a write to another checkout.</summary>
+    [Test]
+    public async Task UntrustedRelinkMarkerDoesNotRetireAnotherCheckoutAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var original = fixture.Service.State.Projects.Single().Registration;
+        var replacement = Path.Combine(fixture.Root, "untrusted");
+        Directory.CreateDirectory(replacement);
+        await fixture.InspectAsync(fixture.Root, replacement, CancellationToken.None).ConfigureAwait(false);
+        await RepositoryLocalProjectStore.WriteAsync(replacement, original with { CheckoutPath = "untrusted", }, CancellationToken.None)
+            .ConfigureAwait(false);
+        var copied = (await RepositoryLocalProjectStore.ReadConfigurationAsync(replacement, CancellationToken.None)
+            .ConfigureAwait(false))!;
+        await RepositoryLocalProjectStore.WriteAsync(Path.Combine(replacement, ".devagents", "project.json"),
+            copied with { Removed = true, RelinkSource = fixture.Checkout, }, CancellationToken.None).ConfigureAwait(false);
+
+        var reopened = await fixture.Store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened.Manifest.Projects.Single().Identity).IsEqualTo(identity);
+        await Assert.That(reopened.Manifest.Projects.Single().CheckoutPath).IsEqualTo("repo");
+        var source = await RepositoryLocalProjectStore.ReadConfigurationAsync(fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(source!.Removed).IsNull();
+    }
+
+    /// <summary>Rejecting a relink while managed work remains leaves the source openable.</summary>
+    [Test]
+    public async Task RelinkWithActiveWorktreeLeavesSourceUsableAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects.Single().Registration;
+        Directory.CreateDirectory(Path.Combine(fixture.Checkout, ".devagents", "worktrees", "active"));
+        var replacement = Path.Combine(fixture.Root, "replacement");
+        Directory.CreateDirectory(replacement);
+        await Assert.That(() => fixture.Service.RegisterAsync(replacement, "origin", project.ConnectionId, true, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That((await fixture.Relinks.ReadAsync(CancellationToken.None).ConfigureAwait(false)).Count).IsEqualTo(0);
+        var reopened = await fixture.Store.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened.Manifest.Projects.Single().Identity).IsEqualTo(identity);
     }
 }

@@ -6,12 +6,14 @@
 // -----------------------------------------------------------------------
 
 using System.Diagnostics;
+using System.Text.Json;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Workspaces;
 
+using TedToolkit.DevAgents.Infrastructure.Tasks;
 using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
@@ -202,6 +204,51 @@ internal sealed class ProjectGuidanceTests
         await Assert.That(await File.ReadAllTextAsync(existing).ConfigureAwait(false)).IsEqualTo("Repository-owned content");
         await Assert.That(File.Exists(Path.Combine(storage, ".gitignore"))).IsFalse();
         await Assert.That(File.Exists(Path.Combine(storage, "project.json"))).IsFalse();
+    }
+
+    /// <summary>Tracked project metadata remains protected during reopen and subsequent Task access.</summary>
+    [Test]
+    public async Task ExistingTrackedStorageRejectsReopenAndTaskMutationAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var registration = fixture.Service.State.Projects.Single().Registration;
+        var path = Path.Combine(fixture.Checkout, ".devagents", "project.json");
+        var original = await File.ReadAllTextAsync(path).ConfigureAwait(false);
+        var tasks = new TaskProjectStore(Path.Combine(fixture.Root, "legacy"));
+        var claim = await tasks.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            await GitAsync(fixture.Checkout, "add", "-f", ".devagents/project.json").ConfigureAwait(false);
+            await Assert.That(() => claim.WriteAsync(claim.Data, CancellationToken.None)).Throws<InvalidOperationException>();
+        }
+
+        await Assert.That(() => fixture.Store.OpenAsync(fixture.Root, CancellationToken.None)).Throws<InvalidOperationException>();
+        await Assert.That(() => tasks.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(false)).IsEqualTo(original);
+    }
+
+    /// <summary>Legacy registration in a verified independent repository's separate Git metadata directory is migrated.</summary>
+    [Test]
+    public async Task SeparateGitDirectoryLegacyRegistrationMigratesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var metadata = Path.Combine(fixture.Checkout, "metadata");
+        await GitAsync(fixture.Checkout, "init", "--separate-git-dir", metadata).ConfigureAwait(false);
+        var connection = new GitHubConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 7, "owner");
+        var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, connection.ApiBaseUri, 42);
+        var project = new ProjectRegistration(identity, connection.Id, 3, "owner/repo", "main", ".", "origin", null,
+            IssueIntakeRule.Default, 60);
+        var legacy = new WorkspaceManifest(1, Guid.NewGuid(), [connection,], [project,]);
+        var path = Path.Combine(metadata, "devagents.workspace.json");
+        var original = JsonSerializer.Serialize(legacy, RepositoryLocalProjectStore.Json);
+        await File.WriteAllTextAsync(path, original).ConfigureAwait(false);
+        var migrated = await fixture.Store.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(migrated.Manifest.Projects.Single().Identity).IsEqualTo(identity);
+        await Assert.That(migrated.Manifest.Projects.Single().ProjectStateId).IsEqualTo(legacy.WorkspaceId);
+        await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(false)).IsEqualTo(original);
     }
 
     [Test]

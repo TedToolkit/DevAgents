@@ -35,6 +35,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
+        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
         var path = LocalPath(checkout);
         var current = await RepositoryLocalProjectStore.ReadAsync<ProjectObservationCache>(path, cancellationToken).ConfigureAwait(false);
         if (current is not null)
@@ -68,6 +69,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
             var configuration = await RepositoryLocalProjectStore.ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
             if (configuration is null || configuration.Removed == true || configuration.Identity != project.Identity
                 || configuration.ProjectStateId != project.ProjectStateId || configuration.ConnectionId != project.ConnectionId

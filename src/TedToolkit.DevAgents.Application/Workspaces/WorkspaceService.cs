@@ -1202,7 +1202,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
-            or InvalidDataException)
+            or InvalidDataException or InvalidOperationException)
         {
             return null;
         }
@@ -1245,7 +1245,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             await cache.WriteAsync(checkout, project, credentialId, snapshot, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or OperationCanceledException
-            or InvalidDataException)
+            or InvalidDataException or InvalidOperationException)
         {
             // Observation cache is a best-effort performance optimization.
         }
