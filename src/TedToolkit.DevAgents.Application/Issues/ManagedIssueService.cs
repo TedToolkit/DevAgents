@@ -45,8 +45,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         RequireLocation(project, location);
         await claim.WriteAsync(data, cancellationToken).ConfigureAwait(false);
         var fresh = observed.Issues.State == IssueSyncState.Fresh
-            ? observed.Issues.Issues.Select(item => item.Issue.Id).ToHashSet() : [];
-        return claim.Data.Issues.Select(item => item with { ObservationStale = !fresh.Contains(item.Source.Issue.Id), }).ToArray();
+            ? observed.Issues.Issues.Select(item => item.Reference).ToHashSet() : [];
+        return claim.Data.Issues.Select(item => item with { ObservationStale = !fresh.Contains(item.Source.Reference), }).ToArray();
     }
 
     public async Task<ManagedIssue> AnalyzeAsync(RepositoryIdentity project, int issueId, string? guidance,
@@ -62,6 +62,11 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         var capture = await CaptureIssueAsync(scope, issue, cancellationToken).ConfigureAwait(false);
         await claim.WriteAsync(claim.Data.ObserveIssues([capture.Source,]), cancellationToken).ConfigureAwait(false);
         issue = claim.Data.Issues.Single(item => item.Id == issueId);
+        if (issue.Source.Reference != capture.Source.Reference)
+        {
+            throw new InvalidOperationException("The native Issue source was superseded by a more recent observation.");
+        }
+
         try
         {
             var definition = await AnalyzeDefinitionAsync(scope, issue, capture.Source, capture.Project.Directory,
@@ -106,6 +111,11 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         foreach (var source in context.Sources)
         {
             var issue = claim.Data.Issues.Single(item => item.Source.Issue.Id == source.Issue.Id);
+            if (issue.Source.Reference != source.Reference)
+            {
+                continue;
+            }
+
             var ownerGuidance = RelevantGuidance(clarifications, source.Issue.Id);
             if (issue.Current is { } current && current.Source == source.Reference && issue.Diagnostic is null
                 && (current.OpenQuestions.Count == 0 || ownerGuidance is null || current.Provenance.Guidance == ownerGuidance)

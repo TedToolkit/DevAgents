@@ -37,13 +37,10 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
                     Observations = [.. existing.Observations.Take(existing.Observations.Count - 1), source,],
                 };
             }
-            else if (existing.Observations.All(item => item.Reference != source.Reference))
+            else if (source.Issue.UpdatedAt >= existing.Source.Issue.UpdatedAt
+                && existing.Observations.All(item => item.Reference != source.Reference))
             {
                 issues[source.Issue.Id] = existing with { Observations = [.. existing.Observations, source,], Diagnostic = null, };
-            }
-            else
-            {
-                throw new InvalidDataException("The native Issue observation reverted to an earlier source revision.");
             }
         }
 
