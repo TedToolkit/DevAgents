@@ -3,7 +3,7 @@
 <!-- change-format: 3 -->
 <!-- workflow-profile: controlled -->
 <!-- change-kind: behavior-change -->
-<!-- change-status: in-progress -->
+<!-- change-status: candidate-ready -->
 <!-- delivery-shape: single -->
 
 - Priority: P0
@@ -11,7 +11,7 @@
 - Baseline: `development` at `6994221d1bf65b479def747a7ba66bfa630a8d79`.
 - Governing records: [product design](../../product/design.md), [engineering principles](../../principles/README.md), [orchestration architecture](../../architecture/project-task-orchestration.md) and [ADR-001](../../adr/ADR-001-application-contracts-and-composition.md).
 <!-- approval-source: maintainer 2026-12-21: approved independently reviewed B04 design SHA256 7BD217A43D5C42716B8A7BA00CBC362AD502B74C39FC6586E2C61B639F4F7E35 and explicitly authorized Issue publication, TDD implementation, and Draft PR -->
-<!-- candidate-binding: none -->
+<!-- candidate-binding: commit:d10a179583dc9562989e8ab89c90b892e15b8d80 -->
 
 <!-- section: goal-rationale -->
 ## Goal and rationale
@@ -165,4 +165,4 @@ B01 verification, B02 runtime and B03 registration/intake code are integrated at
 <!-- section: completion-criteria -->
 ## Completion
 
-Publish the approved standalone native Issue and link it from #2 and the roadmap. Keep source changes and documentation English, and prepare a Draft PR targeting `development`. Retain candidate-bound local verification and Windows, Ubuntu, and macOS CI receipts, complete independent review, and communicate fixture/live limitations to the maintainer. Merge requires maintainer authorization. Extract the durable versioned Task data, admission and recovery contract into the existing orchestration architecture documentation so subsequent B05/B06 work has a stable reference. The transient change record can be cleaned after its terminal state is preserved in Git and the delivery references are settled.
+The approved standalone [Issue #14](https://github.com/TedToolkit/DevAgents/issues/14) is linked from #2 and the roadmap. [Draft PR #24](https://github.com/TedToolkit/DevAgents/pull/24) targets development. Local candidate verification at artifacts/verification/b04-final-full-4 reports a clean Release build and 178 passing tests. Retain the initial targeted Red and Green receipts on the local worktree.  Keep source changes and documentation English, and prepare a Draft PR targeting `development`. Retain candidate-bound local verification and Windows, Ubuntu, and macOS CI receipts, complete independent review, and communicate fixture/live limitations to the maintainer. Merge requires maintainer authorization. Extract the durable versioned Task data, admission and recovery contract into the existing orchestration architecture documentation so subsequent B05/B06 work has a stable reference. The transient change record can be cleaned after its terminal state is preserved in Git and the delivery references are settled.
