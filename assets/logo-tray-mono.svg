@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="DevAgents monochrome tray icon">
+  <path d="M 15.5 27.5 V 19.5 Q 15.5 17 18 17 H 27 Q 30.5 17 33 19.5 L 38.2 24.7" fill="none" stroke="currentColor" stroke-width="5.8" stroke-linecap="round"/>
+  <path d="M 15.5 36.5 V 44.5 Q 15.5 47 18 47 H 27 Q 30.5 47 33 44.5 L 38.2 39.3" fill="none" stroke="currentColor" stroke-width="5.8" stroke-linecap="round"/>
+  <path d="M 25.5 26.5 L 31 32 L 25.5 37.5" fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="40.4" y="26.9" width="10.2" height="10.2" rx="2.6" transform="rotate(45 45.5 32)" fill="currentColor"/>
+</svg>

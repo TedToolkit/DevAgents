@@ -6,6 +6,7 @@
                  x:Class="TedToolkit.DevAgents.Desktop.MainWindow"
                  x:DataType="vm:WorkspaceViewModel"
                  Title="DevAgents" LogoDoubleTapClosesWindow="False"
+                 Icon="avares://TedToolkit.DevAgents.Desktop/Assets/icon.ico"
                  BackgroundStyle="Flat" WindowStartupLocation="CenterScreen"
                  Width="1460" Height="880" MinWidth="1060" MinHeight="680">
     <suki:SukiWindow.Styles>
@@ -20,9 +21,7 @@
                 <icons:MaterialIcon Kind="Menu" Width="17" Height="17" />
             </Button>
             <Button Classes="WindowControlsButton" ToolTip.Tip="DevAgents main menu" AutomationProperties.Name="Main menu" Padding="0">
-                <Border Background="{DynamicResource PrototypeAccentTextBrush}" CornerRadius="5" Width="22" Height="22" VerticalAlignment="Center">
-                    <icons:MaterialIcon Kind="RobotOutline" Foreground="White" Width="16" Height="16" />
-                </Border>
+                <vm:DevAgentsLogo x:Name="TitleBarLogo" Width="22" Height="22" VerticalAlignment="Center" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedLeft">
                         <MenuItem Header="File">
