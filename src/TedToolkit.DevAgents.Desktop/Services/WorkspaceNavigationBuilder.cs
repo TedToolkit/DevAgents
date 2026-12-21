@@ -235,6 +235,71 @@ internal static partial class WorkspaceNavigationBuilder
         };
     }
 
+    public static string InferServerAddress(GitRemote? remote)
+    {
+        if (remote?.Platform == RepositoryPlatform.GitLab)
+        {
+            return "https://gitlab.com";
+        }
+
+        var address = remote?.Address?.Trim();
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            return "https://gitlab.com";
+        }
+
+        var shorthand = ScpRemotePattern().Match(address);
+        if (shorthand.Success)
+        {
+            return $"https://{shorthand.Groups[1].Value}";
+        }
+
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.Host))
+        {
+            return "https://gitlab.com";
+        }
+
+        if (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return uri.IsDefaultPort ? $"{uri.Scheme}://{uri.Host}" : $"{uri.Scheme}://{uri.Host}:{uri.Port}";
+        }
+
+        return $"https://{uri.Host}";
+    }
+
+    public static bool MatchesRemoteConnection(GitRemote? remote, RepositoryPlatform provider, ProviderConnection connection)
+    {
+        if (connection.Provider != provider)
+        {
+            return false;
+        }
+
+        if (remote is null)
+        {
+            return true;
+        }
+
+        var remoteHost = string.IsNullOrWhiteSpace(remote.Address)
+            ? remote.Platform switch
+            {
+                RepositoryPlatform.GitHub => "github.com",
+                RepositoryPlatform.GitLab => "gitlab.com",
+                _ => null,
+            }
+            : ExtractHost(remote.Address);
+        if (string.IsNullOrWhiteSpace(remoteHost))
+        {
+            return false;
+        }
+
+        var expectedHost = provider == RepositoryPlatform.GitHub
+            && string.Equals(connection.ApiBaseUri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase)
+            ? "github.com"
+            : connection.ApiBaseUri.Host;
+        return string.Equals(remoteHost, expectedHost, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string? ExtractHost(string address)
     {
         var shorthand = ScpRemotePattern().Match(address.Trim());

@@ -212,15 +212,18 @@
     "OpenWorkspaceFolder": "Werkruimtemap openen"
   },
   "Connection": {
-    "Title": "GitHub-toegang",
-    "Subtitle": "Verbind eenmalig om Issues in toegankelijke GitHub-projecten te synchroniseren.",
+    "Title": "Toegang tot repository",
+    "Subtitle": "Maak eenmalig verbinding om Issues in toegankelijke GitHub- of GitLab-projecten te synchroniseren.",
     "AccountsPlaceholder": "Accounts",
     "ReconnectRequired": "Opnieuw verbinden vereist",
     "SessionOnly": "Alleen sessie",
     "TokenPlaceholder": "Persoonlijk GitHub-toegangstoken",
     "AllowSessionOnly": "Alleen sessietoegang toestaan wanneer de inloggegevenskluis niet beschikbaar is",
     "ConnectGitHub": "GitHub verbinden",
-    "AllowSessionOnlyShort": "Alleen sessietoegang toestaan als kluis niet beschikbaar is"
+    "AllowSessionOnlyShort": "Alleen sessietoegang toestaan als kluis niet beschikbaar is",
+    "GitLabTokenPlaceholder": "Persoonlijk GitLab-toegangstoken",
+    "ServerPlaceholder": "GitLab-server-URL (bijv. https://gitlab.com)",
+    "ConnectGitLab": "GitLab verbinden"
   },
   "Workspace": {
     "DefaultTitle": "Werkruimte",
@@ -249,7 +252,14 @@
     "VerifyingGitHubAccess": "Toegang tot GitHub-repository verifiëren…",
     "ConnectGitHubToSync": "Verbind GitHub om Issues te synchroniseren.",
     "SingleProjectCount": "1 project",
-    "MultipleProjectsCount": "{{count}} projecten"
+    "MultipleProjectsCount": "{{count}} projecten",
+    "VerifyingGitLabAccess": "Toegang tot GitLab-repository verifiëren…",
+    "VerifyingGitLabAccount": "GitLab-account verifiëren…",
+    "SelectConnection": "Selecteer verbinding",
+    "ServerAddressHint": "GitLab-server-URL",
+    "GitLabTokenScopeHint": "Gebruik een persoonlijk toegangstoken met read_api-bereik voor deze GitLab-instantie.",
+    "ChooseRemote": "Kies repository-remote",
+    "ConnectProviderToSync": "Verbind om Issues te synchroniseren."
   },
   "Issues": {
     "Tab": "Issues",
@@ -267,7 +277,9 @@
     "StateOpen": "Open",
     "StateClosed": "Gesloten",
     "StatusWithTime": "{{state}} · {{time}}",
-    "StatusWithTimeAndDiagnostic": "{{state}} · {{time}} · {{diagnostic}}"
+    "StatusWithTimeAndDiagnostic": "{{state}} · {{time}} · {{diagnostic}}",
+    "ReconnectGitLab": "GitLab opnieuw verbinden",
+    "OpenOnGitLab": "Openen op GitLab"
   },
   "ProjectSettings": {
     "Tab": "Instellingen",

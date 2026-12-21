@@ -17,7 +17,9 @@ namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
 [Singleton<IHostCredentialStore>]
 public sealed class HostCredentialStore : IHostCredentialStore
 {
-    private const string SERVICE = "DevAgents GitHub";
+    private const string SERVICE = "DevAgents";
+
+    private const string LEGACY_SERVICE = "DevAgents GitHub";
 
     private const string NAMESPACE = "com.tedtoolkit.devagents";
 
@@ -58,8 +60,16 @@ public sealed class HostCredentialStore : IHostCredentialStore
 
             try
             {
-                var saved = Keyring.GetPassword(NAMESPACE, SERVICE, id.ToString("D"));
-                return new(saved, false);
+                var account = id.ToString("D");
+                try
+                {
+                    return new(Keyring.GetPassword(NAMESPACE, SERVICE, account), false);
+                }
+                catch (Exception exception) when (IsVaultUnavailable(exception))
+                {
+                    var legacy = Keyring.GetPassword(NAMESPACE, LEGACY_SERVICE, account);
+                    return new(legacy, false);
+                }
             }
             catch (Exception exception) when (IsVaultUnavailable(exception))
             {
@@ -78,7 +88,9 @@ public sealed class HostCredentialStore : IHostCredentialStore
             var marker = Marker(id);
             try
             {
-                Keyring.SetPassword(NAMESPACE, SERVICE, id.ToString("D"), token);
+                var account = id.ToString("D");
+                Keyring.SetPassword(NAMESPACE, SERVICE, account, token);
+                TryDeleteLegacy(account);
                 if (File.Exists(marker))
                 {
                     File.Delete(marker);
@@ -114,7 +126,9 @@ public sealed class HostCredentialStore : IHostCredentialStore
             _session.TryRemove(id, out _);
             try
             {
-                Keyring.DeletePassword(NAMESPACE, SERVICE, id.ToString("D"));
+                var account = id.ToString("D");
+                Keyring.DeletePassword(NAMESPACE, SERVICE, account);
+                TryDeleteLegacy(account);
                 if (File.Exists(Marker(id)))
                 {
                     File.Delete(Marker(id));
@@ -144,6 +158,18 @@ public sealed class HostCredentialStore : IHostCredentialStore
     }
 
     private sealed record SessionCredential(string Token, string Generation);
+
+    private static void TryDeleteLegacy(string account)
+    {
+        try
+        {
+            Keyring.DeletePassword(NAMESPACE, LEGACY_SERVICE, account);
+        }
+        catch (Exception exception) when (IsVaultUnavailable(exception))
+        {
+            // Ignore missing or unavailable legacy vault entries.
+        }
+    }
 
     private static bool IsVaultUnavailable(Exception exception)
     {

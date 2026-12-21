@@ -33,6 +33,30 @@ namespace TedToolkit.DevAgents.Tests;
 
 internal sealed class ChatServiceTests
 {
+    /// <summary>Keeps GitLab Project discussion available without granting GitHub publication authority.</summary>
+    [Test]
+    public async Task GitLabProjectChatPreservesProviderBoundaryAsync()
+    {
+        using var fixture = new Fixture();
+        var workspace = fixture.Workspace;
+        workspace.RemotePlatform = RepositoryPlatform.GitLab;
+        workspace.RemoteFullName = "group/sub/repo";
+        workspace.RemoteAddress = "https://gitlab.com/group/sub/repo.git";
+        await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
+        await workspace.Service.ConnectAsync("fixture-token", true, null, CancellationToken.None, null,
+            RepositoryPlatform.GitLab).ConfigureAwait(false);
+        var project = await workspace.Service.RegisterAsync(workspace.Checkout, "origin",
+            workspace.Service.State.Connections.Single().Connection.Id, false, CancellationToken.None).ConfigureAwait(false);
+        var context = new ChatContext(workspace.Service.State.Manifest!.WorkspaceId, project);
+        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "Discuss the registered GitLab repository.", };
+        var discussion = await fixture.Chat.SendAsync(context, "Discuss the repository", ChatIntent.Discuss, null, null,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(discussion.Messages[^1].Text).IsEqualTo("Discuss the registered GitLab repository.");
+        await Assert.That(() => fixture.Chat.SendAsync(context, "Publish an Issue", ChatIntent.PrepareIssue, null, null,
+            CancellationToken.None)).Throws<InvalidOperationException>();
+        await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
+    }
+
     /// <summary>Keeps Task Chat focused after the real approval refreshes both selected Task and preparation records.</summary>
     [Test]
     public async Task DesktopTaskApprovalKeepsItsConversationAsync()

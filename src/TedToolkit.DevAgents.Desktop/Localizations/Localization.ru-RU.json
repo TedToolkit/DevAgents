@@ -212,15 +212,18 @@
     "OpenWorkspaceFolder": "Открыть папку рабочей области"
   },
   "Connection": {
-    "Title": "Доступ к GitHub",
-    "Subtitle": "Подключитесь один раз для синхронизации Issue в доступных проектах GitHub.",
+    "Title": "Доступ к репозиторию",
+    "Subtitle": "Подключитесь один раз для синхронизации задач в доступных проектах GitHub или GitLab.",
     "AccountsPlaceholder": "Аккаунты",
     "ReconnectRequired": "Требуется переподключение",
     "SessionOnly": "Только для сеанса",
     "TokenPlaceholder": "Персональный токен доступа GitHub",
     "AllowSessionOnly": "Разрешить доступ только для сеанса, если хранилище учетных данных недоступно",
     "ConnectGitHub": "Подключить GitHub",
-    "AllowSessionOnlyShort": "Разрешить доступ только для сеанса при недоступности хранилища"
+    "AllowSessionOnlyShort": "Разрешить доступ только для сеанса при недоступности хранилища",
+    "GitLabTokenPlaceholder": "Персональный токен доступа GitLab",
+    "ServerPlaceholder": "URL сервера GitLab (напр. https://gitlab.com)",
+    "ConnectGitLab": "Подключить GitLab"
   },
   "Workspace": {
     "DefaultTitle": "Рабочая область",
@@ -249,7 +252,14 @@
     "VerifyingGitHubAccess": "Проверка доступа к репозиторию GitHub…",
     "ConnectGitHubToSync": "Подключите GitHub для синхронизации Issue.",
     "SingleProjectCount": "1 проект",
-    "MultipleProjectsCount": "{{count}} проектов"
+    "MultipleProjectsCount": "{{count}} проектов",
+    "VerifyingGitLabAccess": "Проверка доступа к репозиторию GitLab…",
+    "VerifyingGitLabAccount": "Проверка учётной записи GitLab…",
+    "SelectConnection": "Выберите подключение",
+    "ServerAddressHint": "URL сервера GitLab",
+    "GitLabTokenScopeHint": "Используйте токен доступа с областью read_api для этого экземпляра GitLab.",
+    "ChooseRemote": "Выберите удалённый репозиторий",
+    "ConnectProviderToSync": "Подключитесь для синхронизации задач."
   },
   "Issues": {
     "Tab": "Issues",
@@ -267,7 +277,9 @@
     "StateOpen": "Открыто",
     "StateClosed": "Закрыто",
     "StatusWithTime": "{{state}} · {{time}}",
-    "StatusWithTimeAndDiagnostic": "{{state}} · {{time}} · {{diagnostic}}"
+    "StatusWithTimeAndDiagnostic": "{{state}} · {{time}} · {{diagnostic}}",
+    "ReconnectGitLab": "Переподключить GitLab",
+    "OpenOnGitLab": "Открыть в GitLab"
   },
   "ProjectSettings": {
     "Tab": "Настройки",

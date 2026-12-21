@@ -109,7 +109,8 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return CanSendChat && !IsRevisingProposal && ChatScope?.PreparationId is null;
+            return CanSendChat && !IsRevisingProposal && ChatScope?.PreparationId is null
+                && ChatScope?.Project.Provider == RepositoryPlatform.GitHub;
         }
     }
 

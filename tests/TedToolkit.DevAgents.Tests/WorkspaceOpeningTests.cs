@@ -220,7 +220,7 @@ internal sealed class WorkspaceOpeningTests
         using var cache = new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceCacheStore(cacheDir);
         using var service = new WorkspaceService(
             new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
-            fixture, fixture, fixture, fixture, NullLogger<WorkspaceService>.Instance, cache);
+            fixture, [fixture,], fixture, fixture, NullLogger<WorkspaceService>.Instance, cache);
 
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
