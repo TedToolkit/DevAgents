@@ -3,7 +3,7 @@
 <!-- change-format: 3 -->
 <!-- workflow-profile: controlled -->
 <!-- change-kind: behavior-change -->
-<!-- change-status: in-progress -->
+<!-- change-status: candidate-ready -->
 <!-- delivery-shape: single -->
 
 - Priority: P0
@@ -11,7 +11,7 @@
 - Baseline: `development` at `6994221d1bf65b479def747a7ba66bfa630a8d79`.
 - Governing records: [product design](../../product/design.md), [engineering principles](../../principles/README.md), [orchestration architecture](../../architecture/project-task-orchestration.md) and [ADR-001](../../adr/ADR-001-application-contracts-and-composition.md) and [ADR-002](../../adr/ADR-002-agent-behavior-constraints.md).
 <!-- approval-source: maintainer 2026-12-21: approved independently reviewed B04 design SHA256 7BD217A43D5C42716B8A7BA00CBC362AD502B74C39FC6586E2C61B639F4F7E35 and explicitly authorized Issue publication, TDD implementation, and Draft PR; subsequently approved extending the unpublished version 1 Task contract with explicit Frame criteria and a durable verified preparation receipt after reviewing ADR-002/Rattle -->
-<!-- candidate-binding: none -->
+<!-- candidate-binding: commit:319351d87ec24beabcd8d647e20b458e806ef269 -->
 
 <!-- section: goal-rationale -->
 ## Goal and rationale
@@ -148,7 +148,7 @@ B01 verification, B02 runtime and B03 registration/intake code are integrated at
 <!-- section: delivery-brief -->
 ## Delivery brief
 
-- One independently verifiable delivery on `codex/issue-14-task-preparation` from remote `development` at `1677a969a6f1fe36afe094078cef220ae173cf90`. The initial implementation and TDD checkpoints remain on `codex/b04-task-preparation`. Implement vertical TDD slices through the public preparation/query boundary and then the real production Desktop consumers; retain Red/Green/refactor evidence and final candidate evidence.
+- One independently verifiable delivery on `codex/issue-14-task-preparation` from remote `development` at `1677a969a6f1fe36afe094078cef220ae173cf90`. The branch subsequently integrates remote `development` at `c026aa0060d146c5b6ea70365e991eaf293b3343` (all supported interface languages). The initial implementation and TDD checkpoints remain on `codex/b04-task-preparation`. Implement vertical TDD slices through the public preparation/query boundary and then the real production Desktop consumers; retain Red/Green/refactor evidence and final candidate evidence.
 - Likely touchpoints: Application.Contracts DTOs and service contracts, Application preparation/Task capability and Workspace context fencing, Infrastructure versioned persistence and target guidance reads, production Workspace Browser view/model and generated DI, existing TUnit suite and architecture docs.
 - Leave internal algorithms, filenames below these capability boundaries, serialization implementation details, UI layout details and slice ordering open to implementation and verification.
 
@@ -175,4 +175,4 @@ B01 verification, B02 runtime and B03 registration/intake code are integrated at
 <!-- section: completion-criteria -->
 ## Completion
 
-The approved standalone [Issue #14](https://github.com/TedToolkit/DevAgents/issues/14) is linked from #2 and the roadmap. [Draft PR #24](https://github.com/TedToolkit/DevAgents/pull/24) targets development. The approved Frame and verified preparation receipt refinement is implemented at candidate `a4b317370f487d72cd9e945d7e664b8132979ff7`. Full local Release verification at `artifacts/verification/b04-proof-boundary-full-4` passed 183 tests with zero build warnings or errors. Prior candidate and focused review evidence remains retained. Retain the initial targeted Red and Green receipts on the local worktree.  Keep source changes and documentation English, and prepare a Draft PR targeting `development`. Retain candidate-bound local verification and Windows, Ubuntu, and macOS CI receipts, complete independent review, and communicate fixture/live limitations to the maintainer. Merge requires maintainer authorization. Extract the durable versioned Task data, admission and recovery contract into the existing orchestration architecture documentation so subsequent B05/B06 work has a stable reference. The transient change record can be cleaned after its terminal state is preserved in Git and the delivery references are settled.
+The approved standalone [Issue #14](https://github.com/TedToolkit/DevAgents/issues/14) is linked from #2 and the roadmap. [Draft PR #24](https://github.com/TedToolkit/DevAgents/pull/24) targets development. The approved Frame and verified preparation receipt refinement is implemented at candidate `a4b317370f487d72cd9e945d7e664b8132979ff7`. Full local Release verification at `artifacts/verification/b04-proof-boundary-full-4` passed 183 tests with zero build warnings or errors. The integration candidate `319351d87ec24beabcd8d647e20b458e806ef269` includes the remote #22 language expansion and localized Task labels for all supported interface languages. Full local verification at `artifacts/verification/b04-development-c026aa0-full` passed 208 tests with zero build warnings or errors. Independent review passed the proof-boundary implementation. Prior candidate and focused review evidence remains retained. Retain the initial targeted Red and Green receipts on the local worktree.  Keep source changes and documentation English, and prepare a Draft PR targeting `development`. Retain candidate-bound local verification and Windows, Ubuntu, and macOS CI receipts, complete independent review, and communicate fixture/live limitations to the maintainer. Merge requires maintainer authorization. Extract the durable versioned Task data, admission and recovery contract into the existing orchestration architecture documentation so subsequent B05/B06 work has a stable reference. The transient change record can be cleaned after its terminal state is preserved in Git and the delivery references are settled.
