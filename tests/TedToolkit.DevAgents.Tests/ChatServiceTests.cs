@@ -100,6 +100,7 @@ internal sealed class ChatServiceTests
                     taskDataLoaded.TrySetResult();
                 };
                 await model.Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+
                 // Progressive workspace refreshes can supersede this read. Wait for the visible data from the surviving read.
                 if (model.Browser.PreparationRequests.All(item => item.Request.Id != preparation.Id))
                 {
