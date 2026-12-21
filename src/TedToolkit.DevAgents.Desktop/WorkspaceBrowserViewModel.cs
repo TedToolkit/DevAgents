@@ -529,7 +529,9 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
         var token = Token;
         Token = "";
         var previousConnections = Connections.Select(item => item.Connection.Id).ToHashSet();
-        await RunAsync(() => workspace.ConnectAsync(token, AllowSessionOnly, reconnect, cancellationToken, selection)).ConfigureAwait(true);
+        var progress = selection is null ? "Verifying GitHub account…" : $"Verifying access to {selection.FullName}…";
+        await RunAsync(() => workspace.ConnectAsync(token, AllowSessionOnly, reconnect, cancellationToken, selection), progress)
+            .ConfigureAwait(true);
         if (Connections.FirstOrDefault(item => !previousConnections.Contains(item.Connection.Id)) is { } added)
         {
             EnterNewToken = false;
@@ -715,16 +717,17 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
             }
 
             SelectEntry(selected);
-        });
+        }, "Verifying GitHub repository access…");
     }
 
-    private async Task RunAsync(Func<Task> action)
+    private async Task RunAsync(Func<Task> action, string progress = "")
     {
         IsBusy = true;
-        Status = "";
+        Status = progress;
         try
         {
             await action().ConfigureAwait(true);
+            Status = "";
             ApplyState();
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException

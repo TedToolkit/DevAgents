@@ -37,7 +37,7 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider
         var segments = RepositoryConnection.ParseProjectPath(fullName, 2, 2);
         return ReadAsync(token, "read repository metadata",
             async client => Map(await client.Repository.Get(segments[0], segments[1]).ConfigureAwait(false)),
-            cancellationToken);
+            cancellationToken, fullName);
     }
 
     public Task<NativeRepository> GetRepositoryAsync(long id, string token, CancellationToken cancellationToken)
@@ -80,13 +80,14 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider
     }
 
     private async Task<T> ReadAsync<T>(string token, string operation, Func<GitHubClient, Task<T>> read,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? repositoryName = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
         var connection = new Connection(new ProductHeaderValue("TedToolkit.DevAgents"), _endpoint);
         var client = new GitHubClient(connection) { Credentials = new(token), };
-        client.SetRequestTimeout(TimeSpan.FromSeconds(30));
+        client.SetRequestTimeout(TimeSpan.FromSeconds(15));
+        var target = repositoryName is null ? operation : $"{operation} for {repositoryName}";
         try
         {
             return await read(client).WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -110,21 +111,28 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider
                     RetryAt(exception));
             }
 
-            var diagnostic = $"GitHub could not {operation} (HTTP {code}).";
+            var diagnostic = $"GitHub could not {target} (HTTP {code}).";
             if (code == 403)
             {
                 diagnostic += PermissionHint(operation, exception);
             }
             else if (code == 404)
             {
-                diagnostic += " Confirm the repository exists and the token has access to its resource owner.";
+                diagnostic += repositoryName is null
+                    ? " Confirm that the repository exists and the token has access to its resource owner."
+                    : $" GitHub hides inaccessible private repositories. Check Resource owner: {repositoryName.Split('/')[0]}, "
+                        + $"Repository access: {repositoryName}, Metadata: Read, and organization approval.";
             }
 
             throw new ProviderReadException(diagnostic, code == 401, code >= 500);
         }
         catch (HttpRequestException)
         {
-            throw new ProviderReadException("GitHub is temporarily unreachable.", false, true);
+            throw new ProviderReadException($"GitHub is temporarily unreachable while attempting to {target}.", false, true);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ProviderReadException($"GitHub request timed out while attempting to {target}.", false, true);
         }
     }
 

@@ -71,6 +71,79 @@ internal sealed class WorkspaceOpeningTests
         await fixture.Service.ConnectAsync("fixture-token", true, connection, CancellationToken.None, selection).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Projects.Single().Registration.RemoteName).IsEqualTo("upstream");
         await Assert.That(fixture.Service.State.Projects.Single().Registration.LastKnownFullName).IsEqualTo("other/repo");
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ExplicitConnectionReportsDeniedRepositoryWithoutSavingCredentialAsync()
+    {
+        using var fixture = new WorkspaceFixture()
+        {
+            DiscoverCheckout = true,
+            RepositoryLookupFailure = new("Repository access denied.", false, false),
+        };
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var selection = new WorkspaceRemoteSelection(fixture.Service.State.Root!, "repo", "origin", fixture.RemoteFullName);
+        await Assert.That(() => fixture.Service.ConnectAsync("fixture-token", true, null, CancellationToken.None, selection))
+            .Throws<TedToolkit.DevAgents.Application.Projects.ProviderReadException>();
+        await Assert.That(fixture.Service.State.Connections.Count).IsEqualTo(0);
+        await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ExplicitConnectionFinishesBeforeIssueSynchronizationAsync(bool useExistingConnection)
+    {
+        using var fixture = new WorkspaceFixture() { DiscoverCheckout = !useExistingConnection, };
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.IssueGate = gate;
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var selection = new WorkspaceRemoteSelection(fixture.Service.State.Root!, "repo", "origin", fixture.RemoteFullName);
+        Task connect;
+        if (useExistingConnection)
+        {
+            await fixture.Service.ConnectAsync("fixture-token", true, null, CancellationToken.None).ConfigureAwait(false);
+            var connection = fixture.Service.State.Connections.Single().Connection.Id;
+            connect = fixture.Service.RegisterAsync(fixture.Checkout, "origin", connection, false, CancellationToken.None, selection);
+        }
+        else
+        {
+            connect = fixture.Service.ConnectAsync("fixture-token", true, null, CancellationToken.None, selection);
+        }
+
+        try
+        {
+            await fixture.IssueStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await connect.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(1);
+        }
+        finally
+        {
+            gate.TrySetResult();
+            await connect.ConfigureAwait(false);
+            var identity = fixture.Service.State.Projects.Single().Registration.Identity;
+            await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    [Test]
+    public async Task DeniedSelectedRepositoryDoesNotReplaceExistingCredentialAsync()
+    {
+        using var fixture = new WorkspaceFixture()
+        {
+            DiscoverCheckout = true,
+            RepositoryLookupFailure = new("Repository access denied.", false, false),
+        };
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("existing-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var connection = fixture.Service.State.Connections.Single().Connection.Id;
+        var selection = new WorkspaceRemoteSelection(fixture.Service.State.Root!, "repo", "origin", fixture.RemoteFullName);
+        await Assert.That(() => fixture.Service.ConnectAsync("wrong-token", true, connection, CancellationToken.None, selection))
+            .Throws<TedToolkit.DevAgents.Application.Projects.ProviderReadException>();
+        var credential = await fixture.ReadAsync(connection, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(credential!.Token).IsEqualTo("existing-token");
+        await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(0);
     }
 
     [Test]

@@ -62,7 +62,9 @@ internal sealed class NativeIssueSyncTests
     }
 
     [Test]
-    public async Task ForbiddenMetadataResponseExplainsFineGrainedTokenScopeWithoutEchoingSecretAsync()
+    [Arguments(403)]
+    [Arguments(404)]
+    public async Task InaccessibleMetadataResponseExplainsFineGrainedTokenScopeWithoutEchoingSecretAsync(int status)
     {
         using var socket = new TcpListener(IPAddress.Loopback, 0);
         socket.Start();
@@ -75,7 +77,7 @@ internal sealed class NativeIssueSyncTests
         var provider = new GitHubProjectProvider(address);
         var operation = provider.FindRepositoryAsync("owner/repo", "fixture-secret", CancellationToken.None);
         var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-        context.Response.StatusCode = 403;
+        context.Response.StatusCode = status;
         await RespondAsync(context, """{"message":"Resource not accessible by personal access token"}""").ConfigureAwait(false);
         try
         {
@@ -85,7 +87,9 @@ internal sealed class NativeIssueSyncTests
         catch (TedToolkit.DevAgents.Application.Projects.ProviderReadException exception)
         {
             await Assert.That(exception.Message).Contains("repository metadata");
-            await Assert.That(exception.Message).Contains("resource owner");
+            await Assert.That(exception.Message).Contains("owner/repo");
+            await Assert.That(exception.Message.Contains("resource owner", StringComparison.OrdinalIgnoreCase)).IsTrue();
+            await Assert.That(exception.Message).Contains($"HTTP {status}");
             await Assert.That(exception.Message.Contains("fixture-secret", StringComparison.Ordinal)).IsFalse();
             await Assert.That(exception.AuthorityInvalid).IsFalse();
         }
