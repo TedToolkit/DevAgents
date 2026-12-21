@@ -25,7 +25,7 @@ public sealed record PreparedTask(Guid Id, int Number, IReadOnlyList<TaskDefinit
     {
         get
         {
-            return $"T-{Number}";
+            return new ProjectObjectReference(ProjectObjectKind.Task, Number).ToString();
         }
     }
 }

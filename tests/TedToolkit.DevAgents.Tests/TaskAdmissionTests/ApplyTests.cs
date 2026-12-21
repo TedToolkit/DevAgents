@@ -29,6 +29,8 @@ internal sealed class ApplyTests
             [Delivery("first", source, "r1", "One"), Delivery("second", source, "r2", "Two"),]);
         var applied = Apply(Empty(), preparation, proposal, _targets);
         await Assert.That(applied.Tasks.Count).IsEqualTo(2);
+        await Assert.That(applied.Tasks[0].Reference).IsEqualTo("&1");
+        await Assert.That(applied.Tasks[1].Reference).IsEqualTo("&2");
         await Assert.That(applied.Tasks.Select(task => task.Id).Distinct().Count()).IsEqualTo(2);
         await Assert.That(applied.Tasks.All(task => task.Current.Sources[0].Source.Revision == source.Revision)).IsTrue();
         await Assert.That(applied.Tasks.All(task => task.QueueOrder is null)).IsTrue();

@@ -13,6 +13,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 using Material.Icons;
 
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Desktop.Prototype.Models;
 
 namespace TedToolkit.DevAgents.Desktop.Prototype.ViewModels;
@@ -30,7 +31,7 @@ internal sealed partial class PrototypeTask(int number, string title, string des
     {
         get
         {
-            return $"T-{Number}";
+            return Number == 0 ? "" : new ProjectObjectReference(ProjectObjectKind.Task, Number).ToString();
         }
     }
 
