@@ -81,7 +81,10 @@ internal sealed class WorkspaceDesktopTests
             await Assert.That(model.Browser.HasSelection).IsTrue();
             await Assert.That(model.Browser.HasProject).IsFalse();
 
+            model.OpenReviewsCommand.Execute(null);
+            await Assert.That(model.ShowReviews).IsTrue();
             await model.Browser.CloseWorkspaceCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.ShowReviews).IsFalse();
             Dispatcher.UIThread.RunJobs();
             await Assert.That(welcome.IsVisible).IsTrue();
             await Assert.That(work.IsVisible).IsFalse();

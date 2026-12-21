@@ -47,7 +47,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _runtime = runtime;
         _engineeringTools = engineeringTools;
         Browser = new(workspace);
-        Browser.ContextChanging += (_, _) => ResetChatScope();
+        Browser.ContextChanging += (_, _) =>
+        {
+            ShowRepository = false;
+            ShowReviews = false;
+            ResetChatScope();
+        };
         Browser.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName != nameof(Browser.ActiveDirectory) || string.Equals(_chatDirectory, Browser.ActiveDirectory,
