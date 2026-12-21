@@ -15,6 +15,16 @@ namespace TedToolkit.DevAgents.Tests;
 
 internal sealed partial class ArchitectureTests
 {
+    private static readonly string[] _mvvmRoles =
+    [
+        "Controls",
+        "Models",
+        "Services",
+        "Styles",
+        "ViewModels",
+        "Views",
+    ];
+
     /// <summary>Verifies the approved compile-time dependency graph and absence of native SDK dependencies outside Infrastructure.</summary>
     [Test]
     [Arguments("Application.Contracts", "")]
@@ -24,14 +34,9 @@ internal sealed partial class ArchitectureTests
     [Arguments("", "Application,Desktop,Infrastructure")]
     public async Task ProjectReferencesRespectBoundariesAsync(string project, string expected)
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(root.FullName, "TedToolkit.DevAgents.slnx")))
-        {
-            root = root.Parent ?? throw new DirectoryNotFoundException("Repository root not found.");
-        }
-
+        var root = FindRepositoryRoot();
         var name = string.IsNullOrEmpty(project) ? "TedToolkit.DevAgents" : $"TedToolkit.DevAgents.{project}";
-        var file = Path.Combine(root.FullName, "src", name, $"{name}.csproj");
+        var file = Path.Combine(root, "src", name, $"{name}.csproj");
         await Assert.That(File.Exists(file)).IsTrue();
         var document = XDocument.Load(file);
         var references = document.Descendants("ProjectReference")
@@ -81,24 +86,10 @@ internal sealed partial class ArchitectureTests
         ];
         string[] allowedRootDirectories =
         [
+            .. _mvvmRoles,
             "Assets",
-            "Controls",
             "Localizations",
-            "Models",
             "Prototype",
-            "Services",
-            "Styles",
-            "ViewModels",
-            "Views",
-        ];
-        string[] allowedPrototypeDirectories =
-        [
-            "Controls",
-            "Models",
-            "Services",
-            "Styles",
-            "ViewModels",
-            "Views",
         ];
 
         var rootFiles = Directory.GetFiles(desktopRoot)
@@ -127,7 +118,7 @@ internal sealed partial class ArchitectureTests
                 .Order(StringComparer.Ordinal)
                 .ToArray();
             var unexpectedPrototypeDirectories = prototypeDirectories
-                .Except(allowedPrototypeDirectories, StringComparer.Ordinal)
+                .Except(_mvvmRoles, StringComparer.Ordinal)
                 .ToArray();
             await Assert.That(unexpectedPrototypeDirectories).IsEmpty();
         }
@@ -172,20 +163,16 @@ internal sealed partial class ArchitectureTests
 
                 var document = XDocument.Load(file);
                 var rootName = document.Root?.Name.LocalName;
+                var roleFolder = directorySegments is ["Prototype", var prototypeRole, ..]
+                    ? prototypeRole
+                    : directorySegments.FirstOrDefault();
                 if (rootName is "Styles" or "ResourceDictionary")
                 {
-                    var inStylesFolder = directorySegments.SequenceEqual(["Styles",])
-                        || directorySegments.SequenceEqual(["Prototype", "Styles",]);
-                    await Assert.That(inStylesFolder).IsTrue();
+                    await Assert.That(roleFolder).IsEqualTo("Styles");
                     continue;
                 }
 
-                var inViewOrControlFolder = directorySegments.Length > 0
-                    && (directorySegments[0] is "Views" or "Controls"
-                        || (directorySegments.Length > 1
-                            && directorySegments[0] == "Prototype"
-                            && directorySegments[1] is "Views" or "Controls"));
-                await Assert.That(inViewOrControlFolder).IsTrue();
+                await Assert.That(roleFolder is "Views" or "Controls").IsTrue();
 
                 var xClass = (string?)document.Root?.Attribute(xClassName);
                 await Assert.That(string.IsNullOrWhiteSpace(xClass)).IsFalse();
@@ -201,22 +188,6 @@ internal sealed partial class ArchitectureTests
     public async Task DesktopAssemblyTypesMatchMvvmNamespaceConventionsAsync()
     {
         var desktopAssembly = typeof(DesktopLauncher).Assembly;
-        string[] approvedNamespaces =
-        [
-            "TedToolkit.DevAgents.Desktop.Views",
-            "TedToolkit.DevAgents.Desktop.ViewModels",
-            "TedToolkit.DevAgents.Desktop.Models",
-            "TedToolkit.DevAgents.Desktop.Controls",
-            "TedToolkit.DevAgents.Desktop.Styles",
-            "TedToolkit.DevAgents.Desktop.Services",
-            "TedToolkit.DevAgents.Desktop.Prototype.Views",
-            "TedToolkit.DevAgents.Desktop.Prototype.ViewModels",
-            "TedToolkit.DevAgents.Desktop.Prototype.Models",
-            "TedToolkit.DevAgents.Desktop.Prototype.Controls",
-            "TedToolkit.DevAgents.Desktop.Prototype.Styles",
-            "TedToolkit.DevAgents.Desktop.Prototype.Services",
-        ];
-
         var types = desktopAssembly.GetTypes()
             .Where(type => !type.IsNested
                 && type.Namespace?.StartsWith("CompiledAvaloniaXaml", StringComparison.Ordinal) == false
@@ -237,9 +208,7 @@ internal sealed partial class ArchitectureTests
                 continue;
             }
 
-            var isApprovedNamespace = approvedNamespaces.Any(prefix =>
-                ns.Equals(prefix, StringComparison.Ordinal)
-                || ns.StartsWith($"{prefix}.", StringComparison.Ordinal));
+            var isApprovedNamespace = _mvvmRoles.Any(role => IsInMvvmRole(ns, role));
             await Assert.That(isApprovedNamespace).IsTrue();
 
             if (ns.StartsWith("TedToolkit.DevAgents.Desktop.Prototype.", StringComparison.Ordinal))
