@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -470,6 +471,50 @@ internal sealed class WorkspaceNavigationTests
             {
                 window.Close();
                 await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task WelcomeRecentWorkspaceOpensOnSingleClickWithoutSelectionAsync()
+    {
+        using var fixture = new WorkspaceFixture() { DiscoverCheckout = true, };
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            var view = new WorkspaceWelcomeView() { DataContext = model, };
+            var window = new Window() { Content = view, };
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            window.Show();
+            try
+            {
+                await Task.Delay(50).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(view.GetVisualDescendants().OfType<ListBox>().Any()).IsFalse();
+                var recentList = view.FindControl<ItemsControl>("RecentList");
+                await Assert.That(recentList).IsNotNull();
+                var button = recentList!.GetVisualDescendants().OfType<Button>().Single();
+
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Task.Delay(50).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(model.IsOpen).IsTrue();
+                await Assert.That(model.RootDirectory).IsEqualTo(
+                    TedToolkit.DevAgents.Application.Workspaces.WorkspacePaths.Resolve(fixture.Root, "."));
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+                window.Close();
             }
 
             return true;
