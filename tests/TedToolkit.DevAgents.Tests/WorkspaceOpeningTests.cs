@@ -44,4 +44,13 @@ internal sealed class WorkspaceOpeningTests
         await Assert.That(fixture.FirstRequestedRepository).IsEqualTo("owner/renamed");
         await Assert.That(fixture.Service.State.Projects[0].Registration.LastKnownFullName).IsEqualTo("owner/renamed");
     }
+
+    [Test]
+    public async Task CanonicalWorkspaceAcceptsCheckoutReachedThroughPlatformPathAliasAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var root = TedToolkit.DevAgents.Application.Workspaces.WorkspacePaths.Resolve(fixture.Root, ".");
+        var relative = TedToolkit.DevAgents.Application.Workspaces.WorkspacePaths.GetRelative(root, fixture.Checkout);
+        await Assert.That(relative).IsEqualTo("repo");
+    }
 }

@@ -24,8 +24,14 @@ public static class WorkspacePaths
 
     public static string GetRelative(string root, string checkout)
     {
-        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(checkout)).Replace('\\', '/');
-        Resolve(root, relative);
+        var physicalRoot = ResolvePhysical(root);
+        var physicalCheckout = ResolvePhysical(checkout);
+        var relative = Path.GetRelativePath(physicalRoot, physicalCheckout).Replace('\\', '/');
+        if (Resolve(physicalRoot, relative) != physicalCheckout)
+        {
+            throw new ArgumentException("The checkout resolves outside the workspace.", nameof(checkout));
+        }
+
         return relative;
     }
 
