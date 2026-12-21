@@ -81,7 +81,21 @@ public static class ProviderEndpoints
             return false;
         }
 
-        return !IsHttpScheme(scheme) || port == apiBaseUri.Port;
+        if (!IsHttpScheme(scheme))
+        {
+            return true;
+        }
+
+        if (port != apiBaseUri.Port || !string.Equals(scheme, apiBaseUri.Scheme, StringComparison.OrdinalIgnoreCase)
+            || !Uri.TryCreate(remote.Address, UriKind.Absolute, out var remoteUri))
+        {
+            return false;
+        }
+
+        const string apiPath = "/api/v4/";
+        var path = apiBaseUri.AbsolutePath;
+        return path.EndsWith(apiPath, StringComparison.OrdinalIgnoreCase) && (path.Length == apiPath.Length
+            || remoteUri.AbsolutePath.StartsWith(path[..^apiPath.Length] + "/", StringComparison.Ordinal));
     }
 
     public static string ResolveRemoteProjectPath(GitRemote remote, RepositoryPlatform provider, Uri apiBaseUri)

@@ -10,7 +10,7 @@
     <UserControl.Resources>
         <services:TaskPresentationConverter x:Key="TaskPresentation" />
     </UserControl.Resources>
-    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12" Margin="20">
+    <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="20">
         <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="4">
                 <TextBlock Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold" />
@@ -23,8 +23,7 @@
                 <icons:MaterialIcon Kind="CogOutline" Width="18" Height="18" />
             </Button>
         </Grid>
-        <views:WorkspaceConnectionView Grid.Row="1" IsVisible="{Binding ShowConnectionSettings}" IsEnabled="{Binding !IsBusy}" />
-        <ScrollViewer Grid.Row="2" IsVisible="{Binding ShowManagement}">
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowManagement}">
             <StackPanel Spacing="12">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="{DynamicResource Loc.Nav.Projects}" FontSize="20" FontWeight="SemiBold" />
@@ -81,7 +80,7 @@
                 </ItemsControl>
             </StackPanel>
         </ScrollViewer>
-        <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8" IsVisible="{Binding !ShowManagement}">
+        <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="8" IsVisible="{Binding !ShowManagement}">
             <StackPanel Spacing="3" IsVisible="{Binding HasSelection}">
                 <TextBlock Text="{Binding SelectedEntry.Name}" FontSize="20" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding SelectedEntry.RelativePath}" Classes="muted" />
@@ -108,31 +107,22 @@
                                 <DataTemplate x:DataType="dto:GitRemote"><TextBlock Text="{Binding FullName}" /></DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasLinkConnections}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <ComboBox ItemsSource="{Binding LinkConnections}" SelectedItem="{Binding SelectedConnection}"
                                       PlaceholderText="{DynamicResource Loc.Workspace.SelectConnection}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="dto:ConnectionObservation">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <TextBlock Text="{Binding Connection.LastKnownLogin}" />
-                                            <TextBlock Text="{Binding Connection.ApiBaseUri.Host}" Classes="muted" />
+                                            <TextBlock Text="{Binding DisplayName}" />
+                                            <TextBlock Text="{Binding Connection.ApiBaseUri.AbsoluteUri}" Classes="muted" />
                                             <TextBlock Text="{DynamicResource Loc.Common.Connected}" IsVisible="{Binding Connected}" Classes="muted" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
-                            <Button Grid.Column="1" Content="{DynamicResource Loc.Workspace.NewToken}" Command="{Binding UseAnotherTokenCommand}" />
+                            <Button Grid.Column="1" Content="{DynamicResource Loc.Connection.Manage}" Command="{Binding ManageConnectionsCommand}" />
                         </Grid>
-                        <StackPanel Spacing="8" IsVisible="{Binding NeedsCredentials}">
-                            <TextBox Text="{Binding LinkServerAddress}" IsVisible="{Binding ShowLinkServerAddress}"
-                                     PlaceholderText="{DynamicResource Loc.Workspace.ServerAddressHint}" />
-                            <TextBox Text="{Binding Token}" PasswordChar="●" PlaceholderText="{Binding LinkTokenPlaceholder}" />
-                            <TextBlock Text="{Binding ResourceOwnerHint}" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding LinkTokenScopeHint}"
-                                       Classes="muted" TextWrapping="Wrap" />
-                            <CheckBox Content="{DynamicResource Loc.Connection.AllowSessionOnlyShort}" IsChecked="{Binding AllowSessionOnly}" />
-                        </StackPanel>
-                        <Button Classes="primary" Content="{Binding LinkButtonText}" Command="{Binding LinkRepositoryCommand}" HorizontalAlignment="Stretch" />
+                        <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding LinkRepositoryCommand}" HorizontalAlignment="Stretch" />
                         <Button Content="{DynamicResource Loc.Workspace.RelinkCheckout}" Command="{Binding RelinkCommand}" IsVisible="{Binding CanRelink}" />
                     </StackPanel>
                     <StackPanel Spacing="8" IsVisible="{Binding HasUnmanagedRemote}">
@@ -275,13 +265,15 @@
                     <ScrollViewer IsVisible="{Binding HasProject}">
                         <StackPanel Spacing="10" Margin="0,12">
                             <TextBlock Text="{DynamicResource Loc.ProjectSettings.Connection}" Classes="section" />
-                            <ComboBox ItemsSource="{Binding ProjectConnections}" SelectedItem="{Binding ProjectConnection}" HorizontalAlignment="Stretch">
+                            <ComboBox x:Name="ProjectConnectionSelector" ItemsSource="{Binding ProjectConnections}" SelectedItem="{Binding ProjectConnection}"
+                                      PlaceholderText="{DynamicResource Loc.Workspace.SelectConnection}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="dto:ConnectionObservation">
-                                        <TextBlock Text="{Binding Connection.LastKnownLogin}" />
+                                        <TextBlock Text="{Binding DisplayName}" />
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
+                            <Button Content="{DynamicResource Loc.Connection.Manage}" Command="{Binding ManageConnectionsCommand}" HorizontalAlignment="Left" />
                             <TextBlock Text="{DynamicResource Loc.ProjectSettings.TargetBranchOverride}" />
                             <TextBox Text="{Binding TargetBranch, UpdateSourceTrigger=LostFocus}" PlaceholderText="{DynamicResource Loc.ProjectSettings.DefaultBranchPlaceholder}" />
                             <TextBlock Text="{DynamicResource Loc.ProjectSettings.IssueRefreshInterval}" />

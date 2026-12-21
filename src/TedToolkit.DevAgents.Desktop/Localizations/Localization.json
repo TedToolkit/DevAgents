@@ -197,7 +197,12 @@
     "OpenWorkspaceFolder": "Open Workspace Folder"
   },
   "Connection": {
-    "Title": "Repository access",
+    "Title": "Connections",
+    "Manage": "Manage connections",
+    "New": "New connection",
+    "NamePlaceholder": "Connection name",
+    "Rename": "Rename",
+    "Remove": "Remove",
     "Subtitle": "Connect once to synchronize Issues in accessible GitHub or GitLab projects.",
     "AccountsPlaceholder": "Accounts",
     "ReconnectRequired": "Reconnect required",

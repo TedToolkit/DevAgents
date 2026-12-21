@@ -197,7 +197,12 @@
     "OpenWorkspaceFolder": "Abrir pasta da área de trabalho"
   },
   "Connection": {
-    "Title": "Acesso ao repositório",
+    "Title": "Ligações",
+    "Manage": "Gerir ligações",
+    "New": "Nova ligação",
+    "NamePlaceholder": "Nome da ligação",
+    "Rename": "Mudar nome",
+    "Remove": "Remover",
     "Subtitle": "Ligue-se uma vez para sincronizar Issues nos projetos GitHub ou GitLab acessíveis.",
     "AccountsPlaceholder": "Contas",
     "ReconnectRequired": "Necessário voltar a ligar",

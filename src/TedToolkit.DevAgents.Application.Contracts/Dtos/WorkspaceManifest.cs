@@ -5,7 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
-public sealed record WorkspaceManifest(int SchemaVersion, Guid WorkspaceId, IReadOnlyList<ProviderConnection> Connections,
-    IReadOnlyList<ProjectRegistration> Projects);
+public sealed record WorkspaceManifest(int SchemaVersion, Guid WorkspaceId, IReadOnlyList<ProjectRegistration> Projects,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProviderConnection>? Connections = null);

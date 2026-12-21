@@ -63,6 +63,10 @@ internal sealed class GitLabEndpointAndRemoteTests
             sshRemote, RepositoryPlatform.GitLab, new Uri("http://gitlab.internal:8080/api/v4/"))).IsTrue();
         await Assert.That(ProviderEndpoints.MatchesRemoteHost(
             httpRemote, RepositoryPlatform.GitLab, new Uri("http://192.168.1.10:9090/gitlab/api/v4/"))).IsFalse();
+        await Assert.That(ProviderEndpoints.MatchesRemoteHost(
+            httpRemote, RepositoryPlatform.GitLab, new Uri("https://192.168.1.10:8080/gitlab/api/v4/"))).IsFalse();
+        await Assert.That(ProviderEndpoints.MatchesRemoteHost(
+            httpRemote, RepositoryPlatform.GitLab, new Uri("http://192.168.1.10:8080/other/api/v4/"))).IsFalse();
     }
 
     [Test]

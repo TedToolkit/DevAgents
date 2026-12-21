@@ -53,12 +53,8 @@ internal sealed class DesktopAppearanceTests
                 var agents = runtimeFixture.CreateWorkflow(runtime);
                 var repositories = new RepositoryCatalog([]);
                 var tools = new EngineeringToolsService(new StubPassenger());
-                using var workspace = new WorkspaceService(
-                    new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
-                    new TedToolkit.DevAgents.Infrastructure.Workspaces.HostCredentialStore(),
-                    [new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),],
-                    new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
-                    new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore(), NullLogger<WorkspaceService>.Instance);
+                using var workspaceFixture = new WorkspaceFixture();
+                var workspace = workspaceFixture.Service;
 
                 var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
                     runtime, tools, workspace, appearance);

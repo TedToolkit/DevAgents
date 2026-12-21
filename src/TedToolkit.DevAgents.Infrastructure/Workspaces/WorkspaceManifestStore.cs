@@ -105,13 +105,14 @@ public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
 
     private static void Validate(string root, WorkspaceManifest manifest)
     {
-        if (manifest.SchemaVersion != 1 || manifest.WorkspaceId == Guid.Empty || manifest.Connections is null || manifest.Projects is null)
+        if (manifest.SchemaVersion is not (1 or 2) || manifest.WorkspaceId == Guid.Empty || manifest.Projects is null
+            || (manifest.SchemaVersion == 1) != (manifest.Connections is not null))
         {
             throw new InvalidDataException("Unsupported or malformed workspace manifest.");
         }
 
         var connections = new Dictionary<Guid, ProviderConnection>();
-        foreach (var connection in manifest.Connections)
+        foreach (var connection in manifest.Connections ?? [])
         {
             if (connection is null || connection.Id == Guid.Empty || !connections.TryAdd(connection.Id, connection)
                 || connection.AccountId <= 0
@@ -130,9 +131,10 @@ public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
             if (project is null || project.Identity is null || !identities.Add(project.Identity)
                 || !ProviderEndpoints.IsValidApiBaseUri(project.Identity.Provider, project.Identity.ApiBaseUri)
                 || project.Identity.RepositoryId <= 0
-                || !connections.TryGetValue(project.ConnectionId, out var connection)
-                || connection.Provider != project.Identity.Provider
-                || connection.ApiBaseUri != project.Identity.ApiBaseUri
+                || project.ConnectionId == Guid.Empty
+                || (manifest.SchemaVersion == 1 && (!connections.TryGetValue(project.ConnectionId, out var connection)
+                    || connection.Provider != project.Identity.Provider || connection.ApiBaseUri != project.Identity.ApiBaseUri))
+                || (manifest.SchemaVersion == 2 && project.ConnectionAccountId is not > 0)
                 || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
                 || string.IsNullOrWhiteSpace(project.LastKnownFullName) || string.IsNullOrWhiteSpace(project.LastKnownDefaultBranch)
                 || string.IsNullOrWhiteSpace(project.RemoteName) || project.Intake?.RequiredLabelIds is null

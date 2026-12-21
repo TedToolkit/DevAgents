@@ -197,7 +197,12 @@
     "OpenWorkspaceFolder": "Arbeitsbereichsordner öffnen"
   },
   "Connection": {
-    "Title": "Repository-Zugriff",
+    "Title": "Verbindungen",
+    "Manage": "Verbindungen verwalten",
+    "New": "Neue Verbindung",
+    "NamePlaceholder": "Verbindungsname",
+    "Rename": "Umbenennen",
+    "Remove": "Entfernen",
     "Subtitle": "Einmal verbinden, um Issues in zugänglichen GitHub- oder GitLab-Projekten zu synchronisieren.",
     "AccountsPlaceholder": "Konten",
     "ReconnectRequired": "Erneute Verbindung erforderlich",

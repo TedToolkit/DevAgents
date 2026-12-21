@@ -16,7 +16,7 @@ namespace TedToolkit.DevAgents.Tests;
 internal sealed class GitLabWorkspaceTests
 {
     [Test]
-    public async Task ConnectsGitLabComAndIntranetInstancesAndPersistsManifestAsync()
+    public async Task ConnectsGitLabComAndIntranetInstancesAndPersistsApplicationCatalogAsync()
     {
         using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
@@ -36,7 +36,10 @@ internal sealed class GitLabWorkspaceTests
         var manifest = await File.ReadAllTextAsync(Path.Combine(fixture.Root, "devagents.workspace.json")).ConfigureAwait(false);
         await Assert.That(manifest.Contains("glpat-public", StringComparison.Ordinal)).IsFalse();
         await Assert.That(manifest.Contains("glpat-intranet", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(manifest.Contains("gitLab", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(manifest.Contains("connections", StringComparison.Ordinal)).IsFalse();
+        var catalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(catalog.Connections.Length).IsEqualTo(2);
+        await Assert.That(catalog.Connections.All(item => item.Provider == RepositoryPlatform.GitLab)).IsTrue();
     }
 
     [Test]
@@ -154,7 +157,7 @@ internal sealed class GitLabWorkspaceTests
         var delayed = new DelayedDiscoveryInspector();
         using var service = new WorkspaceService(
             new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
-            fixture, [fixture, fixture.GitLabProvider,], delayed, fixture, NullLogger<WorkspaceService>.Instance);
+            fixture, [fixture, fixture.GitLabProvider,], delayed, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
 
         var openTask = service.OpenAsync(fixture.Root, CancellationToken.None);
         await openTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
@@ -182,7 +185,7 @@ internal sealed class GitLabWorkspaceTests
         var provider = new MultiRepoFakeProvider(RepositoryPlatform.GitLab, byPath);
         using var service = new WorkspaceService(
             new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
-            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance);
+            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
         fixture.DiscoveredCheckouts =
         [
             new("ATField", [new("origin", "robimweld/atfield", null, "http://gitlab.roboticplus.com:2022/robimweld/atfield.git"),]),
@@ -214,7 +217,7 @@ internal sealed class GitLabWorkspaceTests
         var provider = new MultiRepoFakeProvider(RepositoryPlatform.GitLab, byPath);
         using var service = new WorkspaceService(
             new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
-            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance);
+            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
         fixture.DiscoveredCheckouts =
         [
             new("Adam", [new("origin", "robimweld/adam", null, "http://gitlab.roboticplus.com:2022/robimweld/adam.git"),]),
@@ -248,7 +251,7 @@ internal sealed class GitLabWorkspaceTests
         var provider = new StreamingFakeProvider();
         using var service = new WorkspaceService(
             new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
-            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance);
+            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
 
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         var connectTask = service.ConnectAsync("glpat-stream", true, null, CancellationToken.None, null,

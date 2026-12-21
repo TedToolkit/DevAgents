@@ -7,4 +7,13 @@
 
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
-public sealed record ConnectionObservation(ProviderConnection Connection, bool Connected, bool SessionOnly);
+public sealed record ConnectionObservation(ProviderConnection Connection, bool Connected, bool SessionOnly, string? Name = null)
+{
+    public string DisplayName
+    {
+        get
+        {
+            return Name ?? Connection.LastKnownLogin;
+        }
+    }
+}

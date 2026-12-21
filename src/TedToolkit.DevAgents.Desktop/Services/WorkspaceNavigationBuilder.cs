@@ -268,38 +268,6 @@ internal static partial class WorkspaceNavigationBuilder
         return $"https://{uri.Host}";
     }
 
-    public static bool MatchesRemoteConnection(GitRemote? remote, RepositoryPlatform provider, ProviderConnection connection)
-    {
-        if (connection.Provider != provider)
-        {
-            return false;
-        }
-
-        if (remote is null)
-        {
-            return true;
-        }
-
-        var remoteHost = string.IsNullOrWhiteSpace(remote.Address)
-            ? remote.Platform switch
-            {
-                RepositoryPlatform.GitHub => "github.com",
-                RepositoryPlatform.GitLab => "gitlab.com",
-                _ => null,
-            }
-            : ExtractHost(remote.Address);
-        if (string.IsNullOrWhiteSpace(remoteHost))
-        {
-            return false;
-        }
-
-        var expectedHost = provider == RepositoryPlatform.GitHub
-            && string.Equals(connection.ApiBaseUri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase)
-            ? "github.com"
-            : connection.ApiBaseUri.Host;
-        return string.Equals(remoteHost, expectedHost, StringComparison.OrdinalIgnoreCase);
-    }
-
     private static string? ExtractHost(string address)
     {
         var shorthand = ScpRemotePattern().Match(address.Trim());

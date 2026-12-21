@@ -50,6 +50,7 @@ internal sealed partial class MainWindow : SukiWindow
 
         _monitor = Task.WhenAll(viewModel.MonitorAsync(_monitorCancellation.Token),
             viewModel.Browser.MonitorAsync(_monitorCancellation.Token));
+        viewModel.Browser.ConnectionsRequested += OpenConnections;
     }
 
     private async void OnClosing(object? sender, WindowClosingEventArgs args)
@@ -71,6 +72,7 @@ internal sealed partial class MainWindow : SukiWindow
             await _monitorCancellation.CancelAsync().ConfigureAwait(true);
             if (DataContext is WorkspaceViewModel viewModel)
             {
+                viewModel.Browser.ConnectionsRequested -= OpenConnections;
                 await viewModel.StopAsync().ConfigureAwait(true);
             }
 
@@ -120,7 +122,27 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
+        ShowSettings(viewModel, false);
+    }
+
+    private void OpenConnections(object? sender, EventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ShowSettings(viewModel, true);
+    }
+
+    private void ShowSettings(WorkspaceViewModel viewModel, bool connections)
+    {
         var settings = new RuntimeSettingsView() { DataContext = viewModel, };
+        if (connections)
+        {
+            settings.SelectConnections();
+        }
+
         settings.CloseRequested += (_, _) => _settingsDialogs.DismissDialog();
         if (!_settingsDialogs.CreateDialog().WithContent(settings).ShowCardBackground(false)
             .Dismiss().ByClickingBackground().TryShow())

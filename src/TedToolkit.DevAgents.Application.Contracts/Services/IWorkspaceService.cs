@@ -27,10 +27,18 @@ public interface IWorkspaceService
 
     Task CloseAsync(CancellationToken cancellationToken);
 
+    Task LoadConnectionsAsync(CancellationToken cancellationToken);
+
+    Task RenameConnectionAsync(Guid id, string displayName, CancellationToken cancellationToken);
+
+    Task RemoveConnectionAsync(Guid id, CancellationToken cancellationToken);
+
+    bool IsCompatibleConnection(GitRemote remote, ProviderConnection connection);
+
     Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken,
         WorkspaceRemoteSelection? selection = null,
         RepositoryPlatform provider = RepositoryPlatform.GitHub,
-        string? serverAddress = null);
+        string? serverAddress = null, string? displayName = null);
 
     Task ConfigureRemoteAsync(string root, string relativePath, RepositoryPlatform provider, string address,
         CancellationToken cancellationToken);
