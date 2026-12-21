@@ -9,13 +9,11 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
-using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Application.EngineeringTools;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
-using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Desktop.ViewModels;
 using TedToolkit.DevAgents.Desktop.Views;
 
@@ -67,9 +65,9 @@ internal sealed class WorkspaceDesktopTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var runtimeFixture = new RuntimeFixture();
-            using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var agents = new AgentWorkflow(runtimeFixture, runtime);
+            var agents = runtimeFixture.CreateWorkflow(runtime);
             var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
             var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
@@ -128,12 +126,12 @@ internal sealed class WorkspaceDesktopTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var runtimeFixture = new RuntimeFixture();
-            using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var delayed = new DelayedAgent();
             var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var issueWorkflow = new IssueWorkflow(new AgentWorkflow(runtimeFixture, runtime), repositories);
+            var issueWorkflow = new IssueWorkflow(runtimeFixture.CreateWorkflow(runtime), repositories);
             var model = new WorkspaceViewModel(delayed, repositories, issueWorkflow,
                 runtime, tools, fixture.Service, appearance);
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);

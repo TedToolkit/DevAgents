@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using TedToolkit.DevAgents.Application.Connections;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
@@ -26,7 +27,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
     {
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Checkout);
-        Service = new(new WorkspaceManifestStore(), this, this, this, this, logger: logger);
+        Service = new(new WorkspaceManifestStore(), this, this, this, this, logger ?? NullLogger<WorkspaceService>.Instance);
     }
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "devagents-test-" + Guid.NewGuid().ToString("N"));

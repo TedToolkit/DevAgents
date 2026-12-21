@@ -8,7 +8,6 @@
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
@@ -19,10 +18,8 @@ namespace TedToolkit.DevAgents.Application.Agents;
 
 [Singleton]
 public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService settings,
-    ILogger<AgentWorkflow>? logger = null) : IAgentService
+    ILogger<AgentWorkflow> logger) : IAgentService
 {
-    private readonly ILogger<AgentWorkflow> _logger = logger ?? NullLogger<AgentWorkflow>.Instance;
-
     public Task<AgentRunResult> AnalyzeAsync(
         string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
     {

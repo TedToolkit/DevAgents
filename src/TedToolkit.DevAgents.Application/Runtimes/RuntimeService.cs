@@ -9,7 +9,6 @@ using System.Text.Json;
 using System.Threading.Channels;
 
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
@@ -42,15 +41,16 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
     private int _disposed;
 
-    public RuntimeService(IAgentRuntime runtime, IRuntimePreferenceStore store, TimeProvider time, ILogger<RuntimeService>? logger = null)
+    public RuntimeService(IAgentRuntime runtime, IRuntimePreferenceStore store, TimeProvider time, ILogger<RuntimeService> logger)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(logger);
         _runtime = runtime;
         _store = store;
         _time = time;
-        _logger = logger ?? NullLogger<RuntimeService>.Instance;
+        _logger = logger;
         var preference = new RuntimePreference();
         string? error = null;
         try

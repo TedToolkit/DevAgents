@@ -5,9 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
-using TedToolkit.DevAgents.Application.Runtimes;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -18,7 +16,7 @@ internal sealed class RuntimeServiceTests
     public async Task MissingSavedModelIsRetainedAsync()
     {
         var fixture = new RuntimeFixture();
-        using var service = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var service = fixture.CreateService();
         var preference = new RuntimePreference(RuntimeKind.Codex, "model-a", "high");
         await service.SetPreferenceAsync(preference, CancellationToken.None).ConfigureAwait(false);
         fixture.Snapshot = fixture.Snapshot with { Models = [], };
@@ -33,7 +31,7 @@ internal sealed class RuntimeServiceTests
     public async Task FailedPreferenceWritePreservesSelectionAsync()
     {
         var fixture = new RuntimeFixture() { Preference = new(RuntimeKind.Codex, "model-a", "high"), };
-        using var service = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var service = fixture.CreateService();
         await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         fixture.FailWrite = true;
         var state = await service.SetPreferenceAsync(new RuntimePreference(), CancellationToken.None).ConfigureAwait(false);
@@ -51,7 +49,7 @@ internal sealed class RuntimeServiceTests
     public async Task FailedPreferenceReadBlocksDispatchAsync()
     {
         var fixture = new RuntimeFixture() { FailRead = true, };
-        using var service = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var service = fixture.CreateService();
         var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(state.PreferenceError).IsNotNull();
         await Assert.That(state.CanRunManually).IsFalse();
@@ -62,7 +60,7 @@ internal sealed class RuntimeServiceTests
     public async Task AccountChangeDiscardsPreviousDataAsync()
     {
         var fixture = new RuntimeFixture();
-        using var service = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var service = fixture.CreateService();
         await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         fixture.Snapshot = fixture.Snapshot with
         {
@@ -83,7 +81,7 @@ internal sealed class RuntimeServiceTests
     public async Task MissingWindowsDoNotEraseCurrentBillingEvidenceAsync()
     {
         var fixture = new RuntimeFixture();
-        using var service = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var service = fixture.CreateService();
         await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         fixture.Snapshot = fixture.Snapshot with
         {
@@ -101,7 +99,7 @@ internal sealed class RuntimeServiceTests
     {
         var fixture = new RuntimeFixture();
         fixture.Snapshot = fixture.Snapshot with { Connection = RuntimeConnection.SignInRequired, AccountKey = null, };
-        using var service = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var service = fixture.CreateService();
         var browser = new CapturedBrowser();
         var result = await service.SignInAsync(browser, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(browser.Url?.Host).IsEqualTo("auth.openai.com");
@@ -115,7 +113,7 @@ internal sealed class RuntimeServiceTests
     {
         var fixture = new RuntimeFixture();
         var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
-        using var service = new RuntimeService(fixture, fixture, clock);
+        using var service = fixture.CreateService(clock);
         await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         clock.Advance(TimeSpan.FromMinutes(3));
         var state = await service.SetPreferenceAsync(new RuntimePreference(), CancellationToken.None).ConfigureAwait(false);
@@ -129,8 +127,8 @@ internal sealed class RuntimeServiceTests
     public async Task UsageLimitRequiresAffirmativeRecoveryAsync()
     {
         var fixture = new RuntimeFixture();
-        using var service = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
-        var workflow = new AgentWorkflow(fixture, service);
+        using var service = fixture.CreateService();
+        var workflow = fixture.CreateWorkflow(service);
         fixture.Result = fixture.Result with { Status = AgentRunStatus.UsageLimited, IsPartial = true, };
         var first = await workflow.AnalyzeAsync(Environment.CurrentDirectory, "Read", null, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(first.Status).IsEqualTo(AgentRunStatus.UsageLimited);

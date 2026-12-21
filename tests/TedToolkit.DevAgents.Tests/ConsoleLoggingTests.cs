@@ -101,8 +101,8 @@ internal sealed class ConsoleLoggingTests
         var fixture = new RuntimeFixture();
         fixture.Result = fixture.Result with { Status = status, FinalResponse = "private-response", Diagnostic = "private-diagnostic", };
         var logger = new CapturedLogger<AgentWorkflow>();
-        using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
-        var workflow = new AgentWorkflow(fixture, runtime, logger);
+        using var runtime = fixture.CreateService();
+        var workflow = fixture.CreateWorkflow(runtime, logger);
         var result = await workflow.AnalyzeAsync(Environment.CurrentDirectory, "private-prompt", null, CancellationToken.None)
             .ConfigureAwait(false);
 
@@ -120,7 +120,7 @@ internal sealed class ConsoleLoggingTests
     {
         var fixture = new RuntimeFixture();
         var logger = new CapturedLogger<RuntimeService>();
-        using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt), logger);
+        using var runtime = fixture.CreateService(logger: logger);
         await runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         fixture.Snapshot = fixture.Snapshot with { Connection = RuntimeConnection.Failed, Diagnostic = "private-runtime-detail", };
         var failed = await runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(false);

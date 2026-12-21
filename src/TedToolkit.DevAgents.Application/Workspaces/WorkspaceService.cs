@@ -9,7 +9,6 @@ using System.Security.Cryptography;
 using System.Text;
 
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Connections;
@@ -24,11 +23,9 @@ namespace TedToolkit.DevAgents.Application.Workspaces;
 [Singleton]
 public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
     IGitHubProjectProvider github, IGitCheckoutInspector git, IWorkspaceHistoryStore history,
-    IWorkspaceCacheStore? cache = null, ILogger<WorkspaceService>? logger = null) : IWorkspaceService, IDisposable
+    ILogger<WorkspaceService> logger, IWorkspaceCacheStore? cache = null) : IWorkspaceService, IDisposable
 {
     private static readonly Uri _githubEndpoint = new("https://api.github.com/");
-
-    private readonly ILogger<WorkspaceService> _logger = logger ?? NullLogger<WorkspaceService>.Instance;
 
     private readonly SemaphoreSlim _gate = new(1);
 

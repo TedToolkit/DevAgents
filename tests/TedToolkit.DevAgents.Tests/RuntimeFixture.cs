@@ -5,6 +5,10 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Runtimes;
 
@@ -13,6 +17,16 @@ namespace TedToolkit.DevAgents.Tests;
 internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
 {
     public static readonly DateTimeOffset ObservedAt = new(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+
+    public RuntimeService CreateService(TimeProvider? time = null, ILogger<RuntimeService>? logger = null)
+    {
+        return new(this, this, time ?? new RuntimeTestClock(ObservedAt), logger ?? NullLogger<RuntimeService>.Instance);
+    }
+
+    public AgentWorkflow CreateWorkflow(RuntimeService service, ILogger<AgentWorkflow>? logger = null)
+    {
+        return new(this, service, logger ?? NullLogger<AgentWorkflow>.Instance);
+    }
 
     public event EventHandler? CapabilitiesChanged;
 
