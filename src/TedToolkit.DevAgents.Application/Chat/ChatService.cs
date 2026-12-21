@@ -22,17 +22,18 @@ namespace TedToolkit.DevAgents.Application.Chat;
 [Singleton<IChatService>]
 internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskProjectStore taskStore,
     TaskPreparationService tasks, AgentWorkflow agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
-    TimeProvider time) : IChatService
+    TimeProvider time, IManagedIssueService? managedIssues = null) : IChatService
 {
     public async Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
     {
+        context = CanonicalScope(context);
         var projects = RequireContext(context).Projects;
-        var data = await store.ReadAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false);
+        var data = await ReadProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
         var pending = new List<ChatDecision>();
         foreach (var project in projects)
         {
             var item = project.Identity == context.Project ? data
-                : await store.ReadAsync(context.WorkspaceId, project.Identity, cancellationToken).ConfigureAwait(false);
+                : await ReadProjectAsync(project.Identity, cancellationToken).ConfigureAwait(false);
             pending.AddRange(item.Proposals.Select(proposal => proposal.Decision).Where(decision =>
                 decision.State is ChatDecisionState.Pending or ChatDecisionState.Approved or ChatDecisionState.Failed
                     or ChatDecisionState.Reconcile));
@@ -48,13 +49,13 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        RequireContext(context);
+        context = CanonicalScope(context);
         if (!Enum.IsDefined(intent))
         {
             throw new ArgumentException("Unknown Chat intent.", nameof(intent));
         }
 
-        var claim = await store.ClaimAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             var prior = intent == ChatIntent.ReviseProposal
@@ -93,8 +94,8 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
     public async Task<ChatSnapshot> DecideAsync(ChatContext context, Guid proposalId, int revision, bool approve,
         CancellationToken cancellationToken)
     {
-        RequireContext(context);
-        var claim = await store.ClaimAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false);
+        context = CanonicalScope(context);
+        var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             var proposal = Current(claim.Data, context, proposalId, revision);
@@ -130,8 +131,8 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
 
     public async Task<ChatSnapshot> RetryAsync(ChatContext context, Guid proposalId, int revision, CancellationToken cancellationToken)
     {
-        RequireContext(context);
-        var claim = await store.ClaimAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false);
+        context = CanonicalScope(context);
+        var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             var proposal = Current(claim.Data, context, proposalId, revision);
@@ -171,10 +172,33 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
                     + string.Join("\n", preparation.Questions.Select(item => item.Question))), cancellationToken).ConfigureAwait(false);
                 break;
 
+            case ChatIntent.AnalyzeIssueDefinition:
+                await AnalyzeIssueDefinitionAsync(claim, context, owner, cancellationToken).ConfigureAwait(false);
+                break;
+
             default:
                 await DiscussAsync(claim, context, cancellationToken).ConfigureAwait(false);
                 break;
         }
+    }
+
+    private async Task AnalyzeIssueDefinitionAsync(IChatProjectClaim claim, ChatContext context, ChatMessage owner,
+        CancellationToken cancellationToken)
+    {
+        if (context.IssueId is not { } issueId || managedIssues is null)
+        {
+            throw new InvalidOperationException("Select a managed Issue before requesting analysis.");
+        }
+
+        var issue = await managedIssues.AnalyzeAsync(context.Project, issueId, owner.Text, cancellationToken).ConfigureAwait(false);
+        var definition = issue.Current;
+        var summary = definition is null
+            ? $"{issue.Reference} analysis {issue.AnalysisState}. {issue.Diagnostic}"
+            : $"{issue.Reference} Issue Definition revision {definition.Version}. {issue.AnalysisState}.\n"
+                + definition.Objective + "\n" + string.Join('\n', definition.OpenQuestions);
+        await workspace.CheckChatTextAsync(context, summary, cancellationToken).ConfigureAwait(false);
+        await AppendAsync(claim, context, Message("Issue Analyst", summary, definition?.Provenance.RunId), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task DiscussAsync(IChatProjectClaim claim, ChatContext context, CancellationToken cancellationToken)
@@ -350,7 +374,9 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
             }
             else
             {
-                await PublishWithScopeAsync(claim, proposal, receipt, ScopeInput.Empty, cancellationToken).ConfigureAwait(false);
+                var scope = context.IssueId is not null && proposal.Decision.State != ChatDecisionState.Reconcile
+                    ? await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false) : ScopeInput.Empty;
+                await PublishWithScopeAsync(claim, proposal, receipt, scope, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (IssuePublicationRejectedException)
@@ -430,8 +456,12 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
                 return true;
             }
 
-            var unresolved = await store.FindUnresolvedPublicationAsync(decision.Context.Project, goal, proposal.IssueTitle!,
-                proposal.OperationMarker!, cancellation).ConfigureAwait(false);
+            var unresolved = claim.Data.Proposals.FirstOrDefault(item => item.Decision.State == ChatDecisionState.Reconcile
+                && item.Decision.Kind == ChatDecisionKind.PublishIssue && item.OperationMarker != proposal.OperationMarker
+                && (item.IssueBody?.Contains(goal, StringComparison.Ordinal) == true
+                    || string.Equals(item.IssueTitle, proposal.IssueTitle, StringComparison.OrdinalIgnoreCase)))?.Decision
+                ?? await store.FindUnresolvedPublicationAsync(decision.Context.Project, goal, proposal.IssueTitle!,
+                    proposal.OperationMarker!, cancellation).ConfigureAwait(false);
             if (unresolved is not null)
             {
                 await UpdateAsync(claim, proposal, ChatDecisionState.Failed,
@@ -490,6 +520,16 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
 
     private async Task<ScopeInput> ReadScopeAsync(ChatContext context, CancellationToken cancellationToken)
     {
+        if (context.IssueId is { } issueId)
+        {
+            var issues = managedIssues is null ? throw new InvalidOperationException("Issue analysis is unavailable.")
+                : await managedIssues.ReadAsync(context.Project, cancellationToken).ConfigureAwait(false);
+            var issue = issues.SingleOrDefault(item => item.Id == issueId)
+                ?? throw new InvalidOperationException("The selected Issue no longer exists.");
+            return new(null, [issue.Source.Reference,], issue.Current is { } definition
+                ? JsonSerializer.Serialize(definition, ChatJsonContext.Default.IssueDefinition) : issue.Source.Issue.Title);
+        }
+
         var location = TaskPreparationService.ProjectLocation(workspace.State, context.Project);
         return context.TaskId is null && context.PreparationId is null ? ScopeInput.Empty
             : ScopeFrom(context, await taskStore.ReadAsync(location.ProjectStateId, context.Project, location.Checkout, cancellationToken)
@@ -521,15 +561,35 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
     {
         ArgumentNullException.ThrowIfNull(context);
         var manifest = workspace.State.Manifest;
-        if (manifest is null || manifest.WorkspaceId != context.WorkspaceId
-            || manifest.Projects.All(item => item.Identity != context.Project)
+        if (manifest is null || manifest.Projects.FirstOrDefault(item => item.Identity == context.Project) is not { } project
+            || (manifest.WorkspaceId != context.WorkspaceId && project.ProjectStateId != context.WorkspaceId)
             || context.TaskId == Guid.Empty || context.PreparationId == Guid.Empty
-            || (context.TaskId is not null && context.PreparationId is not null))
+            || context.IssueId is <= 0
+            || (context.TaskId is not null && (context.PreparationId is not null || context.IssueId is not null))
+            || (context.PreparationId is not null && context.IssueId is not null))
         {
             throw new InvalidOperationException("Select a registered Project and valid Chat scope.");
         }
 
         return manifest;
+    }
+
+    private ChatContext CanonicalScope(ChatContext context)
+    {
+        var project = RequireContext(context).Projects.Single(item => item.Identity == context.Project);
+        return context with { WorkspaceId = project.ProjectStateId, };
+    }
+
+    private Task<ChatProjectData> ReadProjectAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        return store.ReadProjectAsync(location.ProjectStateId, project, location.Checkout, cancellationToken);
+    }
+
+    private Task<IChatProjectClaim> ClaimProjectAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        return store.ClaimProjectAsync(location.ProjectStateId, project, location.Checkout, cancellationToken);
     }
 
     private ChatMessage Message(string author, string text, string? runId = null)

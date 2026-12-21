@@ -14,4 +14,6 @@ public sealed record PreparationAttempt(DateTimeOffset StartedAt, RuntimeKind? R
     IReadOnlyList<AgentToolCall>? ToolCalls = null, IReadOnlyList<PreparationTarget>? Targets = null,
     string? StructuredProposal = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<PreparationClarificationReference>? Clarifications = null);
+    IReadOnlyList<PreparationClarificationReference>? Clarifications = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<IssueDefinitionReference>? IssueDefinitions = null);

@@ -1326,12 +1326,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         try
         {
             var manifest = RequireManifest();
-            if (manifest.WorkspaceId != context.WorkspaceId)
+            var registration = Project(context.Project);
+            if (manifest.WorkspaceId != context.WorkspaceId && registration.ProjectStateId != context.WorkspaceId)
             {
                 throw new InvalidOperationException("The selected Workspace changed.");
             }
 
-            var registration = Project(context.Project);
             var root = _root!;
             var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
             await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
@@ -1384,7 +1384,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     internal async Task CheckChatTextWhileAuthorityHeldAsync(ChatContext context, string text, CancellationToken cancellationToken)
     {
         var manifest = RequireManifest();
-        if (manifest.WorkspaceId != context.WorkspaceId || manifest.Projects.All(item => item.Identity != context.Project))
+        if (manifest.Projects.FirstOrDefault(item => item.Identity == context.Project) is not { } registration
+            || (manifest.WorkspaceId != context.WorkspaceId && registration.ProjectStateId != context.WorkspaceId))
         {
             throw new InvalidOperationException("The selected Workspace or Project changed.");
         }

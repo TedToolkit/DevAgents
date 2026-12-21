@@ -5,6 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
-public sealed record PreparationSourceRevision(TaskIssueSelection Source, string SnapshotDigest, string? InventoryDigest);
+public sealed record PreparationSourceRevision(TaskIssueSelection Source, string SnapshotDigest, string? InventoryDigest,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IssueDefinitionReference? Definition = null);

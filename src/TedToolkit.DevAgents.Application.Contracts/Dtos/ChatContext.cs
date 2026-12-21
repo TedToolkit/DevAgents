@@ -5,6 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
-public sealed record ChatContext(Guid WorkspaceId, RepositoryIdentity Project, Guid? TaskId = null, Guid? PreparationId = null);
+public sealed record ChatContext(Guid WorkspaceId, RepositoryIdentity Project, Guid? TaskId = null, Guid? PreparationId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? IssueId = null);
