@@ -35,7 +35,7 @@ internal sealed class IssueDesktopTests
         var managed = new ManagedIssue(1, [earlier, observation,], [prior,]);
         var issues = new ManagedIssues(managed);
         var chat = new DesktopChatFixture();
-        var task = new PreparedTask(Guid.NewGuid(), 1,
+        var task = new PreparedTask(1,
             [new(1, "development", "Implement requirement", "Deliver", "Context", [], [],
                 [new("criterion", "Verify linked outcome", "Run test"),], "main", "commit",
                 [new(observation.Reference, [new("r1", ["criterion",]),]),], [], "Delivery"),], null);
@@ -182,7 +182,7 @@ internal sealed class IssueDesktopTests
             throw new NotSupportedException();
         }
 
-        public Task QueueAsync(RepositoryIdentity project, Guid id, CancellationToken cancellationToken)
+        public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
         }

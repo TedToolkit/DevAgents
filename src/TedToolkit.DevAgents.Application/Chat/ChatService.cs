@@ -580,13 +580,13 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         return context with { WorkspaceId = project.ProjectStateId, };
     }
 
-    private Task<ChatProjectData> ReadProjectAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    private Task<ChatProjectData> ReadProjectAsync(RepositoryIdentity project, in CancellationToken cancellationToken)
     {
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
         return store.ReadProjectAsync(location.ProjectStateId, project, location.Checkout, cancellationToken);
     }
 
-    private Task<IChatProjectClaim> ClaimProjectAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    private Task<IChatProjectClaim> ClaimProjectAsync(RepositoryIdentity project, in CancellationToken cancellationToken)
     {
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
         return store.ClaimProjectAsync(location.ProjectStateId, project, location.Checkout, cancellationToken);

@@ -165,7 +165,7 @@ public sealed class VerifiedTaskAdmission
     }
 
     private static void ValidateNewRevisions(TaskProjectData previous, TaskProjectData candidate, TaskPreparation preparation,
-        IReadOnlyDictionary<string, string> targets, IReadOnlyDictionary<TaskIssueSelection, IssueDefinitionReference>? definitions)
+        IReadOnlyDictionary<string, string> targets, Dictionary<TaskIssueSelection, IssueDefinitionReference>? definitions)
     {
         if (candidate.TaskHighWater < previous.TaskHighWater
             || candidate.Tasks.Any(task => task.Id <= previous.TaskHighWater && previous.Tasks.All(prior => prior.Id != task.Id))

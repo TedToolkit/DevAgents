@@ -22,7 +22,7 @@ namespace TedToolkit.DevAgents.Application.Tasks;
 public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents,
     TimeProvider time, ManagedIssueService? managedIssues) : ITaskService
 {
-    // Retains direct B04 fixture construction while production resolves the registered Issue analysis service.
+    /// <summary>Retains direct B04 fixture construction without the managed Issue analysis service.</summary>
     internal TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents, TimeProvider time)
         : this(workspace, store, agents, time, null)
     {
@@ -86,16 +86,6 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             var clarification = new PreparationClarification(messageId, text, time.GetUtcNow(), request.Questions.ToArray());
             request = request with { Clarifications = [.. request.Clarifications ?? [], clarification,], };
             await claim.WriteAsync(claim.Data.WithPreparation(request), cancellationToken).ConfigureAwait(false);
-
-            if (managedIssues is not null)
-            {
-                var issues = await managedIssues.ReadAsync(scope.Project, cancellationToken).ConfigureAwait(false);
-                foreach (var issue in issues.Where(item => request.Sources.Contains(item.Source.Reference)
-                             && item.Current?.OpenQuestions.Count > 0))
-                {
-                    await managedIssues.AnalyzeAsync(scope.Project, issue.Id, text, cancellationToken).ConfigureAwait(false);
-                }
-            }
         }
 
         return await PrepareClaimedAsync(claim, context, request.Queue, request, cancellationToken).ConfigureAwait(false);
@@ -301,7 +291,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             var eligible = preparation.Sources.Where(source => !blocked.Contains(source.IssueId)).ToArray();
             var scoped = preparation with { Sources = eligible, };
             var selectedDefinitions = definitions?.Where(item => eligible.Contains(item.Source)).ToArray();
-            var data = await PrepareCoreAsync(context, claim, scoped, targets, selectedDefinitions, cancellationToken).ConfigureAwait(false);
+            var data = await PrepareCoreAsync(context, claim, scoped, targets, selectedDefinitions, cancellationToken)
+                .ConfigureAwait(false);
             var stored = data.Preparations.Single(item => item.Id == preparation.Id);
             var questions = stored.Questions.Concat(questionsBeforePlanning).ToArray();
             var result = stored with
@@ -493,7 +484,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         CancellationToken cancellationToken)
     {
         var existingCoverage = data.Tasks.SelectMany(task => task.Current.Sources).Select(source => source.Source).ToHashSet();
-        var inventories = data.Inventories.Where(item => preparation.Sources.Contains(item.Source) || existingCoverage.Contains(item.Source))
+        var inventories = data.Inventories.Where(item => preparation.Sources.Contains(item.Source)
+            || existingCoverage.Contains(item.Source))
             .ToDictionary(item => item.Source);
         foreach (var definition in definitions ?? [])
         {

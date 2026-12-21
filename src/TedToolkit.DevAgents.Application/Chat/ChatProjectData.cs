@@ -74,7 +74,7 @@ public sealed record ChatProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         return context is not null && context.WorkspaceId == WorkspaceId && context.Project == Project
             && context.TaskId is null or > 0 && context.PreparationId != Guid.Empty
             && (context.IssueId is null or > 0)
-            && (context.TaskId is null || context.PreparationId is null && context.IssueId is null)
+            && (context.TaskId is null || (context.PreparationId is null && context.IssueId is null))
             && (context.PreparationId is null || context.IssueId is null);
     }
 }
