@@ -1,1 +1,1 @@
-b04-v2-state.json -text -eol
+b04-v2-state.json -text -eol whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
