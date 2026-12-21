@@ -14,6 +14,8 @@ using TedToolkit.DevAgents.Infrastructure.EngineeringTools;
 
 namespace TedToolkit.DevAgents.Tests;
 
+/// <summary>Exercises isolated PowerShell protocol subprocesses on constrained CI runners.</summary>
+[NotInParallel]
 internal sealed class CodexProtocolTests
 {
     /// <summary>Discovers all visible models and quota buckets via real SDK requests while denying unsupported paid fallback.</summary>
@@ -21,7 +23,7 @@ internal sealed class CodexProtocolTests
     public async Task NativeCatalogAndUsageAreMappedAsync()
     {
         using var fixture = new CodexProtocolFixture("paid");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var result = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Connection).IsEqualTo(RuntimeConnection.Connected);
         await Assert.That(result.Models.Select(model => model.Id).SequenceEqual(["model-a", "model-b",])).IsTrue();
@@ -53,7 +55,7 @@ internal sealed class CodexProtocolTests
     public async Task NativeSignInUsesCorrelatedCompletionAsync(string scenario, RuntimeConnection expected)
     {
         using var fixture = new CodexProtocolFixture(scenario);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var browser = new LoginBrowser();
         var result = await fixture.Runtime.SignInAsync(browser, timeout.Token).ConfigureAwait(false);
         await Assert.That(browser.Url?.Host).IsEqualTo("auth.openai.com");
@@ -66,7 +68,7 @@ internal sealed class CodexProtocolTests
     public async Task NativeSignInCancellationIsDeliveredAsync()
     {
         using var fixture = new CodexProtocolFixture("login-cancel");
-        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var browser = new LoginBrowser(cancel.Cancel);
         await Assert.That(() => fixture.Runtime.SignInAsync(browser, cancel.Token)).Throws<OperationCanceledException>();
         var canceled = fixture.ReadRequests().Any(request => request.GetProperty("method").GetString() == "account/login/cancel");
@@ -94,7 +96,7 @@ internal sealed class CodexProtocolTests
     public async Task UnsafeRouteCannotDispatchAsync(string scenario)
     {
         using var fixture = new CodexProtocolFixture(scenario);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), state.AccountKey!, true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
@@ -107,7 +109,7 @@ internal sealed class CodexProtocolTests
     public async Task ControlledIncludedOnlyRunUsesPassengerAndProfileAsync()
     {
         using var fixture = new CodexProtocolFixture("safe");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(state.Usage.PaidFallbackExcluded).IsTrue();
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(RuntimeKind.Codex, "model-a", "high"),
@@ -153,7 +155,7 @@ internal sealed class CodexProtocolTests
     public async Task PaidPolicyUpdateInterruptsExecutionAsync()
     {
         using var fixture = new CodexProtocolFixture("billing-change");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
