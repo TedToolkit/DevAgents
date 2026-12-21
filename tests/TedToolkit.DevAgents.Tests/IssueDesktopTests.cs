@@ -61,6 +61,8 @@ internal sealed class IssueDesktopTests
                 list.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
 
+                await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#1")).IsTrue();
+                await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#83")).IsTrue();
                 var open = view.FindControl<Button>("OpenIssueDetailButton")!;
                 await Assert.That(open.IsEnabled).IsTrue();
                 open.Command!.Execute(null);

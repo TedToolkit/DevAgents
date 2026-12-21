@@ -390,7 +390,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             PreparationMessage = $"{PreparationStatusText(result.Status)} · {result.TaskIds.Count} {Localization.Tasks.CountLabel}";
             await LoadTaskDataAsync().ConfigureAwait(true);
-            await LoadManagedIssueDataAsync().ConfigureAwait(true);
             if (SamePresentationScope(root, project.Registration.Identity))
             {
                 SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == result.Id);

@@ -398,7 +398,8 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        SelectChatScope(decision.Context);
+        SelectChatScope(Browser.ProjectChatContext is { } project
+            ? decision.Context with { WorkspaceId = project.WorkspaceId, } : decision.Context);
     }
 
     [RelayCommand]

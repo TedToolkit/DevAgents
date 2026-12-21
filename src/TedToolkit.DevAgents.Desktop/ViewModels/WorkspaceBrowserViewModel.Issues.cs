@@ -41,6 +41,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IssueDetailNativeReference))]
+    [NotifyPropertyChangedFor(nameof(IssueAnalysisStatus))]
     [NotifyPropertyChangedFor(nameof(IssueLinkedTasks))]
     [NotifyPropertyChangedFor(nameof(IssueLinkedTaskText))]
     [NotifyPropertyChangedFor(nameof(CanPrepareDetailIssue))]
@@ -98,6 +99,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
+            if (DetailIssue?.Current is { } current && IssueDetailSource?.Reference != current.Source)
+            {
+                return Localization.Issues.AnalysisStale;
+            }
+
             return DetailIssue?.AnalysisState switch
             {
                 ManagedIssueAnalysisState.Ready => Localization.Issues.AnalysisReady,
