@@ -9,4 +9,7 @@ namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 public sealed record IssueDefinitionProvenance(DateTimeOffset CreatedAt, string Branch, string? TargetRevision,
     RuntimeKind? Runtime, string? ModelId, string? SessionId, string? RunId, string? Guidance,
-    IReadOnlyList<AgentToolCall> ToolCalls, bool Imported);
+    IReadOnlyList<AgentToolCall> ToolCalls, bool Imported)
+{
+    public string? ContextDigest { get; init; }
+}

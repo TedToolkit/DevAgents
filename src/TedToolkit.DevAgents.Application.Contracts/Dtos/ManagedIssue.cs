@@ -13,6 +13,9 @@ public sealed record ManagedIssue(int Id, IReadOnlyList<ObservedIssue> Observati
     string? Diagnostic = null)
 {
     [JsonIgnore]
+    public bool ObservationStale { get; init; }
+
+    [JsonIgnore]
     public ObservedIssue Source
     {
         get
@@ -26,7 +29,7 @@ public sealed record ManagedIssue(int Id, IReadOnlyList<ObservedIssue> Observati
     {
         get
         {
-            return Definitions.LastOrDefault();
+            return Definitions.Count > 0 ? Definitions[^1] : null;
         }
     }
 
@@ -35,7 +38,7 @@ public sealed record ManagedIssue(int Id, IReadOnlyList<ObservedIssue> Observati
     {
         get
         {
-            return Current is not null && Current.Source != Source.Reference;
+            return ObservationStale || (Current is not null && Current.Source != Source.Reference);
         }
     }
 
@@ -44,11 +47,22 @@ public sealed record ManagedIssue(int Id, IReadOnlyList<ObservedIssue> Observati
     {
         get
         {
-            return IsStale ? ManagedIssueAnalysisState.Stale
-                : Diagnostic is not null ? ManagedIssueAnalysisState.Failed
-                : Current is null ? ManagedIssueAnalysisState.Missing
-                : Current.OpenQuestions.Count > 0 ? ManagedIssueAnalysisState.NeedsInput
-                : ManagedIssueAnalysisState.Ready;
+            if (IsStale)
+            {
+                return ManagedIssueAnalysisState.Stale;
+            }
+
+            if (Diagnostic is not null)
+            {
+                return ManagedIssueAnalysisState.Failed;
+            }
+
+            if (Current is not { } current)
+            {
+                return ManagedIssueAnalysisState.Missing;
+            }
+
+            return current.OpenQuestions.Count > 0 ? ManagedIssueAnalysisState.NeedsInput : ManagedIssueAnalysisState.Ready;
         }
     }
 
