@@ -12,6 +12,15 @@ namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 public sealed record ManagedReview(int Id, long NativeId, int NativeNumber, Uri NativeUrl, IReadOnlyList<string> CandidateRevisions)
 {
     [JsonIgnore]
+    public string CurrentCandidateRevision
+    {
+        get
+        {
+            return CandidateRevisions[^1];
+        }
+    }
+
+    [JsonIgnore]
     public string Reference
     {
         get

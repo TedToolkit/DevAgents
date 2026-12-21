@@ -71,7 +71,8 @@ internal static class IssueDefinitionAnalysis
     {
         var branch = inventory.Requirements[0].TargetBranch
             ?? throw new InvalidDataException("An established requirement lacks its target branch.");
-        var provenance = new IssueDefinitionProvenance(now, branch, null, null, null, null, null, null, [], true);
+        var provenance = new IssueDefinitionProvenance(now, branch, null, null, null, null, null, null, [], true)
+        { LegacyInventoryDigest = VerifiedTaskAdmission.InventoryDigest(inventory), };
         var criteria = inventory.Requirements.Select(item => new IssueDefinitionCriterion("c-" + Digest(item.Id), item.Id,
             item.Text, "Retain the original Task acceptance and verification evidence.", item.Kind)).ToArray();
         var definition = new IssueDefinition(issue.Id, issue.Definitions.Count + 1, source.Reference, source.Issue.Title,
@@ -89,7 +90,9 @@ internal static class IssueDefinitionAnalysis
             || !ValidText(definition.Scope) || !ValidText(definition.Constraints) || !ValidText(definition.OpenQuestions)
             || definition.Requirements is null || definition.AcceptanceCriteria is null
             || (definition.Requirements.Count == 0 && definition.OpenQuestions.Count == 0)
-            || !ValidProvenance(definition.Provenance))
+            || !ValidProvenance(definition.Provenance)
+            || (definition.Provenance.Imported
+                && definition.Provenance.LegacyInventoryDigest != VerifiedTaskAdmission.InventoryDigest(definition.Inventory)))
         {
             throw new InvalidDataException("The Issue Definition is incomplete.");
         }

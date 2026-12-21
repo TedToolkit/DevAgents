@@ -9,6 +9,7 @@ using System.Text.Json;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Issues;
+using TedToolkit.DevAgents.Application.Tasks;
 using TedToolkit.DevAgents.Infrastructure.Issues;
 using TedToolkit.DevAgents.Infrastructure.Tasks;
 
@@ -41,6 +42,11 @@ internal sealed class ManagedIssueTests
             .ConfigureAwait(false);
         await Assert.That(updated.Id).IsEqualTo(reviews[0].Id);
         await Assert.That(updated.CandidateRevisions).IsEquivalentTo(_candidates);
+        var reverted = await service.ObserveReviewAsync(project, 1001, 17, url, "candidate-a", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(reverted.Id).IsEqualTo(reviews[0].Id);
+        await Assert.That(reverted.CurrentCandidateRevision).IsEqualTo("candidate-a");
+        await Assert.That(reverted.CandidateRevisions.Count).IsEqualTo(3);
 
         fixture.Issues = [fixture.Issues[0] with { Number = 11, Url = new("https://github.com/owner/repo/issues/11"),
             UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(1), },
@@ -106,6 +112,7 @@ internal sealed class ManagedIssueTests
         var inventory = new RequirementInventory(source.Reference, [new("legacy-key", "Implement the result", "main"),]);
         var imported = (await service.EnsureCurrentAsync(context, [inventory,], CancellationToken.None).ConfigureAwait(false)).Single();
         await Assert.That(imported.Provenance.Imported).IsTrue();
+        await Assert.That(imported.Provenance.LegacyInventoryDigest).IsEqualTo(VerifiedTaskAdmission.InventoryDigest(inventory));
         await Assert.That(imported.Requirements.Single().Id).IsEqualTo("legacy-key");
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(0);
         var reused = (await service.EnsureCurrentAsync(context, [], CancellationToken.None).ConfigureAwait(false)).Single();

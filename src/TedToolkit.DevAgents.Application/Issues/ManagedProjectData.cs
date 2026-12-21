@@ -64,7 +64,7 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
         {
             NativeNumber = nativeNumber,
             NativeUrl = nativeUrl,
-            CandidateRevisions = current.CandidateRevisions.Contains(candidateRevision, StringComparer.Ordinal)
+            CandidateRevisions = current.CurrentCandidateRevision == candidateRevision
                 ? current.CandidateRevisions : [.. current.CandidateRevisions, candidateRevision,],
         };
         return this with { Reviews = Reviews.Select(item => item.Id == current.Id ? updated : item).ToArray(), };
@@ -120,7 +120,7 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
             || Reviews.Any(item => item is null || item.Id <= 0 || item.Id > LastReviewId || item.NativeId <= 0
                 || item.NativeNumber <= 0 || item.NativeUrl?.IsAbsoluteUri != true
                 || item.CandidateRevisions is not { Count: > 0, } || item.CandidateRevisions.Any(string.IsNullOrWhiteSpace)
-                || item.CandidateRevisions.Distinct(StringComparer.Ordinal).Count() != item.CandidateRevisions.Count)
+                || item.CandidateRevisions.Zip(item.CandidateRevisions.Skip(1)).Any(pair => pair.First == pair.Second))
             || Issues.Select(item => item.Id).Distinct().Count() != Issues.Count
             || Reviews.Select(item => item.Id).Distinct().Count() != Reviews.Count
             || Reviews.Select(item => item.NativeId).Distinct().Count() != Reviews.Count)
