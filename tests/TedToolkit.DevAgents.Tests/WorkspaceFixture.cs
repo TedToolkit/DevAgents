@@ -226,6 +226,14 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.FromResult(new IssueChoices([new(7, "owner"),], [new(3, "bug", "123456"),], []));
     }
 
+    public IReadOnlyList<NativeIssueComment> IssueComments { get; set; } = [];
+
+    public Task<IReadOnlyList<NativeIssueComment>> ListIssueCommentsAsync(Uri apiBaseUri, long id, int issueNumber, string token,
+        in CancellationToken cancellationToken)
+    {
+        return Task.FromResult(IssueComments);
+    }
+
     public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
     {
         return Task.FromResult(WorkspacePaths.Resolve(root, "."));
@@ -400,6 +408,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             LastApiBaseUri = apiBaseUri;
             owner.Reads++;
             return Task.FromResult(Issues);
+        }
+
+        public Task<IReadOnlyList<NativeIssueComment>> ListIssueCommentsAsync(Uri apiBaseUri, long id, int issueNumber, string token,
+            in CancellationToken cancellationToken)
+        {
+            return Task.FromResult(owner.IssueComments);
         }
 
         public Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
