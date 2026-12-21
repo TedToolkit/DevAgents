@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using TedToolkit.DevAgents.Application;
 using TedToolkit.DevAgents.Application.Contracts;
+using TedToolkit.DevAgents.Infrastructure.Agents;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -21,6 +22,20 @@ internal sealed class CodexProtocolTests
         await Assert.That(result.Usage.PaidFallbackExcluded).IsFalse();
         await Assert.That(result.Usage.OrdinaryUsageAllowed).IsTrue();
         await Assert.That(fixture.ReadRequests().Count(request => request.GetProperty("method").GetString() == "model/list")).IsEqualTo(2);
+    }
+
+    /// <summary>Missing Codex installations are reported consistently before account discovery or browser sign-in.</summary>
+    [Test]
+    public async Task MissingExecutableIsReportedBeforeLoginAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"missing-codex-{Guid.NewGuid():N}", "codex");
+        var runtime = new CodexAgentRuntime(new CodexRuntimeOptions(path), TimeProvider.System);
+        var browser = new LoginBrowser();
+        var state = await runtime.InspectAsync(Environment.CurrentDirectory, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.Connection).IsEqualTo(RuntimeConnection.MissingRuntime);
+        var login = await runtime.SignInAsync(browser, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(login.Connection).IsEqualTo(RuntimeConnection.MissingRuntime);
+        await Assert.That(browser.Url).IsNull();
     }
 
     /// <summary>Only a completed matching native login attempt causes actual account and catalog refresh.</summary>

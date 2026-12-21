@@ -42,9 +42,10 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
             await using var lifetime = codex.ConfigureAwait(false);
             return await ReadSnapshotAsync(codex, workingDirectory, timeout.Token).ConfigureAwait(false);
         }
-        catch (Win32Exception exception) when (exception.NativeErrorCode is 2 or 3)
+        catch (Exception exception) when (IsMissingExecutable(exception))
         {
-            return Unavailable(RuntimeConnection.MissingRuntime, "Codex executable was not found.");
+            return Unavailable(RuntimeConnection.MissingRuntime,
+                "Codex executable was not found. Install Codex or configure its executable, then refresh.");
         }
         catch (Exception exception) when (IsConnectionFailure(exception))
         {
@@ -67,6 +68,11 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
             await using var lifetime = codex.ConfigureAwait(false);
             await SignInNativeAsync(codex, browser, timeout.Token).ConfigureAwait(false);
             return await ReadSnapshotAsync(codex, Environment.CurrentDirectory, timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsMissingExecutable(exception))
+        {
+            return Unavailable(RuntimeConnection.MissingRuntime,
+                "Codex executable was not found. Install Codex or configure its executable, then refresh.");
         }
         catch (Exception exception) when (IsConnectionFailure(exception))
         {
@@ -438,7 +444,7 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
             throw new InvalidOperationException("An external OpenAI endpoint override is configured.");
         }
 
-        var launch = CodexLaunch.FromFileName(options.Executable)
+        var launch = CodexLaunch.FromFileName(CodexInstallation.Resolve(options.Executable))
             .WithArgs([..options.PrefixArguments, "-c", "model_provider=\"openai\"", "app-server",])
             .WithWorkingDirectory(workingDirectory)
             .WithEnvironment("OPENAI_API_KEY", "")
@@ -473,6 +479,11 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
     private static RuntimeUsage UnknownUsage()
     {
         return new(ObservationState.Unknown, null, [], null, false);
+    }
+
+    private static bool IsMissingExecutable(Exception exception)
+    {
+        return exception.GetBaseException() is FileNotFoundException or Win32Exception { NativeErrorCode: 2 or 3, };
     }
 
     private static bool IsConnectionFailure(Exception exception)

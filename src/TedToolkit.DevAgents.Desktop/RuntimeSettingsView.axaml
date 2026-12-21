@@ -58,6 +58,13 @@
                                                 </Button>
                                             </StackPanel>
                                         </Grid>
+                                        <TextBlock Text="{Binding AccountDiagnostic}" Classes="muted" TextWrapping="Wrap"
+                                                   IsVisible="{Binding HasAccountDiagnostic}" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding SignInCommand.IsRunning}">
+                                            <TextBlock Text="{Binding SignInStatus}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            <Button Grid.Column="1" Content="Open browser" Command="{Binding OpenSignInBrowserCommand}"
+                                                    IsVisible="{Binding HasSignInUri}" />
+                                        </Grid>
                                         <Separator />
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                             <icons:MaterialIcon Kind="PuzzleOutline" Width="19" Height="19"

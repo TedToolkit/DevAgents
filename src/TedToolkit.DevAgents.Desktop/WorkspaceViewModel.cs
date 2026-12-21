@@ -110,6 +110,33 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial string AccountStatus { get; set; } = "Not checked";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAccountDiagnostic))]
+    public partial string? AccountDiagnostic { get; set; }
+
+    [ObservableProperty]
+    public partial string SignInStatus { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSignInUri))]
+    public partial Uri? SignInUri { get; set; }
+
+    public bool HasAccountDiagnostic
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(AccountDiagnostic);
+        }
+    }
+
+    public bool HasSignInUri
+    {
+        get
+        {
+            return SignInUri is not null;
+        }
+    }
+
+    [ObservableProperty]
     public partial string PassengerStatus { get; set; } = "Not checked";
 
     [ObservableProperty]
@@ -294,6 +321,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             ConnectionStatus = $"{snapshot.Runtime} · {snapshot.Connection} · {snapshot.Plan ?? "Unknown plan"} · "
                 + $"Passenger {(snapshot.PassengerAvailable ? "available" : "missing")}";
             AccountStatus = $"{snapshot.Connection} · {snapshot.Plan ?? "Unknown plan"}";
+            AccountDiagnostic = snapshot.Diagnostic;
             PassengerStatus = snapshot.PassengerAvailable ? "Available" : "Missing";
             CanSignIn = snapshot.Connection is RuntimeConnection.SignInRequired
                 or RuntimeConnection.UnsupportedAuthentication or RuntimeConnection.Failed;
@@ -392,18 +420,18 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private async Task SignInAsync(CancellationToken cancellationToken)
     {
         IsRuntimeBusy = true;
+        SignInStatus = "Starting Codex sign-in...";
         try
         {
             var browser = new Progress<Uri>(uri =>
             {
-                try
+                if (cancellationToken.IsCancellationRequested || !SignInCommand.IsRunning)
                 {
-                    using var process = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true, });
+                    return;
                 }
-                catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
-                {
-                    ConnectionStatus = "Could not open the native browser login. Cancel the attempt and retry.";
-                }
+
+                SignInUri = uri;
+                OpenSignInBrowser();
             });
             ApplyState(await _runtime.SignInAsync(browser, cancellationToken).ConfigureAwait(true));
         }
@@ -416,7 +444,28 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
         finally
         {
+            SignInUri = null;
+            SignInStatus = "";
             IsRuntimeBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenSignInBrowser()
+    {
+        if (SignInUri is not { } uri)
+        {
+            return;
+        }
+
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true, });
+            SignInStatus = "Continue signing in with ChatGPT in your browser.";
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            SignInStatus = "Could not open the browser. Use Open browser to retry or cancel sign-in.";
         }
     }
 

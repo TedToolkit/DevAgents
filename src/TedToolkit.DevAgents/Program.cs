@@ -11,7 +11,7 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE") ?? "codex";
+        var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE");
         var settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "runtime.json");
         using var provider = DevAgentsComposition.Create(new CodexRuntimeOptions(executable), new RuntimePreferenceStoreOptions(settings));
         if (args is ["--check-codex"])
