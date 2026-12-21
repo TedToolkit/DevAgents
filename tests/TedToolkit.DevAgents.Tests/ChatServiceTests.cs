@@ -88,7 +88,24 @@ internal sealed class ChatServiceTests
             {
                 await model.Browser.OpenFolderAsync(fixture.Workspace.Root).ConfigureAwait(true);
                 model.Browser.SelectProjectCommand.Execute(fixture.Workspace.Service.State.Projects.Single());
+                var taskDataLoaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                model.Browser.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName != nameof(WorkspaceBrowserViewModel.PreparationRequests)
+                        || model.Browser.PreparationRequests.All(item => item.Request.Id != preparation.Id))
+                    {
+                        return;
+                    }
+
+                    taskDataLoaded.TrySetResult();
+                };
                 await model.Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+                // Progressive workspace refreshes can supersede this read. Wait for the visible data from the surviving read.
+                if (model.Browser.PreparationRequests.All(item => item.Request.Id != preparation.Id))
+                {
+                    await taskDataLoaded.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                }
+
                 model.Browser.SelectedProjectTab = 1;
                 Dispatcher.UIThread.RunJobs();
                 var browser = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
