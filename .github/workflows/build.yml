@@ -156,13 +156,19 @@ jobs:
             exit 1
           fi
 
-          if existing="$(gh release view "$RELEASE_VERSION" --json isDraft,targetCommitish,assets)"; then
-            if [[ "$(jq -r '.isDraft' <<< "$existing")" == 'false' ]]; then
+          releases="$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" | jq -c --arg tag "$RELEASE_VERSION" '[.[][] | select(.tag_name == $tag)]')"
+          matches="$(jq 'length' <<< "$releases")"
+          if (( matches > 1 )); then
+            echo 'Multiple releases use the same version.' >&2
+            exit 1
+          elif (( matches == 1 )); then
+            existing="$(jq '.[0]' <<< "$releases")"
+            if [[ "$(jq -r '.draft' <<< "$existing")" == 'false' ]]; then
               test "$tagged_sha" = "$GITHUB_SHA"
-              jq -e --arg exe "$exe" '[.assets[].name] | contains([$exe, "COPYING", "COPYING.LESSER"])' <<< "$existing" > /dev/null
+              jq -e --arg exe "$exe" '[.assets[] | select(.state == "uploaded" and .size > 0) | .name] | contains([$exe, "COPYING", "COPYING.LESSER"])' <<< "$existing" > /dev/null
               exit 0
             fi
-            if [[ -z "$tagged_sha" && "$(jq -r '.targetCommitish' <<< "$existing")" != "$GITHUB_SHA" ]]; then
+            if [[ -z "$tagged_sha" && "$(jq -r '.target_commitish' <<< "$existing")" != "$GITHUB_SHA" ]]; then
               echo 'Existing draft release targets a different revision.' >&2
               exit 1
             fi
