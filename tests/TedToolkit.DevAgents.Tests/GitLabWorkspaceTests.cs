@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Workspaces;
+using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -242,6 +243,47 @@ internal sealed class GitLabWorkspaceTests
 
         await WaitUntilAsync(() => service.State.Projects.Count == 2, TimeSpan.FromSeconds(15)).ConfigureAwait(false);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>A retired relink source reports its own diagnostic without preventing a sibling from attaching.</summary>
+    [Test]
+    public async Task RetiredCheckoutDoesNotPreventSiblingAttachmentAsync()
+    {
+        using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);
+        var group = Path.Combine(fixture.Root, "group");
+        var source = Path.Combine(group, "a-retired");
+        var replacement = Path.Combine(fixture.Root, "replacement");
+        var sibling = Path.Combine(group, "z-sibling");
+        const string server = "http://gitlab.example.test:2022";
+        const string sourceRemote = server + "/group/source.git";
+        var inspector = new GitCheckoutInspector();
+        await fixture.InspectAsync(fixture.Root, source, CancellationToken.None).ConfigureAwait(false);
+        await inspector.ConfigureRemoteAsync(fixture.Root, source, RepositoryPlatform.GitLab, sourceRemote, CancellationToken.None)
+            .ConfigureAwait(false);
+        var provider = new MultiRepoFakeProvider(RepositoryPlatform.GitLab, new(StringComparer.Ordinal)
+        {
+            ["group/source"] = new(654, 870, "group/source", "development", true),
+            ["group/sibling"] = new(650, 870, "group/sibling", "development", true),
+        });
+        using var service = new WorkspaceService(new WorkspaceManifestStore(inspector, fixture.Relinks), fixture, [fixture, provider,],
+            inspector, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
+        await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await service.ConnectAsync("glpat-intranet", true, null, CancellationToken.None, null, RepositoryPlatform.GitLab, server)
+            .ConfigureAwait(false);
+        var connection = service.State.Connections.Single().Connection.Id;
+        await fixture.InspectAsync(fixture.Root, replacement, CancellationToken.None).ConfigureAwait(false);
+        await inspector.ConfigureRemoteAsync(fixture.Root, replacement, RepositoryPlatform.GitLab, sourceRemote, CancellationToken.None)
+            .ConfigureAwait(false);
+        await service.RegisterAsync(replacement, "origin", connection, true, CancellationToken.None).ConfigureAwait(false);
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await fixture.InspectAsync(fixture.Root, sibling, CancellationToken.None).ConfigureAwait(false);
+        await inspector.ConfigureRemoteAsync(fixture.Root, sibling, RepositoryPlatform.GitLab, server + "/group/sibling.git",
+            CancellationToken.None).ConfigureAwait(false);
+        await service.OpenAsync(group, CancellationToken.None).ConfigureAwait(false);
+        await service.DiscoverAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.State.Projects.Single().Registration.CheckoutPath).IsEqualTo("z-sibling");
+        await Assert.That(service.State.DiscoveredCheckouts.Single(item => item.RelativePath == "a-retired").Diagnostic)
+            .IsNotNull();
     }
 
     [Test]

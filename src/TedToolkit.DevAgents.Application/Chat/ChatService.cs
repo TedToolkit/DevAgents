@@ -374,16 +374,21 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
             if (stored.Decision.State == ChatDecisionState.Reconcile)
             {
                 await UpdateAsync(claim, stored, ChatDecisionState.Reconcile,
-                    "The publication outcome is uncertain. Retry reconciliation; no second write will be attempted.",
+                    exception is PublicationHistoryException ? exception.Message
+                        : "The publication outcome is uncertain. Retry reconciliation; no second write will be attempted.",
                     CancellationToken.None).ConfigureAwait(false);
                 return;
             }
 
             var retryable = exception is ProviderReadException { Transient: true, } or IOException or HttpRequestException
                 or TimeoutException or OperationCanceledException;
-            await UpdateAsync(claim, stored, retryable ? ChatDecisionState.Failed : ChatDecisionState.Stale,
-                retryable ? "The provider could not be reached before publication. Retry the approved operation."
-                    : "Publication context could not be verified. Prepare a current proposal.",
+            var diagnostic = exception switch
+            {
+                PublicationHistoryException => exception.Message,
+                _ when retryable => "The provider could not be reached before publication. Retry the approved operation.",
+                _ => "Publication context could not be verified. Prepare a current proposal.",
+            };
+            await UpdateAsync(claim, stored, retryable ? ChatDecisionState.Failed : ChatDecisionState.Stale, diagnostic,
                 CancellationToken.None).ConfigureAwait(false);
         }
     }

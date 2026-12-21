@@ -1356,6 +1356,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                         return;
                     }
                 }
+                catch (InvalidOperationException exception)
+                {
+                    await MarkCheckoutsDiagnosticAsync(root, [checkout,], exception.Message, false, connection, cancellationToken)
+                        .ConfigureAwait(false);
+                }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException
                     or UnauthorizedAccessException)
                 {

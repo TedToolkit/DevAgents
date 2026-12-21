@@ -195,7 +195,19 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
 
     internal static async Task RequireUntrackedProjectStorageAsync(string checkout, CancellationToken cancellationToken)
     {
-        var tracked = await RunAsync(checkout, ["ls-files", "--", ProjectStoragePaths.DIRECTORY_NAME,], cancellationToken)
+        var path = WorkspacePaths.Resolve(checkout, ".");
+        if (!HasGitMarker(path) || await IsLinkedWorktreeAsync(path, cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("The project's DevAgents storage requires an independent Git checkout.");
+        }
+
+        var top = await RunAsync(path, ["rev-parse", "--show-toplevel",], cancellationToken).ConfigureAwait(false);
+        if (top is null || Path.GetRelativePath(path, WorkspacePaths.Resolve(top.Trim(), ".")) != ".")
+        {
+            throw new InvalidOperationException("The project's DevAgents storage requires an independent Git checkout.");
+        }
+
+        var tracked = await RunAsync(path, ["ls-files", "--", ProjectStoragePaths.DIRECTORY_NAME,], cancellationToken)
             .ConfigureAwait(false);
         if (tracked is "")
         {

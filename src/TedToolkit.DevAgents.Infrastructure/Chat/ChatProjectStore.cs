@@ -92,7 +92,13 @@ public sealed class ChatProjectStore : IChatProjectStore
         try
         {
             var locations = await ReadLocationsAsync(project, cancellationToken).ConfigureAwait(false);
-            locations[projectStateId] = WorkspacePaths.Resolve(checkout, ".");
+            checkout = WorkspacePaths.Resolve(checkout, ".");
+            if (locations.TryGetValue(projectStateId, out var previous) && Path.GetRelativePath(previous, checkout) != ".")
+            {
+                await VerifyPublicationRelinkAsync(projectStateId, project, previous, checkout, cancellationToken).ConfigureAwait(false);
+            }
+
+            locations[projectStateId] = checkout;
             await WriteLocationsAsync(project, locations, cancellationToken).ConfigureAwait(false);
             return new PublicationClaim(this, claim, projectStateId, project, locations);
         }
@@ -103,6 +109,45 @@ public sealed class ChatProjectStore : IChatProjectStore
         }
     }
 
+    private async Task VerifyPublicationRelinkAsync(Guid projectStateId, RepositoryIdentity project, string previous, string checkout,
+        CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(previous))
+        {
+            throw new PublicationHistoryException();
+        }
+
+        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(previous, cancellationToken).ConfigureAwait(false);
+        var registration = await RepositoryLocalProjectStore.ReadConfigurationAsync(previous, cancellationToken).ConfigureAwait(false);
+        if (registration is not { Removed: true, RelinkSource: null, RelinkDestination: not null, }
+            || registration.ProjectStateId != projectStateId || registration.Identity != project)
+        {
+            throw new PublicationHistoryException("An earlier checkout owns this project's publication history. Reconcile it there first.");
+        }
+
+        var previousPath = ProjectStoragePaths.ConversationStateFile(previous);
+        if (!File.Exists(previousPath))
+        {
+            throw new PublicationHistoryException("A prior publication's conversation state is unavailable. Restore the owning checkout.");
+        }
+
+        var prior = await ReadDocumentAsync(previousPath, projectStateId, project, cancellationToken).ConfigureAwait(false);
+        var legacy = await ReadDocumentAsync(LegacyPathFor(projectStateId, project), projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var current = await ReadDocumentAsync(ProjectStoragePaths.ConversationStateFile(checkout), projectStateId, project,
+            cancellationToken).ConfigureAwait(false);
+        if (prior.Proposals.Concat(legacy.Proposals).Where(IsUnresolved).All(item => current.Proposals.Any(next =>
+            next.OperationMarker == item.OperationMarker && next.PayloadDigest == item.PayloadDigest
+            && next.ContextDigest == item.ContextDigest && next.ApprovedAt == item.ApprovedAt
+            && next.Decision.State is ChatDecisionState.Reconcile or ChatDecisionState.Completed or ChatDecisionState.Failed)))
+        {
+            return;
+        }
+
+        throw new PublicationHistoryException(
+            "The replacement checkout is missing unresolved publication history. Restore the owning checkout.");
+    }
+
     public async Task<ChatDecision?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
         string currentOperation, CancellationToken cancellationToken)
     {
@@ -110,11 +155,17 @@ public sealed class ChatProjectStore : IChatProjectStore
         var locations = await ReadLocationsAsync(project, cancellationToken).ConfigureAwait(false);
         foreach (var (projectStateId, checkout) in locations)
         {
+            if (!Directory.Exists(checkout))
+            {
+                throw new PublicationHistoryException();
+            }
+
             await RequireProjectAsync(projectStateId, project, checkout, cancellationToken, allowRetired: true).ConfigureAwait(false);
             var path = ProjectStoragePaths.ConversationStateFile(checkout);
             if (!File.Exists(path))
             {
-                throw new IOException("A prior publication's conversation state is unavailable. Restore the owning checkout.");
+                throw new PublicationHistoryException(
+                    "A prior publication's conversation state is unavailable. Restore the owning checkout.");
             }
 
             var data = await ReadDocumentAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false);

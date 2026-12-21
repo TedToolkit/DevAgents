@@ -313,26 +313,40 @@ internal sealed class ChatServiceTests
 
     /// <summary>Holds a fresh approval for the same objective while an earlier publication may already have succeeded.</summary>
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task FreshApprovalCannotRepeatUncertainPublicationAsync(bool otherWorkspace)
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task FreshApprovalCannotRepeatUncertainPublicationAsync(bool otherWorkspace, bool copiedCheckout)
     {
         using var fixture = new Fixture();
         var context = await fixture.OpenAsync().ConfigureAwait(false);
         var original = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        using var second = otherWorkspace ? new Fixture(Path.Combine(fixture.Workspace.Root, "chatstate")) : null;
+        var requester = second ?? fixture;
+        var requesterContext = context;
+        if (second is not null)
+        {
+            requesterContext = copiedCheckout ? await second.CopyFromAsync(fixture).ConfigureAwait(false)
+                : await second.OpenAsync().ConfigureAwait(false);
+            await Assert.That(requesterContext.WorkspaceId == context.WorkspaceId).IsEqualTo(copiedCheckout);
+        }
+
         fixture.Publisher.Ambiguous = true;
         await fixture.Chat.DecideAsync(context, original.Id, original.Revision, true, CancellationToken.None).ConfigureAwait(false);
         var delayedIssue = new NativeIssue(92, 2, fixture.Publisher.Title!, fixture.Publisher.Body,
             new Uri("https://github.com/owner/repo/issues/2"), "open", null, [], [], null, RuntimeFixture.ObservedAt);
         fixture.Publisher.Ambiguous = false;
 
-        using var second = otherWorkspace ? new Fixture(Path.Combine(fixture.Workspace.Root, "chatstate")) : null;
-        var requester = second ?? fixture;
-        var requesterContext = second is null ? context : await second.OpenAsync().ConfigureAwait(false);
         var fresh = await requester.PrepareIssueAsync(requesterContext).ConfigureAwait(false);
         var blocked = await requester.Chat.DecideAsync(requesterContext, fresh.Id, fresh.Revision, true, CancellationToken.None)
             .ConfigureAwait(false);
-        await Assert.That(blocked.Decisions.Single(item => item.Id == fresh.Id).State).IsEqualTo(ChatDecisionState.Failed);
+        var decision = blocked.Decisions.Single(item => item.Id == fresh.Id);
+        await Assert.That(decision.State).IsEqualTo(copiedCheckout ? ChatDecisionState.Stale : ChatDecisionState.Failed);
+        if (copiedCheckout)
+        {
+            await Assert.That(decision.Diagnostic).Contains("An earlier checkout owns this project's publication history.");
+        }
+
         await Assert.That(fixture.Publisher.Writes + (second?.Publisher.Writes ?? 0)).IsEqualTo(1);
 
         fixture.Workspace.Issues = [.. fixture.Workspace.Issues, delayedIssue,];
@@ -344,10 +358,45 @@ internal sealed class ChatServiceTests
         var recovered = await fixture.CreateChat().RetryAsync(context, original.Id, original.Revision, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(recovered.Decisions.Single(item => item.Id == original.Id).Issue?.Id).IsEqualTo(delayedIssue.Id);
-        var reused = await requester.Chat.RetryAsync(requesterContext, fresh.Id, fresh.Revision, CancellationToken.None)
-            .ConfigureAwait(false);
-        await Assert.That(reused.Decisions.Single(item => item.Id == fresh.Id).Issue?.Id).IsEqualTo(delayedIssue.Id);
+        if (!copiedCheckout)
+        {
+            var reused = await requester.Chat.RetryAsync(requesterContext, fresh.Id, fresh.Revision, CancellationToken.None)
+                .ConfigureAwait(false);
+            await Assert.That(reused.Decisions.Single(item => item.Id == fresh.Id).Issue?.Id).IsEqualTo(delayedIssue.Id);
+        }
+
         await Assert.That(fixture.Publisher.Writes + (second?.Publisher.Writes ?? 0)).IsEqualTo(1);
+    }
+
+    /// <summary>An explicit relink preserves the owning uncertain publication and permits reconciliation at the new checkout.</summary>
+    [Test]
+    public async Task RelinkedCheckoutReconcilesItsOriginalPublicationAsync()
+    {
+        using var fixture = new Fixture();
+        var workspace = fixture.Workspace;
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var proposal = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        fixture.Publisher.Ambiguous = true;
+        var uncertain = await fixture.Chat.DecideAsync(context, proposal.Id, proposal.Revision, true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(uncertain.Decisions.Single().State).IsEqualTo(ChatDecisionState.Reconcile);
+        var source = Path.Combine(workspace.Checkout, ".devagents", "conversations", "state.json");
+        var original = await File.ReadAllTextAsync(source, CancellationToken.None).ConfigureAwait(false);
+        var replacement = Path.Combine(workspace.Root, "replacement");
+        Directory.CreateDirectory(replacement);
+        var connection = workspace.Service.State.Connections.Single().Connection.Id;
+        await workspace.Service.RegisterAsync(replacement, "origin", connection, true, CancellationToken.None).ConfigureAwait(false);
+        fixture.Publisher.Ambiguous = false;
+        var delayedIssue = new NativeIssue(92, 2, fixture.Publisher.Title!, fixture.Publisher.Body,
+            new Uri("https://github.com/owner/repo/issues/2"), "open", null, [], [], null, RuntimeFixture.ObservedAt);
+        workspace.Issues = [.. workspace.Issues, delayedIssue,];
+
+        var result = await fixture.CreateChat().RetryAsync(context, proposal.Id, proposal.Revision, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.Decisions.Single().State).IsEqualTo(ChatDecisionState.Completed);
+        await Assert.That(result.Decisions.Single().Issue?.Id).IsEqualTo(delayedIssue.Id);
+        await Assert.That(fixture.Publisher.Writes).IsEqualTo(1);
+        await Assert.That(await File.ReadAllTextAsync(source, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(original);
     }
 
     /// <summary>Project Chat history is shared by direct and ancestor views and preserved during an explicit relink.</summary>
@@ -659,6 +708,31 @@ internal sealed class ChatServiceTests
         {
             var project = await Workspace.RegisterAsync().ConfigureAwait(false);
             return new(Workspace.Service.State.Projects.Single().Registration.ProjectStateId, project);
+        }
+
+        internal async Task<ChatContext> CopyFromAsync(Fixture source)
+        {
+            await Workspace.InspectAsync(Workspace.Root, Workspace.Checkout, CancellationToken.None).ConfigureAwait(false);
+            var connection = (await source.Workspace.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+                .Connections.Single();
+            var claim = await Workspace.CatalogStore.ClaimAsync(CancellationToken.None).ConfigureAwait(false);
+            await using (claim.ConfigureAwait(false))
+            {
+                await claim.WriteAsync(claim.Catalog with { Connections = [connection,], }, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+
+            await Workspace.SaveAsync(connection.CredentialId, "test-token", true, CancellationToken.None).ConfigureAwait(false);
+            foreach (var relative in new[] { ".gitignore", "project.json", "issues/repository.json", "conversations/state.json", })
+            {
+                var destination = Path.Combine(Workspace.Checkout, ".devagents", relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(Path.Combine(source.Workspace.Checkout, ".devagents", relative), destination);
+            }
+
+            await Workspace.Service.OpenAsync(Workspace.Root, CancellationToken.None).ConfigureAwait(false);
+            var registration = Workspace.Service.State.Projects.Single().Registration;
+            return new(registration.ProjectStateId, registration.Identity);
         }
 
         internal async Task<ChatDecision> PrepareIssueAsync(ChatContext context)
