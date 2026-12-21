@@ -236,6 +236,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         {
             if (source is null || source.Source is null || !issueIds.Add(source.Source.IssueId)
                 || !inventories.TryGetValue(source.Source, out var inventory)
+                || (source.Definition is { } reference && !IssueDefinitionPlanning.ValidReference(reference, source.Source))
                 || source.Coverage is not { Count: > 0, } || source.Coverage.Any(item => item is null)
                 || source.Coverage.Select(item => item.RequirementId).Distinct().Count() != source.Coverage.Count)
             {
@@ -499,6 +500,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             if (definition is null || reference.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition,
                     receipt.SchemaVersion == 2 ? LegacyTaskState.LegacyIds(data) : null)
                 || !definition.Sources.Any(source => preparation.Sources.Contains(source.Source))
+                || definition.Sources.Any(source => source.Definition is not null && receipt.Sources.Any(input =>
+                    input.Source == source.Source && input.Definition is not null && input.Definition != source.Definition))
                 || !receipt.Targets.Any(target => target.Branch == definition.TargetBranch
                     && target.Revision == definition.PlanningRevision))
             {
@@ -514,7 +517,9 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         return attempt.StructuredProposal is not null && VerifiedTaskAdmission.AttemptDigest(attempt) == receipt.AttemptDigest
             && attempt.Diagnostic is null
             && attempt.ToolCalls?.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed) == true
-            && attempt.Targets?.OrderBy(item => item.Branch, StringComparer.Ordinal).SequenceEqual(receipt.Targets) == true;
+            && attempt.Targets?.OrderBy(item => item.Branch, StringComparer.Ordinal).SequenceEqual(receipt.Targets) == true
+            && (attempt.IssueDefinitions ?? []).ToHashSet().SetEquals(receipt.Sources.Where(item => item.Definition is not null)
+                .Select(item => item.Definition!));
     }
 
     private static void ValidatePrepared(TaskPreparation preparation,
@@ -567,17 +572,18 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 throw new InvalidDataException("A preparation receipt does not bind to its immutable Issue snapshot.");
             }
 
-            if (!inventories.TryGetValue(reference.Source, out var inventory))
+            if (reference.Definition is { } definition && !IssueDefinitionPlanning.ValidReference(definition, reference.Source))
             {
-                if (reference.InventoryDigest is not null)
-                {
-                    throw new InvalidDataException("A preparation receipt identifies an unknown source inventory.");
-                }
+                throw new InvalidDataException("A preparation receipt identifies an invalid Issue Definition revision.");
+            }
 
+            if (reference.InventoryDigest is null)
+            {
                 continue;
             }
 
-            if (VerifiedTaskAdmission.InventoryDigest(inventory) != reference.InventoryDigest)
+            if (!inventories.TryGetValue(reference.Source, out var inventory)
+                || VerifiedTaskAdmission.InventoryDigest(inventory) != reference.InventoryDigest)
             {
                 throw new InvalidDataException("A preparation receipt does not bind to its frozen source inventory.");
             }

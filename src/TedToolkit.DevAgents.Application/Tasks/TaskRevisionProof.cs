@@ -26,7 +26,7 @@ internal static class TaskRevisionProof
         var identity = context.Registration.Identity;
         var canonical = FormattableString.Invariant(
             $"""
-            {context.WorkspaceId:N}
+            {context.Registration.ProjectStateId:N}
             {identity.Provider}
             {identity.ApiBaseUri.AbsoluteUri}
             {identity.RepositoryId}
@@ -47,6 +47,8 @@ internal static class TaskRevisionProof
             && attempt.ToolCalls?.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed) == true
             && attempt.Targets is { Count: 1, } targets && targets[0].Branch == draft.Definition.TargetBranch
             && targets[0].Revision == draft.Definition.PlanningRevision
+            && (attempt.IssueDefinitions ?? []).ToHashSet().SetEquals(draft.Definition.Sources
+                .Where(source => source.Definition is not null).Select(source => source.Definition!))
             && proposal == Encoding.UTF8.GetString(LegacyTaskState.SerializeDefinition(draft.Definition, draft.LegacyTaskIds)))
         {
             return;

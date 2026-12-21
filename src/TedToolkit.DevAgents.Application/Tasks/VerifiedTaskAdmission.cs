@@ -32,7 +32,8 @@ public sealed class VerifiedTaskAdmission
     }
 
     internal static VerifiedTaskAdmission Create(TaskProjectData previous, TaskProjectData candidate, TaskPreparation preparation,
-        TaskWorkspaceContext context, IReadOnlyDictionary<string, string> targets, bool plannerResult, in DateTimeOffset verifiedAt)
+        TaskWorkspaceContext context, IReadOnlyDictionary<string, string> targets, bool plannerResult, in DateTimeOffset verifiedAt,
+        IReadOnlyList<IssueDefinition>? definitions = null)
     {
         ArgumentNullException.ThrowIfNull(previous);
         ArgumentNullException.ThrowIfNull(candidate);
@@ -43,7 +44,8 @@ public sealed class VerifiedTaskAdmission
             throw new InvalidDataException("The admission does not belong to its verified preparation context.");
         }
 
-        ValidateNewRevisions(previous, candidate, preparation, targets);
+        var definitionReferences = definitions?.ToDictionary(item => item.Source, IssueDefinitionPlanning.Reference);
+        ValidateNewRevisions(previous, candidate, preparation, targets, definitionReferences);
         if (!PreservesPrefix(previous.Inventories, candidate.Inventories, InventoryDigest)
             || candidate.IssueSnapshots.Count != previous.IssueSnapshots.Count
             || !PreservesPrefix(previous.IssueSnapshots, candidate.IssueSnapshots, SnapshotDigest)
@@ -64,7 +66,8 @@ public sealed class VerifiedTaskAdmission
         var snapshots = candidate.IssueSnapshots.ToDictionary(item => item.Reference);
         var inventories = candidate.Inventories.ToDictionary(item => item.Source);
         var sources = Ordered(preparation.Sources).Select(source => new PreparationSourceRevision(source,
-            SnapshotDigest(snapshots[source]), inventories.TryGetValue(source, out var inventory) ? InventoryDigest(inventory) : null))
+            SnapshotDigest(snapshots[source]), inventories.TryGetValue(source, out var inventory) ? InventoryDigest(inventory) : null,
+            definitionReferences?.GetValueOrDefault(source)))
             .ToArray();
         var proof = new PreparationReceipt(TaskProjectData.CURRENT_SCHEMA_VERSION, Guid.NewGuid(), preparation.Id,
             context.Registration.ProjectStateId, context.Registration.Identity,
@@ -162,7 +165,7 @@ public sealed class VerifiedTaskAdmission
     }
 
     private static void ValidateNewRevisions(TaskProjectData previous, TaskProjectData candidate, TaskPreparation preparation,
-        IReadOnlyDictionary<string, string> targets)
+        IReadOnlyDictionary<string, string> targets, IReadOnlyDictionary<TaskIssueSelection, IssueDefinitionReference>? definitions)
     {
         if (candidate.TaskHighWater < previous.TaskHighWater
             || candidate.Tasks.Any(task => task.Id <= previous.TaskHighWater && previous.Tasks.All(prior => prior.Id != task.Id))
@@ -198,6 +201,12 @@ public sealed class VerifiedTaskAdmission
             if (added.Length == 0 || added.Any(source => !selected.Contains(source.Source)))
             {
                 throw new InvalidDataException("A new Task revision assigns coverage beyond its authorized source revisions.");
+            }
+
+            if (definitions is not null && added.Any(source => !definitions.TryGetValue(source.Source, out var reference)
+                    || source.Definition != reference))
+            {
+                throw new InvalidDataException("A new Task source does not bind to its verified Issue Definition revision.");
             }
         }
     }
