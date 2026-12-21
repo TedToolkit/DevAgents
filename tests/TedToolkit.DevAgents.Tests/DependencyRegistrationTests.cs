@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 
+using TedToolkit.DevAgents.Application.Appearance;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Application.EntryPoints;
@@ -31,5 +32,7 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(provider.GetRequiredService<CommandLineApplication>()).IsNotNull();
         var runtime = provider.GetRequiredService<IRuntimeService>();
         await Assert.That(ReferenceEquals(runtime, provider.GetRequiredService<RuntimeService>())).IsTrue();
+        var appearance = provider.GetRequiredService<IAppearanceService>();
+        await Assert.That(ReferenceEquals(appearance, provider.GetRequiredService<AppearanceService>())).IsTrue();
     }
 }

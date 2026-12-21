@@ -28,24 +28,37 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private readonly IEngineeringToolsService _engineeringTools;
 
+    private readonly IAppearanceService _appearance;
+
     private bool _applyingState;
+
+    private bool _applyingAppearance;
+
+    private bool _hasCustomRunStatus;
+
+    private bool _hasInspectedRepository;
 
     private bool _stopping;
 
     private Task? _preferenceSave;
+
+    private Task? _appearanceSave;
 
     private long _chatGeneration;
 
     private string? _chatDirectory;
 
     public WorkspaceViewModel(IAgentService workflow, IRepositoryService repositories, IIssueService issues,
-        IRuntimeService runtime, IEngineeringToolsService engineeringTools, IWorkspaceService workspace)
+        IRuntimeService runtime, IEngineeringToolsService engineeringTools, IWorkspaceService workspace,
+        IAppearanceService appearance)
     {
         _workflow = workflow;
         _repositories = repositories;
         _issues = issues;
         _runtime = runtime;
         _engineeringTools = engineeringTools;
+        _appearance = appearance;
+        TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
         Browser = new(workspace);
         Browser.ContextChanging += (_, _) =>
         {
@@ -65,6 +78,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             ResetChatScope();
         };
         ApiAddress = repositories.DefaultApiAddress(Platform);
+        ApplyAppearanceState(appearance.State);
         ApplyState(runtime.State);
         RefreshEngineeringTools();
     }
@@ -84,10 +98,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial string CredentialVariable { get; set; } = "";
 
     [ObservableProperty]
-    public partial string ConnectionStatus { get; set; } = "Not checked";
+    public partial string ConnectionStatus { get; set; } = Localization.Common.NotChecked;
 
     [ObservableProperty]
-    public partial string RepositoryStatus { get; set; } = "No repository inspected.";
+    public partial string RepositoryStatus { get; set; } = Localization.Repository.NoRepositoryInspected;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WorkspaceTitle))]
@@ -97,7 +111,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial string Prompt { get; set; } = "";
 
     [ObservableProperty]
-    public partial string RunStatus { get; set; } = "Idle";
+    public partial string RunStatus { get; set; } = Localization.Common.Idle;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasOutput))]
@@ -147,10 +161,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial bool CanSignIn { get; set; }
 
     [ObservableProperty]
-    public partial string UsageStatus { get; set; } = "Unknown";
+    public partial string UsageStatus { get; set; } = Localization.Common.Unknown;
 
     [ObservableProperty]
-    public partial string UsageTooltip { get; set; } = "Quota not checked.";
+    public partial string UsageTooltip { get; set; } = Localization.StatusBar.QuotaNotChecked;
 
     [ObservableProperty]
     public partial string DispatchStatus { get; set; } = "";
@@ -159,7 +173,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial bool CanRun { get; set; }
 
     [ObservableProperty]
-    public partial string AccountStatus { get; set; } = "Not checked";
+    public partial string AccountStatus { get; set; } = Localization.Common.NotChecked;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAccountDiagnostic))]
@@ -189,13 +203,40 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    public partial string PassengerStatus { get; set; } = "Not checked";
+    public partial string PassengerStatus { get; set; } = Localization.Common.NotChecked;
 
     [ObservableProperty]
     public partial string PassengerLocation { get; set; } = "";
 
     [ObservableProperty]
-    public partial string UsageObserved { get; set; } = "Unknown";
+    public partial string UsageObserved { get; set; } = Localization.Common.Unknown;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<LocalizedOption<AppearanceLanguage>> LanguageOptions { get; set; } = [];
+
+    [ObservableProperty]
+    public partial LocalizedOption<AppearanceLanguage>? SelectedLanguage { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<LocalizedOption<AppearanceTheme>> ThemeOptions { get; set; } = [];
+
+    [ObservableProperty]
+    public partial LocalizedOption<AppearanceTheme>? SelectedTheme { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsAppearanceBusy { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAppearanceStatus))]
+    public partial string? AppearanceStatus { get; set; }
+
+    public bool HasAppearanceStatus
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(AppearanceStatus);
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUsageWindows))]
@@ -248,7 +289,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         get
         {
             var directory = WorkspaceDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            return string.IsNullOrWhiteSpace(directory) ? "Local workspace" : Path.GetFileName(directory);
+            return string.IsNullOrWhiteSpace(directory) ? Localization.Workspace.LocalWorkspace : Path.GetFileName(directory);
         }
     }
 
@@ -323,9 +364,26 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
+    partial void OnSelectedLanguageChanged(LocalizedOption<AppearanceLanguage>? value)
+    {
+        if (!_applyingAppearance && value is not null)
+        {
+            _appearanceSave = SaveAppearancePreferenceAsync(value.Value, SelectedTheme?.Value ?? _appearance.State.Preference.Theme);
+        }
+    }
+
+    partial void OnSelectedThemeChanged(LocalizedOption<AppearanceTheme>? value)
+    {
+        if (!_applyingAppearance && value is not null)
+        {
+            _appearanceSave = SaveAppearancePreferenceAsync(SelectedLanguage?.Value ?? _appearance.State.Preference.Language, value.Value);
+        }
+    }
+
     public async Task MonitorAsync(CancellationToken cancellationToken)
     {
         _runtime.Changed += RuntimeChanged;
+        _appearance.Changed += AppearanceChanged;
         try
         {
             await Task.Run(() => _runtime.MonitorAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -341,6 +399,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         finally
         {
             _runtime.Changed -= RuntimeChanged;
+            _appearance.Changed -= AppearanceChanged;
         }
     }
 
@@ -356,7 +415,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             command.Cancel();
         }
 
-        var tasks = commands.Select(command => command.ExecutionTask).Append(_preferenceSave).OfType<Task>();
+        var tasks = commands.Select(command => command.ExecutionTask).Append(_preferenceSave).Append(_appearanceSave).OfType<Task>();
         try
         {
             await Task.WhenAll(tasks).ConfigureAwait(true);
@@ -372,6 +431,94 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         Dispatcher.UIThread.Post(() => ApplyState(_runtime.State));
     }
 
+    private void AppearanceChanged(object? sender, AppearanceStateChangedEventArgs args)
+    {
+        Dispatcher.UIThread.Post(() => ApplyAppearanceState(args.State));
+    }
+
+    private void ApplyAppearanceState(AppearanceSettingsState state)
+    {
+        var previousCulture = TedToolkit.Localizations.LocalizationSettings.Culture;
+        DesktopAppearanceApplier.Apply(Avalonia.Application.Current, state);
+        _applyingAppearance = true;
+        try
+        {
+            var languages = new LocalizedOption<AppearanceLanguage>[]
+            {
+                new(AppearanceLanguage.System, Localization.Appearance.LanguageSystem),
+                new(AppearanceLanguage.English, Localization.Appearance.LanguageEnglish),
+                new(AppearanceLanguage.SimplifiedChinese, Localization.Appearance.LanguageSimplifiedChinese),
+            };
+            LanguageOptions = languages;
+            SelectedLanguage = languages.FirstOrDefault(item => item.Value == state.Preference.Language);
+
+            var themes = new LocalizedOption<AppearanceTheme>[]
+            {
+                new(AppearanceTheme.System, Localization.Appearance.ThemeSystem),
+                new(AppearanceTheme.Light, Localization.Appearance.ThemeLight),
+                new(AppearanceTheme.Dark, Localization.Appearance.ThemeDark),
+            };
+            ThemeOptions = themes;
+            SelectedTheme = themes.FirstOrDefault(item => item.Value == state.Preference.Theme);
+            AppearanceStatus = LocalizeAppearanceError(state.PreferenceError);
+        }
+        finally
+        {
+            _applyingAppearance = false;
+        }
+
+        if (string.Equals(previousCulture, state.ResolvedCulture, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (!_hasCustomRunStatus)
+        {
+            RunStatus = Localization.Common.Idle;
+        }
+
+        if (!_hasInspectedRepository)
+        {
+            RepositoryStatus = Localization.Repository.NoRepositoryInspected;
+        }
+
+        OnPropertyChanged(nameof(WorkspaceTitle));
+        ApplyState(_runtime.State);
+        RefreshEngineeringTools();
+        Browser.RefreshLocalization();
+    }
+
+    private static string? LocalizeAppearanceError(string? error)
+    {
+        return error switch
+        {
+            null => null,
+            "Could not read appearance settings. Select a preference to recover." => Localization.Appearance.ReadError,
+            "Could not save appearance settings. Retry the selection." => Localization.Appearance.SaveError,
+            "The selected appearance preference is invalid." => Localization.Appearance.InvalidError,
+            _ => error,
+        };
+    }
+
+    private async Task SaveAppearancePreferenceAsync(AppearanceLanguage language, AppearanceTheme theme)
+    {
+        IsAppearanceBusy = true;
+        try
+        {
+            var state = await _appearance.SetPreferenceAsync(new AppearancePreference(language, theme), CancellationToken.None)
+                .ConfigureAwait(true);
+            ApplyAppearanceState(state);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
+        {
+            AppearanceStatus = exception.Message;
+        }
+        finally
+        {
+            IsAppearanceBusy = false;
+        }
+    }
+
     private void ApplyState(RuntimeSettingsState state)
     {
         _applyingState = true;
@@ -380,14 +527,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             var snapshot = state.Snapshot;
             AccountStatus = snapshot.Connection switch
             {
-                RuntimeConnection.Unknown => "Checking Codex...",
-                RuntimeConnection.Connected => $"Connected · {snapshot.Plan ?? "Unknown plan"}",
-                RuntimeConnection.SignInRequired => "Sign in required",
-                RuntimeConnection.UnsupportedAuthentication => "ChatGPT subscription sign-in required",
-                RuntimeConnection.MissingRuntime => "Runtime unavailable",
-                _ => "Connection failed",
+                RuntimeConnection.Unknown => Localization.Agents.CheckingCodex,
+                RuntimeConnection.Connected => Localization.Agents.ConnectedPlan(snapshot.Plan ?? Localization.Agents.UnknownPlan),
+                RuntimeConnection.SignInRequired => Localization.Agents.SignInRequired,
+                RuntimeConnection.UnsupportedAuthentication => Localization.Agents.UnsupportedAuth,
+                RuntimeConnection.MissingRuntime => Localization.Agents.RuntimeUnavailable,
+                _ => Localization.Agents.ConnectionFailed,
             };
-            ConnectionStatus = $"{snapshot.Runtime} · {AccountStatus}";
+            ConnectionStatus = Localization.Agents.ConnectionStatusFormat(snapshot.Runtime.ToString(), AccountStatus);
             AccountDiagnostic = snapshot.Diagnostic;
             if (snapshot.Connection != RuntimeConnection.Unknown)
             {
@@ -396,25 +543,27 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
             CanSignIn = snapshot.Connection is RuntimeConnection.SignInRequired
                 or RuntimeConnection.UnsupportedAuthentication or RuntimeConnection.Failed;
-            CatalogStatus = $"Model catalog · {snapshot.CatalogState} · {snapshot.Models.Count} selectable";
-            var models = new List<RuntimeOption>() { new(null, "Runtime default"), };
+            CatalogStatus = Localization.Agents.CatalogStatus(snapshot.CatalogState.ToString(),
+                snapshot.Models.Count.ToString(System.Globalization.CultureInfo.CurrentCulture));
+            var models = new List<RuntimeOption>() { new(null, Localization.Agents.RuntimeDefault), };
             models.AddRange(snapshot.Models.Select(model => new RuntimeOption(model.Id, model.DisplayName)));
             if (state.Preference.ModelId is { } saved && models.All(model => model.Id != saved))
             {
-                models.Add(new RuntimeOption(saved, $"{saved} (Unavailable)"));
+                models.Add(new RuntimeOption(saved, Localization.Agents.OptionUnavailable(saved)));
             }
 
             ModelOptions = models;
             SelectedModel = models.FirstOrDefault(model => model.Id == state.Preference.ModelId);
             ApplyEfforts(snapshot, state.Preference);
-            var percentages = snapshot.Usage.Windows.Select(window => window.UsedPercent is { } used ? $"{used:0.#}%" : "Unknown");
-            UsageStatus = $"Codex · {snapshot.Usage.State} · {string.Join(" · ", percentages)}";
+            var percentages = snapshot.Usage.Windows.Select(
+                window => window.UsedPercent is { } used ? $"{used:0.#}%" : Localization.Common.Unknown);
+            UsageStatus = Localization.Agents.UsageStatus(snapshot.Usage.State.ToString(), string.Join(" · ", percentages));
             var observed = snapshot.Usage.ObservedAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture);
-            UsageObserved = $"{snapshot.Usage.State} · Last checked {observed ?? "Unknown"}";
+            UsageObserved = Localization.Agents.UsageObserved(snapshot.Usage.State.ToString(), observed ?? Localization.Common.Unknown);
             UsageWindows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
             UsageTooltip = string.Join(Environment.NewLine,
                 UsageWindows.Select(row => $"{row.Name} · {row.Percentage} · {row.Detail}").Append(UsageObserved));
-            DispatchStatus = state.PreferenceError ?? state.DispatchDiagnostic ?? "Included subscription execution available.";
+            DispatchStatus = state.PreferenceError ?? state.DispatchDiagnostic ?? Localization.Agents.DispatchAvailable;
             CanRun = state.CanRunManually;
         }
         finally
@@ -427,7 +576,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         var model = preference.ModelId is null ? snapshot.Models.FirstOrDefault(item => item.IsDefault)
             : snapshot.Models.FirstOrDefault(item => item.Id == preference.ModelId);
-        var efforts = new List<RuntimeOption>() { new(null, "Runtime default"), };
+        var efforts = new List<RuntimeOption>() { new(null, Localization.Agents.RuntimeDefault), };
         if (model is not null)
         {
             efforts.AddRange(model.ReasoningEfforts.Select(value => new RuntimeOption(value, value)));
@@ -435,7 +584,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
         if (preference.ReasoningEffort is { } saved && efforts.All(effort => effort.Id != saved))
         {
-            efforts.Add(new RuntimeOption(saved, $"{saved} (Unavailable)"));
+            efforts.Add(new RuntimeOption(saved, Localization.Agents.OptionUnavailable(saved)));
         }
 
         EffortOptions = efforts;
@@ -445,10 +594,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private static RuntimeUsageRow FormatWindow(UsageWindow window)
     {
         var used = window.UsedPercent?.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
-        var duration = window.DurationMinutes is { } minutes ? $"{minutes} min" : "Unknown duration";
-        var reset = window.ResetsAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture) ?? "Unknown";
-        return new(window.Name, used is null ? "Unknown" : used + "% used", window.UsedPercent ?? 0,
-            used is not null, $"{duration} · Resets {reset}");
+        var duration = window.DurationMinutes is { } minutes
+            ? Localization.Agents.DurationMinutes(minutes.ToString(System.Globalization.CultureInfo.CurrentCulture))
+            : Localization.Agents.UnknownDuration;
+        var reset = window.ResetsAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)
+            ?? Localization.Common.Unknown;
+        return new(window.Name, used is null ? Localization.Common.Unknown : Localization.Agents.UsageUsed(used), window.UsedPercent ?? 0,
+            used is not null, Localization.Agents.UsageWindowDetail(duration, reset));
     }
 
     private async Task SavePreferenceAsync(string? model, string? effort)
@@ -473,8 +625,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private void RefreshEngineeringTools()
     {
         var passenger = _engineeringTools.InspectPassenger();
-        PassengerStatus = passenger.Available ? "Available" : "Missing";
-        PassengerLocation = passenger.ExecutablePath ?? "No Passenger executable detected. Install Passenger or configure its executable.";
+        PassengerStatus = passenger.Available ? Localization.Common.Available : Localization.Common.Missing;
+        PassengerLocation = passenger.ExecutablePath ?? Localization.EngineeringTools.PassengerMissing;
     }
 
     [RelayCommand]
@@ -505,9 +657,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private void ReportRuntimeCheckFailure()
     {
         IsCheckingRuntime = false;
-        AccountStatus = "Connection failed";
-        ConnectionStatus = "Codex · Connection failed";
-        AccountDiagnostic = "Could not complete the runtime check. Refresh to try again.";
+        AccountStatus = Localization.Agents.ConnectionFailed;
+        ConnectionStatus = Localization.Agents.ConnectionStatusFormat(nameof(RuntimeKind.Codex), AccountStatus);
+        AccountDiagnostic = Localization.Agents.CheckFailureDiagnostic;
         DispatchStatus = AccountDiagnostic;
         CanRun = false;
         CanSignIn = false;
@@ -524,7 +676,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private async Task SignInAsync(CancellationToken cancellationToken)
     {
         IsRuntimeBusy = true;
-        SignInStatus = "Starting Codex sign-in...";
+        SignInStatus = Localization.Agents.StartingSignIn;
         try
         {
             var browser = new Progress<Uri>(uri =>
@@ -565,11 +717,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         try
         {
             using var process = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true, });
-            SignInStatus = "Continue signing in with ChatGPT in your browser.";
+            SignInStatus = Localization.Agents.ContinueSignInInBrowser;
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            SignInStatus = "Could not open the browser. Use Open browser to retry or cancel sign-in.";
+            SignInStatus = Localization.Agents.OpenBrowserFailed;
         }
     }
 
@@ -580,11 +732,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             var repository = await _repositories.InspectAsync(Platform, ApiAddress, Project, CredentialVariable, cancellationToken)
                 .ConfigureAwait(true);
-            RepositoryStatus = $"{repository.Name} ({repository.DefaultBranch})";
+            _hasInspectedRepository = true;
+            RepositoryStatus = Localization.Repository.Summary(repository.Name, repository.DefaultBranch);
         }
         catch (Exception exception) when (exception is ArgumentException or UriFormatException or HttpRequestException
             or InvalidOperationException or OperationCanceledException)
         {
+            _hasInspectedRepository = true;
             RepositoryStatus = exception.Message;
         }
     }
@@ -597,7 +751,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         Prompt = "";
         Output = "";
         IssueStatus = "";
-        RunStatus = "Idle";
+        _hasCustomRunStatus = false;
+        RunStatus = Localization.Common.Idle;
     }
 
     [RelayCommand(IncludeCancelCommand = true)]
@@ -605,12 +760,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         if (!Browser.IsOpen)
         {
-            RunStatus = "Open a workspace first.";
+            _hasCustomRunStatus = true;
+            RunStatus = Localization.Chat.OpenWorkspaceFirst;
             return;
         }
 
         var generation = _chatGeneration;
-        RunStatus = "Running";
+        _hasCustomRunStatus = true;
+        RunStatus = Localization.Common.Running;
         Output = "";
         var receiving = true;
         var progress = new Progress<AgentRunEvent>(item =>
@@ -633,7 +790,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
             receiving = false;
             Output = result.FinalResponse ?? result.Diagnostic ?? "";
-            RunStatus = $"Turn {result.Status} · {result.ToolCalls.Count} MCP calls";
+            RunStatus = Localization.Chat.TurnSummary(result.Status.ToString(),
+                result.ToolCalls.Count.ToString(System.Globalization.CultureInfo.CurrentCulture));
         }
         catch (OperationCanceledException)
         {
@@ -642,7 +800,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 return;
             }
 
-            RunStatus = cancellationToken.IsCancellationRequested ? "Canceled" : "Timed out";
+            RunStatus = cancellationToken.IsCancellationRequested ? Localization.Common.Canceled : Localization.Common.TimedOut;
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or InvalidOperationException
             or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
@@ -653,7 +811,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             }
 
             Output = exception.Message;
-            RunStatus = "Failed";
+            RunStatus = Localization.Common.Failed;
         }
         finally
         {
@@ -666,12 +824,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         if (!Browser.IsOpen)
         {
-            IssueStatus = "Open a workspace first.";
+            IssueStatus = Localization.Chat.OpenWorkspaceFirst;
             return;
         }
 
         var generation = _chatGeneration;
-        IssueStatus = "Planning issue...";
+        IssueStatus = Localization.Chat.PlanningIssue;
         try
         {
             var repository = new RepositoryReference(Platform, new Uri(ApiAddress, UriKind.Absolute), Project, CredentialVariable);
@@ -682,7 +840,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 return;
             }
 
-            IssueStatus = $"{(result.Created ? "Created" : "Reused")} #{result.Issue.Number}: {result.Issue.Title}";
+            var issueNumber = result.Issue.Number.ToString(System.Globalization.CultureInfo.CurrentCulture);
+            IssueStatus = result.Created
+                ? Localization.Chat.IssueCreated(issueNumber, result.Issue.Title)
+                : Localization.Chat.IssueReused(issueNumber, result.Issue.Title);
             Output = $"{result.Issue.WebUrl}\n\n{result.Issue.Body}";
         }
         catch (Exception exception) when (exception is ArgumentException or UriFormatException or HttpRequestException

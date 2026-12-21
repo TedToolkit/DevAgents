@@ -19,23 +19,23 @@
             <Grid ColumnDefinitions="*,Auto" Margin="14,6,14,0">
                 <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                     <icons:MaterialIcon Kind="CogOutline" Foreground="{DynamicResource PrototypeAccentTextBrush}" Width="19" Height="19" />
-                    <TextBlock Text="Application settings" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="{DynamicResource Loc.Settings.Title}" FontSize="16" FontWeight="SemiBold" />
                 </StackPanel>
-                <Button Grid.Column="1" Classes="breadcrumb" Click="CloseClicked" ToolTip.Tip="Close settings"
-                        AutomationProperties.Name="Close settings">
+                <Button Grid.Column="1" Classes="breadcrumb" Click="CloseClicked" ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"
+                        AutomationProperties.Name="{DynamicResource Loc.Settings.CloseName}">
                     <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
                 </Button>
             </Grid>
             <TabControl x:Name="SettingsTabs" Grid.Row="1" Margin="0,6,0,0">
-                <TabItem Header="Agents">
+                <TabItem Header="{DynamicResource Loc.Agents.Tab}">
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="15,12,15,22" Spacing="19">
                             <StackPanel Spacing="4">
-                                <TextBlock Text="Agents" FontSize="24" FontWeight="SemiBold" />
-                                <TextBlock Text="Manage runtimes, execution defaults and subscription usage." Classes="muted" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.Title}" FontSize="24" FontWeight="SemiBold" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.Subtitle}" Classes="muted" />
                             </StackPanel>
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Runtimes" Classes="section" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.Runtimes}" Classes="section" />
                                 <Border Classes="panel">
                                     <StackPanel Spacing="12">
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
@@ -44,16 +44,16 @@
                                                             Foreground="{DynamicResource PrototypeAccentTextBrush}" />
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                                <TextBlock Text="Codex" FontSize="15" FontWeight="SemiBold" />
+                                                <TextBlock Text="{DynamicResource Loc.Agents.Codex}" FontSize="15" FontWeight="SemiBold" />
                                                 <TextBlock x:Name="CodexAccountStatus" Text="{Binding AccountStatus}" Classes="muted" TextWrapping="Wrap" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                <Button Classes="primary" Content="Sign in" Command="{Binding SignInCommand}"
+                                                <Button Classes="primary" Content="{DynamicResource Loc.Agents.SignIn}" Command="{Binding SignInCommand}"
                                                 IsVisible="{Binding CanSignIn}" IsEnabled="{Binding !IsRuntimeBusy}" />
-                                                <Button Content="Cancel sign-in" Command="{Binding SignInCancelCommand}"
+                                                <Button Content="{DynamicResource Loc.Agents.CancelSignIn}" Command="{Binding SignInCancelCommand}"
                                                 IsVisible="{Binding SignInCommand.IsRunning}" />
                                                 <Button Command="{Binding CheckConnectionCommand}" IsEnabled="{Binding CanRefreshRuntime}"
-                                                ToolTip.Tip="Refresh account, models and usage" AutomationProperties.Name="Refresh runtime">
+                                                ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}" AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">
                                                     <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
                                                 </Button>
                                             </StackPanel>
@@ -62,12 +62,12 @@
                                                    IsVisible="{Binding HasAccountDiagnostic}" />
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding SignInCommand.IsRunning}">
                                             <TextBlock Text="{Binding SignInStatus}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                            <Button Grid.Column="1" Content="Open browser" Command="{Binding OpenSignInBrowserCommand}"
+                                            <Button Grid.Column="1" Content="{DynamicResource Loc.Agents.OpenBrowser}" Command="{Binding OpenSignInBrowserCommand}"
                                                     IsVisible="{Binding HasSignInUri}" />
                                         </Grid>
                                         <StackPanel Spacing="5" IsVisible="{Binding IsCheckingRuntime}">
                                             <ProgressBar IsIndeterminate="True" Height="4" HorizontalAlignment="Stretch" />
-                                            <TextBlock Text="Checking account, models and usage..." Classes="muted" />
+                                            <TextBlock Text="{DynamicResource Loc.Agents.CheckingRuntime}" Classes="muted" />
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
@@ -77,42 +77,42 @@
                                             <Border Classes="settingIcon">
                                                 <icons:MaterialIcon Kind="Creation" Width="23" Height="23" />
                                             </Border>
-                                            <TextBlock Grid.Column="1" Text="Claude Code" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="Unavailable" Classes="muted" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Agents.ClaudeCode}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{DynamicResource Loc.Common.Unavailable}" Classes="muted" VerticalAlignment="Center" />
                                         </Grid>
                                         <Separator />
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                             <Border Classes="settingIcon">
                                                 <icons:MaterialIcon Kind="Orbit" Width="21" Height="21" />
                                             </Border>
-                                            <TextBlock Grid.Column="1" Text="Antigravity" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="Unavailable" Classes="muted" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Agents.Antigravity}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{DynamicResource Loc.Common.Unavailable}" Classes="muted" VerticalAlignment="Center" />
                                         </Grid>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Default execution" Classes="section" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.DefaultExecution}" Classes="section" />
                                 <Border Classes="panel">
                                     <StackPanel Spacing="12">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                             <StackPanel Spacing="3">
-                                                <TextBlock Text="Default runtime" FontWeight="SemiBold" />
-                                                <TextBlock Text="Codex is currently supported." Classes="muted" TextWrapping="Wrap" />
+                                                <TextBlock Text="{DynamicResource Loc.Agents.DefaultRuntime}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{DynamicResource Loc.Agents.DefaultRuntimeHint}" Classes="muted" TextWrapping="Wrap" />
                                             </StackPanel>
                                             <Border Grid.Column="1" Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="5" Padding="12,6">
-                                                <TextBlock Text="Codex" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource Loc.Agents.Codex}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                             </Border>
                                         </Grid>
                                         <Separator />
                                         <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsEnabled="{Binding !IsRuntimeBusy}">
                                             <StackPanel Spacing="5">
-                                                <TextBlock Text="Model" FontWeight="SemiBold" />
+                                                <TextBlock Text="{DynamicResource Loc.Agents.Model}" FontWeight="SemiBold" />
                                                 <ComboBox ItemsSource="{Binding ModelOptions}" SelectedItem="{Binding SelectedModel}"
                                                   HorizontalAlignment="Stretch" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Spacing="5">
-                                                <TextBlock Text="Reasoning effort" FontWeight="SemiBold" />
+                                                <TextBlock Text="{DynamicResource Loc.Agents.ReasoningEffort}" FontWeight="SemiBold" />
                                                 <ComboBox ItemsSource="{Binding EffortOptions}" SelectedItem="{Binding SelectedEffort}"
                                                   HorizontalAlignment="Stretch" />
                                             </StackPanel>
@@ -129,11 +129,11 @@
                                 </Border>
                             </StackPanel>
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Subscription usage" Classes="section" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.SubscriptionUsage}" Classes="section" />
                                 <Border Classes="panel">
                                     <StackPanel Spacing="13">
                                         <TextBlock Text="{Binding UsageObserved}" Classes="muted" TextWrapping="Wrap" />
-                                        <TextBlock Text="No usage windows available." Classes="muted" IsVisible="{Binding !HasUsageWindows}" />
+                                        <TextBlock Text="{DynamicResource Loc.Agents.NoUsageWindows}" Classes="muted" IsVisible="{Binding !HasUsageWindows}" />
                                         <ItemsControl ItemsSource="{Binding UsageWindows}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:RuntimeUsageRow">
@@ -143,7 +143,7 @@
                                                             <TextBlock Grid.Column="1" Text="{Binding Percentage}" Classes="muted" />
                                                         </Grid>
                                                         <ProgressBar Minimum="0" Maximum="100" Value="{Binding Value}"
-                                                             IsVisible="{Binding HasPercentage}" Height="6" HorizontalAlignment="Stretch" />
+                                                              IsVisible="{Binding HasPercentage}" Height="6" HorizontalAlignment="Stretch" />
                                                         <TextBlock Text="{Binding Detail}" Classes="muted" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </DataTemplate>
@@ -153,22 +153,22 @@
                                 </Border>
                             </StackPanel>
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Agent orchestration" Classes="section" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.Orchestration}" Classes="section" />
                                 <Border Classes="panel">
                                     <StackPanel Spacing="12">
                                         <Grid ColumnDefinitions="*,Auto">
-                                            <TextBlock Text="Agent allocation" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" Text="Unavailable" Classes="muted" />
+                                            <TextBlock Text="{DynamicResource Loc.Agents.AgentAllocation}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Common.Unavailable}" Classes="muted" />
                                         </Grid>
                                         <Separator />
                                         <Grid ColumnDefinitions="*,Auto">
-                                            <TextBlock Text="Maximum concurrent agents" TextWrapping="Wrap" />
-                                            <TextBlock Grid.Column="1" Text="Unavailable" Classes="muted" />
+                                            <TextBlock Text="{DynamicResource Loc.Agents.MaxConcurrentAgents}" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Common.Unavailable}" Classes="muted" />
                                         </Grid>
                                         <Separator />
                                         <Grid ColumnDefinitions="*,Auto">
-                                            <TextBlock Text="Role-specific runtimes and models" TextWrapping="Wrap" />
-                                            <TextBlock Grid.Column="1" Text="Unavailable" Classes="muted" />
+                                            <TextBlock Text="{DynamicResource Loc.Agents.RoleSpecificRuntimes}" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Common.Unavailable}" Classes="muted" />
                                         </Grid>
                                     </StackPanel>
                                 </Border>
@@ -176,12 +176,12 @@
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
-                <TabItem Header="Engineering tools">
+                <TabItem Header="{DynamicResource Loc.EngineeringTools.Tab}">
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="15,12,15,22" Spacing="16">
                             <StackPanel Spacing="4">
-                                <TextBlock Text="Engineering tools" FontSize="24" FontWeight="SemiBold" />
-                                <TextBlock Text="Local software used during development and code inspection." Classes="muted" TextWrapping="Wrap" />
+                                <TextBlock Text="{DynamicResource Loc.EngineeringTools.Title}" FontSize="24" FontWeight="SemiBold" />
+                                <TextBlock Text="{DynamicResource Loc.EngineeringTools.Subtitle}" Classes="muted" TextWrapping="Wrap" />
                             </StackPanel>
                             <Border Classes="panel">
                                 <StackPanel Spacing="12">
@@ -191,17 +191,17 @@
                                                                 Foreground="{DynamicResource PrototypeAccentTextBrush}" />
                                         </Border>
                                         <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                            <TextBlock Text="Passenger" FontSize="15" FontWeight="SemiBold" />
-                                            <TextBlock Text="Code editor and semantic development tools" Classes="muted" TextWrapping="Wrap" />
+                                            <TextBlock Text="{DynamicResource Loc.EngineeringTools.Passenger}" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="{DynamicResource Loc.EngineeringTools.PassengerDescription}" Classes="muted" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <Button Grid.Column="2" Command="{Binding RefreshEngineeringToolsCommand}"
-                                                ToolTip.Tip="Detect engineering tools" AutomationProperties.Name="Refresh engineering tools">
+                                                ToolTip.Tip="{DynamicResource Loc.EngineeringTools.RefreshTooltip}" AutomationProperties.Name="{DynamicResource Loc.EngineeringTools.RefreshName}">
                                             <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
                                         </Button>
                                     </Grid>
                                     <Separator />
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <TextBlock Text="Installation" FontWeight="SemiBold" />
+                                        <TextBlock Text="{DynamicResource Loc.EngineeringTools.Installation}" FontWeight="SemiBold" />
                                         <TextBlock x:Name="PassengerAvailability" Grid.Column="1" Text="{Binding PassengerStatus}" Classes="muted" />
                                     </Grid>
                                     <TextBlock Text="{Binding PassengerLocation}" Classes="muted" TextWrapping="Wrap" />
@@ -210,26 +210,39 @@
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
-                <TabItem Header="Appearance">
+                <TabItem Header="{DynamicResource Loc.Appearance.Tab}">
                     <StackPanel Margin="15,12,15,22" Spacing="19">
-                        <TextBlock Text="Appearance" FontSize="24" FontWeight="SemiBold" />
+                        <TextBlock x:Name="AppearanceHeading" Text="{DynamicResource Loc.Appearance.Title}" FontSize="24" FontWeight="SemiBold" />
                         <Border Classes="panel">
-                            <StackPanel Spacing="12">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                    <StackPanel Spacing="3">
-                                        <TextBlock Text="Language" FontWeight="SemiBold" />
-                                        <TextBlock Text="Interface language" Classes="muted" />
+                            <StackPanel Spacing="12" IsEnabled="{Binding !IsAppearanceBusy}">
+                                <Grid ColumnDefinitions="*,220" ColumnSpacing="12">
+                                    <StackPanel Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource Loc.Appearance.Language}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{DynamicResource Loc.Appearance.LanguageDescription}" Classes="muted" />
                                     </StackPanel>
-                                    <TextBlock Grid.Column="1" Text="Unavailable" Classes="muted" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="LanguageSelector" Grid.Column="1" ItemsSource="{Binding LanguageOptions}"
+                                              SelectedItem="{Binding SelectedLanguage}" HorizontalAlignment="Stretch"
+                                              AutomationProperties.Name="{DynamicResource Loc.Appearance.Language}" />
                                 </Grid>
                                 <Separator />
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                    <StackPanel Spacing="3">
-                                        <TextBlock Text="Theme" FontWeight="SemiBold" />
-                                        <TextBlock Text="Window and control appearance" Classes="muted" />
+                                <Grid ColumnDefinitions="*,220" ColumnSpacing="12">
+                                    <StackPanel Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource Loc.Appearance.Theme}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{DynamicResource Loc.Appearance.ThemeDescription}" Classes="muted" />
                                     </StackPanel>
-                                    <TextBlock Grid.Column="1" Text="Unavailable" Classes="muted" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="ThemeSelector" Grid.Column="1" ItemsSource="{Binding ThemeOptions}"
+                                              SelectedItem="{Binding SelectedTheme}" HorizontalAlignment="Stretch"
+                                              AutomationProperties.Name="{DynamicResource Loc.Appearance.Theme}" />
                                 </Grid>
+                                <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="6" Padding="10"
+                                        IsVisible="{Binding HasAppearanceStatus}">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <icons:MaterialIcon Kind="InformationOutline" Width="17" Height="17"
+                                                            Foreground="{DynamicResource PrototypeNoticeBrush}" VerticalAlignment="Top" />
+                                        <TextBlock x:Name="AppearanceDiagnostic" Grid.Column="1" Text="{Binding AppearanceStatus}"
+                                                   TextWrapping="Wrap" Classes="muted" />
+                                    </Grid>
+                                </Border>
                             </StackPanel>
                         </Border>
                     </StackPanel>

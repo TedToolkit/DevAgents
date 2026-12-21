@@ -62,11 +62,12 @@ internal sealed class BrandAssetsTests
         {
             var fixture = new RuntimeFixture();
             using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var appearance = new AppearanceFixture().CreateService();
             var agents = new AgentWorkflow(fixture, runtime);
             var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new MissingPassenger());
             var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository), runtime, tools,
-                workspace.Service);
+                workspace.Service, appearance);
 
             var mainWindow = new MainWindow() { DataContext = model, };
             await Assert.That(mainWindow.Icon).IsNotNull();

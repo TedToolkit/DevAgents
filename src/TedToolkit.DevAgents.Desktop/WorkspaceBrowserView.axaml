@@ -11,7 +11,7 @@
                 <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" />
                 <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" />
             </StackPanel>
-            <Button Grid.Column="1" Command="{Binding ManageConnectionsCommand}" ToolTip.Tip="Repository access" IsVisible="{Binding !HasUnlinkedProject}">
+            <Button Grid.Column="1" Command="{Binding ManageConnectionsCommand}" ToolTip.Tip="{DynamicResource Loc.Workspace.RepositoryAccessTooltip}" IsVisible="{Binding !HasUnlinkedProject}">
                 <icons:MaterialIcon Kind="CogOutline" Width="18" Height="18" />
             </Button>
         </Grid>
@@ -19,12 +19,12 @@
         <ScrollViewer Grid.Row="2" IsVisible="{Binding ShowManagement}">
             <StackPanel Spacing="12">
                 <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="Projects" FontSize="20" FontWeight="SemiBold" />
-                    <Button Grid.Column="1" Command="{Binding DiscoverCommand}" ToolTip.Tip="Discover Git repositories">
+                    <TextBlock Text="{DynamicResource Loc.Nav.Projects}" FontSize="20" FontWeight="SemiBold" />
+                    <Button Grid.Column="1" Command="{Binding DiscoverCommand}" ToolTip.Tip="{DynamicResource Loc.Nav.DiscoverRepositories}">
                         <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
                     </Button>
                 </Grid>
-                <TextBlock Text="No Git repositories found in this folder." Classes="muted" IsVisible="{Binding !HasProjects}" />
+                <TextBlock Text="{DynamicResource Loc.Workspace.NoRepositoriesFound}" Classes="muted" IsVisible="{Binding !HasProjects}" />
                 <ItemsControl ItemsSource="{Binding Groups}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:WorkspaceProjectGroup">
@@ -63,45 +63,45 @@
                     IsEnabled="{Binding !IsBusy}">
                 <StackPanel Spacing="14">
                     <icons:MaterialIcon Kind="SourceRepository" Width="32" Height="32" Foreground="{DynamicResource PrototypeAccentTextBrush}" />
-                    <TextBlock Text="Connect repository" FontSize="22" FontWeight="SemiBold" />
+                    <TextBlock Text="{DynamicResource Loc.Workspace.ConnectRepositoryTitle}" FontSize="22" FontWeight="SemiBold" />
                     <StackPanel Spacing="10" IsVisible="{Binding NeedsRemoteSetup}">
-                        <TextBlock Text="Choose a hosting provider and enter an existing repository address." Classes="muted" TextWrapping="Wrap" />
+                        <TextBlock Text="{DynamicResource Loc.Workspace.RemoteSetupHint}" Classes="muted" TextWrapping="Wrap" />
                         <ComboBox ItemsSource="{Binding RemoteProviders}" SelectedItem="{Binding RemoteProvider}" HorizontalAlignment="Stretch" />
-                        <TextBox Text="{Binding RemoteAddress}" PlaceholderText="Repository HTTPS or SSH address" />
-                        <Button Classes="primary" Content="Connect" Command="{Binding ConfigureRemoteCommand}" HorizontalAlignment="Stretch" />
+                        <TextBox Text="{Binding RemoteAddress}" PlaceholderText="{DynamicResource Loc.Workspace.RemoteAddressPlaceholder}" />
+                        <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding ConfigureRemoteCommand}" HorizontalAlignment="Stretch" />
                     </StackPanel>
                     <StackPanel Spacing="10" IsVisible="{Binding HasGitHubRemote}">
                         <TextBlock Text="{Binding SelectedRemote.FullName}" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextWrapping="Wrap" />
                         <ComboBox ItemsSource="{Binding Remotes}" SelectedItem="{Binding SelectedRemote}"
-                                  IsVisible="{Binding NeedsRemoteChoice}" HorizontalAlignment="Stretch" PlaceholderText="Choose GitHub remote">
+                                  IsVisible="{Binding NeedsRemoteChoice}" HorizontalAlignment="Stretch" PlaceholderText="{DynamicResource Loc.Workspace.ChooseGitHubRemote}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="dto:GitRemote"><TextBlock Text="{Binding FullName}" /></DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasConnections}">
                             <ComboBox ItemsSource="{Binding Connections}" SelectedItem="{Binding SelectedConnection}"
-                                      PlaceholderText="Select GitHub connection" HorizontalAlignment="Stretch">
+                                      PlaceholderText="{DynamicResource Loc.Workspace.SelectGitHubConnection}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="dto:ConnectionObservation">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <TextBlock Text="{Binding Connection.LastKnownLogin}" />
-                                            <TextBlock Text="Connected" IsVisible="{Binding Connected}" Classes="muted" />
+                                            <TextBlock Text="{DynamicResource Loc.Common.Connected}" IsVisible="{Binding Connected}" Classes="muted" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
-                            <Button Grid.Column="1" Content="New token" Command="{Binding UseAnotherTokenCommand}" />
+                            <Button Grid.Column="1" Content="{DynamicResource Loc.Workspace.NewToken}" Command="{Binding UseAnotherTokenCommand}" />
                         </Grid>
                         <StackPanel Spacing="8" IsVisible="{Binding NeedsGitHubCredentials}">
-                            <TextBox Text="{Binding Token}" PasswordChar="●" PlaceholderText="GitHub personal access token" />
+                            <TextBox Text="{Binding Token}" PasswordChar="●" PlaceholderText="{DynamicResource Loc.Connection.TokenPlaceholder}" />
                             <TextBlock Text="{Binding ResourceOwnerHint}" FontWeight="SemiBold" />
-                            <TextBlock Text="Use a token scoped to this repository owner with Metadata, Issues and Contents read access."
+                            <TextBlock Text="{DynamicResource Loc.Workspace.TokenScopeHint}"
                                        Classes="muted" TextWrapping="Wrap" />
-                            <CheckBox Content="Allow session-only access if the vault is unavailable" IsChecked="{Binding AllowSessionOnly}" />
+                            <CheckBox Content="{DynamicResource Loc.Connection.AllowSessionOnlyShort}" IsChecked="{Binding AllowSessionOnly}" />
                         </StackPanel>
-                        <Button Classes="primary" Content="Connect GitHub" Command="{Binding LinkGitHubCommand}" HorizontalAlignment="Stretch" />
-                        <Button Content="Relink existing checkout" Command="{Binding RelinkCommand}" IsVisible="{Binding CanRelink}" />
+                        <Button Classes="primary" Content="{DynamicResource Loc.Connection.ConnectGitHub}" Command="{Binding LinkGitHubCommand}" HorizontalAlignment="Stretch" />
+                        <Button Content="{DynamicResource Loc.Workspace.RelinkCheckout}" Command="{Binding RelinkCommand}" IsVisible="{Binding CanRelink}" />
                     </StackPanel>
                     <StackPanel Spacing="8" IsVisible="{Binding HasUnmanagedRemote}">
                         <ItemsControl ItemsSource="{Binding SelectedEntry.Checkout.Remotes}">
@@ -112,26 +112,26 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock Text="{Binding UnmanagedRemoteMessage}" Classes="muted" TextWrapping="Wrap" />
-                        <Button Content="Refresh Git remotes" Command="{Binding DiscoverCommand}" HorizontalAlignment="Left" />
+                        <Button Content="{DynamicResource Loc.Workspace.RefreshGitRemotes}" Command="{Binding DiscoverCommand}" HorizontalAlignment="Left" />
                     </StackPanel>
                 </StackPanel>
             </Border>
             <TabControl Grid.Row="1" x:Name="ProjectTabs" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding HasProject}">
-                <TabItem Header="Issues">
+                <TabItem Header="{DynamicResource Loc.Issues.Tab}">
                     <Grid>
                     <Grid IsVisible="{Binding HasProject}" RowDefinitions="Auto,Auto,*,Auto,*" RowSpacing="9" Margin="0,9">
                         <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-                            <TextBox Text="{Binding Search}" PlaceholderText="Search Issues" />
-                            <ToggleButton Grid.Column="1" IsChecked="{Binding CandidatesOnly}" Content="Candidates" ToolTip.Tip="Show matching Issues only" />
-                            <ComboBox Grid.Column="2" ItemsSource="{Binding IssueStateFilters}" SelectedItem="{Binding IssueStateFilter}" />
-                            <Button Grid.Column="3" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh Issues">
+                            <TextBox Text="{Binding Search}" PlaceholderText="{DynamicResource Loc.Issues.SearchPlaceholder}" />
+                            <ToggleButton Grid.Column="1" IsChecked="{Binding CandidatesOnly}" Content="{DynamicResource Loc.Issues.Candidates}" ToolTip.Tip="{DynamicResource Loc.Issues.CandidatesTooltip}" />
+                            <ComboBox Grid.Column="2" ItemsSource="{Binding IssueStateFilters}" SelectedItem="{Binding SelectedIssueStateFilter}" />
+                            <Button Grid.Column="3" Command="{Binding RefreshCommand}" ToolTip.Tip="{DynamicResource Loc.Issues.RefreshTooltip}">
                                 <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
                             </Button>
                         </Grid>
                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
                             <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Content="Reconnect GitHub" IsVisible="{Binding NeedsReconnect}" Command="{Binding ManageConnectionsCommand}" />
-                            <ToggleButton Grid.Column="2" IsChecked="{Binding NewestFirst}" ToolTip.Tip="Newest Issue number first">
+                            <Button Grid.Column="1" Content="{DynamicResource Loc.Issues.ReconnectGitHub}" IsVisible="{Binding NeedsReconnect}" Command="{Binding ManageConnectionsCommand}" />
+                            <ToggleButton Grid.Column="2" IsChecked="{Binding NewestFirst}" ToolTip.Tip="{DynamicResource Loc.Issues.NewestFirstTooltip}">
                                 <icons:MaterialIcon Kind="SortDescending" Width="18" Height="18" />
                             </ToggleButton>
                         </Grid>
@@ -158,7 +158,7 @@
                                         <StackPanel Grid.Column="2" Spacing="4">
                                             <TextBlock Text="{Binding Issue.State}" Classes="muted" />
                                             <icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" IsVisible="{Binding IsCandidate}"
-                                                                ToolTip.Tip="Matches intake rules" />
+                                                                ToolTip.Tip="{DynamicResource Loc.Issues.MatchesIntakeTooltip}" />
                                         </StackPanel>
                                     </Grid>
                                 </DataTemplate>
@@ -168,7 +168,7 @@
                         <ScrollViewer Grid.Row="4">
                             <StackPanel Spacing="9">
                                 <TextBlock Text="{Binding SelectedIssue.Issue.Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                <Button Click="OpenIssue" HorizontalAlignment="Left" ToolTip.Tip="{Binding SelectedIssue.Issue.Url}" Content="Open on GitHub" />
+                                <Button Click="OpenIssue" HorizontalAlignment="Left" ToolTip.Tip="{Binding SelectedIssue.Issue.Url}" Content="{DynamicResource Loc.Issues.OpenOnGitHub}" />
                                 <TextBlock Text="{Binding SelectedIssue.Issue.Body}" TextWrapping="Wrap" />
                                 <ItemsControl ItemsSource="{Binding SelectedIssue.Issue.Assignees}">
                                     <ItemsControl.ItemTemplate>
@@ -183,16 +183,16 @@
                     </Grid>
                     </Grid>
                 </TabItem>
-                <TabItem Header="Tasks">
-                    <TextBlock Text="Task preparation is unavailable." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TabItem Header="{DynamicResource Loc.Nav.Tasks}">
+                    <TextBlock Text="{DynamicResource Loc.Issues.TasksUnavailable}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </TabItem>
-                <TabItem Header="Reviews">
-                    <TextBlock Text="Review synchronization is unavailable." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TabItem Header="{DynamicResource Loc.Nav.Reviews}">
+                    <TextBlock Text="{DynamicResource Loc.Reviews.Unavailable}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </TabItem>
-                <TabItem Header="Settings">
+                <TabItem Header="{DynamicResource Loc.ProjectSettings.Tab}">
                     <ScrollViewer IsVisible="{Binding HasProject}">
                         <StackPanel Spacing="10" Margin="0,12">
-                            <TextBlock Text="Connection" Classes="section" />
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.Connection}" Classes="section" />
                             <ComboBox ItemsSource="{Binding Connections}" SelectedItem="{Binding ProjectConnection}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="dto:ConnectionObservation">
@@ -200,21 +200,21 @@
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
-                            <TextBlock Text="Target branch override" />
-                            <TextBox Text="{Binding TargetBranch, UpdateSourceTrigger=LostFocus}" PlaceholderText="Repository default branch" />
-                            <TextBlock Text="Issue refresh interval (seconds)" />
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.TargetBranchOverride}" />
+                            <TextBox Text="{Binding TargetBranch, UpdateSourceTrigger=LostFocus}" PlaceholderText="{DynamicResource Loc.ProjectSettings.DefaultBranchPlaceholder}" />
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.IssueRefreshInterval}" />
                             <TextBox Text="{Binding Interval, UpdateSourceTrigger=LostFocus}" />
-                            <TextBlock Text="Issue intake" Classes="section" Margin="0,10,0,0" />
-                            <TextBlock Text="Open Issues matching all enabled conditions" Classes="muted" />
-                            <TextBlock Text="Assignee" />
-                            <ComboBox ItemsSource="{Binding AssigneeModes}" SelectedItem="{Binding AssigneeMode}" HorizontalAlignment="Stretch" />
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.IssueIntake}" Classes="section" Margin="0,10,0,0" />
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.IssueIntakeHint}" Classes="muted" />
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.Assignee}" />
+                            <ComboBox ItemsSource="{Binding AssigneeModeOptions}" SelectedItem="{Binding SelectedAssigneeMode}" HorizontalAlignment="Stretch" />
                             <ComboBox ItemsSource="{Binding Assignees}" SelectedItem="{Binding SelectedAssignee}"
-                                      PlaceholderText="Specific account" HorizontalAlignment="Stretch">
+                                      PlaceholderText="{DynamicResource Loc.ProjectSettings.SpecificAccountPlaceholder}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:WorkspaceChoice"><TextBlock Text="{Binding Title}" /></DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
-                            <TextBlock Text="Required labels" />
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.RequiredLabels}" />
                             <ItemsControl ItemsSource="{Binding Labels}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:WorkspaceLabelOption">
@@ -222,7 +222,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="Milestone" />
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.Milestone}" />
                             <ComboBox ItemsSource="{Binding Milestones}" SelectedItem="{Binding SelectedMilestone}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:WorkspaceChoice"><TextBlock Text="{Binding Title}" /></DataTemplate>
@@ -232,22 +232,22 @@
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
-                <TabItem Header="Setup">
+                <TabItem Header="{DynamicResource Loc.Setup.Tab}">
                     <StackPanel Spacing="10" Margin="0,12">
-                        <TextBlock Text="Engineering guidance" Classes="section" />
+                        <TextBlock Text="{DynamicResource Loc.Setup.EngineeringGuidance}" Classes="section" />
                         <TextBlock Text="{Binding GuidanceStatus}" Classes="muted" TextWrapping="Wrap" />
                         <ItemsControl ItemsSource="{Binding SelectedProject.Guidance.Files}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="dto:GuidanceFile">
                                     <Grid ColumnDefinitions="*,Auto" Margin="0,6">
                                         <TextBlock Text="{Binding Path}" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="1" Text="Present" IsVisible="{Binding Present}" />
-                                        <TextBlock Grid.Column="1" Text="Missing" IsVisible="{Binding !Present}" />
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Common.Present}" IsVisible="{Binding Present}" />
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Common.Missing}" IsVisible="{Binding !Present}" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Button Command="{Binding RefreshCommand}" Content="Check target revision" HorizontalAlignment="Left" />
+                        <Button Command="{Binding RefreshCommand}" Content="{DynamicResource Loc.Setup.CheckTargetRevision}" HorizontalAlignment="Left" />
                     </StackPanel>
                 </TabItem>
             </TabControl>

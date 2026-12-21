@@ -60,11 +60,12 @@ internal sealed class WorkspaceDesktopTests
         {
             var runtimeFixture = new RuntimeFixture();
             using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var appearance = new AppearanceFixture().CreateService();
             var agents = new AgentWorkflow(runtimeFixture, runtime);
             var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
             var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
-                runtime, tools, fixture.Service);
+                runtime, tools, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -120,12 +121,13 @@ internal sealed class WorkspaceDesktopTests
         {
             var runtimeFixture = new RuntimeFixture();
             using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var appearance = new AppearanceFixture().CreateService();
             var delayed = new DelayedAgent();
             var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
             var issueWorkflow = new IssueWorkflow(new AgentWorkflow(runtimeFixture, runtime), repositories);
             var model = new WorkspaceViewModel(delayed, repositories, issueWorkflow,
-                runtime, tools, fixture.Service);
+                runtime, tools, fixture.Service, appearance);
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
             model.Prompt = "Original workspace analysis";
             var run = model.AnalyzeCommand.ExecuteAsync(null);

@@ -9,11 +9,11 @@
         <Border x:Name="RecentPanel" Classes="panel" Padding="24" Width="550" IsVisible="{Binding HasRecentWorkspaces}">
             <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16">
                 <StackPanel Spacing="5">
-                    <TextBlock Text="Recent workspaces" FontSize="22" FontWeight="SemiBold" />
-                    <TextBlock Text="Open a folder to discover its Git projects." Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="{DynamicResource Loc.Welcome.RecentWorkspaces}" FontSize="22" FontWeight="SemiBold" />
+                    <TextBlock Text="{DynamicResource Loc.Welcome.RecentSubtitle}" Classes="muted" TextWrapping="Wrap" />
                 </StackPanel>
-                <TextBox Grid.Row="1" Text="{Binding RecentSearch}" PlaceholderText="Find a workspace" />
-                <TextBlock Grid.Row="2" Text="No matching workspaces" Classes="muted" Margin="0,12" IsVisible="{Binding !HasMatchingRecentWorkspaces}" />
+                <TextBox Grid.Row="1" Text="{Binding RecentSearch}" PlaceholderText="{DynamicResource Loc.Welcome.SearchPlaceholder}" />
+                <TextBlock Grid.Row="2" Text="{DynamicResource Loc.Welcome.NoMatchingWorkspaces}" Classes="muted" Margin="0,12" IsVisible="{Binding !HasMatchingRecentWorkspaces}" />
                 <ListBox Grid.Row="2" IsVisible="{Binding HasMatchingRecentWorkspaces}" x:Name="RecentList" ItemsSource="{Binding VisibleRecentWorkspaces}"
                          DoubleTapped="OpenRecent" MinHeight="150" MaxHeight="380">
                     <ListBox.ItemTemplate>
@@ -23,12 +23,12 @@
                                 <StackPanel Grid.Column="1" Spacing="3">
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding Path}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="Folder unavailable" IsVisible="{Binding !Available}" Classes="muted" />
+                                    <TextBlock Text="{DynamicResource Loc.Welcome.FolderUnavailable}" IsVisible="{Binding !Available}" Classes="muted" />
                                 </StackPanel>
                                 <Grid.ContextMenu>
                                     <ContextMenu>
-                                        <MenuItem Header="Show in folder" Click="RevealRecent" />
-                                        <MenuItem Header="Remove from list" Click="ForgetRecent" />
+                                        <MenuItem Header="{DynamicResource Loc.Welcome.ShowInFolder}" Click="RevealRecent" />
+                                        <MenuItem Header="{DynamicResource Loc.Welcome.RemoveFromList}" Click="ForgetRecent" />
                                     </ContextMenu>
                                 </Grid.ContextMenu>
                             </Grid>
@@ -39,11 +39,11 @@
         </Border>
         <StackPanel Width="255" VerticalAlignment="Center" Spacing="14">
             <vm:DevAgentsLogo x:Name="WelcomeLogo" Width="50" Height="50" HorizontalAlignment="Left" />
-            <TextBlock Text="DevAgents" FontSize="29" FontWeight="SemiBold" />
+            <TextBlock Text="{DynamicResource Loc.Common.AppName}" FontSize="29" FontWeight="SemiBold" />
             <Button Classes="primary" Click="OpenFolder" HorizontalAlignment="Stretch" IsEnabled="{Binding !IsBusy}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <icons:MaterialIcon Kind="FolderOpenOutline" Width="19" Height="19" />
-                    <TextBlock Text="Open Folder" />
+                    <TextBlock Text="{DynamicResource Loc.Menu.OpenFolder}" />
                 </StackPanel>
             </Button>
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" />

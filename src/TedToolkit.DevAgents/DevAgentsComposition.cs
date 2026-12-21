@@ -1,9 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 
 using TedToolkit.DevAgents.Application;
-
 using TedToolkit.DevAgents.Desktop;
 using TedToolkit.DevAgents.Infrastructure.Agents;
+using TedToolkit.DevAgents.Infrastructure.Appearance;
 
 namespace TedToolkit.DevAgents;
 
@@ -12,15 +12,25 @@ internal static class DevAgentsComposition
     public static ServiceProvider CreateDefault()
     {
         var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE");
-        var settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "runtime.json");
-        return Create(new CodexRuntimeOptions(executable), new RuntimePreferenceStoreOptions(settings));
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents");
+        return Create(
+            new CodexRuntimeOptions(executable),
+            new RuntimePreferenceStoreOptions(Path.Combine(root, "runtime.json")),
+            appearance: new AppearancePreferenceStoreOptions(Path.Combine(root, "appearance.json")));
     }
 
-    public static ServiceProvider Create(CodexRuntimeOptions runtime, RuntimePreferenceStoreOptions preferences, TimeProvider? time = null)
+    public static ServiceProvider Create(
+        CodexRuntimeOptions runtime,
+        RuntimePreferenceStoreOptions preferences,
+        TimeProvider? time = null,
+        AppearancePreferenceStoreOptions? appearance = null)
     {
+        var appearanceOptions = appearance ?? new(
+            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!, "appearance.json"));
         var services = new ServiceCollection();
         services.AddSingleton(runtime);
         services.AddSingleton(preferences);
+        services.AddSingleton(appearanceOptions);
         services.AddSingleton(time ?? TimeProvider.System);
         services.AddTedToolkitDevAgentsModule();
         return services.BuildServiceProvider(new ServiceProviderOptions() { ValidateOnBuild = true, ValidateScopes = true, });

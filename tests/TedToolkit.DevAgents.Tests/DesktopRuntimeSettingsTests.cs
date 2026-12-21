@@ -21,6 +21,7 @@ internal sealed class DesktopRuntimeSettingsTests
             var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var fixture = new RuntimeFixture() { InspectionGate = gate, };
             using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var appearance = new AppearanceFixture().CreateService();
             var agents = new AgentWorkflow(fixture, runtime);
             var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new InstalledPassenger());
@@ -30,7 +31,8 @@ internal sealed class DesktopRuntimeSettingsTests
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore());
-            var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository), runtime, tools, workspace);
+            var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository),
+                runtime, tools, workspace, appearance);
             var settings = new RuntimeSettingsView() { DataContext = model, };
             var window = new Window() { Content = settings, };
             window.Show();

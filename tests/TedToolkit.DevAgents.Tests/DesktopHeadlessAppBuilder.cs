@@ -1,7 +1,10 @@
 using Avalonia;
 using Avalonia.Headless;
 
+using SukiUI;
+
 using TedToolkit.DevAgents.Desktop;
+using TedToolkit.Localizations;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -17,7 +20,37 @@ internal static class DesktopHeadlessAppBuilder
         await _dispatchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await _session.Value.Dispatch<T>(action, cancellationToken).ConfigureAwait(false);
+            return await _session.Value.Dispatch(async () =>
+            {
+                var previousCulture = LocalizationSettings.Culture;
+                var previousTheme = Avalonia.Application.Current?.RequestedThemeVariant;
+                try
+                {
+                    return await action().ConfigureAwait(true);
+                }
+                finally
+                {
+                    LocalizationSettings.Culture = previousCulture;
+                    DesktopLocalizationResources.Apply(Avalonia.Application.Current);
+                    if (Avalonia.Application.Current is { } application)
+                    {
+                        var sukiTheme = application.Styles.OfType<SukiTheme>().FirstOrDefault();
+                        if (sukiTheme is not null)
+                        {
+                            sukiTheme.Locale = previousCulture;
+                            if (previousTheme is not null)
+                            {
+                                sukiTheme.ChangeBaseTheme(previousTheme);
+                            }
+                        }
+
+                        if (previousTheme is not null)
+                        {
+                            application.RequestedThemeVariant = previousTheme;
+                        }
+                    }
+                }
+            }, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
