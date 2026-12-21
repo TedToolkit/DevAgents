@@ -156,6 +156,25 @@ internal sealed class ApplyTests
         await Assert.That(() => TaskAdmission.Apply(Empty(), Prepare([source,]), proposal, _targets)).Throws<InvalidDataException>();
     }
 
+    /// <summary>
+    /// Equivalent requirements on explicitly distinct branches are independent deliveries even within a single native Issue.
+    /// </summary>
+    [Test]
+    public async Task AllowsIdenticalOutcomeOnDistinctTargetsAsync()
+    {
+        var source = Source(10);
+        var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision,
+                [new("r1", "Outcome", "development"), new("r2", "Outcome", "release"),]),],
+            [Delivery("main", source, "r1", "Outcome"), Delivery("release", source, "r2", "Outcome") with { TargetBranch = "release", },],
+            [], [], "Same outcome on two targets");
+        var targets = new Dictionary<string, string>(_targets) { ["release"] = new('b', 40), };
+        var result = TaskAdmission.Apply(Empty(), Prepare([source,]), proposal, targets);
+        await Assert.That(result.Tasks.Count).IsEqualTo(2);
+        await Assert.That(result.Tasks.Select(task => task.Current.TargetBranch)).Contains("development");
+        await Assert.That(result.Tasks.Select(task => task.Current.TargetBranch)).Contains("release");
+        TaskProjectData.Validate(result, result.WorkspaceId, result.Project);
+    }
+
     private static TaskProjectData Empty()
     {
         return TaskProjectData.Empty(Guid.NewGuid(), _project);

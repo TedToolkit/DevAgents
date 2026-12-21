@@ -54,6 +54,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public string? UnavailableBranch { get; set; }
 
+    public string? TargetRevisionOverride { get; set; }
+
     public TaskCompletionSource? IssueGate { get; set; }
 
     public TaskCompletionSource IssueStarted { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -125,7 +127,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
             throw new ProviderReadException("Controlled missing branch.", false, false);
         }
 
-        return Task.FromResult(new string(branch == "main" ? 'a' : 'b', 40));
+        return Task.FromResult(TargetRevisionOverride ?? new(branch == "main" ? 'a' : 'b', 40));
     }
 
     public async Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(long id, string token, CancellationToken cancellationToken)

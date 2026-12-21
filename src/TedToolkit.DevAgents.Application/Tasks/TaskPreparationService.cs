@@ -168,14 +168,18 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
                 }
             }
 
+            PreparationQuestion[] questions = [];
             if (preparation.Queue)
             {
-                TaskAdmission.QueueCompleteSelection(tasks, preparation.Sources, Revisions(targets));
+                var revisions = Revisions(targets);
+                TaskAdmission.QueueCompleteSelection(tasks, preparation.Sources, revisions);
+                questions = TaskAdmission.QueueContextQuestions(tasks, preparation.Sources, revisions);
             }
 
             return WithPreparation(data with { Tasks = tasks.ToArray(), }, preparation with
             {
-                Status = PreparationStatus.Prepared, TaskIds = linked, Questions = [], Diagnostic = null,
+                Status = questions.Length == 0 ? PreparationStatus.Prepared : PreparationStatus.NeedsInput,
+                TaskIds = linked, Questions = questions, Diagnostic = null,
             });
         }
 
@@ -187,7 +191,9 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         var proposal = Parse(result);
         preparation = WithStructuredProposal(preparation, proposal);
         await PersistAttemptAsync(claim, preparation, cancellationToken).ConfigureAwait(false);
-        var branches = Branches(proposal, data);
+        var previouslyLinked = TaskAdmission.LinkedTasks(data.Tasks, preparation.Sources);
+        var branches = Branches(proposal, data).Concat(data.Tasks.Where(task => previouslyLinked.Contains(task.Id))
+                .Select(task => task.Current.TargetBranch)).Distinct(StringComparer.Ordinal).ToArray();
         foreach (var branch in branches.Where(branch => !targets.ContainsKey(branch)))
         {
             try

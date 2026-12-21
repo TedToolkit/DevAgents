@@ -99,6 +99,7 @@ internal sealed class TaskAdmission
         if (_preparation.Queue)
         {
             QueueCompleteSelection(_tasks, _preparation.Sources, _targets);
+            questions.AddRange(QueueContextQuestions(_tasks, _preparation.Sources, _targets));
         }
 
         var result = _preparation with
@@ -142,6 +143,17 @@ internal sealed class TaskAdmission
         }
     }
 
+    internal static PreparationQuestion[] QueueContextQuestions(IReadOnlyList<PreparedTask> tasks, IReadOnlyList<ObservedIssue> sources,
+        IReadOnlyDictionary<string, string> targets)
+    {
+        var selected = sources.Select(source => (source.Issue.Id, source.Revision)).ToHashSet();
+        return tasks.Where(task => task.QueueOrder is null
+                && task.Current.Sources.All(source => selected.Contains((source.Snapshot.Issue.Id, source.Snapshot.Revision)))
+                && (!targets.TryGetValue(task.Current.TargetBranch, out var revision) || revision != task.Current.PlanningRevision))
+            .SelectMany(task => task.Current.Sources.Select(source => new PreparationQuestion(source.Snapshot.Issue.Id, "",
+                $"Task {task.Reference}'s target planning revision changed. Reconcile its definition before queueing."))).ToArray();
+    }
+
     private void ReadInventories(IReadOnlyList<PlannerProposal.Inventory> inventories)
     {
         var seen = new HashSet<(long, string)>();
@@ -181,7 +193,7 @@ internal sealed class TaskAdmission
         }
 
         var items = new List<SourceRequirement>();
-        var uniqueText = new HashSet<string>(StringComparer.Ordinal);
+        var uniqueText = new HashSet<(string Text, string Target)>();
         foreach (var item in proposed)
         {
             RequireText(item.Id);
@@ -189,7 +201,7 @@ internal sealed class TaskAdmission
             var requirement = existing is null
                 ? new SourceRequirement(Guid.NewGuid().ToString("N"), item.Text, item.TargetBranch ?? _preparation.EffectiveTarget) : item;
             if (!_requirements.TryAdd((source.Issue.Id, source.Revision, item.Id), requirement)
-                || !uniqueText.Add(Normalize(item.Text)))
+                || !uniqueText.Add((Normalize(item.Text), requirement.TargetBranch ?? _preparation.EffectiveTarget)))
             {
                 throw new InvalidDataException("The proposal repeats a source requirement.");
             }
@@ -571,7 +583,7 @@ internal sealed class TaskAdmission
         builder.Append(';');
     }
 
-    private static string Normalize(string text)
+    internal static string Normalize(string text)
     {
         return string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
     }

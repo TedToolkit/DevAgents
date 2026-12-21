@@ -26,7 +26,9 @@ internal sealed class RoundTripTests
             {
                 var request = new TaskPreparation(id, [Source(project),], "development", false, PreparationStatus.NeedsInput,
                     [], [], [], null, "Clarify");
-                await claim.WriteAsync(claim.Data with { Preparations = [request,], }, CancellationToken.None).ConfigureAwait(false);
+                var before = claim.Data;
+                await claim.WriteAsync(before with { Preparations = [request,], }, CancellationToken.None).ConfigureAwait(false);
+                await Assert.That(() => claim.WriteAsync(before, CancellationToken.None)).Throws<InvalidOperationException>();
             }
 
             var reopened = await new TaskProjectStore(root).ReadAsync(workspace, project, CancellationToken.None).ConfigureAwait(false);
@@ -57,8 +59,10 @@ internal sealed class RoundTripTests
             var claim = await store.ClaimAsync(workspace, project, CancellationToken.None).ConfigureAwait(false);
             await using (claim.ConfigureAwait(false))
             {
+                var attempt = new PreparationAttempt(DateTimeOffset.UnixEpoch, RuntimeKind.Codex, "fixture", "session", "run", null,
+                    Targets: [new("development", new string('a', 40)),]);
                 var request = new TaskPreparation(id, [Source(project),], "development", false, PreparationStatus.Preparing,
-                    [], [], [], null, null);
+                    [attempt,], [], [], null, null);
                 await claim.WriteAsync(claim.Data with { Preparations = [request,], }, CancellationToken.None).ConfigureAwait(false);
                 var active = await store.ReadAsync(workspace, project, CancellationToken.None).ConfigureAwait(false);
                 await Assert.That(active.Preparations.Single().Status).IsEqualTo(PreparationStatus.Preparing);
@@ -67,7 +71,14 @@ internal sealed class RoundTripTests
             var reopened = await store.ReadAsync(workspace, project, CancellationToken.None).ConfigureAwait(false);
             await Assert.That(reopened.Preparations.Single().Status).IsEqualTo(PreparationStatus.Interrupted);
             var path = Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories).Single();
-            var node = JsonNode.Parse(await File.ReadAllTextAsync(path, CancellationToken.None).ConfigureAwait(false))!;
+            var original = await File.ReadAllTextAsync(path, CancellationToken.None).ConfigureAwait(false);
+            var node = JsonNode.Parse(original)!;
+            node["preparations"]![0]!["attempts"]![0]!["targets"] = new JsonArray() { null, };
+            var corruptAttempt = node.ToJsonString();
+            await File.WriteAllTextAsync(path, corruptAttempt, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(() => store.ReadAsync(workspace, project, CancellationToken.None)).Throws<InvalidDataException>();
+            await Assert.That(await File.ReadAllTextAsync(path, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(corruptAttempt);
+            node = JsonNode.Parse(original)!;
             node["preparations"]![0]!["sources"] = new JsonArray();
             var invalid = node.ToJsonString();
             await File.WriteAllTextAsync(path, invalid, CancellationToken.None).ConfigureAwait(false);

@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Issues;
 
@@ -16,7 +18,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         ArgumentNullException.ThrowIfNull(data);
         if (data.SchemaVersion != 1 || data.WorkspaceId != workspaceId || data.Project != project || data.Revision < 0
             || data.Tasks is null || data.Preparations is null || data.Inventories is null
-            || data.Tasks.Any(task => task is null || task.Id == Guid.Empty || task.Number <= 0 || task.Revisions is not { Count: > 0, })
+            || data.Tasks.Any(task => task is null || task.Id == Guid.Empty || task.Number <= 0 || task.Revisions is not { Count: > 0, }
+                || task.Revisions.Any(definition => definition is null))
             || data.Tasks.Select(task => task.Id).Distinct().Count() != data.Tasks.Count
             || data.Tasks.Select(task => task.Number).Distinct().Count() != data.Tasks.Count
             || data.Tasks.Any(task => task.QueueOrder <= 0)
@@ -27,14 +30,14 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         }
 
         var inventories = ValidateInventories(data);
-        var ids = data.Tasks.Select(task => task.Id).ToHashSet();
+        var targets = data.Tasks.ToDictionary(task => task.Id, task => task.Current.TargetBranch);
         foreach (var task in data.Tasks)
         {
-            ValidateRevisions(data.Project, task, inventories, ids);
+            ValidateRevisions(data.Project, task, inventories, targets);
         }
 
         ValidateCurrentCoverage(data.Tasks);
-        ValidatePreparations(data, ids);
+        ValidatePreparations(data, targets.Keys.ToHashSet());
         TaskAdmission.ValidateGraph(data.Tasks);
     }
 
@@ -47,6 +50,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 || inventory.Requirements.Any(requirement => requirement is null || string.IsNullOrWhiteSpace(requirement.Id)
                     || string.IsNullOrWhiteSpace(requirement.Text) || string.IsNullOrWhiteSpace(requirement.TargetBranch))
                 || inventory.Requirements.Select(item => item.Id).Distinct().Count() != inventory.Requirements.Count
+                || inventory.Requirements.Select(item => (TaskAdmission.Normalize(item.Text), item.TargetBranch)).Distinct().Count()
+                    != inventory.Requirements.Count
                 || !inventories.TryAdd((inventory.Source.Issue.Id, inventory.Source.Revision), inventory))
             {
                 throw new InvalidDataException("Persisted source requirements are malformed or duplicated.");
@@ -57,7 +62,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     }
 
     private static void ValidateRevisions(RepositoryIdentity project, PreparedTask task,
-        Dictionary<(long IssueId, string Revision), RequirementInventory> inventories, HashSet<Guid> ids)
+        Dictionary<(long IssueId, string Revision), RequirementInventory> inventories, Dictionary<Guid, string> targets)
     {
         TaskDefinition? prior = null;
         foreach (var definition in task.Revisions)
@@ -68,7 +73,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             }
 
             ValidateSources(project, definition, inventories);
-            ValidatePrerequisites(task.Id, definition.Prerequisites, ids);
+            ValidatePrerequisites(task.Id, definition.Prerequisites, targets);
             if (prior is not null && !PreservesIntent(prior, definition))
             {
                 throw new InvalidDataException("A persisted source-only revision changed an existing Task definition.");
@@ -141,24 +146,26 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             && IssueIntake.Revision(issue, project.RepositoryId) == source.Revision;
     }
 
-    private static void ValidatePrerequisites(in Guid taskId, IReadOnlyList<TaskPrerequisite> prerequisites, HashSet<Guid> ids)
+    private static void ValidatePrerequisites(in Guid taskId, IReadOnlyList<TaskPrerequisite> prerequisites,
+        Dictionary<Guid, string> targets)
     {
         var distinct = new HashSet<(Guid?, string?)>();
         foreach (var prerequisite in prerequisites)
         {
             if (prerequisite is null || string.IsNullOrWhiteSpace(prerequisite.RequiredOutcome)
                 || !distinct.Add((prerequisite.TaskId, prerequisite.ExternalIssue))
-                || !ValidPrerequisite(taskId, prerequisite, ids))
+                || !ValidPrerequisite(taskId, prerequisite, targets))
             {
                 throw new InvalidDataException("A persisted Task prerequisite is malformed or repeated.");
             }
         }
     }
 
-    private static bool ValidPrerequisite(in Guid owner, TaskPrerequisite prerequisite, HashSet<Guid> ids)
+    private static bool ValidPrerequisite(in Guid owner, TaskPrerequisite prerequisite, Dictionary<Guid, string> targets)
     {
         return prerequisite.TaskId is { } id
-            ? id != owner && ids.Contains(id) && prerequisite.ExternalIssue is null && !string.IsNullOrWhiteSpace(prerequisite.TargetBranch)
+            ? id != owner && targets.TryGetValue(id, out var branch) && prerequisite.ExternalIssue is null
+                && !string.IsNullOrWhiteSpace(branch) && prerequisite.TargetBranch == branch
             : prerequisite.ExternalIssue is { } external && TaskAdmission.IsNativeIssueUrl(external);
     }
 
@@ -216,13 +223,46 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 || preparation.Sources.Select(item => item.Issue.Id).Distinct().Count() != preparation.Sources.Count
                 || preparation.TaskIds?.All(ids.Contains) != true
                 || preparation.TaskIds.Distinct().Count() != preparation.TaskIds.Count
-                || preparation.Attempts?.Any(item => item is null) != false
+                || preparation.Attempts?.Any(item => !ValidAttempt(item)) != false
                 || preparation.Questions?.Any(item =>
                     item is null || string.IsNullOrWhiteSpace(item.Question)
                     || preparation.Sources.All(source => source.Issue.Id != item.IssueId)) != false)
             {
                 throw new InvalidDataException("A persisted preparation request is malformed.");
             }
+        }
+    }
+
+    private static bool ValidAttempt(PreparationAttempt? attempt)
+    {
+        if (attempt is null || attempt.StartedAt == default || (attempt.Runtime is { } runtime && !Enum.IsDefined(runtime))
+            || attempt.Targets?.Any(target => target is null || string.IsNullOrWhiteSpace(target.Branch)
+                || string.IsNullOrWhiteSpace(target.Revision)) == true
+            || attempt.ToolCalls?.Any(call => call is null || string.IsNullOrWhiteSpace(call.Server)
+                || string.IsNullOrWhiteSpace(call.Tool) || !Enum.IsDefined(call.Status)) == true)
+        {
+            return false;
+        }
+
+        if (attempt.Targets is { } targets
+            && targets.Select(target => target.Branch).Distinct(StringComparer.Ordinal).Count() != targets.Count)
+        {
+            return false;
+        }
+
+        if (attempt.StructuredProposal is not { } proposal)
+        {
+            return true;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(proposal);
+            return document.RootElement.ValueKind == JsonValueKind.Object;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 }

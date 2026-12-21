@@ -237,6 +237,33 @@ internal sealed class PrepareAsyncTests
         await Assert.That(task.QueueOrder).IsNull();
     }
 
+    /// <summary>
+    /// Repeating a covered selection after target drift preserves the Task and exposes withheld queue admission.
+    /// </summary>
+    [Test]
+    public async Task ObsoleteTargetDoesNotDuplicateOrQueueTaskAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(source);
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
+            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        TaskIssueSelection[] selection = [new(source.Issue.Id, source.Revision),];
+        var first = await service.PrepareAsync(project, selection, false, CancellationToken.None).ConfigureAwait(false);
+        fixture.TargetRevisionOverride = new('c', 40);
+        var retry = await service.PrepareAsync(project, selection, true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That(retry.TaskIds.Single()).IsEqualTo(first.TaskIds.Single());
+        await Assert.That(retry.Questions.Single().Question.Contains("target planning revision changed", StringComparison.Ordinal))
+            .IsTrue();
+        var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNull();
+        await Assert.That(view.Tasks.Single().CanQueue).IsFalse();
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+    }
+
     internal static RuntimeFixture CreateRuntime(ObservedIssue source)
     {
         var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("r1", "Deliver result"),]),],
