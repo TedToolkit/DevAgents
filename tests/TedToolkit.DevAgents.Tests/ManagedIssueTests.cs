@@ -152,6 +152,38 @@ internal sealed class ManagedIssueTests
         await Assert.That(failed.Diagnostic).IsNotNull();
     }
 
+    [Test]
+    public async Task PreparationClarificationReanalyzesOnlyOnceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime();
+        var resolved = runtimeFixture.Result;
+        var incomplete = JsonSerializer.Deserialize(resolved.FinalResponse!, IssueDefinitionJsonContext.Default.IssueDefinitionDraft)!
+            with { OpenQuestions = ["Which result is expected?",], };
+        runtimeFixture.Result = resolved with
+        {
+            FinalResponse = JsonSerializer.Serialize(incomplete, IssueDefinitionJsonContext.Default.IssueDefinitionDraft),
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var service = Service(fixture, runtimeFixture, runtime);
+        var context = await fixture.Service.CaptureTaskContextAsync(project, [source.Reference,], CancellationToken.None)
+            .ConfigureAwait(false);
+        var initial = (await service.EnsureCurrentAsync(context, [], CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(initial.OpenQuestions.Count).IsEqualTo(1);
+        runtimeFixture.Result = resolved;
+        PreparationClarification[] answers = [new(Guid.NewGuid(), "Use the existing outcome.", DateTimeOffset.UnixEpoch,
+            [new(source.Issue.Id, "", "Which result is expected?"),]),];
+        var updated = (await service.EnsureCurrentAsync(context, [], CancellationToken.None, answers).ConfigureAwait(false)).Single();
+        await Assert.That(updated.Version).IsEqualTo(2);
+        await Assert.That(updated.Provenance.Guidance).IsEqualTo("Use the existing outcome.");
+        await Assert.That(updated.OpenQuestions.Count).IsEqualTo(0);
+        var reused = (await service.EnsureCurrentAsync(context, [], CancellationToken.None, answers).ConfigureAwait(false)).Single();
+        await Assert.That(reused.Version).IsEqualTo(2);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
+    }
+
     private static RuntimeFixture CreateRuntime()
     {
         var fixture = new RuntimeFixture();
