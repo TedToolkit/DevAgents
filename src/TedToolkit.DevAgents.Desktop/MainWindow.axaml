@@ -85,17 +85,17 @@
     </suki:SukiWindow.RightWindowTitleBarControls>
     <Grid RowDefinitions="*,Auto" Background="{DynamicResource PrototypeCanvasBrush}">
         <Grid x:Name="OpenWorkspaceSurface" IsVisible="{Binding Browser.IsOpen}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="{Binding NavigationWidth, Mode=TwoWay}"
-                                  MinWidth="{Binding NavigationMinWidth}"
-                                  MaxWidth="{Binding NavigationMaxWidth}" />
-                <ColumnDefinition Width="{Binding NavigationSplitterWidth}" />
-                <ColumnDefinition Width="*" MinWidth="360" />
-                <ColumnDefinition Width="5" />
-                <ColumnDefinition Width="390" MinWidth="280" MaxWidth="680" />
-            </Grid.ColumnDefinitions>
-            <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
-                    BorderThickness="0,0,1,0" Padding="11,16" IsVisible="{Binding ShowNavigation}">
+            <SplitView x:Name="NavigationSplitView"
+                       DisplayMode="Inline"
+                       PanePlacement="Left"
+                       IsPaneOpen="{Binding ShowNavigation}"
+                       OpenPaneLength="{Binding NavigationPaneLength}"
+                       CompactPaneLength="0"
+                       PaneBackground="Transparent">
+                <SplitView.Pane>
+                    <Grid ColumnDefinitions="*,5">
+                        <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                                BorderThickness="0,0,1,0" Padding="11,16">
                 <Grid RowDefinitions="Auto,*" RowSpacing="10">
                     <StackPanel Spacing="9">
                         <Button Classes="nav" Classes.active="{Binding ShowTasks}" Command="{Binding OpenTasksCommand}">
@@ -144,12 +144,23 @@
                     </TreeView>
                 </Grid>
             </Border>
-            <GridSplitter x:Name="NavigationSplitter" Grid.Column="1"
-                          Background="{DynamicResource PrototypeGraphOutlineBrush}"
-                          ResizeDirection="Columns" HorizontalAlignment="Stretch"
-                          IsVisible="{Binding ShowNavigation}" />
-            <ContentControl Grid.Column="2" IsVisible="{Binding ShowTasks}"><vm:WorkspaceBrowserView DataContext="{Binding Browser}" /></ContentControl>
-            <Grid Grid.Column="2" Margin="22,20" RowDefinitions="Auto,*" RowSpacing="14" IsVisible="{Binding ShowReviews}">
+                        <Thumb x:Name="NavigationSplitter" Grid.Column="1" Width="5"
+                               Cursor="SizeWestEast"
+                               Background="{DynamicResource PrototypeGraphOutlineBrush}"
+                               DragStarted="NavigationSplitterDragStarted"
+                               DragDelta="NavigationSplitterDragDelta"
+                               DragCompleted="NavigationSplitterDragCompleted" />
+                    </Grid>
+                </SplitView.Pane>
+                <SplitView.Content>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="360" />
+                            <ColumnDefinition Width="5" />
+                            <ColumnDefinition Width="390" MinWidth="280" MaxWidth="680" />
+                        </Grid.ColumnDefinitions>
+                        <ContentControl Grid.Column="0" IsVisible="{Binding ShowTasks}"><vm:WorkspaceBrowserView DataContext="{Binding Browser}" /></ContentControl>
+                        <Grid Grid.Column="0" Margin="22,20" RowDefinitions="Auto,*" RowSpacing="14" IsVisible="{Binding ShowReviews}">
                 <StackPanel Spacing="5">
                     <TextBlock Text="{DynamicResource Loc.Reviews.Title}" FontSize="25" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding WorkspaceTitle}" Classes="muted" TextWrapping="Wrap" />
@@ -177,7 +188,7 @@
                     </Grid>
                 </Border>
             </Grid>
-            <ScrollViewer Grid.Column="2" IsVisible="{Binding ShowRepository}">
+            <ScrollViewer Grid.Column="0" IsVisible="{Binding ShowRepository}">
                 <StackPanel Margin="22,20" Spacing="16">
                     <TextBlock Text="{DynamicResource Loc.Repository.Title}" FontSize="25" FontWeight="SemiBold" />
                     <Border Classes="panel">
@@ -199,9 +210,9 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
-            <GridSplitter x:Name="ChatSplitter" Grid.Column="3" Background="{DynamicResource PrototypeGraphOutlineBrush}"
+            <GridSplitter x:Name="ChatSplitter" Grid.Column="1" Background="{DynamicResource PrototypeGraphOutlineBrush}"
                           ResizeDirection="Columns" HorizontalAlignment="Stretch" />
-            <Border Grid.Column="4" Background="{DynamicResource PrototypePanelBrush}" Padding="17,20,17,15">
+            <Border Grid.Column="2" Background="{DynamicResource PrototypePanelBrush}" Padding="17,20,17,15">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
                     <StackPanel Spacing="5">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -263,6 +274,9 @@
                     </StackPanel>
                 </Grid>
             </Border>
+                    </Grid>
+                </SplitView.Content>
+            </SplitView>
         </Grid>
         <ContentControl x:Name="WelcomeSurface" Grid.RowSpan="2" IsVisible="{Binding !Browser.IsOpen}">
             <vm:WorkspaceWelcomeView DataContext="{Binding Browser}" />

@@ -436,14 +436,18 @@ internal sealed class WorkspaceNavigationTests
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
 
-                var navSplitter = window.FindControl<GridSplitter>("NavigationSplitter");
+                var splitView = window.FindControl<SplitView>("NavigationSplitView");
+                var navSplitter = window.FindControl<Thumb>("NavigationSplitter");
                 var chatSplitter = window.FindControl<GridSplitter>("ChatSplitter");
                 var tree = window.FindControl<TreeView>("NavigationTree");
+                await Assert.That(splitView).IsNotNull();
                 await Assert.That(navSplitter).IsNotNull();
                 await Assert.That(chatSplitter).IsNotNull();
                 await Assert.That(tree).IsNotNull();
-                await Assert.That(navSplitter!.IsVisible).IsTrue();
-                await Assert.That(model.NavigationWidth.Value).IsEqualTo(270);
+                await Assert.That(splitView!.DisplayMode).IsEqualTo(SplitViewDisplayMode.Inline);
+                await Assert.That(splitView.IsPaneOpen).IsTrue();
+                await Assert.That(splitView.CompactPaneLength).IsEqualTo(0);
+                await Assert.That(splitView.OpenPaneLength).IsEqualTo(270);
                 await Assert.That(ScrollViewer.GetHorizontalScrollBarVisibility(tree!))
                     .IsEqualTo(ScrollBarVisibility.Disabled);
                 await Assert.That(ScrollViewer.GetAllowAutoHide(tree!)).IsTrue();
@@ -452,18 +456,21 @@ internal sealed class WorkspaceNavigationTests
                     await Assert.That(scrollBar.Opacity).IsEqualTo(0);
                 }
 
-                model.NavigationWidth = new(340);
+                model.ResizeNavigation(70);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.NavigationPaneLength).IsEqualTo(340);
+                await Assert.That(splitView.OpenPaneLength).IsEqualTo(340);
+
                 model.ToggleNavigationCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.ShowNavigation).IsFalse();
-                await Assert.That(model.NavigationWidth.Value).IsEqualTo(0);
-                await Assert.That(navSplitter.IsVisible).IsFalse();
+                await Assert.That(splitView.IsPaneOpen).IsFalse();
 
                 model.ToggleNavigationCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.ShowNavigation).IsTrue();
-                await Assert.That(model.NavigationWidth.Value).IsEqualTo(340);
-                await Assert.That(navSplitter.IsVisible).IsTrue();
+                await Assert.That(splitView.IsPaneOpen).IsTrue();
+                await Assert.That(splitView.OpenPaneLength).IsEqualTo(340);
 
                 await model.StopAsync().ConfigureAwait(true);
             }

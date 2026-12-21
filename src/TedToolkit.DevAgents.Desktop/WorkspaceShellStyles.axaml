@@ -77,4 +77,11 @@
         <Style Selector="TreeView.navigationTree:pointerover /template/ ScrollViewer /template/ ScrollBar">
             <Setter Property="Opacity" Value="1" />
         </Style>
+        <Style Selector="SplitView#NavigationSplitView:not(.resizing) /template/ Panel#PART_PaneRoot">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Width" Duration="0:0:0.2" Easing="CubicEaseOut" />
+                </Transitions>
+            </Setter>
+        </Style>
 </Styles>

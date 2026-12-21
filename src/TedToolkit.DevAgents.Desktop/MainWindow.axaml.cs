@@ -133,4 +133,24 @@ internal sealed partial class MainWindow : SukiWindow
 
         viewModel.OpenTasksCommand.Execute(null);
     }
+
+    private void NavigationSplitterDragStarted(object? sender, VectorEventArgs args)
+    {
+        NavigationSplitView.Classes.Add("resizing");
+    }
+
+    private void NavigationSplitterDragDelta(object? sender, VectorEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.ResizeNavigation(args.Vector.X);
+    }
+
+    private void NavigationSplitterDragCompleted(object? sender, VectorEventArgs args)
+    {
+        NavigationSplitView.Classes.Remove("resizing");
+    }
 }
