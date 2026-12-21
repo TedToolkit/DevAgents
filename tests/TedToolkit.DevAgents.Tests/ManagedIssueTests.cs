@@ -184,6 +184,27 @@ internal sealed class ManagedIssueTests
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
     }
 
+    [Test]
+    public async Task OlderCachedObservationCannotReplaceNewerAnalyzedSourceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var service = Service(fixture, runtimeFixture, runtime);
+        var original = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        fixture.Issues = [fixture.Issues[0] with { Body = "Changed source", UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(1), },];
+        var analyzed = await service.AnalyzeAsync(project, original.Id, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(analyzed.Current!.Source).IsNotEqualTo(original.Source.Reference);
+        var read = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(read.Source.Reference).IsEqualTo(analyzed.Source.Reference);
+        await Assert.That(read.IsStale).IsTrue();
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        read = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(read.IsStale).IsFalse();
+        await Assert.That(read.AnalysisState).IsEqualTo(ManagedIssueAnalysisState.Ready);
+    }
+
     private static RuntimeFixture CreateRuntime()
     {
         var fixture = new RuntimeFixture();
