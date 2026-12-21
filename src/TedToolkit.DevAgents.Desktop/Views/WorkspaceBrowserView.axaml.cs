@@ -9,6 +9,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Desktop.Models;
 using TedToolkit.DevAgents.Desktop.ViewModels;
 
 namespace TedToolkit.DevAgents.Desktop.Views;
@@ -18,6 +19,30 @@ internal sealed partial class WorkspaceBrowserView : UserControl
     public WorkspaceBrowserView()
     {
         InitializeComponent();
+    }
+
+    internal static bool CanOpenIssueUrl(Uri? url, ProjectObservation? project)
+    {
+        if (url is null || project is null || !string.IsNullOrEmpty(url.UserInfo))
+        {
+            return false;
+        }
+
+        if (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp)
+        {
+            return false;
+        }
+
+        var apiUri = project.Registration.Identity.ApiBaseUri;
+        if (project.Registration.Identity.Provider == RepositoryPlatform.GitHub
+            && string.Equals(apiUri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return url.Scheme == Uri.UriSchemeHttps
+                && string.Equals(url.Host, "github.com", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return string.Equals(url.Host, apiUri.Host, StringComparison.OrdinalIgnoreCase)
+            && url.Port == apiUri.Port;
     }
 
     private void SelectEntry(object? sender, RoutedEventArgs args)
@@ -55,26 +80,12 @@ internal sealed partial class WorkspaceBrowserView : UserControl
     {
         if (DataContext is not WorkspaceBrowserViewModel model
             || (model.IsIssueDetailOpen ? model.IssueDetailSource : model.SelectedIssue)?.Issue.Url is not { } url
-            || !url.IsAbsoluteUri || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp)
-            || model.SelectedProject?.Registration.Identity is not { } identity
-            || !IsProviderIssueUri(identity, url)
+            || !CanOpenIssueUrl(url, model.SelectedProject)
             || TopLevel.GetTopLevel(this) is not { } top)
         {
             return;
         }
 
         await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
-    }
-
-    private static bool IsProviderIssueUri(RepositoryIdentity identity, Uri issue)
-    {
-        if (identity.Provider == RepositoryPlatform.GitHub)
-        {
-            return issue.Scheme == Uri.UriSchemeHttps && string.Equals(issue.Host, "github.com", StringComparison.OrdinalIgnoreCase);
-        }
-
-        return issue.Scheme == identity.ApiBaseUri.Scheme
-            && issue.Port == identity.ApiBaseUri.Port
-            && string.Equals(issue.Host, identity.ApiBaseUri.Host, StringComparison.OrdinalIgnoreCase);
     }
 }

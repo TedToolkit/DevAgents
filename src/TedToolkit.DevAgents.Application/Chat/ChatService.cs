@@ -233,6 +233,12 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     private async Task PrepareIssueAsync(IChatProjectClaim claim, ChatContext context, ChatMessage owner, ChatProposal? prior,
         CancellationToken cancellationToken)
     {
+        if (context.Project.Provider != RepositoryPlatform.GitHub)
+        {
+            throw new InvalidOperationException(
+                "Native Issue publication currently requires a GitHub Project. Issue analysis remains available.");
+        }
+
         var scope = await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false);
         var evidence = await CaptureAsync(context, scope, cancellationToken).ConfigureAwait(false);
         var objective = prior?.Objective ?? owner.Text;

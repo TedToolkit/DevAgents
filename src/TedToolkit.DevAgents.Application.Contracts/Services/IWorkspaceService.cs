@@ -28,7 +28,9 @@ public interface IWorkspaceService
     Task CloseAsync(CancellationToken cancellationToken);
 
     Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken,
-        WorkspaceRemoteSelection? selection = null);
+        WorkspaceRemoteSelection? selection = null,
+        RepositoryPlatform provider = RepositoryPlatform.GitHub,
+        string? serverAddress = null);
 
     Task ConfigureRemoteAsync(string root, string relativePath, RepositoryPlatform provider, string address,
         CancellationToken cancellationToken);

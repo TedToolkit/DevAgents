@@ -114,28 +114,59 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial bool AllowSessionOnly { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsConnectionGitLab))]
+    [NotifyPropertyChangedFor(nameof(ConnectButtonText))]
+    [NotifyPropertyChangedFor(nameof(ConnectionTokenPlaceholder))]
+    public partial RepositoryPlatform ConnectionProvider { get; set; } = RepositoryPlatform.GitHub;
+
+    [ObservableProperty]
+    public partial string ConnectionServerAddress { get; set; } = "https://gitlab.com";
+
+    public bool IsConnectionGitLab
+    {
+        get
+        {
+            return ConnectionProvider == RepositoryPlatform.GitLab;
+        }
+    }
+
+    [ObservableProperty]
+    public partial string LinkServerAddress { get; set; } = "https://gitlab.com";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NeedsRemoteChoice))]
-    [NotifyPropertyChangedFor(nameof(HasGitHubRemote))]
+    [NotifyPropertyChangedFor(nameof(HasConnectableRemote))]
     [NotifyPropertyChangedFor(nameof(HasUnmanagedRemote))]
     public partial IReadOnlyList<GitRemote> Remotes { get; set; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRelink))]
     [NotifyPropertyChangedFor(nameof(ResourceOwnerHint))]
+    [NotifyPropertyChangedFor(nameof(LinkProvider))]
+    [NotifyPropertyChangedFor(nameof(ShowLinkServerAddress))]
+    [NotifyPropertyChangedFor(nameof(LinkConnections))]
+    [NotifyPropertyChangedFor(nameof(HasLinkConnections))]
+    [NotifyPropertyChangedFor(nameof(NeedsCredentials))]
+    [NotifyPropertyChangedFor(nameof(LinkButtonText))]
+    [NotifyPropertyChangedFor(nameof(LinkTokenPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(LinkTokenScopeHint))]
     public partial GitRemote? SelectedRemote { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NeedsRemoteChoice))]
     [NotifyPropertyChangedFor(nameof(HasConnections))]
+    [NotifyPropertyChangedFor(nameof(LinkConnections))]
+    [NotifyPropertyChangedFor(nameof(HasLinkConnections))]
+    [NotifyPropertyChangedFor(nameof(ProjectConnections))]
     [NotifyPropertyChangedFor(nameof(CanRelink))]
     public partial IReadOnlyList<ConnectionObservation> Connections { get; set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NeedsGitHubCredentials))]
+    [NotifyPropertyChangedFor(nameof(NeedsCredentials))]
     public partial bool EnterNewToken { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NeedsGitHubCredentials))]
+    [NotifyPropertyChangedFor(nameof(NeedsCredentials))]
     public partial ConnectionObservation? SelectedConnection { get; set; }
 
     [ObservableProperty]
@@ -181,7 +212,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasSelectedGroup))]
     [NotifyPropertyChangedFor(nameof(HasUnlinkedProject))]
     [NotifyPropertyChangedFor(nameof(NeedsRemoteSetup))]
-    [NotifyPropertyChangedFor(nameof(HasGitHubRemote))]
+    [NotifyPropertyChangedFor(nameof(HasConnectableRemote))]
     [NotifyPropertyChangedFor(nameof(HasUnmanagedRemote))]
     [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     [NotifyPropertyChangedFor(nameof(ActiveDirectory))]
@@ -198,6 +229,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasUnlinkedProject))]
     [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     [NotifyPropertyChangedFor(nameof(NeedsReconnect))]
+    [NotifyPropertyChangedFor(nameof(ProjectConnections))]
+    [NotifyPropertyChangedFor(nameof(ReconnectButtonText))]
+    [NotifyPropertyChangedFor(nameof(OpenIssueButtonText))]
     public partial ProjectObservation? SelectedProject { get; set; }
 
     public bool HasProject
@@ -232,11 +266,121 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    public bool HasGitHubRemote
+    public bool HasConnectableRemote
     {
         get
         {
             return Remotes.Count > 0;
+        }
+    }
+
+    public RepositoryPlatform LinkProvider
+    {
+        get
+        {
+            return SelectedRemote?.Platform ?? RepositoryPlatform.GitLab;
+        }
+    }
+
+    public bool ShowLinkServerAddress
+    {
+        get
+        {
+            return LinkProvider == RepositoryPlatform.GitLab;
+        }
+    }
+
+    public IReadOnlyList<ConnectionObservation> LinkConnections
+    {
+        get
+        {
+            return Connections
+                .Where(item => WorkspaceNavigationBuilder.MatchesRemoteConnection(SelectedRemote, LinkProvider, item.Connection))
+                .ToArray();
+        }
+    }
+
+    public bool HasLinkConnections
+    {
+        get
+        {
+            return LinkConnections.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<ConnectionObservation> ProjectConnections
+    {
+        get
+        {
+            if (SelectedProject is not { } project)
+            {
+                return [];
+            }
+
+            var identity = project.Registration.Identity;
+            return Connections
+                .Where(item => item.Connection.Provider == identity.Provider && item.Connection.ApiBaseUri == identity.ApiBaseUri)
+                .ToArray();
+        }
+    }
+
+    public string ConnectButtonText
+    {
+        get
+        {
+            return IsConnectionGitLab ? Localization.Connection.ConnectGitLab : Localization.Connection.ConnectGitHub;
+        }
+    }
+
+    public string ConnectionTokenPlaceholder
+    {
+        get
+        {
+            return IsConnectionGitLab ? Localization.Connection.GitLabTokenPlaceholder : Localization.Connection.TokenPlaceholder;
+        }
+    }
+
+    public string LinkButtonText
+    {
+        get
+        {
+            return ShowLinkServerAddress ? Localization.Connection.ConnectGitLab : Localization.Connection.ConnectGitHub;
+        }
+    }
+
+    public string LinkTokenPlaceholder
+    {
+        get
+        {
+            return ShowLinkServerAddress ? Localization.Connection.GitLabTokenPlaceholder : Localization.Connection.TokenPlaceholder;
+        }
+    }
+
+    public string LinkTokenScopeHint
+    {
+        get
+        {
+            return ShowLinkServerAddress ? Localization.Workspace.GitLabTokenScopeHint : Localization.Workspace.TokenScopeHint;
+        }
+    }
+
+    public string ReconnectButtonText
+    {
+        get
+        {
+            return SelectedProject?.Registration.Identity.Provider == RepositoryPlatform.GitLab
+                ? Localization.Issues.ReconnectGitLab
+                : Localization.Issues.ReconnectGitHub;
+        }
+    }
+
+    public string OpenIssueButtonText
+    {
+        get
+        {
+            return SelectedProject?.Registration.Identity.Provider == RepositoryPlatform.GitLab
+                ? Localization.Issues.OpenOnGitLab
+                : Localization.Issues.OpenOnGitHub;
         }
     }
 
@@ -254,7 +398,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         get
         {
-            return HasUnlinkedProject && !NeedsRemoteSetup && !HasGitHubRemote;
+            return HasUnlinkedProject && !NeedsRemoteSetup && !HasConnectableRemote;
         }
     }
 
@@ -276,12 +420,18 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    public bool NeedsGitHubCredentials
+    public bool NeedsCredentials
     {
         get
         {
-            return EnterNewToken || SelectedConnection?.Connected != true;
+            return EnterNewToken || SelectedConnection is not { Connected: true, }
+                || !IsValidLinkConnection(SelectedConnection);
         }
+    }
+
+    private bool IsValidLinkConnection(ConnectionObservation? candidate)
+    {
+        return candidate is not null && LinkConnections.Any(item => item.Connection.Id == candidate.Connection.Id);
     }
 
     public bool HasSelectedGroup
@@ -380,7 +530,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         get
         {
-            return SelectedRemote is { } remote && Connections.Any(item => item.Connected)
+            return SelectedRemote is { } remote && LinkConnections.Any(item => item.Connected)
                 && AllEntries
                     .Any(entry => entry.Project?.Registration.LastKnownFullName == remote.FullName
                         && entry.RelativePath != SelectedEntry?.RelativePath);
@@ -509,7 +659,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             if (SelectedProject is null)
             {
                 IssueStatus = SelectedEntry?.Checkout?.Diagnostic
-                    ?? (Remotes.Count == 0 ? Localization.Issues.NoProjectSelected : Localization.Workspace.ConnectGitHubToSync);
+                    ?? (Remotes.Count == 0 ? Localization.Issues.NoProjectSelected : Localization.Workspace.ConnectProviderToSync);
             }
             else
             {
@@ -518,6 +668,13 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
             OnPropertyChanged(nameof(ResourceOwnerHint));
             OnPropertyChanged(nameof(UnmanagedRemoteMessage));
+            OnPropertyChanged(nameof(ConnectButtonText));
+            OnPropertyChanged(nameof(ConnectionTokenPlaceholder));
+            OnPropertyChanged(nameof(LinkButtonText));
+            OnPropertyChanged(nameof(LinkTokenPlaceholder));
+            OnPropertyChanged(nameof(LinkTokenScopeHint));
+            OnPropertyChanged(nameof(ReconnectButtonText));
+            OnPropertyChanged(nameof(OpenIssueButtonText));
             if (IsOpen)
             {
                 ApplyState();
@@ -600,7 +757,18 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             await _settingsSave.ConfigureAwait(true);
             _workspaceGeneration++;
             ResetNavigation(true);
-            await RunAsync(() => _workspace.OpenAsync(path, CancellationToken.None)).ConfigureAwait(true);
+            Status = "";
+            try
+            {
+                await _workspace.OpenAsync(path, CancellationToken.None).ConfigureAwait(true);
+                ApplyState();
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
+                or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException or InvalidDataException)
+            {
+                Status = exception.Message;
+            }
+
             await ReadRecentsAsync(CancellationToken.None).ConfigureAwait(true);
             var entries = AllEntries.ToArray();
             if (entries.Length == 1)
@@ -721,31 +889,36 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task LinkGitHubAsync(CancellationToken cancellationToken)
+    private async Task LinkRepositoryAsync(CancellationToken cancellationToken)
     {
         if (_switching || RootDirectory is not { } root || SelectedEntry is not { } entry || SelectedRemote is not { } remote)
         {
             return;
         }
 
-        if (!EnterNewToken && SelectedConnection is { Connected: true, })
+        if (!EnterNewToken && SelectedConnection is { Connected: true, } && IsValidLinkConnection(SelectedConnection))
         {
             await RegisterCoreAsync(false, cancellationToken).ConfigureAwait(true);
             return;
         }
 
-        var reconnect = EnterNewToken ? null : SelectedConnection?.Connection.Id;
-        await ConnectCoreAsync(reconnect, new(root, entry.RelativePath, remote.Name, remote.FullName), cancellationToken)
-            .ConfigureAwait(true);
+        var reconnect = EnterNewToken || !IsValidLinkConnection(SelectedConnection)
+            ? (Guid?)null
+            : SelectedConnection!.Connection.Id;
+        var serverAddress = ShowLinkServerAddress ? LinkServerAddress : null;
+        await ConnectCoreAsync(reconnect, new(root, entry.RelativePath, remote.Name, remote.FullName),
+            LinkProvider, serverAddress, cancellationToken).ConfigureAwait(true);
     }
 
     [RelayCommand]
     private async Task ConnectAsync(CancellationToken cancellationToken)
     {
-        await ConnectCoreAsync(null, null, cancellationToken).ConfigureAwait(true);
+        var serverAddress = IsConnectionGitLab ? ConnectionServerAddress : null;
+        await ConnectCoreAsync(null, null, ConnectionProvider, serverAddress, cancellationToken).ConfigureAwait(true);
     }
 
-    private async Task ConnectCoreAsync(Guid? reconnect, WorkspaceRemoteSelection? selection, CancellationToken cancellationToken)
+    private async Task ConnectCoreAsync(Guid? reconnect, WorkspaceRemoteSelection? selection, RepositoryPlatform provider,
+        string? serverAddress, CancellationToken cancellationToken)
     {
         if (_switching)
         {
@@ -755,10 +928,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         var token = Token;
         Token = "";
         var previousConnections = Connections.Select(item => item.Connection.Id).ToHashSet();
-        var progress = selection is null
-            ? Localization.Workspace.VerifyingAccount
-            : Localization.Workspace.VerifyingRepoAccess(selection.FullName);
-        await RunAsync(() => _workspace.ConnectAsync(token, AllowSessionOnly, reconnect, cancellationToken, selection), progress)
+        var accountProgress = provider == RepositoryPlatform.GitLab
+            ? Localization.Workspace.VerifyingGitLabAccount
+            : Localization.Workspace.VerifyingAccount;
+        var progress = selection is not null
+            ? Localization.Workspace.VerifyingRepoAccess(selection.FullName)
+            : accountProgress;
+        await RunAsync(() => _workspace.ConnectAsync(
+            token, AllowSessionOnly, reconnect, cancellationToken, selection, provider, serverAddress), progress)
             .ConfigureAwait(true);
         if (Connections.FirstOrDefault(item => !previousConnections.Contains(item.Connection.Id)) is { } added)
         {
@@ -782,7 +959,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
-        await ConnectCoreAsync(connection.Connection.Id, null, cancellationToken).ConfigureAwait(true);
+        await ConnectCoreAsync(connection.Connection.Id, null, connection.Connection.Provider, null, cancellationToken)
+            .ConfigureAwait(true);
     }
 
 #pragma warning disable RCS1231 // AsyncRelayCommand requires CancellationToken by value.
@@ -802,11 +980,24 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task RefreshAsync(CancellationToken cancellationToken)
+    private async Task RefreshAsync(CancellationToken cancellationToken)
     {
-        return SelectedProject is { } project
-            ? RunAsync(() => _workspace.RefreshAsync(project.Registration.Identity, cancellationToken))
-            : Task.CompletedTask;
+        if (SelectedProject is not { } project)
+        {
+            return;
+        }
+
+        try
+        {
+            await _workspace.RefreshAsync(project.Registration.Identity, cancellationToken).ConfigureAwait(true);
+            Status = "";
+            ApplyState();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException or InvalidDataException)
+        {
+            Status = exception.Message;
+        }
     }
 
     public IReadOnlyList<WorkspaceProjectGroup> GetAncestorGroups(WorkspaceProjectGroup group)
@@ -898,6 +1089,19 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         RebuildNavigationRoots();
     }
 
+    partial void OnSelectedRemoteChanged(GitRemote? value)
+    {
+        if (value is not null && (value.Platform ?? RepositoryPlatform.GitLab) == RepositoryPlatform.GitLab)
+        {
+            LinkServerAddress = WorkspaceNavigationBuilder.InferServerAddress(value);
+        }
+
+        if (!_applying && !EnterNewToken)
+        {
+            SelectedConnection = LinkConnections.FirstOrDefault();
+        }
+    }
+
     partial void OnSelectedEntryChanged(WorkspaceProjectEntry? value)
     {
         RefreshSelectedEntryState(value, _applying);
@@ -907,8 +1111,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         var previousRemote = preserveRemote ? SelectedRemote : null;
         SelectedProject = value?.Project;
-        var nextRemotes = value?.Checkout?.Remotes.Where(item => item.Platform == RepositoryPlatform.GitHub).ToArray()
-            ?? Array.Empty<GitRemote>();
+        var nextRemotes = value?.Checkout?.Remotes.ToArray() ?? Array.Empty<GitRemote>();
         if (!Remotes.SequenceEqual(nextRemotes))
         {
             Remotes = nextRemotes;
@@ -922,7 +1125,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         IssueStatus = value?.Checkout?.Diagnostic
-            ?? (Remotes.Count == 0 ? "" : Localization.Workspace.ConnectGitHubToSync);
+            ?? (Remotes.Count == 0 ? "" : Localization.Workspace.ConnectProviderToSync);
     }
 
     partial void OnSelectedProjectChanged(ProjectObservation? oldValue, ProjectObservation? newValue)
@@ -1023,6 +1226,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         var generation = _workspaceGeneration;
+        var progress = LinkProvider == RepositoryPlatform.GitLab
+            ? Localization.Workspace.VerifyingGitLabAccess
+            : Localization.Workspace.VerifyingGitHubAccess;
         return RunAsync(async () =>
         {
             var remote = SelectedRemote ?? throw new InvalidOperationException("Inspect the checkout and select a remote.");
@@ -1047,7 +1253,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             SelectEntry(selected);
-        }, Localization.Workspace.VerifyingGitHubAccess);
+        }, progress);
     }
 
     private async Task RunAsync(Func<Task> action, string progress = "")
@@ -1104,8 +1310,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 Connections = state.Connections;
             }
 
-            SelectedConnection = EnterNewToken ? null : Connections.FirstOrDefault(item => item.Connection.Id == connectionId)
-                ?? (Connections.Count > 0 ? Connections[0] : null);
+            var availableConnections = !ShowManagement && HasUnlinkedProject ? LinkConnections : Connections;
+            SelectedConnection = EnterNewToken ? null
+                : availableConnections.FirstOrDefault(item => item.Connection.Id == connectionId)
+                ?? (availableConnections.Count > 0 ? availableConnections[0] : null);
             var entries = state.DiscoveredCheckouts.Select(checkout =>
             {
                 var project = state.Projects.FirstOrDefault(item => item.Registration.CheckoutPath == checkout.RelativePath);
@@ -1246,7 +1454,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             var intake = registration.Intake;
             TargetBranch = registration.TargetBranchOverride ?? "";
             Interval = registration.IssueSyncIntervalSeconds.ToString(CultureInfo.InvariantCulture);
-            ProjectConnection = Connections.FirstOrDefault(item => item.Connection.Id == registration.ConnectionId);
+            ProjectConnection = ProjectConnections.FirstOrDefault(item => item.Connection.Id == registration.ConnectionId);
             AssigneeMode = intake.AssigneeMode;
             SelectedAssigneeMode = AssigneeModeOptions.FirstOrDefault(item => item.Value == intake.AssigneeMode) ?? AssigneeModeOptions[0];
             Assignees = IncludeMissing(project.Issues.Choices.Assignees.Select(item => new WorkspaceChoice(item.Id, item.Login)),
@@ -1265,10 +1473,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 ? $"{guidance.Branch} · {guidance.Revision}"
                 : Localization.Setup.NeedsVerificationDetail(
                     project.Guidance?.Revision ?? project.Diagnostic ?? Localization.Setup.TargetRevisionUnavailable);
-            var finishedAt = project.Issues.FinishedAt?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? "";
-            IssueStatus = project.Issues.Diagnostic is { } message
-                ? Localization.Issues.StatusWithTimeAndDiagnostic(project.Issues.State.ToString(), finishedAt, message)
-                : Localization.Issues.StatusWithTime(project.Issues.State.ToString(), finishedAt);
         }
         finally
         {
@@ -1306,7 +1510,30 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                     && issue.Reference.Contains(Search, StringComparison.OrdinalIgnoreCase))));
         VisibleIssues = newestFirst ? issues.OrderByDescending(item => item.Issue.Number).ToArray()
             : issues.OrderBy(item => item.Issue.Number).ToArray();
-        SelectedIssue = VisibleIssues.FirstOrDefault(item => item.Issue.Id == id);
+        SelectedIssue = VisibleIssues.FirstOrDefault(item => item.Issue.Id == id)
+            ?? (VisibleIssues.Count > 0 ? VisibleIssues[0] : null);
+        if (SelectedProject is not { } project)
+        {
+            return;
+        }
+
+        UpdateIssueStatus(project);
+    }
+
+    private void UpdateIssueStatus(ProjectObservation project)
+    {
+        var issues = project.Issues;
+        var state = $"{issues.State} · {VisibleIssues.Count}/{issues.Issues.Count}";
+        var finishedAt = issues.FinishedAt?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? "";
+        if (issues.Diagnostic is { } message)
+        {
+            IssueStatus = Localization.Issues.StatusWithTimeAndDiagnostic(state, finishedAt, message);
+            return;
+        }
+
+        IssueStatus = string.IsNullOrEmpty(finishedAt)
+            ? state
+            : Localization.Issues.StatusWithTime(state, finishedAt);
     }
 
     private void SaveSettings()

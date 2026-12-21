@@ -111,7 +111,7 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
         }
 
         var bindings = catalog.Connections.OrderBy(item => item.Id)
-            .Select(item => new GitHubConnection(item.Id, item.Provider, item.ApiBaseUri, item.AccountId, item.LastKnownLogin)).ToArray();
+            .Select(item => new ProviderConnection(item.Id, item.Provider, item.ApiBaseUri, item.AccountId, item.LastKnownLogin)).ToArray();
         var workspaceId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(WorkspacePaths.Resolve(root, "."))).AsSpan(0, 16));
         var manifest = new WorkspaceManifest(1, workspaceId, bindings, projects);
         Validate(root, manifest);
@@ -132,7 +132,7 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
         }
 
         var migrations = new Dictionary<string, ProjectRegistration>(checkoutPaths.Comparer);
-        var legacyConnections = new Dictionary<Guid, GitHubConnection>();
+        var legacyConnections = new Dictionary<Guid, ProviderConnection>();
         foreach (var sourceDirectory in sourceDirectories)
         {
             var paths = new List<string>() { Path.Combine(sourceDirectory, LEGACY_FILE_NAME), };
@@ -195,7 +195,7 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
         }
     }
 
-    private static async Task MergeConnectionsAsync(IConnectionCatalogClaim claim, IEnumerable<GitHubConnection> desired,
+    private static async Task MergeConnectionsAsync(IConnectionCatalogClaim claim, IEnumerable<ProviderConnection> desired,
         CancellationToken cancellationToken, bool preserveExisting = false)
     {
         var catalog = claim.Catalog;
@@ -251,11 +251,13 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
             throw new InvalidDataException("Unsupported or malformed Workspace data.");
         }
 
-        var connections = new HashSet<Guid>();
+        var connections = new Dictionary<Guid, ProviderConnection>();
         foreach (var connection in manifest.Connections)
         {
-            if (connection is null || connection.Id == Guid.Empty || !connections.Add(connection.Id) || connection.AccountId <= 0
-                || !ValidIdentity(connection.Provider, connection.ApiBaseUri) || string.IsNullOrWhiteSpace(connection.LastKnownLogin))
+            if (connection is null || connection.Id == Guid.Empty || !connections.TryAdd(connection.Id, connection)
+                || connection.AccountId <= 0
+                || !ProviderEndpoints.IsValidApiBaseUri(connection.Provider, connection.ApiBaseUri)
+                || string.IsNullOrWhiteSpace(connection.LastKnownLogin))
             {
                 throw new InvalidDataException("Invalid or duplicate Connection.");
             }
@@ -267,8 +269,12 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
         foreach (var project in manifest.Projects)
         {
             if (project is null || project.Identity is null || !identities.Add(project.Identity)
-                || !ValidIdentity(project.Identity.Provider, project.Identity.ApiBaseUri) || project.Identity.RepositoryId <= 0
-                || project.ConnectionId == Guid.Empty || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
+                || !ProviderEndpoints.IsValidApiBaseUri(project.Identity.Provider, project.Identity.ApiBaseUri)
+                || project.Identity.RepositoryId <= 0
+                || project.ConnectionId == Guid.Empty
+                || (connections.TryGetValue(project.ConnectionId, out var connection)
+                    && (connection.Provider != project.Identity.Provider || connection.ApiBaseUri != project.Identity.ApiBaseUri))
+                || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
                 || string.IsNullOrWhiteSpace(project.LastKnownFullName) || string.IsNullOrWhiteSpace(project.LastKnownDefaultBranch)
                 || string.IsNullOrWhiteSpace(project.RemoteName) || project.Intake?.RequiredLabelIds is null
                 || project.Intake.RequiredLabelIds.Any(id => id <= 0)
@@ -280,11 +286,5 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                 throw new InvalidDataException("Invalid or duplicate project registration.");
             }
         }
-    }
-
-    private static bool ValidIdentity(RepositoryPlatform provider, Uri address)
-    {
-        return Enum.IsDefined(provider) && address is { IsAbsoluteUri: true, } && address.Scheme is "https" or "http"
-            && string.IsNullOrEmpty(address.UserInfo) && string.IsNullOrEmpty(address.Query) && string.IsNullOrEmpty(address.Fragment);
     }
 }

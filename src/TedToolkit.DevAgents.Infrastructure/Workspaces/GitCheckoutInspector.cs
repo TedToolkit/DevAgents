@@ -29,6 +29,20 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         "build/verify.ps1",
     ];
 
+    private static readonly HashSet<string> _skippedDirectories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bin",
+        "obj",
+        "node_modules",
+        ".vs",
+        ".idea",
+        "artifacts",
+        "output",
+        "TestResults",
+        "packages",
+        ProjectStoragePaths.DIRECTORY_NAME,
+    };
+
     public async Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
     {
         var path = WorkspacePaths.Resolve(root, ".");
@@ -67,71 +81,85 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         return owner;
     }
 
-    public async Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
     {
-        var checkoutRoot = WorkspacePaths.Resolve(root, ".");
-        var directories = new Stack<string>();
-        directories.Push(checkoutRoot);
-        var candidates = new List<string>();
-        var options = new EnumerationOptions()
-        {
-            IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.ReparsePoint,
-        };
-        while (directories.TryPop(out var directory))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (string.Equals(Path.GetFileName(directory), ProjectStoragePaths.DIRECTORY_NAME, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
+        return DiscoverAsync(root, null, cancellationToken);
+    }
 
-            if (HasGitMarker(directory))
+    public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, IProgress<GitCheckout>? progress,
+        CancellationToken cancellationToken)
+    {
+        return Task.Run<IReadOnlyList<GitCheckout>>(async () =>
+        {
+            var checkoutRoot = WorkspacePaths.Resolve(root, ".");
+            var directories = new Stack<string>();
+            directories.Push(checkoutRoot);
+            var candidates = new List<string>();
+            var options = new EnumerationOptions()
             {
-                candidates.Add(directory);
-                continue;
-            }
-
-            try
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+            };
+            while (directories.TryPop(out var directory))
             {
-                foreach (var child in Directory.EnumerateDirectories(directory, "*", options))
+                cancellationToken.ThrowIfCancellationRequested();
+                if (string.Equals(Path.GetFileName(directory), ProjectStoragePaths.DIRECTORY_NAME, StringComparison.OrdinalIgnoreCase))
                 {
-                    directories.Push(child);
-                }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // A directory may disappear while scanning.
-            }
-        }
-
-        var discovered = new ConcurrentBag<GitCheckout>();
-        var parallelOptions = new ParallelOptions()
-        {
-            CancellationToken = cancellationToken,
-            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
-        };
-        await Parallel.ForEachAsync(candidates, parallelOptions, async (directory, token) =>
-        {
-            try
-            {
-                if (await IsLinkedWorktreeAsync(directory, token).ConfigureAwait(false))
-                {
-                    return;
+                    continue;
                 }
 
-                var relative = WorkspacePaths.GetRelative(checkoutRoot, directory);
-                var path = WorkspacePaths.Resolve(checkoutRoot, relative);
-                discovered.Add(TryInspectFast(relative, path)
-                    ?? await InspectAsync(checkoutRoot, path, token).ConfigureAwait(false));
-            }
-            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
-            {
-                // An invalid or removed checkout does not prevent sibling discovery.
-            }
-        }).ConfigureAwait(false);
+                if (HasGitMarker(directory))
+                {
+                    candidates.Add(directory);
+                    continue;
+                }
 
-        return discovered.OrderBy(item => item.RelativePath, StringComparer.OrdinalIgnoreCase).ToArray();
+                try
+                {
+                    foreach (var child in Directory.EnumerateDirectories(directory, "*", options))
+                    {
+                        var name = Path.GetFileName(child);
+                        if (_skippedDirectories.Contains(name))
+                        {
+                            continue;
+                        }
+
+                        directories.Push(child);
+                    }
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // A directory may disappear while scanning.
+                }
+            }
+
+            var discovered = new ConcurrentBag<GitCheckout>();
+            var parallelOptions = new ParallelOptions()
+            {
+                CancellationToken = cancellationToken,
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
+            };
+            await Parallel.ForEachAsync(candidates, parallelOptions, async (directory, token) =>
+            {
+                try
+                {
+                    if (await IsLinkedWorktreeAsync(directory, token).ConfigureAwait(false))
+                    {
+                        return;
+                    }
+
+                    var inspected = await InspectAsync(checkoutRoot, directory, token).ConfigureAwait(false);
+                    discovered.Add(inspected);
+                    progress?.Report(inspected);
+                }
+                catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    // An invalid or removed checkout does not prevent sibling discovery.
+                }
+            }).ConfigureAwait(false);
+
+            return discovered.OrderBy(item => item.RelativePath, StringComparer.OrdinalIgnoreCase).ToArray();
+        }, cancellationToken);
     }
 
     internal static async Task<string> WorkspaceMetadataDirectoryAsync(string root, CancellationToken cancellationToken)
@@ -238,7 +266,7 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         if (remote is null || (provider == RepositoryPlatform.GitHub && remote.Platform != RepositoryPlatform.GitHub)
             || (provider == RepositoryPlatform.GitLab && remote.Platform == RepositoryPlatform.GitHub) || !Enum.IsDefined(provider))
         {
-            throw new ArgumentException("Enter a repository HTTPS or Git SSH address without credentials.", nameof(address));
+            throw new ArgumentException("Enter a repository HTTP, HTTPS, or Git SSH address without credentials.", nameof(address));
         }
 
         var inspected = await InspectAsync(root, checkout, cancellationToken).ConfigureAwait(false);
@@ -294,8 +322,15 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         var shorthand = ScpRemotePattern().Match(address);
         var uriAddress = shorthand.Success ? $"ssh://git@{shorthand.Groups[1].Value}/{shorthand.Groups[2].Value}" : address;
         if (!Uri.TryCreate(uriAddress, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.Host)
-            || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)
-            || ((uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length != 0) && (uri.Scheme != "ssh" || uri.UserInfo != "git")))
+            || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        {
+            return null;
+        }
+
+        var isHttpOrHttps = uri.Scheme == Uri.UriSchemeHttps
+            || (uri.Scheme == Uri.UriSchemeHttp && !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase));
+        var isSsh = uri.Scheme == "ssh" && uri.UserInfo == "git";
+        if ((!isHttpOrHttps || uri.UserInfo.Length != 0) && !isSsh)
         {
             return null;
         }

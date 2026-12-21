@@ -213,15 +213,18 @@
     "OpenWorkspaceFolder": "Abrir carpeta del espacio de trabajo"
   },
   "Connection": {
-    "Title": "Acceso a GitHub",
-    "Subtitle": "Conéctate una vez para sincronizar Issues en proyectos de GitHub accesibles.",
+    "Title": "Acceso al repositorio",
+    "Subtitle": "Conéctate una vez para sincronizar Issues en proyectos accesibles de GitHub o GitLab.",
     "AccountsPlaceholder": "Cuentas",
     "ReconnectRequired": "Reconexión requerida",
     "SessionOnly": "Solo sesión",
     "TokenPlaceholder": "Token de acceso personal de GitHub",
     "AllowSessionOnly": "Permitir acceso solo de sesión cuando el almacén de credenciales no esté disponible",
     "ConnectGitHub": "Conectar GitHub",
-    "AllowSessionOnlyShort": "Permitir acceso solo de sesión si el almacén no está disponible"
+    "AllowSessionOnlyShort": "Permitir acceso solo de sesión si el almacén no está disponible",
+    "GitLabTokenPlaceholder": "Token de acceso personal de GitLab",
+    "ServerPlaceholder": "URL del servidor GitLab (ej. https://gitlab.com)",
+    "ConnectGitLab": "Conectar GitLab"
   },
   "Workspace": {
     "DefaultTitle": "Espacio de trabajo",
@@ -250,7 +253,14 @@
     "VerifyingGitHubAccess": "Verificando acceso al repositorio de GitHub…",
     "ConnectGitHubToSync": "Conecta GitHub para sincronizar Issues.",
     "SingleProjectCount": "1 proyecto",
-    "MultipleProjectsCount": "{{count}} proyectos"
+    "MultipleProjectsCount": "{{count}} proyectos",
+    "VerifyingGitLabAccess": "Verificando acceso al repositorio de GitLab…",
+    "VerifyingGitLabAccount": "Verificando cuenta de GitLab…",
+    "SelectConnection": "Seleccionar conexión",
+    "ServerAddressHint": "URL del servidor GitLab",
+    "GitLabTokenScopeHint": "Usa un token de acceso personal con permiso read_api para esta instancia de GitLab.",
+    "ChooseRemote": "Elegir remoto del repositorio",
+    "ConnectProviderToSync": "Conecta para sincronizar Issues."
   },
   "Issues": {
     "OpenDetail": "Abrir incidencia",
@@ -290,7 +300,9 @@
     "StateOpen": "Abierto",
     "StateClosed": "Cerrado",
     "StatusWithTime": "{{state}} · {{time}}",
-    "StatusWithTimeAndDiagnostic": "{{state}} · {{time}} · {{diagnostic}}"
+    "StatusWithTimeAndDiagnostic": "{{state}} · {{time}} · {{diagnostic}}",
+    "ReconnectGitLab": "Reconectar GitLab",
+    "OpenOnGitLab": "Abrir en GitLab"
   },
   "ProjectSettings": {
     "Tab": "Configuración",

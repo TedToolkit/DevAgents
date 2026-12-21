@@ -159,7 +159,7 @@ internal sealed class ProjectGuidanceTests
         await GitAsync(fixture.Checkout, "worktree", "add", "--detach", linked).ConfigureAwait(false);
         var manifests = fixture.Store;
         var document = await manifests.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
-        using var service = new WorkspaceService(manifests, fixture, fixture, new GitCheckoutInspector(), fixture,
+        using var service = new WorkspaceService(manifests, fixture, [fixture,], new GitCheckoutInspector(), fixture,
             NullLogger<WorkspaceService>.Instance);
 
         await service.OpenAsync(linked, CancellationToken.None).ConfigureAwait(false);

@@ -18,10 +18,10 @@ using TedToolkit.DevAgents.Application.Projects;
 
 namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
 
-[Singleton]
-public sealed class GitHubProjectProvider : IGitHubProjectProvider, IGitHubIssuePublisher
+[Singleton<IProjectProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
+public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublisher
 {
-    private readonly Uri _endpoint = new("https://api.github.com/");
+    private readonly Uri? _endpoint;
 
     public GitHubProjectProvider()
     {
@@ -32,16 +32,10 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider, IGitHubIssue
         _endpoint = endpoint;
     }
 
-    [Singleton<IGitHubProjectProvider>]
-    internal static IGitHubProjectProvider AsProjectProvider(GitHubProjectProvider provider)
-    {
-        return provider;
-    }
-
     [Singleton<IGitHubIssuePublisher>]
-    internal static IGitHubIssuePublisher AsIssuePublisher(GitHubProjectProvider provider)
+    internal static IGitHubIssuePublisher CreateIssuePublisher()
     {
-        return provider;
+        return new GitHubProjectProvider();
     }
 
     public async Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
@@ -49,7 +43,8 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider, IGitHubIssue
     {
         ArgumentNullException.ThrowIfNull(receipt);
         var project = receipt.Scope.Project;
-        if (project.Provider != RepositoryPlatform.GitHub || project.ApiBaseUri != _endpoint
+        var endpoint = _endpoint ?? ProviderEndpoints.GitHubApiBaseUri;
+        if (project.Provider != RepositoryPlatform.GitHub || project.ApiBaseUri != endpoint
             || project.RepositoryId <= 0 || receipt.Effect != AgentEffect.WriteRemoteIssueOrComment
             || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body))
         {
@@ -58,7 +53,7 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider, IGitHubIssue
 
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
-        var connection = new Connection(new ProductHeaderValue("TedToolkit.DevAgents"), _endpoint);
+        var connection = new Connection(new ProductHeaderValue("TedToolkit.DevAgents"), endpoint);
         var client = new GitHubClient(connection) { Credentials = new(token), };
         client.SetRequestTimeout(TimeSpan.FromSeconds(15));
         try
@@ -73,41 +68,49 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider, IGitHubIssue
         }
     }
 
-    public Task<NativeAccount> VerifyAccountAsync(string token, CancellationToken cancellationToken)
+    public RepositoryPlatform Platform
     {
-        return ReadAsync(token, "read the signed-in account", async client =>
+        get
+        {
+            return RepositoryPlatform.GitHub;
+        }
+    }
+
+    public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync(apiBaseUri, token, "read the signed-in account", async client =>
         {
             var user = await client.User.Current().ConfigureAwait(false);
             return new NativeAccount(user.Id, user.Login);
         }, cancellationToken);
     }
 
-    public Task<NativeRepository> FindRepositoryAsync(string fullName, string token, CancellationToken cancellationToken)
+    public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
     {
         var segments = RepositoryConnection.ParseProjectPath(fullName, 2, 2);
-        return ReadAsync(token, "read repository metadata",
+        return ReadAsync(apiBaseUri, token, "read repository metadata",
             async client => Map(await client.Repository.Get(segments[0], segments[1]).ConfigureAwait(false)),
             cancellationToken, fullName);
     }
 
-    public Task<NativeRepository> GetRepositoryAsync(long id, string token, CancellationToken cancellationToken)
+    public Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
-        return ReadAsync(token, "read repository metadata",
+        return ReadAsync(apiBaseUri, token, "read repository metadata",
             async client => Map(await client.Repository.Get(id).ConfigureAwait(false)), cancellationToken);
     }
 
-    public Task<string> GetTargetRevisionAsync(long id, string branch, string token, CancellationToken cancellationToken)
+    public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
     {
-        return ReadAsync(token, "read the target branch", async client =>
+        return ReadAsync(apiBaseUri, token, "read the target branch", async client =>
         {
             var result = await client.Repository.Branch.Get(id, branch).ConfigureAwait(false);
             return result.Commit.Sha;
         }, cancellationToken);
     }
 
-    public Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(long id, string token, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
-        return ReadAsync<IReadOnlyList<NativeIssue>>(token, "list Issues", async client =>
+        return ReadAsync<IReadOnlyList<NativeIssue>>(apiBaseUri, token, "list Issues", async client =>
         {
             var issues = await client.Issue.GetAllForRepository(id, new RepositoryIssueRequest() { State = ItemStateFilter.All, })
                 .ConfigureAwait(false);
@@ -115,13 +118,13 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider, IGitHubIssue
         }, cancellationToken);
     }
 
-    public async Task<IssueChoices> ListChoicesAsync(long id, string token, CancellationToken cancellationToken)
+    public async Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
-        var usersTask = ReadAsync(token, "list issue assignees", client => client.Issue.Assignee.GetAllForRepository(id),
+        var usersTask = ReadAsync(apiBaseUri, token, "list issue assignees", client => client.Issue.Assignee.GetAllForRepository(id),
             cancellationToken);
-        var labelsTask = ReadAsync(token, "list issue labels", client => client.Issue.Labels.GetAllForRepository(id),
+        var labelsTask = ReadAsync(apiBaseUri, token, "list issue labels", client => client.Issue.Labels.GetAllForRepository(id),
             cancellationToken);
-        var milestonesTask = ReadAsync(token, "list milestones",
+        var milestonesTask = ReadAsync(apiBaseUri, token, "list milestones",
             client => client.Issue.Milestone.GetAllForRepository(id, new MilestoneRequest() { State = ItemStateFilter.All, }),
             cancellationToken);
         await Task.WhenAll(usersTask, labelsTask, milestonesTask).ConfigureAwait(false);
@@ -131,12 +134,12 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider, IGitHubIssue
         return new(users.Select(Map).ToArray(), labels.Select(Map).ToArray(), milestones.Select(Map).ToArray());
     }
 
-    private async Task<T> ReadAsync<T>(string token, string operation, Func<GitHubClient, Task<T>> read,
+    private async Task<T> ReadAsync<T>(Uri apiBaseUri, string token, string operation, Func<GitHubClient, Task<T>> read,
         CancellationToken cancellationToken, string? repositoryName = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
-        var connection = new Connection(new ProductHeaderValue("TedToolkit.DevAgents"), _endpoint);
+        var connection = new Connection(new ProductHeaderValue("TedToolkit.DevAgents"), _endpoint ?? apiBaseUri);
         var client = new GitHubClient(connection) { Credentials = new(token), };
         client.SetRequestTimeout(TimeSpan.FromSeconds(15));
         var target = repositoryName is null ? operation : $"{operation} for {repositoryName}";

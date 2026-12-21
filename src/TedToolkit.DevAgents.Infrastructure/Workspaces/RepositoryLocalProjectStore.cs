@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
@@ -136,8 +137,8 @@ internal static class RepositoryLocalProjectStore
         var configuration = await ReadAsync<ProjectConfiguration>(path, cancellationToken).ConfigureAwait(false);
         if (configuration is not null && (configuration.SchemaVersion != 1 || configuration.ProjectStateId == Guid.Empty
             || configuration.Identity is null || configuration.Identity.RepositoryId <= 0
-            || configuration.Identity.ApiBaseUri is not { IsAbsoluteUri: true, }
-            || !Enum.IsDefined(configuration.Identity.Provider) || configuration.ConnectionId == Guid.Empty
+            || !ProviderEndpoints.IsValidApiBaseUri(configuration.Identity.Provider, configuration.Identity.ApiBaseUri)
+            || configuration.ConnectionId == Guid.Empty
             || configuration.IssueSyncIntervalSeconds is <= 0))
         {
             throw new InvalidDataException("Unsupported or invalid repository-local project configuration.");

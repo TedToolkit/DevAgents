@@ -107,13 +107,53 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(relocated.Manifest.Connections.Count).IsEqualTo(0);
     }
 
+    [Test]
+    public async Task ManifestSupportsSelfManagedGitLabAndRejectsProviderMismatchesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.DiscoveredCheckouts = [new("gh-repo", []), new("gl-repo", []),];
+        var store = fixture.Store;
+        var githubConnection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"),
+            12, "owner");
+        var gitlabConnection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitLab,
+            new("http://192.168.1.10:8080/gitlab/api/v4/"), 25, "intranet-user");
+        var githubProject = new ProjectRegistration(new(RepositoryPlatform.GitHub, githubConnection.ApiBaseUri, 42),
+            githubConnection.Id, 34, "owner/repo", "development", "gh-repo", "origin", null, IssueIntakeRule.Default, 60);
+        var gitlabProject = new ProjectRegistration(new(RepositoryPlatform.GitLab, gitlabConnection.ApiBaseUri, 77),
+            gitlabConnection.Id, 99, "group/sub/repo", "main", "gl-repo", "origin", null, IssueIntakeRule.Default, 60);
+
+        var initial = await store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var manifest = initial.Manifest with
+        {
+            Connections = [githubConnection, gitlabConnection,],
+            Projects = [githubProject, gitlabProject,],
+        };
+        var written = await store.WriteAsync(fixture.Root, manifest, initial.Revision, CancellationToken.None).ConfigureAwait(false);
+        var reopened = await store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened!.Revision).IsEqualTo(written.Revision);
+        await Assert.That(reopened.Manifest.Projects.Count).IsEqualTo(2);
+        var reopenedGitLab = reopened.Manifest.Projects.Single(item => item.Identity.Provider == RepositoryPlatform.GitLab);
+        await Assert.That(reopenedGitLab.LastKnownFullName).IsEqualTo("group/sub/repo");
+
+        var mismatched = manifest with
+        {
+            Projects = [githubProject, gitlabProject with { ConnectionId = githubConnection.Id, },],
+        };
+        await Assert.That(() => store.WriteAsync(fixture.Root, mismatched, written.Revision, CancellationToken.None))
+            .Throws<InvalidDataException>();
+
+        var invalid = gitlabConnection with { ApiBaseUri = new("http://192.168.1.10:8080/gitlab/"), };
+        await Assert.That(() => store.WriteAsync(fixture.Root, manifest with { Connections = [invalid,], Projects = [], },
+            written.Revision, CancellationToken.None)).Throws<InvalidDataException>();
+    }
+
     /// <summary>Legacy workspace migrations retain the original history key and converge on repeated openings.</summary>
     [Test]
     public async Task LegacyWorkspaceMigrationPreservesIdentityAndSourceAsync()
     {
         using var fixture = new WorkspaceFixture();
         await fixture.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
-        var connection = new GitHubConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 12, "owner");
+        var connection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 12, "owner");
         var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, connection.ApiBaseUri, 42);
         var project = new ProjectRegistration(identity, connection.Id, 34, "owner/repo", "development", "repo", "origin", null,
             IssueIntakeRule.Default, 60);

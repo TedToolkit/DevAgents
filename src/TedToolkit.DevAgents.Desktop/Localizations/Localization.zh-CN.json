@@ -213,15 +213,18 @@
     "OpenWorkspaceFolder": "打开工作区文件夹"
   },
   "Connection": {
-    "Title": "GitHub 访问",
-    "Subtitle": "连接一次即可同步可访问的 GitHub 项目中的 Issue。",
+    "Title": "仓库访问",
+    "Subtitle": "连接一次即可同步有权限访问的 GitHub 或 GitLab 项目议题。",
     "AccountsPlaceholder": "账号",
     "ReconnectRequired": "需要重新连接",
     "SessionOnly": "仅当前会话",
     "TokenPlaceholder": "GitHub 个人访问令牌",
     "AllowSessionOnly": "凭据库不可用时允许仅在当前会话使用",
     "ConnectGitHub": "连接 GitHub",
-    "AllowSessionOnlyShort": "凭据库不可用时允许仅当前会话使用"
+    "AllowSessionOnlyShort": "凭据库不可用时允许仅当前会话使用",
+    "GitLabTokenPlaceholder": "GitLab 个人访问令牌",
+    "ServerPlaceholder": "GitLab 服务器地址（例如 https://gitlab.com）",
+    "ConnectGitLab": "连接 GitLab"
   },
   "Workspace": {
     "DefaultTitle": "工作区",
@@ -250,7 +253,14 @@
     "VerifyingGitHubAccess": "正在验证 GitHub 仓库访问权限…",
     "ConnectGitHubToSync": "连接 GitHub 以同步 Issue。",
     "SingleProjectCount": "1 个项目",
-    "MultipleProjectsCount": "{{count}} 个项目"
+    "MultipleProjectsCount": "{{count}} 个项目",
+    "VerifyingGitLabAccess": "正在验证 GitLab 仓库访问权限…",
+    "VerifyingGitLabAccount": "正在验证 GitLab 账号…",
+    "SelectConnection": "选择连接",
+    "ServerAddressHint": "GitLab 服务器地址",
+    "GitLabTokenScopeHint": "请使用包含 read_api 权限的个人访问令牌。",
+    "ChooseRemote": "选择仓库远程地址",
+    "ConnectProviderToSync": "连接仓库提供方以同步议题。"
   },
   "Issues": {
     "OpenDetail": "打开议题",
@@ -290,7 +300,9 @@
     "StateOpen": "打开",
     "StateClosed": "已关闭",
     "StatusWithTime": "{{state}} · {{time}}",
-    "StatusWithTimeAndDiagnostic": "{{state}} · {{time}} · {{diagnostic}}"
+    "StatusWithTimeAndDiagnostic": "{{state}} · {{time}} · {{diagnostic}}",
+    "ReconnectGitLab": "重新连接 GitLab",
+    "OpenOnGitLab": "在 GitLab 上打开"
   },
   "ProjectSettings": {
     "Tab": "设置",

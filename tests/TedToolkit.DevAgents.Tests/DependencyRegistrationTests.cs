@@ -13,6 +13,7 @@ using TedToolkit.DevAgents.Application.Appearance;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Application.EntryPoints;
+using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Application.Workspaces;
@@ -40,6 +41,10 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(platforms).Contains(RepositoryPlatform.GitHub);
         await Assert.That(platforms).Contains(RepositoryPlatform.GitLab);
         await Assert.That(platforms.Length).IsEqualTo(2);
+        var projectProviders = provider.GetServices<IProjectProvider>().Select(item => item.Platform).ToArray();
+        await Assert.That(projectProviders).Contains(RepositoryPlatform.GitHub);
+        await Assert.That(projectProviders).Contains(RepositoryPlatform.GitLab);
+        await Assert.That(projectProviders.Length).IsEqualTo(2);
         await Assert.That(provider.GetRequiredService<IAgentService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IRepositoryService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IChatService>()).IsNotNull();
