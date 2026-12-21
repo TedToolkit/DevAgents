@@ -293,6 +293,8 @@ internal sealed class WorkspaceDesktopTests
                 var browser = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
                 browser.FindControl<ComboBox>("PreparationRequests")!.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
+                await Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Name == "PreparationQuestionText"
+                    && text.IsEffectivelyVisible && text.Text == "Which outcome should be used?")).IsTrue();
                 model.Prompt = "Use the first outcome.";
                 var clarify = window.FindControl<Button>("ClarifyPreparationButton")!;
                 await Assert.That(clarify.IsEnabled).IsTrue();

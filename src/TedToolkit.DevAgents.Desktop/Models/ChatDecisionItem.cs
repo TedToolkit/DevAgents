@@ -70,6 +70,14 @@ internal sealed record ChatDecisionItem(ChatDecision Decision, string Destinatio
         }
     }
 
+    public bool HasDistinctDestination
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(Decision.Destination) && Decision.Destination != Destination;
+        }
+    }
+
     public bool HasDiagnostic
     {
         get

@@ -33,6 +33,9 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
+    [NotifyPropertyChangedFor(nameof(PreparationQuestions))]
+    [NotifyPropertyChangedFor(nameof(HasPreparationQuestions))]
+    [NotifyPropertyChangedFor(nameof(HasChatContent))]
     public partial ChatContext? ChatScope { get; set; }
 
     [ObservableProperty]
@@ -46,10 +49,11 @@ internal sealed partial class WorkspaceViewModel
     public partial string Prompt { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasChatMessages))]
+    [NotifyPropertyChangedFor(nameof(HasChatContent))]
     public partial IReadOnlyList<ChatMessage> ChatMessages { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasChatContent))]
     public partial IReadOnlyList<ChatDecisionItem> ChatDecisions { get; set; } = [];
 
     [ObservableProperty]
@@ -126,11 +130,28 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public bool HasChatMessages
+    public IReadOnlyList<PreparationQuestion> PreparationQuestions
     {
         get
         {
-            return ChatMessages.Count > 0;
+            return Browser.SelectedPreparation?.Request is { Status: PreparationStatus.NeedsInput, } request
+                && ChatScope?.PreparationId == request.Id ? request.Questions : [];
+        }
+    }
+
+    public bool HasPreparationQuestions
+    {
+        get
+        {
+            return PreparationQuestions.Count > 0;
+        }
+    }
+
+    public bool HasChatContent
+    {
+        get
+        {
+            return ChatMessages.Count > 0 || ChatDecisions.Count > 0 || HasPreparationQuestions;
         }
     }
 
@@ -218,7 +239,7 @@ internal sealed partial class WorkspaceViewModel
             OnPropertyChanged(nameof(CanOpenTaskChat));
             var previous = _selectedChatTask;
             _selectedChatTask = Browser.SelectedTask?.Task.Id;
-            if (_selectedChatTask is not null && previous != _selectedChatTask)
+            if (!Browser.IsRestoringTaskSelection && _selectedChatTask is not null && previous != _selectedChatTask)
             {
                 OpenTaskChat();
             }
@@ -227,9 +248,12 @@ internal sealed partial class WorkspaceViewModel
         {
             OnPropertyChanged(nameof(CanOpenPreparationChat));
             OnPropertyChanged(nameof(CanClarifyPreparation));
+            OnPropertyChanged(nameof(PreparationQuestions));
+            OnPropertyChanged(nameof(HasPreparationQuestions));
+            OnPropertyChanged(nameof(HasChatContent));
             var previous = _selectedChatPreparation;
             _selectedChatPreparation = Browser.SelectedPreparation?.Request.Id;
-            if (_selectedChatPreparation is not null && previous != _selectedChatPreparation)
+            if (!Browser.IsRestoringTaskSelection && _selectedChatPreparation is not null && previous != _selectedChatPreparation)
             {
                 OpenPreparationChat();
             }
@@ -538,7 +562,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         CancelRevision();
-        await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+        await RefreshAfterDecisionAsync(decision).ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -550,7 +574,20 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+        await RefreshAfterDecisionAsync(decision).ConfigureAwait(true);
+    }
+
+    private async Task RefreshAfterDecisionAsync(ChatDecision decision)
+    {
+        if (decision.Kind == ChatDecisionKind.ReviseTask)
+        {
+            await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+        }
+        else if (ChatDecisions.Any(item => item.Decision.Id == decision.Id && item.Decision.Revision == decision.Revision
+            && item.Decision is { State: ChatDecisionState.Completed, Issue: not null, }))
+        {
+            await Browser.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
+        }
     }
 
     private async Task<bool> RunChatActionAsync(ChatContext scope, Func<CancellationToken, Task<ChatSnapshot>> action,

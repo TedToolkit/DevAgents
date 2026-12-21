@@ -256,8 +256,23 @@
                             <TextBlock Text="{DynamicResource Loc.Chat.ConnectToEnable}" IsVisible="{Binding !CanUseChat}"
                                        Classes="muted" HorizontalAlignment="Center" TextWrapping="Wrap" />
                             <StackPanel IsVisible="{Binding CanUseChat}" Spacing="12">
-                                <TextBlock Text="{DynamicResource Loc.Chat.NoResponse}" IsVisible="{Binding !HasChatMessages}" Classes="muted"
+                                <TextBlock Text="{DynamicResource Loc.Chat.NoResponse}" IsVisible="{Binding !HasChatContent}" Classes="muted"
                                            HorizontalAlignment="Center" Margin="0,15" />
+                                <Border IsVisible="{Binding HasPreparationQuestions}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                                        BorderThickness="1" CornerRadius="7" Padding="10">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="{DynamicResource Loc.Tasks.NeedsInput}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource PrototypeAccentTextBrush}" />
+                                        <ItemsControl ItemsSource="{Binding PreparationQuestions}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="dto:PreparationQuestion">
+                                                    <TextBlock x:Name="PreparationQuestionText" Text="{Binding Question}" TextWrapping="Wrap"
+                                                               Margin="0,0,0,4" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
                                 <ItemsControl ItemsSource="{Binding ChatDecisions}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:ChatDecisionItem">
@@ -271,7 +286,8 @@
                                                     </Grid>
                                                     <TextBlock Text="{Binding Decision.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                     <TextBlock Text="{Binding Destination}" Classes="muted" TextWrapping="Wrap" />
-                                                    <SelectableTextBlock Text="{Binding Decision.Destination}" TextWrapping="Wrap" FontSize="12" />
+                                                    <SelectableTextBlock Text="{Binding Decision.Destination}" IsVisible="{Binding HasDistinctDestination}"
+                                                                         TextWrapping="Wrap" FontSize="12" />
                                                     <ScrollViewer MaxHeight="210" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                                                                   Background="{DynamicResource PrototypeInsetBrush}" Padding="8">
                                                         <SelectableTextBlock x:Name="DecisionMarkdownPreview" Text="{Binding Decision.Markdown}"
@@ -280,6 +296,8 @@
                                                     <TextBlock Text="{Binding Decision.Diagnostic}" IsVisible="{Binding HasDiagnostic}" TextWrapping="Wrap" />
                                                     <SelectableTextBlock Text="{Binding Decision.Issue.Url}" IsVisible="{Binding HasIssue}"
                                                                          Foreground="{DynamicResource PrototypeLinkBrush}" TextWrapping="Wrap" />
+                                                    <Button x:Name="OpenPublishedIssueButton" Content="{DynamicResource Loc.Issues.OpenOnGitHub}"
+                                                            IsVisible="{Binding HasIssue}" HorizontalAlignment="Left" Click="OpenPublishedIssue" />
                                                     <WrapPanel IsEnabled="{Binding !$parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).IsChatBusy}">
                                                         <Button x:Name="ApproveDecisionButton" Classes="primary" Content="{DynamicResource Loc.Chat.Approve}"
                                                                 IsVisible="{Binding CanDecide}"
