@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="RuntimeServiceTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Runtimes;
@@ -59,7 +66,10 @@ internal sealed class RuntimeServiceTests
         await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         fixture.Snapshot = fixture.Snapshot with
         {
-            AccountKey = "account-b", Models = [], CatalogState = ObservationState.Unknown, CatalogObservedAt = null,
+            AccountKey = "account-b",
+            Models = [],
+            CatalogState = ObservationState.Unknown,
+            CatalogObservedAt = null,
             Usage = new(ObservationState.Unknown, null, [], null, false),
         };
         var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);

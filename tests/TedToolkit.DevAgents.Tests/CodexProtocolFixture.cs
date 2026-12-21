@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="CodexProtocolFixture.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Text.Json;
 
 using TedToolkit.DevAgents.Infrastructure.Agents;
@@ -7,7 +14,7 @@ namespace TedToolkit.DevAgents.Tests;
 
 internal sealed class CodexProtocolFixture : IDisposable
 {
-    private const string Server = """
+    private const string SERVER = """
         $ErrorActionPreference = 'Stop'
         $scenario = $args[0]
         $log = $args[1]
@@ -129,7 +136,7 @@ internal sealed class CodexProtocolFixture : IDisposable
         Workspace = _root;
         Script = Path.Combine(_root, "server.ps1");
         Log = Path.Combine(_root, "requests.jsonl");
-        File.WriteAllText(Script, Server);
+        File.WriteAllText(Script, SERVER);
         File.WriteAllText(Path.Combine(_root, "TedToolkit.DevAgents.slnx"), "<Solution />");
         SecretName = $"DEVAGENTS_TEST_SECRET_{Guid.NewGuid():N}";
         Runtime = new(new CodexRuntimeOptions("pwsh")

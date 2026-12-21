@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="RuntimePreferenceStore.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -10,7 +17,7 @@ namespace TedToolkit.DevAgents.Infrastructure.Agents;
 [Singleton<IRuntimePreferenceStore>]
 public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options) : IRuntimePreferenceStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         WriteIndented = true,
@@ -30,7 +37,7 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
                 throw new JsonException("The runtime preference is incomplete.");
             }
 
-            var preference = root.Deserialize<RuntimePreference>(JsonOptions)
+            var preference = root.Deserialize<RuntimePreference>(_jsonOptions)
                 ?? throw new JsonException("Runtime preference is empty.");
             Validate(preference);
             return preference;
@@ -56,7 +63,7 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                JsonSerializer.Serialize(stream, preference, JsonOptions);
+                JsonSerializer.Serialize(stream, preference, _jsonOptions);
                 stream.Flush(true);
             }
 
