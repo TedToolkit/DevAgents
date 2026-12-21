@@ -1,0 +1,22 @@
+// -----------------------------------------------------------------------
+// <copyright file="IChatService.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
+namespace TedToolkit.DevAgents.Application.Contracts.Services;
+
+public interface IChatService
+{
+    Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken);
+
+    Task<ChatSnapshot> SendAsync(ChatContext context, string text, ChatIntent intent, Guid? proposalId, int? expectedRevision,
+        CancellationToken cancellationToken);
+
+    Task<ChatSnapshot> DecideAsync(ChatContext context, Guid proposalId, int revision, bool approve, CancellationToken cancellationToken);
+
+    Task<ChatSnapshot> RetryAsync(ChatContext context, Guid proposalId, int revision, CancellationToken cancellationToken);
+}

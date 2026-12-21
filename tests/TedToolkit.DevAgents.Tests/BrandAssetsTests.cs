@@ -12,7 +12,6 @@ using Avalonia.Controls;
 using Avalonia.Styling;
 
 using TedToolkit.DevAgents.Application.EngineeringTools;
-using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Desktop.Controls;
 using TedToolkit.DevAgents.Desktop.Prototype.Views;
@@ -70,10 +69,9 @@ internal sealed class BrandAssetsTests
             var fixture = new RuntimeFixture();
             using var runtime = fixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var agents = fixture.CreateWorkflow(runtime);
             var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new MissingPassenger());
-            var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository), runtime, tools,
+            var model = new WorkspaceViewModel(repository, new DesktopChatFixture(), runtime, tools,
                 workspace.Service, appearance);
 
             var mainWindow = new MainWindow() { DataContext = model, };
@@ -82,7 +80,6 @@ internal sealed class BrandAssetsTests
             await Assert.That(mainLogo).IsNotNull();
             var welcomeLogo = new WorkspaceWelcomeView().FindControl<DevAgentsLogo>("WelcomeLogo");
             await Assert.That(welcomeLogo).IsNotNull();
-
 #pragma warning disable CS0618
             var prototypeWindow = new PrototypeWindow();
             await Assert.That(prototypeWindow.Icon).IsNotNull();

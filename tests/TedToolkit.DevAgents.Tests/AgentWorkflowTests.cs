@@ -6,13 +6,46 @@
 // -----------------------------------------------------------------------
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
-using TedToolkit.DevAgents.Application.Issues;
-using TedToolkit.DevAgents.Application.Repositories;
 
 namespace TedToolkit.DevAgents.Tests;
 
 internal sealed class AgentWorkflowTests
 {
+    /// <summary>Allows only one interactive turn while a second waits or cancels.</summary>
+    [Test]
+    public async Task InteractiveTurnsDoNotOverlapAsync()
+    {
+        var runtime = new RuntimeFixture();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runtime.RunHook = async (_, cancellationToken) =>
+        {
+            if (runtime.RunCalls == 1)
+            {
+                entered.TrySetResult();
+                await release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return runtime.Result;
+        };
+        using var settings = runtime.CreateService();
+        var workflow = runtime.CreateWorkflow(settings);
+        var first = workflow.AnalyzeAsync(Environment.CurrentDirectory, "First turn", null, CancellationToken.None);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        using var waiting = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        try
+        {
+            await Assert.That(() => workflow.AnalyzeAsync(Environment.CurrentDirectory, "Second turn", null, waiting.Token))
+                .Throws<OperationCanceledException>();
+            await Assert.That(runtime.RunCalls).IsEqualTo(1);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await first.ConfigureAwait(false);
+        }
+    }
+
     [Test]
     public async Task InvalidWorkspaceDoesNotDispatchCodexAsync()
     {
@@ -27,51 +60,48 @@ internal sealed class AgentWorkflowTests
         await Assert.That(runtime.RunCalls).IsEqualTo(0);
     }
 
+    /// <summary>Allows manually requested preparation independently of the Chat slot, retaining its established usage policy.</summary>
     [Test]
-    public async Task RepeatedObjectiveReusesIssueWithoutDispatchingCodexAsync()
+    public async Task BackgroundPreparationIsIndependentAsync()
     {
-        var issue = new RepositoryIssue(42, "Existing issue",
-            "<!-- devagents:goal:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD -->", false,
-            new Uri("https://github.com/owner/project/issues/42"));
         var runtime = new RuntimeFixture();
-        using var settings = runtime.CreateService();
-        var workflow = new IssueWorkflow(runtime.CreateWorkflow(settings),
-            new RepositoryCatalog([new ExistingIssueProvider(issue),]));
-        var repository = new RepositoryReference(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), "owner/project", "TOKEN");
-
-        var result = await workflow.CreateAsync(repository, Environment.CurrentDirectory, "abc", CancellationToken.None)
-            .ConfigureAwait(false);
-
-        await Assert.That(result.Created).IsFalse();
-        await Assert.That(result.Issue).IsEqualTo(issue);
-        await Assert.That(runtime.InspectCalls).IsEqualTo(0);
-        await Assert.That(runtime.RunCalls).IsEqualTo(0);
-    }
-
-    private sealed class ExistingIssueProvider(RepositoryIssue issue) : IRepositoryProvider
-    {
-        public RepositoryPlatform Platform
+        runtime.Snapshot = runtime.Snapshot with
         {
-            get
+            Usage = runtime.Snapshot.Usage with { State = ObservationState.Unknown, OrdinaryUsageAllowed = null, },
+        };
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runtime.RunHook = async (request, cancellationToken) =>
+        {
+            if (request.Prompt == "First interactive turn")
             {
-                return RepositoryPlatform.GitHub;
+                entered.TrySetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
             }
+
+            return runtime.Result;
+        };
+        using var settings = runtime.CreateService();
+        var workflow = runtime.CreateWorkflow(settings);
+        using var cancellation = new CancellationTokenSource();
+        var first = workflow.AnalyzeAsync(Environment.CurrentDirectory, "First interactive turn", null, cancellation.Token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        try
+        {
+            await Assert.That(workflow.InteractiveBusy).IsTrue();
+            var background = await workflow.AnalyzeAsync(Environment.CurrentDirectory, "Prepare", null, null, null,
+                CancellationToken.None, false).ConfigureAwait(false);
+            await Assert.That(background.Status).IsEqualTo(AgentRunStatus.Completed);
+            await Assert.That(runtime.LastRequest?.IsInteractive).IsTrue();
+        }
+        finally
+        {
+            await cancellation.CancelAsync().ConfigureAwait(false);
+            await Assert.That(() => first).Throws<OperationCanceledException>();
         }
 
-        public Task<RepositorySnapshot> InspectAsync(RepositoryReference repository, CancellationToken cancellationToken)
-        {
-            throw new InvalidOperationException();
-        }
-
-        public Task<IReadOnlyList<RepositoryIssue>> ListIssuesAsync(RepositoryReference repository, CancellationToken cancellationToken)
-        {
-            return Task.FromResult<IReadOnlyList<RepositoryIssue>>([issue,]);
-        }
-
-        public Task<RepositoryIssue> CreateIssueAsync(
-            RepositoryReference repository, string title, string body, CancellationToken cancellationToken)
-        {
-            throw new InvalidOperationException("The existing issue must be reused.");
-        }
+        await Assert.That(workflow.InteractiveBusy).IsFalse();
+        await workflow.AnalyzeAsync(Environment.CurrentDirectory, "Next interactive turn", null, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(runtime.LastRequest?.IsInteractive).IsTrue();
     }
 }

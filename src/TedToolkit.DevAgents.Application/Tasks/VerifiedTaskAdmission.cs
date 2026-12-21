@@ -8,6 +8,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 
+using TedToolkit.DevAgents.Application.Authorization;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 namespace TedToolkit.DevAgents.Application.Tasks;
@@ -45,7 +46,8 @@ public sealed class VerifiedTaskAdmission
         ValidateNewRevisions(previous, candidate, preparation, targets);
         if (!PreservesPrefix(previous.Inventories, candidate.Inventories, InventoryDigest)
             || candidate.IssueSnapshots.Count != previous.IssueSnapshots.Count
-            || !PreservesPrefix(previous.IssueSnapshots, candidate.IssueSnapshots, SnapshotDigest))
+            || !PreservesPrefix(previous.IssueSnapshots, candidate.IssueSnapshots, SnapshotDigest)
+            || !PreservesRevisionReceipts(previous, candidate))
         {
             throw new InvalidDataException("Preparation changed an immutable Issue snapshot or frozen source requirement inventory.");
         }
@@ -75,6 +77,34 @@ public sealed class VerifiedTaskAdmission
         return new(data, StateDigest(previous));
     }
 
+    internal static VerifiedTaskAdmission CreateRevision(TaskProjectData previous, PreparedTask task, TaskRevisionDraft draft,
+        OwnerApprovalReceipt approval)
+    {
+        if (previous.WorkspaceId != draft.Scope.WorkspaceId || previous.Project != draft.Scope.Project
+            || draft.Scope.TaskId != task.Id || draft.Scope.PreparationId is not null
+            || task.Current.Revision != draft.PreviousRevision || approval.ProposalId == Guid.Empty || approval.Revision <= 0
+            || draft.PayloadDigest != TaskRevisionProof.PayloadDigest(draft)
+            || !approval.Approves(draft.Scope, AgentEffect.ReviseTaskDefinition, draft.PayloadDigest, draft.ContextDigest))
+        {
+            throw new InvalidOperationException("The verified Task revision requires an exact owner approval.");
+        }
+
+        TaskProjectData.ValidateRevisionCandidate(previous, task, draft.Definition);
+        TaskRevisionProof.ValidateAttempt(draft);
+        var receipt = new TaskRevisionReceipt(draft.Scope, approval.ProposalId, approval.Revision, draft.PreviousRevision,
+            draft.Definition.Revision, DefinitionDigest(task.Current), DefinitionDigest(draft.Definition), draft.PayloadDigest,
+            draft.ContextDigest, approval.ApprovedAt, draft.Attempt);
+        var candidate = previous with
+        {
+            Tasks = previous.Tasks.Select(item => item.Id == task.Id
+                ? item with { Revisions = [.. item.Revisions, draft.Definition,], }
+                : item).ToArray(),
+            RevisionReceipts = [.. previous.RevisionReceipts ?? [], receipt,],
+        };
+        TaskProjectData.Validate(candidate, previous.WorkspaceId, previous.Project);
+        return new(candidate, StateDigest(previous));
+    }
+
     public void VerifyPrior(TaskProjectData current)
     {
         ArgumentNullException.ThrowIfNull(current);
@@ -95,6 +125,7 @@ public sealed class VerifiedTaskAdmission
             && current.Inventories.Count == updated.Inventories.Count
             && PreservesPrefix(current.Inventories, updated.Inventories, InventoryDigest)
             && PreservesPrefix(current.IssueSnapshots, updated.IssueSnapshots, SnapshotDigest)
+            && PreservesRevisionReceipts(current, updated)
             && current.Preparations.All(request => updated.Preparations.Any(next => PreservesRequest(request, next)))
             && updated.Preparations.All(request => current.Preparations.Any(previous => previous.Id == request.Id)
                 || (request.Receipts is not { Count: > 0, } && request.Status != PreparationStatus.Prepared)))
@@ -190,7 +221,14 @@ public sealed class VerifiedTaskAdmission
         return previous.Id == next.Id && previous.EffectiveTarget == next.EffectiveTarget
             && Ordered(previous.Sources).SequenceEqual(Ordered(next.Sources)) && (previous.Receipts ?? []).Select(ReceiptDigest)
             .SequenceEqual((next.Receipts ?? []).Select(ReceiptDigest)) && PreservesAttempts(previous.Attempts, next.Attempts)
+            && PreservesPrefix(previous.Clarifications ?? [], next.Clarifications ?? [], TaskRevisionProof.ClarificationDigest)
             && (next.Status != PreparationStatus.Prepared || previous.Status == PreparationStatus.Prepared);
+    }
+
+    private static bool PreservesRevisionReceipts(TaskProjectData previous, TaskProjectData next)
+    {
+        return (previous.RevisionReceipts ?? []).Select(TaskRevisionProof.ReceiptDigest)
+            .SequenceEqual((next.RevisionReceipts ?? []).Select(TaskRevisionProof.ReceiptDigest));
     }
 
     private static bool PreservesAttempts(IReadOnlyList<PreparationAttempt> previous, IReadOnlyList<PreparationAttempt> next)

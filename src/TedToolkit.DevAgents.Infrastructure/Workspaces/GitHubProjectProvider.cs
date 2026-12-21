@@ -11,13 +11,16 @@ using System.Net;
 using Octokit;
 
 using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.Authorization;
+using TedToolkit.DevAgents.Application.Chat;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Projects;
 
 namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 [Singleton<IProjectProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-public sealed class GitHubProjectProvider : IProjectProvider
+[Singleton<IGitHubIssuePublisher>]
+public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublisher
 {
     private readonly Uri? _endpoint;
 
@@ -28,6 +31,35 @@ public sealed class GitHubProjectProvider : IProjectProvider
     internal GitHubProjectProvider(Uri endpoint)
     {
         _endpoint = endpoint;
+    }
+
+    public async Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+        var project = receipt.Scope.Project;
+        if (project.Provider != RepositoryPlatform.GitHub || project.ApiBaseUri != (_endpoint ?? ProviderEndpoints.GitHubApiBaseUri)
+            || project.RepositoryId <= 0 || receipt.Effect != AgentEffect.WriteRemoteIssueOrComment
+            || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body))
+        {
+            throw new IssuePublicationRejectedException("Issue publication requires approval of this exact destination and payload.");
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+        var connection = new Connection(new ProductHeaderValue("TedToolkit.DevAgents"), project.ApiBaseUri);
+        var client = new GitHubClient(connection) { Credentials = new(token), };
+        client.SetRequestTimeout(TimeSpan.FromSeconds(15));
+        try
+        {
+            var issue = await client.Issue.Create(project.RepositoryId, new NewIssue(title) { Body = body, })
+                .WaitAsync(cancellationToken).ConfigureAwait(false);
+            return Map(issue);
+        }
+        catch (ApiException exception) when ((int)exception.StatusCode is 400 or 401 or 403 or 404 or 422 or 429)
+        {
+            throw new IssuePublicationRejectedException("The provider rejected Issue publication. Review access and retry.");
+        }
     }
 
     public RepositoryPlatform Platform
