@@ -37,7 +37,9 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             throw new InvalidOperationException("Select the unresolved preparation in its owning Chat.");
         }
 
-        var claim = await store.ClaimAsync(scope.WorkspaceId, scope.Project, cancellationToken).ConfigureAwait(false);
+        var location = ProjectLocation(workspace.State, scope.Project);
+        var claim = await store.ClaimAsync(location.ProjectStateId, scope.Project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var request = claim.Data.Preparations.SingleOrDefault(item => item.Id == requestId)
             ?? throw new InvalidOperationException("The selected preparation no longer exists.");
@@ -85,7 +87,9 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(guidance);
         RequireScope(scope);
-        var data = await store.ReadAsync(scope.WorkspaceId, scope.Project, cancellationToken).ConfigureAwait(false);
+        var location = ProjectLocation(workspace.State, scope.Project);
+        var data = await store.ReadAsync(location.ProjectStateId, scope.Project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         var task = ScopedTask(data, scope);
         var (context, branch) = await CurrentRevisionContextAsync(scope, task, cancellationToken).ConfigureAwait(false);
         var started = time.GetUtcNow();
@@ -149,7 +153,9 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             throw new InvalidOperationException("The owner approval does not bind to this exact Task revision.");
         }
 
-        var claim = await store.ClaimAsync(draft.Scope.WorkspaceId, draft.Scope.Project, cancellationToken).ConfigureAwait(false);
+        var location = ProjectLocation(workspace.State, draft.Scope.Project);
+        var claim = await store.ClaimAsync(location.ProjectStateId, draft.Scope.Project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var committed = claim.Data.RevisionReceipts?.SingleOrDefault(item => item.ProposalId == receipt.ProposalId
             && item.ProposalRevision == receipt.Revision);
@@ -513,7 +519,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             .Select(item => item.Source.IssueId).ToHashSet();
     }
 
-    private static (Guid WorkspaceId, Guid ProjectStateId, string Checkout) ProjectLocation(WorkspaceState state,
+    internal static (Guid WorkspaceId, Guid ProjectStateId, string Checkout) ProjectLocation(WorkspaceState state,
         RepositoryIdentity project)
     {
         if (state.Root is not null && state.Manifest is { } manifest
@@ -529,7 +535,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     private void RequireScope(ChatContext scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        if (WorkspaceId(workspace.State, scope.Project) == scope.WorkspaceId)
+        if (ProjectLocation(workspace.State, scope.Project).WorkspaceId == scope.WorkspaceId)
         {
             return;
         }

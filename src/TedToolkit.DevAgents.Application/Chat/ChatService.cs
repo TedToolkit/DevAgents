@@ -341,7 +341,9 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
             if (proposal.Decision.State != ChatDecisionState.Reconcile
                 && (context.TaskId is not null || context.PreparationId is not null))
             {
-                var taskClaim = await taskStore.ClaimAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false);
+                var location = TaskPreparationService.ProjectLocation(workspace.State, context.Project);
+                var taskClaim = await taskStore.ClaimAsync(location.ProjectStateId, context.Project, location.Checkout, cancellationToken)
+                    .ConfigureAwait(false);
                 await using var lifetime = taskClaim.ConfigureAwait(false);
                 await PublishWithScopeAsync(claim, proposal, receipt, ScopeFrom(context, taskClaim.Data), cancellationToken)
                     .ConfigureAwait(false);
@@ -488,8 +490,10 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
 
     private async Task<ScopeInput> ReadScopeAsync(ChatContext context, CancellationToken cancellationToken)
     {
+        var location = TaskPreparationService.ProjectLocation(workspace.State, context.Project);
         return context.TaskId is null && context.PreparationId is null ? ScopeInput.Empty
-            : ScopeFrom(context, await taskStore.ReadAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false));
+            : ScopeFrom(context, await taskStore.ReadAsync(location.ProjectStateId, context.Project, location.Checkout, cancellationToken)
+                .ConfigureAwait(false));
     }
 
     private static ScopeInput ScopeFrom(ChatContext context, TaskProjectData data)
