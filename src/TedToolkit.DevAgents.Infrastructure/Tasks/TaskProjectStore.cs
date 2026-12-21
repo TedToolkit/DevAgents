@@ -319,6 +319,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
                 await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
                 await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, Data.WorkspaceId, Data.Project, cancellationToken)
                     .ConfigureAwait(false);
+                await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
             }
 
             if (data.Revision != Data.Revision)

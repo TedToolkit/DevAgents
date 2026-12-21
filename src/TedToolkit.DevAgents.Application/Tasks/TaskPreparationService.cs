@@ -614,14 +614,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     internal static (Guid WorkspaceId, Guid ProjectStateId, string Checkout) ProjectLocation(WorkspaceState state,
         RepositoryIdentity project)
     {
-        if (state.Root is not null && state.Manifest is { } manifest
-            && manifest.Projects.FirstOrDefault(item => item.Identity == project) is { } registration
-            && registration.ProjectStateId != Guid.Empty)
-        {
-            return (manifest.WorkspaceId, registration.ProjectStateId, WorkspacePaths.Resolve(state.Root, registration.CheckoutPath));
-        }
-
-        throw new InvalidOperationException("Select a registered Project in an open Workspace.");
+        return WorkspaceService.ProjectLocation(state, project);
     }
 
     private void RequireScope(ChatContext scope)

@@ -91,7 +91,7 @@ internal static class RepositoryLocalProjectStore
         }
 
         await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
-        foreach (var name in new[] { "issues", "tasks", "worktrees", })
+        foreach (var name in new[] { "issues", "tasks", "conversations", "worktrees", })
         {
             Directory.CreateDirectory(ProjectStoragePaths.SubdirectoryFor(checkout, name));
         }
@@ -149,17 +149,22 @@ internal static class RepositoryLocalProjectStore
 
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(sourcePath, cancellationToken).ConfigureAwait(false);
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(destinationPath, cancellationToken).ConfigureAwait(false);
+        await ProjectStoragePaths.InitializeAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+        await ProjectStoragePaths.InitializeAsync(destinationPath, cancellationToken).ConfigureAwait(false);
+        RequireRelinkIdle(sourcePath);
+        await using var sourceChat = ClaimHistory(ProjectStoragePaths.ConversationStateFile(sourcePath)).ConfigureAwait(false);
+        await using var sourceTasks = ClaimHistory(ProjectStoragePaths.TaskStateFile(sourcePath)).ConfigureAwait(false);
+        await using var sourceIssues = ClaimHistory(Path.Combine(ProjectStoragePaths.SubdirectoryFor(sourcePath, "issues"), "state.json"))
+            .ConfigureAwait(false);
+        await using var destinationChat = ClaimHistory(ProjectStoragePaths.ConversationStateFile(destinationPath)).ConfigureAwait(false);
+        await using var destinationTasks = ClaimHistory(ProjectStoragePaths.TaskStateFile(destinationPath)).ConfigureAwait(false);
+        await using var destinationIssues = ClaimHistory(
+            Path.Combine(ProjectStoragePaths.SubdirectoryFor(destinationPath, "issues"), "state.json")).ConfigureAwait(false);
         if (current?.RelinkSource != sourcePath || current.Removed != true)
         {
             current = await WriteRegistrationAsync(destinationPath, project, sourcePath, cancellationToken).ConfigureAwait(false);
         }
 
-        await using var sourceChat = AcquireStateClaim(sourcePath, "conversations", "project.json").ConfigureAwait(false);
-        await using var sourceTasks = AcquireStateClaim(sourcePath, "tasks", "state.json").ConfigureAwait(false);
-        await using var sourceIssues = AcquireStateClaim(sourcePath, "issues", "state.json").ConfigureAwait(false);
-        await using var destinationChat = AcquireStateClaim(destinationPath, "conversations", "project.json").ConfigureAwait(false);
-        await using var destinationTasks = AcquireStateClaim(destinationPath, "tasks", "state.json").ConfigureAwait(false);
-        await using var destinationIssues = AcquireStateClaim(destinationPath, "issues", "state.json").ConfigureAwait(false);
         await CopyHistoryForRelinkAsync(sourcePath, destinationPath, cancellationToken).ConfigureAwait(false);
         await WriteAsync(ConfigurationPath(sourcePath), original with { Removed = true, RelinkDestination = destinationPath, },
             cancellationToken).ConfigureAwait(false);
@@ -186,6 +191,7 @@ internal static class RepositoryLocalProjectStore
         }
 
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+        await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
         await WriteAsync(ConfigurationPath(checkout),
             configuration with { Removed = true, }, cancellationToken).ConfigureAwait(false);
     }
@@ -203,21 +209,12 @@ internal static class RepositoryLocalProjectStore
 
         var conversations = ProjectStoragePaths.SubdirectoryFor(source, "conversations");
         if (!Directory.Exists(conversations) || !Directory.EnumerateFileSystemEntries(conversations).Any(path =>
-                Path.GetFileName(path) is not ("project.json" or "project.json.lock")))
+                Path.GetFileName(path) is not ("state.json" or "state.json.lock" or "project.json" or "project.json.lock")))
         {
             return;
         }
 
         throw new InvalidOperationException("Resolve the previous checkout's unmanaged conversation artifacts before relinking.");
-    }
-
-    private static FileStream AcquireStateClaim(string checkout, string directoryName, string fileName)
-    {
-        var directory = ProjectStoragePaths.SubdirectoryFor(checkout, directoryName);
-        Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, fileName + ".lock");
-        ProjectStoragePaths.RequireOrdinaryFile(path);
-        return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
     private static async Task CopyHistoryForRelinkAsync(string source, string destination, CancellationToken cancellationToken)
@@ -234,6 +231,8 @@ internal static class RepositoryLocalProjectStore
         await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "conversations"), "project.json"),
             Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "conversations"), "project.json"), cancellationToken)
             .ConfigureAwait(false);
+        await CopyFileAsync(ProjectStoragePaths.ConversationStateFile(source),
+            ProjectStoragePaths.ConversationStateFile(destination), cancellationToken).ConfigureAwait(false);
 
         var destinationObservation = ProjectStoragePaths.IssueObservationFile(destination);
         if (File.Exists(destinationObservation))
@@ -243,6 +242,13 @@ internal static class RepositoryLocalProjectStore
 
         await CopyFileAsync(ProjectStoragePaths.IssueObservationFile(source),
             destinationObservation, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static FileStream ClaimHistory(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        ProjectStoragePaths.RequireOrdinaryFile(path + ".lock");
+        return new(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
     internal static async Task<bool> CanAbandonRelinkAsync(string source, string destination, ProjectRegistration project,

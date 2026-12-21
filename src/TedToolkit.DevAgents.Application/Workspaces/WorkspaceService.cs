@@ -1662,6 +1662,19 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         slot.Due = DateTimeOffset.UtcNow.AddSeconds(slot.Observation.Registration.IssueSyncIntervalSeconds);
     }
 
+    internal static (Guid WorkspaceId, Guid ProjectStateId, string Checkout) ProjectLocation(WorkspaceState state,
+        RepositoryIdentity project)
+    {
+        if (state.Root is not null && state.Manifest is { } manifest
+            && manifest.Projects.FirstOrDefault(item => item.Identity == project) is { } registration
+            && registration.ProjectStateId != Guid.Empty)
+        {
+            return (manifest.WorkspaceId, registration.ProjectStateId, WorkspacePaths.Resolve(state.Root, registration.CheckoutPath));
+        }
+
+        throw new InvalidOperationException("Select a registered Project in an open Workspace.");
+    }
+
     private ProjectRegistration Project(RepositoryIdentity identity)
     {
         return RequireManifest().Projects.FirstOrDefault(item => item.Identity == identity)
@@ -1775,7 +1788,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var registration = Project(context.Project);
             if (manifest.WorkspaceId != context.WorkspaceId && registration.ProjectStateId != context.WorkspaceId)
             {
-                throw new InvalidOperationException("The selected Workspace changed.");
+                throw new InvalidOperationException("The selected Project changed.");
             }
 
             var root = _root!;
@@ -1822,7 +1835,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             var binding = FormattableString.Invariant($"{connection.Id:N}|{connection.CredentialId:N}|{connection.AccountId}");
-            var authority = ChatProjectData.Digest($"{binding}|{Fingerprint(token)}|{registration.CheckoutPath}|{registration.RemoteName}");
+            var authority = ChatProjectData.Digest($"{binding}|{Fingerprint(token)}|{directory}|{registration.RemoteName}");
             var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority,
                 targetRevision, discussion);
             return await action(captured, token, cancellationToken).ConfigureAwait(false);

@@ -39,14 +39,17 @@ public sealed class ChatProjectStore : IChatProjectStore
         await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
         var path = LocalPath(checkout);
-        if (!File.Exists(path) && File.Exists(PathFor(projectStateId, project)))
+        if (!File.Exists(path) && (File.Exists(PathFor(projectStateId, project)) || File.Exists(PreviousLocalPath(checkout))))
         {
             var migration = await ClaimProjectAsync(projectStateId, project, checkout, cancellationToken, legacyTaskIds)
                 .ConfigureAwait(false);
             await migration.DisposeAsync().ConfigureAwait(false);
         }
 
-        return await ReadDocumentAsync(path, projectStateId, project, cancellationToken, legacyTaskIds).ConfigureAwait(false);
+        var data = await ReadDocumentAsync(path, projectStateId, project, cancellationToken, legacyTaskIds).ConfigureAwait(false);
+        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        return data;
     }
 
     public async Task<IChatProjectClaim> ClaimProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
@@ -54,7 +57,8 @@ public sealed class ChatProjectStore : IChatProjectStore
     {
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
         await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
-        return await ClaimCoreAsync(LocalPath(checkout), projectStateId, project, PathFor(projectStateId, project), cancellationToken,
+        var legacy = File.Exists(PreviousLocalPath(checkout)) ? PreviousLocalPath(checkout) : PathFor(projectStateId, project);
+        return await ClaimCoreAsync(LocalPath(checkout), projectStateId, project, legacy, cancellationToken,
                 legacyTaskIds, checkout)
             .ConfigureAwait(false);
     }
@@ -103,6 +107,11 @@ public sealed class ChatProjectStore : IChatProjectStore
     }
 
     private static string LocalPath(string checkout)
+    {
+        return ProjectStoragePaths.ConversationStateFile(checkout);
+    }
+
+    private static string PreviousLocalPath(string checkout)
     {
         return Path.Combine(ProjectStoragePaths.SubdirectoryFor(checkout, "conversations"), "project.json");
     }
@@ -170,24 +179,26 @@ public sealed class ChatProjectStore : IChatProjectStore
                 continue;
             }
 
-            var unresolved = await FindLegacyPublicationAsync(PathFor(workspaceId, project), workspaceId, project, goalMarker,
-                title, currentOperation, cancellationToken).ConfigureAwait(false);
-            if (unresolved.HasValue)
+            var unresolved = await ReadNativePublicationIntentsAsync(PathFor(workspaceId, project), workspaceId, project,
+                cancellationToken).ConfigureAwait(false);
+            var match = unresolved.FirstOrDefault(item => item.OperationMarker != currentOperation
+                && (item.GoalMarker == goalMarker || string.Equals(item.Title, title, StringComparison.OrdinalIgnoreCase)));
+            if (match is not null)
             {
-                return unresolved;
+                return match.DecisionId;
             }
         }
 
         return null;
     }
 
-    private static async Task<Guid?> FindLegacyPublicationAsync(string path, Guid workspaceId, RepositoryIdentity project,
-        string goalMarker, string title, string currentOperation, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<PendingIssuePublication>> ReadNativePublicationIntentsAsync(string path, Guid workspaceId,
+        RepositoryIdentity project, CancellationToken cancellationToken)
     {
         CheckFile(path);
         if (!File.Exists(path))
         {
-            return null;
+            return [];
         }
 
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -202,6 +213,7 @@ public sealed class ChatProjectStore : IChatProjectStore
         }
 
         // Historical Task-scoped Chat data may contain UUIDs. Publication recovery needs only its immutable native operation.
+        var result = new List<PendingIssuePublication>();
         foreach (var proposal in root.GetProperty("proposals").EnumerateArray())
         {
             var decision = proposal.GetProperty("decision");
@@ -218,23 +230,27 @@ public sealed class ChatProjectStore : IChatProjectStore
             }
 
             var id = decision.GetProperty("id").GetGuid();
+            var objective = proposal.GetProperty("objective").GetString();
             var operation = proposal.GetProperty("operationMarker").GetString();
             var issueTitle = proposal.GetProperty("issueTitle").GetString();
             var body = proposal.GetProperty("issueBody").GetString();
-            if (id == Guid.Empty || string.IsNullOrWhiteSpace(operation) || string.IsNullOrWhiteSpace(issueTitle)
+            if (id == Guid.Empty || string.IsNullOrWhiteSpace(objective) || string.IsNullOrWhiteSpace(operation)
+                || string.IsNullOrWhiteSpace(issueTitle)
                 || string.IsNullOrWhiteSpace(body) || !body.Contains(operation, StringComparison.Ordinal))
             {
                 throw new InvalidDataException("Legacy publication history contains an invalid unresolved operation.");
             }
 
-            if (operation != currentOperation && (body.Contains(goalMarker, StringComparison.Ordinal)
-                    || string.Equals(issueTitle, title, StringComparison.OrdinalIgnoreCase)))
+            var goal = IssuePublication.GoalMarker(objective);
+            if (!body.Contains(goal, StringComparison.Ordinal))
             {
-                return id;
+                throw new InvalidDataException("Legacy publication history contains an invalid objective marker.");
             }
+
+            result.Add(new(id, goal, issueTitle, operation));
         }
 
-        return null;
+        return result;
     }
 
     public async Task RecordPublicationAsync(RepositoryIdentity project, PendingIssuePublication publication,
@@ -281,10 +297,16 @@ public sealed class ChatProjectStore : IChatProjectStore
             return Array.Empty<PendingIssuePublication>();
         }
 
-        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        await using var lifetime = stream.ConfigureAwait(false);
-        var pending = await JsonSerializer.DeserializeAsync(stream, ChatProjectJsonContext.Default.PendingIssuePublicationArray,
-                cancellationToken).ConfigureAwait(false)
+        var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        using var document = JsonDocument.Parse(bytes);
+        if (document.RootElement.ValueKind == JsonValueKind.Object)
+        {
+            var migrated = await ImportPublicationLocationsAsync(project, document.RootElement, cancellationToken).ConfigureAwait(false);
+            await WritePublicationsAsync(project, migrated, cancellationToken).ConfigureAwait(false);
+            return migrated;
+        }
+
+        var pending = document.RootElement.Deserialize(ChatProjectJsonContext.Default.PendingIssuePublicationArray)
             ?? throw new InvalidDataException("Publication state is empty.");
         if (pending.Any(item => item is null || item.DecisionId == Guid.Empty || string.IsNullOrWhiteSpace(item.GoalMarker)
                 || string.IsNullOrWhiteSpace(item.Title) || string.IsNullOrWhiteSpace(item.OperationMarker))
@@ -294,6 +316,48 @@ public sealed class ChatProjectStore : IChatProjectStore
         }
 
         return pending;
+    }
+
+    private static async Task<PendingIssuePublication[]> ImportPublicationLocationsAsync(RepositoryIdentity project, JsonElement root,
+        CancellationToken cancellationToken)
+    {
+        var locations = root.Deserialize(ChatProjectJsonContext.Default.PublicationLocations)
+            ?? throw new InvalidDataException("The native publication locations are invalid.");
+        var result = new Dictionary<string, PendingIssuePublication>(StringComparer.Ordinal);
+        foreach (var (projectStateId, checkout) in locations)
+        {
+            if (projectStateId == Guid.Empty || !Path.IsPathFullyQualified(checkout))
+            {
+                throw new InvalidDataException("The native publication locations are invalid.");
+            }
+
+            await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+            var configuration = await RepositoryLocalProjectStore.ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
+            if (configuration is null || configuration.ProjectStateId != projectStateId || configuration.Identity != project
+                || (!configuration.IsActive() && configuration is not { Removed: true, RelinkSource: null, }))
+            {
+                throw new InvalidDataException("A prior publication's Project registration is unavailable.");
+            }
+
+            var path = LocalPath(checkout);
+            if (!File.Exists(path))
+            {
+                throw new IOException("A prior publication's conversation state is unavailable. Restore the owning checkout.");
+            }
+
+            foreach (var pending in await ReadNativePublicationIntentsAsync(path, projectStateId, project, cancellationToken)
+                .ConfigureAwait(false))
+            {
+                if (result.TryGetValue(pending.OperationMarker, out var existing) && existing != pending)
+                {
+                    throw new InvalidDataException("The native publication locations have conflicting operation history.");
+                }
+
+                result[pending.OperationMarker] = pending;
+            }
+        }
+
+        return [.. result.Values,];
     }
 
     private async Task WritePublicationsAsync(RepositoryIdentity project, PendingIssuePublication[] pending,

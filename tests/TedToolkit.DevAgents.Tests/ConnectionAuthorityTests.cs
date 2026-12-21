@@ -243,7 +243,7 @@ internal sealed class ConnectionAuthorityTests
     {
         using var fixture = new WorkspaceFixture();
         var identity = await fixture.RegisterAsync().ConfigureAwait(false);
-        var scope = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, identity);
+        var scope = new ChatContext(fixture.Service.State.Projects.Single().Registration.ProjectStateId, identity);
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.CredentialReadGate = gate;
         var validation = fixture.Service.CheckChatTextAsync(scope, "Owner guidance", CancellationToken.None);

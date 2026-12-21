@@ -18,4 +18,5 @@ namespace TedToolkit.DevAgents.Infrastructure.Chat;
 [JsonSerializable(typeof(ChatProjectData))]
 [JsonSerializable(typeof(PendingIssuePublication[]))]
 [JsonSerializable(typeof(RepositoryIdentity))]
+[JsonSerializable(typeof(Dictionary<Guid, string>), TypeInfoPropertyName = "PublicationLocations")]
 internal sealed partial class ChatProjectJsonContext : JsonSerializerContext;
