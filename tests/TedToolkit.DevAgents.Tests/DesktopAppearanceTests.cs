@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 using Avalonia.Controls;
 using Avalonia.Styling;
@@ -16,6 +17,10 @@ using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Desktop;
+using TedToolkit.DevAgents.Desktop.Models;
+using TedToolkit.DevAgents.Desktop.Services;
+using TedToolkit.DevAgents.Desktop.ViewModels;
+using TedToolkit.DevAgents.Desktop.Views;
 using TedToolkit.DevAgents.Infrastructure.Appearance;
 using TedToolkit.Localizations;
 
@@ -63,7 +68,7 @@ internal sealed class DesktopAppearanceTests
 
                     var languageSelector = settings.FindControl<ComboBox>("LanguageSelector")!;
                     var themeSelector = settings.FindControl<ComboBox>("ThemeSelector")!;
-                    await Assert.That(languageSelector.ItemCount).IsEqualTo(3);
+                    await Assert.That(languageSelector.ItemCount).IsEqualTo(11);
                     await Assert.That(themeSelector.ItemCount).IsEqualTo(3);
                     await Assert.That(model.Browser.SelectedIssueStateFilter).IsNotNull();
                     await Assert.That(model.Browser.SelectedIssueStateFilter!.Label).IsEqualTo("All states");
@@ -92,7 +97,24 @@ internal sealed class DesktopAppearanceTests
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Default);
 
-                    languageSelector.SelectedIndex = 2;
+                    int FindLanguageIndex(AppearanceLanguage target)
+                    {
+                        for (var index = 0; index < model.LanguageOptions.Count; index++)
+                        {
+                            if (model.LanguageOptions[index].Value == target)
+                            {
+                                return index;
+                            }
+                        }
+
+                        throw new InvalidOperationException($"Language option {target} not found.");
+                    }
+
+                    var chineseIndex = FindLanguageIndex(AppearanceLanguage.SimplifiedChinese);
+                    var englishIndex = FindLanguageIndex(AppearanceLanguage.English);
+                    var systemIndex = FindLanguageIndex(AppearanceLanguage.System);
+
+                    languageSelector.SelectedIndex = chineseIndex;
                     await Task.Delay(50).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(LocalizationSettings.Culture).IsEqualTo("zh-CN");
@@ -103,9 +125,9 @@ internal sealed class DesktopAppearanceTests
                     await Assert.That(model.RepositoryStatus).IsEqualTo("尚未检查仓库。");
                     await Assert.That(model.Browser.IssueStateFilters[0].Label).IsEqualTo("全部状态");
                     await Assert.That(model.Browser.SelectedIssueStateFilter!.Label).IsEqualTo("全部状态");
-                    await Assert.That(model.LanguageOptions[0].Label).IsEqualTo("跟随系统");
-                    await Assert.That(model.LanguageOptions[1].Label).IsEqualTo("English");
-                    await Assert.That(model.LanguageOptions[2].Label).IsEqualTo("简体中文");
+                    await Assert.That(model.LanguageOptions[systemIndex].Label).IsEqualTo("跟随系统");
+                    await Assert.That(model.LanguageOptions[englishIndex].Label).IsEqualTo("English");
+                    await Assert.That(model.LanguageOptions[chineseIndex].Label).IsEqualTo("简体中文");
                     await Assert.That(model.ThemeOptions[1].Label).IsEqualTo("浅色");
                     await Assert.That(model.ThemeOptions[2].Label).IsEqualTo("深色");
 
@@ -118,7 +140,7 @@ internal sealed class DesktopAppearanceTests
                         var welcomeTexts = welcomeView.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
                         await Assert.That(welcomeTexts).Contains("打开文件夹");
 
-                        languageSelector.SelectedIndex = 1;
+                        languageSelector.SelectedIndex = englishIndex;
                         await Task.Delay(50).ConfigureAwait(true);
                         Dispatcher.UIThread.RunJobs();
                         await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
@@ -133,23 +155,50 @@ internal sealed class DesktopAppearanceTests
                         welcomeWindow.Close();
                     }
 
-                    cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
-                    languageSelector.SelectedIndex = 0;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
-                    await Assert.That(LocalizationSettings.Culture).IsEqualTo("zh-CN");
-                    await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("外观");
+                    var allLanguages = new (AppearanceLanguage Language, string Culture, string Heading, string SukiClose)[]
+                    {
+                        (AppearanceLanguage.English, "en-US", "Appearance", "Close"),
+                        (AppearanceLanguage.German, "de-DE", "Erscheinungsbild", "Schließen"),
+                        (AppearanceLanguage.Spanish, "es-ES", "Apariencia", "Cerrar"),
+                        (AppearanceLanguage.French, "fr-FR", "Apparence", "Fermer"),
+                        (AppearanceLanguage.Italian, "it-IT", "Aspetto", "Chiudi"),
+                        (AppearanceLanguage.Japanese, "ja-JP", "外観", "閉じる"),
+                        (AppearanceLanguage.Dutch, "nl-NL", "Weergave", "Sluiten"),
+                        (AppearanceLanguage.Portuguese, "pt-PT", "Aspeto", "Fechar"),
+                        (AppearanceLanguage.Russian, "ru-RU", "Оформление", "Закрыть"),
+                        (AppearanceLanguage.SimplifiedChinese, "zh-CN", "外观", "关闭"),
+                    };
+                    foreach (var (language, expectedCulture, expectedHeading, expectedSukiClose) in allLanguages)
+                    {
+                        languageSelector.SelectedIndex = FindLanguageIndex(language);
+                        await Task.Delay(50).ConfigureAwait(true);
+                        Dispatcher.UIThread.RunJobs();
+                        await Assert.That(LocalizationSettings.Culture).IsEqualTo(expectedCulture);
+                        var sukiLocale = Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale;
+                        await Assert.That(sukiLocale).IsEqualTo(expectedCulture);
+                        await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo(expectedHeading);
+                        var foundClose = Avalonia.Application.Current!.TryFindResource("STRING_PROMPT_CLOSE", out var sukiClose);
+                        await Assert.That(foundClose).IsTrue();
+                        await Assert.That(sukiClose?.ToString()).IsEqualTo(expectedSukiClose);
+                    }
 
                     cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
-                    languageSelector.SelectedIndex = 2;
+                    languageSelector.SelectedIndex = systemIndex;
                     await Task.Delay(50).ConfigureAwait(true);
-                    languageSelector.SelectedIndex = 0;
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(LocalizationSettings.Culture).IsEqualTo("fr-FR");
+                    await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Apparence");
+
+                    cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("ko-KR");
+                    languageSelector.SelectedIndex = chineseIndex;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    languageSelector.SelectedIndex = systemIndex;
                     await Task.Delay(50).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
                     await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
 
-                    languageSelector.SelectedIndex = 2;
+                    languageSelector.SelectedIndex = chineseIndex;
                     themeSelector.SelectedIndex = 2;
                     await Task.Delay(50).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
@@ -190,18 +239,54 @@ internal sealed class DesktopAppearanceTests
         var localizationsDirectory = Path.Combine(root.FullName, "src", "TedToolkit.DevAgents.Desktop", "Localizations");
         var baseJson = JsonNode.Parse(await File.ReadAllTextAsync(
             Path.Combine(localizationsDirectory, "Localization.json")).ConfigureAwait(false))!.AsObject();
-        var zhJson = JsonNode.Parse(await File.ReadAllTextAsync(
-            Path.Combine(localizationsDirectory, "Localization.zh-CN.json")).ConfigureAwait(false))!.AsObject();
-
         var baseKeys = Flatten(baseJson).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        var zhKeys = Flatten(zhJson).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-
         await Assert.That(baseKeys.Count).IsGreaterThan(0);
-        foreach (var pair in baseKeys)
+
+        var expectedCultures = new[]
         {
-            await Assert.That(zhKeys.ContainsKey(pair.Key)).IsTrue();
-            await Assert.That(string.IsNullOrWhiteSpace(zhKeys[pair.Key])).IsFalse();
+            "de-DE",
+            "es-ES",
+            "fr-FR",
+            "it-IT",
+            "ja-JP",
+            "nl-NL",
+            "pt-PT",
+            "ru-RU",
+            "zh-CN",
+        };
+        var actualCultures = Directory.GetFiles(localizationsDirectory, "Localization.*.json")
+            .Select(file => Path.GetFileNameWithoutExtension(file)["Localization.".Length..])
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        await Assert.That(actualCultures.SequenceEqual(expectedCultures, StringComparer.Ordinal)).IsTrue();
+
+        foreach (var culture in expectedCultures)
+        {
+            var localeJson = JsonNode.Parse(await File.ReadAllTextAsync(
+                Path.Combine(localizationsDirectory, $"Localization.{culture}.json")).ConfigureAwait(false))!.AsObject();
+            var localeKeys = Flatten(localeJson).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+
+            await Assert.That(localeKeys.Count).IsEqualTo(baseKeys.Count);
+            foreach (var pair in baseKeys)
+            {
+                await Assert.That(localeKeys.TryGetValue(pair.Key, out var localized)).IsTrue();
+                await Assert.That(string.IsNullOrWhiteSpace(localized)).IsFalse();
+
+                var expectedPlaceholders = ExtractPlaceholders(pair.Value);
+                var actualPlaceholders = ExtractPlaceholders(localized!);
+                await Assert.That(actualPlaceholders.SequenceEqual(expectedPlaceholders, StringComparer.Ordinal)).IsTrue();
+            }
         }
+    }
+
+    private static readonly Regex PlaceholderRegex = new(@"\{\{[^}]+\}\}", RegexOptions.Compiled);
+
+    private static string[] ExtractPlaceholders(string value)
+    {
+        return PlaceholderRegex.Matches(value)
+            .Select(match => match.Value)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
     }
 
     private static IEnumerable<KeyValuePair<string, string>> Flatten(JsonObject node, string prefix = "")

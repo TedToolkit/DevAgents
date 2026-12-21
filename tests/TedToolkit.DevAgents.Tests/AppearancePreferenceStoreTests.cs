@@ -17,9 +17,13 @@ internal sealed class AppearancePreferenceStoreTests
         {
             var store = new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path));
             await Assert.That(store.Read()).IsEqualTo(new AppearancePreference());
-            var preference = new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.Dark);
-            store.Write(preference);
-            await Assert.That(new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path)).Read()).IsEqualTo(preference);
+            foreach (var language in Enum.GetValues<AppearanceLanguage>())
+            {
+                var preference = new AppearancePreference(language, AppearanceTheme.Dark);
+                store.Write(preference);
+                await Assert.That(new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path)).Read()).IsEqualTo(preference);
+            }
+
             await Assert.That(Directory.GetFiles(root).Length).IsEqualTo(1);
         }
         finally
