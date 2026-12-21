@@ -32,7 +32,7 @@
                         <StackPanel Margin="15,12,15,22" Spacing="19">
                             <StackPanel Spacing="4">
                                 <TextBlock Text="{DynamicResource Loc.Agents.Title}" FontSize="24" FontWeight="SemiBold" />
-                                <TextBlock Text="{DynamicResource Loc.Agents.Subtitle}" Classes="muted" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.Subtitle}" Classes="muted" TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Spacing="8">
                                 <TextBlock Text="{DynamicResource Loc.Agents.Runtimes}" Classes="section" />
@@ -218,7 +218,7 @@
                                 <Grid ColumnDefinitions="*,220" ColumnSpacing="12">
                                     <StackPanel Spacing="3" VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource Loc.Appearance.Language}" FontWeight="SemiBold" />
-                                        <TextBlock Text="{DynamicResource Loc.Appearance.LanguageDescription}" Classes="muted" />
+                                        <TextBlock Text="{DynamicResource Loc.Appearance.LanguageDescription}" Classes="muted" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <ComboBox x:Name="LanguageSelector" Grid.Column="1" ItemsSource="{Binding LanguageOptions}"
                                               SelectedItem="{Binding SelectedLanguage}" HorizontalAlignment="Stretch"
@@ -228,7 +228,7 @@
                                 <Grid ColumnDefinitions="*,220" ColumnSpacing="12">
                                     <StackPanel Spacing="3" VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource Loc.Appearance.Theme}" FontWeight="SemiBold" />
-                                        <TextBlock Text="{DynamicResource Loc.Appearance.ThemeDescription}" Classes="muted" />
+                                        <TextBlock Text="{DynamicResource Loc.Appearance.ThemeDescription}" Classes="muted" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <ComboBox x:Name="ThemeSelector" Grid.Column="1" ItemsSource="{Binding ThemeOptions}"
                                               SelectedItem="{Binding SelectedTheme}" HorizontalAlignment="Stretch"
