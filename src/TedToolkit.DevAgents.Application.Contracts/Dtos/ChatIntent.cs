@@ -18,4 +18,6 @@ public enum ChatIntent
     ClarifyPreparation = 3,
 
     ReviseTask = 4,
+
+    AnalyzeIssueDefinition = 5,
 }
