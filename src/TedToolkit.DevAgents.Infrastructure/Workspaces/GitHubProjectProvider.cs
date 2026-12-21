@@ -67,15 +67,17 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider
 
     public async Task<IssueChoices> ListChoicesAsync(long id, string token, CancellationToken cancellationToken)
     {
-        var users = await ReadAsync(token, "list issue assignees", client => client.Issue.Assignee.GetAllForRepository(id),
-            cancellationToken)
-            .ConfigureAwait(false);
-        var labels = await ReadAsync(token, "list issue labels", client => client.Issue.Labels.GetAllForRepository(id), cancellationToken)
-            .ConfigureAwait(false);
-        var milestones = await ReadAsync(token, "list milestones",
+        var usersTask = ReadAsync(token, "list issue assignees", client => client.Issue.Assignee.GetAllForRepository(id),
+            cancellationToken);
+        var labelsTask = ReadAsync(token, "list issue labels", client => client.Issue.Labels.GetAllForRepository(id),
+            cancellationToken);
+        var milestonesTask = ReadAsync(token, "list milestones",
             client => client.Issue.Milestone.GetAllForRepository(id, new MilestoneRequest() { State = ItemStateFilter.All, }),
-            cancellationToken)
-            .ConfigureAwait(false);
+            cancellationToken);
+        await Task.WhenAll(usersTask, labelsTask, milestonesTask).ConfigureAwait(false);
+        var users = await usersTask.ConfigureAwait(false);
+        var labels = await labelsTask.ConfigureAwait(false);
+        var milestones = await milestonesTask.ConfigureAwait(false);
         return new(users.Select(Map).ToArray(), labels.Select(Map).ToArray(), milestones.Select(Map).ToArray());
     }
 

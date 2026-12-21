@@ -106,6 +106,32 @@ internal sealed class ProjectGuidanceTests
     }
 
     [Test]
+    public async Task BatchedGuidanceInspectionReportsPresentAndMissingFilesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        var product = Path.Combine(fixture.Checkout, "docs", "product", "README.md");
+        var principles = Path.Combine(fixture.Checkout, "docs", "principles", "README.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(product)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(principles)!);
+        await File.WriteAllTextAsync(product, "Product").ConfigureAwait(false);
+        await File.WriteAllTextAsync(principles, "Principles").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "add", ".").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false",
+            "commit", "-m", "Guidance").ConfigureAwait(false);
+        var revision = (await GitAsync(fixture.Checkout, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
+
+        var inspector = new GitCheckoutInspector();
+        var result = await inspector.InspectGuidanceAsync(fixture.Checkout, "main", revision, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.RevisionAvailable).IsTrue();
+        await Assert.That(result.Files.Count).IsEqualTo(6);
+        await Assert.That(result.Files.Single(file => file.Path == "docs/product/README.md").Present).IsTrue();
+        await Assert.That(result.Files.Single(file => file.Path == "docs/principles/README.md").Present).IsTrue();
+        await Assert.That(result.Files.Single(file => file.Path == "build/verify.ps1").Present).IsFalse();
+    }
+
+    [Test]
     [Arguments(RepositoryPlatform.GitHub, "https://github.com/owner/repo.git")]
     [Arguments(RepositoryPlatform.GitLab, "ssh://git@gitlab.example.test:2222/group/sub/repo.git")]
     public async Task ExplicitConnectConfiguresOriginWithoutOverwritingExistingRemoteAsync(
