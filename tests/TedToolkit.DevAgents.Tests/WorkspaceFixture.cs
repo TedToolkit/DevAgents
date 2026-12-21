@@ -79,7 +79,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public IReadOnlyList<GitCheckout>? DiscoveredCheckouts
     {
-        get => _discoveredCheckouts;
+        get
+        {
+            return _discoveredCheckouts;
+        }
+
         set
         {
             _discoveredCheckouts = value;
@@ -271,12 +275,14 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     private static void EnsureCheckoutMarker(string checkout)
     {
         var marker = Path.Combine(checkout, ".git");
-        if (!Directory.Exists(marker) && !File.Exists(marker))
+        if (Directory.Exists(marker) || File.Exists(marker))
         {
-            Directory.CreateDirectory(marker);
-            File.WriteAllText(Path.Combine(marker, "HEAD"), "ref: refs/heads/main\n");
-            File.WriteAllText(Path.Combine(marker, "config"), "[core]\n repositoryformatversion = 0\n");
+            return;
         }
+
+        Directory.CreateDirectory(marker);
+        File.WriteAllText(Path.Combine(marker, "HEAD"), "ref: refs/heads/main\n");
+        File.WriteAllText(Path.Combine(marker, "config"), "[core]\n repositoryformatversion = 0\n");
     }
 
     public string? RemoteAddress { get; set; }
