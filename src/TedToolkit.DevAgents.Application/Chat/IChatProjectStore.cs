@@ -11,11 +11,14 @@ namespace TedToolkit.DevAgents.Application.Chat;
 
 public interface IChatProjectStore
 {
-    Task<ChatProjectData> ReadAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken);
+    Task<ChatProjectData> ReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        CancellationToken cancellationToken);
 
-    Task<IChatProjectClaim> ClaimAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken);
+    Task<IChatProjectClaim> ClaimAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        CancellationToken cancellationToken);
 
-    Task<IAsyncDisposable> ClaimPublicationAsync(RepositoryIdentity project, CancellationToken cancellationToken);
+    Task<IAsyncDisposable> ClaimPublicationAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        CancellationToken cancellationToken);
 
     Task<ChatDecision?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
         string currentOperation, CancellationToken cancellationToken);

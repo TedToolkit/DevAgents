@@ -24,7 +24,7 @@ internal sealed class ConnectionAuthorityTests
     {
         using var fixture = new WorkspaceFixture();
         var store = new ControlledCatalogStore(fixture.CatalogStore);
-        using var service = new WorkspaceService(new WorkspaceManifestStore(), fixture, [fixture,], fixture, fixture,
+        using var service = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
             NullLogger<WorkspaceService>.Instance, store);
         await service.ConnectAsync("original", true, null, CancellationToken.None).ConfigureAwait(false);
         var first = (await store.ReadAsync(CancellationToken.None).ConfigureAwait(false)).Connections.Single();
@@ -68,7 +68,7 @@ internal sealed class ConnectionAuthorityTests
     public async Task HoldsAuthorityThroughObservationPublicationAsync()
     {
         using var fixture = new WorkspaceFixture();
-        var manifests = new ControlledManifestStore();
+        var manifests = new ControlledManifestStore(fixture.Store);
         using var service = new WorkspaceService(manifests, fixture, [fixture,], fixture, fixture,
             NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
@@ -100,7 +100,7 @@ internal sealed class ConnectionAuthorityTests
     }
 
     /// <summary>
-    /// A partial migration can be retried after the catalog commit while retaining the original Workspace and Connection IDs.
+    /// A failed repository-local publication can be retried while retaining the original history and Connection IDs.
     /// </summary>
     [Test]
     public async Task RetriesMigrationAfterManifestWriteFailureAsync()
@@ -112,26 +112,28 @@ internal sealed class ConnectionAuthorityTests
         var project = new ProjectRegistration(identity, connection.Id, fixture.Repository.OwnerId, fixture.Repository.FullName,
             fixture.Repository.DefaultBranch, "repo", "origin", null, IssueIntakeRule.Default, 60);
         var manifest = new WorkspaceManifest(1, Guid.NewGuid(), [project,], [connection,]);
-        var store = new ControlledManifestStore();
-        await store.WriteAsync(fixture.Root, manifest, null, CancellationToken.None).ConfigureAwait(false);
+        var source = await fixture.WriteLegacyManifestAsync(manifest, CancellationToken.None).ConfigureAwait(false);
         fixture.StoreLegacyGitHubToken(connection.Id, "legacy-token");
-        store.RejectWrites = true;
-
-        using var service = new WorkspaceService(store, fixture, [fixture,], fixture, fixture, NullLogger<WorkspaceService>.Instance,
-            fixture.CatalogStore);
-        await Assert.That(() => service.OpenAsync(fixture.Root, CancellationToken.None)).Throws<IOException>();
-        await Assert.That((await store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false))!.Manifest.SchemaVersion)
-            .IsEqualTo(1);
-        var imported = (await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false)).Connections.Single();
-        store.RejectWrites = false;
-        await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
-        var migrated = (await store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false))!.Manifest;
+        var original = await File.ReadAllTextAsync(source).ConfigureAwait(false);
+        var storage = Path.Combine(fixture.Checkout, ".devagents");
+        Directory.CreateDirectory(storage);
+        var ignore = Path.Combine(storage, ".gitignore");
+        await File.WriteAllTextAsync(ignore, "incomplete").ConfigureAwait(false);
+        await Assert.That(() => fixture.Service.OpenAsync(fixture.Root, CancellationToken.None)).Throws<InvalidDataException>();
+        await Assert.That(await File.ReadAllTextAsync(source).ConfigureAwait(false)).IsEqualTo(original);
+        await File.WriteAllTextAsync(ignore, "*").ConfigureAwait(false);
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var migrated = (await fixture.Store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false))!.Manifest;
         await Assert.That(migrated.SchemaVersion).IsEqualTo(2);
-        await Assert.That(migrated.WorkspaceId).IsEqualTo(manifest.WorkspaceId);
+        await Assert.That(migrated.Projects.Single().ProjectStateId).IsEqualTo(manifest.WorkspaceId);
         await Assert.That(migrated.Projects.Single().ConnectionId).IsEqualTo(connection.Id);
+        var imported = (await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false)).Connections.Single();
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That((await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false)).Connections.Single())
             .IsEqualTo(imported);
-        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(await File.ReadAllTextAsync(source).ConfigureAwait(false)).IsEqualTo(original);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -142,16 +144,18 @@ internal sealed class ConnectionAuthorityTests
     {
         using var fixture = new WorkspaceFixture();
         using var cache = new WorkspaceCacheStore(Path.Combine(fixture.Root, "cache"));
-        using var service = new WorkspaceService(new WorkspaceManifestStore(), fixture, [fixture,], fixture, fixture,
+        using var service = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
             NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache);
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await service.ConnectAsync("session-only", true, null, CancellationToken.None).ConfigureAwait(false);
         var id = service.State.Connections.Single().Connection.Id;
         var identity = await service.RegisterAsync(fixture.Checkout, "origin", id, false, CancellationToken.None).ConfigureAwait(false);
-        var workspaceId = service.State.Manifest!.WorkspaceId;
+        var registration = service.State.Projects.Single().Registration;
+        var catalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
+        var credentialId = catalog.Connections.Single().CredentialId;
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
-        var cached = await cache.ReadAsync(workspaceId, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(cached!.Projects.Single().Issues.Issues).IsNotEmpty();
+        var cached = await cache.ReadAsync(fixture.Checkout, registration, credentialId, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(cached!.Issues.Issues).IsNotEmpty();
 
         var readGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.CredentialReadGate = readGate;
@@ -219,7 +223,7 @@ internal sealed class ConnectionAuthorityTests
             CancellationToken.None).ConfigureAwait(false);
         var connectionId = fixture.Service.State.Connections.Single().Connection.Id;
 
-        using var second = new WorkspaceService(new WorkspaceManifestStore(), fixture, [fixture,], fixture, fixture,
+        using var second = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
             NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
         await second.ConnectAsync("test-token", true, connectionId, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => fixture.Service.ReadTaskBranchAsync(context, "main", CancellationToken.None))
@@ -239,7 +243,7 @@ internal sealed class ConnectionAuthorityTests
     {
         using var fixture = new WorkspaceFixture();
         var identity = await fixture.RegisterAsync().ConfigureAwait(false);
-        var scope = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, identity);
+        var scope = new ChatContext(fixture.Service.State.Projects.Single().Registration.ProjectStateId, identity);
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.CredentialReadGate = gate;
         var validation = fixture.Service.CheckChatTextAsync(scope, "Owner guidance", CancellationToken.None);
@@ -298,41 +302,37 @@ internal sealed class ConnectionAuthorityTests
         }
     }
 
-    private sealed class ControlledManifestStore : IWorkspaceManifestStore
+    private sealed class ControlledManifestStore(WorkspaceManifestStore inner) : IWorkspaceManifestStore
     {
-        private readonly WorkspaceManifestStore _inner = new();
-
-        public bool RejectWrites { get; set; }
-
         public TaskCompletionSource? WriteGate { get; set; }
 
         public TaskCompletionSource WriteStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken)
+        {
+            return inner.OpenAsync(root, cancellationToken);
+        }
+
         public Task<IAsyncDisposable> ClaimAsync(string root, CancellationToken cancellationToken)
         {
-            return _inner.ClaimAsync(root, cancellationToken);
+            return inner.ClaimAsync(root, cancellationToken);
         }
 
         public Task<WorkspaceDocument?> ReadAsync(string root, CancellationToken cancellationToken)
         {
-            return _inner.ReadAsync(root, cancellationToken);
+            return inner.ReadAsync(root, cancellationToken);
         }
 
         public async Task<WorkspaceDocument> WriteAsync(string root, WorkspaceManifest manifest, string? expectedRevision,
             CancellationToken cancellationToken)
         {
-            if (RejectWrites)
-            {
-                throw new IOException("Controlled manifest publication failure.");
-            }
-
             if (WriteGate is { } gate)
             {
                 WriteStarted.TrySetResult();
                 await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return await _inner.WriteAsync(root, manifest, expectedRevision, cancellationToken).ConfigureAwait(false);
+            return await inner.WriteAsync(root, manifest, expectedRevision, cancellationToken).ConfigureAwait(false);
         }
     }
 }

@@ -14,8 +14,6 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
-using Microsoft.Extensions.Logging.Abstractions;
-
 using SukiUI;
 
 using TedToolkit.DevAgents.Application.Appearance;

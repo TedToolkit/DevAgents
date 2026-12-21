@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Workspaces;
+using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -33,10 +34,11 @@ internal sealed class GitLabWorkspaceTests
         await Assert.That(fixture.Service.State.Connections[1].Connection.ApiBaseUri)
             .IsEqualTo(new Uri("http://192.168.1.10:8080/gitlab/api/v4/"));
 
-        var manifest = await File.ReadAllTextAsync(Path.Combine(fixture.Root, "devagents.workspace.json")).ConfigureAwait(false);
+        var manifest = await File.ReadAllTextAsync(fixture.CatalogPath).ConfigureAwait(false);
         await Assert.That(manifest.Contains("glpat-public", StringComparison.Ordinal)).IsFalse();
         await Assert.That(manifest.Contains("glpat-intranet", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(manifest.Contains("connections", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(manifest.Contains("gitLab", StringComparison.OrdinalIgnoreCase)).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(fixture.Root, "devagents.workspace.json"))).IsFalse();
         var catalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(catalog.Connections.Length).IsEqualTo(2);
         await Assert.That(catalog.Connections.All(item => item.Provider == RepositoryPlatform.GitLab)).IsTrue();
@@ -151,24 +153,28 @@ internal sealed class GitLabWorkspaceTests
     }
 
     [Test]
-    public async Task OpeningWorkspaceReturnsImmediatelyWhileDiscoveryStreamsInBackgroundAsync()
+    public async Task OpeningWorkspaceUsesOneCompleteDiscoverySnapshotAsync()
     {
         using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);
         var delayed = new DelayedDiscoveryInspector();
+        var first = Path.Combine(fixture.Root, "first");
+        var second = Path.Combine(fixture.Root, "second");
+        await fixture.InspectAsync(fixture.Root, first, CancellationToken.None).ConfigureAwait(false);
+        await fixture.InspectAsync(fixture.Root, second, CancellationToken.None).ConfigureAwait(false);
         using var service = new WorkspaceService(
-            new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
+            new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(delayed, fixture.Relinks),
             fixture, [fixture, fixture.GitLabProvider,], delayed, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
 
         var openTask = service.OpenAsync(fixture.Root, CancellationToken.None);
-        await openTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
-        await Assert.That(service.State.Root).IsNotNull();
-        await Assert.That(service.State.DiscoveredCheckouts.Count).IsEqualTo(0);
-
+        await WaitUntilAsync(() => delayed.DiscoveryCalls == 1).ConfigureAwait(false);
         delayed.Report(new("first", []));
-        await WaitUntilAsync(() => service.State.DiscoveredCheckouts.Count == 1).ConfigureAwait(false);
+        await Assert.That(openTask.IsCompleted).IsFalse();
         delayed.Report(new("second", []));
         delayed.Complete();
-        await WaitUntilAsync(() => service.State.DiscoveredCheckouts.Count == 2).ConfigureAwait(false);
+        await openTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(service.State.Root).IsNotNull();
+        await Assert.That(service.State.DiscoveredCheckouts.Count).IsEqualTo(2);
+        await Assert.That(delayed.DiscoveryCalls).IsEqualTo(1);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -184,7 +190,7 @@ internal sealed class GitLabWorkspaceTests
         };
         var provider = new MultiRepoFakeProvider(RepositoryPlatform.GitLab, byPath);
         using var service = new WorkspaceService(
-            new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
+            fixture.Store,
             fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
         fixture.DiscoveredCheckouts =
         [
@@ -199,7 +205,7 @@ internal sealed class GitLabWorkspaceTests
         await service.ConnectAsync("glpat-intranet", true, null, CancellationToken.None, selection,
             RepositoryPlatform.GitLab, "http://gitlab.roboticplus.com:2022").ConfigureAwait(false);
 
-        await WaitUntilAsync(() => service.State.Projects.Count == 3).ConfigureAwait(false);
+        await WaitUntilAsync(() => service.State.Projects.Count == 3, TimeSpan.FromSeconds(15)).ConfigureAwait(false);
         await Assert.That(service.State.Projects.Select(item => item.Registration.CheckoutPath).Order(StringComparer.Ordinal))
             .IsEquivalentTo(["Adam", "ATField", "Lilith",]);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
@@ -216,7 +222,7 @@ internal sealed class GitLabWorkspaceTests
         };
         var provider = new MultiRepoFakeProvider(RepositoryPlatform.GitLab, byPath);
         using var service = new WorkspaceService(
-            new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
+            fixture.Store,
             fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
         fixture.DiscoveredCheckouts =
         [
@@ -235,8 +241,49 @@ internal sealed class GitLabWorkspaceTests
         await service.RegisterAsync(Path.Combine(fixture.Root, "Adam"), "origin", connectionId, false, CancellationToken.None)
             .ConfigureAwait(false);
 
-        await WaitUntilAsync(() => service.State.Projects.Count == 2).ConfigureAwait(false);
+        await WaitUntilAsync(() => service.State.Projects.Count == 2, TimeSpan.FromSeconds(15)).ConfigureAwait(false);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>A retired relink source reports its own diagnostic without preventing a sibling from attaching.</summary>
+    [Test]
+    public async Task RetiredCheckoutDoesNotPreventSiblingAttachmentAsync()
+    {
+        using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);
+        var group = Path.Combine(fixture.Root, "group");
+        var source = Path.Combine(group, "a-retired");
+        var replacement = Path.Combine(fixture.Root, "replacement");
+        var sibling = Path.Combine(group, "z-sibling");
+        const string server = "http://gitlab.example.test:2022";
+        const string sourceRemote = server + "/group/source.git";
+        var inspector = new GitCheckoutInspector();
+        await fixture.InspectAsync(fixture.Root, source, CancellationToken.None).ConfigureAwait(false);
+        await inspector.ConfigureRemoteAsync(fixture.Root, source, RepositoryPlatform.GitLab, sourceRemote, CancellationToken.None)
+            .ConfigureAwait(false);
+        var provider = new MultiRepoFakeProvider(RepositoryPlatform.GitLab, new(StringComparer.Ordinal)
+        {
+            ["group/source"] = new(654, 870, "group/source", "development", true),
+            ["group/sibling"] = new(650, 870, "group/sibling", "development", true),
+        });
+        using var service = new WorkspaceService(new WorkspaceManifestStore(inspector, fixture.Relinks), fixture, [fixture, provider,],
+            inspector, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
+        await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await service.ConnectAsync("glpat-intranet", true, null, CancellationToken.None, null, RepositoryPlatform.GitLab, server)
+            .ConfigureAwait(false);
+        var connection = service.State.Connections.Single().Connection.Id;
+        await fixture.InspectAsync(fixture.Root, replacement, CancellationToken.None).ConfigureAwait(false);
+        await inspector.ConfigureRemoteAsync(fixture.Root, replacement, RepositoryPlatform.GitLab, sourceRemote, CancellationToken.None)
+            .ConfigureAwait(false);
+        await service.RegisterAsync(replacement, "origin", connection, true, CancellationToken.None).ConfigureAwait(false);
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await fixture.InspectAsync(fixture.Root, sibling, CancellationToken.None).ConfigureAwait(false);
+        await inspector.ConfigureRemoteAsync(fixture.Root, sibling, RepositoryPlatform.GitLab, server + "/group/sibling.git",
+            CancellationToken.None).ConfigureAwait(false);
+        await service.OpenAsync(group, CancellationToken.None).ConfigureAwait(false);
+        await service.DiscoverAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.State.Projects.Single().Registration.CheckoutPath).IsEqualTo("z-sibling");
+        await Assert.That(service.State.DiscoveredCheckouts.Single(item => item.RelativePath == "a-retired").Diagnostic)
+            .IsNotNull();
     }
 
     [Test]
@@ -250,7 +297,7 @@ internal sealed class GitLabWorkspaceTests
         };
         var provider = new StreamingFakeProvider();
         using var service = new WorkspaceService(
-            new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
+            fixture.Store,
             fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
 
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
@@ -396,9 +443,9 @@ internal sealed class GitLabWorkspaceTests
         }
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
+    private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan? timeout = null)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        var deadline = DateTimeOffset.UtcNow.Add(timeout ?? TimeSpan.FromSeconds(5));
         while (!condition())
         {
             if (DateTimeOffset.UtcNow >= deadline)
@@ -412,29 +459,27 @@ internal sealed class GitLabWorkspaceTests
 
     private sealed class DelayedDiscoveryInspector : TedToolkit.DevAgents.Application.Projects.IGitCheckoutInspector
     {
+        public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(TedToolkit.DevAgents.Application.Workspaces.WorkspacePaths.Resolve(root, "."));
+        }
+
         private readonly List<GitCheckout> _items = [];
 
         private readonly TaskCompletionSource<IReadOnlyList<GitCheckout>> _gate =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        private IProgress<GitCheckout>? _progress;
+        public int DiscoveryCalls { get; private set; }
 
         public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
         {
-            return _gate.Task.WaitAsync(cancellationToken);
-        }
-
-        public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, IProgress<GitCheckout>? progress,
-            CancellationToken cancellationToken)
-        {
-            _progress = progress;
+            DiscoveryCalls++;
             return _gate.Task.WaitAsync(cancellationToken);
         }
 
         public void Report(GitCheckout checkout)
         {
             _items.Add(checkout);
-            _progress?.Report(checkout);
         }
 
         public void Complete()

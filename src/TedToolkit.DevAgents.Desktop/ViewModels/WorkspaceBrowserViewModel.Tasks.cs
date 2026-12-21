@@ -32,8 +32,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _workspace.State.Manifest is { } manifest
-                && SelectedProject?.Registration.Identity is { } project && manifest.Projects.Any(item => item.Identity == project)
-                    ? new(manifest.WorkspaceId, project) : null;
+                && SelectedProject?.Registration.Identity is { } identity
+                && manifest.Projects.FirstOrDefault(item => item.Identity == identity) is { } project
+                    ? new(project.ProjectStateId, project.Identity) : null;
         }
     }
 
@@ -42,14 +43,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _workspace.State.Manifest is { Projects.Count: > 0, } manifest
-                ? new(manifest.WorkspaceId, manifest.Projects[0].Identity) : null;
+                ? new(manifest.Projects[0].ProjectStateId, manifest.Projects[0].Identity) : null;
         }
     }
 
     internal async Task<bool> NavigateToChatContextAsync(ChatContext context)
     {
-        if (_workspace.State.Manifest?.WorkspaceId != context.WorkspaceId
-            || _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == context.Project) is not { } project)
+        if (_workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == context.Project
+            && item.Registration.ProjectStateId == context.WorkspaceId) is not { } project)
         {
             return false;
         }

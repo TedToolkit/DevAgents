@@ -30,14 +30,15 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     internal async Task<TaskPreparation> ClarifyAsync(ChatContext scope, Guid messageId, string text, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        RequireScope(scope);
+        var location = RequireScope(scope);
         await workspace.CheckChatTextAsync(scope, text, cancellationToken).ConfigureAwait(false);
         if (scope.TaskId is not null || scope.PreparationId is not { } requestId || messageId == Guid.Empty)
         {
             throw new InvalidOperationException("Select the unresolved preparation in its owning Chat.");
         }
 
-        var claim = await store.ClaimAsync(scope.WorkspaceId, scope.Project, cancellationToken).ConfigureAwait(false);
+        var claim = await store.ClaimAsync(location.ProjectStateId, scope.Project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var request = claim.Data.Preparations.SingleOrDefault(item => item.Id == requestId)
             ?? throw new InvalidOperationException("The selected preparation no longer exists.");
@@ -66,7 +67,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         }
 
         var context = await workspace.CaptureTaskContextAsync(scope.Project, request.Sources, cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != scope.WorkspaceId || context.Target.Branch != request.EffectiveTarget)
+        if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location
+            || context.Target.Branch != request.EffectiveTarget)
         {
             throw new InvalidOperationException("The preparation Project or target changed. Refresh before clarifying.");
         }
@@ -84,10 +86,11 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     internal async Task<TaskRevisionDraft> ProposeRevisionAsync(ChatContext scope, string guidance, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(guidance);
-        RequireScope(scope);
-        var data = await store.ReadAsync(scope.WorkspaceId, scope.Project, cancellationToken).ConfigureAwait(false);
+        var location = RequireScope(scope);
+        var data = await store.ReadAsync(location.ProjectStateId, scope.Project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         var task = ScopedTask(data, scope);
-        var (context, branch) = await CaptureTaskTargetAsync(scope.WorkspaceId, scope.Project, task, cancellationToken)
+        var (context, branch) = await CaptureTaskTargetAsync(location, scope.Project, task, cancellationToken)
             .ConfigureAwait(false);
         var started = time.GetUtcNow();
         var input = new PlannerInput(scope.Project, context.Sources,
@@ -143,14 +146,15 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(receipt);
-        RequireScope(draft.Scope);
+        var location = RequireScope(draft.Scope);
         if (draft.PayloadDigest != TaskRevisionProof.PayloadDigest(draft)
             || !receipt.Approves(draft.Scope, AgentEffect.ReviseTaskDefinition, draft.PayloadDigest, draft.ContextDigest))
         {
             throw new InvalidOperationException("The owner approval does not bind to this exact Task revision.");
         }
 
-        var claim = await store.ClaimAsync(draft.Scope.WorkspaceId, draft.Scope.Project, cancellationToken).ConfigureAwait(false);
+        var claim = await store.ClaimAsync(location.ProjectStateId, draft.Scope.Project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var committed = claim.Data.RevisionReceipts?.SingleOrDefault(item => item.ProposalId == receipt.ProposalId
             && item.ProposalRevision == receipt.Revision);
@@ -166,7 +170,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         }
 
         var task = ScopedTask(claim.Data, draft.Scope);
-        var (context, branch) = await CaptureTaskTargetAsync(draft.Scope.WorkspaceId, draft.Scope.Project, task, cancellationToken)
+        var (context, branch) = await CaptureTaskTargetAsync(location, draft.Scope.Project, task, cancellationToken)
             .ConfigureAwait(false);
         if (task.Current.Revision != draft.PreviousRevision || draft.Definition.PlanningRevision != branch.Revision
             || draft.ContextDigest != TaskRevisionProof.ContextDigest(context, task, branch))
@@ -182,10 +186,10 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     public async Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
         var state = workspace.State;
-        var workspaceId = WorkspaceId(state, project);
-        var data = await store.ReadAsync(workspaceId, project, cancellationToken).ConfigureAwait(false);
+        var location = WorkspaceService.ProjectLocation(state, project);
+        var data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         var current = workspace.State;
-        if (current.Root != state.Root || WorkspaceId(current, project) != workspaceId)
+        if (current.Root != state.Root || WorkspaceService.ProjectLocation(current, project) != location)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }
@@ -193,10 +197,10 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         var views = new List<TaskOverview>();
         foreach (var task in data.Tasks)
         {
-            views.Add(await OverviewAsync(workspaceId, project, task, cancellationToken).ConfigureAwait(false));
+            views.Add(await OverviewAsync(location, project, task, cancellationToken).ConfigureAwait(false));
         }
 
-        if (workspace.State.Root != state.Root || WorkspaceId(workspace.State, project) != workspaceId)
+        if (workspace.State.Root != state.Root || WorkspaceService.ProjectLocation(workspace.State, project) != location)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }
@@ -208,11 +212,11 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         bool queue, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
-        var workspaceId = WorkspaceId(workspace.State, project);
-        var claim = await store.ClaimAsync(workspaceId, project, cancellationToken).ConfigureAwait(false);
+        var location = WorkspaceService.ProjectLocation(workspace.State, project);
+        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != workspaceId)
+        if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }
@@ -223,7 +227,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     private async Task<TaskPreparation> PrepareClaimedAsync(ITaskProjectClaim claim, TaskWorkspaceContext context,
         bool queue, TaskPreparation? existing, CancellationToken cancellationToken)
     {
-        var scope = new ChatContext(context.WorkspaceId, context.Registration.Identity);
+        var scope = new ChatContext(context.Registration.ProjectStateId, context.Registration.Identity);
         var sourceInput = string.Join("\n", context.Sources.Select(item =>
             JsonSerializer.Serialize(item, PlannerJsonContext.Default.ObservedIssue)));
         await workspace.CheckChatTextAsync(scope, sourceInput, cancellationToken).ConfigureAwait(false);
@@ -303,8 +307,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     public async Task QueueAsync(RepositoryIdentity project, Guid id, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
-        var workspaceId = WorkspaceId(workspace.State, project);
-        var claim = await store.ClaimAsync(workspaceId, project, cancellationToken).ConfigureAwait(false);
+        var location = WorkspaceService.ProjectLocation(workspace.State, project);
+        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var data = claim.Data;
         var task = data.Tasks.SingleOrDefault(item => item.Id == id)
@@ -314,7 +318,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             return;
         }
 
-        var (context, branch) = await CaptureTaskTargetAsync(workspaceId, project, task, cancellationToken).ConfigureAwait(false);
+        var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
         RequireCurrentTarget(task, branch);
 
         var order = data.Tasks.Max(item => item.QueueOrder) ?? 0;
@@ -435,7 +439,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
         using var schemaDocument = JsonDocument.Parse(schemaNode.ToJsonString());
         var schema = schemaDocument.RootElement.Clone();
-        var scope = new ChatContext(context.WorkspaceId, context.Registration.Identity, PreparationId: preparation.Id);
+        var scope = new ChatContext(context.Registration.ProjectStateId, context.Registration.Identity, PreparationId: preparation.Id);
         await workspace.CheckChatTextAsync(scope, prompt, cancellationToken).ConfigureAwait(false);
         var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schema, null, cancellationToken,
                 usesInteractiveSlot: false)
@@ -505,25 +509,16 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             .Select(item => item.Source.IssueId).ToHashSet();
     }
 
-    private static Guid WorkspaceId(WorkspaceState state, RepositoryIdentity project)
-    {
-        if (state.Manifest is { } manifest && manifest.Projects.Any(item => item.Identity == project))
-        {
-            return manifest.WorkspaceId;
-        }
-
-        throw new InvalidOperationException("Select a registered Project in an open Workspace.");
-    }
-
-    private void RequireScope(ChatContext scope)
+    private (Guid WorkspaceId, Guid ProjectStateId, string Checkout) RequireScope(ChatContext scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        if (WorkspaceId(workspace.State, scope.Project) == scope.WorkspaceId)
+        var location = WorkspaceService.ProjectLocation(workspace.State, scope.Project);
+        if (location.ProjectStateId == scope.WorkspaceId)
         {
-            return;
+            return location;
         }
 
-        throw new InvalidOperationException("The selected Workspace changed.");
+        throw new InvalidOperationException("The selected Project changed.");
     }
 
     private static PreparedTask ScopedTask(TaskProjectData data, ChatContext scope)
@@ -537,12 +532,13 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             ?? throw new InvalidOperationException("The selected Task no longer exists.");
     }
 
-    private async Task<(TaskWorkspaceContext Context, TaskBranchContext Branch)> CaptureTaskTargetAsync(Guid workspaceId,
-        RepositoryIdentity project, PreparedTask task, CancellationToken cancellationToken)
+    private async Task<(TaskWorkspaceContext Context, TaskBranchContext Branch)> CaptureTaskTargetAsync(
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, RepositoryIdentity project, PreparedTask task,
+        CancellationToken cancellationToken)
     {
         var context = await workspace.CaptureTaskContextAsync(project, task.Current.Sources.Select(item => item.Source).ToArray(),
             cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != workspaceId)
+        if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }
@@ -568,13 +564,13 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         throw new InvalidDataException("Preparation requires a complete structured Planner result with scoped inspection.");
     }
 
-    private async Task<TaskOverview> OverviewAsync(Guid workspaceId, RepositoryIdentity project, PreparedTask task,
-        CancellationToken cancellationToken)
+    private async Task<TaskOverview> OverviewAsync((Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
+        RepositoryIdentity project, PreparedTask task, CancellationToken cancellationToken)
     {
         string? blocker = null;
         try
         {
-            var (_, target) = await CaptureTaskTargetAsync(workspaceId, project, task, cancellationToken).ConfigureAwait(false);
+            var (_, target) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
             RequireCurrentTarget(task, target);
         }
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or IOException

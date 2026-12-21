@@ -26,17 +26,24 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
 {
     public async Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
     {
-        var projects = RequireContext(context).Projects;
-        var data = await store.ReadAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false);
+        var state = RequireContext(context);
+        var projects = state.Manifest!.Projects;
+        var checkout = WorkspaceService.ProjectLocation(state, context.Project).Checkout;
+        var data = await store.ReadAsync(context.WorkspaceId, context.Project, checkout, cancellationToken).ConfigureAwait(false);
         var pending = new List<ChatDecision>();
         foreach (var project in projects)
         {
             var item = project.Identity == context.Project ? data
-                : await store.ReadAsync(context.WorkspaceId, project.Identity, cancellationToken).ConfigureAwait(false);
+                : await store.ReadAsync(project.ProjectStateId, project.Identity, WorkspacePaths.Resolve(state.Root!, project.CheckoutPath),
+                    cancellationToken).ConfigureAwait(false);
             pending.AddRange(item.Proposals.Select(proposal => proposal.Decision).Where(decision => decision.RequiresAttention()));
         }
 
-        RequireContext(context);
+        if (RequireContext(context).Root != state.Root)
+        {
+            throw new InvalidOperationException("The open Workspace changed while reading Chat.");
+        }
+
         return new(context, data.Messages.Where(item => item.Context == context).Select(item => item.Message).ToArray(),
             data.Proposals.Where(item => item.Decision.Context == context).Select(item => item.Decision).ToArray(),
             pending.ToArray(), agents.InteractiveBusy);
@@ -46,7 +53,7 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        RequireContext(context);
+        var checkout = Checkout(context);
         if (!Enum.IsDefined(intent))
         {
             throw new ArgumentException("Unknown Chat intent.", nameof(intent));
@@ -57,7 +64,7 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
             throw new InvalidOperationException("Chat Issue publication currently supports GitHub Projects.");
         }
 
-        var claim = await store.ClaimAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false);
+        var claim = await store.ClaimAsync(context.WorkspaceId, context.Project, checkout, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             var prior = intent == ChatIntent.ReviseProposal
@@ -96,8 +103,8 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
     public async Task<ChatSnapshot> DecideAsync(ChatContext context, Guid proposalId, int revision, bool approve,
         CancellationToken cancellationToken)
     {
-        RequireContext(context);
-        var claim = await store.ClaimAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false);
+        var checkout = Checkout(context);
+        var claim = await store.ClaimAsync(context.WorkspaceId, context.Project, checkout, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             var proposal = Current(claim.Data, context, proposalId, revision);
@@ -130,8 +137,8 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
 
     public async Task<ChatSnapshot> RetryAsync(ChatContext context, Guid proposalId, int revision, CancellationToken cancellationToken)
     {
-        RequireContext(context);
-        var claim = await store.ClaimAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false);
+        var checkout = Checkout(context);
+        var claim = await store.ClaimAsync(context.WorkspaceId, context.Project, checkout, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             var proposal = Current(claim.Data, context, proposalId, revision);
@@ -335,25 +342,31 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         var context = proposal.Decision.Context;
         try
         {
-            var publicationClaim = await store.ClaimPublicationAsync(context.Project, cancellationToken).ConfigureAwait(false);
+            var checkout = Checkout(context);
+            var publicationClaim = await store.ClaimPublicationAsync(context.WorkspaceId, context.Project, checkout, cancellationToken)
+                .ConfigureAwait(false);
             await using var publicationLifetime = publicationClaim.ConfigureAwait(false);
-            if (proposal.Decision.State != ChatDecisionState.Reconcile
-                && (context.TaskId is not null || context.PreparationId is not null))
+            try
             {
-                var taskClaim = await taskStore.ClaimAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false);
-                await using var lifetime = taskClaim.ConfigureAwait(false);
-                await PublishWithScopeAsync(claim, proposal, receipt, ScopeFrom(context, taskClaim.Data), cancellationToken)
-                    .ConfigureAwait(false);
+                if (proposal.Decision.State != ChatDecisionState.Reconcile
+                    && (context.TaskId is not null || context.PreparationId is not null))
+                {
+                    var taskClaim = await taskStore.ClaimAsync(context.WorkspaceId, context.Project, checkout, cancellationToken)
+                        .ConfigureAwait(false);
+                    await using var lifetime = taskClaim.ConfigureAwait(false);
+                    await PublishWithScopeAsync(claim, proposal, receipt, ScopeFrom(context, taskClaim.Data), cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    await PublishWithScopeAsync(claim, proposal, receipt, ScopeInput.Empty, cancellationToken).ConfigureAwait(false);
+                }
             }
-            else
+            catch (IssuePublicationRejectedException)
             {
-                await PublishWithScopeAsync(claim, proposal, receipt, ScopeInput.Empty, cancellationToken).ConfigureAwait(false);
+                await UpdateAsync(claim, proposal, ChatDecisionState.Failed, "The provider rejected publication. Review access and retry.",
+                    CancellationToken.None).ConfigureAwait(false);
             }
-        }
-        catch (IssuePublicationRejectedException)
-        {
-            await UpdateAsync(claim, proposal, ChatDecisionState.Failed, "The provider rejected publication. Review access and retry.",
-                CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsExpectedFailure(exception) || exception is OperationCanceledException)
         {
@@ -361,16 +374,21 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
             if (stored.Decision.State == ChatDecisionState.Reconcile)
             {
                 await UpdateAsync(claim, stored, ChatDecisionState.Reconcile,
-                    "The publication outcome is uncertain. Retry reconciliation; no second write will be attempted.",
+                    exception is PublicationHistoryException ? exception.Message
+                        : "The publication outcome is uncertain. Retry reconciliation; no second write will be attempted.",
                     CancellationToken.None).ConfigureAwait(false);
                 return;
             }
 
             var retryable = exception is ProviderReadException { Transient: true, } or IOException or HttpRequestException
                 or TimeoutException or OperationCanceledException;
-            await UpdateAsync(claim, stored, retryable ? ChatDecisionState.Failed : ChatDecisionState.Stale,
-                retryable ? "The provider could not be reached before publication. Retry the approved operation."
-                    : "Publication context could not be verified. Prepare a current proposal.",
+            var diagnostic = exception switch
+            {
+                PublicationHistoryException => exception.Message,
+                _ when retryable => "The provider could not be reached before publication. Retry the approved operation.",
+                _ => "Publication context could not be verified. Prepare a current proposal.",
+            };
+            await UpdateAsync(claim, stored, retryable ? ChatDecisionState.Failed : ChatDecisionState.Stale, diagnostic,
                 CancellationToken.None).ConfigureAwait(false);
         }
     }
@@ -491,7 +509,8 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
     private async Task<ScopeInput> ReadScopeAsync(ChatContext context, CancellationToken cancellationToken)
     {
         return context.TaskId is null && context.PreparationId is null ? ScopeInput.Empty
-            : ScopeFrom(context, await taskStore.ReadAsync(context.WorkspaceId, context.Project, cancellationToken).ConfigureAwait(false));
+            : ScopeFrom(context, await taskStore.ReadAsync(context.WorkspaceId, context.Project, Checkout(context), cancellationToken)
+                .ConfigureAwait(false));
     }
 
     private static ScopeInput ScopeFrom(ChatContext context, TaskProjectData data)
@@ -515,19 +534,24 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         return ScopeInput.Empty;
     }
 
-    private WorkspaceManifest RequireContext(ChatContext context)
+    private string Checkout(ChatContext context)
+    {
+        return WorkspaceService.ProjectLocation(RequireContext(context), context.Project).Checkout;
+    }
+
+    private WorkspaceState RequireContext(ChatContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var manifest = workspace.State.Manifest;
-        if (manifest is null || manifest.WorkspaceId != context.WorkspaceId
-            || manifest.Projects.All(item => item.Identity != context.Project)
+        var state = workspace.State;
+        if (state.Root is null || state.Manifest is not { } manifest || context.WorkspaceId == Guid.Empty
+            || manifest.Projects.All(item => item.Identity != context.Project || item.ProjectStateId != context.WorkspaceId)
             || context.TaskId == Guid.Empty || context.PreparationId == Guid.Empty
             || (context.TaskId is not null && context.PreparationId is not null))
         {
             throw new InvalidOperationException("Select a registered Project and valid Chat scope.");
         }
 
-        return manifest;
+        return state;
     }
 
     private ChatMessage Message(string author, string text, string? runId = null)

@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Diagnostics;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -36,10 +38,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         RemotePlatform = remotePlatform;
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Checkout);
+        Relinks = new(Path.Combine(Root, "application", "relinks"));
+        CatalogStore = new(CatalogPath);
+        Store = new(this, Relinks);
         GitLabProvider = new(RepositoryPlatform.GitLab, this);
-        CatalogStore = new(Path.Combine(Root, "app-connections.json"));
-        Service = new(new WorkspaceManifestStore(), this, [this, GitLabProvider,], this, this,
-            logger ?? NullLogger<WorkspaceService>.Instance, CatalogStore);
+        Service = new(Store, this, [this, GitLabProvider,], this, this, logger ?? NullLogger<WorkspaceService>.Instance, CatalogStore);
     }
 
     public RepositoryPlatform Platform
@@ -65,6 +68,18 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     }
 
     public WorkspaceService Service { get; }
+
+    public WorkspaceManifestStore Store { get; }
+
+    public ProjectRelinkReceiptStore Relinks { get; }
+
+    public string CatalogPath
+    {
+        get
+        {
+            return Path.Combine(Root, "application", "connections.json");
+        }
+    }
 
     public ConnectionCatalogStore CatalogStore { get; }
 
@@ -143,6 +158,19 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         await Service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
         return await Service.RegisterAsync(Checkout, "origin", Service.State.Connections[0].Connection.Id, false, CancellationToken.None)
             .ConfigureAwait(false);
+    }
+
+    public async Task<string> WriteLegacyManifestAsync(WorkspaceManifest manifest, CancellationToken cancellationToken)
+    {
+        foreach (var project in manifest.Projects)
+        {
+            await InspectAsync(Root, WorkspacePaths.Resolve(Root, project.CheckoutPath), cancellationToken).ConfigureAwait(false);
+        }
+
+        var path = Path.Combine(Root, "devagents.workspace.json");
+        var json = System.Text.Json.JsonSerializer.Serialize(manifest, RepositoryLocalProjectStore.Json);
+        await File.WriteAllTextAsync(path, json, cancellationToken).ConfigureAwait(false);
+        return path;
     }
 
     public Task<IAsyncDisposable> ClaimAsync(Guid id, CancellationToken cancellationToken)
@@ -261,15 +289,22 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.FromResult(new IssueChoices([new(7, "owner"),], [new(3, "bug", "123456"),], []));
     }
 
-    public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
+    public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
     {
-        if (DiscoveredCheckouts is not null)
+        return Task.FromResult(WorkspacePaths.Resolve(root, "."));
+    }
+
+    public async Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
+    {
+        var simulated = WorkspacePaths.Resolve(root, ".") == WorkspacePaths.Resolve(Root, ".")
+            ? DiscoveredCheckouts ?? (DiscoverCheckout ? [new("repo", Remotes()),] : []) : [];
+        foreach (var checkout in simulated)
         {
-            return Task.FromResult(DiscoveredCheckouts);
+            await InspectAsync(root, WorkspacePaths.Resolve(root, checkout.RelativePath), cancellationToken).ConfigureAwait(false);
         }
 
-        IReadOnlyList<GitCheckout> result = DiscoverCheckout ? [new("repo", Remotes()),] : [];
-        return Task.FromResult(result);
+        var actual = await new GitCheckoutInspector().DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
+        return simulated.Concat(actual.Where(checkout => simulated.All(item => item.RelativePath != checkout.RelativePath))).ToArray();
     }
 
     Task<IReadOnlyList<RecentWorkspace>> IWorkspaceHistoryStore.ReadAsync(CancellationToken cancellationToken)
@@ -291,15 +326,40 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.CompletedTask;
     }
 
-    public Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
+    public async Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
     {
+        var marker = Path.Combine(checkout, ".git");
+        if (!Directory.Exists(marker) && !File.Exists(marker))
+        {
+            Directory.CreateDirectory(checkout);
+            var start = new ProcessStartInfo("git")
+            {
+                WorkingDirectory = checkout,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            start.ArgumentList.Add("init");
+            using var git = Process.Start(start) ?? throw new InvalidOperationException("Git unavailable.");
+            var output = git.StandardOutput.ReadToEndAsync(cancellationToken);
+            var error = git.StandardError.ReadToEndAsync(cancellationToken);
+            await git.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await output.ConfigureAwait(false);
+            if (git.ExitCode != 0)
+            {
+                throw new InvalidOperationException(await error.ConfigureAwait(false));
+            }
+
+            await error.ConfigureAwait(false);
+        }
+
         var relative = WorkspacePaths.GetRelative(root, checkout);
         if (DiscoveredCheckouts?.FirstOrDefault(item => item.RelativePath == relative) is { } matched)
         {
-            return Task.FromResult(matched);
+            return matched;
         }
 
-        return Task.FromResult(new GitCheckout(relative, Remotes()));
+        return new(relative, Remotes());
     }
 
     public string? RemoteAddress { get; set; }

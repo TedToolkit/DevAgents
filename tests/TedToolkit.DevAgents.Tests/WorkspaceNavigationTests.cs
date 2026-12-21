@@ -81,7 +81,7 @@ internal sealed class WorkspaceNavigationTests
         // acme (GitHub), acme (GitLab), engineering (GitLab), TedToolkit (GitHub), Local Git (last)
         await Assert.That(groups.Count).IsEqualTo(5);
         await Assert.That(groups[^1].IsLocal).IsTrue();
-        await Assert.That(groups[^1].Name).IsEqualTo("Local Git");
+        await Assert.That(groups[^1].Key).IsEqualTo("local");
         await Assert.That(groups[^1].Icon).IsEqualTo(MaterialIconKind.SourceRepository);
         await Assert.That(groups[^1].Projects.Single().RelativePath).IsEqualTo("scratch");
 
@@ -629,8 +629,18 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(recentList).IsNotNull();
                 var button = recentList!.GetVisualDescendants().OfType<Button>().Single();
 
+                var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                model.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName != nameof(model.IsOpen) || !model.IsOpen)
+                    {
+                        return;
+                    }
+
+                    opened.TrySetResult();
+                };
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await Task.Delay(50).ConfigureAwait(true);
+                await opened.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
 
                 await Assert.That(model.IsOpen).IsTrue();

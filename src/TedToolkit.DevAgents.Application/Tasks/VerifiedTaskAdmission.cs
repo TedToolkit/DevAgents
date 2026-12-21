@@ -36,7 +36,7 @@ public sealed class VerifiedTaskAdmission
     {
         ArgumentNullException.ThrowIfNull(previous);
         ArgumentNullException.ThrowIfNull(candidate);
-        if (candidate.Revision != previous.Revision || candidate.WorkspaceId != context.WorkspaceId
+        if (candidate.Revision != previous.Revision || candidate.WorkspaceId != context.Registration.ProjectStateId
             || candidate.Project != context.Registration.Identity
             || !preparation.Sources.ToHashSet().SetEquals(context.Sources.Select(item => item.Reference)))
         {
@@ -67,13 +67,13 @@ public sealed class VerifiedTaskAdmission
             SnapshotDigest(snapshots[source]), inventories.TryGetValue(source, out var inventory) ? InventoryDigest(inventory) : null))
             .ToArray();
         var proof = new PreparationReceipt(TaskProjectData.CURRENT_SCHEMA_VERSION, Guid.NewGuid(), preparation.Id,
-            context.WorkspaceId, context.Registration.Identity,
+            context.Registration.ProjectStateId, context.Registration.Identity,
             verifiedAt, sources,
             targets.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => new PreparationTarget(item.Key, item.Value)).ToArray(),
             attempt is null ? null : AttemptDigest(attempt), references);
         var existing = previous.Preparations.SingleOrDefault(item => item.Id == preparation.Id)?.Receipts ?? [];
         var data = candidate.WithPreparation(preparation with { Receipts = [.. existing, proof,], });
-        TaskProjectData.Validate(data, context.WorkspaceId, context.Registration.Identity);
+        TaskProjectData.Validate(data, context.Registration.ProjectStateId, context.Registration.Identity);
         return new(data, StateDigest(previous));
     }
 

@@ -40,7 +40,46 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         "output",
         "TestResults",
         "packages",
+        ProjectStoragePaths.DIRECTORY_NAME,
     };
+
+    public async Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
+    {
+        var path = WorkspacePaths.Resolve(root, ".");
+        if (!HasGitMarker(path) || !await IsLinkedWorktreeAsync(path, cancellationToken).ConfigureAwait(false))
+        {
+            return path;
+        }
+
+        var worktrees = await RunAsync(path, ["worktree", "list", "--porcelain", "-z",], cancellationToken).ConfigureAwait(false);
+        const string prefix = "worktree ";
+        var first = worktrees?.Split('\0', 2)[0];
+        if (first?.StartsWith(prefix, StringComparison.Ordinal) != true
+            || !Path.IsPathFullyQualified(first[prefix.Length..]))
+        {
+            throw new InvalidOperationException("Git could not locate the owning repository for the selected worktree.");
+        }
+
+        var owner = WorkspacePaths.Resolve(first[prefix.Length..], ".");
+        if (!HasGitMarker(owner) || await IsLinkedWorktreeAsync(owner, cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("The selected worktree has no available independent checkout.");
+        }
+
+        var common = await RunAsync(path, ["rev-parse", "--path-format=absolute", "--git-common-dir",], cancellationToken)
+            .ConfigureAwait(false);
+        var ownerCommon = await RunAsync(owner, ["rev-parse", "--path-format=absolute", "--git-common-dir",], cancellationToken)
+            .ConfigureAwait(false);
+        if (common is null || ownerCommon is null || !Path.IsPathFullyQualified(common.TrimEnd('\n'))
+            || !Path.IsPathFullyQualified(ownerCommon.TrimEnd('\n'))
+            || Path.GetRelativePath(WorkspacePaths.Resolve(common.TrimEnd('\n'), "."),
+                WorkspacePaths.Resolve(ownerCommon.TrimEnd('\n'), ".")) != ".")
+        {
+            throw new InvalidOperationException("The selected worktree and its owning repository could not be matched.");
+        }
+
+        return owner;
+    }
 
     public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
     {
@@ -64,6 +103,11 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             while (directories.TryPop(out var directory))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (string.Equals(Path.GetFileName(directory), ProjectStoragePaths.DIRECTORY_NAME, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 if (HasGitMarker(directory))
                 {
                     candidates.Add(directory);
@@ -147,6 +191,30 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
     {
         var marker = Path.Combine(directory, ".git");
         return Directory.Exists(marker) || File.Exists(marker);
+    }
+
+    internal static async Task RequireUntrackedProjectStorageAsync(string checkout, CancellationToken cancellationToken)
+    {
+        var path = WorkspacePaths.Resolve(checkout, ".");
+        if (!HasGitMarker(path) || await IsLinkedWorktreeAsync(path, cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("The project's DevAgents storage requires an independent Git checkout.");
+        }
+
+        var top = await RunAsync(path, ["rev-parse", "--show-toplevel",], cancellationToken).ConfigureAwait(false);
+        if (top is null || Path.GetRelativePath(path, WorkspacePaths.Resolve(top.Trim(), ".")) != ".")
+        {
+            throw new InvalidOperationException("The project's DevAgents storage requires an independent Git checkout.");
+        }
+
+        var tracked = await RunAsync(path, ["ls-files", "--", ProjectStoragePaths.DIRECTORY_NAME,], cancellationToken)
+            .ConfigureAwait(false);
+        if (tracked is "")
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("The project's DevAgents storage must be inside an available Git checkout and untracked.");
     }
 
     private static async Task<bool> IsLinkedWorktreeAsync(string directory, CancellationToken cancellationToken)

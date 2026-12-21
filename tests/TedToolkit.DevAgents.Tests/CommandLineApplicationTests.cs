@@ -82,7 +82,7 @@ internal sealed class CommandLineApplicationTests
         using var runtime = fixture.CreateService();
         using var workspace = new WorkspaceFixture();
         var project = await workspace.RegisterAsync().ConfigureAwait(false);
-        var workspaceId = workspace.Service.State.Manifest!.WorkspaceId;
+        var projectStateId = workspace.Service.State.Projects.Single().Registration.ProjectStateId;
         var chat = new CapturedChat();
         var application = new CommandLineApplication(runtime, fixture.CreateWorkflow(runtime), workspace.Service, chat);
         string[] args = ["--create-issue", "GitHub", "https://api.github.com/", "owner/repo", "ATTACKER_TOKEN", workspace.Root, "goal",];
@@ -92,7 +92,7 @@ internal sealed class CommandLineApplicationTests
         await using var errorLifetime = error.ConfigureAwait(false);
         var result = await application.RunAsync(args, output, error, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result).IsEqualTo(0);
-        await Assert.That(chat.Context).IsEqualTo(new ChatContext(workspaceId, project));
+        await Assert.That(chat.Context).IsEqualTo(new ChatContext(projectStateId, project));
         await Assert.That(chat.Text).IsEqualTo("goal");
         await Assert.That(chat.Intent).IsEqualTo(ChatIntent.PrepareIssue);
         await Assert.That(output.ToString()).Contains(chat.DecisionId.ToString());

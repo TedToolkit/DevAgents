@@ -47,7 +47,7 @@ internal sealed class ChatServiceTests
             RepositoryPlatform.GitLab).ConfigureAwait(false);
         var project = await workspace.Service.RegisterAsync(workspace.Checkout, "origin",
             workspace.Service.State.Connections.Single().Connection.Id, false, CancellationToken.None).ConfigureAwait(false);
-        var context = new ChatContext(workspace.Service.State.Manifest!.WorkspaceId, project);
+        var context = new ChatContext(workspace.Service.State.Projects.Single().Registration.ProjectStateId, project);
         fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "Discuss the registered GitLab repository.", };
         var discussion = await fixture.Chat.SendAsync(context, "Discuss the repository", ChatIntent.Discuss, null, null,
             CancellationToken.None).ConfigureAwait(false);
@@ -67,7 +67,8 @@ internal sealed class ChatServiceTests
         fixture.Runtime.Result = TaskPreparationServiceTests.PrepareAsyncTests.CreateRuntime(source).Result;
         var preparation = await fixture.Tasks.PrepareAsync(context.Project, [source.Reference,], false, CancellationToken.None)
             .ConfigureAwait(false);
-        var original = (await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, CancellationToken.None)
+        var original = (await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, fixture.Workspace.Checkout,
+            CancellationToken.None)
             .ConfigureAwait(false)).Tasks.Single();
         var definition = original.Current with { Revision = 2, Objective = "Implement the result with explicit validation", };
         fixture.Runtime.Result = fixture.Runtime.Result with
@@ -85,9 +86,21 @@ internal sealed class ChatServiceTests
             window.Show();
             try
             {
+                var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                model.Browser.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName != nameof(model.Browser.PreparationRequests)
+                        || model.Browser.PreparationRequests.All(item => item.Request.Id != preparation.Id))
+                    {
+                        return;
+                    }
+
+                    loaded.TrySetResult();
+                };
                 await model.Browser.OpenFolderAsync(fixture.Workspace.Root).ConfigureAwait(true);
                 model.Browser.SelectProjectCommand.Execute(fixture.Workspace.Service.State.Projects.Single());
                 await model.Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+                await loaded.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
                 model.Browser.SelectedProjectTab = 1;
                 Dispatcher.UIThread.RunJobs();
                 var browser = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
@@ -300,26 +313,40 @@ internal sealed class ChatServiceTests
 
     /// <summary>Holds a fresh approval for the same objective while an earlier publication may already have succeeded.</summary>
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task FreshApprovalCannotRepeatUncertainPublicationAsync(bool otherWorkspace)
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task FreshApprovalCannotRepeatUncertainPublicationAsync(bool otherWorkspace, bool copiedCheckout)
     {
         using var fixture = new Fixture();
         var context = await fixture.OpenAsync().ConfigureAwait(false);
         var original = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        using var second = otherWorkspace ? new Fixture(Path.Combine(fixture.Workspace.Root, "chatstate")) : null;
+        var requester = second ?? fixture;
+        var requesterContext = context;
+        if (second is not null)
+        {
+            requesterContext = copiedCheckout ? await second.CopyFromAsync(fixture).ConfigureAwait(false)
+                : await second.OpenAsync().ConfigureAwait(false);
+            await Assert.That(requesterContext.WorkspaceId == context.WorkspaceId).IsEqualTo(copiedCheckout);
+        }
+
         fixture.Publisher.Ambiguous = true;
         await fixture.Chat.DecideAsync(context, original.Id, original.Revision, true, CancellationToken.None).ConfigureAwait(false);
         var delayedIssue = new NativeIssue(92, 2, fixture.Publisher.Title!, fixture.Publisher.Body,
             new Uri("https://github.com/owner/repo/issues/2"), "open", null, [], [], null, RuntimeFixture.ObservedAt);
         fixture.Publisher.Ambiguous = false;
 
-        using var second = otherWorkspace ? new Fixture(Path.Combine(fixture.Workspace.Root, "chatstate")) : null;
-        var requester = second ?? fixture;
-        var requesterContext = second is null ? context : await second.OpenAsync().ConfigureAwait(false);
         var fresh = await requester.PrepareIssueAsync(requesterContext).ConfigureAwait(false);
         var blocked = await requester.Chat.DecideAsync(requesterContext, fresh.Id, fresh.Revision, true, CancellationToken.None)
             .ConfigureAwait(false);
-        await Assert.That(blocked.Decisions.Single(item => item.Id == fresh.Id).State).IsEqualTo(ChatDecisionState.Failed);
+        var decision = blocked.Decisions.Single(item => item.Id == fresh.Id);
+        await Assert.That(decision.State).IsEqualTo(copiedCheckout ? ChatDecisionState.Stale : ChatDecisionState.Failed);
+        if (copiedCheckout)
+        {
+            await Assert.That(decision.Diagnostic).Contains("An earlier checkout owns this project's publication history.");
+        }
+
         await Assert.That(fixture.Publisher.Writes + (second?.Publisher.Writes ?? 0)).IsEqualTo(1);
 
         fixture.Workspace.Issues = [.. fixture.Workspace.Issues, delayedIssue,];
@@ -331,10 +358,130 @@ internal sealed class ChatServiceTests
         var recovered = await fixture.CreateChat().RetryAsync(context, original.Id, original.Revision, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(recovered.Decisions.Single(item => item.Id == original.Id).Issue?.Id).IsEqualTo(delayedIssue.Id);
-        var reused = await requester.Chat.RetryAsync(requesterContext, fresh.Id, fresh.Revision, CancellationToken.None)
-            .ConfigureAwait(false);
-        await Assert.That(reused.Decisions.Single(item => item.Id == fresh.Id).Issue?.Id).IsEqualTo(delayedIssue.Id);
+        if (!copiedCheckout)
+        {
+            var reused = await requester.Chat.RetryAsync(requesterContext, fresh.Id, fresh.Revision, CancellationToken.None)
+                .ConfigureAwait(false);
+            await Assert.That(reused.Decisions.Single(item => item.Id == fresh.Id).Issue?.Id).IsEqualTo(delayedIssue.Id);
+        }
+
         await Assert.That(fixture.Publisher.Writes + (second?.Publisher.Writes ?? 0)).IsEqualTo(1);
+    }
+
+    /// <summary>An explicit relink preserves the owning uncertain publication and permits reconciliation at the new checkout.</summary>
+    [Test]
+    public async Task RelinkedCheckoutReconcilesItsOriginalPublicationAsync()
+    {
+        using var fixture = new Fixture();
+        var workspace = fixture.Workspace;
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var proposal = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        fixture.Publisher.Ambiguous = true;
+        var uncertain = await fixture.Chat.DecideAsync(context, proposal.Id, proposal.Revision, true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(uncertain.Decisions.Single().State).IsEqualTo(ChatDecisionState.Reconcile);
+        var source = Path.Combine(workspace.Checkout, ".devagents", "conversations", "state.json");
+        var original = await File.ReadAllTextAsync(source, CancellationToken.None).ConfigureAwait(false);
+        var chatRoot = Path.Combine(workspace.Root, "chatstate");
+        using var copy = new Fixture(chatRoot);
+        var copiedContext = await copy.CopyFromAsync(fixture).ConfigureAwait(false);
+        await Assert.That(copiedContext).IsEqualTo(context);
+        var copiedClaim = await new ChatProjectStore(chatRoot).ClaimAsync(context.WorkspaceId, context.Project,
+            copy.Workspace.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await using (copiedClaim.ConfigureAwait(false))
+        {
+            var previous = copiedClaim.Data.Proposals.Single();
+            var failed = previous with { Decision = previous.Decision with { State = ChatDecisionState.Failed, }, };
+            await copiedClaim.WriteAsync(copiedClaim.Data with { Proposals = [failed,], }, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        var replacement = Path.Combine(workspace.Root, "replacement");
+        Directory.CreateDirectory(replacement);
+        var connection = workspace.Service.State.Connections.Single().Connection.Id;
+        await workspace.Service.RegisterAsync(replacement, "origin", connection, true, CancellationToken.None).ConfigureAwait(false);
+        fixture.Publisher.Ambiguous = false;
+        var fresh = await copy.PrepareIssueAsync(copiedContext).ConfigureAwait(false);
+        var blocked = await copy.Chat.DecideAsync(copiedContext, fresh.Id, fresh.Revision, true, CancellationToken.None)
+            .ConfigureAwait(false);
+        var decision = blocked.Decisions.Single(item => item.Id == fresh.Id);
+        await Assert.That(decision.State).IsEqualTo(ChatDecisionState.Stale);
+        await Assert.That(decision.Diagnostic).Contains("The replacement checkout is missing unresolved publication history.");
+        await Assert.That(copy.Publisher.Writes).IsEqualTo(0);
+        var delayedIssue = new NativeIssue(92, 2, fixture.Publisher.Title!, fixture.Publisher.Body,
+            new Uri("https://github.com/owner/repo/issues/2"), "open", null, [], [], null, RuntimeFixture.ObservedAt);
+        workspace.Issues = [.. workspace.Issues, delayedIssue,];
+
+        var result = await fixture.CreateChat().RetryAsync(context, proposal.Id, proposal.Revision, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.Decisions.Single().State).IsEqualTo(ChatDecisionState.Completed);
+        await Assert.That(result.Decisions.Single().Issue?.Id).IsEqualTo(delayedIssue.Id);
+        await Assert.That(fixture.Publisher.Writes).IsEqualTo(1);
+        await Assert.That(await File.ReadAllTextAsync(source, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(original);
+    }
+
+    /// <summary>Project Chat history is shared by direct and ancestor views and preserved during an explicit relink.</summary>
+    [Test]
+    public async Task ConversationSurvivesViewChangesAndRelinkAsync()
+    {
+        using var fixture = new Fixture();
+        var workspace = fixture.Workspace;
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "Keep the project history.", };
+        var original = await fixture.Chat.SendAsync(context, "Discuss the result", ChatIntent.Discuss, null, null,
+            CancellationToken.None).ConfigureAwait(false);
+        var source = Path.Combine(workspace.Checkout, ".devagents", "conversations", "state.json");
+        var content = await File.ReadAllTextAsync(source, CancellationToken.None).ConfigureAwait(false);
+
+        await workspace.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await workspace.Service.OpenAsync(workspace.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(workspace.Service.State.Projects.Single().Registration.ProjectStateId).IsEqualTo(context.WorkspaceId);
+        var direct = await fixture.CreateChat().ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(direct.Messages.SequenceEqual(original.Messages)).IsTrue();
+
+        await workspace.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
+        var replacement = Path.Combine(workspace.Root, "replacement");
+        Directory.CreateDirectory(replacement);
+        var connection = workspace.Service.State.Connections.Single().Connection.Id;
+        await workspace.Service.RegisterAsync(replacement, "origin", connection, true, CancellationToken.None).ConfigureAwait(false);
+        var relinked = await fixture.CreateChat().ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(relinked.Messages.SequenceEqual(original.Messages)).IsTrue();
+        var destination = Path.Combine(replacement, ".devagents", "conversations", "state.json");
+        await Assert.That(await File.ReadAllTextAsync(destination, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(content);
+        await Assert.That(await File.ReadAllTextAsync(source, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(content);
+    }
+
+    /// <summary>Existing installation-scoped Chat state migrates byte-for-byte when its legacy project is opened.</summary>
+    [Test]
+    public async Task MigratesLegacyConversationWithoutChangingItsHistoryAsync()
+    {
+        using var fixture = new Fixture();
+        var workspace = fixture.Workspace;
+        var connection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 7, "owner");
+        var project = new RepositoryIdentity(connection.Provider, connection.ApiBaseUri, 42);
+        var registration = new ProjectRegistration(project, connection.Id, 3, "owner/repo", "main", "repo", "origin", null,
+            IssueIntakeRule.Default, 60);
+        var context = new ChatContext(Guid.NewGuid(), project);
+        await workspace.WriteLegacyManifestAsync(new(1, context.WorkspaceId, [registration,], [connection,]), CancellationToken.None)
+            .ConfigureAwait(false);
+        workspace.StoreLegacyGitHubToken(connection.Id, "test-token");
+        var message = new ChatMessage(Guid.NewGuid(), RuntimeFixture.ObservedAt, "Owner", "Existing decision context");
+        var data = ChatProjectData.Empty(context.WorkspaceId, project) with { Messages = [new(context, message),], };
+        var nativeIdentity = FormattableString.Invariant($"{project.Provider}|{project.ApiBaseUri.AbsoluteUri}|{project.RepositoryId}");
+        var key = ChatProjectData.Digest(nativeIdentity);
+        var legacy = Path.Combine(workspace.Root, "chatstate", context.WorkspaceId.ToString("N"), key + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
+        var content = JsonSerializer.Serialize(data, ChatProjectJsonContext.Default.ChatProjectData);
+        await File.WriteAllTextAsync(legacy, content, CancellationToken.None).ConfigureAwait(false);
+
+        await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(workspace.Service.State.Projects.Single().Registration.ProjectStateId).IsEqualTo(context.WorkspaceId);
+        var reopened = await fixture.CreateChat().ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened.Messages.Single()).IsEqualTo(message);
+        var local = Path.Combine(workspace.Checkout, ".devagents", "conversations", "state.json");
+        await Assert.That(await File.ReadAllTextAsync(local, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(content);
+        await Assert.That(await File.ReadAllTextAsync(legacy, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(content);
     }
 
     /// <summary>Rejects corrupted approval and completion state instead of showing a false decision on reopen.</summary>
@@ -351,8 +498,7 @@ internal sealed class ChatServiceTests
             await fixture.Chat.DecideAsync(context, proposal.Id, proposal.Revision, true, CancellationToken.None).ConfigureAwait(false);
         }
 
-        var file = Directory.EnumerateFiles(Path.Combine(fixture.Workspace.Root, "chatstate"), "*.json", SearchOption.AllDirectories)
-            .Single();
+        var file = Path.Combine(fixture.Workspace.Checkout, ".devagents", "conversations", "state.json");
         var node = JsonNode.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false))!;
         if (completed)
         {
@@ -387,8 +533,7 @@ internal sealed class ChatServiceTests
             .ConfigureAwait(false);
         await Assert.That(result.Decisions.Single().State).IsEqualTo(ChatDecisionState.Stale);
         await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
-        var file = Directory.EnumerateFiles(Path.Combine(fixture.Workspace.Root, "chatstate"), "*.json", SearchOption.AllDirectories)
-            .Single();
+        var file = Path.Combine(fixture.Workspace.Checkout, ".devagents", "conversations", "state.json");
         await Assert.That(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false))
             .DoesNotContain("other-connection-credential");
     }
@@ -404,7 +549,8 @@ internal sealed class ChatServiceTests
         var source = fixture.Workspace.Service.State.Projects.Single().Issues.Issues.Single();
         fixture.Runtime.Result = TaskPreparationServiceTests.PrepareAsyncTests.CreateRuntime(source).Result;
         await fixture.Tasks.PrepareAsync(context.Project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
-        var original = (await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, CancellationToken.None)
+        var original = (await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, fixture.Workspace.Checkout,
+            CancellationToken.None)
             .ConfigureAwait(false)).Tasks.Single();
         var definition = original.Current with { Revision = 2, Objective = "Implement the result with explicit validation", };
         fixture.Runtime.Result = fixture.Runtime.Result with
@@ -430,7 +576,9 @@ internal sealed class ChatServiceTests
         }
 
         var approved = await reopened.DecideAsync(scope, pending.Id, pending.Revision, true, CancellationToken.None).ConfigureAwait(false);
-        var updated = await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, CancellationToken.None).ConfigureAwait(false);
+        var updated = await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, fixture.Workspace.Checkout,
+            CancellationToken.None)
+            .ConfigureAwait(false);
         await Assert.That(updated.Tasks.Single().Id).IsEqualTo(original.Id);
         if (reconnect)
         {
@@ -515,7 +663,8 @@ internal sealed class ChatServiceTests
         await Assert.That(fixture.Runtime.LastRequest?.Prompt).Contains("Retain existing repository behavior.");
 
         var store = new ChatProjectStore(Path.Combine(fixture.Workspace.Root, "chatstate"));
-        var persisted = await store.ReadAsync(context.WorkspaceId, context.Project, CancellationToken.None).ConfigureAwait(false);
+        var persisted = await store.ReadAsync(context.WorkspaceId, context.Project, fixture.Workspace.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
         var proposal = persisted.Proposals.Single();
         var authorMessage = persisted.Messages.Single(item => item.Message.Id == proposal.SourceMessageId);
         await Assert.That(authorMessage.Context).IsEqualTo(context);
@@ -579,7 +728,32 @@ internal sealed class ChatServiceTests
         internal async Task<ChatContext> OpenAsync()
         {
             var project = await Workspace.RegisterAsync().ConfigureAwait(false);
-            return new(Workspace.Service.State.Manifest!.WorkspaceId, project);
+            return new(Workspace.Service.State.Projects.Single().Registration.ProjectStateId, project);
+        }
+
+        internal async Task<ChatContext> CopyFromAsync(Fixture source)
+        {
+            await Workspace.InspectAsync(Workspace.Root, Workspace.Checkout, CancellationToken.None).ConfigureAwait(false);
+            var connection = (await source.Workspace.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+                .Connections.Single();
+            var claim = await Workspace.CatalogStore.ClaimAsync(CancellationToken.None).ConfigureAwait(false);
+            await using (claim.ConfigureAwait(false))
+            {
+                await claim.WriteAsync(claim.Catalog with { Connections = [connection,], }, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+
+            await Workspace.SaveAsync(connection.CredentialId, "test-token", true, CancellationToken.None).ConfigureAwait(false);
+            foreach (var relative in new[] { ".gitignore", "project.json", "issues/repository.json", "conversations/state.json", })
+            {
+                var destination = Path.Combine(Workspace.Checkout, ".devagents", relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(Path.Combine(source.Workspace.Checkout, ".devagents", relative), destination);
+            }
+
+            await Workspace.Service.OpenAsync(Workspace.Root, CancellationToken.None).ConfigureAwait(false);
+            var registration = Workspace.Service.State.Projects.Single().Registration;
+            return new(registration.ProjectStateId, registration.Identity);
         }
 
         internal async Task<ChatDecision> PrepareIssueAsync(ChatContext context)

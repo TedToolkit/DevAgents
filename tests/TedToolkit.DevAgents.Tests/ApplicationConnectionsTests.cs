@@ -10,7 +10,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Workspaces;
-using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -37,9 +36,10 @@ internal sealed class ApplicationConnectionsTests
             .ConfigureAwait(false);
         var other = service.State.Connections.Single(item => item.Connection.Id != first).Connection.Id;
 
-        await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.InspectAsync(fixture.Checkout, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await service.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var identity = await service.RegisterAsync(fixture.Checkout, "origin", first, false, CancellationToken.None).ConfigureAwait(false);
-        using var second = new WorkspaceService(new WorkspaceManifestStore(), fixture, [fixture, fixture.GitLabProvider,],
+        using var second = new WorkspaceService(fixture.Store, fixture, [fixture, fixture.GitLabProvider,],
             fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
         await second.OpenAsync(secondRoot, CancellationToken.None).ConfigureAwait(false);
         await second.RegisterAsync(secondCheckout, "origin", first, false, CancellationToken.None).ConfigureAwait(false);
@@ -56,7 +56,7 @@ internal sealed class ApplicationConnectionsTests
         await Assert.That(second.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Fresh);
         await Assert.That(service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(first);
 
-        var manifest = await File.ReadAllTextAsync(Path.Combine(secondRoot, "devagents.workspace.json")).ConfigureAwait(false);
+        var manifest = await File.ReadAllTextAsync(Path.Combine(secondCheckout, ".devagents", "project.json")).ConfigureAwait(false);
         await Assert.That(manifest.Contains("\"connections\"", StringComparison.Ordinal)).IsFalse();
         await Assert.That(manifest.Contains("other-scope", StringComparison.Ordinal)).IsFalse();
         var local = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
@@ -77,20 +77,24 @@ internal sealed class ApplicationConnectionsTests
         var project = new ProjectRegistration(identity, connection.Id, fixture.Repository.OwnerId, fixture.Repository.FullName,
             fixture.Repository.DefaultBranch, "repo", "origin", "main", IssueIntakeRule.Default, 30);
         var workspaceId = Guid.NewGuid();
-        var store = new WorkspaceManifestStore();
         var old = new WorkspaceManifest(1, workspaceId, [project,], [connection,]);
-        await store.WriteAsync(fixture.Root, old, null, CancellationToken.None).ConfigureAwait(false);
+        await fixture.WriteLegacyManifestAsync(old, CancellationToken.None).ConfigureAwait(false);
         fixture.StoreLegacyGitHubToken(connection.Id, "legacy-token");
 
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
 
-        var migrated = (await store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false))!.Manifest;
+        var migrated = (await fixture.Store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false))!.Manifest;
         await Assert.That(migrated.SchemaVersion).IsEqualTo(2);
-        await Assert.That(migrated.WorkspaceId).IsEqualTo(workspaceId);
+        await Assert.That(migrated.Projects.Single().ProjectStateId).IsEqualTo(workspaceId);
         await Assert.That(migrated.Connections).IsNull();
         var retained = migrated.Projects.Single();
-        await Assert.That(retained).IsEqualTo(project with { ConnectionAccountId = fixture.AccountId, Intake = retained.Intake, });
+        await Assert.That(retained).IsEqualTo(project with
+        {
+            ConnectionAccountId = fixture.AccountId,
+            ProjectStateId = workspaceId,
+            Intake = retained.Intake,
+        });
         await Assert.That(retained.Intake.AssigneeMode).IsEqualTo(project.Intake.AssigneeMode);
         await Assert.That(retained.Intake.RequiredLabelIds.SequenceEqual(project.Intake.RequiredLabelIds)).IsTrue();
         var catalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
@@ -132,8 +136,8 @@ internal sealed class ApplicationConnectionsTests
         var identity = new RepositoryIdentity(connection.Provider, connection.ApiBaseUri, fixture.Repository.Id);
         var project = new ProjectRegistration(identity, connection.Id, fixture.Repository.OwnerId, fixture.Repository.FullName,
             fixture.Repository.DefaultBranch, "repo", "origin", null, IssueIntakeRule.Default, 60);
-        await new WorkspaceManifestStore().WriteAsync(fixture.Root, new(1, Guid.NewGuid(), [project,], [connection,]), null,
-            CancellationToken.None).ConfigureAwait(false);
+        await fixture.WriteLegacyManifestAsync(new(1, Guid.NewGuid(), [project,], [connection,]), CancellationToken.None)
+            .ConfigureAwait(false);
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Connections).IsEmpty();
         await Assert.That(fixture.Service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(connection.Id);
@@ -175,13 +179,15 @@ internal sealed class ApplicationConnectionsTests
     {
         using var fixture = new WorkspaceFixture();
         var first = await fixture.RegisterAsync().ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var rotated = fixture.Service.State.Connections.Single().Connection.Id;
         await fixture.Service.ConnectAsync("other", true, null, CancellationToken.None).ConfigureAwait(false);
         var unrelated = fixture.Service.State.Connections.Single(item => item.Connection.Id != rotated).Connection.Id;
         var root = Path.Combine(fixture.Root, "other");
         var checkout = Path.Combine(root, "repo");
         Directory.CreateDirectory(checkout);
-        using var second = new WorkspaceService(new WorkspaceManifestStore(), fixture, [fixture, fixture.GitLabProvider,],
+        using var second = new WorkspaceService(fixture.Store, fixture, [fixture, fixture.GitLabProvider,],
             fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
         await second.OpenAsync(root, CancellationToken.None).ConfigureAwait(false);
         await second.RegisterAsync(checkout, "origin", unrelated, false, CancellationToken.None).ConfigureAwait(false);
@@ -207,8 +213,8 @@ internal sealed class ApplicationConnectionsTests
         var identity = new RepositoryIdentity(foreign.Provider, foreign.ApiBaseUri, fixture.Repository.Id);
         var project = new ProjectRegistration(identity, foreign.Id, fixture.Repository.OwnerId, fixture.Repository.FullName,
             fixture.Repository.DefaultBranch, "repo", "origin", null, IssueIntakeRule.Default, 60);
-        await new WorkspaceManifestStore().WriteAsync(fixture.Root, new(1, Guid.NewGuid(), [project,], [foreign,]), null,
-            CancellationToken.None).ConfigureAwait(false);
+        await fixture.WriteLegacyManifestAsync(new(1, Guid.NewGuid(), [project,], [foreign,]), CancellationToken.None)
+            .ConfigureAwait(false);
 
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
@@ -240,8 +246,8 @@ internal sealed class ApplicationConnectionsTests
         var project = new ProjectRegistration(identity, connection.Id, repository.OwnerId, repository.FullName, repository.DefaultBranch,
             "repo", "origin", null, IssueIntakeRule.Default, 60);
         await fixture.SaveAsync(connection.Id, "unproven-token", false, CancellationToken.None).ConfigureAwait(false);
-        await new WorkspaceManifestStore().WriteAsync(fixture.Root, new(1, Guid.NewGuid(), [project,], [connection,]), null,
-            CancellationToken.None).ConfigureAwait(false);
+        await fixture.WriteLegacyManifestAsync(new(1, Guid.NewGuid(), [project,], [connection,]), CancellationToken.None)
+            .ConfigureAwait(false);
 
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
@@ -268,11 +274,13 @@ internal sealed class ApplicationConnectionsTests
         using var fixture = new WorkspaceFixture();
         var service = fixture.Service;
         var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await service.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var first = service.State.Connections.Single().Connection.Id;
         var secondRoot = Path.Combine(fixture.Root, "second");
         var checkout = Path.Combine(secondRoot, "repo");
         Directory.CreateDirectory(checkout);
-        using var second = new WorkspaceService(new WorkspaceManifestStore(), fixture, [fixture, fixture.GitLabProvider,],
+        using var second = new WorkspaceService(fixture.Store, fixture, [fixture, fixture.GitLabProvider,],
             fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
         await second.OpenAsync(secondRoot, CancellationToken.None).ConfigureAwait(false);
         await second.RegisterAsync(checkout, "origin", first, false, CancellationToken.None).ConfigureAwait(false);

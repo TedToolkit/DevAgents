@@ -109,7 +109,7 @@ public sealed class CommandLineApplication(IRuntimeService runtime, IAgentServic
                 && item.Identity.ApiBaseUri == endpoint
                 && string.Equals(item.LastKnownFullName, project, StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException("Select a registered destination Project and its host Connection in DevAgents.");
-            var context = new ChatContext(manifest.WorkspaceId, destination.Identity);
+            var context = new ChatContext(destination.ProjectStateId, destination.Identity);
             var before = await chat.ReadAsync(context, cancellationToken).ConfigureAwait(false);
             var result = await chat.SendAsync(context, objective, ChatIntent.PrepareIssue, null, null, cancellationToken)
                 .ConfigureAwait(false);

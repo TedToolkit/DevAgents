@@ -26,7 +26,7 @@ internal static class TaskRevisionProof
         var identity = context.Registration.Identity;
         var canonical = FormattableString.Invariant(
             $"""
-            {context.WorkspaceId:N}
+            {context.Registration.ProjectStateId:N}
             {identity.Provider}
             {identity.ApiBaseUri.AbsoluteUri}
             {identity.RepositoryId}
