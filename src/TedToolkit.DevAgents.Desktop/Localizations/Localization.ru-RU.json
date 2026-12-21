@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "Поиск групп или проектов",
     "DiscoverRepositories": "Найти Git-репозитории"
   },
+  "References": {
+    "Open": "Открыть ссылку",
+    "Placeholder": "#1, &1, !1 или owner/repo/#1",
+    "ReferenceChanged": "Объект проекта больше не доступен. Повторите попытку."
+  },
   "Reviews": {
+    "Refresh": "Обновить проверки",
+    "NativeReference": "Исходный PR / MR",
+    "OpenNative": "Открыть исходную проверку",
+    "CurrentCandidate": "Текущий кандидат",
+    "CandidateHistory": "История ревизий кандидата",
     "Title": "Проверки",
     "AllReviews": "Все проверки",
     "PrMr": "PR / MR",

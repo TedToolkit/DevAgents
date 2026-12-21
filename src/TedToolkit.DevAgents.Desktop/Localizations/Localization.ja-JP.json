@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "グループまたはプロジェクトを検索",
     "DiscoverRepositories": "Git リポジトリを検出"
   },
+  "References": {
+    "Open": "参照を開く",
+    "Placeholder": "#1、&1、!1 または owner/repo/#1",
+    "ReferenceChanged": "参照先のプロジェクトオブジェクトは利用できなくなりました。再試行してください。"
+  },
   "Reviews": {
+    "Refresh": "レビューを更新",
+    "NativeReference": "ネイティブ PR / MR",
+    "OpenNative": "ネイティブレビューを開く",
+    "CurrentCandidate": "現在の候補",
+    "CandidateHistory": "候補リビジョンの履歴",
     "Title": "レビュー",
     "AllReviews": "すべてのレビュー",
     "PrMr": "PR / MR",

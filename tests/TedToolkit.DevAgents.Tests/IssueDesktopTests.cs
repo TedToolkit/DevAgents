@@ -14,6 +14,7 @@ using CommunityToolkit.Mvvm.Input;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Application.EngineeringTools;
+using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Desktop.ViewModels;
 using TedToolkit.DevAgents.Desktop.Views;
@@ -125,6 +126,90 @@ internal sealed class IssueDesktopTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task TypedReferencesOpenRealIssueTaskAndReviewViewsAcrossProjectsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var first = await fixture.RegisterAsync().ConfigureAwait(false);
+        var firstSource = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        fixture.RemoteFullName = "owner/other";
+        fixture.Repository = fixture.Repository with { Id = 43, FullName = fixture.RemoteFullName, };
+        var checkout = Path.Combine(fixture.Root, "other");
+        Directory.CreateDirectory(checkout);
+        var second = await fixture.Service.RegisterAsync(checkout, "origin",
+            fixture.Service.State.Connections.Single().Connection.Id, false, CancellationToken.None).ConfigureAwait(false);
+        var registration = fixture.Service.State.Projects.Single(item => item.Registration.Identity == second).Registration;
+        var review = new ManagedReview(1, 201, 21, new Uri("https://github.com/owner/other/pull/21"),
+            ["candidate-old", "candidate-current",]);
+        var issues = new ManagedIssues(new(1, [firstSource,], []), [review,]);
+        var task = new PreparedTask(1,
+            [new(1, "development", "Linked Task", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),], null);
+        var tasks = new LinkedTaskFixture(new([new(task, PreparedTaskStatus.Backlog, null),], [], [firstSource,], []));
+        var resolver = new ProjectObjectResolver(fixture.Service, tasks, issues);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new RepositoryCatalog([]), new DesktopChatFixture(), runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks, issues, resolver);
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single(item
+                    => item.Registration.Identity == first));
+                Dispatcher.UIThread.RunJobs();
+                var view = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
+                var input = view.FindControl<TextBox>("ObjectReferenceInput")!;
+                var open = view.FindControl<Button>("OpenObjectReferenceButton")!;
+                input.Text = "owner/other/!1";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(open.IsEnabled).IsTrue();
+                await ((IAsyncRelayCommand)open.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(model.Browser.SelectedProject?.Registration.Identity).IsEqualTo(second);
+                await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(2);
+                await Assert.That(model.Browser.SelectedReview?.Reference).IsEqualTo("!1");
+                await Assert.That(model.Browser.ReviewNativeReference).IsEqualTo("PR #21");
+                await Assert.That(model.ChatScope?.WorkspaceId).IsEqualTo(registration.ProjectStateId);
+                var reviewView = view.GetVisualDescendants().OfType<ProjectReviewsView>().Single();
+                await Assert.That(reviewView.FindControl<ListBox>("ReviewList")!.ItemCount).IsEqualTo(1);
+                await Assert.That(reviewView.FindControl<SelectableTextBlock>("CurrentReviewCandidate")!.Text)
+                    .IsEqualTo("candidate-current");
+                await Assert.That(reviewView.FindControl<ItemsControl>("ReviewCandidateHistory")!.ItemCount).IsEqualTo(2);
+                await Assert.That(reviewView.FindControl<Button>("OpenNativeReviewButton")!.IsVisible).IsTrue();
+
+                input.Text = "#1";
+                await ((IAsyncRelayCommand)open.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(0);
+                await Assert.That(model.Browser.IssueDetailReference).IsEqualTo("#1");
+                await Assert.That(model.ChatScope?.IssueId).IsEqualTo(1);
+
+                input.Text = "&1";
+                await ((IAsyncRelayCommand)open.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(1);
+                await Assert.That(model.Browser.SelectedTask?.Task.Reference).IsEqualTo("&1");
+                await Assert.That(model.ChatScope?.TaskId).IsEqualTo(1);
+
+                input.Text = "!99";
+                await ((IAsyncRelayCommand)open.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.Browser.ObjectReferenceDiagnostic.Length > 0).IsTrue();
+                await Assert.That(model.Browser.SelectedTask?.Task.Id).IsEqualTo(1);
+            }
+            finally
+            {
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private static IssueDefinition CreateDefinition(TaskIssueSelection source, int version, string title, string? guidance)
     {
         return new(1, version, source, title, "Objective", "Background", ["Scope",], ["Constraints",],
@@ -136,7 +221,7 @@ internal sealed class IssueDesktopTests
                 RuntimeKind.Codex, "model", "session", "run", guidance, [], false));
     }
 
-    private sealed class ManagedIssues(ManagedIssue issue) : IManagedIssueService
+    private sealed class ManagedIssues(ManagedIssue issue, IReadOnlyList<ManagedReview>? reviews = null) : IManagedIssueService
     {
         public string? Guidance { get; private set; }
 
@@ -161,7 +246,7 @@ internal sealed class IssueDesktopTests
 
         public Task<IReadOnlyList<ManagedReview>> ReadReviewsAsync(RepositoryIdentity project, CancellationToken cancellationToken)
         {
-            return Task.FromResult<IReadOnlyList<ManagedReview>>([]);
+            return Task.FromResult<IReadOnlyList<ManagedReview>>(reviews ?? []);
         }
 
         public Task<ManagedReview> ObserveReviewAsync(RepositoryIdentity project, long nativeId, int nativeNumber, Uri nativeUrl,

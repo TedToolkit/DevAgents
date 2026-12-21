@@ -19,6 +19,15 @@
                 <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap"
                            IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" />
+                <StackPanel IsVisible="{Binding HasObjectReferenceNavigation}" Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                        <TextBox x:Name="ObjectReferenceInput" Text="{Binding ObjectReferenceText}"
+                                 PlaceholderText="{DynamicResource Loc.References.Placeholder}" />
+                        <Button Grid.Column="1" x:Name="OpenObjectReferenceButton" Command="{Binding OpenObjectReferenceCommand}"
+                                IsEnabled="{Binding CanOpenObjectReference}" Content="{DynamicResource Loc.References.Open}" />
+                    </Grid>
+                    <TextBlock Text="{Binding ObjectReferenceDiagnostic}" Classes="muted" TextWrapping="Wrap" />
+                </StackPanel>
             </StackPanel>
             <Button Grid.Column="1" Command="{Binding ManageConnectionsCommand}" ToolTip.Tip="{DynamicResource Loc.Workspace.RepositoryAccessTooltip}" IsVisible="{Binding !HasUnlinkedProject}">
                 <icons:MaterialIcon Kind="CogOutline" Width="18" Height="18" />
@@ -366,7 +375,7 @@
                     </Grid>
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.Nav.Reviews}">
-                    <TextBlock Text="{DynamicResource Loc.Reviews.Unavailable}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <views:ProjectReviewsView />
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.ProjectSettings.Tab}">
                     <ScrollViewer IsVisible="{Binding HasProject}">

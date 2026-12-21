@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "Gruppen oder Projekte suchen",
     "DiscoverRepositories": "Git-Repositories erkennen"
   },
+  "References": {
+    "Open": "Referenz öffnen",
+    "Placeholder": "#1, &1, !1 oder owner/repo/#1",
+    "ReferenceChanged": "Das referenzierte Projektobjekt ist nicht mehr verfügbar. Versuchen Sie es erneut."
+  },
   "Reviews": {
+    "Refresh": "Reviews aktualisieren",
+    "NativeReference": "Nativer PR / MR",
+    "OpenNative": "Natives Review öffnen",
+    "CurrentCandidate": "Aktueller Kandidat",
+    "CandidateHistory": "Verlauf der Kandidatenrevisionen",
     "Title": "Reviews",
     "AllReviews": "Alle Reviews",
     "PrMr": "PR / MR",

@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "Pesquisar grupos ou projetos",
     "DiscoverRepositories": "Detetar repositórios Git"
   },
+  "References": {
+    "Open": "Abrir referência",
+    "Placeholder": "#1, &1, !1 ou owner/repo/#1",
+    "ReferenceChanged": "O objeto de projeto referenciado já não está disponível. Tenta novamente."
+  },
   "Reviews": {
+    "Refresh": "Atualizar revisões",
+    "NativeReference": "PR / MR nativa",
+    "OpenNative": "Abrir revisão nativa",
+    "CurrentCandidate": "Candidato atual",
+    "CandidateHistory": "Histórico de revisões do candidato",
     "Title": "Revisões",
     "AllReviews": "Todas as revisões",
     "PrMr": "PR / MR",

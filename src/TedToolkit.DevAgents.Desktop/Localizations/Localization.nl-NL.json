@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "Groepen of projecten zoeken",
     "DiscoverRepositories": "Git-repository's detecteren"
   },
+  "References": {
+    "Open": "Referentie openen",
+    "Placeholder": "#1, &1, !1 of owner/repo/#1",
+    "ReferenceChanged": "Het projectobject is niet meer beschikbaar. Probeer het opnieuw."
+  },
   "Reviews": {
+    "Refresh": "Reviews vernieuwen",
+    "NativeReference": "Native PR / MR",
+    "OpenNative": "Native review openen",
+    "CurrentCandidate": "Huidige kandidaat",
+    "CandidateHistory": "Geschiedenis van kandidaatrevisies",
     "Title": "Beoordelingen",
     "AllReviews": "Alle beoordelingen",
     "PrMr": "PR / MR",

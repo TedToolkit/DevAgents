@@ -250,6 +250,12 @@ internal sealed partial class WorkspaceViewModel
             }
         }
 
+        if (property == nameof(Browser.SelectedReview) && Browser.SelectedReview is not null
+            && (Browser.SelectedProjectTab == 2 || ShowReviews))
+        {
+            SelectChatScope(Browser.ProjectChatContext);
+        }
+
         if (property == nameof(Browser.SelectedTask))
         {
             OnPropertyChanged(nameof(CanOpenTaskChat));

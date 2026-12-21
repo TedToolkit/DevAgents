@@ -27,6 +27,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private readonly IManagedIssueService? _managedIssueService;
 
+    private readonly IProjectObjectResolver? _projectObjectResolver;
+
     private bool _applying;
 
     private bool _running;
@@ -40,11 +42,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private Task _settingsSave = Task.CompletedTask;
 
     public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null,
-        IManagedIssueService? managedIssues = null)
+        IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null)
     {
         _workspace = workspace;
         _taskService = tasks;
         _managedIssueService = managedIssues;
+        _projectObjectResolver = resolver;
         RefreshLocalization();
     }
 
@@ -91,6 +94,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial string Title { get; set; } = Localization.Workspace.DefaultTitle;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasObjectReferenceNavigation))]
+    [NotifyPropertyChangedFor(nameof(CanOpenObjectReference))]
     public partial bool IsOpen { get; set; }
 
     [ObservableProperty]
@@ -1142,6 +1147,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             PreparationSelection = [];
             ClearTaskData();
             ClearManagedIssueData();
+            ClearReviewData();
             PreparationMessage = "";
         }
 
@@ -1151,6 +1157,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         OnPropertyChanged(nameof(CanRetryPreparation));
         _ = LoadTaskDataAsync();
         _ = LoadManagedIssueDataAsync();
+        _ = LoadReviewDataAsync();
     }
 
     partial void OnSelectedIssueStateFilterChanged(LocalizedOption<string?>? value)

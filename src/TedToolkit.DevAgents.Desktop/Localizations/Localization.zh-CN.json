@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "搜索分组或项目",
     "DiscoverRepositories": "发现 Git 仓库"
   },
+  "References": {
+    "Open": "打开引用",
+    "Placeholder": "#1、&1、!1 或 owner/repo/#1",
+    "ReferenceChanged": "引用的项目对象已不可用，请重试。"
+  },
   "Reviews": {
+    "Refresh": "刷新审查",
+    "NativeReference": "原生 PR / MR",
+    "OpenNative": "打开原生审查",
+    "CurrentCandidate": "当前候选版本",
+    "CandidateHistory": "候选版本历史",
     "Title": "代码审查",
     "AllReviews": "全部审查",
     "PrMr": "PR / MR",
