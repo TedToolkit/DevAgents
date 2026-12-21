@@ -42,6 +42,24 @@ For a Red TDD step, assess the native nonzero result and the identity of the exp
 
 GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via `BUILD_SOLUTION` and `BUILD_TEST_PROJECTS` repository variables), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the three-platform `verify` matrix (`ubuntu-latest`, `windows-latest`, and `macos-latest`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each platform uploads its available evidence even when verification fails; failed required invocations fail the job.
 
+## GitHub Releases
+
+`development` is the integration branch and `main` is the release branch. After successful build, format, cross-platform verification and Windows packaging on the current `development` revision, CI uses TedToolkit's shared `maintain-release-pr` action to open a draft **Release** pull request from `development` to `main` if one is needed. Review and merge that pull request to publish a release. Use a merge commit for promotion so `main` retains the promoted development history.
+
+An administrator must establish `main` from the chosen initial integration baseline before enabling release CI and allow GitHub Actions to create pull requests in the repository's workflow permissions. Subsequent promotions reuse the same branch and shared action.
+
+The workflow verifies the merged `main` revision again, then publishes and smoke-tests the executable on a Windows x64 runner. The release version is `yyyy.M.d.N`, derived from the commit's UTC date and its reachable commit count (full Git history). This keeps the same version for retries of the same revision. GitHub Releases receives the tested `DevAgents-<version>-win-x64.exe`, `COPYING`, and `COPYING.LESSER` with generated release notes. Publication is gated on the verification and packaging jobs. A failed release upload can be retried using the same draft and version.
+
+The executable bundles the .NET runtime, application assemblies, and native runtime libraries into one file. Run it directly on Windows x64, keeping Codex, Passenger and their existing authentication prerequisites installed separately. To inspect its embedded version, pass `--version`.
+
+To build and verify a local Windows package from the same entry point, select a new or empty output directory:
+
+```powershell
+pwsh -NoProfile -NonInteractive -File ./build/publish-windows.ps1 -Version 0.1.0.0 -OutputDirectory artifacts/release/local
+```
+
+The script fails if publishing does not succeed, the output needs runtime sidecar files, or the packaged executable cannot report the expected version. It also retains the repository license files next to the executable. The portable package uses self-contained managed publishing; Native AOT qualification is covered separately below.
+
 For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. The prototype launches with `--prototype` and uses illustrative data. Open `TedToolkit.DevAgents.slnx` in Passenger for semantic inspection and UI verification.
 
 ## Native AOT release verification

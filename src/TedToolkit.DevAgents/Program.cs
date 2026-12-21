@@ -18,6 +18,12 @@ internal static class Program
     public static int Main(string[] args)
     {
         using var provider = DevAgentsComposition.CreateDefault();
+        if (args is ["--version"])
+        {
+            Console.WriteLine(typeof(Program).Assembly.GetName().Version);
+            return 0;
+        }
+
         return CommandLineApplication.CanHandle(args)
             ? provider.GetRequiredService<CommandLineApplication>().RunAsync(args, Console.Out, Console.Error, CancellationToken.None)
                 .GetAwaiter().GetResult()

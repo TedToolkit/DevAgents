@@ -54,3 +54,121 @@ jobs:
           name: verification-${{ matrix.os }}
           path: artifacts/verification/
           if-no-files-found: warn
+
+  package-windows:
+    needs: [format, verify]
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Resolve version from the verified commit
+        id: version
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $timestamp = git show -s --format=%ct HEAD
+          $date = [DateTimeOffset]::FromUnixTimeSeconds([long]$timestamp).UtcDateTime
+          $day = $date.ToString('yyyy.M.d', [Globalization.CultureInfo]::InvariantCulture)
+          $revision = git rev-list --count HEAD
+          "value=$day.$revision" >> $env:GITHUB_OUTPUT
+      - name: Publish and smoke-test standalone executable
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.value }}
+        run: >
+          pwsh -NoProfile -NonInteractive -File ./build/publish-windows.ps1
+          -Version $env:RELEASE_VERSION -OutputDirectory artifacts/release/windows
+      - name: Upload verified release files
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-windows-${{ steps.version.outputs.value }}
+          path: artifacts/release/windows/
+          if-no-files-found: error
+          overwrite: true
+
+  release-pr:
+    needs: [run-build-project, format, verify, package-windows]
+    if: github.ref == 'refs/heads/development' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: development-release-pr
+      cancel-in-progress: false
+    steps:
+      - name: Check current development revision and release changes
+        id: promotion
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          development="$(gh api "repos/$GH_REPO/branches/development" --jq '.commit.sha')"
+          if [[ "$development" != "$GITHUB_SHA" ]]; then
+            exit 0
+          fi
+          ahead="$(gh api "repos/$GH_REPO/compare/main...development" --jq '.ahead_by')"
+          if (( ahead > 0 )); then
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Maintain the draft release pull request
+        if: steps.promotion.outputs.needed == 'true'
+        uses: TedToolkit/TedToolkit/.github/actions/maintain-release-pr@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+
+  release:
+    needs: package-windows
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-windows-${{ needs.package-windows.outputs.version }}
+          path: release
+      - name: Publish verified release assets
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.package-windows.outputs.version }}
+        run: |
+          set -euo pipefail
+          exe="DevAgents-$RELEASE_VERSION-win-x64.exe"
+          assets=("release/$exe" release/COPYING release/COPYING.LESSER)
+          for asset in "${assets[@]}"; do
+            test -s "$asset"
+          done
+
+          tag_ref="refs/tags/$RELEASE_VERSION"
+          tagged_sha="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_VERSION" | jq -r --arg ref "$tag_ref" '.[] | select(.ref == $ref) | .object.sha')"
+          if [[ -n "$tagged_sha" && "$tagged_sha" != "$GITHUB_SHA" ]]; then
+            echo 'Release tag already refers to a different revision.' >&2
+            exit 1
+          fi
+
+          if existing="$(gh release view "$RELEASE_VERSION" --json isDraft,targetCommitish,assets)"; then
+            if [[ "$(jq -r '.isDraft' <<< "$existing")" == 'false' ]]; then
+              test "$tagged_sha" = "$GITHUB_SHA"
+              jq -e --arg exe "$exe" '[.assets[].name] | contains([$exe, "COPYING", "COPYING.LESSER"])' <<< "$existing" > /dev/null
+              exit 0
+            fi
+            if [[ -z "$tagged_sha" && "$(jq -r '.targetCommitish' <<< "$existing")" != "$GITHUB_SHA" ]]; then
+              echo 'Existing draft release targets a different revision.' >&2
+              exit 1
+            fi
+          else
+            gh release create "$RELEASE_VERSION" --target "$GITHUB_SHA" --generate-notes --draft
+          fi
+
+          gh release upload "$RELEASE_VERSION" "${assets[@]}" --clobber
+          gh release edit "$RELEASE_VERSION" --draft=false
