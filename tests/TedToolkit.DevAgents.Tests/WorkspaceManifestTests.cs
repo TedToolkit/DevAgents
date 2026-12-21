@@ -18,7 +18,7 @@ internal sealed class WorkspaceManifestTests
     {
         using var folder = new TemporaryWorkspace();
         var store = new WorkspaceManifestStore();
-        var connection = new GitHubConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 12, "owner");
+        var connection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 12, "owner");
         var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, connection.ApiBaseUri, 42);
         Directory.CreateDirectory(Path.Combine(folder.Root, "repo"));
         var project = new ProjectRegistration(identity, connection.Id, 34, "owner/repo", "development", "repo", "origin", null,
@@ -90,6 +90,44 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(relocated!.Manifest.WorkspaceId).IsEqualTo(original!.Manifest.WorkspaceId);
         await Assert.That(relocated.Manifest.Projects[0].Identity).IsEqualTo(original.Manifest.Projects[0].Identity);
         await Assert.That(relocated.Manifest.Projects[0].CheckoutPath).IsEqualTo("repo");
+    }
+
+    [Test]
+    public async Task ManifestSupportsSelfManagedGitLabAndRejectsProviderMismatchesAsync()
+    {
+        using var folder = new TemporaryWorkspace();
+        var store = new WorkspaceManifestStore();
+        var githubConnection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new Uri("https://api.github.com/"),
+            12, "owner");
+        var gitlabConnection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitLab,
+            new Uri("http://192.168.1.10:8080/gitlab/api/v4/"), 25, "intranet-user");
+        var githubProject = new ProjectRegistration(new RepositoryIdentity(RepositoryPlatform.GitHub, githubConnection.ApiBaseUri, 42),
+            githubConnection.Id, 34, "owner/repo", "development", "gh-repo", "origin", null, IssueIntakeRule.Default, 60);
+        var gitlabProject = new ProjectRegistration(new RepositoryIdentity(RepositoryPlatform.GitLab, gitlabConnection.ApiBaseUri, 77),
+            gitlabConnection.Id, 99, "group/sub/repo", "main", "gl-repo", "origin", null, IssueIntakeRule.Default, 60);
+
+        Directory.CreateDirectory(Path.Combine(folder.Root, "gh-repo"));
+        Directory.CreateDirectory(Path.Combine(folder.Root, "gl-repo"));
+        var manifest = new WorkspaceManifest(1, Guid.NewGuid(), [githubConnection, gitlabConnection,], [githubProject, gitlabProject,]);
+        var written = await store.WriteAsync(folder.Root, manifest, null, CancellationToken.None).ConfigureAwait(false);
+        var reopened = await store.ReadAsync(folder.Root, CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(reopened!.Revision).IsEqualTo(written.Revision);
+        await Assert.That(reopened.Manifest.Projects.Count).IsEqualTo(2);
+        await Assert.That(reopened.Manifest.Projects[1].Identity.Provider).IsEqualTo(RepositoryPlatform.GitLab);
+        await Assert.That(reopened.Manifest.Projects[1].LastKnownFullName).IsEqualTo("group/sub/repo");
+
+        var mismatched = manifest with
+        {
+            Projects = [githubProject, gitlabProject with { ConnectionId = githubConnection.Id, },],
+        };
+        await Assert.That(() => store.WriteAsync(folder.Root, mismatched, written.Revision, CancellationToken.None))
+            .Throws<InvalidDataException>();
+
+        var invalidEndpoint = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitLab,
+            new Uri("http://192.168.1.10:8080/gitlab/"), 25, "intranet-user");
+        await Assert.That(() => store.WriteAsync(folder.Root, manifest with { Connections = [invalidEndpoint,], Projects = [], },
+            written.Revision, CancellationToken.None)).Throws<InvalidDataException>();
     }
 
     private sealed class TemporaryWorkspace : IDisposable

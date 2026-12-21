@@ -1,0 +1,373 @@
+// -----------------------------------------------------------------------
+// <copyright file="GitLabProjectProvider.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Globalization;
+using System.Runtime.ExceptionServices;
+
+using NGitLab;
+using NGitLab.Models;
+
+using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Projects;
+
+namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
+
+[Singleton<IProjectProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
+public sealed class GitLabProjectProvider : IProjectProvider
+{
+    private const int ISSUE_STREAM_BATCH_SIZE = 20;
+
+    public RepositoryPlatform Platform
+    {
+        get
+        {
+            return RepositoryPlatform.GitLab;
+        }
+    }
+
+    public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync(apiBaseUri, token, "read the signed-in account", async client =>
+        {
+            var user = await client.Users.GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
+            return new NativeAccount(user.Id, user.Username);
+        }, cancellationToken);
+    }
+
+    public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullName);
+        return ReadAsync(apiBaseUri, token, "read repository metadata", async client =>
+        {
+            var project = await client.Projects.GetByNamespacedPathAsync(fullName, new SingleProjectQuery(), cancellationToken)
+                .ConfigureAwait(false);
+            return Map(project);
+        }, cancellationToken, fullName);
+    }
+
+    public Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync(apiBaseUri, token, "read repository metadata", async client =>
+        {
+            var project = await client.Projects.GetByIdAsync(id, new SingleProjectQuery(), cancellationToken)
+                .ConfigureAwait(false);
+            return Map(project);
+        }, cancellationToken);
+    }
+
+    public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(branch);
+        return ReadAsync(apiBaseUri, token, "read the target branch", async client =>
+        {
+            var resolved = await RunBlockingAsync(() => client.GetRepository(id).Branches[branch], cancellationToken)
+                .ConfigureAwait(false);
+            return CultureInfo.InvariantCulture.TextInfo.ToLower(resolved.Commit.Id.ToString());
+        }, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token,
+        CancellationToken cancellationToken)
+    {
+        var all = new List<NativeIssue>();
+        await foreach (var batch in StreamIssuesAsync(apiBaseUri, id, token, cancellationToken).ConfigureAwait(false))
+        {
+            all.AddRange(batch);
+        }
+
+        return all;
+    }
+
+    public IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamIssuesAsync(Uri apiBaseUri, long id, string token,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+        return StreamIssuesCoreAsync(apiBaseUri, id, token, cancellationToken);
+    }
+
+    private static async IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamIssuesCoreAsync(Uri apiBaseUri, long id, string token,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var client = CreateClient(apiBaseUri, token);
+        var server = ResolveServerUrl(apiBaseUri);
+        var labels = await ReadAsync(apiBaseUri, token, "list Issues",
+            c => ListLabelsAsync(c, id, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+        var labelMap = labels
+            .GroupBy(label => label.Name, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        var batch = new List<NativeIssue>(ISSUE_STREAM_BATCH_SIZE);
+        var enumerator = client.Issues.ForProjectAsync(id, new IssueQuery() { PerPage = 50, })
+            .GetAsyncEnumerator(cancellationToken);
+        await using var enumeratorLifetime = enumerator.ConfigureAwait(false);
+        while (true)
+        {
+            bool hasNext;
+            try
+            {
+                hasNext = await enumerator.MoveNextAsync().AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is GitLabException or HttpRequestException or OperationCanceledException)
+            {
+                throw TranslateReadException(exception, "list Issues", server, null, cancellationToken);
+            }
+
+            if (!hasNext)
+            {
+                break;
+            }
+
+            batch.Add(Map(enumerator.Current, labelMap));
+            if (batch.Count >= ISSUE_STREAM_BATCH_SIZE)
+            {
+                yield return batch.ToArray();
+                batch.Clear();
+            }
+        }
+
+        if (batch.Count > 0)
+        {
+            yield return batch.ToArray();
+        }
+    }
+
+    public async Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
+    {
+        var projectTask = ReadAsync(apiBaseUri, token, "read repository metadata",
+            client => client.Projects.GetByIdAsync(id, new SingleProjectQuery(), cancellationToken), cancellationToken);
+
+        var membersTask = ReadAsync(apiBaseUri, token, "list issue assignees", async client =>
+        {
+            var members = new List<Membership>();
+            await foreach (var member in client.Members.OfProjectAsync(id, true)
+                .WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                members.Add(member);
+            }
+
+            return members;
+        }, cancellationToken);
+
+        var labelsTask = ReadAsync(apiBaseUri, token, "list issue labels",
+            client => ListLabelsAsync(client, id, cancellationToken), cancellationToken);
+
+        var milestonesTask = ReadAsync(apiBaseUri, token, "list milestones",
+            async client =>
+            {
+                var project = await projectTask.ConfigureAwait(false);
+                var milestones = (await RunBlockingAsync(() => client.GetMilestone(id).All.ToArray(), cancellationToken)
+                    .ConfigureAwait(false)).ToList();
+                if (project.Namespace is { FullPath: { Length: > 0, } fullPath, }
+                    && string.Equals(project.Namespace.Kind, "group", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var groupPath in EnumerateGroupPaths(fullPath))
+                    {
+                        try
+                        {
+                            var groupMilestones = await RunBlockingAsync(
+                                    () => client.GetGroupMilestone(new GroupId(groupPath)).All.ToArray(),
+                                    cancellationToken)
+                                .ConfigureAwait(false);
+                            milestones.AddRange(groupMilestones);
+                        }
+                        catch (GitLabException exception) when ((int)exception.StatusCode is 403 or 404)
+                        {
+                            // Skip inaccessible ancestor groups without failing project choices.
+                        }
+                    }
+                }
+
+                return milestones;
+            },
+            cancellationToken);
+
+        await Task.WhenAll(membersTask, labelsTask, milestonesTask).ConfigureAwait(false);
+
+        var assignees = (await membersTask.ConfigureAwait(false))
+            .GroupBy(member => member.Id)
+            .Select(group => new NativeAccount(group.Key, group.First().UserName))
+            .ToArray();
+        var labels = (await labelsTask.ConfigureAwait(false)).Select(Map).ToArray();
+        var milestones = (await milestonesTask.ConfigureAwait(false))
+            .GroupBy(item => item.Id)
+            .Select(group => Map(group.First()))
+            .ToArray();
+        return new(assignees, labels, milestones);
+    }
+
+    private static Task<Label[]> ListLabelsAsync(GitLabClient client, long id, in CancellationToken cancellationToken)
+    {
+        return RunBlockingAsync(
+            () => client.Labels.ForProject(id, new LabelQuery() { IncludeAncestorGroups = true, PerPage = 100, }).ToArray(),
+            cancellationToken);
+    }
+
+    private static async Task<T> RunBlockingAsync<T>(Func<T> call, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Task.Run(call, cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (AggregateException exception) when (exception.InnerExceptions.Count == 1)
+        {
+            ExceptionDispatchInfo.Capture(exception.InnerExceptions[0]).Throw();
+            throw;
+        }
+    }
+
+    private static async Task<T> ReadAsync<T>(Uri apiBaseUri, string token, string operation, Func<GitLabClient, Task<T>> read,
+        CancellationToken cancellationToken, string? repositoryName = null)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var server = ResolveServerUrl(apiBaseUri);
+        var client = CreateClient(apiBaseUri, token);
+        try
+        {
+            return await read(client).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is GitLabException or HttpRequestException or OperationCanceledException)
+        {
+            throw TranslateReadException(exception, operation, server, repositoryName, cancellationToken);
+        }
+    }
+
+    private static GitLabClient CreateClient(Uri apiBaseUri, string token)
+    {
+        var options = RequestOptions.Default;
+        options.HttpClientTimeout = TimeSpan.FromSeconds(30);
+        return new(ResolveServerUrl(apiBaseUri), token, options);
+    }
+
+    private static Exception TranslateReadException(Exception exception, string operation, string server, string? repositoryName,
+        in CancellationToken cancellationToken)
+    {
+        var target = repositoryName is null ? operation : $"{operation} for {repositoryName}";
+        if (exception is GitLabException gitLab)
+        {
+            var code = (int)gitLab.StatusCode;
+            if (code == 429)
+            {
+                return new ProviderReadException($"GitLab rate limit reached while attempting to {operation}.", false, true,
+                    DateTimeOffset.UtcNow.AddMinutes(1));
+            }
+
+            var diagnostic = $"GitLab could not {target} (HTTP {code}).";
+            if (code == 403)
+            {
+                diagnostic += " Check that the personal access token is active and includes the read_api scope.";
+            }
+            else if (code == 404)
+            {
+                diagnostic += repositoryName is null
+                    ? " Confirm that the project exists and the token has read_api access."
+                    : $" Confirm that {repositoryName} exists on {server} and the token has read_api access.";
+            }
+
+            return new ProviderReadException(diagnostic, code == 401, code >= 500);
+        }
+
+        if (exception is HttpRequestException)
+        {
+            return new ProviderReadException($"GitLab is temporarily unreachable while attempting to {target}.", false, true);
+        }
+
+        if (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return new ProviderReadException($"GitLab request timed out while attempting to {target}.", false, true);
+        }
+
+        return exception;
+    }
+
+    private static IEnumerable<string> EnumerateGroupPaths(string fullPath)
+    {
+        var current = fullPath.Trim('/');
+        while (!string.IsNullOrEmpty(current))
+        {
+            yield return current;
+            var slash = current.LastIndexOf('/', StringComparison.Ordinal);
+            if (slash <= 0)
+            {
+                yield break;
+            }
+
+            current = current[..slash];
+        }
+    }
+
+    private static string ResolveServerUrl(Uri apiBaseUri)
+    {
+        var path = apiBaseUri.AbsolutePath.TrimEnd('/');
+        if (path.EndsWith("/api/v4", StringComparison.OrdinalIgnoreCase))
+        {
+            path = path[..^"/api/v4".Length];
+        }
+
+        return new UriBuilder(apiBaseUri.Scheme, apiBaseUri.Host, apiBaseUri.IsDefaultPort ? -1 : apiBaseUri.Port, path)
+            .Uri.AbsoluteUri.TrimEnd('/');
+    }
+
+    private static NativeRepository Map(Project project)
+    {
+        var ownerId = project.Owner?.Id ?? project.Namespace?.Id ?? 0;
+        var hasIssues = !string.Equals(project.IssuesAccessLevel, "disabled", StringComparison.OrdinalIgnoreCase);
+        return new(project.Id, ownerId, project.PathWithNamespace, project.DefaultBranch ?? "", hasIssues);
+    }
+
+    private static NativeLabel Map(Label label)
+    {
+        return new(label.Id, label.Name, string.IsNullOrWhiteSpace(label.Color) ? "" : label.Color.TrimStart('#'));
+    }
+
+    private static NativeMilestone Map(Milestone milestone)
+    {
+        var state = string.Equals(milestone.State, "closed", StringComparison.OrdinalIgnoreCase) ? "closed" : "open";
+        return new(milestone.Id, checked((int)milestone.Iid), milestone.Title, state);
+    }
+
+    private static NativeIssue Map(Issue issue, Dictionary<string, Label> labelMap)
+    {
+        var state = string.Equals(issue.State, "closed", StringComparison.OrdinalIgnoreCase) ? "closed" : "open";
+        IEnumerable<Assignee> rawAssignees = Array.Empty<Assignee>();
+        if (issue.Assignees is { Length: > 0, })
+        {
+            rawAssignees = issue.Assignees;
+        }
+        else if (issue.Assignee is { } single)
+        {
+            rawAssignees = [single,];
+        }
+
+        var assignees = rawAssignees
+            .GroupBy(item => item.Id)
+            .Select(group => new NativeAccount(group.Key, group.First().Username))
+            .ToArray();
+        var labels = (issue.Labels ?? Array.Empty<string>())
+            .Select(name => labelMap.TryGetValue(name, out var matched) ? Map(matched) : null)
+            .OfType<NativeLabel>()
+            .ToArray();
+        var utc = ToUtc(issue.UpdatedAt != default ? issue.UpdatedAt : issue.CreatedAt);
+        return new(issue.Id, checked((int)issue.IssueId), issue.Title, issue.Description, new Uri(issue.WebUrl), state, null,
+            assignees, labels, issue.Milestone is { } milestone ? Map(milestone) : null, utc);
+    }
+
+    private static DateTimeOffset ToUtc(in DateTime timestamp)
+    {
+        return timestamp.Kind switch
+        {
+            DateTimeKind.Utc => new DateTimeOffset(timestamp, TimeSpan.Zero),
+            DateTimeKind.Local => new DateTimeOffset(timestamp.ToUniversalTime(), TimeSpan.Zero),
+            _ => new DateTimeOffset(DateTime.SpecifyKind(timestamp, DateTimeKind.Utc), TimeSpan.Zero),
+        };
+    }
+}

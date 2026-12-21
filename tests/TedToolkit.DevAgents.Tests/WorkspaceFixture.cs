@@ -16,7 +16,7 @@ using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
 
-internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectProvider, IGitCheckoutInspector,
+internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider, IGitCheckoutInspector,
     IWorkspaceHistoryStore, IDisposable
 {
     private readonly Dictionary<Guid, string> _tokens = [];
@@ -24,11 +24,31 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
     private readonly List<string> _recent = [];
 
     public WorkspaceFixture(ILogger<WorkspaceService>? logger = null)
+        : this(RepositoryPlatform.GitHub, logger)
     {
+    }
+
+    public WorkspaceFixture(RepositoryPlatform remotePlatform, ILogger<WorkspaceService>? logger = null)
+    {
+        RemotePlatform = remotePlatform;
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Checkout);
-        Service = new(new WorkspaceManifestStore(), this, this, this, this, logger ?? NullLogger<WorkspaceService>.Instance);
+        GitLabProvider = new(RepositoryPlatform.GitLab, this);
+        Service = new(new WorkspaceManifestStore(), this, [this, GitLabProvider,], this, this,
+            logger ?? NullLogger<WorkspaceService>.Instance);
     }
+
+    public RepositoryPlatform Platform
+    {
+        get
+        {
+            return RepositoryPlatform.GitHub;
+        }
+    }
+
+    public RepositoryPlatform RemotePlatform { get; set; }
+
+    public FakeProjectProvider GitLabProvider { get; }
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "devagents-test-" + Guid.NewGuid().ToString("N"));
 
@@ -115,7 +135,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
         return Task.CompletedTask;
     }
 
-    public Task<NativeAccount> VerifyAccountAsync(string token, CancellationToken cancellationToken)
+    public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
     {
         if (AccountVerificationFailure is { } failure)
         {
@@ -125,7 +145,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
         return Task.FromResult(new NativeAccount(AccountId, "owner"));
     }
 
-    public Task<NativeRepository> FindRepositoryAsync(string fullName, string token, CancellationToken cancellationToken)
+    public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
     {
         FirstRequestedRepository ??= fullName;
         if (RepositoryLookupFailure is { } failure)
@@ -136,12 +156,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
         return Task.FromResult(Repository);
     }
 
-    public Task<NativeRepository> GetRepositoryAsync(long id, string token, CancellationToken cancellationToken)
+    public Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
         return Task.FromResult(Repository);
     }
 
-    public Task<string> GetTargetRevisionAsync(long id, string branch, string token, CancellationToken cancellationToken)
+    public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
     {
         if (branch == UnavailableBranch)
         {
@@ -151,7 +171,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
         return Task.FromResult(TargetRevisionOverride ?? new(branch == "main" ? 'a' : 'b', 40));
     }
 
-    public async Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(long id, string token, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token,
+        CancellationToken cancellationToken)
     {
         Reads++;
         IssueStarted.TrySetResult();
@@ -168,7 +189,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
         return Issues;
     }
 
-    public Task<IssueChoices> ListChoicesAsync(long id, string token, CancellationToken cancellationToken)
+    public Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
         return Task.FromResult(new IssueChoices([new(7, "owner"),], [new(3, "bug", "123456"),], []));
     }
@@ -205,19 +226,37 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
     {
-        return Task.FromResult(new GitCheckout(WorkspacePaths.GetRelative(root, checkout), Remotes()));
+        var relative = WorkspacePaths.GetRelative(root, checkout);
+        if (DiscoveredCheckouts?.FirstOrDefault(item => item.RelativePath == relative) is { } matched)
+        {
+            return Task.FromResult(matched);
+        }
+
+        return Task.FromResult(new GitCheckout(relative, Remotes()));
     }
+
+    public string? RemoteAddress { get; set; }
 
     private IReadOnlyList<GitRemote> Remotes()
     {
-        return AlternateRemote is { } alternate ? [new("origin", RemoteFullName), alternate,] : [new("origin", RemoteFullName),];
+        return AlternateRemote is { } alternate
+            ? [new("origin", RemoteFullName, RemotePlatform, RemoteAddress), alternate,]
+            : [new("origin", RemoteFullName, RemotePlatform, RemoteAddress),];
     }
 
     public Task<GitCheckout> ConfigureRemoteAsync(string root, string checkout, RepositoryPlatform provider, string address,
         CancellationToken cancellationToken)
     {
-        return Task.FromResult(new GitCheckout(WorkspacePaths.GetRelative(root, checkout),
-            [new("origin", RemoteFullName, provider, address),]));
+        var relative = WorkspacePaths.GetRelative(root, checkout);
+        var updated = new GitCheckout(relative, [new("origin", RemoteFullName, provider, address),]);
+        if (DiscoveredCheckouts is not null)
+        {
+            DiscoveredCheckouts = DiscoveredCheckouts
+                .Select(item => item.RelativePath == relative ? updated : item)
+                .ToArray();
+        }
+
+        return Task.FromResult(updated);
     }
 
     public Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision,
@@ -240,5 +279,79 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
         }
 
         Directory.Delete(Root, true);
+    }
+
+    internal sealed class FakeProjectProvider(RepositoryPlatform platform, WorkspaceFixture owner) : IProjectProvider
+    {
+        public RepositoryPlatform Platform { get; } = platform;
+
+        public long AccountId { get; set; } = 107;
+
+        public string AccountLogin { get; set; } = "gitlab-user";
+
+        public NativeRepository Repository { get; set; } = new(142, 103, "group/sub/repo", "main", true);
+
+        public IReadOnlyList<NativeIssue> Issues { get; set; } =
+        [
+            new(901, 1, "GitLab Work", "Details", new Uri("https://gitlab.com/group/sub/repo/-/issues/1"), "open", null,
+                [new(107, "gitlab-user"),], [new(30, "bug", "ff0000"),], new NativeMilestone(50, 2, "Sprint 1", "open"),
+                DateTimeOffset.UnixEpoch),
+        ];
+
+        public IssueChoices Choices { get; set; } = new(
+            [new(107, "gitlab-user"),],
+            [new(30, "bug", "ff0000"),],
+            [new(50, 2, "Sprint 1", "open"),]);
+
+        public ProviderReadException? RepositoryLookupFailure { get; set; }
+
+        public Uri? LastApiBaseUri { get; private set; }
+
+        public string? LastRequestedRepository { get; private set; }
+
+        public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
+        {
+            LastApiBaseUri = apiBaseUri;
+            return Task.FromResult(new NativeAccount(AccountId, AccountLogin));
+        }
+
+        public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token,
+            CancellationToken cancellationToken)
+        {
+            LastApiBaseUri = apiBaseUri;
+            LastRequestedRepository = fullName;
+            if (RepositoryLookupFailure is { } failure)
+            {
+                throw failure;
+            }
+
+            return Task.FromResult(Repository);
+        }
+
+        public Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
+        {
+            LastApiBaseUri = apiBaseUri;
+            return Task.FromResult(Repository);
+        }
+
+        public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token,
+            CancellationToken cancellationToken)
+        {
+            LastApiBaseUri = apiBaseUri;
+            return Task.FromResult(new string('c', 40));
+        }
+
+        public Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
+        {
+            LastApiBaseUri = apiBaseUri;
+            owner.Reads++;
+            return Task.FromResult(Issues);
+        }
+
+        public Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
+        {
+            LastApiBaseUri = apiBaseUri;
+            return Task.FromResult(Choices);
+        }
     }
 }

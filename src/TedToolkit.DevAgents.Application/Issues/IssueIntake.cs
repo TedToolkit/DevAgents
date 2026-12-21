@@ -58,7 +58,7 @@ public static class IssueIntake
                 Matches(issue, project.Intake, accountId));
             if (result.TryGetValue(issue.Id, out var previous) && previous.Revision != observed.Revision)
             {
-                throw new InvalidDataException("GitHub returned conflicting revisions of an Issue. Refresh again.");
+                throw new InvalidDataException("The repository provider returned conflicting revisions of an Issue. Refresh again.");
             }
 
             result[issue.Id] = observed;

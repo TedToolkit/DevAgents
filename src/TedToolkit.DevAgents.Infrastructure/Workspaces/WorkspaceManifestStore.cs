@@ -11,6 +11,7 @@ using System.Text.Json.Serialization;
 
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
@@ -109,11 +110,13 @@ public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
             throw new InvalidDataException("Unsupported or malformed workspace manifest.");
         }
 
-        var connections = new HashSet<Guid>();
+        var connections = new Dictionary<Guid, ProviderConnection>();
         foreach (var connection in manifest.Connections)
         {
-            if (connection is null || connection.Id == Guid.Empty || !connections.Add(connection.Id) || connection.AccountId <= 0
-                || !IsGitHub(connection.Provider, connection.ApiBaseUri) || string.IsNullOrWhiteSpace(connection.LastKnownLogin))
+            if (connection is null || connection.Id == Guid.Empty || !connections.TryAdd(connection.Id, connection)
+                || connection.AccountId <= 0
+                || !ProviderEndpoints.IsValidApiBaseUri(connection.Provider, connection.ApiBaseUri)
+                || string.IsNullOrWhiteSpace(connection.LastKnownLogin))
             {
                 throw new InvalidDataException("Invalid or duplicate connection.");
             }
@@ -125,8 +128,12 @@ public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
         foreach (var project in manifest.Projects)
         {
             if (project is null || project.Identity is null || !identities.Add(project.Identity)
-                || !IsGitHub(project.Identity.Provider, project.Identity.ApiBaseUri) || project.Identity.RepositoryId <= 0
-                || !connections.Contains(project.ConnectionId) || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
+                || !ProviderEndpoints.IsValidApiBaseUri(project.Identity.Provider, project.Identity.ApiBaseUri)
+                || project.Identity.RepositoryId <= 0
+                || !connections.TryGetValue(project.ConnectionId, out var connection)
+                || connection.Provider != project.Identity.Provider
+                || connection.ApiBaseUri != project.Identity.ApiBaseUri
+                || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
                 || string.IsNullOrWhiteSpace(project.LastKnownFullName) || string.IsNullOrWhiteSpace(project.LastKnownDefaultBranch)
                 || string.IsNullOrWhiteSpace(project.RemoteName) || project.Intake?.RequiredLabelIds is null
                 || project.Intake.RequiredLabelIds.Any(id => id <= 0)
@@ -138,10 +145,5 @@ public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
                 throw new InvalidDataException("Invalid or duplicate project registration.");
             }
         }
-    }
-
-    private static bool IsGitHub(RepositoryPlatform provider, Uri address)
-    {
-        return provider == RepositoryPlatform.GitHub && address == new Uri("https://api.github.com/");
     }
 }

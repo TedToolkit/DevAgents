@@ -99,22 +99,23 @@
                         <TextBox Text="{Binding RemoteAddress}" PlaceholderText="{DynamicResource Loc.Workspace.RemoteAddressPlaceholder}" />
                         <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding ConfigureRemoteCommand}" HorizontalAlignment="Stretch" />
                     </StackPanel>
-                    <StackPanel Spacing="10" IsVisible="{Binding HasGitHubRemote}">
+                    <StackPanel Spacing="10" IsVisible="{Binding HasConnectableRemote}">
                         <TextBlock Text="{Binding SelectedRemote.FullName}" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextWrapping="Wrap" />
                         <ComboBox ItemsSource="{Binding Remotes}" SelectedItem="{Binding SelectedRemote}"
-                                  IsVisible="{Binding NeedsRemoteChoice}" HorizontalAlignment="Stretch" PlaceholderText="{DynamicResource Loc.Workspace.ChooseGitHubRemote}">
+                                  IsVisible="{Binding NeedsRemoteChoice}" HorizontalAlignment="Stretch" PlaceholderText="{DynamicResource Loc.Workspace.ChooseRemote}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="dto:GitRemote"><TextBlock Text="{Binding FullName}" /></DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasConnections}">
-                            <ComboBox ItemsSource="{Binding Connections}" SelectedItem="{Binding SelectedConnection}"
-                                      PlaceholderText="{DynamicResource Loc.Workspace.SelectGitHubConnection}" HorizontalAlignment="Stretch">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasLinkConnections}">
+                            <ComboBox ItemsSource="{Binding LinkConnections}" SelectedItem="{Binding SelectedConnection}"
+                                      PlaceholderText="{DynamicResource Loc.Workspace.SelectConnection}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="dto:ConnectionObservation">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <TextBlock Text="{Binding Connection.LastKnownLogin}" />
+                                            <TextBlock Text="{Binding Connection.ApiBaseUri.Host}" Classes="muted" />
                                             <TextBlock Text="{DynamicResource Loc.Common.Connected}" IsVisible="{Binding Connected}" Classes="muted" />
                                         </StackPanel>
                                     </DataTemplate>
@@ -122,14 +123,16 @@
                             </ComboBox>
                             <Button Grid.Column="1" Content="{DynamicResource Loc.Workspace.NewToken}" Command="{Binding UseAnotherTokenCommand}" />
                         </Grid>
-                        <StackPanel Spacing="8" IsVisible="{Binding NeedsGitHubCredentials}">
-                            <TextBox Text="{Binding Token}" PasswordChar="●" PlaceholderText="{DynamicResource Loc.Connection.TokenPlaceholder}" />
+                        <StackPanel Spacing="8" IsVisible="{Binding NeedsCredentials}">
+                            <TextBox Text="{Binding LinkServerAddress}" IsVisible="{Binding ShowLinkServerAddress}"
+                                     PlaceholderText="{DynamicResource Loc.Workspace.ServerAddressHint}" />
+                            <TextBox Text="{Binding Token}" PasswordChar="●" PlaceholderText="{Binding LinkTokenPlaceholder}" />
                             <TextBlock Text="{Binding ResourceOwnerHint}" FontWeight="SemiBold" />
-                            <TextBlock Text="{DynamicResource Loc.Workspace.TokenScopeHint}"
+                            <TextBlock Text="{Binding LinkTokenScopeHint}"
                                        Classes="muted" TextWrapping="Wrap" />
                             <CheckBox Content="{DynamicResource Loc.Connection.AllowSessionOnlyShort}" IsChecked="{Binding AllowSessionOnly}" />
                         </StackPanel>
-                        <Button Classes="primary" Content="{DynamicResource Loc.Connection.ConnectGitHub}" Command="{Binding LinkGitHubCommand}" HorizontalAlignment="Stretch" />
+                        <Button Classes="primary" Content="{Binding LinkButtonText}" Command="{Binding LinkRepositoryCommand}" HorizontalAlignment="Stretch" />
                         <Button Content="{DynamicResource Loc.Workspace.RelinkCheckout}" Command="{Binding RelinkCommand}" IsVisible="{Binding CanRelink}" />
                     </StackPanel>
                     <StackPanel Spacing="8" IsVisible="{Binding HasUnmanagedRemote}">
@@ -145,7 +148,7 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-            <TabControl Grid.Row="1" x:Name="ProjectTabs" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding HasProject}">
+            <TabControl Grid.Row="1" x:Name="ProjectTabs" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" IsVisible="{Binding HasProject}">
                 <TabItem Header="{DynamicResource Loc.Issues.Tab}">
                     <Grid>
                     <Grid IsVisible="{Binding HasProject}" RowDefinitions="Auto,Auto,Auto,*,Auto,*" RowSpacing="9" Margin="0,9">
@@ -159,7 +162,7 @@
                         </Grid>
                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
                             <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Content="{DynamicResource Loc.Issues.ReconnectGitHub}" IsVisible="{Binding NeedsReconnect}" Command="{Binding ManageConnectionsCommand}" />
+                            <Button Grid.Column="1" Content="{Binding ReconnectButtonText}" IsVisible="{Binding NeedsReconnect}" Command="{Binding ManageConnectionsCommand}" />
                             <ToggleButton Grid.Column="2" IsChecked="{Binding NewestFirst}" ToolTip.Tip="{DynamicResource Loc.Issues.NewestFirstTooltip}">
                                 <icons:MaterialIcon Kind="SortDescending" Width="18" Height="18" />
                             </ToggleButton>
@@ -179,7 +182,7 @@
                                 <DataTemplate x:DataType="dto:ObservedIssue">
                                     <Grid ColumnDefinitions="60,*,Auto" ColumnSpacing="8" Margin="4,5">
                                         <TextBlock Text="{Binding Issue.Number, StringFormat='\#{0}'}" Classes="muted" />
-                                        <StackPanel Spacing="3">
+                                        <StackPanel Grid.Column="1" Spacing="3">
                                             <TextBlock Text="{Binding Issue.Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
                                             <ItemsControl ItemsSource="{Binding Issue.Labels}">
                                                 <ItemsControl.ItemsPanel>
@@ -205,10 +208,10 @@
                         </ListBox>
                         <GridSplitter Grid.Row="4" Height="4" HorizontalAlignment="Stretch" />
                         <ScrollViewer Grid.Row="5">
-                            <StackPanel Spacing="9">
+                            <StackPanel Spacing="9" IsVisible="{Binding SelectedIssue, Converter={x:Static ObjectConverters.IsNotNull}}">
                                 <TextBlock Text="{Binding SelectedIssue.Issue.Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                <Button Click="OpenIssue" HorizontalAlignment="Left" ToolTip.Tip="{Binding SelectedIssue.Issue.Url}" Content="{DynamicResource Loc.Issues.OpenOnGitHub}" />
-                                <TextBlock Text="{Binding SelectedIssue.Issue.Body}" TextWrapping="Wrap" />
+                                <Button Click="OpenIssue" HorizontalAlignment="Left" ToolTip.Tip="{Binding SelectedIssue.Issue.Url}" Content="{Binding OpenIssueButtonText}" />
+                                <SelectableTextBlock Text="{Binding SelectedIssue.Issue.Body}" TextWrapping="Wrap" />
                                 <ItemsControl ItemsSource="{Binding SelectedIssue.Issue.Assignees}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="dto:NativeAccount">
@@ -272,7 +275,7 @@
                     <ScrollViewer IsVisible="{Binding HasProject}">
                         <StackPanel Spacing="10" Margin="0,12">
                             <TextBlock Text="{DynamicResource Loc.ProjectSettings.Connection}" Classes="section" />
-                            <ComboBox ItemsSource="{Binding Connections}" SelectedItem="{Binding ProjectConnection}" HorizontalAlignment="Stretch">
+                            <ComboBox ItemsSource="{Binding ProjectConnections}" SelectedItem="{Binding ProjectConnection}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="dto:ConnectionObservation">
                                         <TextBlock Text="{Binding Connection.LastKnownLogin}" />

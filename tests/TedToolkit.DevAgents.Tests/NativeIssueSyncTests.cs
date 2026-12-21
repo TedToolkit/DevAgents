@@ -47,7 +47,7 @@ internal sealed class NativeIssueSyncTests
         listener.Start();
 
         var provider = new GitHubProjectProvider(address);
-        var operation = provider.ListIssuesAsync(42, "fixture", CancellationToken.None);
+        var operation = provider.ListIssuesAsync(address, 42, "fixture", CancellationToken.None);
         var first = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         await Assert.That(first.Request.Url!.AbsolutePath).IsEqualTo("/repositories/42/issues");
         await Assert.That(first.Request.Url.Query).Contains("state=all");
@@ -84,7 +84,7 @@ internal sealed class NativeIssueSyncTests
         listener.Prefixes.Add(address.AbsoluteUri);
         listener.Start();
         var provider = new GitHubProjectProvider(address);
-        var operation = provider.FindRepositoryAsync("owner/repo", "fixture-secret", CancellationToken.None);
+        var operation = provider.FindRepositoryAsync(address, "owner/repo", "fixture-secret", CancellationToken.None);
         var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         context.Response.StatusCode = status;
         await RespondAsync(context, """{"message":"Resource not accessible by personal access token"}""").ConfigureAwait(false);
