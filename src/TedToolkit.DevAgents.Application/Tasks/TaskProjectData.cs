@@ -229,8 +229,6 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 || preparation.Sources.Select(item => item.Issue.Id).Distinct().Count() != preparation.Sources.Count
                 || preparation.TaskIds?.All(ids.Contains) != true
                 || preparation.TaskIds.Distinct().Count() != preparation.TaskIds.Count
-                || (preparation.Status == PreparationStatus.Prepared && (preparation.TaskIds.Count == 0
-                    || preparation.Receipts is not { Count: > 0, } || preparation.Receipts[^1]?.TaskRevisions is not { Count: > 0, }))
                 || preparation.Attempts?.Any(item => !ValidAttempt(item)) != false
                 || preparation.Questions?.Any(item =>
                     item is null || string.IsNullOrWhiteSpace(item.Question)
@@ -287,6 +285,11 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             {
                 ValidateReceipt(data, preparation, receipt, receiptIds, tasks, verifiedRevisions);
                 ValidateInventoryEvidence(receipt, inventories, verifiedInventories);
+            }
+
+            if (preparation.Status == PreparationStatus.Prepared)
+            {
+                ValidatePrepared(preparation, inventories, tasks);
             }
         }
 
@@ -349,6 +352,30 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             && VerifiedTaskAdmission.AttemptDigest(attempt) == receipt.AttemptDigest && attempt.Diagnostic is null
             && attempt.ToolCalls?.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed) == true
             && attempt.Targets?.OrderBy(item => item.Branch, StringComparer.Ordinal).SequenceEqual(receipt.Targets) == true;
+    }
+
+    private static void ValidatePrepared(TaskPreparation preparation,
+        Dictionary<(long IssueId, string Revision), RequirementInventory> inventories, Dictionary<Guid, PreparedTask> tasks)
+    {
+        if (preparation.Receipts is not { Count: > 0, } || preparation.Questions.Count != 0
+            || preparation.TaskIds.Count == 0
+            || !preparation.TaskIds.ToHashSet().SetEquals(preparation.Receipts[^1].TaskRevisions.Select(item => item.TaskId)))
+        {
+            throw new InvalidDataException("A prepared request must have complete verified Task references and no unresolved questions.");
+        }
+
+        var receipt = preparation.Receipts[^1];
+        var covered = receipt.TaskRevisions.SelectMany(reference => tasks[reference.TaskId].Revisions
+                .Single(item => item.Revision == reference.DefinitionRevision).Sources)
+            .SelectMany(source => source.Coverage.Select(item => (source.Snapshot.Issue.Id, source.Snapshot.Revision, item.RequirementId)))
+            .ToHashSet();
+        if (receipt.Sources.All(source => inventories.TryGetValue((source.IssueId, source.Revision), out var inventory)
+                && inventory.Requirements.All(item => covered.Contains((source.IssueId, source.Revision, item.Id)))))
+        {
+            return;
+        }
+
+        throw new InvalidDataException("A prepared request has unallocated requirements in its verified Task revisions.");
     }
 
     private static void ValidateInventoryEvidence(PreparationReceipt receipt,

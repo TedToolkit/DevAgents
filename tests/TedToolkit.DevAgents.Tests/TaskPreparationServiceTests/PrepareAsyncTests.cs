@@ -96,6 +96,45 @@ internal sealed class PrepareAsyncTests
     }
 
     /// <summary>
+    /// A partial admission cannot be promoted to Prepared without allocating the remaining frozen requirement.
+    /// </summary>
+    [Test]
+    public async Task PartialPreparationCannotClaimCompletionAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(source);
+        var proposal = JsonSerializer.Deserialize(runtimeFixture.Result.FinalResponse!, PlannerJsonContext.Default.PlannerProposal)!;
+        var inventory = proposal.Inventories.Single();
+        proposal = proposal with
+        {
+            Inventories = [inventory with { Requirements = [.. inventory.Requirements, new("r2", "Clarify other result"),], },],
+            UnresolvedRequirements = [new(source.Issue.Id, source.Revision, "r2", "What other result is required?"),],
+        };
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
+        };
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
+        var service = new TaskPreparationService(fixture.Service, store, new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        var result = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That(result.TaskIds.Count).IsEqualTo(1);
+        var claim = await store.ClaimAsync(fixture.Service.State.Manifest!.WorkspaceId, project, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var forged = result with { Status = PreparationStatus.Prepared, Questions = [], };
+            var state = claim.Data with { Preparations = [forged,], };
+            await Assert.That(() => TaskProjectData.Validate(state, state.WorkspaceId, state.Project)).Throws<InvalidDataException>();
+            await Assert.That(() => claim.WriteAsync(state, CancellationToken.None)).Throws<InvalidOperationException>();
+        }
+    }
+
+    /// <summary>
     /// Concurrent preparation requests converge on a single durable Task and runtime turn.
     /// </summary>
     [Test]

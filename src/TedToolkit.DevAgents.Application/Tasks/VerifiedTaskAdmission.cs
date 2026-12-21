@@ -89,7 +89,7 @@ public sealed class VerifiedTaskAdmission
             && current.Inventories.Count == updated.Inventories.Count && PreservesInventories(current, updated)
             && !current.Preparations.Any(request => updated.Preparations.All(next => !PreservesRequest(request, next)))
             && !updated.Preparations.Any(request => current.Preparations.All(previous => previous.Id != request.Id)
-                && request.Receipts is { Count: > 0, }))
+                && (request.Receipts is { Count: > 0, } || request.Status == PreparationStatus.Prepared)))
         {
             return;
         }
@@ -196,7 +196,8 @@ public sealed class VerifiedTaskAdmission
     private static bool PreservesRequest(TaskPreparation previous, TaskPreparation next)
     {
         return previous.Id == next.Id && (previous.Receipts ?? []).Select(ReceiptDigest)
-            .SequenceEqual((next.Receipts ?? []).Select(ReceiptDigest)) && PreservesAttempts(previous.Attempts, next.Attempts);
+            .SequenceEqual((next.Receipts ?? []).Select(ReceiptDigest)) && PreservesAttempts(previous.Attempts, next.Attempts)
+            && (next.Status != PreparationStatus.Prepared || previous.Status == PreparationStatus.Prepared);
     }
 
     private static bool PreservesAttempts(IReadOnlyList<PreparationAttempt> previous, IReadOnlyList<PreparationAttempt> next)
