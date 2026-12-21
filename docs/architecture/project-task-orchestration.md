@@ -52,13 +52,13 @@ Canonical identities use stable native identifiers where provided. Store current
 
 Task dependencies are internal to a project. Cross-repository collaboration uses a native issue reference, including the server, repository and issue identity. A project can track an external issue as a prerequisite with an explicit, verifiable required outcome such as merged change or published version availability. Observe that outcome before marking the dependency satisfied. Closure without sufficient evidence requires agent analysis and a maintainer decision. An authorized follow-up issue in another repository becomes a candidate for that repository's own preparation and task graph when registered and matching intake rules. No project-to-project code or configuration reference is required. Priority inheritance remains within the owning Task graph; external prerequisite status is resolved through its native Issue and observed outcome.
 
-### Registered Workspace contract (B03)
+### Repository-local Project and Workspace contract
 
-The ordinary entry path is a Welcome screen with recent Workspaces and a single Open Folder action. While no Workspace is open, Project, Task, Review and Chat operations are unavailable. Opening a directory creates or opens its manifest automatically and discovers local Git checkout roots deterministically. A directly opened Git checkout is a single-Project Workspace and stores the manifest in its Git metadata directory. Discovery does not require provider credentials. An accessible GitHub remote binds to verified provider identity and synchronizes automatically when a suitable authorized connection is available. Otherwise offer GitHub access on demand when the owner views Issues.
+The ordinary entry path is a Welcome screen with recent Workspaces and a single Open Folder action. While no Workspace is open, Project, Task, Review and Chat operations are unavailable. Opening any directory discovers local Git checkout roots deterministically and aggregates their repository-local registrations. Opening an existing linked worktree resolves the owning independent checkout using its Git common directory. Discovery excludes `.devagents/` and managed worktrees, and does not require provider credentials. An accessible remote binds to verified provider identity and synchronizes automatically when a suitable authorized Connection is available.
 
-Workspace registration uses version 1 of the portable devagents.workspace.json manifest. It records a workspace UUID, logical Connection UUIDs with canonical provider endpoints and native account IDs, Project identities (provider, endpoint and native repository ID), verified relative checkout paths, selected remote names, last-known native metadata, optional target-branch override, Issue intake rule and synchronization interval. The manifest excludes credentials and Issue observations. Serialize mutations, reject malformed or unsupported manifests and escaping or duplicate checkout paths, and use optimistic revision checking under an exclusive file claim with atomic same-directory replacement.
+The maintainer approved the repository-local storage boundary on 2026-12-21 in [issue #35](https://github.com/TedToolkit/DevAgents/issues/35), superseding the B03 workspace manifest. Registration uses a minimal `.devagents/project.json` in each independent repository: versioned schema, stable native repository identity (provider, canonical endpoint and native repository ID), selected application Connection UUID, and necessary explicit project overrides. Checkout location, namespace, repository metadata and defaults derive from Git and the provider. Serialize project mutations, reject malformed or unsupported data and unsafe managed paths, and use optimistic revision checking under an exclusive project claim with atomic same-directory replacement. Legacy `devagents.workspace.json` registration and workspace-keyed execution data are migration inputs; preserve source data until migration is verified.
 
-Connections use a host-authorized credential vault. The Workspace contains references to the native credential only. Session-only fallback is explicit and stores the credential in memory. The host may retain a non-secret storage-mode marker to prevent an obsolete vault entry from being reused by another copy of the same Workspace. Rotation verifies the original native account and invalidates observations of every linked Project. Rebinding verifies access to the selected native repository through the proposed Connection.
+The application-level Connection catalog uses a host-authorized credential vault. Project configuration contains only a non-secret Connection reference. Session-only fallback is explicit and stores the credential in memory. Rotation verifies the original native account and invalidates observations of every linked Project across views. Rebinding verifies access to the selected native repository through the proposed Connection. Missing bindings after moving a repository require explicit selection of a compatible Connection.
 
 Project registration and guidance inspection are read-only Git operations. Resolve the native effective target branch to an exact commit identity, reject Git replacement objects and prevent lazy fetching. Report Needs verification when required local commit/tree/blob objects are unavailable. Present or Missing is derived from regular file entries in that exact committed tree.
 
@@ -102,24 +102,34 @@ Use an exclusive per-Project file claim, revision-checked atomic state replaceme
 
 ### Workspace folder and file ownership
 
-The maintainer confirmed a simple folder-based workspace. A DevAgents workspace directory contains a small JSON manifest and independent Git repository checkouts. The layout can mirror native server and namespace hierarchy; stable native identifiers recorded in the manifest survive provider renames or transfers. Git ownership and history belong to each checkout.
+A DevAgents workspace view aggregates Git repositories discovered under a selected folder. Each independent checkout owns its managed storage. The layout can mirror native server and namespace hierarchy; stable native identifiers survive provider renames or transfers.
 
 ```text
 workspace/
-  devagents.workspace.json
   github.com/TedToolkit/Geometry/
     .git/
+    .devagents/
+      .gitignore
+      project.json
+      issues/
+      tasks/
+      conversations/
+      runs/
+      worktrees/
     AGENTS.md
     docs/
   gitlab.example.com/engineering/manufacturing/Factory/
     .git/
+    .devagents/
+      .gitignore
+      project.json
     CONTRIBUTING.md
     docs/
 ```
 
-The manifest includes a schema version, workspace limits, non-secret managed connection references, registered repository identities and relative checkout paths, and necessary operational overrides. Relative checkout paths make the workspace folder portable. Credentials are reconnected on the destination host as needed. Group hierarchy is projected from provider namespaces. Engineering instructions come from the source repository's conventional documentation. Project Settings exposes source locations and effective context for inspection. Task coordination metadata retains only local relationships, assignment, delivery overrides and native references that the provider does not represent. Issue requirements and native outcomes are read from the provider.
+Initialize `.devagents/.gitignore` with the single pattern `*` before writing managed files. Project discovery and execution tools exclude managed content. The directory belongs to DevAgents and its durable records require preservation during Git cleanup, including ignored-file cleaning. Project Settings exposes source locations and effective context. Group hierarchy derives from provider namespaces. Engineering instructions come from the repository's conventional committed documentation. Issue requirements and native outcomes are read from the provider.
 
-Durable coordinator receipts and state necessary for interrupted execution live in an application-managed local directory, keyed by workspace and repository identity, together with temporary task worktrees and caches. They identify the immutable input revision, candidate and external operation outcomes. The coordinator owns these files and uses atomic writes, durable operation identities and exclusive execution claims to support recovery. Git versions engineering documents and meaningful delivery checkpoints in each owning repository. Caches are rebuildable from the authoritative files, Git and repository provider. Keep secret values in the host credential store. Expose human-readable summaries and paths from the UI. Each repository has one active execution owner across installations. Copying a workspace to a second machine transfers registration and local Git files; provider queries reconstruct observable native state while detailed historical execution records remain on the first installation. Dispatch requires transfer of ownership; define the explicit transfer and protection against overlapping coordinators before automatic operation. The precise file formats, migration, transaction and retention model remain technical design questions.
+Durable task definitions, coordinator receipts, Issue observations, conversations, runs and recoverable execution state belong to the owning checkout's managed directory, independently of the open Workspace. The coordinator allocates isolated task worktrees under `.devagents/worktrees/` and owns their cleanup. It uses atomic writes, durable operation identities and exclusive project execution claims to support recovery. Git versions engineering documents and meaningful delivery checkpoints. Rebuildable caches derive from authoritative files, Git and the repository provider. Keep reusable Connections, recent folder records and application preferences at installation scope and secret values in the host credential store. Each repository has one active execution owner across installations. Copying a repository including its managed directory preserves local history; dispatch on a different installation requires ownership transfer. The precise storage formats, migration, transaction, backup and retention model remain technical design questions.
 
 ## Task and workflow lifecycle
 
@@ -288,7 +298,7 @@ The [product design review questions](../product/design.md#deferred-implementati
 | --- | --- | --- |
 | Repository/task synchronization and update conflicts | Confirmed issue ownership, publication authority and polling | Provider-native identity and revision tracking, explicit edit reconciliation, and a defined mapping of remotely published fields. Poll outstanding merges every 30 seconds by default and on demand. Define retry, rate-limit and revision reconciliation behavior. |
 | Coordinator process and MCP transport | Tray-resident desktop process, entry-point behavior | One authoritative local coordinator with reconnectable desktop views and authenticated CLI/MCP requests routed to it. Define startup, local transport and shutdown/recovery. |
-| File-based state and multiple installations | Single active repository owner and local execution history | Minimal workspace JSON, repository-owned engineering files, scoped durable run/operation files and rebuildable caches. Define atomic writes, migration, backup, retention and cross-device ownership transfer. |
+| Repository-local state and multiple installations | Single active repository owner and portable local execution history | Minimal project JSON, repository-owned engineering files, scoped durable run/operation files, task worktrees and rebuildable caches. Define atomic writes, migration, backup, retention and cross-device ownership transfer. |
 | Repository workspace and delivery operations | Implementation and completion authority | Isolated Git worktrees, explicit base/candidate identities, no direct cross-project writes, and reconciliation before retrying a remote mutation. Define candidate reconciliation and conflict handling for actual provider and Git operations. |
 | Agent session, context and stage boundaries | Workflow definitions, conversation behavior and intervention | Runtime-neutral typed execution, task revision and context provenance, and explicit cancellation/continuation rules. Compare session reuse with fresh scoped stages when defining each role. |
 | Verification, independent review and rework | Completion semantics, proof obligations and default limits | Candidate-bound recorded evidence and structured findings with bounded iterations. Specify configured verification and review contracts before enabling automatic delivery. |
