@@ -1,0 +1,37 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+
+using TedToolkit.DevAgents.Desktop.Models;
+using TedToolkit.DevAgents.Desktop.ViewModels;
+
+namespace TedToolkit.DevAgents.Desktop.Views;
+
+internal sealed partial class WorkspaceBrowserView : UserControl
+{
+    public WorkspaceBrowserView()
+    {
+        InitializeComponent();
+    }
+
+    private void SelectEntry(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: WorkspaceProjectEntry entry, })
+        {
+            return;
+        }
+
+        model.SelectEntryCommand.Execute(entry);
+    }
+
+    private async void OpenIssue(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || model.SelectedIssue?.Issue.Url is not { } url
+            || url.Scheme != Uri.UriSchemeHttps || !string.Equals(url.Host, "github.com", StringComparison.OrdinalIgnoreCase)
+            || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
+    }
+}
