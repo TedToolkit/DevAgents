@@ -285,7 +285,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         {
             await claim.WriteAsync(snapshots.WithPreparation(preparation), cancellationToken).ConfigureAwait(false);
             var definitions = managedIssues is null ? null
-                : await managedIssues.EnsureCurrentAsync(context, claim.Data.Inventories, cancellationToken).ConfigureAwait(false);
+                : await managedIssues.EnsureCurrentAsync(context, claim.Data.Inventories, cancellationToken, preparation.Clarifications)
+                    .ConfigureAwait(false);
             var questionsBeforePlanning = DefinitionQuestions(claim.Data, preparation.Sources, definitions);
             var blocked = questionsBeforePlanning.Select(question => question.IssueId).ToHashSet();
             var eligible = preparation.Sources.Where(source => !blocked.Contains(source.IssueId)).ToArray();
