@@ -3,6 +3,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 
 using SukiUI.Controls;
+using SukiUI.Dialogs;
 
 namespace TedToolkit.DevAgents.Desktop;
 
@@ -10,17 +11,18 @@ internal sealed partial class MainWindow : SukiWindow
 {
     private readonly CancellationTokenSource _monitorCancellation = new();
 
+    private readonly SukiDialogManager _settingsDialogs = new();
+
     private Task? _monitor;
 
     private bool _closing;
 
     private bool _readyToClose;
 
-    private RuntimeSettingsWindow? _settings;
-
     public MainWindow()
     {
         InitializeComponent();
+        SettingsDialogHost.Manager = _settingsDialogs;
         Opened += OnOpened;
         Closing += OnClosing;
     }
@@ -75,28 +77,21 @@ internal sealed partial class MainWindow : SukiWindow
         Close();
     }
 
-    private async void OpenSettings(object? sender, RoutedEventArgs args)
+    private void OpenSettings(object? sender, RoutedEventArgs args)
     {
-        if (_settings is { } existing)
+        if (DataContext is not WorkspaceViewModel viewModel)
         {
-            existing.Activate();
             return;
         }
 
-        var settings = new RuntimeSettingsWindow() { DataContext = DataContext, };
-        _settings = settings;
-        try
+        var settings = new RuntimeSettingsView() { DataContext = viewModel, };
+        settings.CloseRequested += (_, _) => _settingsDialogs.DismissDialog();
+        if (!_settingsDialogs.CreateDialog().WithContent(settings).ShowCardBackground(false)
+            .Dismiss().ByClickingBackground().TryShow())
         {
-            if (DataContext is WorkspaceViewModel viewModel)
-            {
-                _ = viewModel.CheckConnectionCommand.ExecuteAsync(null);
-            }
+            return;
+        }
 
-            await settings.ShowDialog(this).ConfigureAwait(true);
-        }
-        finally
-        {
-            _settings = null;
-        }
+        _ = viewModel.CheckConnectionCommand.ExecuteAsync(null);
     }
 }

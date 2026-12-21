@@ -11,6 +11,9 @@
     <suki:SukiWindow.Styles>
         <StyleInclude Source="avares://TedToolkit.DevAgents.Desktop/WorkspaceShellStyles.axaml" />
     </suki:SukiWindow.Styles>
+    <suki:SukiWindow.Hosts>
+        <suki:SukiDialogHost x:Name="SettingsDialogHost" />
+    </suki:SukiWindow.Hosts>
     <suki:SukiWindow.LogoContent>
         <StackPanel Orientation="Horizontal" Spacing="5" Margin="6,0">
             <Button Classes="WindowControlsButton" Command="{Binding ToggleNavigationCommand}" ToolTip.Tip="Toggle project navigation">
