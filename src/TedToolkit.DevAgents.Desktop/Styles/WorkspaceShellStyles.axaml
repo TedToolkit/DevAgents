@@ -1,4 +1,5 @@
-<Styles xmlns="https://github.com/avaloniaui">
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
         <Style Selector="TextBlock.muted">
             <Setter Property="Foreground" Value="{DynamicResource PrototypeMutedTextBrush}" />
             <Setter Property="FontSize" Value="12" />
@@ -55,5 +56,66 @@
         </Style>
         <Style Selector="MenuFlyoutPresenter">
             <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
+        </Style>
+        <Style Selector="TreeViewItem">
+            <Setter Property="IsExpanded" Value="True" />
+            <Setter Property="MinHeight" Value="27" />
+            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
+        </Style>
+        <Style Selector="TreeViewItem:selected">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="TreeView.navigationTree">
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
+        </Style>
+        <Style Selector="TreeView.navigationTree:pointerover">
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        </Style>
+        <Style Selector=":is(Thumb).splitter">
+            <Setter Property="Width" Value="5" />
+            <Setter Property="Cursor" Value="SizeWestEast" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent">
+                        <Border x:Name="PART_GripLine"
+                                Width="2"
+                                Height="300"
+                                MaxHeight="300"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                CornerRadius="1"
+                                Background="{DynamicResource PrototypeMutedTextBrush}"
+                                Opacity="0">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                                </Transitions>
+                            </Border.Transitions>
+                        </Border>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector=":is(Thumb).splitter[HorizontalAlignment=Left] /template/ Border#PART_GripLine">
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+        <Style Selector=":is(Thumb).splitter:pointerover /template/ Border#PART_GripLine">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="SplitView#NavigationSplitView /template/ Panel#PART_PaneRoot">
+            <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Width" Duration="0:0:0.2" Easing="CubicEaseOut" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="SplitView#NavigationSplitView.resizing /template/ Panel#PART_PaneRoot">
+            <Setter Property="Transitions">
+                <Transitions />
+            </Setter>
         </Style>
 </Styles>

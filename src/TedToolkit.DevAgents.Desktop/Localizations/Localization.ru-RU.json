@@ -39,6 +39,7 @@
     "Tasks": "Задачи",
     "Reviews": "Проверки",
     "Projects": "Проекты",
+    "SearchProjectsPlaceholder": "Поиск групп или проектов",
     "DiscoverRepositories": "Найти Git-репозитории"
   },
   "Reviews": {
@@ -231,7 +232,9 @@
     "VerifyingAccount": "Проверка аккаунта GitHub…",
     "VerifyingRepoAccess": "Проверка доступа к {{name}}…",
     "VerifyingGitHubAccess": "Проверка доступа к репозиторию GitHub…",
-    "ConnectGitHubToSync": "Подключите GitHub для синхронизации Issue."
+    "ConnectGitHubToSync": "Подключите GitHub для синхронизации Issue.",
+    "SingleProjectCount": "1 проект",
+    "MultipleProjectsCount": "{{count}} проектов"
   },
   "Issues": {
     "Tab": "Issues",

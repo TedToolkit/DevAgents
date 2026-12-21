@@ -34,6 +34,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public bool DiscoverCheckout { get; set; }
 
+    public IReadOnlyList<GitCheckout>? DiscoveredCheckouts { get; set; }
+
     public string RemoteFullName { get; set; } = "owner/repo";
 
     public GitRemote? AlternateRemote { get; set; }
@@ -133,6 +135,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
     {
+        if (DiscoveredCheckouts is not null)
+        {
+            return Task.FromResult(DiscoveredCheckouts);
+        }
+
         IReadOnlyList<GitCheckout> result = DiscoverCheckout ? [new("repo", Remotes()),] : [];
         return Task.FromResult(result);
     }

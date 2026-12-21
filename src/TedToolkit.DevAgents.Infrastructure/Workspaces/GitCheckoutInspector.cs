@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 
@@ -26,7 +27,7 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         var checkoutRoot = WorkspacePaths.Resolve(root, ".");
         var directories = new Stack<string>();
         directories.Push(checkoutRoot);
-        var discovered = new List<GitCheckout>();
+        var candidates = new List<string>();
         var options = new EnumerationOptions()
         {
             IgnoreInaccessible = true,
@@ -37,15 +38,7 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             cancellationToken.ThrowIfCancellationRequested();
             if (HasGitMarker(directory))
             {
-                try
-                {
-                    discovered.Add(await InspectAsync(checkoutRoot, directory, cancellationToken).ConfigureAwait(false));
-                }
-                catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
-                {
-                    // An invalid or removed checkout does not prevent sibling discovery.
-                }
-
+                candidates.Add(directory);
                 continue;
             }
 
@@ -61,6 +54,29 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
                 // A directory may disappear while scanning.
             }
         }
+
+        var discovered = new ConcurrentBag<GitCheckout>();
+        var parallelOptions = new ParallelOptions()
+        {
+            CancellationToken = cancellationToken,
+            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
+        };
+        await Parallel.ForEachAsync(candidates, parallelOptions, async (directory, token) =>
+        {
+            try
+            {
+                if (await IsLinkedWorktreeAsync(directory, token).ConfigureAwait(false))
+                {
+                    return;
+                }
+
+                discovered.Add(await InspectAsync(checkoutRoot, directory, token).ConfigureAwait(false));
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                // An invalid or removed checkout does not prevent sibling discovery.
+            }
+        }).ConfigureAwait(false);
 
         return discovered.OrderBy(item => item.RelativePath, StringComparer.OrdinalIgnoreCase).ToArray();
     }
@@ -96,10 +112,53 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         return Directory.Exists(marker) || File.Exists(marker);
     }
 
+    private static async Task<bool> IsLinkedWorktreeAsync(string directory, CancellationToken cancellationToken)
+    {
+        var gitMarker = Path.Combine(directory, ".git");
+        if (Directory.Exists(gitMarker))
+        {
+            return false;
+        }
+
+        if (File.Exists(gitMarker))
+        {
+            var text = (await File.ReadAllTextAsync(gitMarker, cancellationToken).ConfigureAwait(false)).Trim();
+            if (text.StartsWith("gitdir:", StringComparison.OrdinalIgnoreCase))
+            {
+                var target = text["gitdir:".Length..].Trim();
+                if (!string.IsNullOrEmpty(target))
+                {
+                    var resolved = Path.IsPathFullyQualified(target)
+                        ? target
+                        : Path.GetFullPath(Path.Combine(directory, target));
+                    if (File.Exists(Path.Combine(resolved, "commondir")))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        var output = await RunAsync(directory, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir",],
+            cancellationToken).ConfigureAwait(false);
+        var lines = output?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines is not { Length: 2, })
+        {
+            return false;
+        }
+
+        return Path.GetRelativePath(Path.GetFullPath(lines[1]), Path.GetFullPath(lines[0])) != ".";
+    }
+
     public async Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
     {
         var relative = WorkspacePaths.GetRelative(root, checkout);
         var path = WorkspacePaths.Resolve(root, relative);
+        if (TryInspectFast(relative, path) is { } fastCheckout)
+        {
+            return fastCheckout;
+        }
+
         var top = await RunAsync(path, ["rev-parse", "--show-toplevel",], cancellationToken).ConfigureAwait(false);
         if (top is null || Path.GetRelativePath(path, Path.GetFullPath(top.Trim())) != ".")
         {
@@ -230,33 +289,191 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             return new(branch, revision, false, []);
         }
 
-        var files = new List<GuidanceFile>();
-        foreach (var path in _requiredPaths)
+        var treeOutput = await RunAsync(checkout, ["ls-tree", "--full-tree", revision, "--", .. _requiredPaths,],
+            cancellationToken).ConfigureAwait(false);
+        if (treeOutput is null)
         {
-            var entry = await RunAsync(checkout, ["ls-tree", "--full-tree", revision, "--", path,], cancellationToken)
-                .ConfigureAwait(false);
-            if (entry is null)
+            return new(branch, revision, false, []);
+        }
+
+        var entries = new Dictionary<string, (string Mode, string Type, string Sha)>(StringComparer.Ordinal);
+        foreach (var line in treeOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var tab = line.IndexOf('\t', StringComparison.Ordinal);
+            if (tab <= 0)
             {
                 return new(branch, revision, false, []);
             }
 
-            var present = entry.StartsWith("100644 blob ", StringComparison.Ordinal)
-                || entry.StartsWith("100755 blob ", StringComparison.Ordinal);
-            if (present)
+            var header = line[..tab].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (header.Length != 3)
             {
-                var objectId = entry.Split(' ', 3)[2].Split('\t')[0];
-                if (!ShaPattern().IsMatch(objectId) || await RunAsync(checkout, ["cat-file", "-t", objectId,], cancellationToken)
-                    .ConfigureAwait(false) is not "blob\n")
+                return new(branch, revision, false, []);
+            }
+
+            entries[line[(tab + 1)..]] = (header[0], header[1], header[2]);
+        }
+
+        var files = new List<GuidanceFile>(_requiredPaths.Length);
+        var objectIds = new List<string>(_requiredPaths.Length);
+        foreach (var path in _requiredPaths)
+        {
+            if (entries.TryGetValue(path, out var item)
+                && item.Type == "blob"
+                && item.Mode is "100644" or "100755")
+            {
+                if (!ShaPattern().IsMatch(item.Sha))
                 {
                     return new(branch, revision, false, []);
                 }
-            }
 
-            files.Add(new(path, present));
+                objectIds.Add(item.Sha);
+                files.Add(new(path, true));
+            }
+            else
+            {
+                files.Add(new(path, false));
+            }
+        }
+
+        if (objectIds.Count > 0)
+        {
+            var batchInput = string.Join('\n', objectIds) + "\n";
+            var typesOutput = await RunWithInputAsync(checkout, ["cat-file", "--batch-check=%(objecttype)",],
+                batchInput, cancellationToken).ConfigureAwait(false);
+            var typeLines = typesOutput?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (typeLines is null || typeLines.Length != objectIds.Count || typeLines.Any(type => type != "blob"))
+            {
+                return new(branch, revision, false, []);
+            }
         }
 
         return new(branch, revision, true, files);
     }
+
+    private static GitCheckout? TryInspectFast(string relative, string path)
+    {
+        var gitDir = new DirectoryInfo(Path.Combine(path, ".git"));
+        if (!gitDir.Exists || gitDir.LinkTarget is not null)
+        {
+            return null;
+        }
+
+        var headFile = new FileInfo(Path.Combine(gitDir.FullName, "HEAD"));
+        var configFile = new FileInfo(Path.Combine(gitDir.FullName, "config"));
+        if (!headFile.Exists || headFile.LinkTarget is not null
+            || !configFile.Exists || configFile.LinkTarget is not null)
+        {
+            return null;
+        }
+
+        var section = "";
+        string? currentRemote = null;
+        var remoteOrder = new List<string>();
+        var remoteUrls = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var rawLine in File.ReadLines(configFile.FullName))
+        {
+            var trimmed = rawLine.Trim();
+            if (trimmed.Length == 0 || trimmed[0] is '#' or ';')
+            {
+                continue;
+            }
+
+            if (trimmed[0] == '[')
+            {
+                if (trimmed[^1] != ']')
+                {
+                    return null;
+                }
+
+                var header = trimmed[1..^1].Trim();
+                if (header.StartsWith("include", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                var remoteMatch = RemoteSectionPattern().Match(header);
+                if (remoteMatch.Success)
+                {
+                    var name = remoteMatch.Groups[1].Value;
+                    if (name.Contains('\\', StringComparison.Ordinal) || name.Contains('"', StringComparison.Ordinal))
+                    {
+                        return null;
+                    }
+
+                    section = "remote";
+                    currentRemote = name;
+                    if (!remoteUrls.ContainsKey(name))
+                    {
+                        remoteOrder.Add(name);
+                        remoteUrls[name] = [];
+                    }
+                }
+                else if (string.Equals(header, "core", StringComparison.OrdinalIgnoreCase))
+                {
+                    section = "core";
+                    currentRemote = null;
+                }
+                else
+                {
+                    section = "";
+                    currentRemote = null;
+                }
+
+                continue;
+            }
+
+            var equals = trimmed.IndexOf('=', StringComparison.Ordinal);
+            if (equals <= 0)
+            {
+                continue;
+            }
+
+            var key = trimmed[..equals].Trim();
+            var value = trimmed[(equals + 1)..].Trim();
+            if (section == "core")
+            {
+                if (string.Equals(key, "bare", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                if (string.Equals(key, "worktree", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+            }
+            else if (section == "remote" && currentRemote is not null
+                && string.Equals(key, "url", StringComparison.OrdinalIgnoreCase))
+            {
+                if (value.Contains('#', StringComparison.Ordinal)
+                    || value.Contains(';', StringComparison.Ordinal)
+                    || value.Contains('"', StringComparison.Ordinal)
+                    || value.Contains('\\', StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                remoteUrls[currentRemote].Add(value);
+            }
+        }
+
+        var remotes = new List<GitRemote>(remoteOrder.Count);
+        foreach (var name in remoteOrder)
+        {
+            var urls = remoteUrls[name];
+            if (urls.Count == 1 && ReadRemote(name, urls[0]) is { } remote)
+            {
+                remotes.Add(remote);
+            }
+        }
+
+        return new(relative, remotes, HasOtherRemotes: remoteOrder.Count != remotes.Count);
+    }
+
+    [GeneratedRegex(@"\Aremote\s+""([^""]+)""\z", RegexOptions.CultureInvariant)]
+    private static partial Regex RemoteSectionPattern();
 
     public static string? GitHubFullName(string remote)
     {
@@ -272,7 +489,13 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
     [GeneratedRegex(@"\A[0-9a-fA-F]{40}\z", RegexOptions.CultureInvariant)]
     private static partial Regex ShaPattern();
 
-    private static async Task<string?> RunAsync(string checkout, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    private static Task<string?> RunAsync(string checkout, IReadOnlyList<string> arguments, in CancellationToken cancellationToken)
+    {
+        return RunWithInputAsync(checkout, arguments, null, cancellationToken);
+    }
+
+    private static async Task<string?> RunWithInputAsync(string checkout, IReadOnlyList<string> arguments, string? stdin,
+        CancellationToken cancellationToken)
     {
         if (!Directory.Exists(checkout))
         {
@@ -283,6 +506,7 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         {
             UseShellExecute = false,
             CreateNoWindow = true,
+            RedirectStandardInput = stdin is not null,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
@@ -314,6 +538,12 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             deadline.CancelAfter(TimeSpan.FromSeconds(30));
             try
             {
+                if (stdin is not null)
+                {
+                    await process.StandardInput.WriteAsync(stdin.AsMemory(), deadline.Token).ConfigureAwait(false);
+                    process.StandardInput.Close();
+                }
+
                 var stdout = process.StandardOutput.ReadToEndAsync(deadline.Token);
                 var stderr = process.StandardError.ReadToEndAsync(deadline.Token);
                 await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
