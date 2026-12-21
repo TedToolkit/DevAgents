@@ -134,10 +134,18 @@ public sealed class ChatProjectStore : IChatProjectStore
         return await AcquireAsync(path, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<ChatDecision?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
+    public async Task<Guid?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
         string currentOperation, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
+        var pending = await ReadPublicationsAsync(project, cancellationToken).ConfigureAwait(false);
+        var matched = pending.FirstOrDefault(item => item.OperationMarker != currentOperation
+            && (item.GoalMarker == goalMarker || string.Equals(item.Title, title, StringComparison.OrdinalIgnoreCase)));
+        if (matched is not null)
+        {
+            return matched.DecisionId;
+        }
+
         if (!Directory.Exists(_root))
         {
             return null;
@@ -157,11 +165,92 @@ public sealed class ChatProjectStore : IChatProjectStore
                     || string.Equals(item.IssueTitle, title, StringComparison.OrdinalIgnoreCase)));
             if (unresolved is not null)
             {
-                return unresolved.Decision;
+                return unresolved.Decision.Id;
             }
         }
 
         return null;
+    }
+
+    public async Task RecordPublicationAsync(RepositoryIdentity project, PendingIssuePublication publication,
+        CancellationToken cancellationToken)
+    {
+        var pending = await ReadPublicationsAsync(project, cancellationToken).ConfigureAwait(false);
+        var current = pending.SingleOrDefault(item => item.OperationMarker == publication.OperationMarker);
+        if (current is not null && current != publication)
+        {
+            throw new InvalidDataException("A publication operation already has a different recorded intent.");
+        }
+
+        if (current is null)
+        {
+            await WritePublicationsAsync(project, [.. pending, publication,], cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public async Task ResolvePublicationAsync(RepositoryIdentity project, string operation, CancellationToken cancellationToken)
+    {
+        var pending = await ReadPublicationsAsync(project, cancellationToken).ConfigureAwait(false);
+        if (pending.Any(item => item.OperationMarker == operation))
+        {
+            await WritePublicationsAsync(project, pending.Where(item => item.OperationMarker != operation).ToArray(), cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private string PublicationPath(RepositoryIdentity project)
+    {
+        return Path.Combine(_root, "publication", ProjectKey(project) + ".json");
+    }
+
+    private async Task<PendingIssuePublication[]> ReadPublicationsAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        var path = PublicationPath(project);
+        CheckFile(path);
+        if (!File.Exists(path))
+        {
+            return [];
+        }
+
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        await using var lifetime = stream.ConfigureAwait(false);
+        var pending = await JsonSerializer.DeserializeAsync(stream, ChatProjectJsonContext.Default.PendingIssuePublicationArray,
+                cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidDataException("Publication state is empty.");
+        if (pending.Any(item => item is null || item.DecisionId == Guid.Empty || string.IsNullOrWhiteSpace(item.GoalMarker)
+                || string.IsNullOrWhiteSpace(item.Title) || string.IsNullOrWhiteSpace(item.OperationMarker))
+            || pending.Select(item => item.OperationMarker).Distinct().Count() != pending.Length)
+        {
+            throw new InvalidDataException("Publication state is invalid.");
+        }
+
+        return pending;
+    }
+
+    private async Task WritePublicationsAsync(RepositoryIdentity project, PendingIssuePublication[] pending,
+        CancellationToken cancellationToken)
+    {
+        var path = PublicationPath(project);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
+                FileOptions.Asynchronous | FileOptions.WriteThrough);
+            await using (stream.ConfigureAwait(false))
+            {
+                await JsonSerializer.SerializeAsync(stream, pending, ChatProjectJsonContext.Default.PendingIssuePublicationArray,
+                    cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            CheckFile(path);
+            File.Move(temporary, path, true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 
     private static async Task<FileStream> AcquireAsync(string path, CancellationToken cancellationToken)

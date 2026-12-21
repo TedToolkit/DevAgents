@@ -23,6 +23,10 @@ public interface IChatProjectStore
 
     Task<IAsyncDisposable> ClaimPublicationAsync(RepositoryIdentity project, CancellationToken cancellationToken);
 
-    Task<ChatDecision?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
+    Task<Guid?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
         string currentOperation, CancellationToken cancellationToken);
+
+    Task RecordPublicationAsync(RepositoryIdentity project, PendingIssuePublication publication, CancellationToken cancellationToken);
+
+    Task ResolvePublicationAsync(RepositoryIdentity project, string operation, CancellationToken cancellationToken);
 }

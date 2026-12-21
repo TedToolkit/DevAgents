@@ -446,7 +446,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             foreach (var receipt in preparation.Receipts ?? [])
             {
                 ValidateReceipt(data, preparation, receipt, receiptIds, tasks, verifiedRevisions);
-                ValidateSourceEvidence(receipt, snapshots, inventories, verifiedInventories);
+                ValidateSourceEvidence(receipt, snapshots, inventories, verifiedInventories, tasks);
             }
 
             if (preparation.Status == PreparationStatus.Prepared)
@@ -562,7 +562,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     }
 
     private static void ValidateSourceEvidence(PreparationReceipt receipt, Dictionary<TaskIssueSelection, ObservedIssue> snapshots,
-        Dictionary<TaskIssueSelection, RequirementInventory> inventories, HashSet<TaskIssueSelection> verified)
+        Dictionary<TaskIssueSelection, RequirementInventory> inventories, HashSet<TaskIssueSelection> verified,
+        Dictionary<int, PreparedTask> tasks)
     {
         foreach (var reference in receipt.Sources)
         {
@@ -579,6 +580,13 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
             if (reference.InventoryDigest is null)
             {
+                if (receipt.TaskRevisions.Any(item => tasks[item.TaskId].Revisions
+                        .Any(revision => revision.Revision == item.DefinitionRevision
+                            && revision.Sources.Any(source => source.Source == reference.Source))))
+                {
+                    throw new InvalidDataException("A receipt with Task coverage must bind its frozen source inventory.");
+                }
+
                 continue;
             }
 

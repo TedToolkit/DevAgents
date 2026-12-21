@@ -15,4 +15,5 @@ namespace TedToolkit.DevAgents.Infrastructure.Chat;
     RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(ChatProjectData))]
+[JsonSerializable(typeof(PendingIssuePublication[]))]
 internal sealed partial class ChatProjectJsonContext : JsonSerializerContext;

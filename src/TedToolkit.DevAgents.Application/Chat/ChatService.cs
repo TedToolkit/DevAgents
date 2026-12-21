@@ -381,12 +381,20 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         }
         catch (IssuePublicationRejectedException)
         {
+            var publicationClaim = await store.ClaimPublicationAsync(context.Project, CancellationToken.None).ConfigureAwait(false);
+            await using var publicationLifetime = publicationClaim.ConfigureAwait(false);
+            await store.ResolvePublicationAsync(context.Project, proposal.OperationMarker!, CancellationToken.None).ConfigureAwait(false);
             await UpdateAsync(claim, proposal, ChatDecisionState.Failed, "The provider rejected publication. Review access and retry.",
                 CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsExpectedFailure(exception) || exception is OperationCanceledException)
         {
             var stored = Current(claim.Data, context, proposal.Decision.Id, proposal.Decision.Revision);
+            if (stored.Decision.State == ChatDecisionState.Completed)
+            {
+                return;
+            }
+
             if (stored.Decision.State == ChatDecisionState.Reconcile)
             {
                 await UpdateAsync(claim, stored, ChatDecisionState.Reconcile,
@@ -420,6 +428,8 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
                     await workspace.CheckChatTextWhileAuthorityHeldAsync(decision.Context, IssueText(exact[0]), cancellation)
                         .ConfigureAwait(false);
                     await CompleteAsync(claim, proposal, exact[0], "Reconciled native publication.", CancellationToken.None)
+                        .ConfigureAwait(false);
+                    await store.ResolvePublicationAsync(decision.Context.Project, proposal.OperationMarker!, CancellationToken.None)
                         .ConfigureAwait(false);
                     return true;
                 }
@@ -459,18 +469,21 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
             var unresolved = claim.Data.Proposals.FirstOrDefault(item => item.Decision.State == ChatDecisionState.Reconcile
                 && item.Decision.Kind == ChatDecisionKind.PublishIssue && item.OperationMarker != proposal.OperationMarker
                 && (item.IssueBody?.Contains(goal, StringComparison.Ordinal) == true
-                    || string.Equals(item.IssueTitle, proposal.IssueTitle, StringComparison.OrdinalIgnoreCase)))?.Decision
+                    || string.Equals(item.IssueTitle, proposal.IssueTitle, StringComparison.OrdinalIgnoreCase)))?.Decision.Id
                 ?? await store.FindUnresolvedPublicationAsync(decision.Context.Project, goal, proposal.IssueTitle!,
                     proposal.OperationMarker!, cancellation).ConfigureAwait(false);
             if (unresolved is not null)
             {
                 await UpdateAsync(claim, proposal, ChatDecisionState.Failed,
-                    $"Publication {unresolved.Id} is still uncertain. Reconcile that decision before retrying.", cancellation)
+                    $"Publication {unresolved} is still uncertain. Reconcile that decision before retrying.", cancellation)
                     .ConfigureAwait(false);
                 return false;
             }
 
             await UpdateAsync(claim, proposal, ChatDecisionState.Reconcile, "Publication intent recorded.", cancellation)
+                .ConfigureAwait(false);
+            await store.RecordPublicationAsync(decision.Context.Project,
+                new PendingIssuePublication(decision.Id, goal, proposal.IssueTitle!, proposal.OperationMarker!), cancellation)
                 .ConfigureAwait(false);
             var published = await publisher.PublishAsync(receipt, proposal.IssueTitle!, proposal.IssueBody!, token, cancellation)
                 .ConfigureAwait(false);
@@ -483,6 +496,8 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
             await workspace.CheckChatTextWhileAuthorityHeldAsync(decision.Context, IssueText(published), CancellationToken.None)
                 .ConfigureAwait(false);
             await CompleteAsync(claim, proposal, published, "Published native Issue.", CancellationToken.None).ConfigureAwait(false);
+            await store.ResolvePublicationAsync(decision.Context.Project, proposal.OperationMarker!, CancellationToken.None)
+                .ConfigureAwait(false);
             return true;
         }, cancellationToken, decision.State != ChatDecisionState.Reconcile).ConfigureAwait(false);
     }
