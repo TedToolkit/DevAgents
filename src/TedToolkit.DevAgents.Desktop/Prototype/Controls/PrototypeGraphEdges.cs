@@ -8,6 +8,7 @@ using TedToolkit.DevAgents.Desktop.Prototype.Models;
 
 namespace TedToolkit.DevAgents.Desktop.Prototype.Controls;
 
+[Obsolete("Prototype UI is illustrative only and will be removed once production Desktop views are complete.")]
 [SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes", Justification = "Created by Avalonia XAML.")]
 internal sealed class PrototypeGraphEdges : Control
 {

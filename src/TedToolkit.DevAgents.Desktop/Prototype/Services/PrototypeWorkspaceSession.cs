@@ -10,6 +10,7 @@ using TedToolkit.DevAgents.Desktop.Prototype.Views;
 
 namespace TedToolkit.DevAgents.Desktop.Prototype.Services;
 
+[Obsolete("Prototype UI is illustrative only and will be removed once production Desktop views are complete.")]
 internal sealed class PrototypeWorkspaceSession
 {
     private readonly Dictionary<PrototypeWorkspace, PrototypeWindow> _windows = [];

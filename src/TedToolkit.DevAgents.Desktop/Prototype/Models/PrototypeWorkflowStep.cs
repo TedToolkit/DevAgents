@@ -4,6 +4,7 @@ using Material.Icons;
 
 namespace TedToolkit.DevAgents.Desktop.Prototype.Models;
 
+[Obsolete("Prototype UI is illustrative only and will be removed once production Desktop views are complete.")]
 internal sealed record PrototypeWorkflowStep(
     string Stage, string Agent, string State, string Summary, string Detail, IReadOnlyList<PrototypeFinding> Findings, int Iteration = 0,
     int Slice = 0, string AgentId = "", string Runtime = "", string Model = "")

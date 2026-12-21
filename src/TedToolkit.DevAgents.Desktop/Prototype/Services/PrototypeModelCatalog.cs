@@ -1,5 +1,6 @@
 namespace TedToolkit.DevAgents.Desktop.Prototype.Services;
 
+[Obsolete("Prototype UI is illustrative only and will be removed once production Desktop views are complete.")]
 internal static class PrototypeModelCatalog
 {
     public static IReadOnlyList<string> ForRuntime(string runtime)

@@ -18,7 +18,9 @@ public static class DesktopLauncher
     {
         if (args is ["--prototype"])
         {
+#pragma warning disable CS0618
             return RunDesktop(() => new PrototypeWorkspaceSession().CreateInitialWindow(), []);
+#pragma warning restore CS0618
         }
 
         var appearance = provider.GetRequiredService<IAppearanceService>();

@@ -242,6 +242,11 @@ internal sealed partial class ArchitectureTests
                 || ns.StartsWith($"{prefix}.", StringComparison.Ordinal));
             await Assert.That(isApprovedNamespace).IsTrue();
 
+            if (ns.StartsWith("TedToolkit.DevAgents.Desktop.Prototype.", StringComparison.Ordinal))
+            {
+                await Assert.That(type.IsDefined(typeof(ObsoleteAttribute), inherit: false)).IsTrue();
+            }
+
             if (typeof(Window).IsAssignableFrom(type)
                 || type.Name.EndsWith("Window", StringComparison.Ordinal)
                 || type.Name.EndsWith("View", StringComparison.Ordinal))

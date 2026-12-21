@@ -2,6 +2,7 @@ using TedToolkit.DevAgents.Desktop.Prototype.Models;
 
 namespace TedToolkit.DevAgents.Desktop.Prototype.Services;
 
+[Obsolete("Prototype UI is illustrative only and will be removed once production Desktop views are complete.")]
 internal static class PrototypeWorkflowAllocation
 {
     public static IReadOnlyList<PrototypeWorkflowStep> Assign(

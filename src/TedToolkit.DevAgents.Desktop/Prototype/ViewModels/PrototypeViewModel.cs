@@ -12,6 +12,7 @@ using TedToolkit.DevAgents.Desktop.Prototype.Services;
 
 namespace TedToolkit.DevAgents.Desktop.Prototype.ViewModels;
 
+[Obsolete("Prototype UI is illustrative only and will be removed once production Desktop views are complete.")]
 internal sealed partial class PrototypeViewModel : ObservableObject
 {
     private static readonly PrototypeWorkflowStep EmptyStep = new("", "", "Waiting", "Select a workflow stage.", "", []);

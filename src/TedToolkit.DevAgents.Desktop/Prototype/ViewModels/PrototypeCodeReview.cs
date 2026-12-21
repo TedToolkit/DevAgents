@@ -10,6 +10,7 @@ using TedToolkit.DevAgents.Desktop.Prototype.Models;
 
 namespace TedToolkit.DevAgents.Desktop.Prototype.ViewModels;
 
+[Obsolete("Prototype UI is illustrative only and will be removed once production Desktop views are complete.")]
 internal sealed partial class PrototypeCodeReview(
     string reference, string title, string author, string source, string target) : ObservableObject
 {

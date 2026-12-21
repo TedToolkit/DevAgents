@@ -78,6 +78,7 @@ internal sealed class BrandAssetsTests
             var welcomeLogo = new WorkspaceWelcomeView().FindControl<DevAgentsLogo>("WelcomeLogo");
             await Assert.That(welcomeLogo).IsNotNull();
 
+#pragma warning disable CS0618
             var prototypeWindow = new PrototypeWindow();
             await Assert.That(prototypeWindow.Icon).IsNotNull();
             var prototypeLogo = prototypeWindow.FindControl<DevAgentsLogo>("TitleBarLogo");
@@ -85,6 +86,7 @@ internal sealed class BrandAssetsTests
 
             var settingsWindow = new PrototypeSettingsWindow();
             await Assert.That(settingsWindow.Icon).IsNotNull();
+#pragma warning restore CS0618
 
             foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark, })
             {

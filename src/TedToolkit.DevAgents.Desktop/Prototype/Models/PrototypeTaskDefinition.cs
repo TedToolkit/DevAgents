@@ -1,5 +1,6 @@
 namespace TedToolkit.DevAgents.Desktop.Prototype.Models;
 
+[Obsolete("Prototype UI is illustrative only and will be removed once production Desktop views are complete.")]
 internal sealed record PrototypeTaskDefinition(
     string Kind, string Objective, string Scope, string Constraints, IReadOnlyList<string> AcceptanceCriteria,
     string ExpectedDelivery, string SourceRevision)
