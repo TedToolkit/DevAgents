@@ -114,12 +114,10 @@ internal sealed partial class WorkspaceBrowserViewModel
             AppendItems(text, definition.Scope);
             text.AppendLine().AppendLine(Localization.Tasks.Constraints);
             AppendItems(text, definition.Constraints);
-            text.AppendLine().AppendLine(Localization.Tasks.AcceptanceCriteria);
-            foreach (var criterion in definition.AcceptanceCriteria)
-            {
-                text.AppendLine(CultureInfo.CurrentCulture, $"• {criterion.Outcome}")
-                .AppendLine(CultureInfo.CurrentCulture, $"  {Localization.Tasks.Proof}: {criterion.Proof}");
-            }
+            text.AppendLine().AppendLine(Localization.Tasks.PendingProof).AppendLine(Localization.Tasks.OutcomeCriteria);
+            AppendCriteria(text, definition.AcceptanceCriteria, TaskCriterionKind.Outcome);
+            text.AppendLine().AppendLine(Localization.Tasks.FrameCriteria);
+            AppendCriteria(text, definition.AcceptanceCriteria, TaskCriterionKind.Frame);
 
             text.AppendLine().AppendLine(Localization.Tasks.Deliverable).AppendLine(definition.Deliverable).AppendLine()
                 .AppendLine(Localization.Tasks.Prerequisites);
@@ -166,8 +164,33 @@ internal sealed partial class WorkspaceBrowserViewModel
             var text = new StringBuilder();
             var references = string.Join(", ", request.Sources.Select(source => $"#{source.Issue.Number}"));
             text.AppendLine(CultureInfo.CurrentCulture, $"{PreparationStatusText(request.Status)} · {references}")
-                .AppendLine(request.Rationale).AppendLine(request.Diagnostic)
-                .AppendLine(CultureInfo.CurrentCulture, $"Target: {request.EffectiveTarget} · {request.PlanningRevision}");
+                .AppendLine(request.Diagnostic)
+                .AppendLine(CultureInfo.CurrentCulture, $"Target: {request.EffectiveTarget} · {request.PlanningRevision}")
+                .AppendLine().AppendLine(Localization.Tasks.AssessedByPlanner).AppendLine(request.Rationale)
+                .AppendLine().AppendLine(Localization.Tasks.VerifiedByHarness);
+            if (request.Receipts is not { Count: > 0, })
+            {
+                text.AppendLine(Localization.Tasks.NoReceipt);
+            }
+
+            foreach (var receipt in request.Receipts ?? [])
+            {
+                text.AppendLine(CultureInfo.CurrentCulture, $"{receipt.VerifiedAt:g} · {receipt.Id}");
+                foreach (var check in receipt.Checks)
+                {
+                    text.AppendLine(CultureInfo.CurrentCulture, $"✓ {CheckText(check)}");
+                }
+
+                foreach (var revision in receipt.TaskRevisions)
+                {
+                    var reference = ProjectTasks.FirstOrDefault(item => item.Task.Id == revision.TaskId)?.Task.Reference
+                        ?? revision.TaskId.ToString("N");
+                    text.AppendLine(CultureInfo.CurrentCulture, $"{reference} · r{revision.DefinitionRevision}");
+                }
+
+                text.AppendLine();
+            }
+
             foreach (var attempt in request.Attempts)
             {
                 text.AppendLine(CultureInfo.CurrentCulture, $"{attempt.StartedAt:g} · {attempt.Runtime} · {attempt.ModelId}")
@@ -378,6 +401,31 @@ internal sealed partial class WorkspaceBrowserViewModel
             PreparationStatus.NeedsInput => Localization.Tasks.NeedsInput,
             PreparationStatus.Interrupted => Localization.Tasks.Interrupted,
             _ => Localization.Tasks.Failed,
+        };
+    }
+
+    private static void AppendCriteria(StringBuilder text, IReadOnlyList<TaskCriterion> criteria, TaskCriterionKind kind)
+    {
+        foreach (var criterion in criteria.Where(item => item.Kind == kind))
+        {
+            text.AppendLine(CultureInfo.CurrentCulture, $"• {criterion.Outcome}")
+                .AppendLine(CultureInfo.CurrentCulture, $"  {Localization.Tasks.Proof}: {criterion.Proof}");
+        }
+    }
+
+    private static string CheckText(PreparationCheck check)
+    {
+        return check switch
+        {
+            PreparationCheck.SourceAuthority => Localization.Tasks.CheckSourceAuthority,
+            PreparationCheck.TargetContext => Localization.Tasks.CheckTargetContext,
+            PreparationCheck.Coverage => Localization.Tasks.CheckCoverage,
+            PreparationCheck.UniqueIdentityAndIntent => Localization.Tasks.CheckUniqueIdentityAndIntent,
+            PreparationCheck.PrerequisiteGraph => Localization.Tasks.CheckPrerequisiteGraph,
+            PreparationCheck.AtomicAdmission => Localization.Tasks.CheckAtomicAdmission,
+            PreparationCheck.StructuredPlannerResult => Localization.Tasks.CheckStructuredPlannerResult,
+            PreparationCheck.ExistingCoverage => Localization.Tasks.CheckExistingCoverage,
+            _ => check.ToString(),
         };
     }
 

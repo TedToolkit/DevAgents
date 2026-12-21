@@ -1,11 +1,15 @@
 using System.Text.Json.Serialization;
 
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
 namespace TedToolkit.DevAgents.Application.Tasks;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-    RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true,
+    RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true, UseStringEnumConverter = true,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(PlannerProposal))]
 [JsonSerializable(typeof(PlannerInput))]
 [JsonSerializable(typeof(TaskProjectData))]
+[JsonSerializable(typeof(TaskDefinition))]
+[JsonSerializable(typeof(PreparationReceipt))]
 internal sealed partial class PlannerJsonContext : JsonSerializerContext;

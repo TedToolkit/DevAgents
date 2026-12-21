@@ -38,6 +38,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
         ValidateCurrentCoverage(data.Tasks);
         ValidatePreparations(data, targets.Keys.ToHashSet());
+        ValidateReceipts(data);
         TaskAdmission.ValidateGraph(data.Tasks);
     }
 
@@ -48,7 +49,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         {
             if (inventory is null || !ValidSource(data.Project, inventory.Source) || inventory.Requirements is not { Count: > 0, }
                 || inventory.Requirements.Any(requirement => requirement is null || string.IsNullOrWhiteSpace(requirement.Id)
-                    || string.IsNullOrWhiteSpace(requirement.Text) || string.IsNullOrWhiteSpace(requirement.TargetBranch))
+                    || string.IsNullOrWhiteSpace(requirement.Text) || string.IsNullOrWhiteSpace(requirement.TargetBranch)
+                    || !Enum.IsDefined(requirement.Kind))
                 || inventory.Requirements.Select(item => item.Id).Distinct().Count() != inventory.Requirements.Count
                 || inventory.Requirements.Select(item => (TaskAdmission.Normalize(item.Text), item.TargetBranch)).Distinct().Count()
                     != inventory.Requirements.Count
@@ -93,7 +95,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             && TaskAdmission.HasUniqueText(definition.Constraints)
             && definition.AcceptanceCriteria is { Count: > 0, }
             && definition.AcceptanceCriteria.All(criterion => criterion is not null && !string.IsNullOrWhiteSpace(criterion.Id)
-                && !string.IsNullOrWhiteSpace(criterion.Outcome) && !string.IsNullOrWhiteSpace(criterion.Proof))
+                && !string.IsNullOrWhiteSpace(criterion.Outcome) && !string.IsNullOrWhiteSpace(criterion.Proof)
+                && Enum.IsDefined(criterion.Kind))
             && definition.AcceptanceCriteria.Select(item => item.Id).Distinct().Count() == definition.AcceptanceCriteria.Count
             && TaskAdmission.HasUniqueText(definition.AcceptanceCriteria.Select(item => item.Outcome).ToArray())
             && definition.Sources is { Count: > 0, } && definition.Prerequisites is not null;
@@ -102,7 +105,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     private static void ValidateSources(RepositoryIdentity project, TaskDefinition definition,
         Dictionary<(long IssueId, string Revision), RequirementInventory> inventories)
     {
-        var criterionIds = definition.AcceptanceCriteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        var criteria = definition.AcceptanceCriteria.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var criterionIds = criteria.Keys.ToHashSet(StringComparer.Ordinal);
         var issueIds = new HashSet<long>();
         var mappedCriteria = new HashSet<string>(StringComparer.Ordinal);
         foreach (var source in definition.Sources)
@@ -117,11 +121,13 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
             foreach (var coverage in source.Coverage)
             {
-                if (!inventory.Requirements.Any(item => item.Id == coverage.RequirementId && item.Text == coverage.Requirement
-                        && item.TargetBranch == definition.TargetBranch)
+                var requirement = inventory.Requirements.SingleOrDefault(item => item.Id == coverage.RequirementId
+                    && item.Text == coverage.Requirement && item.TargetBranch == definition.TargetBranch);
+                if (requirement is null
                     || coverage.CriterionIds is not { Count: > 0, }
                     || coverage.CriterionIds.Distinct().Count() != coverage.CriterionIds.Count
-                    || !coverage.CriterionIds.All(criterionIds.Contains))
+                    || !coverage.CriterionIds.All(criterionIds.Contains)
+                    || !TaskAdmission.ValidCriterionKinds(requirement.Kind, coverage.CriterionIds.Select(id => criteria[id]).ToArray()))
                 {
                     throw new InvalidDataException("A persisted source requirement or criterion mapping is invalid.");
                 }
@@ -263,6 +269,72 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         catch (JsonException)
         {
             return false;
+        }
+    }
+
+    private static void ValidateReceipts(TaskProjectData data)
+    {
+        var tasks = data.Tasks.ToDictionary(task => task.Id);
+        var receiptIds = new HashSet<Guid>();
+        var verifiedRevisions = new HashSet<(Guid TaskId, int Revision)>();
+        foreach (var preparation in data.Preparations)
+        {
+            foreach (var receipt in preparation.Receipts ?? [])
+            {
+                ValidateReceipt(data, preparation, receipt, receiptIds, tasks, verifiedRevisions);
+            }
+        }
+
+        if (data.Tasks.All(task => task.Revisions.All(definition => verifiedRevisions.Contains((task.Id, definition.Revision)))))
+        {
+            return;
+        }
+
+        throw new InvalidDataException("A Task revision has no verified preparation receipt.");
+    }
+
+    private static void ValidateReceipt(TaskProjectData data, TaskPreparation preparation, PreparationReceipt receipt,
+        HashSet<Guid> receiptIds, Dictionary<Guid, PreparedTask> tasks, HashSet<(Guid TaskId, int Revision)> verifiedRevisions)
+    {
+        if (receipt is null || receipt.SchemaVersion != 1 || receipt.Id == Guid.Empty || !receiptIds.Add(receipt.Id)
+            || receipt.RequestId != preparation.Id || receipt.WorkspaceId != data.WorkspaceId || receipt.Project != data.Project
+            || receipt.VerifiedAt == default || receipt.Sources?.SequenceEqual(VerifiedTaskAdmission.Selection(preparation.Sources)) != true
+            || receipt.Targets is not { Count: > 0, } || receipt.Targets.Any(item => item is null
+                || string.IsNullOrWhiteSpace(item.Branch) || string.IsNullOrWhiteSpace(item.Revision))
+            || receipt.Targets.Select(item => item.Branch).Distinct(StringComparer.Ordinal).Count() != receipt.Targets.Count
+            || receipt.TaskRevisions is null || receipt.Checks is null)
+        {
+            throw new InvalidDataException("A preparation receipt has an invalid identity or input context.");
+        }
+
+        var planner = receipt.ProposalDigest is not null;
+        if (!receipt.Checks.SequenceEqual(VerifiedTaskAdmission.Checks(planner))
+            || (planner && !preparation.Attempts.Any(attempt => attempt.StructuredProposal is { } proposal
+                && VerifiedTaskAdmission.ProposalDigest(proposal) == receipt.ProposalDigest)))
+        {
+            throw new InvalidDataException("A preparation receipt has invalid verified checks or proposal binding.");
+        }
+
+        var referenced = new HashSet<(Guid, int)>();
+        foreach (var reference in receipt.TaskRevisions)
+        {
+            if (reference is null || !tasks.TryGetValue(reference.TaskId, out var task)
+                || !referenced.Add((reference.TaskId, reference.DefinitionRevision)))
+            {
+                throw new InvalidDataException("A preparation receipt refers to an unknown or repeated Task revision.");
+            }
+
+            var definition = task.Revisions.SingleOrDefault(item => item.Revision == reference.DefinitionRevision);
+            if (definition is null || reference.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition)
+                || !definition.Sources.Any(source => receipt.Sources.Contains(new(source.Snapshot.Issue.Id, source.Snapshot.Revision))))
+            {
+                throw new InvalidDataException("A preparation receipt does not bind to its Task definition and source revision.");
+            }
+
+            if (receipt.Targets.Any(target => target.Branch == definition.TargetBranch && target.Revision == definition.PlanningRevision))
+            {
+                verifiedRevisions.Add((task.Id, definition.Revision));
+            }
         }
     }
 }

@@ -3,15 +3,15 @@
 <!-- change-format: 3 -->
 <!-- workflow-profile: controlled -->
 <!-- change-kind: behavior-change -->
-<!-- change-status: candidate-ready -->
+<!-- change-status: in-progress -->
 <!-- delivery-shape: single -->
 
 - Priority: P0
 - Source: [Issue #14](https://github.com/TedToolkit/DevAgents/issues/14), B04 in the [self-development roadmap](../../development-plan.md) and [tracking Issue #2](https://github.com/TedToolkit/DevAgents/issues/2).
 - Baseline: `development` at `6994221d1bf65b479def747a7ba66bfa630a8d79`.
-- Governing records: [product design](../../product/design.md), [engineering principles](../../principles/README.md), [orchestration architecture](../../architecture/project-task-orchestration.md) and [ADR-001](../../adr/ADR-001-application-contracts-and-composition.md).
-<!-- approval-source: maintainer 2026-12-21: approved independently reviewed B04 design SHA256 7BD217A43D5C42716B8A7BA00CBC362AD502B74C39FC6586E2C61B639F4F7E35 and explicitly authorized Issue publication, TDD implementation, and Draft PR -->
-<!-- candidate-binding: commit:d10a179583dc9562989e8ab89c90b892e15b8d80 -->
+- Governing records: [product design](../../product/design.md), [engineering principles](../../principles/README.md), [orchestration architecture](../../architecture/project-task-orchestration.md) and [ADR-001](../../adr/ADR-001-application-contracts-and-composition.md) and [ADR-002](../../adr/ADR-002-agent-behavior-constraints.md).
+<!-- approval-source: maintainer 2026-12-21: approved independently reviewed B04 design SHA256 7BD217A43D5C42716B8A7BA00CBC362AD502B74C39FC6586E2C61B639F4F7E35 and explicitly authorized Issue publication, TDD implementation, and Draft PR; subsequently approved extending the unpublished version 1 Task contract with explicit Frame criteria and a durable verified preparation receipt after reviewing ADR-002/Rattle -->
+<!-- candidate-binding: none -->
 
 <!-- section: goal-rationale -->
 ## Goal and rationale
@@ -77,6 +77,16 @@ The coordinator assigns durable identifiers and persists these records:
 
 The planner proposal is never itself a Task identity or execution authorization. The coordinator validates all references and assigns durable IDs, normalizing textual fields for comparison while preserving the source Markdown verbatim. The Task Definition owns actionable requirements. The source Issue owns native requirements and retains its independent native state.
 
+### Frame criteria and verified preparation receipts
+
+The version 1 Task Definition classifies each source requirement and acceptance criterion as an Outcome or Frame. Outcomes describe the result to establish; Frame criteria describe explicit behavior or boundaries that must remain intact and their future proof obligations. Both use stable criterion IDs and the same source coverage model. Preserve a Frame requirement only through Frame criteria. An Outcome requirement may also reference relevant Frame criteria when it has an Outcome criterion. Do not infer new native requirements from unrelated guidance. A changed classification changes the execution contract and requires explicit replanning; source-only revisions preserve it. Frame criteria record expected preservation obligations and remain unverified during preparation.
+
+The preparation contract distinguishes Planner assessment (semantic interpretation, grouping, equivalence, and rationale) from deterministic Harness verification. Persist a versioned immutable preparation receipt for each successful or partially admitted preparation, including reuse of previously validated coverage. Bind the receipt to its Workspace, Project, request, exact source revisions, verified branch revisions, accepted structured proposal digest when a new Planner result is used, and the admitted/reused Task revision IDs. Record stable check identities for fresh source authority, target context, structural coverage and uniqueness, acyclic prerequisites, and atomic admission. A Planner result contributes structured-result evidence, while deterministic reuse refers to the existing admitted coverage. A receipt records the accepted transaction and does not claim verification of the Task outcomes or Frame obligations themselves.
+
+The Application issues a typed validated-admission value with an inaccessible constructor after deterministic validation and authority re-evaluation. Infrastructure accepts new immutable Task revisions only through that admission boundary. Write-ahead requests, interruption diagnostics and queue-only updates retain the existing persisted Task revisions. Commit the receipt and affected Task revisions together in the atomic Project document. Retain previous receipts across retries and source-only revisions, and reject durable Tasks whose revision has no corresponding verified receipt.
+
+The Desktop displays the preparation receipt checks as Verified by Harness, the Planner rationale and semantic decisions as Assessed by Planner, and Task Outcome/Frame proof obligations as due during later execution. Use the existing read-only runtime boundary; the general AgentEffect policy, DispatchPermit and runtime/worktree frame enforcement remain the incremental B05–B07 deliveries defined in ADR-002.
+
 ### Admission, reuse and duplicate prevention
 
 1. Capture the exact active Workspace, Project registration, verified connection context and selected fresh candidate revisions. Reject empty, duplicate, stale, ineligible, unknown or mixed-Project selections. Refresh authoritative source and target observations before invoking the Planner and again before admission. Fence the result if the Workspace/Project/connection/credential, relevant target context or selected revisions changed. At commit, serialize the local authority check and Task state replacement with applicable Workspace lifetime, persisted manifest and local credential authority changes, including competing processes. Remote authority binds to the last successful fresh provider observation. Validate required committed guidance and exact target branch using existing provider and Git mechanisms; a missing branch or conflicting target stays unresolved. Use the project's effective target when the Issue gives no target. Combining requirements requires compatible targets. Supply verified committed guidance for each admitted target; when a different explicit branch is discovered, obtain its guidance and require a successful, revision-bound Planner result using that guidance in a bounded follow-up. Do not fetch or mutate the user's checkout.
@@ -95,12 +105,12 @@ The planner proposal is never itself a Task identity or execution authorization.
 <!-- acceptance-case: AC-01 -->
 ### AC-01 — Authorized preparation of single and multiple native Issues
 
-Given a registered Project with current eligible native Issues and verified target guidance, selecting one or several Issues produces a scoped, read-only Planner request containing their exact native snapshots and governing evidence; valid one-to-one, one-to-many, many-to-one and mixed proposals create correctly linked Tasks with independent stable identities, explicit target and complete criterion-level source coverage.
+Given a registered Project with current eligible native Issues and verified target guidance, selecting one or several Issues produces a scoped, read-only Planner request containing their exact native snapshots and governing evidence; valid one-to-one, one-to-many, many-to-one and mixed proposals create correctly linked Tasks with independent stable identities, explicit target and complete criterion-level source coverage, with Outcome and Frame criteria preserving their respective semantics.
 
 <!-- acceptance-case: AC-02 -->
 ### AC-02 — Deterministic rejection and clarification
 
-Invalid or stale selections, partial/malformed runtime outputs, incomplete definitions, unknown or duplicate links, duplicate requirement assignments, incompatible/missing target context, and invalid or cyclic dependency graphs cannot create executable Tasks. A valid proposal with independent resolvable work and unrelated unresolved requirements admits the independent work, records concrete Needs input questions for the remainder and blocks admission of dependent unresolved work. Failed or interrupted runs visibly preserve retryable state.
+Invalid or stale selections, partial/malformed runtime outputs, incomplete definitions, unknown or duplicate links, duplicate requirement assignments, incompatible/missing target context, and invalid or cyclic dependency graphs cannot create executable Tasks. A valid proposal with independent resolvable work and unrelated unresolved requirements admits the independent work, records concrete Needs input questions for the remainder and blocks admission of dependent unresolved work. Failed or interrupted runs visibly preserve retryable state. Invalid Frame mappings and attempts to introduce immutable Task revisions without a verified preparation receipt are rejected.
 
 <!-- acceptance-case: AC-03 -->
 ### AC-03 — Duplicate-safe preparation and source-only revisions
@@ -115,12 +125,12 @@ Prepare only creates Backlog Tasks; Prepare & queue creates Ready or Blocked Tas
 <!-- acceptance-case: AC-05 -->
 ### AC-05 — Durable reconstruction and isolated recovery
 
-After reopening the application, the same preparation requests, source snapshots, Task identities, immutable definition revisions, prerequisites, unresolved questions and queue intent can be inspected without rerunning the Planner. Interrupted writes/claims, retries and concurrent attempts never produce partial admission or additional Tasks for committed coverage. Invalid state is reported and retained. Different Workspace/Project identities do not share Task state; a registration or authority change during a preparation prevents its obsolete result from being admitted.
+After reopening the application, the same preparation requests, source snapshots, Task identities, immutable definition revisions, verified preparation receipts, prerequisites, unresolved questions and queue intent can be inspected without rerunning the Planner. Interrupted writes/claims, retries and concurrent attempts never produce partial admission or additional Tasks for committed coverage. Invalid state is reported and retained. Different Workspace/Project identities do not share Task state; a registration or authority change during a preparation prevents its obsolete result from being admitted.
 
 <!-- acceptance-case: AC-06 -->
 ### AC-06 — Production Desktop preparation and inspection
 
-Using actual production Avalonia controls, a maintainer selects one or multiple eligible Issues, starts either preparation action, observes its progress and result/Needs input, follows Issue–Task associations, and inspects and queues a real persisted Task. Native source details, provenance, acceptance and dependencies remain inspectable after restart; stale/ineligible Issues cannot authorize preparation. The Desktop holds presentation state only.
+Using actual production Avalonia controls, a maintainer selects one or multiple eligible Issues, starts either preparation action, observes its progress and result/Needs input, follows Issue–Task associations, and inspects and queues a real persisted Task. Native source details, provenance, Outcome/Frame criteria, preparation checks and separate Planner assessment, and dependencies remain inspectable after restart; stale/ineligible Issues cannot authorize preparation. The Desktop holds presentation state only.
 
 ## Constraints and risks
 
@@ -153,16 +163,16 @@ B01 verification, B02 runtime and B03 registration/intake code are integrated at
 <!-- primary-proof: AC-06 purpose=acceptance shape=integration -->
 | Contract | Role | Observable assertion | Command or bounded procedure |
 | --- | --- | --- | --- |
-| AC-01 | Primary | Controlled native and runtime responses prove exact Planner scope, scoped repository inspection, alternate-branch planning with differing verified guidance, multiple mapping shapes and stable Task/source contracts | Repository Full verification, preparation acceptance tests |
-| AC-02 | Primary | Controlled invalid input/output, graph, target, stale-context and partial clarification cases distinguish rejection from valid independent admission | Repository Full verification, harness acceptance tests |
+| AC-01 | Primary | Controlled native and runtime responses prove exact Planner scope, scoped repository inspection, alternate-branch planning with differing verified guidance, multiple mapping shapes and stable Task/source contracts, separate Outcome/Frame coverage | Repository Full verification, preparation acceptance tests |
+| AC-02 | Primary | Controlled invalid input/output, graph, Frame mapping, typed admission, target, stale-context and partial clarification cases distinguish rejection from valid independent admission | Repository Full verification, harness acceptance tests |
 | AC-03 | Primary | Interleaved calls through real temporary persisted state reuse Task IDs, enforce frozen partial-coverage inventory despite altered proposal IDs or changed source revisions, reject exact duplicates and preserve earlier revisions after reuse | Repository Full verification, duplicate/revision acceptance tests |
 | AC-04 | Primary | Both initial modes, shared source reuse, explicit queue and local/external prerequisite cases yield the required lifecycle outcome; stale sources prevent queueing and reconnection preserves queue order | Repository Full verification, queue acceptance tests |
-| AC-05 | Primary | Real temporary JSON state, exclusive claim/conflict, interrupted and failed writes, reopen and different Workspace/Project cases recover safely; a local authority change between validation and commit fences admission | Repository Full verification, persistence/recovery acceptance tests |
-| AC-06 | Primary | Avalonia headless interaction with production controls and real use-case results verifies both modes, visible unresolved state, linking, queue commands and reopened details | Repository Full verification, production Task Desktop acceptance tests |
+| AC-05 | Primary | Real temporary JSON state, exclusive claim/conflict, interrupted and failed writes, verified receipt binding and recovery, reopen and different Workspace/Project cases recover safely; a local authority change between validation and commit fences admission | Repository Full verification, persistence/recovery acceptance tests |
+| AC-06 | Primary | Avalonia headless interaction with production controls and real use-case results verifies both modes, visible unresolved state, linking, queue commands, Outcome/Frame criteria, separate verified/assessed display and reopened details | Repository Full verification, production Task Desktop acceptance tests |
 | All | Conditional | Managed Release build, layer/DI and legacy Issue/runtime regression tests, source-generated new contracts and three-platform CI | `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1` and repository CI matrix |
 | AC-01, AC-05 | Conditional | Controlled exact-revision Git guidance and native provider failure paths preserve the checkout and fence stale or unauthorized preparation | Repository Full verification, disposable Git and provider fixture tests |
 
 <!-- section: completion-criteria -->
 ## Completion
 
-The approved standalone [Issue #14](https://github.com/TedToolkit/DevAgents/issues/14) is linked from #2 and the roadmap. [Draft PR #24](https://github.com/TedToolkit/DevAgents/pull/24) targets development. Local candidate verification at artifacts/verification/b04-final-full-4 reports a clean Release build and 178 passing tests. Retain the initial targeted Red and Green receipts on the local worktree.  Keep source changes and documentation English, and prepare a Draft PR targeting `development`. Retain candidate-bound local verification and Windows, Ubuntu, and macOS CI receipts, complete independent review, and communicate fixture/live limitations to the maintainer. Merge requires maintainer authorization. Extract the durable versioned Task data, admission and recovery contract into the existing orchestration architecture documentation so subsequent B05/B06 work has a stable reference. The transient change record can be cleaned after its terminal state is preserved in Git and the delivery references are settled.
+The approved standalone [Issue #14](https://github.com/TedToolkit/DevAgents/issues/14) is linked from #2 and the roadmap. [Draft PR #24](https://github.com/TedToolkit/DevAgents/pull/24) targets development. The earlier candidate at 10190218 passed 178 local tests and three-platform PR CI. Its evidence remains retained; the approved Frame and preparation-receipt refinement requires new candidate verification. Retain the initial targeted Red and Green receipts on the local worktree.  Keep source changes and documentation English, and prepare a Draft PR targeting `development`. Retain candidate-bound local verification and Windows, Ubuntu, and macOS CI receipts, complete independent review, and communicate fixture/live limitations to the maintainer. Merge requires maintainer authorization. Extract the durable versioned Task data, admission and recovery contract into the existing orchestration architecture documentation so subsequent B05/B06 work has a stable reference. The transient change record can be cleaned after its terminal state is preserved in Git and the delivery references are settled.

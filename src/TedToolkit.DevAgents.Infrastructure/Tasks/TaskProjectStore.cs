@@ -146,7 +146,18 @@ public sealed class TaskProjectStore : ITaskProjectStore
     {
         public TaskProjectData Data { get; private set; } = data;
 
-        public async Task WriteAsync(TaskProjectData data, CancellationToken cancellationToken)
+        public Task WriteAsync(TaskProjectData data, CancellationToken cancellationToken)
+        {
+            return WriteCoreAsync(data, null, cancellationToken);
+        }
+
+        public Task AdmitAsync(VerifiedTaskAdmission admission, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(admission);
+            return WriteCoreAsync(admission.Data, admission, cancellationToken);
+        }
+
+        private async Task WriteCoreAsync(TaskProjectData data, VerifiedTaskAdmission? admission, CancellationToken cancellationToken)
         {
             if (data.Revision != Data.Revision)
             {
@@ -154,13 +165,22 @@ public sealed class TaskProjectStore : ITaskProjectStore
             }
 
             var replacement = data with { Revision = data.Revision + 1, };
-            TaskProjectData.Validate(replacement, Data.WorkspaceId, Data.Project);
             var current = await ReadDocumentAsync(path, Data.WorkspaceId, Data.Project, cancellationToken).ConfigureAwait(false);
             if (current.Revision != Data.Revision)
             {
                 throw new InvalidOperationException("Task state changed outside the operation claim.");
             }
 
+            if (admission is null)
+            {
+                VerifiedTaskAdmission.ValidateNonAdmission(current, replacement);
+            }
+            else
+            {
+                admission.VerifyPrior(current);
+            }
+
+            TaskProjectData.Validate(replacement, Data.WorkspaceId, Data.Project);
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

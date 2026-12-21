@@ -90,9 +90,14 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
                 Questions = questions,
             };
             data = WithPreparation(data, result);
-            await workspace.CommitTaskContextAsync(context, Revisions(targets),
-                cancellation => claim.WriteAsync(data, cancellation), cancellationToken).ConfigureAwait(false);
-            return result;
+            var targetRevisions = Revisions(targets);
+            await workspace.CommitTaskContextAsync(context, targetRevisions, cancellation =>
+            {
+                var admission = VerifiedTaskAdmission.Create(claim.Data, data, result, context, targetRevisions,
+                    result.Attempts.Count > preparation.Attempts.Count, time.GetUtcNow());
+                return claim.AdmitAsync(admission, cancellation);
+            }, cancellationToken).ConfigureAwait(false);
+            return claim.Data.Preparations.Single(item => item.Id == result.Id);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -244,16 +249,18 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
 
             Produce a complete English structured proposal for the selected Issues only.
             Preserve each Issue ID and exact revision. Derive an inventory of independently verifiable source requirements.
-            Each requirement records the target branch explicitly stated by the source, or null for the default target.
+            Each requirement records its kind (Outcome for a result or Frame for behavior that must remain intact) and the
+            target branch explicitly stated by the source, or null for the default target.
             When an existing inventory is provided, return its exact stored requirement IDs and text and do not renumber it.
             Requirements already allocated to existing Tasks need no further allocation. Allocate every remaining requirement
             to exactly one proposed Task, to the corresponding existing Task's unchanged acceptance criteria, or to a concrete
             unresolved clarification question. Use all existing Tasks to detect semantic duplicates and reuse their identity.
             Avoid modifying their scope, target or criteria. A cohesive delivery stays one Task; unrelated independent outcomes
             may be separate Tasks. Include a rationale for grouping, splitting or reuse.
-            Each proposed delivery requires an objective, context, scope, constraints, individually verifiable acceptance
-            criteria with local keys and proof obligations, per-Issue requirement allocations referencing criterion keys,
-            expected delivery and explicit target branch. Use the default target unless the Issue specifies another valid target.
+            Each proposed delivery requires an objective, context, scope, constraints, individually verifiable Outcome or Frame acceptance
+            criteria with local keys and future proof obligations, per-Issue requirement allocations referencing criterion keys,
+            expected delivery and explicit target branch. Frame requirements must map to Frame criteria. Outcome requirements
+            must include an Outcome criterion. Use the default target unless the Issue specifies another valid target.
             If an explicitly requested target is listed as unavailable, report the affected requirements as unresolved.
             Use known local Task IDs or proposal keys for local dependencies and only explicit native Issue URLs for external
             dependencies. Each dependency specifies the required outcome and applicable target. If a prerequisite is an unresolved

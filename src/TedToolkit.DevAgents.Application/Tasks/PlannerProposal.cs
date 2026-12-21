@@ -1,3 +1,7 @@
+using System.Text.Json.Serialization;
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
 namespace TedToolkit.DevAgents.Application.Tasks;
 
 internal sealed record PlannerProposal(IReadOnlyList<PlannerProposal.Inventory> Inventories, IReadOnlyList<PlannerProposal.Delivery> Tasks,
@@ -9,7 +13,8 @@ internal sealed record PlannerProposal(IReadOnlyList<PlannerProposal.Inventory> 
         IReadOnlyList<string> Scope, IReadOnlyList<string> Constraints, IReadOnlyList<Criterion> AcceptanceCriteria,
         string TargetBranch, IReadOnlyList<Allocation> Coverage, IReadOnlyList<Dependency> Prerequisites, string Deliverable);
 
-    internal sealed record Criterion(string Key, string Outcome, string Proof);
+    internal sealed record Criterion(string Key, string Outcome, string Proof,
+        [property: JsonRequired] TaskCriterionKind Kind = TaskCriterionKind.Outcome);
 
     internal sealed record Allocation(long IssueId, string Revision, string RequirementKey, IReadOnlyList<string> CriterionKeys);
 

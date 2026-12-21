@@ -172,7 +172,47 @@ internal sealed class ApplyTests
         await Assert.That(result.Tasks.Count).IsEqualTo(2);
         await Assert.That(result.Tasks.Select(task => task.Current.TargetBranch)).Contains("development");
         await Assert.That(result.Tasks.Select(task => task.Current.TargetBranch)).Contains("release");
-        TaskProjectData.Validate(result, result.WorkspaceId, result.Project);
+        await Assert.That(() => TaskProjectData.Validate(result, result.WorkspaceId, result.Project)).Throws<InvalidDataException>();
+    }
+
+    /// <summary>
+    /// A Task distinguishes a delivered outcome from behavior explicitly required to remain intact.
+    /// </summary>
+    [Test]
+    public async Task RetainsOutcomeAndFrameCriteriaAsync()
+    {
+        var source = Source(10);
+        var delivery = Delivery("task", source, "outcome", "Change") with
+        {
+            AcceptanceCriteria = [new("criterion", "Change behavior", "Observe result"),
+                new("frame", "Existing API remains compatible", "Run regression", TaskCriterionKind.Frame),],
+            Coverage = [new(source.Issue.Id, source.Revision, "outcome", ["criterion",]),
+                new(source.Issue.Id, source.Revision, "frame", ["frame",]),],
+        };
+        var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision,
+                [new("outcome", "Change behavior"), new("frame", "Preserve the existing API", Kind: TaskCriterionKind.Frame),]),],
+            [delivery,], [], [], "Outcome and preserved API");
+        var result = TaskAdmission.Apply(Empty(), Prepare([source,]), proposal, _targets);
+        await Assert.That(result.Tasks.Single().Current.AcceptanceCriteria.Select(item => item.Kind)).Contains(TaskCriterionKind.Frame);
+        await Assert.That(result.Inventories.Single().Requirements.Select(item => item.Kind)).Contains(TaskCriterionKind.Frame);
+    }
+
+    /// <summary>
+    /// A Frame requirement cannot be mapped to a change outcome, and an Outcome cannot be satisfied by Frame-only evidence.
+    /// </summary>
+    [Test]
+    [Arguments(TaskCriterionKind.Frame, TaskCriterionKind.Outcome)]
+    [Arguments(TaskCriterionKind.Outcome, TaskCriterionKind.Frame)]
+    public async Task RejectsIncompatibleCriterionClassificationAsync(TaskCriterionKind requirementKind, TaskCriterionKind criterionKind)
+    {
+        var source = Source(10);
+        var delivery = Delivery("task", source, "r1", "Result") with
+        {
+            AcceptanceCriteria = [new("criterion", "Result", "Verification", criterionKind),],
+        };
+        var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("r1", "Result", Kind: requirementKind),]),],
+            [delivery,], [], [], "Incompatible classification");
+        await Assert.That(() => TaskAdmission.Apply(Empty(), Prepare([source,]), proposal, _targets)).Throws<InvalidDataException>();
     }
 
     private static TaskProjectData Empty()

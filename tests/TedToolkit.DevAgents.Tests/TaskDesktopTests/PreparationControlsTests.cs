@@ -28,11 +28,16 @@ internal sealed class PreparationControlsTests
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var sources = fixture.Service.State.Projects.Single().Issues.Issues;
         var proposal = new PlannerProposal(sources.Select(source => new PlannerProposal.Inventory(source.Issue.Id, source.Revision,
-                [new("requirement", "Shared outcome"),])).ToArray(),
+                [new("requirement", "Shared outcome"),
+                    new("frame", "Existing behavior stays intact", Kind: TaskCriterionKind.Frame),])).ToArray(),
             [new("delivery", "development", "Shared delivery", "Shared outcome", "Project", ["Scope",], ["TDD",],
-                [new("criterion", "Observable result", "Run verification"),], "main",
-                sources.Select(source => new PlannerProposal.Allocation(source.Issue.Id, source.Revision, "requirement", ["criterion",]))
-                    .ToArray(), [], "Verified delivery"),], [], [], "Related Issues share one Task.");
+                [new("criterion", "Observable result", "Run verification"),
+                    new("frame", "Existing behavior stays intact", "Run regressions", TaskCriterionKind.Frame),], "main",
+                sources.SelectMany(source => new PlannerProposal.Allocation[]
+                {
+                    new(source.Issue.Id, source.Revision, "requirement", ["criterion",]),
+                    new(source.Issue.Id, source.Revision, "frame", ["frame",]),
+                }).ToArray(), [], "Verified delivery"),], [], [], "Related Issues share one Task.");
         var runtimeFixture = new RuntimeFixture();
         runtimeFixture.Result = runtimeFixture.Result with
         {
@@ -61,6 +66,10 @@ internal sealed class PreparationControlsTests
                 await Assert.That(prepare.IsEnabled).IsTrue();
                 await ((IAsyncRelayCommand)prepare.Command!).ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.ProjectTasks.Count).IsEqualTo(1);
+                await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.VerifiedByHarness, StringComparison.Ordinal))
+                    .IsTrue();
+                await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.AssessedByPlanner, StringComparison.Ordinal))
+                    .IsTrue();
                 var task = model.ProjectTasks.Single().Task;
                 await Assert.That(task.Current.Sources.Count).IsEqualTo(2);
                 await Assert.That(task.QueueOrder).IsNull();
@@ -76,6 +85,7 @@ internal sealed class PreparationControlsTests
                 browser.FindControl<ListBox>("TaskList")!.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.TaskDetail.Contains("Observable result", StringComparison.Ordinal)).IsTrue();
+                await Assert.That(model.TaskDetail.Contains("Existing behavior stays intact", StringComparison.Ordinal)).IsTrue();
                 var queue = browser.FindControl<Button>("QueueTaskButton")!;
                 await Assert.That(queue.IsEnabled).IsTrue();
                 await ((IAsyncRelayCommand)queue.Command!).ExecuteAsync(null).ConfigureAwait(true);

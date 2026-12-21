@@ -27,6 +27,11 @@ internal sealed class PrepareAsyncTests
         TaskIssueSelection[] selection = [new(source.Issue.Id, source.Revision),];
         var result = await service.PrepareAsync(project, selection, false, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
+        var initialReceipt = result.Receipts!.Single();
+        await Assert.That(initialReceipt.Checks).Contains(PreparationCheck.StructuredPlannerResult);
+        await Assert.That(initialReceipt.Checks).Contains(PreparationCheck.AtomicAdmission);
+        await Assert.That(initialReceipt.Sources.Single().Revision).IsEqualTo(source.Revision);
+        await Assert.That(initialReceipt.ProposalDigest).IsNotNull();
         var read = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(read.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Backlog);
         var id = read.Tasks.Single().Task.Id;
@@ -34,6 +39,11 @@ internal sealed class PrepareAsyncTests
         var queued = await reopened.PrepareAsync(project, selection, true, CancellationToken.None).ConfigureAwait(false);
         var restored = await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(queued.Id).IsEqualTo(result.Id);
+        await Assert.That(queued.Receipts!.Count).IsEqualTo(2);
+        await Assert.That(queued.Receipts![0].Id).IsEqualTo(initialReceipt.Id);
+        await Assert.That(queued.Receipts![1].Checks).Contains(PreparationCheck.ExistingCoverage);
+        await Assert.That(queued.Receipts![1].TaskRevisions.Single().DefinitionDigest)
+            .IsEqualTo(initialReceipt.TaskRevisions.Single().DefinitionDigest);
         await Assert.That(restored.Tasks.Single().Task.Id).IsEqualTo(id);
         await Assert.That(restored.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Ready);
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
@@ -234,6 +244,9 @@ internal sealed class PrepareAsyncTests
         await Assert.That(task.Id).IsEqualTo(prior.Id);
         await Assert.That(task.Revisions.Count).IsEqualTo(2);
         await Assert.That(task.Current.Sources.Count).IsEqualTo(2);
+        var receipt = linked.Receipts!.Single();
+        await Assert.That(receipt.TaskRevisions.Single().DefinitionRevision).IsEqualTo(2);
+        await Assert.That(receipt.TaskRevisions.Single().DefinitionDigest).IsEqualTo(VerifiedTaskAdmission.DefinitionDigest(task.Current));
         await Assert.That(task.QueueOrder).IsNull();
     }
 
@@ -262,6 +275,47 @@ internal sealed class PrepareAsyncTests
         await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNull();
         await Assert.That(view.Tasks.Single().CanQueue).IsFalse();
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// An ordinary state update cannot revise a verified receipt and a corrupted definition digest cannot reopen.
+    /// </summary>
+    [Test]
+    public async Task ReceiptBindingCannotBeBypassedAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(source);
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var path = Path.Combine(fixture.Root, "task-state");
+        var store = new TaskProjectStore(path);
+        var service = new TaskPreparationService(fixture.Service, store, new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        var prepared = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None)
+            .ConfigureAwait(false);
+        var workspaceId = fixture.Service.State.Manifest!.WorkspaceId;
+        var receipt = prepared.Receipts!.Single();
+        var claim = await store.ClaimAsync(workspaceId, project, CancellationToken.None).ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var changed = receipt with { ProposalDigest = "changed", };
+            var corrupted = prepared with { Receipts = [changed,], };
+            var current = claim.Data;
+            await Assert.That(() => claim.WriteAsync(current with { Preparations = [corrupted,], }, CancellationToken.None))
+                .Throws<InvalidOperationException>();
+            await Assert.That(claim.Data.Preparations.Single().Receipts!.Single().Id).IsEqualTo(receipt.Id);
+            var duplicate = current.Tasks.Single() with { Id = Guid.NewGuid(), Number = current.Tasks.Single().Number + 1, };
+            await Assert.That(() => claim.WriteAsync(current with { Tasks = [.. current.Tasks, duplicate,], }, CancellationToken.None))
+                .Throws<InvalidOperationException>();
+        }
+
+        var file = Directory.EnumerateFiles(path, "*.json", SearchOption.AllDirectories).Single();
+        var node = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false))!;
+        node["preparations"]![0]!["receipts"]![0]!["taskRevisions"]![0]!["definitionDigest"] = "changed";
+        var invalid = node.ToJsonString();
+        await File.WriteAllTextAsync(file, invalid, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        await Assert.That(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(invalid);
     }
 
     internal static RuntimeFixture CreateRuntime(ObservedIssue source)

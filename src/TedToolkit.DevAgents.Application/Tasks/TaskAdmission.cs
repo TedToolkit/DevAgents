@@ -21,6 +21,8 @@ internal sealed class TaskAdmission
 
     private readonly HashSet<(long IssueId, string Revision, string Key)> _unresolved = [];
 
+    private readonly List<PreparationQuestion> _withheldReuse = [];
+
     private readonly TaskPreparation _preparation;
 
     private readonly IReadOnlyDictionary<string, string> _targets;
@@ -93,6 +95,7 @@ internal sealed class TaskAdmission
         }
 
         var questions = ResolveQuestions(proposal.UnresolvedRequirements);
+        questions.AddRange(_withheldReuse);
         ValidateGraph(_tasks);
         RemoveUnresolvedDeliveries(proposal.Tasks, newIds, questions);
         var linked = LinkedTasks(_tasks, _preparation.Sources);
@@ -198,8 +201,15 @@ internal sealed class TaskAdmission
         {
             RequireText(item.Id);
             RequireText(item.Text);
+            if (!Enum.IsDefined(item.Kind))
+            {
+                throw new InvalidDataException("A source requirement has an invalid Outcome/Frame classification.");
+            }
+
             var requirement = existing is null
-                ? new SourceRequirement(Guid.NewGuid().ToString("N"), item.Text, item.TargetBranch ?? _preparation.EffectiveTarget) : item;
+                ? new SourceRequirement(Guid.NewGuid().ToString("N"), item.Text, item.TargetBranch ?? _preparation.EffectiveTarget,
+                    item.Kind)
+                : item;
             if (!_requirements.TryAdd((source.Issue.Id, source.Revision, item.Id), requirement)
                 || !uniqueText.Add((Normalize(item.Text), requirement.TargetBranch ?? _preparation.EffectiveTarget)))
             {
@@ -266,7 +276,8 @@ internal sealed class TaskAdmission
             RequireText(criterion.Key);
             RequireText(criterion.Outcome);
             RequireText(criterion.Proof);
-            if (!criteria.TryAdd(criterion.Key, new(Guid.NewGuid().ToString("N"), criterion.Outcome, criterion.Proof))
+            if (!Enum.IsDefined(criterion.Kind)
+                || !criteria.TryAdd(criterion.Key, new(Guid.NewGuid().ToString("N"), criterion.Outcome, criterion.Proof, criterion.Kind))
                 || !outcomes.Add(Normalize(criterion.Outcome)))
             {
                 throw new InvalidDataException("The Task repeats an acceptance criterion.");
@@ -300,6 +311,12 @@ internal sealed class TaskAdmission
                 throw new InvalidDataException("A source requirement references invalid acceptance criteria.");
             }
 
+            var mapped = allocation.CriterionKeys.Select(key => criteria[key]).ToArray();
+            if (!ValidCriterionKinds(requirement.Kind, mapped))
+            {
+                throw new InvalidDataException("An Outcome or Frame requirement has incompatible acceptance coverage.");
+            }
+
             var sourceKey = (allocation.IssueId, allocation.Revision);
             if (!sources.TryGetValue(sourceKey, out var coverage))
             {
@@ -308,10 +325,16 @@ internal sealed class TaskAdmission
             }
 
             coverage.Add(new(requirement.Id, requirement.Text,
-                allocation.CriterionKeys.Select(key => criteria[key].Id).ToArray()));
+                mapped.Select(criterion => criterion.Id).ToArray()));
         }
 
         return sources.Select(pair => new TaskSource(_sources[pair.Key], pair.Value.ToArray())).ToArray();
+    }
+
+    internal static bool ValidCriterionKinds(TaskCriterionKind kind, IReadOnlyList<TaskCriterion> criteria)
+    {
+        return kind == TaskCriterionKind.Frame ? criteria.All(item => item.Kind == TaskCriterionKind.Frame)
+            : criteria.Any(item => item.Kind == TaskCriterionKind.Outcome);
     }
 
     private SourceRequirement ClaimRequirement(long issueId, string revision, string key)
@@ -477,12 +500,20 @@ internal sealed class TaskAdmission
 
         var task = _tasks[index];
         var current = task.Current;
-        if (current.Revision != reuse.DefinitionRevision || !_targets.ContainsKey(current.TargetBranch))
+        if (current.Revision != reuse.DefinitionRevision || !_targets.TryGetValue(current.TargetBranch, out var targetRevision))
         {
             throw new InvalidDataException("The proposed existing Task revision or target is obsolete.");
         }
 
         var additions = Allocate(reuse.Coverage, current.AcceptanceCriteria.ToDictionary(item => item.Id), current.TargetBranch);
+        if (targetRevision != current.PlanningRevision)
+        {
+            _withheldReuse.AddRange(additions.SelectMany(source => source.Coverage.Select(coverage => new PreparationQuestion(
+                source.Snapshot.Issue.Id, coverage.RequirementId,
+                $"Task {task.Reference} needs target reconciliation before new coverage."))));
+            return;
+        }
+
         var sources = current.Sources.ToList();
         foreach (var addition in additions)
         {
