@@ -77,7 +77,7 @@ public sealed class ChatProjectStore : IChatProjectStore
         {
             if (legacyPath is not null && !File.Exists(path) && File.Exists(legacyPath))
             {
-                await MigrateAsync(legacyPath, path, workspaceId, project, cancellationToken, legacyTaskIds).ConfigureAwait(false);
+                await MigrateAsync(legacyPath, path, workspaceId, project, legacyTaskIds, cancellationToken).ConfigureAwait(false);
             }
 
             var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken, legacyTaskIds).ConfigureAwait(false);
@@ -96,7 +96,7 @@ public sealed class ChatProjectStore : IChatProjectStore
     }
 
     private static async Task MigrateAsync(string source, string destination, Guid projectStateId, RepositoryIdentity project,
-        CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds)
+        IReadOnlyDictionary<int, Guid>? legacyTaskIds, CancellationToken cancellationToken)
     {
         CheckFile(source);
         CheckFile(source + ".lock");
