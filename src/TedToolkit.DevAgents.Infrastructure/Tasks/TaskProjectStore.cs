@@ -218,6 +218,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
         private async Task WriteCoreAsync(TaskProjectData data, VerifiedTaskAdmission? admission, CancellationToken cancellationToken)
         {
             await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+            await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
 
             if (data.Revision != Data.Revision)
             {

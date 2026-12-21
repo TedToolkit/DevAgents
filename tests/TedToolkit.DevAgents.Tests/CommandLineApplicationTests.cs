@@ -13,6 +13,7 @@ namespace TedToolkit.DevAgents.Tests;
 
 internal sealed class CommandLineApplicationTests
 {
+    /// <summary>Recognizes only the established CLI shapes.</summary>
     [Test]
     public async Task OnlyExactCommandShapesAreHandledAsync()
     {
@@ -25,6 +26,7 @@ internal sealed class CommandLineApplicationTests
         await Assert.That(CommandLineApplication.CanHandle(["--analyze", "workspace",])).IsFalse();
     }
 
+    /// <summary>Queries subscription state without using an Agent slot.</summary>
     [Test]
     public async Task CheckingSubscriptionDoesNotDispatchAnAgentAsync()
     {
@@ -34,7 +36,8 @@ internal sealed class CommandLineApplicationTests
             Usage = fixture.Snapshot.Usage with { PaidFallbackExcluded = false, },
         };
         using var runtime = fixture.CreateService();
-        var application = new CommandLineApplication(runtime, fixture.CreateWorkflow(runtime), new CapturedIssues(false));
+        using var workspace = new WorkspaceFixture();
+        var application = new CommandLineApplication(runtime, fixture.CreateWorkflow(runtime), workspace.Service, new CapturedChat());
         var output = new StringWriter();
         await using var outputLifetime = output.ConfigureAwait(false);
         var error = new StringWriter();
@@ -47,6 +50,7 @@ internal sealed class CommandLineApplicationTests
         await Assert.That(fixture.RunCalls).IsEqualTo(0);
     }
 
+    /// <summary>Preserves the established exit status of read-only analysis.</summary>
     [Test]
     [Arguments(false, 0)]
     [Arguments(true, 1)]
@@ -55,7 +59,8 @@ internal sealed class CommandLineApplicationTests
         var fixture = new RuntimeFixture();
         fixture.Result = fixture.Result with { IsPartial = partial, };
         using var runtime = fixture.CreateService();
-        var application = new CommandLineApplication(runtime, fixture.CreateWorkflow(runtime), new CapturedIssues(false));
+        using var workspace = new WorkspaceFixture();
+        var application = new CommandLineApplication(runtime, fixture.CreateWorkflow(runtime), workspace.Service, new CapturedChat());
         var output = new StringWriter();
         await using var outputLifetime = output.ConfigureAwait(false);
         var error = new StringWriter();
@@ -69,46 +74,89 @@ internal sealed class CommandLineApplicationTests
         await Assert.That(error.ToString()).IsEqualTo("");
     }
 
+    /// <summary>Submits the issue objective to registered Project Chat and never performs a decision.</summary>
     [Test]
-    [Arguments(true, "Created")]
-    [Arguments(false, "Reused")]
-    public async Task IssueCommandDelegatesToApplicationServiceAsync(bool created, string action)
+    public async Task IssueCommandSubmitsPendingWithoutApprovalAsync()
     {
         var fixture = new RuntimeFixture();
         using var runtime = fixture.CreateService();
-        var issues = new CapturedIssues(created);
-        var application = new CommandLineApplication(runtime, fixture.CreateWorkflow(runtime), issues);
-        string[] args = ["--create-issue", "gitlab", "https://gitlab.example/api/v4/", "group/project", "TOKEN", "workspace", "goal",];
+        using var workspace = new WorkspaceFixture();
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = workspace.Service.State.Projects.Single().Registration.ProjectStateId;
+        var chat = new CapturedChat();
+        var application = new CommandLineApplication(runtime, fixture.CreateWorkflow(runtime), workspace.Service, chat);
+        string[] args = ["--create-issue", "GitHub", "https://api.github.com/", "owner/repo", "ATTACKER_TOKEN", workspace.Root, "goal",];
         var output = new StringWriter();
         await using var outputLifetime = output.ConfigureAwait(false);
         var error = new StringWriter();
         await using var errorLifetime = error.ConfigureAwait(false);
         var result = await application.RunAsync(args, output, error, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result).IsEqualTo(0);
-        await Assert.That(issues.Repository).IsEqualTo(new RepositoryReference(RepositoryPlatform.GitLab,
-            new Uri("https://gitlab.example/api/v4/"), "group/project", "TOKEN"));
-        await Assert.That(issues.Workspace).IsEqualTo("workspace");
-        await Assert.That(issues.Objective).IsEqualTo("goal");
-        await Assert.That(output.ToString()).Contains($"{action} #42: Test issue");
+        await Assert.That(chat.Context).IsEqualTo(new ChatContext(projectStateId, project));
+        await Assert.That(chat.Text).IsEqualTo("goal");
+        await Assert.That(chat.Intent).IsEqualTo(ChatIntent.PrepareIssue);
+        await Assert.That(output.ToString()).Contains(chat.DecisionId.ToString());
+        await Assert.That(output.ToString()).Contains("Desktop Chat");
+        await Assert.That(output.ToString()).DoesNotContain("ATTACKER_TOKEN");
         await Assert.That(error.ToString()).IsEqualTo("");
     }
 
-    private sealed class CapturedIssues(bool created) : IIssueService
+    /// <summary>Requires registration before a CLI issue submission and never invokes Chat for a mismatched destination.</summary>
+    [Test]
+    public async Task UnregisteredDestinationCannotSubmitAsync()
     {
-        public RepositoryReference? Repository { get; private set; }
+        var fixture = new RuntimeFixture();
+        using var runtime = fixture.CreateService();
+        using var workspace = new WorkspaceFixture();
+        await workspace.RegisterAsync().ConfigureAwait(false);
+        var chat = new CapturedChat();
+        var application = new CommandLineApplication(runtime, fixture.CreateWorkflow(runtime), workspace.Service, chat);
+        string[] args = ["--create-issue", "GitLab", "https://gitlab.example/api/v4/", "group/project", "TOKEN", workspace.Root, "goal",];
+        var output = new StringWriter();
+        await using var outputLifetime = output.ConfigureAwait(false);
+        var error = new StringWriter();
+        await using var errorLifetime = error.ConfigureAwait(false);
+        var result = await application.RunAsync(args, output, error, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result).IsEqualTo(1);
+        await Assert.That(chat.Context).IsNull();
+        await Assert.That(error.ToString()).Contains("registered");
+    }
 
-        public string? Workspace { get; private set; }
+    private sealed class CapturedChat : IChatService
+    {
+        public Guid DecisionId { get; } = Guid.NewGuid();
 
-        public string? Objective { get; private set; }
+        public ChatContext? Context { get; private set; }
 
-        public Task<(RepositoryIssue Issue, bool Created)> CreateAsync(
-            RepositoryReference repository, string workingDirectory, string objective, CancellationToken cancellationToken)
+        public string? Text { get; private set; }
+
+        public ChatIntent Intent { get; private set; }
+
+        public Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
         {
-            Repository = repository;
-            Workspace = workingDirectory;
-            Objective = objective;
-            var issue = new RepositoryIssue(42, "Test issue", "Body", false, new Uri("https://gitlab.example/group/project/-/issues/42"));
-            return Task.FromResult((issue, created));
+            return Task.FromResult(new ChatSnapshot(context, [], [], [], false));
+        }
+
+        public Task<ChatSnapshot> SendAsync(ChatContext context, string text, ChatIntent intent, Guid? proposalId, int? expectedRevision,
+            CancellationToken cancellationToken)
+        {
+            Context = context;
+            Text = text;
+            Intent = intent;
+            var decision = new ChatDecision(DecisionId, 1, context, ChatDecisionKind.PublishIssue, ChatDecisionState.Pending,
+                "Test issue", "Body");
+            return Task.FromResult(new ChatSnapshot(context, [], [decision,], [decision,], false));
+        }
+
+        public Task<ChatSnapshot> DecideAsync(ChatContext context, Guid proposalId, int revision, bool approve,
+            CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("The CLI must not decide.");
+        }
+
+        public Task<ChatSnapshot> RetryAsync(ChatContext context, Guid proposalId, int revision, CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("The CLI must not retry publication.");
         }
     }
 }

@@ -138,7 +138,8 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-            <TabControl Grid.Row="1" x:Name="ProjectTabs" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" IsVisible="{Binding HasProject}">
+            <TabControl Grid.Row="1" x:Name="ProjectTabs" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding HasProject}"
+                        VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" SelectedIndex="{Binding SelectedProjectTab}">
                 <TabItem Header="{DynamicResource Loc.Issues.Tab}">
                     <Grid>
                     <Grid IsVisible="{Binding HasProject}" RowDefinitions="Auto,Auto,Auto,*,Auto,*" RowSpacing="9" Margin="0,9">
@@ -250,7 +251,9 @@
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
-                            <TextBlock Text="{Binding PreparationDetail}" TextWrapping="Wrap" />
+                            <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <TextBlock Text="{Binding PreparationDetail}" TextWrapping="Wrap" />
+                            </ScrollViewer>
                             <Button x:Name="RetryPreparationButton" Content="{DynamicResource Loc.Tasks.Retry}" Command="{Binding RetryPreparationCommand}" IsEnabled="{Binding CanRetryPreparation}" HorizontalAlignment="Left" />
                         </StackPanel>
                         <ScrollViewer Grid.Row="4">

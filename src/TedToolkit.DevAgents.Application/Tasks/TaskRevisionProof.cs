@@ -1,0 +1,70 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskRevisionProof.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
+namespace TedToolkit.DevAgents.Application.Tasks;
+
+internal static class TaskRevisionProof
+{
+    internal static string PayloadDigest(TaskRevisionDraft draft)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(draft with { PayloadDigest = "", }, PlannerJsonContext.Default.TaskRevisionDraft);
+        return Convert.ToHexString(SHA256.HashData(bytes));
+    }
+
+    internal static string ContextDigest(TaskWorkspaceContext context, PreparedTask task, TaskBranchContext branch)
+    {
+        var identity = context.Registration.Identity;
+        var canonical = FormattableString.Invariant(
+            $"""
+            {context.Registration.ProjectStateId:N}
+            {identity.Provider}
+            {identity.ApiBaseUri.AbsoluteUri}
+            {identity.RepositoryId}
+            {context.Registration.ConnectionId:N}
+            {context.CredentialId:N}
+            {context.CredentialFingerprint}
+            {task.Id:N}
+            {VerifiedTaskAdmission.DefinitionDigest(task.Current)}
+            {branch.Branch}
+            {branch.Revision}
+            """);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+    }
+
+    internal static void ValidateAttempt(TaskRevisionDraft draft)
+    {
+        if (draft.Attempt is { StructuredProposal: { } proposal, Diagnostic: null, } attempt
+            && TaskProjectData.ValidAttempt(attempt) && attempt.Clarifications is null
+            && attempt.ToolCalls?.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed) == true
+            && attempt.Targets is { Count: 1, } targets && targets[0].Branch == draft.Definition.TargetBranch
+            && targets[0].Revision == draft.Definition.PlanningRevision
+            && proposal == JsonSerializer.Serialize(draft.Definition, PlannerJsonContext.Default.TaskDefinition))
+        {
+            return;
+        }
+
+        throw new InvalidDataException("A material Task revision has no exact successful Planner attempt.");
+    }
+
+    internal static string ReceiptDigest(TaskRevisionReceipt receipt)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(receipt, PlannerJsonContext.Default.TaskRevisionReceipt);
+        return Convert.ToHexString(SHA256.HashData(bytes));
+    }
+
+    internal static string ClarificationDigest(PreparationClarification clarification)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(clarification, PlannerJsonContext.Default.PreparationClarification);
+        return Convert.ToHexString(SHA256.HashData(bytes));
+    }
+}

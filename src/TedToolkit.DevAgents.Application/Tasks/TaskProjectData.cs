@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Issues;
@@ -14,7 +15,8 @@ namespace TedToolkit.DevAgents.Application.Tasks;
 
 public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, RepositoryIdentity Project, long Revision,
     IReadOnlyList<PreparedTask> Tasks, IReadOnlyList<TaskPreparation> Preparations, IReadOnlyList<RequirementInventory> Inventories,
-    IReadOnlyList<ObservedIssue> IssueSnapshots)
+    IReadOnlyList<ObservedIssue> IssueSnapshots,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskRevisionReceipt>? RevisionReceipts = null)
 {
     public const int CURRENT_SCHEMA_VERSION = 2;
 
@@ -53,14 +55,17 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         var snapshots = ValidateSnapshots(data);
         var inventories = ValidateInventories(data.Inventories, snapshots);
         var targets = data.Tasks.ToDictionary(task => task.Id, task => task.Current.TargetBranch);
+        var revised = data.RevisionReceipts?.Where(receipt => receipt?.Scope?.TaskId.HasValue == true)
+            .Select(receipt => (receipt.Scope.TaskId!.Value, receipt.DefinitionRevision)).ToHashSet() ?? [];
         foreach (var task in data.Tasks)
         {
-            ValidateRevisions(task, inventories, targets);
+            ValidateRevisions(task, inventories, targets, revised);
         }
 
+        ValidateRevisionReceipts(data);
         ValidateCurrentCoverage(data.Tasks);
         ValidatePreparations(data.Preparations, targets.Keys.ToHashSet(), snapshots);
-        ValidateReceipts(data, snapshots, inventories);
+        ValidateReceipts(data, snapshots, inventories, revised);
         TaskAdmission.ValidateGraph(data.Tasks);
     }
 
@@ -112,7 +117,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     }
 
     private static void ValidateRevisions(PreparedTask task,
-        Dictionary<TaskIssueSelection, RequirementInventory> inventories, Dictionary<Guid, string> targets)
+        Dictionary<TaskIssueSelection, RequirementInventory> inventories, Dictionary<Guid, string> targets,
+        HashSet<(Guid TaskId, int Revision)> revised)
     {
         TaskDefinition? prior = null;
         foreach (var definition in task.Revisions)
@@ -125,12 +131,73 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             ValidateDefinition(definition);
             ValidateSources(definition, inventories);
             ValidatePrerequisites(task.Id, definition.Prerequisites, targets);
-            if (prior is not null && !PreservesIntent(prior, definition))
+            if (prior is not null && !revised.Contains((task.Id, definition.Revision)) && !PreservesIntent(prior, definition))
             {
                 throw new InvalidDataException("A persisted source-only revision changed an existing Task definition.");
             }
 
             prior = definition;
+        }
+    }
+
+    internal static void ValidateRevisionCandidate(TaskProjectData data, PreparedTask task, TaskDefinition definition)
+    {
+        ValidateDefinition(definition);
+        ValidateSources(definition, data.Inventories.ToDictionary(item => item.Source));
+        RequireSameAllocation(task.Current, definition);
+        ValidatePrerequisites(task.Id, definition.Prerequisites,
+            data.Tasks.ToDictionary(item => item.Id, item => item.Current.TargetBranch));
+        var updated = data.Tasks.Select(item => item.Id == task.Id
+            ? item with { Revisions = [.. item.Revisions, definition,], }
+            : item).ToArray();
+        ValidateCurrentCoverage(updated);
+        TaskAdmission.ValidateGraph(updated);
+    }
+
+    private static void RequireSameAllocation(TaskDefinition previous, TaskDefinition definition)
+    {
+        if (definition.Revision == previous.Revision + 1 && definition.TargetBranch == previous.TargetBranch
+            && Allocations([previous,]).SetEquals(Allocations([definition,]))
+            && VerifiedTaskAdmission.DefinitionDigest(previous) != VerifiedTaskAdmission.DefinitionDigest(
+                definition with { Revision = previous.Revision, }))
+        {
+            return;
+        }
+
+        throw new InvalidDataException("A material Task revision must preserve its target and requirements and change its definition.");
+    }
+
+    private static void ValidateRevisionReceipts(TaskProjectData data)
+    {
+        var tasks = data.Tasks.ToDictionary(item => item.Id);
+        var revised = new HashSet<(Guid TaskId, int Revision)>();
+        var approvals = new HashSet<(Guid ProposalId, int Revision)>();
+        foreach (var receipt in data.RevisionReceipts ?? [])
+        {
+            if (receipt?.Scope is not { TaskId: { } taskId, PreparationId: null, } scope
+                || scope.Project != data.Project || scope.WorkspaceId != data.WorkspaceId
+                || receipt.ProposalId == Guid.Empty || receipt.ProposalRevision <= 0 || receipt.ApprovedAt == default
+                || !approvals.Add((receipt.ProposalId, receipt.ProposalRevision))
+                || !tasks.TryGetValue(taskId, out var task) || !revised.Add((taskId, receipt.DefinitionRevision))
+                || receipt.PreviousRevision <= 0 || receipt.DefinitionRevision != receipt.PreviousRevision + 1
+                || receipt.DefinitionRevision > task.Revisions.Count || string.IsNullOrWhiteSpace(receipt.ContextDigest))
+            {
+                throw new InvalidDataException("A material Task revision receipt has an invalid identity or revision.");
+            }
+
+            var previous = task.Revisions[receipt.PreviousRevision - 1];
+            var definition = task.Revisions[receipt.DefinitionRevision - 1];
+            RequireSameAllocation(previous, definition);
+            var draft = new TaskRevisionDraft(scope, receipt.PreviousRevision, definition, receipt.PayloadDigest, receipt.ContextDigest,
+                receipt.Attempt);
+            if (receipt.PreviousDefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(previous)
+                || receipt.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition)
+                || receipt.PayloadDigest != TaskRevisionProof.PayloadDigest(draft))
+            {
+                throw new InvalidDataException("A material Task revision receipt does not bind to its immutable definitions and payload.");
+            }
+
+            TaskRevisionProof.ValidateAttempt(draft);
         }
     }
 
@@ -297,10 +364,39 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             {
                 throw new InvalidDataException("A persisted preparation request is malformed.");
             }
+
+            ValidateClarifications(preparation);
         }
     }
 
-    private static bool ValidAttempt(PreparationAttempt? attempt)
+    private static void ValidateClarifications(TaskPreparation preparation)
+    {
+        var clarifications = new Dictionary<Guid, string>();
+        foreach (var clarification in preparation.Clarifications ?? [])
+        {
+            if (clarification is null || clarification.MessageId == Guid.Empty
+                || !clarifications.TryAdd(clarification.MessageId, TaskRevisionProof.ClarificationDigest(clarification))
+                || string.IsNullOrWhiteSpace(clarification.Guidance) || clarification.At == default
+                || clarification.Questions is not { Count: > 0, } || clarification.Questions.Any(question => question is null
+                    || string.IsNullOrWhiteSpace(question.Question)
+                    || preparation.Sources.All(source => source.IssueId != question.IssueId)))
+            {
+                throw new InvalidDataException("A preparation clarification has an invalid identity or question context.");
+            }
+        }
+
+        if (!preparation.Attempts.Any(attempt => attempt.Clarifications is { } selected
+            && (selected.Count == 0 || selected.Any(item => item is null
+                || !clarifications.TryGetValue(item.MessageId, out var digest) || digest != item.Digest)
+                || selected.Select(item => item.MessageId).Distinct().Count() != selected.Count)))
+        {
+            return;
+        }
+
+        throw new InvalidDataException("A preparation attempt refers to an unknown or repeated owner clarification.");
+    }
+
+    internal static bool ValidAttempt(PreparationAttempt? attempt)
     {
         if (attempt is null || attempt.StartedAt == default || (attempt.Runtime is { } runtime && !Enum.IsDefined(runtime))
             || attempt.Targets?.Any(target => target is null || string.IsNullOrWhiteSpace(target.Branch)
@@ -334,11 +430,11 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     }
 
     private static void ValidateReceipts(TaskProjectData data, Dictionary<TaskIssueSelection, ObservedIssue> snapshots,
-        Dictionary<TaskIssueSelection, RequirementInventory> inventories)
+        Dictionary<TaskIssueSelection, RequirementInventory> inventories, HashSet<(Guid TaskId, int Revision)> revised)
     {
         var tasks = data.Tasks.ToDictionary(task => task.Id);
         var receiptIds = new HashSet<Guid>();
-        var verifiedRevisions = new HashSet<(Guid TaskId, int Revision)>();
+        var verifiedRevisions = new HashSet<(Guid TaskId, int Revision)>(revised);
         var verifiedInventories = new HashSet<TaskIssueSelection>();
         foreach (var preparation in data.Preparations)
         {

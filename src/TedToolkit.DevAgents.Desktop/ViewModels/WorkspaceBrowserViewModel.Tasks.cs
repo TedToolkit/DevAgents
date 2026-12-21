@@ -25,6 +25,68 @@ internal sealed partial class WorkspaceBrowserViewModel
     private Dictionary<TaskIssueSelection, RequirementInventory> _requirementInventories = [];
 
     [ObservableProperty]
+    public partial int SelectedProjectTab { get; set; }
+
+    internal ChatContext? ProjectChatContext
+    {
+        get
+        {
+            return _workspace.State.Manifest is { } manifest
+                && SelectedProject?.Registration.Identity is { } identity
+                && manifest.Projects.FirstOrDefault(item => item.Identity == identity) is { } project
+                    ? new(project.ProjectStateId, project.Identity) : null;
+        }
+    }
+
+    internal ChatContext? WorkspaceChatContext
+    {
+        get
+        {
+            return _workspace.State.Manifest is { Projects.Count: > 0, } manifest
+                ? new(manifest.Projects[0].ProjectStateId, manifest.Projects[0].Identity) : null;
+        }
+    }
+
+    internal async Task<bool> NavigateToChatContextAsync(ChatContext context)
+    {
+        if (_workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == context.Project
+            && item.Registration.ProjectStateId == context.WorkspaceId) is not { } project)
+        {
+            return false;
+        }
+
+        SelectProject(project);
+        if (context.TaskId is null && context.PreparationId is null)
+        {
+            return true;
+        }
+
+        await LoadTaskDataAsync().ConfigureAwait(true);
+        if (ProjectChatContext?.Project != context.Project || ProjectChatContext?.WorkspaceId != context.WorkspaceId)
+        {
+            return false;
+        }
+
+        SelectedProjectTab = 1;
+        SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == context.TaskId);
+        SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == context.PreparationId);
+        return true;
+    }
+
+    internal string ChatProjectName(RepositoryIdentity identity)
+    {
+        return _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == identity)
+            ?.Registration.LastKnownFullName ?? $"{identity.Provider} #{identity.RepositoryId}";
+    }
+
+    internal Task RefreshTaskDataAsync()
+    {
+        return LoadTaskDataAsync();
+    }
+
+    internal bool IsRestoringTaskSelection { get; private set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
     public partial IReadOnlyList<ObservedIssue> PreparationSelection { get; set; } = [];
 
@@ -261,8 +323,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             && request.Sources.Any(previous => previous.IssueId == source.Issue.Id)).ToArray();
         return PrepareSelectedAsync(request.Queue, selected, cancellationToken);
     }
-
 #pragma warning restore RCS1231
+
     [RelayCommand]
     private async Task QueueTaskAsync(CancellationToken cancellationToken)
     {
@@ -361,15 +423,11 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return;
             }
 
-            var task = SelectedTask?.Task.Id;
-            var preparation = SelectedPreparation?.Request.Id;
             _issueSnapshots = result.IssueSnapshots.ToDictionary(item => item.Reference);
             _requirementInventories = result.Inventories.ToDictionary(item => item.Source);
-            ProjectTasks = result.Tasks;
-            PreparationRequests = result.Preparations.Select(request => new TaskPreparationItem(request,
+            var requests = result.Preparations.Select(request => new TaskPreparationItem(request,
                 string.Join(", ", request.Sources.Select(source => $"#{_issueSnapshots[source].Issue.Number}")))).ToArray();
-            SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == task);
-            SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == preparation);
+            RestoreTaskSelection(result.Tasks, requests);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -399,14 +457,27 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void RefreshTaskLocalization()
     {
-        var task = SelectedTask;
-        var preparation = SelectedPreparation;
-        ProjectTasks = ProjectTasks.ToArray();
-        PreparationRequests = PreparationRequests.ToArray();
-        SelectedTask = task;
-        SelectedPreparation = preparation;
+        RestoreTaskSelection(ProjectTasks.ToArray(), PreparationRequests.ToArray());
         OnPropertyChanged(nameof(TaskDetail));
         OnPropertyChanged(nameof(PreparationDetail));
+    }
+
+    private void RestoreTaskSelection(IReadOnlyList<TaskOverview> tasks, IReadOnlyList<TaskPreparationItem> requests)
+    {
+        var taskId = SelectedTask?.Task.Id;
+        var preparationId = SelectedPreparation?.Request.Id;
+        IsRestoringTaskSelection = true;
+        try
+        {
+            ProjectTasks = tasks;
+            PreparationRequests = requests;
+            SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == taskId);
+            SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == preparationId);
+        }
+        finally
+        {
+            IsRestoringTaskSelection = false;
+        }
     }
 
     internal static string TaskStatusText(PreparedTaskStatus status)

@@ -87,6 +87,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
                 return;
             }
 
+            await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await RepositoryLocalProjectStore.WriteAsync(path,
                 new ProjectObservationCache(1, project.ProjectStateId, project.ConnectionId, credentialId, observation), cancellationToken)

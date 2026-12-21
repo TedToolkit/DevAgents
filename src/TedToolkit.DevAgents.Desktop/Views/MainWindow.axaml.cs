@@ -33,6 +33,8 @@ internal sealed partial class MainWindow : SukiWindow
 
     private bool _readyToClose;
 
+    private (Guid Id, int Revision)? _lastPendingDecision;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -49,8 +51,46 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         _monitor = Task.WhenAll(viewModel.MonitorAsync(_monitorCancellation.Token),
-            viewModel.Browser.MonitorAsync(_monitorCancellation.Token));
+            viewModel.Browser.MonitorAsync(_monitorCancellation.Token), viewModel.MonitorChatAsync(_monitorCancellation.Token));
+        viewModel.PropertyChanged += OnChatChanged;
         viewModel.Browser.ConnectionsRequested += OpenConnections;
+    }
+
+    private void OnChatChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (sender is not WorkspaceViewModel model)
+        {
+            return;
+        }
+
+        if (args.PropertyName == nameof(WorkspaceViewModel.ChatScope))
+        {
+            _lastPendingDecision = null;
+            ChatPanelScroll.ScrollToHome();
+            return;
+        }
+
+        if (args.PropertyName != nameof(WorkspaceViewModel.ChatDecisions)
+            || model.ChatDecisions.FirstOrDefault(item => item.CanDecide)?.Decision is not { } pending
+            || _lastPendingDecision == (pending.Id, pending.Revision))
+        {
+            return;
+        }
+
+        _lastPendingDecision = (pending.Id, pending.Revision);
+        ChatPanelScroll.ScrollToHome();
+    }
+
+    private async void OpenPublishedIssue(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatDecisionItem { Decision.Issue.Url: { } url, }, }
+            || url.Scheme != Uri.UriSchemeHttps || !string.Equals(url.Host, "github.com", StringComparison.OrdinalIgnoreCase)
+            || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
     }
 
     private async void OnClosing(object? sender, WindowClosingEventArgs args)
@@ -72,6 +112,7 @@ internal sealed partial class MainWindow : SukiWindow
             await _monitorCancellation.CancelAsync().ConfigureAwait(true);
             if (DataContext is WorkspaceViewModel viewModel)
             {
+                viewModel.PropertyChanged -= OnChatChanged;
                 viewModel.Browser.ConnectionsRequested -= OpenConnections;
                 await viewModel.StopAsync().ConfigureAwait(true);
             }

@@ -61,7 +61,7 @@ public sealed class GitLabRepositoryProvider : IRepositoryProvider
         }
     }
 
-    public async Task<RepositoryIssue> CreateIssueAsync(
+    internal static async Task<RepositoryIssue> CreateIssueAsync(
         RepositoryReference repository, string title, string body, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);

@@ -47,7 +47,7 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(projectProviders.Length).IsEqualTo(2);
         await Assert.That(provider.GetRequiredService<IAgentService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IRepositoryService>()).IsNotNull();
-        await Assert.That(provider.GetRequiredService<IIssueService>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<IChatService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<ITaskService>()).IsNotNull();
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {

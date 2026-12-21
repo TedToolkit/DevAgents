@@ -77,7 +77,7 @@ internal static class RepositoryLocalProjectStore
         }
 
         await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
-        foreach (var name in new[] { "issues", "tasks", "worktrees", })
+        foreach (var name in new[] { "issues", "tasks", "conversations", "worktrees", })
         {
             Directory.CreateDirectory(ProjectStoragePaths.SubdirectoryFor(checkout, name));
         }
@@ -135,6 +135,13 @@ internal static class RepositoryLocalProjectStore
 
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(sourcePath, cancellationToken).ConfigureAwait(false);
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(destinationPath, cancellationToken).ConfigureAwait(false);
+        await ProjectStoragePaths.InitializeAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+        await ProjectStoragePaths.InitializeAsync(destinationPath, cancellationToken).ConfigureAwait(false);
+        RequireRelinkIdle(sourcePath);
+        await using var sourceTasks = ClaimHistory(ProjectStoragePaths.TaskStateFile(sourcePath)).ConfigureAwait(false);
+        await using var destinationTasks = ClaimHistory(ProjectStoragePaths.TaskStateFile(destinationPath)).ConfigureAwait(false);
+        await using var sourceChat = ClaimHistory(ProjectStoragePaths.ConversationStateFile(sourcePath)).ConfigureAwait(false);
+        await using var destinationChat = ClaimHistory(ProjectStoragePaths.ConversationStateFile(destinationPath)).ConfigureAwait(false);
         if (current?.RelinkSource != sourcePath || current.Removed != true)
         {
             current = await WriteRegistrationAsync(destinationPath, project, sourcePath, cancellationToken).ConfigureAwait(false);
@@ -166,13 +173,14 @@ internal static class RepositoryLocalProjectStore
         }
 
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+        await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
         await WriteAsync(ConfigurationPath(checkout),
             configuration with { Removed = true, }, cancellationToken).ConfigureAwait(false);
     }
 
     internal static void RequireRelinkIdle(string source)
     {
-        foreach (var name in new[] { "worktrees", "conversations", "runs", })
+        foreach (var name in new[] { "worktrees", "runs", })
         {
             var directory = ProjectStoragePaths.SubdirectoryFor(source, name);
             if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
@@ -184,20 +192,10 @@ internal static class RepositoryLocalProjectStore
 
     private static async Task CopyHistoryForRelinkAsync(string source, string destination, CancellationToken cancellationToken)
     {
-        RequireRelinkIdle(source);
-        var sourceTasks = ProjectStoragePaths.SubdirectoryFor(source, "tasks");
-        if (Directory.Exists(sourceTasks))
-        {
-            var sourceState = ProjectStoragePaths.TaskStateFile(source);
-            var destinationState = ProjectStoragePaths.TaskStateFile(destination);
-            ProjectStoragePaths.RequireOrdinaryFile(sourceState + ".lock");
-            ProjectStoragePaths.RequireOrdinaryFile(destinationState + ".lock");
-            var sourceClaim = new FileStream(sourceState + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            await using var sourceLifetime = sourceClaim.ConfigureAwait(false);
-            var destinationClaim = new FileStream(destinationState + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            await using var destinationLifetime = destinationClaim.ConfigureAwait(false);
-            await CopyFileAsync(sourceState, destinationState, cancellationToken).ConfigureAwait(false);
-        }
+        await CopyFileAsync(ProjectStoragePaths.TaskStateFile(source), ProjectStoragePaths.TaskStateFile(destination),
+            cancellationToken).ConfigureAwait(false);
+        await CopyFileAsync(ProjectStoragePaths.ConversationStateFile(source),
+            ProjectStoragePaths.ConversationStateFile(destination), cancellationToken).ConfigureAwait(false);
 
         var destinationObservation = ProjectStoragePaths.IssueObservationFile(destination);
         if (File.Exists(destinationObservation))
@@ -207,6 +205,13 @@ internal static class RepositoryLocalProjectStore
 
         await CopyFileAsync(ProjectStoragePaths.IssueObservationFile(source),
             destinationObservation, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static FileStream ClaimHistory(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        ProjectStoragePaths.RequireOrdinaryFile(path + ".lock");
+        return new(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
     internal static async Task<bool> CanAbandonRelinkAsync(string source, string destination, ProjectRegistration project,

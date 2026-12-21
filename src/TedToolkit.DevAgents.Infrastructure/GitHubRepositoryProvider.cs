@@ -57,24 +57,6 @@ public sealed class GitHubRepositoryProvider : IRepositoryProvider
         }
     }
 
-    public async Task<RepositoryIssue> CreateIssueAsync(
-        Application.Contracts.Dtos.RepositoryReference repository, string title, string body, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(repository);
-        ArgumentException.ThrowIfNullOrWhiteSpace(repository.CredentialVariable);
-        var (client, owner, name) = Connect(repository);
-        cancellationToken.ThrowIfCancellationRequested();
-        try
-        {
-            var issue = await client.Issue.Create(owner, name, new NewIssue(title) { Body = body, }).ConfigureAwait(false);
-            return ReadIssue(issue);
-        }
-        catch (ApiException exception)
-        {
-            throw new HttpRequestException(exception.Message, exception, exception.StatusCode);
-        }
-    }
-
     private static (GitHubClient Client, string Owner, string Name) Connect(Application.Contracts.Dtos.RepositoryReference repository)
     {
         var token = RepositoryConnection.ReadCredential(repository);

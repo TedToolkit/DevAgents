@@ -4,7 +4,7 @@ Status: Maintainer-approved roadmap and first bootstrap Issue publication, 2026-
 
 This roadmap implements the maintainer-confirmed [product design](product/design.md), [engineering principles](principles/README.md), and [architecture proposal](architecture/project-task-orchestration.md). Use `development` as the integration baseline. The objective of the first delivery phase is to make DevAgents sufficiently capable of implementing subsequent DevAgents Issues through its own verified development workflow.
 
-The maintainer approved repository-local project storage in [issue #35](https://github.com/TedToolkit/DevAgents/issues/35) on 2026-12-21. It migrates the persisted B03/B04 registration and task state into each owning repository's `.devagents/` directory and replaces the workspace manifest with discovery-based aggregate views. It builds on GitLab registration #28 and [application Connections #30](https://github.com/TedToolkit/DevAgents/issues/30). B05 Chat #34, B06 worktree dispatch and P04 workspace coordination consume the repository-local boundary.
+The maintainer approved repository-local project storage in [issue #35](https://github.com/TedToolkit/DevAgents/issues/35) on 2026-12-21. It migrates the persisted B03/B04 registration and task state into each owning repository's `.devagents/` directory and replaces the workspace manifest with discovery-based aggregate views. It builds on GitLab registration #28 and [application Connections #30](https://github.com/TedToolkit/DevAgents/issues/30). B05 Chat #34 uses this boundary for conversation state and run provenance. B06 worktree dispatch and P04 workspace coordination consume it for future execution.
 
 ## Current foundation
 
@@ -25,7 +25,7 @@ Initial operation is intentionally bounded to the registered DevAgents repositor
 
 ## Bootstrap Issues
 
-The identifiers B01–B11 are local planning references. The approved bootstrap Issues are [B01 — #4](https://github.com/TedToolkit/DevAgents/issues/4), [B02 — #5](https://github.com/TedToolkit/DevAgents/issues/5), [B03 — #6](https://github.com/TedToolkit/DevAgents/issues/6) and [B04 — #14](https://github.com/TedToolkit/DevAgents/issues/14), assigned to the connected maintainer. Each row defines a standalone Issue with an independently useful and verifiable outcome. Future roadmap references receive native Issue identities when the maintainer approves publication. The named prerequisites are completion outcomes consumed by the dependent Issue. Work may be scheduled concurrently only when those prerequisites and shared-file integration constraints permit.
+The identifiers B01–B11 are local planning references. The approved bootstrap Issues are [B01 — #4](https://github.com/TedToolkit/DevAgents/issues/4), [B02 — #5](https://github.com/TedToolkit/DevAgents/issues/5), [B03 — #6](https://github.com/TedToolkit/DevAgents/issues/6), [B04 — #14](https://github.com/TedToolkit/DevAgents/issues/14) and [B05 — #34](https://github.com/TedToolkit/DevAgents/issues/34), assigned to the connected maintainer. Each row defines a standalone Issue with an independently useful and verifiable outcome. Future roadmap references receive native Issue identities when the maintainer approves publication. The named prerequisites are completion outcomes consumed by the dependent Issue. Work may be scheduled concurrently only when those prerequisites and shared-file integration constraints permit.
 
 | ID | Proposed Issue title | Delivery outcome and acceptance boundary | Prerequisites |
 | --- | --- | --- | --- |

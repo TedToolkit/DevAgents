@@ -115,6 +115,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public string? TargetRevisionOverride { get; set; }
 
+    public string? GuidanceTextOverride { get; set; }
+
     public TaskCompletionSource? IssueGate { get; set; }
 
     public TaskCompletionSource IssueStarted { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -179,7 +181,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     public Task<IReadOnlyDictionary<string, string>> ReadGuidanceAsync(string checkout, string branch, string revision,
         CancellationToken cancellationToken)
     {
-        var guidance = new Dictionary<string, string>() { ["docs/product/README.md"] = "Fixture project intent " + branch, };
+        var text = GuidanceTextOverride ?? "Fixture project intent " + branch;
+        var guidance = new Dictionary<string, string>() { ["docs/product/README.md"] = text, };
         return Task.FromResult<IReadOnlyDictionary<string, string>>(guidance);
     }
 

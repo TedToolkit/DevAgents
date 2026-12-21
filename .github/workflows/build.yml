@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Serialize official version allocation through publication, without cancelling queued releases.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && 'devagents-main-release' || format('devagents-ci-{0}', github.run_id) }}
+  queue: max
+
 jobs:
   run-build-project:
     if: github.ref != 'refs/heads/main'
@@ -17,6 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Test release version lookup
+        shell: pwsh
+        run: ./build/test-release-version.ps1
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -27,8 +35,44 @@ jobs:
       - name: Verify code style formatting
         run: dotnet format style TedToolkit.DevAgents.slnx --verify-no-changes --no-restore
 
+  release-version:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      # Draft releases are only listed for identities with push access.
+      contents: write
+    outputs:
+      version: ${{ steps.existing.outputs.value || steps.daily.outputs.value }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve an existing release for this revision
+        id: existing
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = & ./build/find-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Revision $env:GITHUB_SHA
+          if ($version) { "value=$version" >> $env:GITHUB_OUTPUT }
+      - uses: actions/setup-dotnet@v6
+        if: steps.existing.outputs.value == ''
+        with:
+          global-json-file: global.json
+      - name: Resolve the next TedToolkit daily release version
+        id: daily
+        if: steps.existing.outputs.value == ''
+        uses: TedToolkit/TedToolkit/.github/actions/run-build@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+        env:
+          BUILD_STAGE: version
+          GH_TOKEN: ${{ github.token }}
+
   verify:
     name: verify (${{ matrix.os }})
+    needs: release-version
+    if: ${{ !cancelled() && (github.ref != 'refs/heads/main' || needs.release-version.result == 'success') }}
     strategy:
       fail-fast: false
       matrix:
@@ -42,13 +86,25 @@ jobs:
           - os: macos-15-intel
             rid: osx-x64
     runs-on: ${{ matrix.os }}
-    # Every matrix job resolves the same version from the same full Git revision.
-    outputs:
-      version: ${{ steps.version.outputs.value }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
+      - name: Select the application version
+        id: version
+        shell: pwsh
+        env:
+          OFFICIAL_VERSION: ${{ needs.release-version.outputs.version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = $env:OFFICIAL_VERSION
+          if ($env:GITHUB_REF -ne 'refs/heads/main') {
+            $timestamp = git show -s --format=%ct HEAD
+            $date = [DateTimeOffset]::FromUnixTimeSeconds([long]$timestamp).UtcDateTime
+            $version = $date.ToString('yyyy.M.d', [Globalization.CultureInfo]::InvariantCulture) + '.0'
+          }
+          if ($version -notmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d+$') {
+            throw "Invalid application version: $version"
+          }
+          "value=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -68,16 +124,6 @@ jobs:
           name: verification-${{ matrix.os }}
           path: artifacts/verification/
           if-no-files-found: warn
-      - name: Resolve version from the verified commit
-        id: version
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $timestamp = git show -s --format=%ct HEAD
-          $date = [DateTimeOffset]::FromUnixTimeSeconds([long]$timestamp).UtcDateTime
-          $day = $date.ToString('yyyy.M.d', [Globalization.CultureInfo]::InvariantCulture)
-          $revision = git rev-list --count HEAD
-          "value=$day.$revision" >> $env:GITHUB_OUTPUT
       - name: Publish and smoke-test native release archive
         shell: pwsh
         env:
@@ -97,7 +143,9 @@ jobs:
 
   release-pr:
     needs: [run-build-project, format, verify]
-    if: github.ref == 'refs/heads/development' && github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/development' && github.event_name != 'pull_request' &&
+          needs.run-build-project.result == 'success' && needs.format.result == 'success' && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -126,25 +174,38 @@ jobs:
         uses: TedToolkit/TedToolkit/.github/actions/maintain-release-pr@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
 
   release:
-    needs: [format, verify]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [format, release-version, verify]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+          needs.format.result == 'success' && needs.release-version.result == 'success' && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    concurrency:
-      group: publish-${{ github.sha }}
-      cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recheck the version before publishing
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.release-version.outputs.version }}
+        run: |
+          $existing = & ./build/find-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Revision $env:GITHUB_SHA
+          if ($existing -and $existing -ne $env:RELEASE_VERSION) {
+            throw "This commit already has release version $existing. Re-run all jobs to reuse it."
+          }
       - uses: actions/download-artifact@v7
         with:
-          pattern: release-*-${{ needs.verify.outputs.version }}
+          pattern: release-*-${{ needs.release-version.outputs.version }}
           path: release
           merge-multiple: true
       - name: Publish verified release assets
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+          RELEASE_VERSION: ${{ needs.release-version.outputs.version }}
         run: |
           set -euo pipefail
           prefix="DevAgents-$RELEASE_VERSION"

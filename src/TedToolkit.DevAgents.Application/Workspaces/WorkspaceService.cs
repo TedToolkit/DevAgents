@@ -11,6 +11,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 
 using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.Chat;
 using TedToolkit.DevAgents.Application.Connections;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
@@ -1620,6 +1621,19 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         slot.Due = DateTimeOffset.UtcNow.AddSeconds(slot.Observation.Registration.IssueSyncIntervalSeconds);
     }
 
+    internal static (Guid WorkspaceId, Guid ProjectStateId, string Checkout) ProjectLocation(WorkspaceState state,
+        RepositoryIdentity project)
+    {
+        if (state.Root is not null && state.Manifest is { } manifest
+            && manifest.Projects.FirstOrDefault(item => item.Identity == project) is { } registration
+            && registration.ProjectStateId != Guid.Empty)
+        {
+            return (manifest.WorkspaceId, registration.ProjectStateId, WorkspacePaths.Resolve(state.Root, registration.CheckoutPath));
+        }
+
+        throw new InvalidOperationException("Select a registered Project in an open Workspace.");
+    }
+
     private ProjectRegistration Project(RepositoryIdentity identity)
     {
         return RequireManifest().Projects.FirstOrDefault(item => item.Identity == identity)
@@ -1719,6 +1733,98 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         finally
         {
             ReleaseGate();
+        }
+    }
+
+    internal async Task<T> WithChatProjectAsync<T>(ChatContext context, string? targetBranch,
+        Func<ChatProjectContext, string, CancellationToken, Task<T>> action, CancellationToken cancellationToken,
+        bool includeGuidance = true)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var registration = Project(context.Project);
+            if (registration.ProjectStateId != context.WorkspaceId)
+            {
+                throw new InvalidOperationException("The selected Project changed.");
+            }
+
+            var root = _root!;
+            await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
+            var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+            await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
+            var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
+            await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
+            await VerifyManifestAsync(root, _document!.Revision, cancellationToken).ConfigureAwait(false);
+            var connection = BoundConnection(registration) ?? throw new InvalidOperationException("Reconnect the repository Connection.");
+            if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
+            {
+                throw new InvalidOperationException("The repository Connection changed.");
+            }
+
+            var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+            await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
+            var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
+            var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
+            var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+            var branch = targetBranch ?? registration.TargetBranchOverride ?? repository.DefaultBranch;
+            IReadOnlyDictionary<string, string> guidance = new Dictionary<string, string>();
+            if (includeGuidance)
+            {
+                var target = await ReadBranchAsync(directory, context.Project, branch, token, cancellationToken).ConfigureAwait(false);
+                if (target.Diagnostic is { } diagnostic)
+                {
+                    throw new InvalidOperationException(diagnostic);
+                }
+
+                guidance = target.Guidance;
+            }
+
+            var issues = await Provider(context.Project.Provider)
+                .ListIssuesAsync(context.Project.ApiBaseUri, context.Project.RepositoryId, token, cancellationToken).ConfigureAwait(false);
+            var binding = FormattableString.Invariant($"{connection.Id:N}|{connection.CredentialId:N}|{connection.AccountId}");
+            var authority = ChatProjectData.Digest($"{binding}|{Fingerprint(token)}|{directory}|{registration.RemoteName}");
+            var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority);
+            return await action(captured, token, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ReleaseGate();
+        }
+    }
+
+    internal async Task CheckChatTextAsync(ChatContext context, string text, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+            await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
+            await CheckChatTextWhileAuthorityHeldAsync(context, text, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ReleaseGate();
+        }
+    }
+
+    /// <summary>Checks content while the Workspace gate and current Connection catalog claim are held.</summary>
+    internal async Task CheckChatTextWhileAuthorityHeldAsync(ChatContext context, string text, CancellationToken cancellationToken)
+    {
+        var manifest = RequireManifest();
+        if (manifest.Projects.All(item => item.Identity != context.Project || item.ProjectStateId != context.WorkspaceId))
+        {
+            throw new InvalidOperationException("The selected Workspace or Project changed.");
+        }
+
+        var catalog = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var connection in catalog.Connections)
+        {
+            var credential = await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(credential?.Token) && text.Contains(credential.Token, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Chat content contains a host credential.");
+            }
         }
     }
 
