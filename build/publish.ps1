@@ -147,6 +147,20 @@ try {
 finally {
     # The stage was created inside the new output directory above.
     if ([IO.Path]::GetFullPath($stage) -eq (Join-Path $output '.stage')) {
-        Remove-Item -LiteralPath $stage -Recurse -Force
+        # Windows can retain a short-lived executable handle after the smoke process exits.
+        for ($attempt = 1; $attempt -le 10; $attempt++) {
+            try {
+                if (Test-Path -LiteralPath $stage) {
+                    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop
+                }
+                break
+            }
+            catch [IO.IOException], [UnauthorizedAccessException] {
+                if (-not $IsWindows -or $attempt -eq 10) {
+                    throw
+                }
+                Start-Sleep -Milliseconds 500
+            }
+        }
     }
 }

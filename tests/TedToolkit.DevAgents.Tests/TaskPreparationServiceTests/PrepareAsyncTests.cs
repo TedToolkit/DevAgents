@@ -438,7 +438,7 @@ internal sealed class PrepareAsyncTests
             await Assert.That(() => claim.WriteAsync(current with { IssueSnapshots = [changedSnapshot,], }, CancellationToken.None))
                 .Throws<InvalidOperationException>();
             await Assert.That(claim.Data.Preparations.Single().Receipts!.Single().Id).IsEqualTo(receipt.Id);
-            var duplicate = current.Tasks.Single() with { Id = Guid.NewGuid(), Number = current.Tasks.Single().Number + 1, };
+            var duplicate = current.Tasks.Single() with { Id = current.Tasks.Single().Id + 1, };
             await Assert.That(() => claim.WriteAsync(current with { Tasks = [.. current.Tasks, duplicate,], }, CancellationToken.None))
                 .Throws<InvalidOperationException>();
 

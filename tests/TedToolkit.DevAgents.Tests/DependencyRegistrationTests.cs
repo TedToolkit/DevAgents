@@ -49,6 +49,7 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(provider.GetRequiredService<IRepositoryService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IChatService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<ITaskService>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<IProjectObjectResolver>()).IsNotNull();
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var workspace = provider.GetRequiredService<Desktop.ViewModels.WorkspaceViewModel>();

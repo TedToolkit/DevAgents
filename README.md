@@ -31,7 +31,7 @@ Download the package for your platform from [GitHub Releases](https://github.com
 
 macOS bundles are ad-hoc signed for integrity. Distribution with Apple Developer ID signing and notarization requires the maintainer's signing credentials. See [Apple's guidance on opening downloaded apps](https://support.apple.com/en-us/102445) and the [release verification guide](docs/development/verification.md#github-releases).
 
-The production Avalonia desktop uses the prototype-style workspace shell with native title bar navigation, a collapsible Projects panel, central workspace, persistent Chat, and status bar. Registered GitHub and GitLab projects show their native Issues, intake settings, target-revision guidance and prepared Tasks. Review and execution workflows follow in later deliveries. The app lets you manage subscription runtime settings, inspect connected repositories and guide agent-authored work through Project and Task Chat.
+The production Avalonia desktop uses the prototype-style workspace shell with native title bar navigation, a collapsible Projects panel, central workspace, persistent Chat, and status bar. Registered GitHub and GitLab projects present managed Issues, structured Issue Definitions, prepared Tasks, Review identities, intake settings and target-revision guidance. Select an Issue to inspect its original content, analyze or refine its requirements, inspect history and linked Task coverage, and prepare work from its current Definition. Project, Issue and Task Chat guide agent-authored work. Review execution and automatic development delivery follow in later deliveries.
 
 The host discovers the installed Codex CLI through the SDK and the registered Codex desktop package on Windows. Set `DEVAGENTS_CODEX_EXECUTABLE` to select a specific official CLI installation. Use Sign in in Agents settings or the official `codex login` command for ChatGPT subscription access. Model and reasoning-effort preferences are stored in the host-local DevAgents runtime settings file; authentication remains owned by Codex. Passenger uses its standard platform installation path, or `DEVAGENTS_PASSENGER_EXECUTABLE` when installed elsewhere. DevAgents uses `JKToolKit.CodexSDK` to connect to the installed Codex and configures Passenger MCP for each dispatched workspace.
 
@@ -47,7 +47,7 @@ Each Project selects a compatible Connection during registration or in Project S
 
 Registered repositories store their identity, Connection binding and local Project state under the ignored `.devagents/` directory alongside `.git`. Connections and credential references remain local to the application, reusable across Workspaces. A copied repository with a missing Connection remains registered and can be rebound in Project Settings. Legacy Workspace manifests and task state migrate into their owning repositories with recoverable source data preserved. A legacy credential without trusted host-side endpoint provenance requires an explicit reconnect.
 
-The Project's Issues tab displays candidates by default. An open Issue assigned to the connected account matches by default; change the assignee, required labels, milestone, and refresh interval in Project Settings. Setup checks the required engineering paths at the exact native target revision using local Git objects. Refresh and reconnect from the Workspace when needed.
+The Project's Issues tab displays candidates by default. An open Issue assigned to the connected account matches by default; change the assignee, required labels, milestone, and refresh interval in Project Settings. Setup checks the required engineering paths at the exact native target revision using local Git objects. Refresh and reconnect from the Workspace when needed. Issue, Task and Review each have an independent, permanent Project-scoped sequence displayed as `#1`, `&1` and `!1`. Task preparation persists the exact Issue Definition revision and requirement coverage.
 
 ### Subscription runtime settings
 
@@ -60,6 +60,8 @@ The status bar shows observed quota windows and exposes reset times and freshnes
 The command-line host also provides the following operations:
 
 ```shell
+dotnet run --project src/TedToolkit.DevAgents -- --resolve-reference <workspace> 'owner/repo/#1'
+dotnet run --project src/TedToolkit.DevAgents -- --resolve-reference <workspace> owner/repo '&1'
 dotnet run --project src/TedToolkit.DevAgents -- --check-codex
 dotnet run --project src/TedToolkit.DevAgents -- --analyze "/absolute/path/to/repository" "Summarize this repository's current architecture."
 dotnet run --project src/TedToolkit.DevAgents -- --create-issue GitHub https://api.github.com/ owner/project unused "/absolute/path/to/workspace" "Plan the issue-to-draft delivery workflow."
@@ -79,9 +81,9 @@ Repository integrations use [Octokit](https://github.com/octokit/octokit.net) fo
 
 ### Chat decisions and Issue publication
 
-Select a registered Project or prepared Task to open its conversation. Ask the agent to prepare an Issue, request changes to an existing proposal, or provide clarification for a blocked preparation. Task definition changes and native Issue publication require an explicit approval on the current decision card. The card contains the exact proposal and its destination. Revisions invalidate the earlier decision and retain its history. Messages, run references and decision history persist in the owning repository's `.devagents/conversations/state.json` and remain available across overlapping Workspace views. Interactive agent turns have one application-wide slot, while deterministic decisions and preparation remain independent of that capacity.
+Select a registered Project, managed Issue or prepared Task to open its conversation. Use the Issue Definition analysis action or Issue Chat to request structured requirements and revisions. Ask the agent to prepare an Issue, request changes to an existing proposal, or provide clarification for a blocked preparation. Task definition changes and native Issue publication require an explicit approval on the current decision card. The card contains the exact proposal and its destination. Revisions invalidate the earlier decision and retain its history. Messages, run references and decision history persist in the owning repository's `.devagents/conversations/state.json` and remain available across overlapping Workspace views. Interactive agent turns have one application-wide slot, while deterministic decisions and preparation remain independent of that capacity.
 
-Issue publication in B05 requires a verified registered GitHub Connection with Issue read/write permission. The host checks current authority, duplicate objectives and the exact approved payload, then creates or reuses the native Issue. Repeating an objective can reuse a closed Issue. If a publication result is uncertain, DevAgents retains the operation for reconciliation and coordinates publication across local checkouts of the same repository.
+Issue publication requires a verified registered Connection with Issue read/write permission. The host checks current authority, duplicate objectives and the exact approved payload, then creates or reuses the native Issue. Repeating an objective can reuse a closed Issue. If a publication result is uncertain, DevAgents retains the operation for reconciliation and checks for its exact marker before retrying.
 
 The `--create-issue` compatibility command submits a proposal to the registered Project's Desktop Chat. Its former credential-variable argument is retained as an unused positional argument; the selected Project's host Connection provides authority. The command prints the pending decision identity or a reused native Issue. Approve the current proposal in Desktop Chat to publish it.
 

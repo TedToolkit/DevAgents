@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "Groepen of projecten zoeken",
     "DiscoverRepositories": "Git-repository's detecteren"
   },
+  "References": {
+    "Open": "Referentie openen",
+    "Placeholder": "#1, &1, !1 of owner/repo/#1",
+    "ReferenceChanged": "Het projectobject is niet meer beschikbaar. Probeer het opnieuw."
+  },
   "Reviews": {
+    "Refresh": "Reviews vernieuwen",
+    "NativeReference": "Native PR / MR",
+    "OpenNative": "Native review openen",
+    "CurrentCandidate": "Huidige kandidaat",
+    "CandidateHistory": "Geschiedenis van kandidaatrevisies",
     "Title": "Beoordelingen",
     "AllReviews": "Alle beoordelingen",
     "PrMr": "PR / MR",
@@ -65,6 +75,7 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "IssueScope": "Issue-context",
     "SelectProject": "Selecteer een geregistreerd project.",
     "ProjectScope": "Project",
     "TaskScope": "Taak",
@@ -267,6 +278,31 @@
     "ConnectProviderToSync": "Verbind om Issues te synchroniseren."
   },
   "Issues": {
+    "OpenDetail": "Issue openen",
+    "BackToList": "Terug naar Issues",
+    "NativeReference": "Native",
+    "OpenNative": "Native Issue openen",
+    "Discussion": "Discussie",
+    "DiscussionNotLoaded": "Discussie nog niet geladen",
+    "NoDiscussion": "Geen opmerkingen",
+    "OriginalContent": "Oorspronkelijke inhoud",
+    "Definition": "Issue-definitie",
+    "AnalysisReady": "Definitie gereed",
+    "AnalysisNeedsInput": "Verduidelijking vereist",
+    "AnalysisStale": "Definitie verouderd",
+    "AnalysisFailed": "Analyse mislukt",
+    "AnalysisMissing": "Niet geanalyseerd",
+    "AnalysisGuidance": "Optionele aanwijzingen voor analyse of herziening",
+    "AnalyzeDefinition": "Definitie genereren / herzien",
+    "NoDefinition": "Er is nog geen definitie gegenereerd.",
+    "Background": "Achtergrond",
+    "Requirements": "Vereisten",
+    "OpenQuestions": "Open vragen",
+    "SourceRevision": "Bronrevisie",
+    "ImportedDefinition": "Geïmporteerd uit vastgelegde vereisten",
+    "NativeHistory": "Geschiedenis van native waarnemingen",
+    "LinkedTasks": "Gekoppelde taken",
+    "History": "Geschiedenis",
     "Tab": "Issues",
     "SearchPlaceholder": "Issues zoeken",
     "Candidates": "Kandidaten",

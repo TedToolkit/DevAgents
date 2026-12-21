@@ -5,8 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Diagnostics;
-
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -289,6 +287,14 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.FromResult(new IssueChoices([new(7, "owner"),], [new(3, "bug", "123456"),], []));
     }
 
+    public IReadOnlyList<NativeIssueComment> IssueComments { get; set; } = [];
+
+    public Task<IReadOnlyList<NativeIssueComment>> ListIssueCommentsAsync(Uri apiBaseUri, long id, int issueNumber, string token,
+        in CancellationToken cancellationToken)
+    {
+        return Task.FromResult(IssueComments);
+    }
+
     public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
     {
         return Task.FromResult(WorkspacePaths.Resolve(root, "."));
@@ -326,40 +332,32 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.CompletedTask;
     }
 
-    public async Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
+    public Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
     {
-        var marker = Path.Combine(checkout, ".git");
-        if (!Directory.Exists(marker) && !File.Exists(marker))
-        {
-            Directory.CreateDirectory(checkout);
-            var start = new ProcessStartInfo("git")
-            {
-                WorkingDirectory = checkout,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            start.ArgumentList.Add("init");
-            using var git = Process.Start(start) ?? throw new InvalidOperationException("Git unavailable.");
-            var output = git.StandardOutput.ReadToEndAsync(cancellationToken);
-            var error = git.StandardError.ReadToEndAsync(cancellationToken);
-            await git.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            await output.ConfigureAwait(false);
-            if (git.ExitCode != 0)
-            {
-                throw new InvalidOperationException(await error.ConfigureAwait(false));
-            }
-
-            await error.ConfigureAwait(false);
-        }
-
+        EnsureCheckoutMarker(checkout);
         var relative = WorkspacePaths.GetRelative(root, checkout);
         if (DiscoveredCheckouts?.FirstOrDefault(item => item.RelativePath == relative) is { } matched)
         {
-            return matched;
+            return Task.FromResult(matched);
         }
 
-        return new(relative, Remotes());
+        return Task.FromResult(new GitCheckout(relative, Remotes()));
+    }
+
+    private static void EnsureCheckoutMarker(string checkout)
+    {
+        var marker = Path.Combine(checkout, ".git");
+        if (Directory.Exists(marker) || File.Exists(marker))
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(marker);
+        Directory.CreateDirectory(Path.Combine(marker, "objects"));
+        Directory.CreateDirectory(Path.Combine(marker, "refs", "heads"));
+        Directory.CreateDirectory(Path.Combine(marker, "refs", "tags"));
+        File.WriteAllText(Path.Combine(marker, "HEAD"), "ref: refs/heads/main\n");
+        File.WriteAllText(Path.Combine(marker, "config"), "[core]\n repositoryformatversion = 0\n bare = false\n");
     }
 
     public string? RemoteAddress { get; set; }
@@ -473,6 +471,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             LastApiBaseUri = apiBaseUri;
             owner.Reads++;
             return Task.FromResult(Issues);
+        }
+
+        public Task<IReadOnlyList<NativeIssueComment>> ListIssueCommentsAsync(Uri apiBaseUri, long id, int issueNumber, string token,
+            in CancellationToken cancellationToken)
+        {
+            return Task.FromResult(owner.IssueComments);
         }
 
         public Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)

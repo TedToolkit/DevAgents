@@ -11,15 +11,23 @@ namespace TedToolkit.DevAgents.Application.Chat;
 
 public interface IChatProjectStore
 {
-    Task<ChatProjectData> ReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
-        CancellationToken cancellationToken);
+    Task<ChatProjectData> ReadProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null);
 
-    Task<IChatProjectClaim> ClaimAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
-        CancellationToken cancellationToken);
+    Task<IChatProjectClaim> ClaimProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null);
 
-    Task<IAsyncDisposable> ClaimPublicationAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
-        CancellationToken cancellationToken);
+    Task<ChatProjectData> ReadAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken);
 
-    Task<ChatDecision?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
+    Task<IChatProjectClaim> ClaimAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken);
+
+    Task<IAsyncDisposable> ClaimPublicationAsync(RepositoryIdentity project, CancellationToken cancellationToken,
+        Guid? projectStateId = null, string? checkout = null);
+
+    Task<Guid?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
         string currentOperation, CancellationToken cancellationToken);
+
+    Task RecordPublicationAsync(RepositoryIdentity project, PendingIssuePublication publication, CancellationToken cancellationToken);
+
+    Task ResolvePublicationAsync(RepositoryIdentity project, string operation, CancellationToken cancellationToken);
 }

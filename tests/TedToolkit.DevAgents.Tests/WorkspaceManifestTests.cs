@@ -7,10 +7,13 @@
 
 using System.Text.Json;
 
+using TedToolkit.DevAgents.Application.Chat;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Tasks;
 using TedToolkit.DevAgents.Application.Workspaces;
+using TedToolkit.DevAgents.Infrastructure.Chat;
 using TedToolkit.DevAgents.Infrastructure.Connections;
+using TedToolkit.DevAgents.Infrastructure.Issues;
 using TedToolkit.DevAgents.Infrastructure.Tasks;
 using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
@@ -164,6 +167,45 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(copy.Service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Fresh);
     }
 
+    [Test]
+    public async Task ManifestSupportsSelfManagedGitLabAndRejectsProviderMismatchesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.DiscoveredCheckouts = [new("gh-repo", []), new("gl-repo", []),];
+        var store = fixture.Store;
+        var githubConnection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"),
+            12, "owner");
+        var gitlabConnection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitLab,
+            new("http://192.168.1.10:8080/gitlab/api/v4/"), 25, "intranet-user");
+        var githubProject = new ProjectRegistration(new(RepositoryPlatform.GitHub, githubConnection.ApiBaseUri, 42),
+            githubConnection.Id, 34, "owner/repo", "development", "gh-repo", "origin", null, IssueIntakeRule.Default, 60);
+        var gitlabProject = new ProjectRegistration(new(RepositoryPlatform.GitLab, gitlabConnection.ApiBaseUri, 77),
+            gitlabConnection.Id, 99, "group/sub/repo", "main", "gl-repo", "origin", null, IssueIntakeRule.Default, 60);
+
+        var manifest = new WorkspaceManifest(1, Guid.NewGuid(), [githubProject, gitlabProject,], [githubConnection, gitlabConnection,]);
+        var mismatched = manifest with
+        {
+            Projects = [githubProject, gitlabProject with { ConnectionId = githubConnection.Id, },],
+        };
+        var path = Path.Combine(fixture.Root, "devagents.workspace.json");
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(mismatched, RepositoryLocalProjectStore.Json)).ConfigureAwait(false);
+        await Assert.That(() => store.OpenAsync(fixture.Root, CancellationToken.None)).Throws<InvalidDataException>();
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(manifest, RepositoryLocalProjectStore.Json)).ConfigureAwait(false);
+        var reopened = await store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened.Manifest.Projects.Count).IsEqualTo(2);
+        var reopenedGitLab = reopened.Manifest.Projects.Single(item => item.Identity.Provider == RepositoryPlatform.GitLab);
+        await Assert.That(reopenedGitLab.LastKnownFullName).IsEqualTo("group/sub/repo");
+        await Assert.That(reopenedGitLab.ConnectionAccountId).IsEqualTo(25);
+
+        var invalidIdentity = reopenedGitLab.Identity with { ApiBaseUri = new("http://192.168.1.10:8080/gitlab/"), };
+        var invalid = reopened.Manifest with
+        {
+            Projects = [reopenedGitLab with { Identity = invalidIdentity, },],
+        };
+        await Assert.That(() => store.WriteAsync(fixture.Root, invalid, reopened.Revision, CancellationToken.None))
+            .Throws<InvalidDataException>();
+    }
+
     /// <summary>Legacy workspace migrations retain the original history key and converge on repeated openings.</summary>
     [Test]
     public async Task LegacyWorkspaceMigrationPreservesIdentityAndSourceAsync()
@@ -220,9 +262,9 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(false)).IsEqualTo(original);
     }
 
-    /// <summary>Explicitly relinking the same verified repository keeps its local task state and recoverable source.</summary>
+    /// <summary>Explicitly relinking the same verified repository keeps its local object and conversation history.</summary>
     [Test]
-    public async Task RelinkRetainsTaskHistoryAsync()
+    public async Task RelinkRetainsProjectObjectAndConversationHistoryAsync()
     {
         using var fixture = new WorkspaceFixture();
         var identity = await fixture.RegisterAsync().ConfigureAwait(false);
@@ -240,6 +282,30 @@ internal sealed class WorkspaceManifestTests
                 .ConfigureAwait(false);
         }
 
+        var originalEvidence = "{\"schemaVersion\":2}\r\n"u8.ToArray();
+        var backupPath = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json.v2");
+        await File.WriteAllBytesAsync(backupPath, originalEvidence, CancellationToken.None).ConfigureAwait(false);
+
+        var issueStore = new ManagedProjectStore();
+        var issueClaim = await issueStore.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (issueClaim.ConfigureAwait(false))
+        {
+            var data = issueClaim.Data.ObserveIssues([source,]).ObserveReview(17, 12, new("https://github.com/owner/repo/pull/12"),
+                "candidate");
+            await issueClaim.WriteAsync(data, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        var chatStore = new ChatProjectStore(Path.Combine(fixture.Root, "legacy-chat"));
+        var chatClaim = await chatStore.ClaimProjectAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        var message = new ScopedChatMessage(new(registration.ProjectStateId, identity, IssueId: 1),
+            new(Guid.NewGuid(), DateTimeOffset.UnixEpoch, "Owner", "Clarify #1"));
+        await using (chatClaim.ConfigureAwait(false))
+        {
+            await chatClaim.WriteAsync(chatClaim.Data with { Messages = [message,], }, CancellationToken.None).ConfigureAwait(false);
+        }
+
         var replacement = Path.Combine(fixture.Root, "replacement");
         Directory.CreateDirectory(replacement);
         await fixture.Service.RegisterAsync(replacement, "origin", registration.ConnectionId, true, CancellationToken.None)
@@ -251,6 +317,29 @@ internal sealed class WorkspaceManifestTests
             .ConfigureAwait(false);
         await Assert.That(restored.Preparations.Single().Id).IsEqualTo(request.Id);
         await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json"))).IsTrue();
+        var copiedEvidence = await File.ReadAllBytesAsync(Path.Combine(replacement, ".devagents", "tasks", "state.json.v2"),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(copiedEvidence.SequenceEqual(originalEvidence)).IsTrue();
+        var restoredIssues = await issueStore.ClaimAsync(current.ProjectStateId, identity, replacement, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (restoredIssues.ConfigureAwait(false))
+        {
+            await Assert.That(restoredIssues.Data.Issues.Single().Reference).IsEqualTo("#1");
+            await Assert.That(restoredIssues.Data.Reviews.Single().Reference).IsEqualTo("!1");
+            await Assert.That(restoredIssues.Data.LastIssueId).IsEqualTo(1);
+            await Assert.That(restoredIssues.Data.LastReviewId).IsEqualTo(1);
+        }
+
+        var restoredChat = await chatStore.ReadProjectAsync(current.ProjectStateId, identity, replacement, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(restoredChat.Messages.Single()).IsEqualTo(message);
+        await Assert.That(() => taskStore.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => issueStore.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => chatStore.ClaimProjectAsync(registration.ProjectStateId, identity, fixture.Checkout,
+            CancellationToken.None))
+            .Throws<InvalidOperationException>();
     }
 
     /// <summary>Reopening resumes the durable relink intent before or after retirement of the prior checkout.</summary>

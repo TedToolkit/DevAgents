@@ -24,7 +24,7 @@ internal sealed class TaskAdmission
 
     private readonly List<PreparedTask> _tasks;
 
-    private readonly Dictionary<string, (Guid Id, string Branch)> _proposed = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (int Id, string Branch)> _proposed = new(StringComparer.Ordinal);
 
     private readonly HashSet<(TaskIssueSelection Source, string Key)> _unresolved = [];
 
@@ -34,7 +34,10 @@ internal sealed class TaskAdmission
 
     private readonly IReadOnlyDictionary<string, string> _targets;
 
-    private TaskAdmission(TaskProjectData data, TaskPreparation preparation, IReadOnlyDictionary<string, string> targets)
+    private readonly Dictionary<TaskIssueSelection, IssueDefinitionReference> _definitions;
+
+    private TaskAdmission(TaskProjectData data, TaskPreparation preparation, IReadOnlyDictionary<string, string> targets,
+        IReadOnlyList<IssueDefinition>? definitions)
     {
         _sources = data.IssueSnapshots.Where(source => preparation.Sources.Contains(source.Reference))
             .ToDictionary(source => source.Reference);
@@ -43,12 +46,36 @@ internal sealed class TaskAdmission
         _tasks = [.. data.Tasks,];
         _preparation = preparation;
         _targets = targets;
+        _definitions = definitions?.ToDictionary(item => item.Source, IssueDefinitionPlanning.Reference) ?? [];
+        if (definitions is null)
+        {
+            return;
+        }
+
+        if (!_definitions.Keys.ToHashSet().SetEquals(_sources.Keys))
+        {
+            throw new InvalidDataException("Task planning requires the validated definitions of the selected Issues.");
+        }
+
+        foreach (var definition in definitions)
+        {
+            var existing = _inventories.FirstOrDefault(item => item.Source == definition.Source);
+            if (existing is null)
+            {
+                TaskProjectData.ValidateRequirements(definition.Requirements);
+                _inventories.Add(definition.Inventory);
+            }
+            else if (!IssueDefinitionPlanning.SameRequirements(existing, definition))
+            {
+                throw new InvalidDataException("The current Issue Definition requires reconciliation with existing coverage.");
+            }
+        }
     }
 
     public static TaskProjectData Apply(TaskProjectData data, TaskPreparation preparation, PlannerProposal proposal,
-        IReadOnlyDictionary<string, string> targets)
+        IReadOnlyDictionary<string, string> targets, IReadOnlyList<IssueDefinition>? definitions = null)
     {
-        var admission = new TaskAdmission(data, preparation, targets);
+        var admission = new TaskAdmission(data, preparation, targets, definitions);
         return admission.Build(data, proposal);
     }
 
@@ -65,6 +92,7 @@ internal sealed class TaskAdmission
             throw new InvalidDataException("The Planner returned a null proposal record.");
         }
 
+        var nextTaskId = data.TaskHighWater;
         ReadInventories(proposal.Inventories);
         foreach (var unresolved in proposal.UnresolvedRequirements)
         {
@@ -77,7 +105,7 @@ internal sealed class TaskAdmission
         foreach (var delivery in proposal.Tasks)
         {
             RequireText(delivery.Key);
-            if (!_proposed.TryAdd(delivery.Key, (Guid.NewGuid(), delivery.TargetBranch)))
+            if (!_proposed.TryAdd(delivery.Key, (checked(++nextTaskId), delivery.TargetBranch)))
             {
                 throw new InvalidDataException("The proposal repeats a Task key.");
             }
@@ -88,7 +116,7 @@ internal sealed class TaskAdmission
             AddDelivery(delivery);
         }
 
-        var reused = new HashSet<Guid>();
+        var reused = new HashSet<int>();
         foreach (var reuse in proposal.ReuseTasks)
         {
             if (!reused.Add(reuse.TaskId))
@@ -103,7 +131,12 @@ internal sealed class TaskAdmission
         questions.AddRange(_withheldReuse);
         ValidateGraph(_tasks);
         RemoveUnresolvedDeliveries(proposal.Tasks, questions);
-        var admitted = data with { Tasks = _tasks.ToArray(), Inventories = _inventories.ToArray(), };
+        var admitted = data with
+        {
+            Tasks = _tasks.ToArray(),
+            Inventories = _inventories.ToArray(),
+            TaskHighWater = Math.Max(data.TaskHighWater, _tasks.Select(task => task.Id).DefaultIfEmpty().Max()),
+        };
         return CompleteSelection(admitted, _preparation with { Questions = questions, Rationale = proposal.Rationale, }, _targets);
     }
 
@@ -126,7 +159,7 @@ internal sealed class TaskAdmission
         });
     }
 
-    public static Guid[] LinkedTasks(IEnumerable<PreparedTask> tasks, IReadOnlyList<TaskIssueSelection> sources)
+    public static int[] LinkedTasks(IEnumerable<PreparedTask> tasks, IReadOnlyList<TaskIssueSelection> sources)
     {
         var selected = sources.ToHashSet();
         return tasks.Where(task => task.Current.Sources.Any(source =>
@@ -249,8 +282,7 @@ internal sealed class TaskAdmission
             throw new InvalidDataException("A matching Task already exists. Reuse its acceptance criteria.");
         }
 
-        var number = _tasks.Select(task => task.Number).DefaultIfEmpty().Max() + 1;
-        _tasks.Add(new(_proposed[delivery.Key].Id, number, [definition,], null));
+        _tasks.Add(new(_proposed[delivery.Key].Id, [definition,], null));
     }
 
     private static Dictionary<string, TaskCriterion> CreateCriteria(IReadOnlyList<PlannerProposal.Criterion> proposed)
@@ -297,7 +329,8 @@ internal sealed class TaskAdmission
             coverage.Add(new(requirement.Id, mapped));
         }
 
-        return sources.Select(pair => new TaskSource(pair.Key, pair.Value.ToArray())).ToArray();
+        return sources.Select(pair => new TaskSource(pair.Key, pair.Value.ToArray(), _definitions.GetValueOrDefault(pair.Key)))
+            .ToArray();
     }
 
     private SourceRequirement ClaimRequirement(TaskIssueSelection source, string key)
@@ -361,7 +394,7 @@ internal sealed class TaskAdmission
 
     private TaskPrerequisite ResolvePrerequisite(PlannerProposal.Dependency dependency, IReadOnlyList<TaskSource> sources)
     {
-        Guid? taskId = dependency.ExistingTaskId;
+        int? taskId = dependency.ExistingTaskId;
         string? target = dependency.TargetBranch;
         if (dependency.ProposedTaskKey is { } key)
         {
@@ -490,7 +523,16 @@ internal sealed class TaskAdmission
                 throw new InvalidDataException("The existing Task has a different source revision.");
             }
 
-            sources[previous] = existing with { Coverage = [.. existing.Coverage, .. addition.Coverage,], };
+            if (existing.Definition is not null && addition.Definition is not null && existing.Definition != addition.Definition)
+            {
+                throw new InvalidDataException("The existing Task refers to a different Issue Definition revision.");
+            }
+
+            sources[previous] = existing with
+            {
+                Coverage = [.. existing.Coverage, .. addition.Coverage,],
+                Definition = existing.Definition ?? addition.Definition,
+            };
         }
 
         var revision = current with { Revision = current.Revision + 1, Sources = sources.ToArray(), };

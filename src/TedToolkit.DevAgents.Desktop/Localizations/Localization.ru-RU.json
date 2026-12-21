@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "Поиск групп или проектов",
     "DiscoverRepositories": "Найти Git-репозитории"
   },
+  "References": {
+    "Open": "Открыть ссылку",
+    "Placeholder": "#1, &1, !1 или owner/repo/#1",
+    "ReferenceChanged": "Объект проекта больше не доступен. Повторите попытку."
+  },
   "Reviews": {
+    "Refresh": "Обновить проверки",
+    "NativeReference": "Исходный PR / MR",
+    "OpenNative": "Открыть исходную проверку",
+    "CurrentCandidate": "Текущий кандидат",
+    "CandidateHistory": "История ревизий кандидата",
     "Title": "Проверки",
     "AllReviews": "Все проверки",
     "PrMr": "PR / MR",
@@ -65,6 +75,7 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "IssueScope": "Контекст Issue",
     "SelectProject": "Выберите зарегистрированный проект.",
     "ProjectScope": "Проект",
     "TaskScope": "Задача",
@@ -267,6 +278,31 @@
     "ConnectProviderToSync": "Подключитесь для синхронизации задач."
   },
   "Issues": {
+    "OpenDetail": "Открыть Issue",
+    "BackToList": "Назад к Issues",
+    "NativeReference": "Исходный",
+    "OpenNative": "Открыть исходный Issue",
+    "Discussion": "Обсуждение",
+    "DiscussionNotLoaded": "Обсуждение ещё не загружено",
+    "NoDiscussion": "Нет комментариев",
+    "OriginalContent": "Исходное содержимое",
+    "Definition": "Определение Issue",
+    "AnalysisReady": "Определение готово",
+    "AnalysisNeedsInput": "Требуется уточнение",
+    "AnalysisStale": "Определение устарело",
+    "AnalysisFailed": "Ошибка анализа",
+    "AnalysisMissing": "Не проанализировано",
+    "AnalysisGuidance": "Необязательные указания для анализа или пересмотра",
+    "AnalyzeDefinition": "Создать / пересмотреть определение",
+    "NoDefinition": "Определение пока не создано.",
+    "Background": "Контекст",
+    "Requirements": "Требования",
+    "OpenQuestions": "Открытые вопросы",
+    "SourceRevision": "Ревизия источника",
+    "ImportedDefinition": "Импортировано из зафиксированных требований",
+    "NativeHistory": "История исходных наблюдений",
+    "LinkedTasks": "Связанные задачи",
+    "History": "История",
     "Tab": "Issues",
     "SearchPlaceholder": "Поиск Issue",
     "Candidates": "Кандидаты",

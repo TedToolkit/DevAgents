@@ -19,7 +19,6 @@ using TedToolkit.DevAgents.Application.Projects;
 namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 [Singleton<IProjectProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-[Singleton<IGitHubIssuePublisher>]
 public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublisher
 {
     private readonly Uri? _endpoint;
@@ -33,12 +32,19 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         _endpoint = endpoint;
     }
 
+    [Singleton<IGitHubIssuePublisher>]
+    internal static IGitHubIssuePublisher CreateIssuePublisher()
+    {
+        return new GitHubProjectProvider();
+    }
+
     public async Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         var project = receipt.Scope.Project;
-        if (project.Provider != RepositoryPlatform.GitHub || project.ApiBaseUri != (_endpoint ?? ProviderEndpoints.GitHubApiBaseUri)
+        var endpoint = _endpoint ?? ProviderEndpoints.GitHubApiBaseUri;
+        if (project.Provider != RepositoryPlatform.GitHub || project.ApiBaseUri != endpoint
             || project.RepositoryId <= 0 || receipt.Effect != AgentEffect.WriteRemoteIssueOrComment
             || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body))
         {
@@ -47,7 +53,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
 
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
-        var connection = new Connection(new ProductHeaderValue("TedToolkit.DevAgents"), project.ApiBaseUri);
+        var connection = new Connection(new ProductHeaderValue("TedToolkit.DevAgents"), endpoint);
         var client = new GitHubClient(connection) { Credentials = new(token), };
         client.SetRequestTimeout(TimeSpan.FromSeconds(15));
         try
@@ -109,6 +115,19 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             var issues = await client.Issue.GetAllForRepository(id, new RepositoryIssueRequest() { State = ItemStateFilter.All, })
                 .ConfigureAwait(false);
             return issues.Where(item => item.PullRequest is null).Select(Map).ToArray();
+        }, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<NativeIssueComment>> ListIssueCommentsAsync(Uri apiBaseUri, long id, int issueNumber, string token,
+        in CancellationToken cancellationToken)
+    {
+        return ReadAsync<IReadOnlyList<NativeIssueComment>>(apiBaseUri, token, "read Issue discussion", async client =>
+        {
+            var comments = await client.Issue.Comment.GetAllForIssue(id, issueNumber).ConfigureAwait(false);
+            return comments.Select(comment => new NativeIssueComment(comment.Id,
+                comment.User is { } user ? Map(user) : null, comment.Body ?? "", comment.CreatedAt,
+                comment.UpdatedAt ?? comment.CreatedAt, Uri.TryCreate(comment.HtmlUrl, UriKind.Absolute, out var url) ? url : null))
+                .ToArray();
         }, cancellationToken);
     }
 
@@ -251,6 +270,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         return new(issue.Id, issue.Number, issue.Title, issue.Body, new Uri(issue.HtmlUrl),
             issue.State.Value == ItemState.Open ? "open" : "closed",
             issue.StateReason?.StringValue, issue.Assignees.Select(Map).ToArray(), issue.Labels.Select(Map).ToArray(),
-            issue.Milestone is { } milestone ? Map(milestone) : null, issue.UpdatedAt ?? issue.CreatedAt);
+            issue.Milestone is { } milestone ? Map(milestone) : null, issue.UpdatedAt ?? issue.CreatedAt,
+            issue.User is { } user ? Map(user) : null);
     }
 }

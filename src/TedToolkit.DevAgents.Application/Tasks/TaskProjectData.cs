@@ -16,9 +16,10 @@ namespace TedToolkit.DevAgents.Application.Tasks;
 public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, RepositoryIdentity Project, long Revision,
     IReadOnlyList<PreparedTask> Tasks, IReadOnlyList<TaskPreparation> Preparations, IReadOnlyList<RequirementInventory> Inventories,
     IReadOnlyList<ObservedIssue> IssueSnapshots,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskRevisionReceipt>? RevisionReceipts = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskRevisionReceipt>? RevisionReceipts = null,
+    int TaskHighWater = 0)
 {
-    public const int CURRENT_SCHEMA_VERSION = 2;
+    public const int CURRENT_SCHEMA_VERSION = 3;
 
     public static TaskProjectData Empty(in Guid workspaceId, RepositoryIdentity project)
     {
@@ -41,10 +42,13 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         ArgumentNullException.ThrowIfNull(data);
         if (data.SchemaVersion != CURRENT_SCHEMA_VERSION || data.WorkspaceId != workspaceId || data.Project != project || data.Revision < 0
             || data.Tasks is null || data.Preparations is null || data.Inventories is null || data.IssueSnapshots is null
-            || data.Tasks.Any(task => task is null || task.Id == Guid.Empty || task.Number <= 0 || task.Revisions is not { Count: > 0, }
+            || data.Tasks.Any(task => task is null || task.Id <= 0 || task.Id > data.TaskHighWater || task.LegacyId == Guid.Empty
+                || task.Revisions is not { Count: > 0, }
                 || task.Revisions.Any(definition => definition is null))
             || data.Tasks.Select(task => task.Id).Distinct().Count() != data.Tasks.Count
-            || data.Tasks.Select(task => task.Number).Distinct().Count() != data.Tasks.Count
+            || data.TaskHighWater < 0
+            || data.Tasks.Where(task => task.LegacyId is not null).Select(task => task.LegacyId).Distinct().Count()
+                != data.Tasks.Count(task => task.LegacyId is not null)
             || data.Tasks.Any(task => task.QueueOrder <= 0)
             || data.Tasks.Where(task => task.QueueOrder.HasValue).Select(task => task.QueueOrder).Distinct().Count()
                 != data.Tasks.Count(task => task.QueueOrder.HasValue))
@@ -117,8 +121,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     }
 
     private static void ValidateRevisions(PreparedTask task,
-        Dictionary<TaskIssueSelection, RequirementInventory> inventories, Dictionary<Guid, string> targets,
-        HashSet<(Guid TaskId, int Revision)> revised)
+        Dictionary<TaskIssueSelection, RequirementInventory> inventories, Dictionary<int, string> targets,
+        HashSet<(int TaskId, int Revision)> revised)
     {
         TaskDefinition? prior = null;
         foreach (var definition in task.Revisions)
@@ -170,12 +174,12 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     private static void ValidateRevisionReceipts(TaskProjectData data)
     {
         var tasks = data.Tasks.ToDictionary(item => item.Id);
-        var revised = new HashSet<(Guid TaskId, int Revision)>();
+        var revised = new HashSet<(int TaskId, int Revision)>();
         var approvals = new HashSet<(Guid ProposalId, int Revision)>();
         foreach (var receipt in data.RevisionReceipts ?? [])
         {
             if (receipt?.Scope is not { TaskId: { } taskId, PreparationId: null, } scope
-                || scope.Project != data.Project || scope.WorkspaceId != data.WorkspaceId
+                || scope.Project != data.Project || scope.WorkspaceId == Guid.Empty
                 || receipt.ProposalId == Guid.Empty || receipt.ProposalRevision <= 0 || receipt.ApprovedAt == default
                 || !approvals.Add((receipt.ProposalId, receipt.ProposalRevision))
                 || !tasks.TryGetValue(taskId, out var task) || !revised.Add((taskId, receipt.DefinitionRevision))
@@ -189,9 +193,9 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             var definition = task.Revisions[receipt.DefinitionRevision - 1];
             RequireSameAllocation(previous, definition);
             var draft = new TaskRevisionDraft(scope, receipt.PreviousRevision, definition, receipt.PayloadDigest, receipt.ContextDigest,
-                receipt.Attempt);
-            if (receipt.PreviousDefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(previous)
-                || receipt.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition)
+                receipt.Attempt, receipt.LegacyIdentity ? LegacyTaskState.LegacyIds(data) : null);
+            if (receipt.PreviousDefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(previous, draft.LegacyTaskIds)
+                || receipt.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition, draft.LegacyTaskIds)
                 || receipt.PayloadDigest != TaskRevisionProof.PayloadDigest(draft))
             {
                 throw new InvalidDataException("A material Task revision receipt does not bind to its immutable definitions and payload.");
@@ -232,6 +236,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         {
             if (source is null || source.Source is null || !issueIds.Add(source.Source.IssueId)
                 || !inventories.TryGetValue(source.Source, out var inventory)
+                || (source.Definition is { } reference && !IssueDefinitionPlanning.ValidReference(reference, source.Source))
                 || source.Coverage is not { Count: > 0, } || source.Coverage.Any(item => item is null)
                 || source.Coverage.Select(item => item.RequirementId).Distinct().Count() != source.Coverage.Count)
             {
@@ -282,10 +287,10 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             && IssueIntake.Revision(issue, project.RepositoryId) == source.Revision;
     }
 
-    private static void ValidatePrerequisites(in Guid taskId, IReadOnlyList<TaskPrerequisite> prerequisites,
-        Dictionary<Guid, string> targets)
+    private static void ValidatePrerequisites(int taskId, IReadOnlyList<TaskPrerequisite> prerequisites,
+        Dictionary<int, string> targets)
     {
-        var distinct = new HashSet<(Guid?, string?)>();
+        var distinct = new HashSet<(int?, string?)>();
         foreach (var prerequisite in prerequisites)
         {
             if (prerequisite is null || string.IsNullOrWhiteSpace(prerequisite.RequiredOutcome)
@@ -297,7 +302,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         }
     }
 
-    private static bool ValidPrerequisite(in Guid owner, TaskPrerequisite prerequisite, Dictionary<Guid, string> targets)
+    private static bool ValidPrerequisite(int owner, TaskPrerequisite prerequisite, Dictionary<int, string> targets)
     {
         return prerequisite.TaskId is { } id
             ? id != owner && targets.TryGetValue(id, out var branch) && prerequisite.ExternalIssue is null
@@ -344,7 +349,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         }
     }
 
-    private static void ValidatePreparations(IReadOnlyList<TaskPreparation> preparations, HashSet<Guid> ids,
+    private static void ValidatePreparations(IReadOnlyList<TaskPreparation> preparations, HashSet<int> ids,
         Dictionary<TaskIssueSelection, ObservedIssue> snapshots)
     {
         var requests = new HashSet<Guid>();
@@ -430,18 +435,18 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     }
 
     private static void ValidateReceipts(TaskProjectData data, Dictionary<TaskIssueSelection, ObservedIssue> snapshots,
-        Dictionary<TaskIssueSelection, RequirementInventory> inventories, HashSet<(Guid TaskId, int Revision)> revised)
+        Dictionary<TaskIssueSelection, RequirementInventory> inventories, HashSet<(int TaskId, int Revision)> revised)
     {
         var tasks = data.Tasks.ToDictionary(task => task.Id);
         var receiptIds = new HashSet<Guid>();
-        var verifiedRevisions = new HashSet<(Guid TaskId, int Revision)>(revised);
+        var verifiedRevisions = new HashSet<(int TaskId, int Revision)>(revised);
         var verifiedInventories = new HashSet<TaskIssueSelection>();
         foreach (var preparation in data.Preparations)
         {
             foreach (var receipt in preparation.Receipts ?? [])
             {
                 ValidateReceipt(data, preparation, receipt, receiptIds, tasks, verifiedRevisions);
-                ValidateSourceEvidence(receipt, snapshots, inventories, verifiedInventories);
+                ValidateSourceEvidence(receipt, snapshots, inventories, verifiedInventories, tasks);
             }
 
             if (preparation.Status == PreparationStatus.Prepared)
@@ -460,9 +465,10 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     }
 
     private static void ValidateReceipt(TaskProjectData data, TaskPreparation preparation, PreparationReceipt receipt,
-        HashSet<Guid> receiptIds, Dictionary<Guid, PreparedTask> tasks, HashSet<(Guid TaskId, int Revision)> verifiedRevisions)
+        HashSet<Guid> receiptIds, Dictionary<int, PreparedTask> tasks, HashSet<(int TaskId, int Revision)> verifiedRevisions)
     {
-        if (receipt is null || receipt.SchemaVersion != CURRENT_SCHEMA_VERSION || receipt.Id == Guid.Empty || !receiptIds.Add(receipt.Id)
+        if (receipt is null || receipt.SchemaVersion is not (2 or CURRENT_SCHEMA_VERSION) || receipt.Id == Guid.Empty
+            || !receiptIds.Add(receipt.Id)
             || receipt.RequestId != preparation.Id || receipt.WorkspaceId != data.WorkspaceId || receipt.Project != data.Project
             || receipt.VerifiedAt == default || receipt.Sources?.Any(item => item?.Source is null) != false
             || !receipt.Sources.Select(item => item.Source).SequenceEqual(VerifiedTaskAdmission.Ordered(preparation.Sources))
@@ -481,7 +487,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             throw new InvalidDataException("A preparation receipt has invalid verified checks or proposal binding.");
         }
 
-        var referenced = new HashSet<(Guid, int)>();
+        var referenced = new HashSet<(int, int)>();
         foreach (var reference in receipt.TaskRevisions)
         {
             if (reference is null || !tasks.TryGetValue(reference.TaskId, out var task)
@@ -491,8 +497,11 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             }
 
             var definition = task.Revisions.SingleOrDefault(item => item.Revision == reference.DefinitionRevision);
-            if (definition is null || reference.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition)
+            if (definition is null || reference.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition,
+                    receipt.SchemaVersion == 2 ? LegacyTaskState.LegacyIds(data) : null)
                 || !definition.Sources.Any(source => preparation.Sources.Contains(source.Source))
+                || definition.Sources.Any(source => source.Definition is not null && receipt.Sources.Any(input =>
+                    input.Source == source.Source && input.Definition is not null && input.Definition != source.Definition))
                 || !receipt.Targets.Any(target => target.Branch == definition.TargetBranch
                     && target.Revision == definition.PlanningRevision))
             {
@@ -508,11 +517,13 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         return attempt.StructuredProposal is not null && VerifiedTaskAdmission.AttemptDigest(attempt) == receipt.AttemptDigest
             && attempt.Diagnostic is null
             && attempt.ToolCalls?.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed) == true
-            && attempt.Targets?.OrderBy(item => item.Branch, StringComparer.Ordinal).SequenceEqual(receipt.Targets) == true;
+            && attempt.Targets?.OrderBy(item => item.Branch, StringComparer.Ordinal).SequenceEqual(receipt.Targets) == true
+            && (attempt.IssueDefinitions ?? []).ToHashSet().SetEquals(receipt.Sources.Where(item => item.Definition is not null)
+                .Select(item => item.Definition!));
     }
 
     private static void ValidatePrepared(TaskPreparation preparation,
-        Dictionary<TaskIssueSelection, RequirementInventory> inventories, Dictionary<Guid, PreparedTask> tasks)
+        Dictionary<TaskIssueSelection, RequirementInventory> inventories, Dictionary<int, PreparedTask> tasks)
     {
         if (preparation.Receipts is not { Count: > 0, } || preparation.Questions.Count != 0
             || preparation.TaskIds.Count == 0
@@ -551,7 +562,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     }
 
     private static void ValidateSourceEvidence(PreparationReceipt receipt, Dictionary<TaskIssueSelection, ObservedIssue> snapshots,
-        Dictionary<TaskIssueSelection, RequirementInventory> inventories, HashSet<TaskIssueSelection> verified)
+        Dictionary<TaskIssueSelection, RequirementInventory> inventories, HashSet<TaskIssueSelection> verified,
+        Dictionary<int, PreparedTask> tasks)
     {
         foreach (var reference in receipt.Sources)
         {
@@ -561,17 +573,25 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 throw new InvalidDataException("A preparation receipt does not bind to its immutable Issue snapshot.");
             }
 
-            if (!inventories.TryGetValue(reference.Source, out var inventory))
+            if (reference.Definition is { } definition && !IssueDefinitionPlanning.ValidReference(definition, reference.Source))
             {
-                if (reference.InventoryDigest is not null)
+                throw new InvalidDataException("A preparation receipt identifies an invalid Issue Definition revision.");
+            }
+
+            if (reference.InventoryDigest is null)
+            {
+                if (receipt.TaskRevisions.Any(item => tasks[item.TaskId].Revisions
+                        .Any(revision => revision.Revision == item.DefinitionRevision
+                            && revision.Sources.Any(source => source.Source == reference.Source))))
                 {
-                    throw new InvalidDataException("A preparation receipt identifies an unknown source inventory.");
+                    throw new InvalidDataException("A receipt with Task coverage must bind its frozen source inventory.");
                 }
 
                 continue;
             }
 
-            if (VerifiedTaskAdmission.InventoryDigest(inventory) != reference.InventoryDigest)
+            if (!inventories.TryGetValue(reference.Source, out var inventory)
+                || VerifiedTaskAdmission.InventoryDigest(inventory) != reference.InventoryDigest)
             {
                 throw new InvalidDataException("A preparation receipt does not bind to its frozen source inventory.");
             }

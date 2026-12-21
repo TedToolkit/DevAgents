@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "Gruppen oder Projekte suchen",
     "DiscoverRepositories": "Git-Repositories erkennen"
   },
+  "References": {
+    "Open": "Referenz öffnen",
+    "Placeholder": "#1, &1, !1 oder owner/repo/#1",
+    "ReferenceChanged": "Das referenzierte Projektobjekt ist nicht mehr verfügbar. Versuchen Sie es erneut."
+  },
   "Reviews": {
+    "Refresh": "Reviews aktualisieren",
+    "NativeReference": "Nativer PR / MR",
+    "OpenNative": "Natives Review öffnen",
+    "CurrentCandidate": "Aktueller Kandidat",
+    "CandidateHistory": "Verlauf der Kandidatenrevisionen",
     "Title": "Reviews",
     "AllReviews": "Alle Reviews",
     "PrMr": "PR / MR",
@@ -65,6 +75,7 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "IssueScope": "Issue-Bereich",
     "SelectProject": "Wählen Sie ein registriertes Projekt.",
     "ProjectScope": "Projekt",
     "TaskScope": "Aufgabe",
@@ -267,6 +278,31 @@
     "ConnectProviderToSync": "Verbinden, um Issues zu synchronisieren."
   },
   "Issues": {
+    "OpenDetail": "Issue öffnen",
+    "BackToList": "Zurück zu Issues",
+    "NativeReference": "Nativ",
+    "OpenNative": "Natives Issue öffnen",
+    "Discussion": "Diskussion",
+    "DiscussionNotLoaded": "Diskussion noch nicht geladen",
+    "NoDiscussion": "Keine Kommentare",
+    "OriginalContent": "Ursprünglicher Inhalt",
+    "Definition": "Issue-Definition",
+    "AnalysisReady": "Definition bereit",
+    "AnalysisNeedsInput": "Klärung erforderlich",
+    "AnalysisStale": "Definition veraltet",
+    "AnalysisFailed": "Analyse fehlgeschlagen",
+    "AnalysisMissing": "Noch nicht analysiert",
+    "AnalysisGuidance": "Optionale Hinweise für Analyse oder Überarbeitung",
+    "AnalyzeDefinition": "Definition erstellen / überarbeiten",
+    "NoDefinition": "Noch keine Issue-Definition erstellt.",
+    "Background": "Hintergrund",
+    "Requirements": "Anforderungen",
+    "OpenQuestions": "Offene Fragen",
+    "SourceRevision": "Quellrevision",
+    "ImportedDefinition": "Aus eingefrorenen Anforderungen importiert",
+    "NativeHistory": "Verlauf nativer Beobachtungen",
+    "LinkedTasks": "Verknüpfte Aufgaben",
+    "History": "Verlauf",
     "Tab": "Issues",
     "SearchPlaceholder": "Issues suchen",
     "Candidates": "Kandidaten",

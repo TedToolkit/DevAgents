@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "搜索分组或项目",
     "DiscoverRepositories": "发现 Git 仓库"
   },
+  "References": {
+    "Open": "打开引用",
+    "Placeholder": "#1、&1、!1 或 owner/repo/#1",
+    "ReferenceChanged": "引用的项目对象已不可用，请重试。"
+  },
   "Reviews": {
+    "Refresh": "刷新审查",
+    "NativeReference": "原生 PR / MR",
+    "OpenNative": "打开原生审查",
+    "CurrentCandidate": "当前候选版本",
+    "CandidateHistory": "候选版本历史",
     "Title": "代码审查",
     "AllReviews": "全部审查",
     "PrMr": "PR / MR",
@@ -65,6 +75,7 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "IssueScope": "议题会话",
     "SelectProject": "选择已注册的项目。",
     "ProjectScope": "项目",
     "TaskScope": "任务",
@@ -267,6 +278,31 @@
     "ConnectProviderToSync": "连接仓库提供方以同步议题。"
   },
   "Issues": {
+    "OpenDetail": "打开议题",
+    "BackToList": "返回议题列表",
+    "NativeReference": "原生编号",
+    "OpenNative": "打开原生议题",
+    "Discussion": "讨论",
+    "DiscussionNotLoaded": "尚未加载讨论",
+    "NoDiscussion": "暂无评论",
+    "OriginalContent": "议题原始内容",
+    "Definition": "议题定义",
+    "AnalysisReady": "定义已就绪",
+    "AnalysisNeedsInput": "需要澄清",
+    "AnalysisStale": "定义已过期",
+    "AnalysisFailed": "分析失败",
+    "AnalysisMissing": "尚未分析",
+    "AnalysisGuidance": "可选的分析或修订指导",
+    "AnalyzeDefinition": "生成 / 修订定义",
+    "NoDefinition": "尚未生成议题定义。",
+    "Background": "背景",
+    "Requirements": "需求",
+    "OpenQuestions": "待澄清问题",
+    "SourceRevision": "源版本",
+    "ImportedDefinition": "从冻结需求导入",
+    "NativeHistory": "原生观察历史",
+    "LinkedTasks": "关联任务",
+    "History": "历史",
     "Tab": "Issues",
     "SearchPlaceholder": "搜索 Issue",
     "Candidates": "候选",

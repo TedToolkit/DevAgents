@@ -38,13 +38,14 @@ internal sealed class ClarifyAsyncTests
         using var legacyAttempt = JsonDocument.Parse(JsonSerializer.Serialize(initial.Attempts.Single(),
             PlannerJsonContext.Default.PreparationAttempt));
         await Assert.That(legacyAttempt.RootElement.TryGetProperty("clarifications", out _)).IsFalse();
-        var scope = new ChatContext(fixture.Service.State.Projects.Single().Registration.ProjectStateId, project,
-            PreparationId: initial.Id);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var scope = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, project, PreparationId: initial.Id);
         var messageId = Guid.NewGuid();
         const string guidance = "Use the committed result and verify its behavior.";
         await Assert.That(() => service.ClarifyAsync(scope, messageId, "test-token", CancellationToken.None))
             .Throws<InvalidDataException>();
-        var frozen = (await store.ReadAsync(scope.WorkspaceId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false))
+        var frozen = (await store.ReadAsync(projectStateId, project, fixture.Checkout,
+            CancellationToken.None).ConfigureAwait(false))
             .Inventories.Single().Requirements.Single();
         var template = JsonSerializer.Deserialize(response!, PlannerJsonContext.Default.PlannerProposal)!;
         var delivery = template.Tasks.Single();
@@ -69,15 +70,15 @@ internal sealed class ClarifyAsyncTests
         await Assert.That(repeated.TaskIds.Single()).IsEqualTo(clarified.TaskIds.Single());
         await Assert.That(repeated.Receipts!.Count).IsEqualTo(2);
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
-        await Assert.That((await store.ReadAsync(scope.WorkspaceId, project, fixture.Checkout, CancellationToken.None)
-            .ConfigureAwait(false))
+        await Assert.That((await store.ReadAsync(projectStateId, project, fixture.Checkout,
+            CancellationToken.None).ConfigureAwait(false))
             .Inventories.Single().Requirements.Single()).IsEqualTo(frozen);
         var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
         var node = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false))!;
         node["preparations"]![0]!["clarifications"]![0]!["guidance"] = "changed";
         await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(() => store.ReadAsync(scope.WorkspaceId, project, fixture.Checkout, CancellationToken.None))
-            .Throws<InvalidDataException>();
+        await Assert.That(() => store.ReadAsync(projectStateId, project, fixture.Checkout,
+            CancellationToken.None)).Throws<InvalidDataException>();
     }
 
     /// <summary>Records a safe failure without persisting a Planner response containing a host credential.</summary>
@@ -99,8 +100,7 @@ internal sealed class ClarifyAsyncTests
         var store = new TaskProjectStore(path);
         var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var initial = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
-        var scope = new ChatContext(fixture.Service.State.Projects.Single().Registration.ProjectStateId, project,
-            PreparationId: initial.Id);
+        var scope = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, project, PreparationId: initial.Id);
         runtimeFixture.Result = runtimeFixture.Result with
         {
             FinalResponse = JsonSerializer.Serialize(unresolved with { Rationale = "test-token", },

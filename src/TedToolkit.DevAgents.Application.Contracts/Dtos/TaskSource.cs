@@ -5,6 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
-public sealed record TaskSource(TaskIssueSelection Source, IReadOnlyList<TaskCoverage> Coverage);
+public sealed record TaskSource(TaskIssueSelection Source, IReadOnlyList<TaskCoverage> Coverage,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IssueDefinitionReference? Definition = null);

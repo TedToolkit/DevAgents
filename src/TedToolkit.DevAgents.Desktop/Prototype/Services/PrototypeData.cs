@@ -52,7 +52,7 @@ internal static class PrototypeData
             "Add regression coverage once the intersection behaviour is established.")
         {
             State = "Blocked",
-            Dependency = "T-148 · Intersection verification",
+            Dependency = "&148 · Intersection verification",
         });
         geometry.Tasks.Add(new PrototypeTask(147, "Fix tolerance in surface comparison",
             "Correct the tolerance comparison and verify the previous failing boundary cases.")
@@ -155,12 +155,12 @@ internal static class PrototypeData
         geometry.Conversation.Add(new PrototypeMessage("You",
             "Review the active Geometry tasks. Prioritize work that unblocks other issues."));
         geometry.Conversation.Add(new PrototypeMessage("DevAgents",
-            "The intersection investigation (T-148) blocks the regression task (T-151). The tolerance fix (T-147) awaits merge. "
-            + "I suggest leaving T-153 in the backlog until its evidence is clearer."));
+            "The intersection investigation (&148) blocks the regression task (&151). The tolerance fix (&147) awaits merge. "
+            + "I suggest leaving &153 in the backlog until its evidence is clearer."));
         geometry.Conversation.Add(new PrototypeMessage("Developer",
-            "The Red tests for T-148 reproduced both intersection failures. I am implementing the Green phase."));
+            "The Red tests for &148 reproduced both intersection failures. I am implementing the Green phase."));
         geometry.Conversation.Add(new PrototypeMessage("Reviewer",
-            "The candidate for T-147 passed the focused tests. My findings are available in its workflow."));
+            "The candidate for &147 passed the focused tests. My findings are available in its workflow."));
 
         var passenger = new PrototypeProject("Passenger", "Zaneris/Passenger", "GitHub", "main");
         passenger.Reviews.Add(new("PR #96", "Improve navigation result ordering", "contributor", "navigation-order", "main"));

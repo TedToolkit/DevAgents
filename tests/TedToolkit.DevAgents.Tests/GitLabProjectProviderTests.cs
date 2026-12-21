@@ -19,6 +19,26 @@ internal sealed class GitLabProjectProviderTests
 {
     [Test]
     [NotInParallel]
+    public async Task ReadsNativeGitLabDiscussionByIssueIidAsync()
+    {
+        using var server = new LoopbackServer();
+        var endpoint = new Uri(server.Address, "team/api/v4/");
+        var provider = new GitLabProjectProvider();
+        var operation = provider.ListIssueCommentsAsync(endpoint, 77, 9, "glpat-secret", CancellationToken.None);
+        var request = await server.ReplyAsync("""
+            [{"id":201,"body":"Clarification","author":{"id":55,"username":"alice","name":"Alice"},
+              "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-02T00:00:00Z","system":false}]
+            """).ConfigureAwait(false);
+        await Assert.That(request.Path).IsEqualTo("/team/api/v4/projects/77/issues/9/notes");
+        var comment = (await operation.ConfigureAwait(false)).Single();
+        await Assert.That(comment.Id).IsEqualTo(201L);
+        await Assert.That(comment.Author!.Login).IsEqualTo("alice");
+        await Assert.That(comment.Body).IsEqualTo("Clarification");
+        await Assert.That(comment.UpdatedAt.Day).IsEqualTo(2);
+    }
+
+    [Test]
+    [NotInParallel]
     public async Task VerifiesAccountAndFindsNestedSubgroupRepositoryWithSubpathAsync()
     {
         using var server = new LoopbackServer();

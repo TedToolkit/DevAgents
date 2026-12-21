@@ -53,7 +53,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     public WorkspaceViewModel(IRepositoryService repositories, IChatService chat,
         IRuntimeService runtime, IEngineeringToolsService engineeringTools, IWorkspaceService workspace,
-        IAppearanceService appearance, ITaskService? tasks = null)
+        IAppearanceService appearance, ITaskService? tasks = null, IManagedIssueService? managedIssues = null,
+        IProjectObjectResolver? resolver = null)
     {
         _repositories = repositories;
         _chat = chat;
@@ -61,7 +62,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _engineeringTools = engineeringTools;
         _appearance = appearance;
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
-        Browser = new(workspace, tasks: tasks);
+        Browser = new(workspace, tasks: tasks, managedIssues: managedIssues, resolver: resolver);
         Browser.ContextChanging += (_, _) =>
         {
             ClearSecondaryViews();
@@ -449,8 +450,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         var commands = new IAsyncRelayCommand[]
         {
             CheckConnectionCommand, SignInCommand, InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
-            ClarifyPreparationCommand, ApproveDecisionCommand, RejectDecisionCommand, RetryDecisionCommand, RefreshChatCommand,
-            OpenPendingDecisionCommand,
+            ClarifyPreparationCommand, AnalyzeIssueFromChatCommand, ApproveDecisionCommand, RejectDecisionCommand,
+            RetryDecisionCommand, RefreshChatCommand,
+            OpenPendingDecisionCommand, Browser.AnalyzeIssueDefinitionCommand, Browser.OpenObjectReferenceCommand,
         };
         foreach (var command in commands)
         {

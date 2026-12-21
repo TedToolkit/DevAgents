@@ -276,6 +276,7 @@ internal sealed class ApplicationConnectionsTests
         var identity = await fixture.RegisterAsync().ConfigureAwait(false);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         await service.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
         var first = service.State.Connections.Single().Connection.Id;
         var secondRoot = Path.Combine(fixture.Root, "second");
         var checkout = Path.Combine(secondRoot, "repo");

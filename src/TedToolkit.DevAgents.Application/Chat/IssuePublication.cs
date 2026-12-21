@@ -16,8 +16,9 @@ public static class IssuePublication
         return ChatProjectData.Digest(JsonSerializer.Serialize(new[] { title, body, }, ChatJsonContext.Default.StringArray));
     }
 
-    internal static string GoalMarker(string objective)
+    public static string GoalMarker(string objective)
     {
+        ArgumentNullException.ThrowIfNull(objective);
         return $"<!-- devagents:goal:{ChatProjectData.Digest(objective.Trim())} -->";
     }
 

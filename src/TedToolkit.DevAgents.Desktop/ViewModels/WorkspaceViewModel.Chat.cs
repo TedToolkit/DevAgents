@@ -23,15 +23,18 @@ internal sealed partial class WorkspaceViewModel
 
     private ChatDecision? _revisionTarget;
 
-    private Guid? _selectedChatTask;
+    private int? _selectedChatTask;
 
     private Guid? _selectedChatPreparation;
+
+    private int? _selectedChatIssue;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseChat))]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
+    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     [NotifyPropertyChangedFor(nameof(PreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasPreparationQuestions))]
@@ -45,6 +48,7 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
+    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     public partial string Prompt { get; set; } = "";
 
@@ -64,6 +68,7 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
+    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
     public partial bool IsChatBusy { get; set; }
@@ -86,6 +91,7 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(IsRevisingProposal))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
+    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     public partial string RevisionTargetTitle { get; set; } = "";
 
@@ -172,6 +178,22 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
+    public bool CanAnalyzeIssueFromChat
+    {
+        get
+        {
+            return CanSendChat && !IsRevisingProposal && ChatScope?.IssueId is not null;
+        }
+    }
+
+    public bool CanOpenIssueChat
+    {
+        get
+        {
+            return Browser.CanOpenIssueChat;
+        }
+    }
+
     public bool CanOpenTaskChat
     {
         get
@@ -233,6 +255,27 @@ internal sealed partial class WorkspaceViewModel
             {
                 _ = RefreshChatAsync(CancellationToken.None);
             }
+        }
+
+        if (property == nameof(Browser.IssueChatContext))
+        {
+            OnPropertyChanged(nameof(CanOpenIssueChat));
+            var previous = _selectedChatIssue;
+            _selectedChatIssue = Browser.IssueChatContext?.IssueId;
+            if (Browser.IssueChatContext is { } context && previous != _selectedChatIssue)
+            {
+                SelectChatScope(context);
+            }
+            else if (_selectedChatIssue is null && ChatScope?.IssueId is not null)
+            {
+                SelectChatScope(Browser.ProjectChatContext);
+            }
+        }
+
+        if (property == nameof(Browser.SelectedReview) && Browser.SelectedReview is not null
+            && (Browser.SelectedProjectTab == 2 || ShowReviews))
+        {
+            SelectChatScope(Browser.ProjectChatContext);
         }
 
         if (property == nameof(Browser.SelectedTask))
@@ -316,9 +359,15 @@ internal sealed partial class WorkspaceViewModel
     private string DescribeChatScope(ChatContext scope)
     {
         var name = Browser.ChatProjectName(scope.Project);
+        if (scope.IssueId is { } issue)
+        {
+            return $"{name} · {Localization.Chat.IssueScope} #{issue.ToString(CultureInfo.InvariantCulture)}";
+        }
+
         if (scope.TaskId is { } task)
         {
-            var reference = Browser.ProjectTasks.FirstOrDefault(item => item.Task.Id == task)?.Task.Reference ?? task.ToString("N");
+            var reference = Browser.ProjectTasks.FirstOrDefault(item => item.Task.Id == task)?.Task.Reference
+                ?? new ProjectObjectReference(ProjectObjectKind.Task, task).ToString();
             return $"{name} · {Localization.Chat.TaskScope} {reference}";
         }
 
@@ -336,6 +385,17 @@ internal sealed partial class WorkspaceViewModel
     private void OpenProjectChat()
     {
         SelectChatScope(Browser.ProjectChatContext);
+    }
+
+    [RelayCommand]
+    private void OpenIssueChat()
+    {
+        if (Browser.IssueChatContext is not { } context)
+        {
+            return;
+        }
+
+        SelectChatScope(context);
     }
 
     [RelayCommand]
@@ -369,7 +429,8 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        SelectChatScope(decision.Context);
+        SelectChatScope(Browser.ProjectChatContext is { } project
+            ? decision.Context with { WorkspaceId = project.WorkspaceId, } : decision.Context);
     }
 
     [RelayCommand]
@@ -474,6 +535,7 @@ internal sealed partial class WorkspaceViewModel
         PrepareIssueCommand.Cancel();
         ReviseTaskCommand.Cancel();
         ClarifyPreparationCommand.Cancel();
+        AnalyzeIssueFromChatCommand.Cancel();
     }
 
 #pragma warning disable RCS1231 // Generated command signatures require value parameters.
@@ -493,6 +555,12 @@ internal sealed partial class WorkspaceViewModel
     private Task ReviseTaskAsync(CancellationToken cancellationToken)
     {
         return SendChatIntentAsync(ChatIntent.ReviseTask, cancellationToken);
+    }
+
+    [RelayCommand]
+    private Task AnalyzeIssueFromChatAsync(CancellationToken cancellationToken)
+    {
+        return SendChatIntentAsync(ChatIntent.AnalyzeIssueDefinition, cancellationToken);
     }
 
     [RelayCommand]
@@ -530,6 +598,12 @@ internal sealed partial class WorkspaceViewModel
 
         Prompt = "";
         CancelRevision();
+        if (intent == ChatIntent.AnalyzeIssueDefinition)
+        {
+            await Browser.RefreshManagedIssueDataAsync().ConfigureAwait(true);
+            return;
+        }
+
         if (intent != ChatIntent.ClarifyPreparation)
         {
             return;

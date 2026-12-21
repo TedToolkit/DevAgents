@@ -32,7 +32,8 @@ public sealed class VerifiedTaskAdmission
     }
 
     internal static VerifiedTaskAdmission Create(TaskProjectData previous, TaskProjectData candidate, TaskPreparation preparation,
-        TaskWorkspaceContext context, IReadOnlyDictionary<string, string> targets, bool plannerResult, in DateTimeOffset verifiedAt)
+        TaskWorkspaceContext context, IReadOnlyDictionary<string, string> targets, bool plannerResult, in DateTimeOffset verifiedAt,
+        IReadOnlyList<IssueDefinition>? definitions = null)
     {
         ArgumentNullException.ThrowIfNull(previous);
         ArgumentNullException.ThrowIfNull(candidate);
@@ -43,7 +44,8 @@ public sealed class VerifiedTaskAdmission
             throw new InvalidDataException("The admission does not belong to its verified preparation context.");
         }
 
-        ValidateNewRevisions(previous, candidate, preparation, targets);
+        var definitionReferences = definitions?.ToDictionary(item => item.Source, IssueDefinitionPlanning.Reference);
+        ValidateNewRevisions(previous, candidate, preparation, targets, definitionReferences);
         if (!PreservesPrefix(previous.Inventories, candidate.Inventories, InventoryDigest)
             || candidate.IssueSnapshots.Count != previous.IssueSnapshots.Count
             || !PreservesPrefix(previous.IssueSnapshots, candidate.IssueSnapshots, SnapshotDigest)
@@ -64,7 +66,8 @@ public sealed class VerifiedTaskAdmission
         var snapshots = candidate.IssueSnapshots.ToDictionary(item => item.Reference);
         var inventories = candidate.Inventories.ToDictionary(item => item.Source);
         var sources = Ordered(preparation.Sources).Select(source => new PreparationSourceRevision(source,
-            SnapshotDigest(snapshots[source]), inventories.TryGetValue(source, out var inventory) ? InventoryDigest(inventory) : null))
+            SnapshotDigest(snapshots[source]), inventories.TryGetValue(source, out var inventory) ? InventoryDigest(inventory) : null,
+            definitionReferences?.GetValueOrDefault(source)))
             .ToArray();
         var proof = new PreparationReceipt(TaskProjectData.CURRENT_SCHEMA_VERSION, Guid.NewGuid(), preparation.Id,
             context.Registration.ProjectStateId, context.Registration.Identity,
@@ -80,10 +83,10 @@ public sealed class VerifiedTaskAdmission
     internal static VerifiedTaskAdmission CreateRevision(TaskProjectData previous, PreparedTask task, TaskRevisionDraft draft,
         OwnerApprovalReceipt approval)
     {
-        if (previous.WorkspaceId != draft.Scope.WorkspaceId || previous.Project != draft.Scope.Project
-            || draft.Scope.TaskId != task.Id || draft.Scope.PreparationId is not null
+        if (previous.Project != draft.Scope.Project
+            || draft.Scope.TaskId != task.Id || draft.Scope.PreparationId is not null || draft.Scope.IssueId is not null
             || task.Current.Revision != draft.PreviousRevision || approval.ProposalId == Guid.Empty || approval.Revision <= 0
-            || draft.PayloadDigest != TaskRevisionProof.PayloadDigest(draft)
+            || draft.LegacyTaskIds is not null || draft.PayloadDigest != TaskRevisionProof.PayloadDigest(draft)
             || !approval.Approves(draft.Scope, AgentEffect.ReviseTaskDefinition, draft.PayloadDigest, draft.ContextDigest))
         {
             throw new InvalidOperationException("The verified Task revision requires an exact owner approval.");
@@ -120,7 +123,7 @@ public sealed class VerifiedTaskAdmission
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(updated);
-        if (current.Tasks.Count == updated.Tasks.Count && current.Tasks.All(task =>
+        if (current.TaskHighWater == updated.TaskHighWater && current.Tasks.Count == updated.Tasks.Count && current.Tasks.All(task =>
                 updated.Tasks.Any(next => SameRevisions(task, next)))
             && current.Inventories.Count == updated.Inventories.Count
             && PreservesPrefix(current.Inventories, updated.Inventories, InventoryDigest)
@@ -136,9 +139,9 @@ public sealed class VerifiedTaskAdmission
         throw new InvalidOperationException("New or changed Task revisions and verified receipts require a validated admission.");
     }
 
-    public static string DefinitionDigest(TaskDefinition definition)
+    public static string DefinitionDigest(TaskDefinition definition, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {
-        return Digest(JsonSerializer.SerializeToUtf8Bytes(definition, PlannerJsonContext.Default.TaskDefinition));
+        return Digest(LegacyTaskState.SerializeDefinition(definition, legacyTaskIds));
     }
 
     internal static string AttemptDigest(PreparationAttempt attempt)
@@ -162,9 +165,11 @@ public sealed class VerifiedTaskAdmission
     }
 
     private static void ValidateNewRevisions(TaskProjectData previous, TaskProjectData candidate, TaskPreparation preparation,
-        IReadOnlyDictionary<string, string> targets)
+        IReadOnlyDictionary<string, string> targets, Dictionary<TaskIssueSelection, IssueDefinitionReference>? definitions)
     {
-        if (previous.Tasks.Any(task => candidate.Tasks.All(next => next.Id != task.Id)))
+        if (candidate.TaskHighWater < previous.TaskHighWater
+            || candidate.Tasks.Any(task => task.Id <= previous.TaskHighWater && previous.Tasks.All(prior => prior.Id != task.Id))
+            || previous.Tasks.Any(task => candidate.Tasks.All(next => next.Id != task.Id)))
         {
             throw new InvalidDataException("Preparation cannot remove existing Tasks.");
         }
@@ -197,13 +202,19 @@ public sealed class VerifiedTaskAdmission
             {
                 throw new InvalidDataException("A new Task revision assigns coverage beyond its authorized source revisions.");
             }
+
+            if (definitions is not null && added.Any(source => !definitions.TryGetValue(source.Source, out var reference)
+                    || source.Definition != reference))
+            {
+                throw new InvalidDataException("A new Task source does not bind to its verified Issue Definition revision.");
+            }
         }
     }
 
     private static bool PreservesRevisionPrefix(PreparedTask previous, PreparedTask next)
     {
-        return previous.Id == next.Id && previous.Number == next.Number
-            && PreservesPrefix(previous.Revisions, next.Revisions, DefinitionDigest);
+        return previous.Id == next.Id && previous.LegacyId == next.LegacyId
+            && PreservesPrefix(previous.Revisions, next.Revisions, definition => DefinitionDigest(definition));
     }
 
     private static bool SameRevisions(PreparedTask previous, PreparedTask next)

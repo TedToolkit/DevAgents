@@ -189,12 +189,23 @@ internal sealed class ProjectGuidanceTests
         await Assert.That(ignored).Contains(".devagents/project.json");
         await Assert.That(ignored).Contains(".devagents/worktrees/task");
         await Assert.That((await GitAsync(fixture.Checkout, "status", "--short").ConfigureAwait(false)).Trim()).IsEqualTo("");
+
+        var discovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.StateChanged += (_, _) =>
+        {
+            if (service.State.DiscoveredCheckouts.Count == 0)
+            {
+                return;
+            }
+
+            discovered.TrySetResult();
+        };
         await service.OpenAsync(linked, CancellationToken.None).ConfigureAwait(false);
+        await discovered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         await Assert.That(service.State.Root).IsEqualTo(WorkspacePaths.Resolve(fixture.Checkout, "."));
         await Assert.That(service.State.Manifest!.WorkspaceId).IsEqualTo(viewId);
         await Assert.That(service.State.Projects.Single().Registration.Identity).IsEqualTo(identity);
         await Assert.That(service.State.Projects.Single().Registration.ProjectStateId).IsEqualTo(stateId);
-        await service.DiscoverAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(service.State.DiscoveredCheckouts.Single().RelativePath).IsEqualTo(".");
     }
 

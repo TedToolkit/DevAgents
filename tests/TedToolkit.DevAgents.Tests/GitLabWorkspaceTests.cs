@@ -28,20 +28,21 @@ internal sealed class GitLabWorkspaceTests
             RepositoryPlatform.GitLab, "http://192.168.1.10:8080/gitlab").ConfigureAwait(false);
 
         await Assert.That(fixture.Service.State.Connections.Count).IsEqualTo(2);
-        await Assert.That(fixture.Service.State.Connections[0].Connection.Provider).IsEqualTo(RepositoryPlatform.GitLab);
-        await Assert.That(fixture.Service.State.Connections[0].Connection.ApiBaseUri)
-            .IsEqualTo(new Uri("https://gitlab.com/api/v4/"));
-        await Assert.That(fixture.Service.State.Connections[1].Connection.ApiBaseUri)
-            .IsEqualTo(new Uri("http://192.168.1.10:8080/gitlab/api/v4/"));
+        await Assert.That(fixture.Service.State.Connections.All(item => item.Connection.Provider == RepositoryPlatform.GitLab)).IsTrue();
+        await Assert.That(fixture.Service.State.Connections.Select(item => item.Connection.ApiBaseUri)).IsEquivalentTo(
+            new[] { new Uri("https://gitlab.com/api/v4/"), new Uri("http://192.168.1.10:8080/gitlab/api/v4/"), });
 
-        var manifest = await File.ReadAllTextAsync(fixture.CatalogPath).ConfigureAwait(false);
-        await Assert.That(manifest.Contains("glpat-public", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(manifest.Contains("glpat-intranet", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(manifest.Contains("gitLab", StringComparison.OrdinalIgnoreCase)).IsTrue();
+        var catalog = await File.ReadAllTextAsync(fixture.CatalogPath).ConfigureAwait(false);
+        await Assert.That(catalog.Contains("glpat-public", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(catalog.Contains("glpat-intranet", StringComparison.Ordinal)).IsFalse();
+        var reopened = await fixture.Store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened.Manifest.Connections).IsNull();
         await Assert.That(File.Exists(Path.Combine(fixture.Root, "devagents.workspace.json"))).IsFalse();
-        var catalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(catalog.Connections.Length).IsEqualTo(2);
-        await Assert.That(catalog.Connections.All(item => item.Provider == RepositoryPlatform.GitLab)).IsTrue();
+        var persistedCatalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(persistedCatalog.Connections.Length).IsEqualTo(2);
+        await Assert.That(persistedCatalog.Connections.All(item => item.Provider == RepositoryPlatform.GitLab)).IsTrue();
+        await Assert.That(persistedCatalog.Connections.Select(item => item.ApiBaseUri)).IsEquivalentTo(
+            new[] { new Uri("https://gitlab.com/api/v4/"), new Uri("http://192.168.1.10:8080/gitlab/api/v4/"), });
     }
 
     [Test]
@@ -459,17 +460,17 @@ internal sealed class GitLabWorkspaceTests
 
     private sealed class DelayedDiscoveryInspector : TedToolkit.DevAgents.Application.Projects.IGitCheckoutInspector
     {
-        public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
-        {
-            return Task.FromResult(TedToolkit.DevAgents.Application.Workspaces.WorkspacePaths.Resolve(root, "."));
-        }
-
         private readonly List<GitCheckout> _items = [];
 
         private readonly TaskCompletionSource<IReadOnlyList<GitCheckout>> _gate =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public int DiscoveryCalls { get; private set; }
+
+        public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(TedToolkit.DevAgents.Application.Workspaces.WorkspacePaths.Resolve(root, "."));
+        }
 
         public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
         {

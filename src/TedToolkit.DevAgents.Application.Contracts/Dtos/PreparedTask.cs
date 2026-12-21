@@ -9,7 +9,8 @@ using System.Text.Json.Serialization;
 
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
-public sealed record PreparedTask(Guid Id, int Number, IReadOnlyList<TaskDefinition> Revisions, long? QueueOrder)
+public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revisions, long? QueueOrder,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? LegacyId = null)
 {
     [JsonIgnore]
     public TaskDefinition Current
@@ -25,7 +26,7 @@ public sealed record PreparedTask(Guid Id, int Number, IReadOnlyList<TaskDefinit
     {
         get
         {
-            return $"T-{Number}";
+            return new ProjectObjectReference(ProjectObjectKind.Task, Id).ToString();
         }
     }
 }

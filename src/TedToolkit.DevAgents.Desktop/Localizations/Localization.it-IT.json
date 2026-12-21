@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "Cerca gruppi o progetti",
     "DiscoverRepositories": "Rileva repository Git"
   },
+  "References": {
+    "Open": "Apri riferimento",
+    "Placeholder": "#1, &1, !1 oppure owner/repo/#1",
+    "ReferenceChanged": "L’oggetto di progetto di riferimento non è più disponibile. Riprova."
+  },
   "Reviews": {
+    "Refresh": "Aggiorna revisioni",
+    "NativeReference": "PR / MR nativa",
+    "OpenNative": "Apri revisione nativa",
+    "CurrentCandidate": "Candidato attuale",
+    "CandidateHistory": "Cronologia revisioni candidato",
     "Title": "Revisioni",
     "AllReviews": "Tutte le revisioni",
     "PrMr": "PR / MR",
@@ -65,6 +75,7 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "IssueScope": "Ambito Issue",
     "SelectProject": "Seleziona un progetto registrato.",
     "ProjectScope": "Progetto",
     "TaskScope": "Attività",
@@ -267,6 +278,31 @@
     "ConnectProviderToSync": "Connetti per sincronizzare le Issue."
   },
   "Issues": {
+    "OpenDetail": "Apri Issue",
+    "BackToList": "Torna alle Issue",
+    "NativeReference": "Nativo",
+    "OpenNative": "Apri Issue nativa",
+    "Discussion": "Discussione",
+    "DiscussionNotLoaded": "Discussione non ancora caricata",
+    "NoDiscussion": "Nessun commento",
+    "OriginalContent": "Contenuto originale",
+    "Definition": "Definizione Issue",
+    "AnalysisReady": "Definizione pronta",
+    "AnalysisNeedsInput": "Chiarimento necessario",
+    "AnalysisStale": "Definizione obsoleta",
+    "AnalysisFailed": "Analisi non riuscita",
+    "AnalysisMissing": "Non analizzata",
+    "AnalysisGuidance": "Indicazioni facoltative per analisi o revisione",
+    "AnalyzeDefinition": "Genera / revisiona definizione",
+    "NoDefinition": "Nessuna definizione generata.",
+    "Background": "Contesto",
+    "Requirements": "Requisiti",
+    "OpenQuestions": "Domande aperte",
+    "SourceRevision": "Revisione sorgente",
+    "ImportedDefinition": "Importato dai requisiti congelati",
+    "NativeHistory": "Cronologia osservazioni native",
+    "LinkedTasks": "Attività collegate",
+    "History": "Cronologia",
     "Tab": "Issues",
     "SearchPlaceholder": "Cerca Issue",
     "Candidates": "Candidati",

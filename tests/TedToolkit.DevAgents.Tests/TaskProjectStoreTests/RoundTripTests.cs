@@ -26,10 +26,9 @@ internal sealed class RoundTripTests
     public async Task RestoresRequestAndIsolatesProjectAsync()
     {
         using var fixture = new WorkspaceFixture();
-        await fixture.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var root = Path.Combine(fixture.Root, "legacy");
-        var workspace = Guid.NewGuid();
-        var project = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 42);
+        var workspace = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
         var id = Guid.NewGuid();
         var store = new TaskProjectStore(root);
         var claim = await store.ClaimAsync(workspace, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
@@ -48,9 +47,10 @@ internal sealed class RoundTripTests
             .ConfigureAwait(false);
         await Assert.That(reopened.Preparations.Single().Id).IsEqualTo(id);
         await Assert.That(reopened.Revision).IsEqualTo(1);
-        var separateCheckout = Path.Combine(fixture.Root, "other");
-        await fixture.InspectAsync(fixture.Root, separateCheckout, CancellationToken.None).ConfigureAwait(false);
-        var separate = await store.ReadAsync(Guid.NewGuid(), project, separateCheckout, CancellationToken.None).ConfigureAwait(false);
+        using var other = new WorkspaceFixture();
+        var otherProject = await other.RegisterAsync().ConfigureAwait(false);
+        var otherStateId = other.Service.State.Projects.Single().Registration.ProjectStateId;
+        var separate = await store.ReadAsync(otherStateId, otherProject, other.Checkout, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(separate.Preparations.Count).IsEqualTo(0);
     }
 
@@ -61,10 +61,9 @@ internal sealed class RoundTripTests
     public async Task MigratesLegacyStateIntoRepositoryAsync()
     {
         using var fixture = new WorkspaceFixture();
-        await fixture.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var root = Path.Combine(fixture.Root, "legacy-tasks");
-        var stateId = Guid.NewGuid();
-        var project = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 42);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
         var store = new TaskProjectStore(root);
         var source = Source(project);
         var request = new TaskPreparation(Guid.NewGuid(), [source.Reference,], "development", false, PreparationStatus.NeedsInput,
@@ -96,10 +95,9 @@ internal sealed class RoundTripTests
     public async Task ObservesInterruptedClaimAndRetainsCorruptStateAsync()
     {
         using var fixture = new WorkspaceFixture();
-        await fixture.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var root = Path.Combine(fixture.Root, "legacy");
-        var workspace = Guid.NewGuid();
-        var project = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 42);
+        var workspace = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
         var id = Guid.NewGuid();
         var store = new TaskProjectStore(root);
         var claim = await store.ClaimAsync(workspace, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);

@@ -57,8 +57,10 @@ internal sealed class B04CompatibilityTests
         var preparation = restored.Preparations.Single();
         const string definitionDigest = "FE96BC9DA2C451CA6C06107E3301A1A8D8ED567D906DCFB7E420ED5968F47C3E";
         const string attemptDigest = "A5C097EB071BADC7F0D3A9901C2F5E7603EF701F0C37382BEA98ACEB98E4DB84";
-        await Assert.That(task.Id).IsEqualTo(Guid.Parse("4801da83-f0df-49a2-9233-9bf4243441f7"));
-        await Assert.That(restored.SchemaVersion).IsEqualTo(2);
+        await Assert.That(task.Id).IsEqualTo(1);
+        await Assert.That(task.LegacyId).IsEqualTo(Guid.Parse("4801da83-f0df-49a2-9233-9bf4243441f7"));
+        await Assert.That(restored.SchemaVersion).IsEqualTo(3);
+        await Assert.That(restored.TaskHighWater).IsEqualTo(1);
         await Assert.That(restored.RevisionReceipts).IsNull();
         await Assert.That(restored.Inventories.Count).IsEqualTo(1);
         await Assert.That(preparation.Clarifications).IsNull();
@@ -71,7 +73,11 @@ internal sealed class B04CompatibilityTests
         var retained = await File.ReadAllBytesAsync(path, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(Convert.ToHexString(SHA256.HashData(retained))).IsEqualTo(fixtureDigest);
         var local = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
-        var localBytes = await File.ReadAllBytesAsync(local).ConfigureAwait(false);
+        var localBytes = await File.ReadAllBytesAsync(local + ".v2").ConfigureAwait(false);
         await Assert.That(Convert.ToHexString(SHA256.HashData(localBytes))).IsEqualTo(fixtureDigest);
+        var reopened = await new TaskProjectStore(root).ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(reopened.Tasks.Single().Id).IsEqualTo(1);
+        await Assert.That(reopened.TaskHighWater).IsEqualTo(1);
     }
 }

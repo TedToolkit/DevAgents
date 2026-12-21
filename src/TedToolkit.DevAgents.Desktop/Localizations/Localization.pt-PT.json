@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "Pesquisar grupos ou projetos",
     "DiscoverRepositories": "Detetar repositórios Git"
   },
+  "References": {
+    "Open": "Abrir referência",
+    "Placeholder": "#1, &1, !1 ou owner/repo/#1",
+    "ReferenceChanged": "O objeto de projeto referenciado já não está disponível. Tenta novamente."
+  },
   "Reviews": {
+    "Refresh": "Atualizar revisões",
+    "NativeReference": "PR / MR nativa",
+    "OpenNative": "Abrir revisão nativa",
+    "CurrentCandidate": "Candidato atual",
+    "CandidateHistory": "Histórico de revisões do candidato",
     "Title": "Revisões",
     "AllReviews": "Todas as revisões",
     "PrMr": "PR / MR",
@@ -65,6 +75,7 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "IssueScope": "Âmbito da Issue",
     "SelectProject": "Selecione um projeto registado.",
     "ProjectScope": "Projeto",
     "TaskScope": "Tarefa",
@@ -267,6 +278,31 @@
     "ConnectProviderToSync": "Ligue para sincronizar Issues."
   },
   "Issues": {
+    "OpenDetail": "Abrir Issue",
+    "BackToList": "Voltar às Issues",
+    "NativeReference": "Nativo",
+    "OpenNative": "Abrir Issue nativa",
+    "Discussion": "Discussão",
+    "DiscussionNotLoaded": "Discussão ainda não carregada",
+    "NoDiscussion": "Sem comentários",
+    "OriginalContent": "Conteúdo original",
+    "Definition": "Definição da Issue",
+    "AnalysisReady": "Definição pronta",
+    "AnalysisNeedsInput": "Esclarecimento necessário",
+    "AnalysisStale": "Definição desatualizada",
+    "AnalysisFailed": "Falha na análise",
+    "AnalysisMissing": "Não analisada",
+    "AnalysisGuidance": "Orientação opcional para análise ou revisão",
+    "AnalyzeDefinition": "Gerar / rever definição",
+    "NoDefinition": "Ainda não foi gerada uma definição.",
+    "Background": "Contexto",
+    "Requirements": "Requisitos",
+    "OpenQuestions": "Questões em aberto",
+    "SourceRevision": "Revisão de origem",
+    "ImportedDefinition": "Importado de requisitos congelados",
+    "NativeHistory": "Histórico de observações nativas",
+    "LinkedTasks": "Tarefas associadas",
+    "History": "Histórico",
     "Tab": "Issues",
     "SearchPlaceholder": "Pesquisar Issues",
     "Candidates": "Candidatas",

@@ -23,6 +23,12 @@ public interface IProjectProvider
 
     Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<NativeIssueComment>> ListIssueCommentsAsync(Uri apiBaseUri, long id, int issueNumber, string token,
+        in CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("Issue discussion is unavailable from this provider.");
+    }
+
     async IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamIssuesAsync(Uri apiBaseUri, long id, string token,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {

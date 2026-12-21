@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "Rechercher des groupes ou des projets",
     "DiscoverRepositories": "Découvrir des dépôts Git"
   },
+  "References": {
+    "Open": "Ouvrir la référence",
+    "Placeholder": "#1, &1, !1 ou owner/repo/#1",
+    "ReferenceChanged": "L’objet de projet référencé n’est plus disponible. Réessayez."
+  },
   "Reviews": {
+    "Refresh": "Actualiser les revues",
+    "NativeReference": "PR / MR native",
+    "OpenNative": "Ouvrir la revue native",
+    "CurrentCandidate": "Candidat actuel",
+    "CandidateHistory": "Historique des révisions du candidat",
     "Title": "Revues",
     "AllReviews": "Toutes les revues",
     "PrMr": "PR / MR",
@@ -65,6 +75,7 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "IssueScope": "Contexte du ticket",
     "SelectProject": "Sélectionnez un projet enregistré.",
     "ProjectScope": "Projet",
     "TaskScope": "Tâche",
@@ -267,6 +278,31 @@
     "ConnectProviderToSync": "Connectez-vous pour synchroniser les Issues."
   },
   "Issues": {
+    "OpenDetail": "Ouvrir le ticket",
+    "BackToList": "Retour aux tickets",
+    "NativeReference": "Natif",
+    "OpenNative": "Ouvrir le ticket natif",
+    "Discussion": "Discussion",
+    "DiscussionNotLoaded": "Discussion non chargée",
+    "NoDiscussion": "Aucun commentaire",
+    "OriginalContent": "Contenu original",
+    "Definition": "Définition du ticket",
+    "AnalysisReady": "Définition prête",
+    "AnalysisNeedsInput": "Clarification requise",
+    "AnalysisStale": "Définition obsolète",
+    "AnalysisFailed": "Échec de l’analyse",
+    "AnalysisMissing": "Non analysé",
+    "AnalysisGuidance": "Instructions facultatives pour l’analyse ou la révision",
+    "AnalyzeDefinition": "Générer / réviser la définition",
+    "NoDefinition": "Aucune définition n’a été générée.",
+    "Background": "Contexte",
+    "Requirements": "Exigences",
+    "OpenQuestions": "Questions ouvertes",
+    "SourceRevision": "Révision source",
+    "ImportedDefinition": "Importé des exigences figées",
+    "NativeHistory": "Historique des observations natives",
+    "LinkedTasks": "Tâches liées",
+    "History": "Historique",
     "Tab": "Issues",
     "SearchPlaceholder": "Rechercher des Issues",
     "Candidates": "Candidats",

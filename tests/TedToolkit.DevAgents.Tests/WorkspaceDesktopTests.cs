@@ -248,7 +248,7 @@ internal sealed class WorkspaceDesktopTests
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var issue = fixture.Service.State.Projects.Single().Issues.Issues.Single();
         var source = new TaskIssueSelection(issue.Issue.Id, issue.Revision);
-        var task = new PreparedTask(Guid.NewGuid(), 1,
+        var task = new PreparedTask(1,
             [new(1, "development", "Implement result", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),], null);
         var preparation = new TaskPreparation(Guid.NewGuid(), [source,], "main", false, PreparationStatus.NeedsInput, [], [],
             [new(source.IssueId, "requirement", "Which outcome should be used?"),], null, null);
@@ -327,7 +327,7 @@ internal sealed class WorkspaceDesktopTests
             throw new NotSupportedException();
         }
 
-        public Task QueueAsync(RepositoryIdentity project, Guid id, CancellationToken cancellationToken)
+        public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
         }

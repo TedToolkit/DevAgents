@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "グループまたはプロジェクトを検索",
     "DiscoverRepositories": "Git リポジトリを検出"
   },
+  "References": {
+    "Open": "参照を開く",
+    "Placeholder": "#1、&1、!1 または owner/repo/#1",
+    "ReferenceChanged": "参照先のプロジェクトオブジェクトは利用できなくなりました。再試行してください。"
+  },
   "Reviews": {
+    "Refresh": "レビューを更新",
+    "NativeReference": "ネイティブ PR / MR",
+    "OpenNative": "ネイティブレビューを開く",
+    "CurrentCandidate": "現在の候補",
+    "CandidateHistory": "候補リビジョンの履歴",
     "Title": "レビュー",
     "AllReviews": "すべてのレビュー",
     "PrMr": "PR / MR",
@@ -65,6 +75,7 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "IssueScope": "Issue スコープ",
     "SelectProject": "登録済みプロジェクトを選択してください。",
     "ProjectScope": "プロジェクト",
     "TaskScope": "タスク",
@@ -267,6 +278,31 @@
     "ConnectProviderToSync": "接続して Issue を同期します。"
   },
   "Issues": {
+    "OpenDetail": "Issue を開く",
+    "BackToList": "Issue 一覧に戻る",
+    "NativeReference": "ネイティブ",
+    "OpenNative": "ネイティブ Issue を開く",
+    "Discussion": "ディスカッション",
+    "DiscussionNotLoaded": "ディスカッションは未読み込みです",
+    "NoDiscussion": "コメントなし",
+    "OriginalContent": "元の Issue 内容",
+    "Definition": "Issue 定義",
+    "AnalysisReady": "定義の準備完了",
+    "AnalysisNeedsInput": "確認が必要",
+    "AnalysisStale": "定義が古くなっています",
+    "AnalysisFailed": "分析に失敗しました",
+    "AnalysisMissing": "未分析",
+    "AnalysisGuidance": "分析や改訂のための任意の指示",
+    "AnalyzeDefinition": "定義を生成 / 改訂",
+    "NoDefinition": "Issue 定義はまだ生成されていません。",
+    "Background": "背景",
+    "Requirements": "要件",
+    "OpenQuestions": "未解決の質問",
+    "SourceRevision": "ソースのリビジョン",
+    "ImportedDefinition": "固定済み要件からインポート",
+    "NativeHistory": "ネイティブの観測履歴",
+    "LinkedTasks": "関連タスク",
+    "History": "履歴",
     "Tab": "Issues",
     "SearchPlaceholder": "Issue を検索",
     "Candidates": "候補",

@@ -24,7 +24,8 @@ namespace TedToolkit.DevAgents.Application.Workspaces;
 [Singleton]
 public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
     IEnumerable<IProjectProvider> providers, IGitCheckoutInspector git, IWorkspaceHistoryStore history,
-    ILogger<WorkspaceService> logger, IConnectionCatalogStore catalogStore, IWorkspaceCacheStore? cache = null)
+    ILogger<WorkspaceService> logger, IConnectionCatalogStore catalogStore, IWorkspaceCacheStore? cache = null,
+    IManagedProjectStore? managedObjects = null)
     : IWorkspaceService, IDisposable
 {
     private readonly ConnectionService _connections = new(catalogStore, credentials, providers);
@@ -796,6 +797,29 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             return;
         }
 
+        // Claim managed Issue state before acquiring Workspace authority, as in analysis and Task admission.
+        IManagedProjectClaim? objectClaim = null;
+        if (managedObjects is not null && observation.State == IssueSyncState.Fresh)
+        {
+            try
+            {
+                objectClaim = await managedObjects.ClaimAsync(project.ProjectStateId, project.Identity,
+                    WorkspacePaths.Resolve(root, project.CheckoutPath), cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException
+                or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                localDiagnostic = "Managed Issue identities could not be persisted. Refresh to retry.";
+                LogSynchronizationFailed(project.Identity.RepositoryId, exception.GetType().Name);
+            }
+        }
+
+        await using var objectLifetime = (objectClaim as IAsyncDisposable ?? Stream.Null).ConfigureAwait(false);
+
         try
         {
             await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
@@ -875,7 +899,24 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
             }
 
-            slot.Observation = new(registration, guidance, Reevaluate(observation, registration, connection.AccountId), localDiagnostic);
+            var currentObservation = Reevaluate(observation, registration, connection.AccountId);
+            if (objectClaim is not null && registration.ProjectStateId == project.ProjectStateId
+                && registration.CheckoutPath == project.CheckoutPath)
+            {
+                try
+                {
+                    await objectClaim.WriteAsync(objectClaim.Data.ObserveIssues(currentObservation.Issues), CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException
+                    or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    localDiagnostic = "Managed Issue identities could not be persisted. Refresh to retry.";
+                    LogSynchronizationFailed(project.Identity.RepositoryId, exception.GetType().Name);
+                }
+            }
+
+            slot.Observation = new(registration, guidance, currentObservation, localDiagnostic);
             if (observation.State == IssueSyncState.Fresh)
             {
                 LogSynchronizationCompleted(project.Identity.RepositoryId);
@@ -1743,13 +1784,14 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     internal async Task<T> WithChatProjectAsync<T>(ChatContext context, string? targetBranch,
         Func<ChatProjectContext, string, CancellationToken, Task<T>> action, CancellationToken cancellationToken,
-        bool includeGuidance = true)
+        bool includeGuidance = true, long? discussionIssueId = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var manifest = RequireManifest();
             var registration = Project(context.Project);
-            if (registration.ProjectStateId != context.WorkspaceId)
+            if (manifest.WorkspaceId != context.WorkspaceId && registration.ProjectStateId != context.WorkspaceId)
             {
                 throw new InvalidOperationException("The selected Project changed.");
             }
@@ -1774,6 +1816,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
             var branch = targetBranch ?? registration.TargetBranchOverride ?? repository.DefaultBranch;
             IReadOnlyDictionary<string, string> guidance = new Dictionary<string, string>();
+            string? targetRevision = null;
             if (includeGuidance)
             {
                 var target = await ReadBranchAsync(directory, context.Project, branch, token, cancellationToken).ConfigureAwait(false);
@@ -1783,13 +1826,23 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
 
                 guidance = target.Guidance;
+                targetRevision = target.Revision;
             }
 
             var issues = await Provider(context.Project.Provider)
                 .ListIssuesAsync(context.Project.ApiBaseUri, context.Project.RepositoryId, token, cancellationToken).ConfigureAwait(false);
+            NativeIssueDiscussion? discussion = null;
+            if (discussionIssueId is { } issueId)
+            {
+                var issue = issues.SingleOrDefault(item => item.Id == issueId)
+                    ?? throw new InvalidOperationException("The selected native Issue is unavailable.");
+                discussion = await ReadDiscussionAsync(context.Project, issue, token, cancellationToken).ConfigureAwait(false);
+            }
+
             var binding = FormattableString.Invariant($"{connection.Id:N}|{connection.CredentialId:N}|{connection.AccountId}");
             var authority = ChatProjectData.Digest($"{binding}|{Fingerprint(token)}|{directory}|{registration.RemoteName}");
-            var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority);
+            var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority,
+                targetRevision, discussion);
             return await action(captured, token, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -1817,7 +1870,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     internal async Task CheckChatTextWhileAuthorityHeldAsync(ChatContext context, string text, CancellationToken cancellationToken)
     {
         var manifest = RequireManifest();
-        if (manifest.Projects.All(item => item.Identity != context.Project || item.ProjectStateId != context.WorkspaceId))
+        if (manifest.Projects.FirstOrDefault(item => item.Identity == context.Project) is not { } registration
+            || (manifest.WorkspaceId != context.WorkspaceId && registration.ProjectStateId != context.WorkspaceId))
         {
             throw new InvalidOperationException("The selected Workspace or Project changed.");
         }
@@ -1836,14 +1890,15 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     internal Task<TaskBranchContext> ReadTaskBranchAsync(TaskWorkspaceContext context, string branch,
         in CancellationToken cancellationToken)
     {
-        return WithTaskAuthorityAsync(context, (token, cancellation) =>
+        return WithTaskAuthorityAsync(context, (token, _, cancellation) =>
             ReadBranchAsync(context.WorkingDirectory, context.Registration.Identity, branch, token, cancellation), cancellationToken);
     }
 
     internal async Task CommitTaskContextAsync(TaskWorkspaceContext context, IReadOnlyDictionary<string, string> targets,
-        Func<CancellationToken, Task> commit, CancellationToken cancellationToken)
+        Func<CancellationToken, Task> commit, CancellationToken cancellationToken,
+        IReadOnlyList<NativeIssueDiscussion>? discussions = null)
     {
-        await WithTaskAuthorityAsync(context, async (token, cancellation) =>
+        await WithTaskAuthorityAsync(context, async (token, sources, cancellation) =>
         {
             var projectProvider = Provider(context.Registration.Identity.Provider);
             foreach (var target in targets)
@@ -1856,12 +1911,61 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
             }
 
+            foreach (var discussion in discussions ?? [])
+            {
+                var source = sources.SingleOrDefault(item => item.Reference == discussion.Source)
+                    ?? throw new InvalidOperationException("An Issue discussion source was superseded.");
+                var verified = await ReadDiscussionAsync(context.Registration.Identity, source.Issue, token, cancellation)
+                    .ConfigureAwait(false);
+                if (!verified.IsAvailable || !discussion.IsAvailable || verified.Digest != discussion.Digest)
+                {
+                    throw new InvalidOperationException("Native Issue discussion changed during Task preparation. Analyze again.");
+                }
+            }
+
             await commit(cancellation).ConfigureAwait(false);
             return true;
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<T> WithTaskAuthorityAsync<T>(TaskWorkspaceContext context, Func<string, CancellationToken, Task<T>> action,
+    internal Task<IReadOnlyDictionary<long, NativeIssueDiscussion>> ReadTaskDiscussionsAsync(TaskWorkspaceContext context,
+        in CancellationToken cancellationToken)
+    {
+        return WithTaskAuthorityAsync<IReadOnlyDictionary<long, NativeIssueDiscussion>>(context, async (token, sources, cancellation) =>
+        {
+            var discussions = new Dictionary<long, NativeIssueDiscussion>();
+            foreach (var source in sources)
+            {
+                discussions.Add(source.Issue.Id, await ReadDiscussionAsync(context.Registration.Identity, source.Issue,
+                    token, cancellation).ConfigureAwait(false));
+            }
+
+            return discussions;
+        }, cancellationToken);
+    }
+
+    private async Task<NativeIssueDiscussion> ReadDiscussionAsync(RepositoryIdentity project, NativeIssue issue,
+        string token, CancellationToken cancellationToken)
+    {
+        var source = new TaskIssueSelection(issue.Id, IssueIntake.Revision(issue, project.RepositoryId));
+        try
+        {
+            var comments = await Provider(project.Provider).ListIssueCommentsAsync(project.ApiBaseUri, project.RepositoryId,
+                issue.Number, token, cancellationToken).ConfigureAwait(false);
+            return IssueDiscussionEvidence.Create(source, issue.Author, comments);
+        }
+        catch (ProviderReadException exception) when (!exception.AuthorityInvalid)
+        {
+            return IssueDiscussionEvidence.Unavailable(source, issue.Author, exception.Message);
+        }
+        catch (NotSupportedException exception)
+        {
+            return IssueDiscussionEvidence.Unavailable(source, issue.Author, exception.Message);
+        }
+    }
+
+    private async Task<T> WithTaskAuthorityAsync<T>(TaskWorkspaceContext context,
+        Func<string, IReadOnlyList<ObservedIssue>, CancellationToken, Task<T>> action,
         CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -1906,8 +2010,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 .ListIssuesAsync(registration.Identity.ApiBaseUri, registration.Identity.RepositoryId, token, cancellationToken)
                 .ConfigureAwait(false);
             var fresh = IssueIntake.Observe(issues, registration, connection.AccountId);
-            SelectSources(fresh, context.Sources.Select(item => new TaskIssueSelection(item.Issue.Id, item.Revision)).ToArray());
-            return await action(token, cancellationToken).ConfigureAwait(false);
+            var sources = SelectSources(fresh, context.Sources.Select(item => item.Reference).ToArray());
+            return await action(token, sources, cancellationToken).ConfigureAwait(false);
         }
         finally
         {

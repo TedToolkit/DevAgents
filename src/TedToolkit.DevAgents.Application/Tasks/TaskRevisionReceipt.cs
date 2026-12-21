@@ -5,10 +5,13 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 namespace TedToolkit.DevAgents.Application.Tasks;
 
 public sealed record TaskRevisionReceipt(ChatContext Scope, Guid ProposalId, int ProposalRevision, int PreviousRevision,
     int DefinitionRevision, string PreviousDefinitionDigest, string DefinitionDigest, string PayloadDigest, string ContextDigest,
-    DateTimeOffset ApprovedAt, PreparationAttempt Attempt);
+    DateTimeOffset ApprovedAt, PreparationAttempt Attempt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool LegacyIdentity = false);

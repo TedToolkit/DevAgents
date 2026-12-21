@@ -42,7 +42,17 @@
     "SearchProjectsPlaceholder": "Search groups or projects",
     "DiscoverRepositories": "Discover Git repositories"
   },
+  "References": {
+    "Open": "Open reference",
+    "Placeholder": "#1, &1, !1 or owner/repo/#1",
+    "ReferenceChanged": "The referenced Project object is no longer available. Try again."
+  },
   "Reviews": {
+    "Refresh": "Refresh Reviews",
+    "NativeReference": "Native PR / MR",
+    "OpenNative": "Open native review",
+    "CurrentCandidate": "Current candidate",
+    "CandidateHistory": "Candidate revision history",
     "Title": "Reviews",
     "AllReviews": "All reviews",
     "PrMr": "PR / MR",
@@ -65,6 +75,7 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "IssueScope": "Issue scope",
     "SelectProject": "Select a registered project.",
     "ProjectScope": "Project",
     "TaskScope": "Task",
@@ -267,6 +278,31 @@
     "ConnectProviderToSync": "Connect to synchronize Issues."
   },
   "Issues": {
+    "OpenDetail": "Open Issue",
+    "BackToList": "Back to Issues",
+    "NativeReference": "Native",
+    "OpenNative": "Open native Issue",
+    "Discussion": "Discussion",
+    "DiscussionNotLoaded": "Discussion not loaded",
+    "NoDiscussion": "No comments",
+    "OriginalContent": "Original Issue content",
+    "Definition": "Issue Definition",
+    "AnalysisReady": "Definition ready",
+    "AnalysisNeedsInput": "Clarification required",
+    "AnalysisStale": "Definition is stale",
+    "AnalysisFailed": "Analysis failed",
+    "AnalysisMissing": "Definition not analyzed",
+    "AnalysisGuidance": "Optional guidance for analysis or revision",
+    "AnalyzeDefinition": "Generate / revise definition",
+    "NoDefinition": "No Issue Definition has been generated.",
+    "Background": "Background",
+    "Requirements": "Requirements",
+    "OpenQuestions": "Open questions",
+    "SourceRevision": "Source revision",
+    "ImportedDefinition": "Imported from frozen requirements",
+    "NativeHistory": "Native observation history",
+    "LinkedTasks": "Linked Tasks",
+    "History": "History",
     "Tab": "Issues",
     "SearchPlaceholder": "Search Issues",
     "Candidates": "Candidates",

@@ -29,10 +29,23 @@ internal sealed class ApplyTests
             [Delivery("first", source, "r1", "One"), Delivery("second", source, "r2", "Two"),]);
         var applied = Apply(Empty(), preparation, proposal, _targets);
         await Assert.That(applied.Tasks.Count).IsEqualTo(2);
+        await Assert.That(applied.Tasks[0].Reference).IsEqualTo("&1");
+        await Assert.That(applied.Tasks[1].Reference).IsEqualTo("&2");
         await Assert.That(applied.Tasks.Select(task => task.Id).Distinct().Count()).IsEqualTo(2);
         await Assert.That(applied.Tasks.All(task => task.Current.Sources[0].Source.Revision == source.Revision)).IsTrue();
         await Assert.That(applied.Tasks.All(task => task.QueueOrder is null)).IsTrue();
         await Assert.That(applied.Inventories[0].Requirements.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task TaskAllocationRetainsHighWaterAfterUnavailableIdentifiersAsync()
+    {
+        var source = Source(10);
+        var result = Apply(Empty() with { TaskHighWater = 7, }, Prepare([source,]),
+            Plan([source,], [Delivery("first", source, "r1", "One"),]), _targets);
+        await Assert.That(result.Tasks.Single().Id).IsEqualTo(8);
+        await Assert.That(result.TaskHighWater).IsEqualTo(8);
+        await Assert.That(result.Tasks.Single().LegacyId).IsNull();
     }
 
     /// <summary>

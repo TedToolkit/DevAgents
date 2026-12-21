@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
@@ -56,8 +57,8 @@ internal static class RepositoryLocalProjectStore
         var configuration = await ReadAsync<ProjectConfiguration>(ConfigurationPath(checkout), cancellationToken).ConfigureAwait(false);
         if (configuration is not null && (configuration.SchemaVersion != 1 || configuration.ProjectStateId == Guid.Empty
             || configuration.Identity is null || configuration.Identity.RepositoryId <= 0
-            || configuration.Identity.ApiBaseUri is not { IsAbsoluteUri: true, }
-            || !Enum.IsDefined(configuration.Identity.Provider) || configuration.ConnectionId == Guid.Empty
+            || !ProviderEndpoints.IsValidApiBaseUri(configuration.Identity.Provider, configuration.Identity.ApiBaseUri)
+            || configuration.ConnectionId == Guid.Empty
             || configuration.ExpectedAccountId is not > 0
             || configuration.IssueSyncIntervalSeconds is <= 0))
         {
@@ -65,6 +66,19 @@ internal static class RepositoryLocalProjectStore
         }
 
         return configuration;
+    }
+
+    internal static async Task RequireActiveProjectAsync(string checkout, Guid projectStateId, RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        var configuration = await ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
+        if (configuration is { Removed: not true, RelinkSource: null, RelinkDestination: null, }
+            && configuration.ProjectStateId == projectStateId && configuration.Identity == project)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("The checkout no longer owns this active DevAgents Project. Reopen the Project.");
     }
 
     internal static async Task PrepareAsync(string checkout, ProjectRegistration project, CancellationToken cancellationToken)
@@ -138,10 +152,14 @@ internal static class RepositoryLocalProjectStore
         await ProjectStoragePaths.InitializeAsync(sourcePath, cancellationToken).ConfigureAwait(false);
         await ProjectStoragePaths.InitializeAsync(destinationPath, cancellationToken).ConfigureAwait(false);
         RequireRelinkIdle(sourcePath);
-        await using var sourceTasks = ClaimHistory(ProjectStoragePaths.TaskStateFile(sourcePath)).ConfigureAwait(false);
-        await using var destinationTasks = ClaimHistory(ProjectStoragePaths.TaskStateFile(destinationPath)).ConfigureAwait(false);
         await using var sourceChat = ClaimHistory(ProjectStoragePaths.ConversationStateFile(sourcePath)).ConfigureAwait(false);
+        await using var sourceTasks = ClaimHistory(ProjectStoragePaths.TaskStateFile(sourcePath)).ConfigureAwait(false);
+        await using var sourceIssues = ClaimHistory(Path.Combine(ProjectStoragePaths.SubdirectoryFor(sourcePath, "issues"), "state.json"))
+            .ConfigureAwait(false);
         await using var destinationChat = ClaimHistory(ProjectStoragePaths.ConversationStateFile(destinationPath)).ConfigureAwait(false);
+        await using var destinationTasks = ClaimHistory(ProjectStoragePaths.TaskStateFile(destinationPath)).ConfigureAwait(false);
+        await using var destinationIssues = ClaimHistory(
+            Path.Combine(ProjectStoragePaths.SubdirectoryFor(destinationPath, "issues"), "state.json")).ConfigureAwait(false);
         if (current?.RelinkSource != sourcePath || current.Removed != true)
         {
             current = await WriteRegistrationAsync(destinationPath, project, sourcePath, cancellationToken).ConfigureAwait(false);
@@ -188,12 +206,31 @@ internal static class RepositoryLocalProjectStore
                 throw new InvalidOperationException("Resolve the previous checkout's managed execution artifacts before relinking.");
             }
         }
+
+        var conversations = ProjectStoragePaths.SubdirectoryFor(source, "conversations");
+        if (!Directory.Exists(conversations) || !Directory.EnumerateFileSystemEntries(conversations).Any(path =>
+                Path.GetFileName(path) is not ("state.json" or "state.json.lock" or "project.json" or "project.json.lock")))
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("Resolve the previous checkout's unmanaged conversation artifacts before relinking.");
     }
 
     private static async Task CopyHistoryForRelinkAsync(string source, string destination, CancellationToken cancellationToken)
     {
-        await CopyFileAsync(ProjectStoragePaths.TaskStateFile(source), ProjectStoragePaths.TaskStateFile(destination),
-            cancellationToken).ConfigureAwait(false);
+        RequireRelinkIdle(source);
+        await CopyFileAsync(ProjectStoragePaths.TaskStateFile(source), ProjectStoragePaths.TaskStateFile(destination), cancellationToken)
+            .ConfigureAwait(false);
+        await CopyFileAsync(ProjectStoragePaths.TaskStateFile(source) + ".v2", ProjectStoragePaths.TaskStateFile(destination) + ".v2",
+            cancellationToken)
+            .ConfigureAwait(false);
+        await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "issues"), "state.json"),
+            Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "issues"), "state.json"), cancellationToken)
+            .ConfigureAwait(false);
+        await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "conversations"), "project.json"),
+            Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "conversations"), "project.json"), cancellationToken)
+            .ConfigureAwait(false);
         await CopyFileAsync(ProjectStoragePaths.ConversationStateFile(source),
             ProjectStoragePaths.ConversationStateFile(destination), cancellationToken).ConfigureAwait(false);
 
@@ -306,7 +343,7 @@ internal static class RepositoryLocalProjectStore
     {
         internal bool IsActive()
         {
-            return Removed != true && RelinkSource is null;
+            return Removed != true && RelinkSource is null && RelinkDestination is null;
         }
 
         internal bool Matches(ProjectRegistration project)
