@@ -152,19 +152,33 @@ internal sealed class ProjectGuidanceTests
     {
         using var fixture = new WorkspaceFixture();
         await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "remote", "add", "origin", "https://github.com/owner/repo.git").ConfigureAwait(false);
         await GitAsync(fixture.Checkout, "-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false",
             "commit", "--allow-empty", "-m", "Initial").ConfigureAwait(false);
         var linked = Path.Combine(fixture.Checkout, ".devagents", "worktrees", "task");
         Directory.CreateDirectory(Path.GetDirectoryName(linked)!);
         await GitAsync(fixture.Checkout, "worktree", "add", "--detach", linked).ConfigureAwait(false);
         var manifests = fixture.Store;
-        var document = await manifests.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         using var service = new WorkspaceService(manifests, fixture, fixture, new GitCheckoutInspector(), fixture,
             NullLogger<WorkspaceService>.Instance);
 
+        await service.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await service.ConnectAsync("fixture-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var identity = await service.RegisterAsync(fixture.Checkout, "origin", service.State.Connections.Single().Connection.Id, false,
+            CancellationToken.None).ConfigureAwait(false);
+        var stateId = service.State.Projects.Single().Registration.ProjectStateId;
+        var viewId = service.State.Manifest!.WorkspaceId;
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        var ignored = await GitAsync(fixture.Checkout, "check-ignore", ".devagents/project.json", ".devagents/worktrees/task")
+            .ConfigureAwait(false);
+        await Assert.That(ignored).Contains(".devagents/project.json");
+        await Assert.That(ignored).Contains(".devagents/worktrees/task");
+        await Assert.That((await GitAsync(fixture.Checkout, "status", "--short").ConfigureAwait(false)).Trim()).IsEqualTo("");
         await service.OpenAsync(linked, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(service.State.Root).IsEqualTo(WorkspacePaths.Resolve(fixture.Checkout, "."));
-        await Assert.That(service.State.Manifest!.WorkspaceId).IsEqualTo(document.Manifest.WorkspaceId);
+        await Assert.That(service.State.Manifest!.WorkspaceId).IsEqualTo(viewId);
+        await Assert.That(service.State.Projects.Single().Registration.Identity).IsEqualTo(identity);
+        await Assert.That(service.State.Projects.Single().Registration.ProjectStateId).IsEqualTo(stateId);
         await Assert.That(service.State.DiscoveredCheckouts.Single().RelativePath).IsEqualTo(".");
     }
 

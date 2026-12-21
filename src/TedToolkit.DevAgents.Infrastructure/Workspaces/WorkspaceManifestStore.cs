@@ -74,7 +74,25 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                 throw new InvalidOperationException("The checkout has a different repository-local registration.");
             }
 
-            desired.Add(project with { ProjectStateId = local?.ProjectStateId ?? NonemptyId(project.ProjectStateId), });
+            var binding = manifest.Connections.FirstOrDefault(item => item.Id == project.ConnectionId);
+            var expectedAccount = project.ExpectedAccountId;
+            if (local?.ConnectionId != project.ConnectionId)
+            {
+                expectedAccount = binding?.AccountId ?? expectedAccount;
+            }
+
+            expectedAccount ??= local?.ExpectedAccountId ?? binding?.AccountId;
+            if (binding is not null && (binding.AccountId != expectedAccount || binding.Provider != project.Identity.Provider
+                || binding.ApiBaseUri != project.Identity.ApiBaseUri))
+            {
+                throw new InvalidOperationException("The project's selected Connection has incompatible repository authority.");
+            }
+
+            desired.Add(project with
+            {
+                ProjectStateId = local?.ProjectStateId ?? NonemptyId(project.ProjectStateId),
+                ExpectedAccountId = expectedAccount,
+            });
         }
 
         await MergeConnectionsAsync(claim, manifest.Connections, cancellationToken).ConfigureAwait(false);
@@ -111,7 +129,8 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
         }
 
         var bindings = catalog.Connections.OrderBy(item => item.Id)
-            .Select(item => new GitHubConnection(item.Id, item.Provider, item.ApiBaseUri, item.AccountId, item.LastKnownLogin)).ToArray();
+            .Select(item => new GitHubConnection(item.Id, item.Provider, item.ApiBaseUri, item.AccountId, item.LastKnownLogin)
+                { CredentialId = item.CredentialId, }).ToArray();
         var workspaceId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(WorkspacePaths.Resolve(root, "."))).AsSpan(0, 16));
         var manifest = new WorkspaceManifest(1, workspaceId, bindings, projects);
         Validate(root, manifest);
@@ -159,7 +178,13 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                         continue;
                     }
 
-                    var migrated = project with { CheckoutPath = relative, ProjectStateId = legacy.WorkspaceId, };
+                    var binding = legacy.Connections.FirstOrDefault(item => item.Id == project.ConnectionId);
+                    var migrated = project with
+                    {
+                        CheckoutPath = relative,
+                        ProjectStateId = legacy.WorkspaceId,
+                        ExpectedAccountId = project.ExpectedAccountId ?? binding?.AccountId,
+                    };
                     if (migrations.TryGetValue(checkout, out var previous) && !SameRegistration(previous, migrated))
                     {
                         throw new InvalidDataException("Multiple legacy Workspaces contain different registrations for the same checkout.");
@@ -170,7 +195,9 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
 
                 foreach (var connection in legacy.Connections)
                 {
-                    if (legacyConnections.TryGetValue(connection.Id, out var previous) && previous != connection)
+                    if (legacyConnections.TryGetValue(connection.Id, out var previous)
+                        && (previous.Provider != connection.Provider || previous.ApiBaseUri != connection.ApiBaseUri
+                            || previous.AccountId != connection.AccountId))
                     {
                         throw new InvalidDataException("Legacy Workspaces contain conflicting Connection identities.");
                     }
@@ -212,6 +239,11 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                 if (existing.Provider != connection.Provider || existing.ApiBaseUri != connection.ApiBaseUri
                     || existing.AccountId != connection.AccountId)
                 {
+                    if (preserveExisting)
+                    {
+                        continue;
+                    }
+
                     throw new InvalidDataException("The Connection identity conflicts with the application catalog.");
                 }
 
@@ -223,7 +255,7 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
             else
             {
                 bindings.Add(connection.Id, new(connection.Id, connection.Provider, connection.ApiBaseUri, connection.AccountId,
-                    connection.LastKnownLogin, connection.LastKnownLogin, connection.Id));
+                    connection.LastKnownLogin, connection.LastKnownLogin, connection.CredentialId ?? connection.Id));
             }
         }
 
@@ -268,7 +300,8 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
         {
             if (project is null || project.Identity is null || !identities.Add(project.Identity)
                 || !ValidIdentity(project.Identity.Provider, project.Identity.ApiBaseUri) || project.Identity.RepositoryId <= 0
-                || project.ConnectionId == Guid.Empty || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
+                || project.ConnectionId == Guid.Empty || project.ExpectedAccountId is <= 0
+                || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
                 || string.IsNullOrWhiteSpace(project.LastKnownFullName) || string.IsNullOrWhiteSpace(project.LastKnownDefaultBranch)
                 || string.IsNullOrWhiteSpace(project.RemoteName) || project.Intake?.RequiredLabelIds is null
                 || project.Intake.RequiredLabelIds.Any(id => id <= 0)

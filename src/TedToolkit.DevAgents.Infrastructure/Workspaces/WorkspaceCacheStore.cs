@@ -31,7 +31,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         _directory = directory;
     }
 
-    public async Task<CachedProjectObservation?> ReadAsync(string checkout, ProjectRegistration project,
+    public async Task<CachedProjectObservation?> ReadAsync(string checkout, ProjectRegistration project, Guid credentialId,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -39,11 +39,11 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         var current = await RepositoryLocalProjectStore.ReadAsync<ProjectObservationCache>(path, cancellationToken).ConfigureAwait(false);
         if (current is not null)
         {
-            return Matches(current, project) ? current.Observation : null;
+            return Matches(current, project, credentialId) ? current.Observation : null;
         }
 
         var legacyPath = Path.Combine(_directory, $"{project.ProjectStateId:N}.json");
-        if (!File.Exists(legacyPath))
+        if (credentialId != project.ConnectionId || !File.Exists(legacyPath))
         {
             return null;
         }
@@ -54,13 +54,13 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
             ? legacy.Projects.FirstOrDefault(item => item.Identity == project.Identity) : null;
         if (observation is not null)
         {
-            await WriteAsync(checkout, project, observation, cancellationToken).ConfigureAwait(false);
+            await WriteAsync(checkout, project, credentialId, observation, cancellationToken).ConfigureAwait(false);
         }
 
         return observation;
     }
 
-    public async Task WriteAsync(string checkout, ProjectRegistration project, CachedProjectObservation observation,
+    public async Task WriteAsync(string checkout, ProjectRegistration project, Guid credentialId, CachedProjectObservation observation,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(observation);
@@ -79,7 +79,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
             var path = LocalPath(checkout);
             var existing = await RepositoryLocalProjectStore.ReadAsync<ProjectObservationCache>(path, cancellationToken)
                 .ConfigureAwait(false);
-            if (existing is not null && Matches(existing, project)
+            if (existing is not null && Matches(existing, project, credentialId)
                 && existing.Observation.Issues.FinishedAt > observation.Issues.FinishedAt)
             {
                 return;
@@ -87,7 +87,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
 
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await RepositoryLocalProjectStore.WriteAsync(path,
-                new ProjectObservationCache(1, project.ProjectStateId, project.ConnectionId, observation), cancellationToken)
+                new ProjectObservationCache(1, project.ProjectStateId, project.ConnectionId, credentialId, observation), cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -113,12 +113,12 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         return Path.Combine(ProjectStoragePaths.SubdirectoryFor(checkout, "issues"), "observation.json");
     }
 
-    private static bool Matches(ProjectObservationCache cache, ProjectRegistration project)
+    private static bool Matches(ProjectObservationCache cache, ProjectRegistration project, in Guid credentialId)
     {
         return cache.SchemaVersion == 1 && cache.ProjectStateId == project.ProjectStateId && cache.ConnectionId == project.ConnectionId
-            && cache.Observation is not null && cache.Observation.Identity == project.Identity;
+            && cache.CredentialId == credentialId && cache.Observation is not null && cache.Observation.Identity == project.Identity;
     }
 
-    private sealed record ProjectObservationCache(int SchemaVersion, Guid ProjectStateId, Guid ConnectionId,
+    private sealed record ProjectObservationCache(int SchemaVersion, Guid ProjectStateId, Guid ConnectionId, Guid CredentialId,
         CachedProjectObservation Observation);
 }

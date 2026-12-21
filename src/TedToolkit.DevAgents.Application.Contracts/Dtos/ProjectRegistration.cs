@@ -12,4 +12,6 @@ public sealed record ProjectRegistration(RepositoryIdentity Identity, Guid Conne
     IssueIntakeRule Intake, int IssueSyncIntervalSeconds)
 {
     public Guid ProjectStateId { get; init; }
+
+    public long? ExpectedAccountId { get; init; }
 }

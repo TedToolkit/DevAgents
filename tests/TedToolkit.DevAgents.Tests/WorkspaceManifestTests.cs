@@ -9,6 +9,7 @@ using System.Text.Json;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Workspaces;
+using TedToolkit.DevAgents.Infrastructure.Connections;
 using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
@@ -105,6 +106,20 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(relocated.Manifest.Projects.Single().Identity).IsEqualTo(original.Identity);
         await Assert.That(relocated.Manifest.Projects.Single().ConnectionId).IsEqualTo(original.ConnectionId);
         await Assert.That(relocated.Manifest.Connections.Count).IsEqualTo(0);
+
+        var catalog = new ConnectionCatalogStore(copy.CatalogPath);
+        var claim = await catalog.ClaimAsync(CancellationToken.None).ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var conflicting = new TedToolkit.DevAgents.Application.Connections.CatalogConnection(original.ConnectionId,
+                original.Identity.Provider, original.Identity.ApiBaseUri, 99, "different", "different", Guid.NewGuid());
+            await claim.WriteAsync(claim.Catalog with { Connections = [conflicting,], }, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        await copy.Service.OpenAsync(copy.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(copy.Service.State.Projects.Single().Registration.ExpectedAccountId).IsEqualTo(original.ExpectedAccountId);
+        await Assert.That(copy.Service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Disconnected);
+        await Assert.That(copy.Reads).IsEqualTo(0);
     }
 
     /// <summary>Legacy workspace migrations retain the original history key and converge on repeated openings.</summary>

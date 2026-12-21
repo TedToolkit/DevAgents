@@ -43,7 +43,11 @@ internal static class RepositoryLocalProjectStore
         return new(configuration.Identity, configuration.ConnectionId, snapshot.OwnerId, snapshot.FullName, snapshot.DefaultBranch,
             relative, configuration.RemoteName ?? "origin", configuration.TargetBranchOverride,
             configuration.Intake ?? IssueIntakeRule.Default,
-            configuration.IssueSyncIntervalSeconds ?? 60) { ProjectStateId = configuration.ProjectStateId, };
+            configuration.IssueSyncIntervalSeconds ?? 60)
+        {
+            ProjectStateId = configuration.ProjectStateId,
+            ExpectedAccountId = configuration.ExpectedAccountId,
+        };
     }
 
     internal static Task<ProjectConfiguration?> ReadConfigurationAsync(string checkout, in CancellationToken cancellationToken)
@@ -68,6 +72,7 @@ internal static class RepositoryLocalProjectStore
             project.LastKnownDefaultBranch);
         await WriteAsync(SnapshotPath(checkout), snapshot, cancellationToken).ConfigureAwait(false);
         var replacement = new ProjectConfiguration(1, project.ProjectStateId, project.Identity, project.ConnectionId,
+            project.ExpectedAccountId,
             project.RemoteName == "origin" ? null : project.RemoteName, project.TargetBranchOverride,
             IsDefaultIntake(project.Intake) ? null : project.Intake,
             project.IssueSyncIntervalSeconds == 60 ? null : project.IssueSyncIntervalSeconds,
@@ -138,6 +143,7 @@ internal static class RepositoryLocalProjectStore
             || configuration.Identity is null || configuration.Identity.RepositoryId <= 0
             || configuration.Identity.ApiBaseUri is not { IsAbsoluteUri: true, }
             || !Enum.IsDefined(configuration.Identity.Provider) || configuration.ConnectionId == Guid.Empty
+            || configuration.ExpectedAccountId is <= 0
             || configuration.IssueSyncIntervalSeconds is <= 0))
         {
             throw new InvalidDataException("Unsupported or invalid repository-local project configuration.");
@@ -158,7 +164,8 @@ internal static class RepositoryLocalProjectStore
     }
 
     internal sealed record ProjectConfiguration(int SchemaVersion, Guid ProjectStateId, RepositoryIdentity Identity, Guid ConnectionId,
-        string? RemoteName, string? TargetBranchOverride, IssueIntakeRule? Intake, int? IssueSyncIntervalSeconds, bool? Removed);
+        long? ExpectedAccountId, string? RemoteName, string? TargetBranchOverride, IssueIntakeRule? Intake, int? IssueSyncIntervalSeconds,
+        bool? Removed);
 
     private sealed record RepositorySnapshot(RepositoryIdentity Identity, long OwnerId, string FullName, string DefaultBranch);
 }
