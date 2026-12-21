@@ -36,7 +36,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
     {
         ArgumentNullException.ThrowIfNull(project);
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-        var path = LocalPath(checkout);
+        var path = ProjectStoragePaths.IssueObservationFile(checkout);
         var current = await RepositoryLocalProjectStore.ReadAsync<ProjectObservationCache>(path, cancellationToken).ConfigureAwait(false);
         if (current is not null)
         {
@@ -71,14 +71,14 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         {
             await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
             var configuration = await RepositoryLocalProjectStore.ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
-            if (configuration is null || configuration.Removed == true || configuration.Identity != project.Identity
-                || configuration.ProjectStateId != project.ProjectStateId || configuration.ConnectionId != project.ConnectionId
+            if (configuration?.IsActive() != true || !configuration.Matches(project)
+                || configuration.ConnectionId != project.ConnectionId
                 || observation.Identity != project.Identity)
             {
                 return;
             }
 
-            var path = LocalPath(checkout);
+            var path = ProjectStoragePaths.IssueObservationFile(checkout);
             var existing = await RepositoryLocalProjectStore.ReadAsync<ProjectObservationCache>(path, cancellationToken)
                 .ConfigureAwait(false);
             if (existing is not null && Matches(existing, project, credentialId)
@@ -108,11 +108,6 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
     public void Dispose()
     {
         _gate.Dispose();
-    }
-
-    private static string LocalPath(string checkout)
-    {
-        return Path.Combine(ProjectStoragePaths.SubdirectoryFor(checkout, "issues"), "observation.json");
     }
 
     private static bool Matches(ProjectObservationCache cache, ProjectRegistration project, in Guid credentialId)

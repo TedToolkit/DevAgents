@@ -37,6 +37,16 @@ public static class ProjectStoragePaths
         return directory;
     }
 
+    public static string TaskStateFile(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "tasks"), "state.json");
+    }
+
+    public static string IssueObservationFile(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "issues"), "observation.json");
+    }
+
     public static async Task<string> InitializeAsync(string checkout, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -45,39 +55,56 @@ public static class ProjectStoragePaths
         RequireOrdinaryDirectory(directory);
         var ignore = Path.Combine(directory, ".gitignore");
         RequireOrdinaryFile(ignore);
-        if (File.Exists(ignore))
+        if (!File.Exists(ignore))
         {
-            await ValidateIgnoreAsync(ignore, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await WriteAtomicAsync(ignore, "*\n"u8.ToArray(), false, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException) when (File.Exists(ignore))
+            {
+                // Another initializer created the ignore file.
+            }
+        }
+
+        RequireOrdinaryFile(ignore);
+        if ((await File.ReadAllTextAsync(ignore, cancellationToken).ConfigureAwait(false)).Trim() == "*")
+        {
             return directory;
         }
 
-        var temporary = ignore + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        throw new InvalidDataException("The existing .devagents/.gitignore must ignore all managed content.");
+    }
+
+    public static Task WriteAtomicAsync(string path, ReadOnlyMemory<byte> content, bool overwrite,
+        in CancellationToken cancellationToken)
+    {
+        return WriteAtomicAsync(path, (stream, token) => stream.WriteAsync(content, token).AsTask(), overwrite, cancellationToken);
+    }
+
+    public static async Task WriteAtomicAsync(string path, Func<Stream, CancellationToken, Task> write, bool overwrite,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        RequireOrdinaryFile(path);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            await File.WriteAllBytesAsync(temporary, "*\n"u8.ToArray(), cancellationToken).ConfigureAwait(false);
-            File.Move(temporary, ignore);
-        }
-        catch (IOException) when (File.Exists(ignore))
-        {
-            RequireOrdinaryFile(ignore);
-            await ValidateIgnoreAsync(ignore, cancellationToken).ConfigureAwait(false);
+            var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
+                FileOptions.Asynchronous | FileOptions.WriteThrough);
+            await using (stream.ConfigureAwait(false))
+            {
+                await write(stream, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporary, path, overwrite);
         }
         finally
         {
             File.Delete(temporary);
         }
-
-        return directory;
-    }
-
-    private static async Task ValidateIgnoreAsync(string ignore, CancellationToken cancellationToken)
-    {
-        if ((await File.ReadAllTextAsync(ignore, cancellationToken).ConfigureAwait(false)).Trim() == "*")
-        {
-            return;
-        }
-
-        throw new InvalidDataException("The existing .devagents/.gitignore must ignore all managed content.");
     }
 
     public static void RequireOrdinaryFile(string path)

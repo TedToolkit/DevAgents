@@ -53,8 +53,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != location.WorkspaceId || context.Registration.ProjectStateId != location.ProjectStateId
-            || context.WorkingDirectory != location.Checkout)
+        if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }
@@ -148,8 +147,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
 
         var selection = task.Current.Sources.Select(source => source.Source).ToArray();
         var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != location.WorkspaceId || context.Registration.ProjectStateId != location.ProjectStateId
-            || context.WorkingDirectory != location.Checkout)
+        if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }

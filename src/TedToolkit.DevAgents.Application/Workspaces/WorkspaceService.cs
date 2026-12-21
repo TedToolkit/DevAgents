@@ -474,7 +474,6 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             Publish();
-            ScheduleCacheWrite();
         }
         finally
         {
@@ -882,7 +881,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             Publish();
-            ScheduleCacheWrite();
+            ScheduleCacheWrite(slot.Observation);
         }
         finally
         {
@@ -1601,28 +1600,19 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
     }
 
-    private void ScheduleCacheWrite()
+    private void ScheduleCacheWrite(ProjectObservation observation)
     {
-        if (cache is null || _root is null || _document is null || _workspaceCancellation is not { IsCancellationRequested: false, })
+        var project = observation.Registration;
+        var connection = _document?.Manifest.Connections.FirstOrDefault(item => item.Id == project.ConnectionId);
+        if (cache is null || _root is null || _workspaceCancellation is not { IsCancellationRequested: false, }
+            || connection is null || !IsCompatible(connection, project))
         {
             return;
         }
 
-        foreach (var slot in _slots.Values.ToArray())
-        {
-            var project = slot.Observation.Registration;
-            var connection = _document.Manifest.Connections.FirstOrDefault(item => item.Id == project.ConnectionId);
-            if (connection is null || !IsCompatible(connection, project))
-            {
-                continue;
-            }
-
-            var snapshot = new CachedProjectObservation(project.Identity, slot.Observation.Guidance, slot.Observation.Issues,
-                slot.Observation.Diagnostic);
-            TrackFlight(WriteCacheSafeAsync(WorkspacePaths.Resolve(_root, project.CheckoutPath), project,
-                connection.CredentialId ?? connection.Id, snapshot,
-                CancellationToken.None));
-        }
+        var snapshot = new CachedProjectObservation(project.Identity, observation.Guidance, observation.Issues, observation.Diagnostic);
+        TrackFlight(WriteCacheSafeAsync(WorkspacePaths.Resolve(_root, project.CheckoutPath), project,
+            connection.CredentialId ?? connection.Id, snapshot, CancellationToken.None));
     }
 
     private async Task WriteCacheSafeAsync(string checkout, ProjectRegistration project, Guid credentialId,
