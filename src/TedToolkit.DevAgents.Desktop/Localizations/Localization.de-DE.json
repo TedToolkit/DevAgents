@@ -39,6 +39,7 @@
     "Tasks": "Aufgaben",
     "Reviews": "Reviews",
     "Projects": "Projekte",
+    "SearchProjectsPlaceholder": "Gruppen oder Projekte suchen",
     "DiscoverRepositories": "Git-Repositories erkennen"
   },
   "Reviews": {
@@ -231,7 +232,9 @@
     "VerifyingAccount": "GitHub-Konto wird überprüft…",
     "VerifyingRepoAccess": "Zugriff auf {{name}} wird überprüft…",
     "VerifyingGitHubAccess": "GitHub-Repository-Zugriff wird überprüft…",
-    "ConnectGitHubToSync": "Verbinden Sie GitHub, um Issues zu synchronisieren."
+    "ConnectGitHubToSync": "Verbinden Sie GitHub, um Issues zu synchronisieren.",
+    "SingleProjectCount": "1 Projekt",
+    "MultipleProjectsCount": "{{count}} Projekte"
   },
   "Issues": {
     "Tab": "Issues",

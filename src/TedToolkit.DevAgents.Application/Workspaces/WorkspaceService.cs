@@ -13,11 +13,14 @@ namespace TedToolkit.DevAgents.Application.Workspaces;
 
 [Singleton]
 public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
-    IGitHubProjectProvider github, IGitCheckoutInspector git, IWorkspaceHistoryStore history) : IWorkspaceService, IDisposable
+    IGitHubProjectProvider github, IGitCheckoutInspector git, IWorkspaceHistoryStore history,
+    IWorkspaceCacheStore? cache = null) : IWorkspaceService, IDisposable
 {
     private static readonly Uri _githubEndpoint = new("https://api.github.com/");
 
     private readonly SemaphoreSlim _gate = new(1);
+
+    private readonly SemaphoreSlim _refreshConcurrency = new(4, 4);
 
     private readonly Dictionary<RepositoryIdentity, RefreshSlot> _slots = [];
 
@@ -26,6 +29,8 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
     private readonly HashSet<Guid> _sessionOnly = [];
 
     private readonly HashSet<Task> _flights = [];
+
+    private CancellationTokenSource? _workspaceCancellation;
 
     private WorkspaceDocument? _document;
 
@@ -57,26 +62,44 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var discovered = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
-            var document = await manifests.ReadAsync(root, cancellationToken).ConfigureAwait(false)
+            var discoverTask = git.DiscoverAsync(root, cancellationToken);
+            var manifestTask = manifests.ReadAsync(root, cancellationToken);
+            await Task.WhenAll(discoverTask, manifestTask).ConfigureAwait(false);
+            var discovered = await discoverTask.ConfigureAwait(false);
+            var existing = await manifestTask.ConfigureAwait(false);
+            var cached = existing is not null && cache is not null
+                ? await ReadCacheSafeAsync(existing.Manifest.WorkspaceId, cancellationToken).ConfigureAwait(false)
+                : null;
+            var document = existing
                 ?? await manifests.WriteAsync(root, new(1, Guid.NewGuid(), [], []), null, cancellationToken).ConfigureAwait(false);
 
             Reset();
             _root = root;
             _document = document;
             _discovered = discovered;
+            _workspaceCancellation = new();
+            var cachedByIdentity = cached?.Projects.ToDictionary(item => item.Identity);
+            var connectionAccounts = document.Manifest.Connections.ToDictionary(item => item.Id, item => item.AccountId);
             foreach (var project in document.Manifest.Projects)
             {
-                _slots.Add(project.Identity, new(project));
+                var slot = new RefreshSlot(project);
+                if (cachedByIdentity is not null && cachedByIdentity.TryGetValue(project.Identity, out var entry))
+                {
+                    var staleIssues = entry.Issues.State == IssueSyncState.Fresh
+                        ? entry.Issues with { State = IssueSyncState.Stale, }
+                        : entry.Issues;
+                    var accountId = connectionAccounts.GetValueOrDefault(project.ConnectionId);
+                    slot.Observation = new(project, entry.Guidance, Reevaluate(staleIssues, project, accountId), entry.Diagnostic);
+                }
+
+                _slots.Add(project.Identity, slot);
             }
 
             Publish();
-            foreach (var connection in document.Manifest.Connections)
+            if (document.Manifest.Connections.Count > 0 && HasUnlinkedGitHubCheckouts(document.Manifest))
             {
-                await AttachDiscoveredProjectsAsync(connection, cancellationToken).ConfigureAwait(false);
+                TrackFlight(AttachInBackgroundAsync(_workspaceCancellation.Token));
             }
-
-            Publish();
         }
         finally
         {
@@ -92,7 +115,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             // Recent history is optional; workspace registration is already durable.
         }
 
-        await RefreshDueAsync(cancellationToken).ConfigureAwait(false);
+        await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public Task<IReadOnlyList<RecentWorkspace>> ReadRecentWorkspacesAsync(CancellationToken cancellationToken)
@@ -370,6 +393,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             }
 
             Publish();
+            ScheduleCacheWrite();
         }
         finally
         {
@@ -501,6 +525,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
     public void Dispose()
     {
         Reset();
+        _refreshConcurrency.Dispose();
         _gate.Dispose();
     }
 
@@ -519,9 +544,14 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         var project = slot.Observation.Registration;
         var connection = Connection(project.ConnectionId);
         slot.InFlight = RefreshCoreAsync(slot, _root!, project, connection, now);
-        _flights.RemoveWhere(task => task.IsCompleted);
-        _flights.Add(slot.InFlight);
+        TrackFlight(slot.InFlight);
         return slot.InFlight;
+    }
+
+    private void TrackFlight(Task task)
+    {
+        _flights.RemoveWhere(item => item.IsCompleted);
+        _flights.Add(task);
     }
 
     private async Task RefreshCoreAsync(RefreshSlot slot, string root, ProjectRegistration project, GitHubConnection connection,
@@ -537,8 +567,11 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         string? token = null;
         string? fingerprint = null;
         var sessionOnly = false;
+        var acquired = false;
         try
         {
+            await _refreshConcurrency.WaitAsync(cancellationToken).ConfigureAwait(false);
+            acquired = true;
             var secret = await credentials.ReadAsync(connection.Id, cancellationToken).ConfigureAwait(false);
             token = secret?.Token;
             sessionOnly = secret?.SessionOnly == true;
@@ -579,7 +612,8 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
                 }
 
                 var branch = project.TargetBranchOverride ?? repository.DefaultBranch;
-                var revision = await github.GetTargetRevisionAsync(repository.Id, branch, token, cancellationToken).ConfigureAwait(false);
+                var revision = await github.GetTargetRevisionAsync(repository.Id, branch, token, cancellationToken)
+                    .ConfigureAwait(false);
                 guidance = await git.InspectGuidanceAsync(checkout, branch, revision, cancellationToken).ConfigureAwait(false);
             }
             catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)
@@ -598,8 +632,11 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             }
             else
             {
-                var issues = await github.ListIssuesAsync(repository.Id, token, cancellationToken).ConfigureAwait(false);
-                var choices = await github.ListChoicesAsync(repository.Id, token, cancellationToken).ConfigureAwait(false);
+                var issuesTask = github.ListIssuesAsync(repository.Id, token, cancellationToken);
+                var choicesTask = github.ListChoicesAsync(repository.Id, token, cancellationToken);
+                await Task.WhenAll(issuesTask, choicesTask).ConfigureAwait(false);
+                var issues = await issuesTask.ConfigureAwait(false);
+                var choices = await choicesTask.ConfigureAwait(false);
                 observation = new(IssueSyncState.Fresh, IssueIntake.Observe(issues, project, connection.AccountId), choices,
                     startedAt, DateTimeOffset.UtcNow, null, null);
             }
@@ -628,8 +665,35 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
                 ? prior with { State = IssueSyncState.Stale, Diagnostic = message, }
                 : Empty(IssueSyncState.Unavailable, message);
         }
+        finally
+        {
+            if (acquired)
+            {
+                try
+                {
+                    _refreshConcurrency.Release();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Service disposed while background refresh was unwinding.
+                }
+            }
+        }
 
-        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
         try
         {
             if (!_slots.TryGetValue(project.Identity, out var current) || !ReferenceEquals(current, slot))
@@ -699,6 +763,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             }
 
             Publish();
+            ScheduleCacheWrite();
         }
         finally
         {
@@ -775,6 +840,11 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
 
     private async Task AttachDiscoveredProjectsAsync(GitHubConnection connection, CancellationToken cancellationToken)
     {
+        if (!HasUnlinkedGitHubCheckouts(RequireManifest()))
+        {
+            return;
+        }
+
         string token;
         try
         {
@@ -929,6 +999,9 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
 
     private void Reset()
     {
+        _workspaceCancellation?.Cancel();
+        _workspaceCancellation?.Dispose();
+        _workspaceCancellation = null;
         foreach (var slot in _slots.Values)
         {
             slot.Dispose();
@@ -940,6 +1013,93 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         _sessionOnly.Clear();
         _root = null;
         _document = null;
+    }
+
+    private bool HasUnlinkedGitHubCheckouts(WorkspaceManifest manifest)
+    {
+        var linked = manifest.Projects.Select(project => project.CheckoutPath).ToHashSet(StringComparer.Ordinal);
+        return _discovered.Any(item => !linked.Contains(item.RelativePath)
+            && item.Remotes.Any(remote => remote.Platform == RepositoryPlatform.GitHub));
+    }
+
+    private async Task AttachInBackgroundAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var manifest = _document?.Manifest;
+                if (manifest is null || !HasUnlinkedGitHubCheckouts(manifest))
+                {
+                    return;
+                }
+
+                foreach (var connection in manifest.Connections)
+                {
+                    await AttachDiscoveredProjectsAsync(connection, cancellationToken).ConfigureAwait(false);
+                }
+
+                Publish();
+            }
+            finally
+            {
+                _gate.Release();
+            }
+
+            await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Workspace closed or reopened before background attachment finished.
+        }
+    }
+
+    private async Task<WorkspaceObservationCache?> ReadCacheSafeAsync(Guid workspaceId, CancellationToken cancellationToken)
+    {
+        if (cache is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await cache.ReadAsync(workspaceId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private void ScheduleCacheWrite()
+    {
+        if (cache is null || _document is null || _workspaceCancellation is not { IsCancellationRequested: false, } cancellation)
+        {
+            return;
+        }
+
+        var snapshot = new WorkspaceObservationCache(1, _document.Manifest.WorkspaceId,
+            _slots.Values.Select(slot => new CachedProjectObservation(slot.Observation.Registration.Identity,
+                slot.Observation.Guidance, slot.Observation.Issues, slot.Observation.Diagnostic)).ToArray());
+        TrackFlight(WriteCacheSafeAsync(snapshot, CancellationToken.None));
+    }
+
+    private async Task WriteCacheSafeAsync(WorkspaceObservationCache snapshot, CancellationToken cancellationToken)
+    {
+        if (cache is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await cache.WriteAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            // Observation cache is a best-effort performance optimization.
+        }
     }
 
     private WorkspaceManifest RequireManifest()

@@ -342,10 +342,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var generation = ++_taskReadGeneration;
         if (_taskService is null || SelectedProject is not { } project)
         {
-            ProjectTasks = [];
-            PreparationRequests = [];
-            SelectedTask = null;
-            SelectedPreparation = null;
+            ClearTaskData();
             return;
         }
 
@@ -372,13 +369,20 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (generation == _taskReadGeneration)
             {
-                ProjectTasks = [];
-                PreparationRequests = [];
-                SelectedTask = null;
-                SelectedPreparation = null;
+                ClearTaskData();
                 PreparationMessage = exception.Message;
             }
         }
+    }
+
+    private void ClearTaskData()
+    {
+        _issueSnapshots.Clear();
+        _requirementInventories.Clear();
+        ProjectTasks = [];
+        PreparationRequests = [];
+        SelectedTask = null;
+        SelectedPreparation = null;
     }
 
     partial void OnSelectedIssueChanged(ObservedIssue? value)

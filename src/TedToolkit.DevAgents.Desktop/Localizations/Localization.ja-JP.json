@@ -39,6 +39,7 @@
     "Tasks": "タスク",
     "Reviews": "レビュー",
     "Projects": "プロジェクト",
+    "SearchProjectsPlaceholder": "グループまたはプロジェクトを検索",
     "DiscoverRepositories": "Git リポジトリを検出"
   },
   "Reviews": {
@@ -231,7 +232,9 @@
     "VerifyingAccount": "GitHub アカウントを確認中…",
     "VerifyingRepoAccess": "{{name}} へのアクセスを確認中…",
     "VerifyingGitHubAccess": "GitHub リポジトリへのアクセスを確認中…",
-    "ConnectGitHubToSync": "Issue を同期するには GitHub に接続してください。"
+    "ConnectGitHubToSync": "Issue を同期するには GitHub に接続してください。",
+    "SingleProjectCount": "1 件のプロジェクト",
+    "MultipleProjectsCount": "{{count}} 件のプロジェクト"
   },
   "Issues": {
     "Tab": "Issues",

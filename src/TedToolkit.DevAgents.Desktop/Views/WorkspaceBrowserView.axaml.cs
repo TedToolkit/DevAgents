@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
-using TedToolkit.DevAgents.Desktop.Models;
 using TedToolkit.DevAgents.Desktop.ViewModels;
 
 namespace TedToolkit.DevAgents.Desktop.Views;

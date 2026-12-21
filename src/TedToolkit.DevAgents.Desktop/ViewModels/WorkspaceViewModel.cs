@@ -64,12 +64,18 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         Browser = new(workspace, tasks: tasks);
         Browser.ContextChanging += (_, _) =>
         {
-            ShowRepository = false;
-            ShowReviews = false;
+            ClearSecondaryViews();
             ResetChatScope();
         };
+        Browser.NavigationActivated += (_, _) => ClearSecondaryViews();
         Browser.PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
+                or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen))
+            {
+                OnPropertyChanged(nameof(HeaderBreadcrumbs));
+            }
+
             if (args.PropertyName != nameof(Browser.ActiveDirectory) || string.Equals(_chatDirectory, Browser.ActiveDirectory,
                     StringComparison.Ordinal))
             {
@@ -253,15 +259,19 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NavigationWidth))]
     public partial bool ShowNavigation { get; set; } = true;
 
     [ObservableProperty]
+    public partial double NavigationPaneLength { get; set; } = 270;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowTasks))]
+    [NotifyPropertyChangedFor(nameof(HeaderBreadcrumbs))]
     public partial bool ShowRepository { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowTasks))]
+    [NotifyPropertyChangedFor(nameof(HeaderBreadcrumbs))]
     public partial bool ShowReviews { get; set; }
 
     [ObservableProperty]
@@ -278,12 +288,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty]
     public partial string CatalogStatus { get; set; } = "Model catalog · Unknown";
 
-    public GridLength NavigationWidth
+    public void ResizeNavigation(double delta)
     {
-        get
-        {
-            return new(ShowNavigation ? 216 : 0);
-        }
+        NavigationPaneLength = Math.Clamp(NavigationPaneLength + delta, 180, 520);
     }
 
     public string WorkspaceTitle
@@ -303,6 +310,56 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
+    public IReadOnlyList<WorkspaceBreadcrumb> HeaderBreadcrumbs
+    {
+        get
+        {
+            if (!Browser.IsOpen)
+            {
+                return [];
+            }
+
+            var crumbs = new List<(string Label, Action? Action)>();
+            if (Browser.SelectedGroup is { } selectedGroup)
+            {
+                foreach (var ancestor in Browser.GetAncestorGroups(selectedGroup))
+                {
+                    crumbs.Add((ancestor.Name, () =>
+                    {
+                        ClearSecondaryViews();
+                        Browser.SelectGroupCommand.Execute(ancestor);
+                    }));
+                }
+            }
+
+            if (Browser.SelectedEntry is { } entry)
+            {
+                crumbs.Add((entry.DisplayName, () =>
+                {
+                    ClearSecondaryViews();
+                    Browser.SelectEntryCommand.Execute(entry);
+                }));
+            }
+
+            if (ShowReviews)
+            {
+                crumbs.Add((Localization.Nav.Reviews, null));
+            }
+            else if (ShowRepository)
+            {
+                crumbs.Add((Localization.Menu.Repository, null));
+            }
+
+            if (crumbs.Count == 0)
+            {
+                return [];
+            }
+
+            return crumbs.Select((item, index) => new WorkspaceBreadcrumb(item.Label,
+                index == crumbs.Count - 1 || item.Action is null ? null : new RelayCommand(item.Action))).ToArray();
+        }
+    }
+
     [RelayCommand]
     private void ToggleNavigation()
     {
@@ -310,11 +367,22 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void OpenWorkspaceHome()
+    {
+        ClearSecondaryViews();
+        Browser.ManageWorkspaceCommand.Execute(null);
+    }
+
+    [RelayCommand]
     private void OpenTasks()
+    {
+        ClearSecondaryViews();
+    }
+
+    private void ClearSecondaryViews()
     {
         ShowRepository = false;
         ShowReviews = false;
-        Browser.ManageWorkspaceCommand.Execute(null);
     }
 
     [RelayCommand]
@@ -496,6 +564,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ApplyState(_runtime.State);
         RefreshEngineeringTools();
         Browser.RefreshLocalization();
+        OnPropertyChanged(nameof(HeaderBreadcrumbs));
     }
 
     private static string? LocalizeAppearanceError(string? error)
