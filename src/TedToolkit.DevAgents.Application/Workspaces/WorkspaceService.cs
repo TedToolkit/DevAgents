@@ -24,7 +24,8 @@ namespace TedToolkit.DevAgents.Application.Workspaces;
 [Singleton]
 public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
     IEnumerable<IProjectProvider> providers, IGitCheckoutInspector git, IWorkspaceHistoryStore history,
-    ILogger<WorkspaceService> logger, IWorkspaceCacheStore? cache = null) : IWorkspaceService, IDisposable
+    ILogger<WorkspaceService> logger, IWorkspaceCacheStore? cache = null, IManagedProjectStore? managedObjects = null)
+    : IWorkspaceService, IDisposable
 {
     private readonly Dictionary<RepositoryPlatform, IProjectProvider> _providers =
         providers.ToDictionary(item => item.Platform);
@@ -788,6 +789,29 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             return;
         }
 
+        // Claim managed Issue state before acquiring Workspace authority, as in analysis and Task admission.
+        IManagedProjectClaim? objectClaim = null;
+        if (managedObjects is not null && observation.State == IssueSyncState.Fresh)
+        {
+            try
+            {
+                objectClaim = await managedObjects.ClaimAsync(project.ProjectStateId, project.Identity,
+                    WorkspacePaths.Resolve(root, project.CheckoutPath), cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException
+                or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                localDiagnostic = "Managed Issue identities could not be persisted. Refresh to retry.";
+                LogSynchronizationFailed(project.Identity.RepositoryId, exception.GetType().Name);
+            }
+        }
+
+        await using var objectLifetime = (objectClaim as IAsyncDisposable ?? Stream.Null).ConfigureAwait(false);
+
         try
         {
             await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
@@ -858,7 +882,24 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
             }
 
-            slot.Observation = new(registration, guidance, Reevaluate(observation, registration, connection.AccountId), localDiagnostic);
+            var currentObservation = Reevaluate(observation, registration, connection.AccountId);
+            if (objectClaim is not null && registration.ProjectStateId == project.ProjectStateId
+                && registration.CheckoutPath == project.CheckoutPath)
+            {
+                try
+                {
+                    await objectClaim.WriteAsync(objectClaim.Data.ObserveIssues(currentObservation.Issues), CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException
+                    or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    localDiagnostic = "Managed Issue identities could not be persisted. Refresh to retry.";
+                    LogSynchronizationFailed(project.Identity.RepositoryId, exception.GetType().Name);
+                }
+            }
+
+            slot.Observation = new(registration, guidance, currentObservation, localDiagnostic);
             if (observation.State == IssueSyncState.Fresh)
             {
                 LogSynchronizationCompleted(project.Identity.RepositoryId);

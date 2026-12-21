@@ -7,9 +7,12 @@
 
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Tasks;
+using TedToolkit.DevAgents.Application.Workspaces;
 using TedToolkit.DevAgents.Infrastructure.Issues;
 using TedToolkit.DevAgents.Infrastructure.Tasks;
 
@@ -18,6 +21,37 @@ namespace TedToolkit.DevAgents.Tests;
 internal sealed class ManagedIssueTests
 {
     private static readonly string[] _candidates = ["candidate-a", "candidate-b",];
+
+    [Test]
+    public async Task CompleteSynchronizationAllocatesManagedIdentitiesBeforeIssueDetailIsReadAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var store = new ManagedProjectStore();
+        using var service = new WorkspaceService(fixture.Store, fixture, [fixture, fixture.GitLabProvider,], fixture, fixture,
+            NullLogger<WorkspaceService>.Instance, managedObjects: store);
+        await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var project = await service.RegisterAsync(fixture.Checkout, "origin", service.State.Connections[0].Connection.Id, false,
+            CancellationToken.None).ConfigureAwait(false);
+        var registration = service.State.Projects.Single().Registration;
+        var claim = await store.ClaimAsync(registration.ProjectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            await Assert.That(claim.Data.Issues.Single().Id).IsEqualTo(1);
+            await Assert.That(claim.Data.Issues.Single().Discussion).IsNull();
+        }
+
+        fixture.Issues = [fixture.Issues[0], fixture.Issues[0] with { Id = 93, Number = 2, },];
+        await service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var reopened = await store.ClaimAsync(registration.ProjectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (reopened.ConfigureAwait(false))
+        {
+            await Assert.That(reopened.Data.Issues.Single(item => item.Source.Issue.Id == 91).Reference).IsEqualTo("#1");
+            await Assert.That(reopened.Data.Issues.Single(item => item.Source.Issue.Id == 93).Reference).IsEqualTo("#2");
+        }
+    }
 
     [Test]
     public async Task PersistsIndependentIssueAndReviewSequencesAsync()
