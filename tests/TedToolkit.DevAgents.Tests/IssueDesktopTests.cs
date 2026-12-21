@@ -27,13 +27,16 @@ internal sealed class IssueDesktopTests
     public async Task IssueDetailUsesLocalIdentityAndRoutesGuidanceThroughScopedChatAsync()
     {
         using var fixture = new WorkspaceFixture();
-        var native = fixture.Issues.Single() with { Number = 83, };
+        var native = fixture.Issues.Single() with { Number = 83, Author = new NativeAccount(45, "issue-author"), };
         fixture.Issues = [native,];
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var observation = fixture.Service.State.Projects.Single().Issues.Issues.Single();
         var earlier = observation with { Revision = "earlier-native-revision", };
         var prior = CreateDefinition(earlier.Reference, 1, "Earlier definition", null);
-        var managed = new ManagedIssue(1, [earlier, observation,], [prior,]);
+        var discussion = new NativeIssueDiscussion(observation.Reference,
+            [new(19, new(46, "comment-author"), "Native discussion evidence", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch),],
+            new string('a', 64), null);
+        var managed = new ManagedIssue(1, [earlier, observation,], [prior,], Discussion: discussion);
         var issues = new ManagedIssues(managed);
         var chat = new DesktopChatFixture();
         var task = new PreparedTask(1,
@@ -71,6 +74,10 @@ internal sealed class IssueDesktopTests
 
                 await Assert.That(view.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsTrue();
                 await Assert.That(model.Browser.IssueDetailReference).IsEqualTo("#1");
+                await Assert.That(view.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "issue-author"))
+                    .IsTrue();
+                await Assert.That(view.GetVisualDescendants().OfType<SelectableTextBlock>()
+                    .Any(text => text.Text == "Native discussion evidence")).IsTrue();
                 await Assert.That(model.Browser.IssueDetailNativeReference).IsEqualTo("#83");
                 await Assert.That(model.Browser.IssueDetailSource!.Issue.Body).IsEqualTo("Description");
                 await Assert.That(model.Browser.IssueLinkedTasks.Single().Task.Reference).IsEqualTo("&1");
@@ -237,9 +244,11 @@ internal sealed class IssueDesktopTests
         {
             Guidance = guidance;
             SelectedId = issueId;
+            var definition = CreateDefinition(issue.Source.Reference, 2, "Current definition", guidance);
             issue = issue with
             {
-                Definitions = [.. issue.Definitions, CreateDefinition(issue.Source.Reference, 2, "Current definition", guidance),],
+                Definitions = [.. issue.Definitions, definition with
+                    { Provenance = definition.Provenance with { Discussion = issue.Discussion, }, },],
             };
             return Task.FromResult(issue);
         }

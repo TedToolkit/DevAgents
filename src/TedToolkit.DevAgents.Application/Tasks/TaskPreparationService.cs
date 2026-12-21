@@ -159,7 +159,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         var draft = new TaskRevisionDraft(scope, task.Current.Revision, definition, "",
             TaskRevisionProof.ContextDigest(context, task, branch), attempt);
         await workspace.CommitTaskContextAsync(context,
-            new Dictionary<string, string>() { [branch.Branch] = branch.Revision, }, _ => Task.CompletedTask, cancellationToken)
+            new Dictionary<string, string>() { [branch.Branch] = branch.Revision, }, _ => Task.CompletedTask, cancellationToken,
+            Discussions(sourceDefinitions))
             .ConfigureAwait(false);
         return draft with { PayloadDigest = TaskRevisionProof.PayloadDigest(draft), };
     }
@@ -207,7 +208,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
 
         await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
             cancellation => claim.AdmitAsync(VerifiedTaskAdmission.CreateRevision(claim.Data, task, draft, receipt), cancellation),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, Discussions(definitions)).ConfigureAwait(false);
     }
 
     public async Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
@@ -318,7 +319,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
                 var admission = VerifiedTaskAdmission.Create(claim.Data, data, result, context, targetRevisions, plannerResult,
                     time.GetUtcNow(), selectedDefinitions);
                 return claim.AdmitAsync(admission, cancellation);
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken, Discussions(selectedDefinitions)).ConfigureAwait(false);
             return claim.Data.Preparations.Single(item => item.Id == result.Id);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -422,7 +423,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             Tasks = data.Tasks.Select(item => item.Id == id ? item with { QueueOrder = order + 1, } : item).ToArray(),
         };
         await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
-            cancellation => claim.WriteAsync(updated, cancellation), cancellationToken).ConfigureAwait(false);
+            cancellation => claim.WriteAsync(updated, cancellation), cancellationToken, Discussions(definitions)).ConfigureAwait(false);
     }
 
     private async Task<TaskProjectData> PrepareCoreAsync(TaskWorkspaceContext context, ITaskProjectClaim claim,
@@ -732,6 +733,11 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         foreach (var source in task.Sources)
         {
             var issue = issues.SingleOrDefault(item => item.Source.Issue.Id == source.Source.IssueId);
+            if (source.Definition is null && issue?.Current is { Provenance: { Imported: true, Discussion: null, }, })
+            {
+                issue = await managedIssues.ReadDetailAsync(project, issue.Id, cancellationToken).ConfigureAwait(false);
+            }
+
             if (issue?.Current is not { } definition || issue.IsStale || definition.Source != source.Source)
             {
                 throw new InvalidOperationException("A source Issue Definition is missing, stale, or requires clarification.");
@@ -753,6 +759,11 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         }
 
         return definitions;
+    }
+
+    private static NativeIssueDiscussion[]? Discussions(IReadOnlyList<IssueDefinition>? definitions)
+    {
+        return definitions?.Select(item => item.Provenance.Discussion).OfType<NativeIssueDiscussion>().ToArray();
     }
 
     private static void RequireCurrentTarget(PreparedTask task, TaskBranchContext target)
