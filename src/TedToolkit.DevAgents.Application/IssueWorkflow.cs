@@ -8,7 +8,8 @@ using System.Text.Json.Serialization.Metadata;
 
 using TedToolkit.DependencyInjection;
 
-using TedToolkit.DevAgents.Application.Contracts;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Contracts.Services;
 
 namespace TedToolkit.DevAgents.Application;
 

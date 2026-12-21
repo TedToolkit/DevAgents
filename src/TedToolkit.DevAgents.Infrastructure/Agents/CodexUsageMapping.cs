@@ -3,7 +3,7 @@ using System.Text.Json;
 
 using JKToolKit.CodexSDK.AppServer;
 
-using TedToolkit.DevAgents.Application.Contracts;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 namespace TedToolkit.DevAgents.Infrastructure.Agents;
 

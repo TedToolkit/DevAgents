@@ -8,7 +8,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using TedToolkit.DependencyInjection;
-using TedToolkit.DevAgents.Application.Contracts;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Contracts.Services;
 
 namespace TedToolkit.DevAgents.Desktop;
 

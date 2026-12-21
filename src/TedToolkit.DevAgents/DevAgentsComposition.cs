@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 
 using TedToolkit.DevAgents.Application;
-using TedToolkit.DevAgents.Application.Contracts;
+
 using TedToolkit.DevAgents.Desktop;
 using TedToolkit.DevAgents.Infrastructure.Agents;
 

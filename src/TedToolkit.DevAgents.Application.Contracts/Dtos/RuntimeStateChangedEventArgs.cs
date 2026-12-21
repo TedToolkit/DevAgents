@@ -1,4 +1,4 @@
-namespace TedToolkit.DevAgents.Application.Contracts;
+namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 public sealed class RuntimeStateChangedEventArgs(RuntimeSettingsState state) : EventArgs
 {

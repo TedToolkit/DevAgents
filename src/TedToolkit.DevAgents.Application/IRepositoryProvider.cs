@@ -1,4 +1,4 @@
-using TedToolkit.DevAgents.Application.Contracts;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 namespace TedToolkit.DevAgents.Application;
 

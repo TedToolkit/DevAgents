@@ -1,4 +1,4 @@
-namespace TedToolkit.DevAgents.Application.Contracts;
+namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 public sealed record AgentRunResult(
     RuntimeKind Runtime, string? ModelId, string? ReasoningEffort, string? SessionId, string? RunId,

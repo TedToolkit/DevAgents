@@ -1,7 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 
 using TedToolkit.DevAgents.Application;
-using TedToolkit.DevAgents.Application.Contracts;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Infrastructure.Agents;
 
 namespace TedToolkit.DevAgents.Tests;

@@ -20,7 +20,7 @@ The maintainer approved the intended dependency layout in [ADR-001](../adr/ADR-0
 
 The application remains a modular monolith. Application combines the responsibilities of a domain core and use-case layer and owns the outbound service contracts implemented by Infrastructure. The Desktop library uses the client-facing services through Application.Contracts. The executable composes the generated TedToolkit.DependencyInjection registrations and runs both the desktop entry point and application CLI commands in the same process.
 
-Provider-neutral values exposed to clients are defined in Application.Contracts and reused by the core where their semantics match. Internal domain and outbound-only concepts remain in Application. Codex SDK, Octokit and NGitLab models and local resource implementation details remain within Infrastructure.
+Application.Contracts organizes service interfaces in the Services folder and namespace, and provider-neutral data contracts (including enumerations and event payloads) in Dtos. The core reuses these client-facing values where their semantics match. Internal domain and outbound-only concepts remain in Application. Codex SDK, Octokit and NGitLab models and local resource implementation details remain within Infrastructure.
 
 ## Repository platforms
 

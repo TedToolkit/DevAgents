@@ -2,7 +2,8 @@ using System.Text.Json;
 using System.Threading.Channels;
 
 using TedToolkit.DependencyInjection;
-using TedToolkit.DevAgents.Application.Contracts;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Contracts.Services;
 
 namespace TedToolkit.DevAgents.Application;
 

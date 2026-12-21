@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 
 using TedToolkit.DevAgents.Application;
-using TedToolkit.DevAgents.Application.Contracts;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Infrastructure;
 
 namespace TedToolkit.DevAgents.Tests;
