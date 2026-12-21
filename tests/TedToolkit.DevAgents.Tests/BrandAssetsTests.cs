@@ -11,11 +11,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Styling;
 
-using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.EngineeringTools;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
-using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Desktop.Controls;
 using TedToolkit.DevAgents.Desktop.Prototype.Views;
 using TedToolkit.DevAgents.Desktop.ViewModels;
@@ -70,9 +68,9 @@ internal sealed class BrandAssetsTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var fixture = new RuntimeFixture();
-            using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var runtime = fixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var agents = new AgentWorkflow(fixture, runtime);
+            var agents = fixture.CreateWorkflow(runtime);
             var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new MissingPassenger());
             var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository), runtime, tools,

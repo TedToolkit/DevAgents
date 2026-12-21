@@ -40,7 +40,32 @@ An available native report has `kind: "test-results"`, `format: "trx"`, `path: "
 
 For a Red TDD step, assess the native nonzero result and the identity of the expected failed assertion in the TRX. The script preserves that failure so the later Harness can make this determination from evidence.
 
-GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via `BUILD_SOLUTION` and `BUILD_TEST_PROJECTS` repository variables), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the three-platform `verify` matrix (`ubuntu-latest`, `windows-latest`, and `macos-latest`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each platform uploads its available evidence even when verification fails; failed required invocations fail the job.
+GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via `BUILD_SOLUTION` and `BUILD_TEST_PROJECTS` repository variables), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`, and `macos-15-intel`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each target uploads its available evidence even when verification fails; failed required invocations fail the job. After verification succeeds on a runner, that runner builds, extracts and verifies its release archive.
+
+## GitHub Releases
+
+`development` is the integration branch and `main` is the release branch. After successful build, format, cross-platform verification and packaging on the current `development` revision, CI uses TedToolkit's shared `maintain-release-pr` action to open a draft **Release** pull request from `development` to `main` if one is needed. Review and merge that pull request to publish a release. Use a merge commit for promotion so `main` retains the promoted development history.
+
+An administrator must establish `main` from the chosen initial integration baseline before enabling release CI and allow GitHub Actions to create pull requests in the repository's workflow permissions. Subsequent promotions reuse the same branch and shared action.
+
+The workflow verifies the merged `main` revision again, then publishes and smoke-tests the application on the matching native runner for each target. The release version is `yyyy.M.d.N`, derived from the commit's UTC date and its reachable commit count (full Git history). This keeps the same version for retries of the same revision. A GitHub Release is published only when all of these verified assets are present, together with `COPYING`, `COPYING.LESSER`, and generated release notes:
+
+- `DevAgents-<version>-win-x64.exe` and `DevAgents-<version>-win-x64.zip`
+- `DevAgents-<version>-linux-x64.tar.gz`
+- `DevAgents-<version>-osx-arm64.tar.gz`
+- `DevAgents-<version>-osx-x64.tar.gz`
+
+A failed release upload can be retried using the same draft and version.
+
+Each archive contains the self-contained application and both repository license files. The Windows ZIP contains `DevAgents.exe`, the Linux archive contains the executable `DevAgents`, and the macOS archives contain an ad-hoc signed `DevAgents.app`. Executables bundle the .NET runtime, application assemblies, and native runtime libraries into one file. Keep Git, Codex, Passenger and their existing authentication prerequisites installed separately. To inspect the embedded version, pass `--version` to the executable. macOS Developer ID signing and notarization require separate signing credentials.
+
+To build and verify a local package from the same entry point, select the identifier matching your native system (`win-x64`, `linux-x64`, `osx-arm64`, or `osx-x64`) and a new or empty output directory:
+
+```powershell
+pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win-x64 -Version 0.1.0.0 -OutputDirectory artifacts/release/local
+```
+
+The script fails if publishing does not succeed, the output needs runtime sidecar files, the archive cannot be extracted, or the extracted executable cannot report the expected version. Windows also verifies the direct EXE, and macOS checks the extracted app bundle signature. The portable packages use self-contained managed publishing; Native AOT qualification is covered separately below.
 
 For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. The prototype launches with `--prototype` and uses illustrative data. Open `TedToolkit.DevAgents.slnx` in Passenger for semantic inspection and UI verification.
 

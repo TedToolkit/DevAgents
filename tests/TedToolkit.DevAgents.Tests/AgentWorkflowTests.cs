@@ -5,11 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
-using TedToolkit.DevAgents.Application.Runtimes;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -19,8 +17,8 @@ internal sealed class AgentWorkflowTests
     public async Task InvalidWorkspaceDoesNotDispatchCodexAsync()
     {
         var runtime = new RuntimeFixture();
-        using var settings = new RuntimeService(runtime, runtime, new RuntimeTestClock(RuntimeFixture.ObservedAt));
-        var workflow = new AgentWorkflow(runtime, settings);
+        using var settings = runtime.CreateService();
+        var workflow = runtime.CreateWorkflow(settings);
         var missingWorkspace = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
 
         await Assert.That(() => workflow.AnalyzeAsync(missingWorkspace, "Review the repository.", null, CancellationToken.None))
@@ -36,8 +34,8 @@ internal sealed class AgentWorkflowTests
             "<!-- devagents:goal:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD -->", false,
             new Uri("https://github.com/owner/project/issues/42"));
         var runtime = new RuntimeFixture();
-        using var settings = new RuntimeService(runtime, runtime, new RuntimeTestClock(RuntimeFixture.ObservedAt));
-        var workflow = new IssueWorkflow(new AgentWorkflow(runtime, settings),
+        using var settings = runtime.CreateService();
+        var workflow = new IssueWorkflow(runtime.CreateWorkflow(settings),
             new RepositoryCatalog([new ExistingIssueProvider(issue),]));
         var repository = new RepositoryReference(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), "owner/project", "TOKEN");
 

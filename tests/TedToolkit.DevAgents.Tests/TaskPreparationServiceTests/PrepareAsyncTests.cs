@@ -7,9 +7,7 @@
 
 using System.Text.Json;
 
-using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
-using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Application.Tasks;
 using TedToolkit.DevAgents.Infrastructure.Tasks;
 
@@ -27,8 +25,8 @@ internal sealed class PrepareAsyncTests
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
         var runtimeFixture = CreateRuntime(source);
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
-        var agents = new AgentWorkflow(runtimeFixture, runtime);
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
         var statePath = Path.Combine(fixture.Root, "task-state");
         var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(statePath), agents, TimeProvider.System);
         TaskIssueSelection[] selection = [new(source.Issue.Id, source.Revision),];
@@ -89,8 +87,8 @@ internal sealed class PrepareAsyncTests
         {
             FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
         };
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
-        var agents = new AgentWorkflow(runtimeFixture, runtime);
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
         var statePath = Path.Combine(fixture.Root, "task-state");
         var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(statePath), agents, TimeProvider.System);
         var result = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], true, CancellationToken.None)
@@ -131,9 +129,9 @@ internal sealed class PrepareAsyncTests
         var runtimeFixture = CreateRuntime(source);
         var valid = runtimeFixture.Result;
         runtimeFixture.Result = valid with { FinalResponse = "invalid JSON", };
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = runtimeFixture.CreateService();
         var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
-        var service = new TaskPreparationService(fixture.Service, store, new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var failed = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(failed.Status).IsEqualTo(PreparationStatus.Failed);
         await Assert.That(failed.Attempts.Single().StructuredProposal).IsNull();
@@ -171,9 +169,9 @@ internal sealed class PrepareAsyncTests
         {
             FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
         };
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = runtimeFixture.CreateService();
         var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
-        var service = new TaskPreparationService(fixture.Service, store, new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var result = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], true, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(PreparationStatus.NeedsInput);
@@ -199,9 +197,9 @@ internal sealed class PrepareAsyncTests
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
         var runtimeFixture = CreateRuntime(source);
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = runtimeFixture.CreateService();
         var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
-            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+            runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         TaskIssueSelection[] selection = [new(source.Issue.Id, source.Revision),];
         var results = await Task.WhenAll(service.PrepareAsync(project, selection, false, CancellationToken.None),
             service.PrepareAsync(project, selection, true, CancellationToken.None)).ConfigureAwait(false);
@@ -230,9 +228,9 @@ internal sealed class PrepareAsyncTests
             await resume.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
             return runtimeFixture.Result;
         };
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = runtimeFixture.CreateService();
         var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
-            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+            runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var preparation = service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         try
@@ -262,9 +260,9 @@ internal sealed class PrepareAsyncTests
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
         var runtimeFixture = CreateRuntime(source);
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = runtimeFixture.CreateService();
         var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
-            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+            runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var prepared = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None)
             .ConfigureAwait(false);
         fixture.Issues = [source.Issue with { Body = "Changed requirements", },];
@@ -303,9 +301,9 @@ internal sealed class PrepareAsyncTests
         {
             FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
         };
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = runtimeFixture.CreateService();
         var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
-            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+            runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var result = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], true, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
@@ -336,8 +334,8 @@ internal sealed class PrepareAsyncTests
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
         var runtimeFixture = CreateRuntime(source);
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
-        var agents = new AgentWorkflow(runtimeFixture, runtime);
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
         var path = Path.Combine(fixture.Root, "task-state");
         var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
         var prepared = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None)
@@ -378,9 +376,9 @@ internal sealed class PrepareAsyncTests
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
         var runtimeFixture = CreateRuntime(source);
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = runtimeFixture.CreateService();
         var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
-            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+            runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         TaskIssueSelection[] selection = [new(source.Issue.Id, source.Revision),];
         var first = await service.PrepareAsync(project, selection, false, CancellationToken.None).ConfigureAwait(false);
         fixture.TargetRevisionOverride = new('c', 40);
@@ -406,10 +404,10 @@ internal sealed class PrepareAsyncTests
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
         var runtimeFixture = CreateRuntime(source);
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = runtimeFixture.CreateService();
         var path = Path.Combine(fixture.Root, "task-state");
         var store = new TaskProjectStore(path);
-        var service = new TaskPreparationService(fixture.Service, store, new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var prepared = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None)
             .ConfigureAwait(false);
         var workspaceId = fixture.Service.State.Manifest!.WorkspaceId;
@@ -499,10 +497,10 @@ internal sealed class PrepareAsyncTests
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
         var runtimeFixture = CreateRuntime(source);
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = runtimeFixture.CreateService();
         var path = Path.Combine(fixture.Root, "task-state");
         var store = new TaskProjectStore(path);
-        var service = new TaskPreparationService(fixture.Service, store, new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var prepared = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
         var file = Directory.EnumerateFiles(path, "*.json", SearchOption.AllDirectories).Single();
         const string legacy = "{ \"schemaVersion\": 1, \"tasks\": [] }";
