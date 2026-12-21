@@ -50,7 +50,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     public WorkspaceViewModel(IAgentService workflow, IRepositoryService repositories, IIssueService issues,
         IRuntimeService runtime, IEngineeringToolsService engineeringTools, IWorkspaceService workspace,
-        IAppearanceService appearance)
+        IAppearanceService appearance, ITaskService? tasks = null)
     {
         _workflow = workflow;
         _repositories = repositories;
@@ -59,7 +59,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _engineeringTools = engineeringTools;
         _appearance = appearance;
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
-        Browser = new(workspace);
+        Browser = new(workspace, tasks: tasks);
         Browser.ContextChanging += (_, _) =>
         {
             ShowRepository = false;

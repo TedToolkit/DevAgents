@@ -52,6 +52,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public ProviderReadException? Failure { get; set; }
 
+    public string? UnavailableBranch { get; set; }
+
     public TaskCompletionSource? IssueGate { get; set; }
 
     public TaskCompletionSource IssueStarted { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -64,6 +66,18 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
         await Service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
         return await Service.RegisterAsync(Checkout, "origin", Service.State.Connections[0].Connection.Id, false, CancellationToken.None)
             .ConfigureAwait(false);
+    }
+
+    public Task<IAsyncDisposable> ClaimAsync(Guid id, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IAsyncDisposable>(new MemoryStream());
+    }
+
+    public Task<IReadOnlyDictionary<string, string>> ReadGuidanceAsync(string checkout, string branch, string revision,
+        CancellationToken cancellationToken)
+    {
+        var guidance = new Dictionary<string, string>() { ["docs/product/README.md"] = "Fixture project intent " + branch, };
+        return Task.FromResult<IReadOnlyDictionary<string, string>>(guidance);
     }
 
     public Task<HostCredential?> ReadAsync(Guid id, CancellationToken cancellationToken)
@@ -106,7 +120,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public Task<string> GetTargetRevisionAsync(long id, string branch, string token, CancellationToken cancellationToken)
     {
-        return Task.FromResult(new string('a', 40));
+        if (branch == UnavailableBranch)
+        {
+            throw new ProviderReadException("Controlled missing branch.", false, false);
+        }
+
+        return Task.FromResult(new string(branch == "main" ? 'a' : 'b', 40));
     }
 
     public async Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(long id, string token, CancellationToken cancellationToken)

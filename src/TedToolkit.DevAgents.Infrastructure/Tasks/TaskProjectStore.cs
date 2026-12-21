@@ -1,0 +1,191 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Tasks;
+
+namespace TedToolkit.DevAgents.Infrastructure.Tasks;
+
+[Singleton<ITaskProjectStore>]
+public sealed class TaskProjectStore : ITaskProjectStore
+{
+    private readonly string _root;
+
+    public TaskProjectStore()
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "tasks"))
+    {
+    }
+
+    internal TaskProjectStore(string root)
+    {
+        _root = Path.GetFullPath(root);
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The configured asynchronous lifetime disposes any acquired claim, including on early return.")]
+    public async Task<TaskProjectData> ReadAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        var path = PathFor(workspaceId, project);
+        var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
+        if (data.Preparations.All(item => item.Status != PreparationStatus.Preparing))
+        {
+            return data;
+        }
+
+        EnsureOrdinaryFile(path + ".lock");
+        var claim = TryAcquireRead(path + ".lock");
+        await using var lifetime = (claim ?? Stream.Null).ConfigureAwait(false);
+        if (claim is null)
+        {
+            // An active claimant still owns the preparing operation.
+            return data;
+        }
+
+        data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
+        return data with
+        {
+            Preparations = data.Preparations.Select(item => item.Status == PreparationStatus.Preparing
+                ? item with { Status = PreparationStatus.Interrupted, Diagnostic = "The preparation was interrupted. Retry it.", }
+                : item).ToArray(),
+        };
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The returned ProjectClaim owns the stream; the failure path disposes it.")]
+    public async Task<ITaskProjectClaim> ClaimAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        var path = PathFor(workspaceId, project);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        EnsureOrdinaryFile(path);
+        EnsureOrdinaryFile(path + ".lock");
+        var claim = await AcquireAsync(path + ".lock", cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
+            return new ProjectClaim(path, claim, data);
+        }
+        catch
+        {
+            await claim.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static FileStream? TryAcquireRead(string path)
+    {
+        try
+        {
+            return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task<FileStream> AcquireAsync(string path, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private string PathFor(in Guid workspaceId, RepositoryIdentity project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        if (workspaceId == Guid.Empty || project.RepositoryId <= 0 || !project.ApiBaseUri.IsAbsoluteUri)
+        {
+            throw new ArgumentException("A registered Workspace and Project identity are required.");
+        }
+
+        var identity = FormattableString.Invariant($"{project.Provider}|{project.ApiBaseUri.AbsoluteUri}|{project.RepositoryId}");
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+        return Path.Combine(_root, workspaceId.ToString("N"), key + ".json");
+    }
+
+    private static async Task<TaskProjectData> ReadDocumentAsync(string path, Guid workspaceId, RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        EnsureOrdinaryFile(path);
+        if (!File.Exists(path))
+        {
+            return TaskProjectData.Empty(workspaceId, project);
+        }
+
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        await using var lifetime = stream.ConfigureAwait(false);
+        var data = await JsonSerializer.DeserializeAsync(stream, TaskProjectJsonContext.Default.TaskProjectData, cancellationToken)
+            .ConfigureAwait(false) ?? throw new InvalidDataException("Task state is empty.");
+        TaskProjectData.Validate(data, workspaceId, project);
+        return data;
+    }
+
+    private static void EnsureOrdinaryFile(string path)
+    {
+        if (new FileInfo(path).LinkTarget is null && !Directory.Exists(path))
+        {
+            return;
+        }
+
+        throw new InvalidDataException("Task state and claims must be ordinary files.");
+    }
+
+    private sealed class ProjectClaim(string path, FileStream claim, TaskProjectData data) : ITaskProjectClaim
+    {
+        public TaskProjectData Data { get; private set; } = data;
+
+        public async Task WriteAsync(TaskProjectData data, CancellationToken cancellationToken)
+        {
+            if (data.Revision != Data.Revision)
+            {
+                throw new InvalidOperationException("Task state changed. Reopen the Project and retry.");
+            }
+
+            var replacement = data with { Revision = data.Revision + 1, };
+            TaskProjectData.Validate(replacement, Data.WorkspaceId, Data.Project);
+            var current = await ReadDocumentAsync(path, Data.WorkspaceId, Data.Project, cancellationToken).ConfigureAwait(false);
+            if (current.Revision != Data.Revision)
+            {
+                throw new InvalidOperationException("Task state changed outside the operation claim.");
+            }
+
+            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
+                    FileOptions.Asynchronous | FileOptions.WriteThrough);
+                await using (stream.ConfigureAwait(false))
+                {
+                    await JsonSerializer.SerializeAsync(stream, replacement, TaskProjectJsonContext.Default.TaskProjectData,
+                        cancellationToken).ConfigureAwait(false);
+                    await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temporary, path, true);
+                Data = replacement;
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            return claim.DisposeAsync();
+        }
+    }
+}

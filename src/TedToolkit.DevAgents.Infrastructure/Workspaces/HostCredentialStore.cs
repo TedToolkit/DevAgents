@@ -14,7 +14,7 @@ public sealed class HostCredentialStore : IHostCredentialStore
 
     private const string NAMESPACE = "com.tedtoolkit.devagents";
 
-    private readonly ConcurrentDictionary<Guid, string> _session = [];
+    private readonly ConcurrentDictionary<Guid, SessionCredential> _session = [];
 
     private static string Marker(in Guid id)
     {
@@ -22,13 +22,26 @@ public sealed class HostCredentialStore : IHostCredentialStore
             id.ToString("D") + ".session");
     }
 
+    public Task<IAsyncDisposable> ClaimAsync(Guid id, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var path = Marker(id) + ".lock";
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        return Task.FromResult<IAsyncDisposable>(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
+    }
+
     public Task<HostCredential?> ReadAsync(Guid id, CancellationToken cancellationToken)
     {
         return Task.Run<HostCredential?>(() =>
         {
-            if (_session.TryGetValue(id, out var token))
+            if (_session.TryGetValue(id, out var session))
             {
-                return new(token, true);
+                if (MatchesSession(id, session))
+                {
+                    return new(session.Token, true);
+                }
+
+                _session.TryRemove(id, out _);
             }
 
             if (File.Exists(Marker(id)))
@@ -48,10 +61,12 @@ public sealed class HostCredentialStore : IHostCredentialStore
         }, cancellationToken);
     }
 
-    public Task<bool> SaveAsync(Guid id, string token, bool allowSessionOnly, CancellationToken cancellationToken)
+    public async Task<bool> SaveAsync(Guid id, string token, bool allowSessionOnly, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        return Task.Run(() =>
+        var claim = await ClaimAsync(id, cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        return await Task.Run(() =>
         {
             var marker = Marker(id);
             try
@@ -75,19 +90,19 @@ public sealed class HostCredentialStore : IHostCredentialStore
                 Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
 
                 // Prevent any copied manifest from resurrecting an older native vault entry after a session-only rotation.
-                using (File.Create(marker))
-                {
-                }
-
-                _session[id] = token;
+                var generation = Guid.NewGuid().ToString("N");
+                File.WriteAllText(marker, generation);
+                _session[id] = new(token, generation);
                 return true;
             }
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task DeleteAsync(Guid id, CancellationToken cancellationToken)
+    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
-        return Task.Run(() =>
+        var claim = await ClaimAsync(id, cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        await Task.Run(() =>
         {
             _session.TryRemove(id, out _);
             try
@@ -100,10 +115,28 @@ public sealed class HostCredentialStore : IHostCredentialStore
             }
             catch (Exception exception) when (IsVaultUnavailable(exception))
             {
-                // The vault may already be unavailable. Keep any marker that prevents reuse.
+                // Invalidate every local session while preserving the marker that prevents vault fallback.
+                if (File.Exists(Marker(id)))
+                {
+                    File.WriteAllText(Marker(id), Guid.NewGuid().ToString("N"));
+                }
             }
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
     }
+
+    private static bool MatchesSession(in Guid id, SessionCredential credential)
+    {
+        try
+        {
+            return File.ReadAllText(Marker(id)) == credential.Generation;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    private sealed record SessionCredential(string Token, string Generation);
 
     private static bool IsVaultUnavailable(Exception exception)
     {

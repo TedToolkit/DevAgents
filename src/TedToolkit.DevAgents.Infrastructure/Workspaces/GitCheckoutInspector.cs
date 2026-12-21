@@ -221,6 +221,46 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
     [GeneratedRegex(@"\A(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex RepositoryPathPattern();
 
+    public async Task<IReadOnlyDictionary<string, string>> ReadGuidanceAsync(string checkout, string branch, string revision,
+        CancellationToken cancellationToken)
+    {
+        var observation = await InspectGuidanceAsync(checkout, branch, revision, cancellationToken).ConfigureAwait(false);
+        if (!observation.RevisionAvailable || observation.Files.Any(file => !file.Present))
+        {
+            throw new InvalidOperationException("Required engineering guidance is unavailable at the target revision.");
+        }
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var file in observation.Files)
+        {
+            var text = await RunAsync(checkout, ["cat-file", "blob", revision + ":" + file.Path,], cancellationToken).ConfigureAwait(false);
+            if (text is null || text.Length > 200_000)
+            {
+                throw new InvalidOperationException("A required guidance file is unavailable or too large to prepare.");
+            }
+
+            result.Add(file.Path, text);
+        }
+
+        foreach (var path in new[] { "AGENTS.md", "CLAUDE.md", })
+        {
+            var entry = await RunAsync(checkout, ["ls-tree", "--full-tree", revision, "--", path,], cancellationToken)
+                .ConfigureAwait(false);
+            if (entry?.StartsWith("100644 blob ", StringComparison.Ordinal) is true
+                || entry?.StartsWith("100755 blob ", StringComparison.Ordinal) is true)
+            {
+                var text = await RunAsync(checkout, ["cat-file", "blob", revision + ":" + path,], cancellationToken)
+                    .ConfigureAwait(false);
+                if (text is { Length: <= 200_000, })
+                {
+                    result.Add(path, text);
+                }
+            }
+        }
+
+        return result;
+    }
+
     public async Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision,
         CancellationToken cancellationToken)
     {

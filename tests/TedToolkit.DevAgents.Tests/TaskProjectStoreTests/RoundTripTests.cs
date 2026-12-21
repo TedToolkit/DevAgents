@@ -1,0 +1,92 @@
+using System.Text.Json.Nodes;
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Issues;
+using TedToolkit.DevAgents.Infrastructure.Tasks;
+
+namespace TedToolkit.DevAgents.Tests.TaskProjectStoreTests;
+
+internal sealed class RoundTripTests
+{
+    /// <summary>
+    /// A local preparation request is reconstructed from the persisted project document.
+    /// </summary>
+    [Test]
+    public async Task RestoresRequestAndIsolatesWorkspaceAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "devagents-task-" + Guid.NewGuid().ToString("N"));
+        var workspace = Guid.NewGuid();
+        var project = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 42);
+        var id = Guid.NewGuid();
+        try
+        {
+            var store = new TaskProjectStore(root);
+            var claim = await store.ClaimAsync(workspace, project, CancellationToken.None).ConfigureAwait(false);
+            await using (claim.ConfigureAwait(false))
+            {
+                var request = new TaskPreparation(id, [Source(project),], "development", false, PreparationStatus.NeedsInput,
+                    [], [], [], null, "Clarify");
+                await claim.WriteAsync(claim.Data with { Preparations = [request,], }, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            var reopened = await new TaskProjectStore(root).ReadAsync(workspace, project, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(reopened.Preparations.Single().Id).IsEqualTo(id);
+            await Assert.That(reopened.Revision).IsEqualTo(1);
+            var separate = await store.ReadAsync(Guid.NewGuid(), project, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(separate.Preparations.Count).IsEqualTo(0);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>
+    /// A persisted Preparing record is reported as interrupted after its operation claim is released.
+    /// </summary>
+    [Test]
+    public async Task ObservesInterruptedClaimAndRetainsCorruptStateAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "devagents-task-" + Guid.NewGuid().ToString("N"));
+        var workspace = Guid.NewGuid();
+        var project = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 42);
+        var id = Guid.NewGuid();
+        try
+        {
+            var store = new TaskProjectStore(root);
+            var claim = await store.ClaimAsync(workspace, project, CancellationToken.None).ConfigureAwait(false);
+            await using (claim.ConfigureAwait(false))
+            {
+                var request = new TaskPreparation(id, [Source(project),], "development", false, PreparationStatus.Preparing,
+                    [], [], [], null, null);
+                await claim.WriteAsync(claim.Data with { Preparations = [request,], }, CancellationToken.None).ConfigureAwait(false);
+                var active = await store.ReadAsync(workspace, project, CancellationToken.None).ConfigureAwait(false);
+                await Assert.That(active.Preparations.Single().Status).IsEqualTo(PreparationStatus.Preparing);
+            }
+
+            var reopened = await store.ReadAsync(workspace, project, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(reopened.Preparations.Single().Status).IsEqualTo(PreparationStatus.Interrupted);
+            var path = Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories).Single();
+            var node = JsonNode.Parse(await File.ReadAllTextAsync(path, CancellationToken.None).ConfigureAwait(false))!;
+            node["preparations"]![0]!["sources"] = new JsonArray();
+            var invalid = node.ToJsonString();
+            await File.WriteAllTextAsync(path, invalid, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(() => store.ReadAsync(workspace, project, CancellationToken.None)).Throws<InvalidDataException>();
+            await Assert.That(await File.ReadAllTextAsync(path, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(invalid);
+            await File.WriteAllTextAsync(path, "{broken", CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(() => store.ReadAsync(workspace, project, CancellationToken.None)).Throws<System.Text.Json.JsonException>();
+            await Assert.That(await File.ReadAllTextAsync(path, CancellationToken.None).ConfigureAwait(false)).IsEqualTo("{broken");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static ObservedIssue Source(RepositoryIdentity project)
+    {
+        var issue = new NativeIssue(1, 1, "Fixture", "Original Markdown", new Uri("https://github.com/owner/repo/issues/1"),
+            "open", null, [], [], null, DateTimeOffset.UnixEpoch);
+        return new(issue, IssueIntake.Revision(issue, project.RepositoryId), true);
+    }
+}

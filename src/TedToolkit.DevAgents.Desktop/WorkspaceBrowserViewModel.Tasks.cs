@@ -1,0 +1,391 @@
+using System.Globalization;
+using System.Text;
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
+namespace TedToolkit.DevAgents.Desktop;
+
+internal sealed partial class WorkspaceBrowserViewModel
+{
+    private long _taskReadGeneration;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    public partial IReadOnlyList<ObservedIssue> PreparationSelection { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    [NotifyPropertyChangedFor(nameof(CanQueueTask))]
+    [NotifyPropertyChangedFor(nameof(CanRetryPreparation))]
+    public partial bool TaskBusy { get; set; }
+
+    [ObservableProperty]
+    public partial string PreparationMessage { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LinkedTasks))]
+    public partial IReadOnlyList<TaskOverview> ProjectTasks { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<TaskPreparation> PreparationRequests { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TaskDetail))]
+    [NotifyPropertyChangedFor(nameof(CanQueueTask))]
+    public partial TaskOverview? SelectedTask { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreparationDetail))]
+    [NotifyPropertyChangedFor(nameof(CanRetryPreparation))]
+    public partial TaskPreparation? SelectedPreparation { get; set; }
+
+    public bool CanPrepareIssues
+    {
+        get
+        {
+            return _taskService is not null && !TaskBusy && SelectedProject?.Issues.State == IssueSyncState.Fresh
+                && PreparationSelection.Count > 0 && PreparationSelection.All(item => SelectedProject.Issues.Issues.Any(source =>
+                    source.IsCandidate && source.Issue.Id == item.Issue.Id && source.Revision == item.Revision));
+        }
+    }
+
+    public bool CanQueueTask
+    {
+        get
+        {
+            return _taskService is not null && !TaskBusy && SelectedTask?.CanQueue == true
+                && SelectedProject?.Issues.State == IssueSyncState.Fresh;
+        }
+    }
+
+    public bool CanRetryPreparation
+    {
+        get
+        {
+            return _taskService is not null && !TaskBusy && SelectedProject is { Issues.State: IssueSyncState.Fresh, } project
+                && SelectedPreparation is { } request
+                && request.Status is PreparationStatus.NeedsInput or PreparationStatus.Failed or PreparationStatus.Interrupted
+                && request.Sources.All(previous => project.Issues.Issues.Any(source =>
+                    source.IsCandidate && source.Issue.Id == previous.Issue.Id));
+        }
+    }
+
+    public bool HasTaskPreparation
+    {
+        get
+        {
+            return _taskService is not null;
+        }
+    }
+
+    public IReadOnlyList<TaskOverview> LinkedTasks
+    {
+        get
+        {
+            return ProjectTasks.Where(task => task.Task.Current.Sources.Any(source => source.Snapshot.Issue.Id == SelectedIssue?.Issue.Id))
+                .ToArray();
+        }
+    }
+
+    public string TaskDetail
+    {
+        get
+        {
+            if (SelectedTask is not { } selected)
+            {
+                return Localization.Tasks.SelectTask;
+            }
+
+            var task = selected.Task;
+            var definition = task.Current;
+            var text = new StringBuilder();
+            text.AppendLine(CultureInfo.CurrentCulture, $"{task.Reference} · {definition.Title}")
+                .AppendLine(CultureInfo.CurrentCulture, $"{TaskStatusText(selected.Status)} · {definition.Kind}")
+                .AppendLine(CultureInfo.CurrentCulture, $"{Localization.Tasks.Target}: {definition.TargetBranch}")
+                .AppendLine(CultureInfo.CurrentCulture, $"{Localization.Tasks.DefinitionRevision}: {definition.Revision}")
+                .AppendLine(CultureInfo.CurrentCulture, $"{Localization.Tasks.PlanningCommit}: {definition.PlanningRevision}")
+                .AppendLine(selected.Blocker).AppendLine()
+                .AppendLine(Localization.Tasks.Objective).AppendLine(definition.Objective).AppendLine()
+                .AppendLine(Localization.Tasks.Context)
+                .AppendLine(definition.Context).AppendLine().AppendLine(Localization.Tasks.Scope);
+            AppendItems(text, definition.Scope);
+            text.AppendLine().AppendLine(Localization.Tasks.Constraints);
+            AppendItems(text, definition.Constraints);
+            text.AppendLine().AppendLine(Localization.Tasks.AcceptanceCriteria);
+            foreach (var criterion in definition.AcceptanceCriteria)
+            {
+                text.AppendLine(CultureInfo.CurrentCulture, $"• {criterion.Outcome}")
+                .AppendLine(CultureInfo.CurrentCulture, $"  {Localization.Tasks.Proof}: {criterion.Proof}");
+            }
+
+            text.AppendLine().AppendLine(Localization.Tasks.Deliverable).AppendLine(definition.Deliverable).AppendLine()
+                .AppendLine(Localization.Tasks.Prerequisites);
+            foreach (var prerequisite in definition.Prerequisites)
+            {
+                var reference = ProjectTasks.FirstOrDefault(item => item.Task.Id == prerequisite.TaskId)?.Task.Reference
+                    ?? prerequisite.ExternalIssue ?? prerequisite.TaskId?.ToString();
+                text.AppendLine(CultureInfo.CurrentCulture, $"• {reference}: {prerequisite.RequiredOutcome}");
+            }
+
+            text.AppendLine().AppendLine(Localization.Tasks.SourceIssues);
+            foreach (var source in definition.Sources)
+            {
+                var issue = source.Snapshot.Issue;
+                text.AppendLine(CultureInfo.CurrentCulture, $"#{issue.Number} · {issue.Title}").AppendLine(issue.Url.ToString())
+                    .AppendLine(source.Snapshot.Revision).AppendLine(issue.Body)
+                    .AppendLine(CultureInfo.CurrentCulture, $"State: {issue.State} · Updated: {issue.UpdatedAt:g}")
+                    .AppendLine(CultureInfo.CurrentCulture, $"Assignees: {string.Join(", ", issue.Assignees.Select(item => item.Login))}")
+                    .AppendLine(CultureInfo.CurrentCulture, $"Labels: {string.Join(", ", issue.Labels.Select(item => item.Name))}")
+                    .AppendLine(CultureInfo.CurrentCulture, $"Milestone: {issue.Milestone?.Title}");
+                foreach (var coverage in source.Coverage)
+                {
+                    var criteria = definition.AcceptanceCriteria.Where(item => coverage.CriterionIds.Contains(item.Id))
+                        .Select(item => item.Outcome);
+                    text.AppendLine(CultureInfo.CurrentCulture, $"• {coverage.Requirement} → {string.Join("; ", criteria)}");
+                }
+
+                text.AppendLine();
+            }
+
+            return text.ToString();
+        }
+    }
+
+    public string PreparationDetail
+    {
+        get
+        {
+            if (SelectedPreparation is not { } request)
+            {
+                return "";
+            }
+
+            var text = new StringBuilder();
+            var references = string.Join(", ", request.Sources.Select(source => $"#{source.Issue.Number}"));
+            text.AppendLine(CultureInfo.CurrentCulture, $"{PreparationStatusText(request.Status)} · {references}")
+                .AppendLine(request.Rationale).AppendLine(request.Diagnostic)
+                .AppendLine(CultureInfo.CurrentCulture, $"Target: {request.EffectiveTarget} · {request.PlanningRevision}");
+            foreach (var attempt in request.Attempts)
+            {
+                text.AppendLine(CultureInfo.CurrentCulture, $"{attempt.StartedAt:g} · {attempt.Runtime} · {attempt.ModelId}")
+                    .AppendLine(CultureInfo.CurrentCulture, $"Session: {attempt.SessionId} · Run: {attempt.RunId}");
+                foreach (var target in attempt.Targets ?? [])
+                {
+                    text.AppendLine(CultureInfo.CurrentCulture, $"• {target.Branch} · {target.Revision}");
+                }
+            }
+
+            foreach (var task in ProjectTasks.Where(item => request.TaskIds.Contains(item.Task.Id)))
+            {
+                text.AppendLine(CultureInfo.CurrentCulture, $"{task.Task.Reference} · {task.Task.Current.Title}");
+            }
+
+            foreach (var question in request.Questions)
+            {
+                var number = request.Sources.FirstOrDefault(source => source.Issue.Id == question.IssueId)?.Issue.Number;
+                text.AppendLine(CultureInfo.CurrentCulture, $"• #{number}: {question.Question}");
+            }
+
+            return text.ToString();
+        }
+    }
+
+#pragma warning disable RCS1231 // Generated command signatures require value parameters.
+    [RelayCommand]
+    private Task PrepareOnlyAsync(CancellationToken cancellationToken)
+    {
+        return PrepareSelectedAsync(false, PreparationSelection, cancellationToken);
+    }
+
+    [RelayCommand]
+    private Task PrepareAndQueueAsync(CancellationToken cancellationToken)
+    {
+        return PrepareSelectedAsync(true, PreparationSelection, cancellationToken);
+    }
+
+    [RelayCommand]
+    private Task RetryPreparationAsync(CancellationToken cancellationToken)
+    {
+        if (!CanRetryPreparation || SelectedPreparation is not { } request || SelectedProject is not { } project)
+        {
+            return Task.CompletedTask;
+        }
+
+        var selected = project.Issues.Issues.Where(source => source.IsCandidate
+            && request.Sources.Any(previous => previous.Issue.Id == source.Issue.Id)).ToArray();
+        return PrepareSelectedAsync(request.Queue, selected, cancellationToken);
+    }
+
+#pragma warning restore RCS1231
+    [RelayCommand]
+    private async Task QueueTaskAsync(CancellationToken cancellationToken)
+    {
+        if (!CanQueueTask || _taskService is null || SelectedTask is not { } task || SelectedProject is not { } project)
+        {
+            return;
+        }
+
+        var root = RootDirectory;
+        TaskBusy = true;
+        try
+        {
+            await _taskService.QueueAsync(project.Registration.Identity, task.Task.Id, cancellationToken).ConfigureAwait(true);
+            if (SamePresentationScope(root, project.Registration.Identity))
+            {
+                PreparationMessage = $"{task.Task.Reference} {Localization.Tasks.Queued}";
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            if (SamePresentationScope(root, project.Registration.Identity))
+            {
+                PreparationMessage = exception.Message;
+            }
+        }
+        finally
+        {
+            TaskBusy = false;
+            await LoadTaskDataAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task PrepareSelectedAsync(bool queue, IReadOnlyList<ObservedIssue> selected, CancellationToken cancellationToken)
+    {
+        if (_taskService is null || SelectedProject is not { } project || TaskBusy || selected.Count == 0
+            || project.Issues.State != IssueSyncState.Fresh || selected.Any(item => !item.IsCandidate))
+        {
+            return;
+        }
+
+        var root = RootDirectory;
+        TaskBusy = true;
+        PreparationMessage = Localization.Tasks.PreparingMessage;
+        try
+        {
+            var selection = selected.Select(source => new TaskIssueSelection(source.Issue.Id, source.Revision)).ToArray();
+            var result = await _taskService.PrepareAsync(project.Registration.Identity, selection, queue, cancellationToken)
+                .ConfigureAwait(true);
+            if (!SamePresentationScope(root, project.Registration.Identity))
+            {
+                return;
+            }
+
+            PreparationMessage = $"{PreparationStatusText(result.Status)} · {result.TaskIds.Count} {Localization.Tasks.CountLabel}";
+            await LoadTaskDataAsync().ConfigureAwait(true);
+            if (SamePresentationScope(root, project.Registration.Identity))
+            {
+                SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Id == result.Id);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            if (SamePresentationScope(root, project.Registration.Identity))
+            {
+                PreparationMessage = exception.Message;
+            }
+        }
+        finally
+        {
+            TaskBusy = false;
+            await LoadTaskDataAsync().ConfigureAwait(true);
+        }
+    }
+
+    private bool SamePresentationScope(string? root, RepositoryIdentity project)
+    {
+        return RootDirectory == root && SelectedProject?.Registration.Identity == project;
+    }
+
+    private async Task LoadTaskDataAsync()
+    {
+        var generation = ++_taskReadGeneration;
+        if (_taskService is null || SelectedProject is not { } project)
+        {
+            ProjectTasks = [];
+            PreparationRequests = [];
+            SelectedTask = null;
+            SelectedPreparation = null;
+            return;
+        }
+
+        try
+        {
+            var result = await _taskService.ReadAsync(project.Registration.Identity, CancellationToken.None).ConfigureAwait(true);
+            if (generation != _taskReadGeneration)
+            {
+                return;
+            }
+
+            var task = SelectedTask?.Task.Id;
+            var preparation = SelectedPreparation?.Id;
+            ProjectTasks = result.Tasks;
+            PreparationRequests = result.Preparations;
+            SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == task);
+            SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Id == preparation);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            if (generation == _taskReadGeneration)
+            {
+                ProjectTasks = [];
+                PreparationRequests = [];
+                SelectedTask = null;
+                SelectedPreparation = null;
+                PreparationMessage = exception.Message;
+            }
+        }
+    }
+
+    partial void OnSelectedIssueChanged(ObservedIssue? value)
+    {
+        OnPropertyChanged(nameof(LinkedTasks));
+    }
+
+    private void RefreshTaskLocalization()
+    {
+        var task = SelectedTask;
+        var preparation = SelectedPreparation;
+        ProjectTasks = ProjectTasks.ToArray();
+        PreparationRequests = PreparationRequests.ToArray();
+        SelectedTask = task;
+        SelectedPreparation = preparation;
+        OnPropertyChanged(nameof(TaskDetail));
+        OnPropertyChanged(nameof(PreparationDetail));
+    }
+
+    internal static string TaskStatusText(PreparedTaskStatus status)
+    {
+        return status switch
+        {
+            PreparedTaskStatus.Backlog => Localization.Tasks.Backlog,
+            PreparedTaskStatus.Ready => Localization.Tasks.Ready,
+            _ => Localization.Tasks.Blocked,
+        };
+    }
+
+    internal static string PreparationStatusText(PreparationStatus status)
+    {
+        return status switch
+        {
+            PreparationStatus.Preparing => Localization.Tasks.Preparing,
+            PreparationStatus.Prepared => Localization.Tasks.Prepared,
+            PreparationStatus.NeedsInput => Localization.Tasks.NeedsInput,
+            PreparationStatus.Interrupted => Localization.Tasks.Interrupted,
+            _ => Localization.Tasks.Failed,
+        };
+    }
+
+    private static void AppendItems(StringBuilder text, IReadOnlyList<string> items)
+    {
+        foreach (var item in items)
+        {
+            text.AppendLine(CultureInfo.CurrentCulture, $"• {item}");
+        }
+    }
+}

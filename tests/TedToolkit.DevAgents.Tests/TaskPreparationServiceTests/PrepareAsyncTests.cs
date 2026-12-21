@@ -1,0 +1,253 @@
+using System.Text.Json;
+
+using TedToolkit.DevAgents.Application.Agents;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Runtimes;
+using TedToolkit.DevAgents.Application.Tasks;
+using TedToolkit.DevAgents.Infrastructure.Tasks;
+
+namespace TedToolkit.DevAgents.Tests.TaskPreparationServiceTests;
+
+internal sealed class PrepareAsyncTests
+{
+    /// <summary>
+    /// Repeating a completed selection reuses the admitted Task and upgrades only its queue intent.
+    /// </summary>
+    [Test]
+    public async Task ReusesPreparedTaskAfterReopenAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(source);
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var agents = new AgentWorkflow(runtimeFixture, runtime);
+        var statePath = Path.Combine(fixture.Root, "task-state");
+        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(statePath), agents, TimeProvider.System);
+        TaskIssueSelection[] selection = [new(source.Issue.Id, source.Revision),];
+        var result = await service.PrepareAsync(project, selection, false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
+        var read = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(read.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Backlog);
+        var id = read.Tasks.Single().Task.Id;
+        var reopened = new TaskPreparationService(fixture.Service, new TaskProjectStore(statePath), agents, TimeProvider.System);
+        var queued = await reopened.PrepareAsync(project, selection, true, CancellationToken.None).ConfigureAwait(false);
+        var restored = await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(queued.Id).IsEqualTo(result.Id);
+        await Assert.That(restored.Tasks.Single().Task.Id).IsEqualTo(id);
+        await Assert.That(restored.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+        await Assert.That(restored.Tasks.Single().Task.Current.Sources.Single().Snapshot.Issue.Body).IsEqualTo(source.Issue.Body);
+    }
+
+    /// <summary>
+    /// An unresolved Planner response is persisted and exposed without creating an executable Task.
+    /// </summary>
+    [Test]
+    public async Task PersistsClarificationAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("r1", "Clarify result"),]),], [], [],
+            [new(source.Issue.Id, source.Revision, "r1", "What result is required?"),], "A missing requirement");
+        var runtimeFixture = CreateRuntime(source);
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
+        };
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var agents = new AgentWorkflow(runtimeFixture, runtime);
+        var statePath = Path.Combine(fixture.Root, "task-state");
+        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(statePath), agents, TimeProvider.System);
+        var result = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That(result.Questions.Single().Question).IsEqualTo("What result is required?");
+        var restored = await new TaskPreparationService(fixture.Service, new TaskProjectStore(statePath), agents, TimeProvider.System)
+            .ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(restored.Tasks.Count).IsEqualTo(0);
+        await Assert.That(restored.Preparations.Single().Id).IsEqualTo(result.Id);
+    }
+
+    /// <summary>
+    /// Concurrent preparation requests converge on a single durable Task and runtime turn.
+    /// </summary>
+    [Test]
+    public async Task ConcurrentPreparationReusesCommittedCoverageAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(source);
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
+            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        TaskIssueSelection[] selection = [new(source.Issue.Id, source.Revision),];
+        var results = await Task.WhenAll(service.PrepareAsync(project, selection, false, CancellationToken.None),
+            service.PrepareAsync(project, selection, true, CancellationToken.None)).ConfigureAwait(false);
+        await Assert.That(results.Select(item => item.Id).Distinct().Count()).IsEqualTo(1);
+        var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Tasks.Count).IsEqualTo(1);
+        await Assert.That(view.Tasks[0].Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+    }
+
+    /// <summary>
+    /// A local registration change after Planner dispatch fences the obsolete result and retains the failed attempt.
+    /// </summary>
+    [Test]
+    public async Task RegistrationChangeFencesAdmissionAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(source);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runtimeFixture.RunHook = async (_, cancellationToken) =>
+        {
+            started.TrySetResult();
+            await resume.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return runtimeFixture.Result;
+        };
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
+            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        var preparation = service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        try
+        {
+            var registration = fixture.Service.State.Projects.Single().Registration with { TargetBranchOverride = "release", };
+            await fixture.Service.UpdateSettingsAsync(registration, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            resume.TrySetResult();
+        }
+
+        var result = await preparation.ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.Failed);
+        await Assert.That(result.Attempts.Count).IsEqualTo(1);
+        var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Tasks.Count).IsEqualTo(0);
+    }
+
+    /// <summary>
+    /// Queueing rejects an obsolete source revision and preserves the original backlog Task.
+    /// </summary>
+    [Test]
+    public async Task SourceChangeFencesExplicitQueueAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(source);
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
+            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        var prepared = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None)
+            .ConfigureAwait(false);
+        fixture.Issues = [source.Issue with { Body = "Changed requirements", },];
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => service.QueueAsync(project, prepared.TaskIds.Single(), CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Backlog);
+        await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNull();
+    }
+
+    /// <summary>
+    /// An explicitly targeted Task uses branch-specific Planner evidence and blocks when that target becomes unavailable.
+    /// </summary>
+    [Test]
+    public async Task AlternateTargetReadinessTracksNativeBranchAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("r1", "Release result", "release"),]),],
+            [new("task", "development", "Release result", "Release objective", "Context", ["Scope",], ["TDD",],
+                [new("criterion", "Release result verified", "Run verification"),], "release",
+                [new(source.Issue.Id, source.Revision, "r1", ["criterion",]),], [], "Release delivery"),], [], [], "Release");
+        var runtimeFixture = CreateRuntime(source);
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
+        };
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
+            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        var result = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
+        await Assert.That(runtimeFixture.LastRequest!.Prompt.Contains("Fixture project intent release", StringComparison.Ordinal)).IsTrue();
+        var ready = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(ready.Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await Assert.That(ready.Task.Current.TargetBranch).IsEqualTo("release");
+
+        fixture.UnavailableBranch = "release";
+        var blocked = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(blocked.Status).IsEqualTo(PreparedTaskStatus.Blocked);
+        await Assert.That(blocked.Task.QueueOrder).IsEqualTo(ready.Task.QueueOrder);
+
+        fixture.UnavailableBranch = null;
+        var restored = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(restored.Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await Assert.That(restored.Task.QueueOrder).IsEqualTo(ready.Task.QueueOrder);
+    }
+
+    /// <summary>
+    /// An equivalent native Issue added later attaches to a persisted existing Task revision.
+    /// </summary>
+    [Test]
+    public async Task ReusesExistingTaskAcrossDistinctSourceRevisionsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(source);
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var agents = new AgentWorkflow(runtimeFixture, runtime);
+        var path = Path.Combine(fixture.Root, "task-state");
+        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
+        var prepared = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None)
+            .ConfigureAwait(false);
+        var prior = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single().Task;
+        var secondNative = source.Issue with { Id = 92, Number = 2, Url = new("https://github.com/owner/repo/issues/2"), };
+        fixture.Issues = [source.Issue, secondNative,];
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var second = fixture.Service.State.Projects.Single().Issues.Issues.Single(item => item.Issue.Id == secondNative.Id);
+        var reuse = new PlannerProposal([new(second.Issue.Id, second.Revision, [new("r1", "Equivalent work"),]),], [],
+            [new(prior.Id, prior.Current.Revision, [new(second.Issue.Id, second.Revision, "r1",
+                [prior.Current.AcceptanceCriteria.Single().Id,]),]),], [], "Equivalent outcome.");
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(reuse, PlannerJsonContext.Default.PlannerProposal),
+        };
+        var linked = await service.PrepareAsync(project, [new(second.Issue.Id, second.Revision),], true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(linked.TaskIds.Single()).IsEqualTo(prepared.TaskIds.Single());
+        var reopened = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
+        var task = (await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single().Task;
+        await Assert.That(task.Id).IsEqualTo(prior.Id);
+        await Assert.That(task.Revisions.Count).IsEqualTo(2);
+        await Assert.That(task.Current.Sources.Count).IsEqualTo(2);
+        await Assert.That(task.QueueOrder).IsNull();
+    }
+
+    internal static RuntimeFixture CreateRuntime(ObservedIssue source)
+    {
+        var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("r1", "Deliver result"),]),],
+            [new("task", "development", "Deliver result", "Implement result", "Project context", ["Result",], ["TDD",],
+                [new("criterion", "Result is delivered", "Run verification"),], "main",
+                [new(source.Issue.Id, source.Revision, "r1", ["criterion",]),], [], "Verified result"),], [], [], "One cohesive delivery");
+        var runtime = new RuntimeFixture();
+        runtime.Result = runtime.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
+        };
+        return runtime;
+    }
+}

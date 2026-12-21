@@ -1,0 +1,190 @@
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Issues;
+using TedToolkit.DevAgents.Application.Tasks;
+
+namespace TedToolkit.DevAgents.Tests.TaskAdmissionTests;
+
+internal sealed class ApplyTests
+{
+    private static readonly RepositoryIdentity _project = new(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 42);
+
+    private static readonly Dictionary<string, string> _targets = new() { ["development"] = new('a', 40), };
+
+    /// <summary>
+    /// One native Issue can produce several independent Tasks with its exact source revision.
+    /// </summary>
+    [Test]
+    public async Task SplitsIndependentRequirementsAsync()
+    {
+        var source = Source(10);
+        var preparation = Prepare([source,]);
+        var proposal = Plan([source,],
+            [Delivery("first", source, "r1", "One"), Delivery("second", source, "r2", "Two"),]);
+        var applied = TaskAdmission.Apply(Empty(), preparation, proposal, _targets);
+        await Assert.That(applied.Tasks.Count).IsEqualTo(2);
+        await Assert.That(applied.Tasks.Select(task => task.Id).Distinct().Count()).IsEqualTo(2);
+        await Assert.That(applied.Tasks.All(task => task.Current.Sources[0].Snapshot.Revision == source.Revision)).IsTrue();
+        await Assert.That(applied.Tasks.All(task => task.QueueOrder is null)).IsTrue();
+        await Assert.That(applied.Inventories[0].Requirements.Count).IsEqualTo(2);
+    }
+
+    /// <summary>
+    /// Two allocations of the same source requirement cannot create separate Tasks.
+    /// </summary>
+    [Test]
+    public async Task RejectsDuplicateCoverageAsync()
+    {
+        var source = Source(10);
+        var preparation = Prepare([source,]);
+        var proposal = Plan([source,],
+            [Delivery("first", source, "r1", "One"), Delivery("second", source, "r1", "Two"),]);
+        await Assert.That(() => TaskAdmission.Apply(Empty(), preparation, proposal, _targets))
+            .Throws<InvalidDataException>();
+    }
+
+    /// <summary>
+    /// Equivalent requirements from distinct native Issues reuse a stable Task identity with a new source revision.
+    /// </summary>
+    [Test]
+    public async Task ReusesExistingDeliveryAsync()
+    {
+        var first = Source(10);
+        var second = Source(11);
+        var prior = TaskAdmission.Apply(Empty(), Prepare([first,]), Plan([first,],
+            [Delivery("first", first, "r1", "One"),]), _targets);
+        var task = prior.Tasks.Single();
+        var criterion = task.Current.AcceptanceCriteria.Single();
+        var next = new PlannerProposal([new(second.Issue.Id, second.Revision, [new("r1", "One"),]),], [],
+            [new(task.Id, task.Current.Revision, [new(second.Issue.Id, second.Revision, "r1", [criterion.Id,]),]),], [], "Reuse");
+        var applied = TaskAdmission.Apply(prior, Prepare([second,]), next, _targets);
+        await Assert.That(applied.Tasks.Count).IsEqualTo(1);
+        await Assert.That(applied.Tasks[0].Id).IsEqualTo(task.Id);
+        await Assert.That(applied.Tasks[0].Revisions.Count).IsEqualTo(2);
+        await Assert.That(applied.Tasks[0].Current.Sources.Count).IsEqualTo(2);
+        await Assert.That(applied.Tasks[0].Current.AcceptanceCriteria.Single().Id).IsEqualTo(criterion.Id);
+    }
+
+    /// <summary>
+    /// A proposal cannot introduce a cycle between two new deliveries.
+    /// </summary>
+    [Test]
+    public async Task RejectsDependencyCycleAsync()
+    {
+        var source = Source(10);
+        var first = Delivery("a", source, "r1", "One") with { Prerequisites = [new("b", null, null, "B completed"),], };
+        var second = Delivery("b", source, "r2", "Two") with { Prerequisites = [new("a", null, null, "A completed"),], };
+        var proposal = Plan([source,], [first, second,]);
+        await Assert.That(() => TaskAdmission.Apply(Empty(), Prepare([source,]), proposal, _targets)).Throws<InvalidDataException>();
+    }
+
+    /// <summary>
+    /// Partial coverage freezes the entire source inventory and rejects renumbered retries.
+    /// </summary>
+    [Test]
+    public async Task FreezesPartiallyAdmittedRequirementsAsync()
+    {
+        var source = Source(10);
+        var preparation = Prepare([source,]);
+        var first = Delivery("a", source, "r1", "One");
+        var plan = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("r1", "One"), new("r2", "Two"),]),],
+            [first,], [], [new(source.Issue.Id, source.Revision, "r2", "Clarify the second outcome."),], "Partial");
+        var prior = TaskAdmission.Apply(Empty(), preparation, plan, _targets);
+        await Assert.That(prior.Tasks.Count).IsEqualTo(1);
+        await Assert.That(prior.Preparations.Single().Status).IsEqualTo(PreparationStatus.NeedsInput);
+        var stored = prior.Inventories.Single().Requirements;
+        var retry = new PlannerProposal([new(source.Issue.Id, source.Revision, stored),],
+            [Delivery("b", source, stored[1].Id, "Two"),], [], [], "Resolve remaining work");
+        var applied = TaskAdmission.Apply(prior, preparation, retry, _targets);
+        await Assert.That(applied.Tasks.Count).IsEqualTo(2);
+        await Assert.That(applied.Tasks[0].Id).IsEqualTo(prior.Tasks[0].Id);
+        await Assert.That(() => TaskAdmission.Apply(prior, preparation, plan, _targets)).Throws<InvalidDataException>();
+    }
+
+    /// <summary>
+    /// Identical delivery intent from a new Issue cannot create a second Task.
+    /// </summary>
+    [Test]
+    public async Task RejectsDuplicateIntentFromDistinctIssueAsync()
+    {
+        var first = Source(10);
+        var second = Source(11);
+        var prior = TaskAdmission.Apply(Empty(), Prepare([first,]), Plan([first,],
+            [Delivery("a", first, "r1", "One"),]), _targets);
+        var duplicate = Plan([second,], [Delivery("b", second, "r2", "One"),]);
+        await Assert.That(() => TaskAdmission.Apply(prior, Prepare([second,]), duplicate, _targets)).Throws<InvalidDataException>();
+    }
+
+    /// <summary>
+    /// An independent delivery is admitted while work depending on an unresolved requirement is retained for clarification.
+    /// </summary>
+    [Test]
+    public async Task PropagatesUnresolvedPrerequisitesAsync()
+    {
+        var independent = Source(10);
+        var missing = Source(11);
+        var dependent = Source(12);
+        var third = Source(13);
+        var dependentDelivery = Delivery("dependent", dependent, "r1", "Dependent") with
+        {
+            Prerequisites = [new(null, null, null, "Missing result", UnresolvedIssueId: missing.Issue.Id,
+                UnresolvedRevision: missing.Revision, UnresolvedRequirementKey: "r1"),],
+        };
+        var thirdDelivery = Delivery("third", third, "r1", "Third") with
+        {
+            Prerequisites = [new("dependent", null, null, "Dependent result"),],
+        };
+        ObservedIssue[] sources = [independent, missing, dependent, third,];
+        var proposal = new PlannerProposal(sources.Select(source => new PlannerProposal.Inventory(source.Issue.Id, source.Revision,
+                [new("r1", "Requirement"),])).ToArray(),
+            [Delivery("independent", independent, "r1", "Independent"), dependentDelivery, thirdDelivery,], [],
+            [new(missing.Issue.Id, missing.Revision, "r1", "Clarify this requirement."),], "Independent work stays available.");
+        var result = TaskAdmission.Apply(Empty(), Prepare(sources), proposal, _targets);
+        await Assert.That(result.Tasks.Count).IsEqualTo(1);
+        await Assert.That(result.Tasks.Single().Current.Title).IsEqualTo("Independent");
+        await Assert.That(result.Preparations.Single().Questions.Count).IsEqualTo(3);
+    }
+
+    /// <summary>
+    /// A requirement cannot be allocated to a Task on a different target branch.
+    /// </summary>
+    [Test]
+    public async Task RejectsIncompatibleRequirementTargetAsync()
+    {
+        var source = Source(10);
+        var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("r1", "Release work", "release"),]),],
+            [Delivery("main", source, "r1", "Release work"),], [], [], "Incompatible target");
+        await Assert.That(() => TaskAdmission.Apply(Empty(), Prepare([source,]), proposal, _targets)).Throws<InvalidDataException>();
+    }
+
+    private static TaskProjectData Empty()
+    {
+        return TaskProjectData.Empty(Guid.NewGuid(), _project);
+    }
+
+    private static ObservedIssue Source(long id)
+    {
+        var issue = new NativeIssue(id, (int)id, $"Issue {id}", "Original Markdown", new Uri($"https://github.com/owner/repo/issues/{id}"),
+            "open", null, [], [], null, DateTimeOffset.UnixEpoch);
+        return new(issue, IssueIntake.Revision(issue, _project.RepositoryId), true);
+    }
+
+    private static TaskPreparation Prepare(ObservedIssue[] sources)
+    {
+        return new(Guid.NewGuid(), sources, "development", false, PreparationStatus.Preparing, [], [], [], null, null);
+    }
+
+    private static PlannerProposal Plan(ObservedIssue[] sources, PlannerProposal.Delivery[] tasks)
+    {
+        return new(sources.Select(source => new PlannerProposal.Inventory(source.Issue.Id, source.Revision,
+                tasks.SelectMany(task => task.Coverage).Where(coverage => coverage.IssueId == source.Issue.Id)
+                    .Select(coverage => new SourceRequirement(coverage.RequirementKey, coverage.RequirementKey))
+                    .Distinct().ToArray())).ToArray(), tasks, [], [], "Independent outcomes");
+    }
+
+    private static PlannerProposal.Delivery Delivery(string key, ObservedIssue source, string requirement, string outcome)
+    {
+        return new(key, "development", outcome, outcome, "Repository context", [outcome,], ["Use TDD",],
+            [new("criterion", outcome, "Test"),], "development", [new(source.Issue.Id, source.Revision, requirement, ["criterion",]),],
+            [], "Verified delivery");
+    }
+}

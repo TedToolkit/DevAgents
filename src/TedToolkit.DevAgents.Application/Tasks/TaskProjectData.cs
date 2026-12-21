@@ -1,0 +1,228 @@
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Issues;
+
+namespace TedToolkit.DevAgents.Application.Tasks;
+
+public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, RepositoryIdentity Project, long Revision,
+    IReadOnlyList<PreparedTask> Tasks, IReadOnlyList<TaskPreparation> Preparations, IReadOnlyList<RequirementInventory> Inventories)
+{
+    public static TaskProjectData Empty(in Guid workspaceId, RepositoryIdentity project)
+    {
+        return new(1, workspaceId, project, 0, [], [], []);
+    }
+
+    public static void Validate(TaskProjectData data, in Guid workspaceId, RepositoryIdentity project)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.SchemaVersion != 1 || data.WorkspaceId != workspaceId || data.Project != project || data.Revision < 0
+            || data.Tasks is null || data.Preparations is null || data.Inventories is null
+            || data.Tasks.Any(task => task is null || task.Id == Guid.Empty || task.Number <= 0 || task.Revisions is not { Count: > 0, })
+            || data.Tasks.Select(task => task.Id).Distinct().Count() != data.Tasks.Count
+            || data.Tasks.Select(task => task.Number).Distinct().Count() != data.Tasks.Count
+            || data.Tasks.Any(task => task.QueueOrder <= 0)
+            || data.Tasks.Where(task => task.QueueOrder.HasValue).Select(task => task.QueueOrder).Distinct().Count()
+                != data.Tasks.Count(task => task.QueueOrder.HasValue))
+        {
+            throw new InvalidDataException("Task state has an unsupported schema, identity or invalid records.");
+        }
+
+        var inventories = ValidateInventories(data);
+        var ids = data.Tasks.Select(task => task.Id).ToHashSet();
+        foreach (var task in data.Tasks)
+        {
+            ValidateRevisions(data.Project, task, inventories, ids);
+        }
+
+        ValidateCurrentCoverage(data.Tasks);
+        ValidatePreparations(data, ids);
+        TaskAdmission.ValidateGraph(data.Tasks);
+    }
+
+    private static Dictionary<(long IssueId, string Revision), RequirementInventory> ValidateInventories(TaskProjectData data)
+    {
+        var inventories = new Dictionary<(long IssueId, string Revision), RequirementInventory>();
+        foreach (var inventory in data.Inventories)
+        {
+            if (inventory is null || !ValidSource(data.Project, inventory.Source) || inventory.Requirements is not { Count: > 0, }
+                || inventory.Requirements.Any(requirement => requirement is null || string.IsNullOrWhiteSpace(requirement.Id)
+                    || string.IsNullOrWhiteSpace(requirement.Text) || string.IsNullOrWhiteSpace(requirement.TargetBranch))
+                || inventory.Requirements.Select(item => item.Id).Distinct().Count() != inventory.Requirements.Count
+                || !inventories.TryAdd((inventory.Source.Issue.Id, inventory.Source.Revision), inventory))
+            {
+                throw new InvalidDataException("Persisted source requirements are malformed or duplicated.");
+            }
+        }
+
+        return inventories;
+    }
+
+    private static void ValidateRevisions(RepositoryIdentity project, PreparedTask task,
+        Dictionary<(long IssueId, string Revision), RequirementInventory> inventories, HashSet<Guid> ids)
+    {
+        TaskDefinition? prior = null;
+        foreach (var definition in task.Revisions)
+        {
+            if (definition is null || definition.Revision != (prior?.Revision ?? 0) + 1 || !ValidDefinition(definition))
+            {
+                throw new InvalidDataException("A persisted Task definition or revision is invalid.");
+            }
+
+            ValidateSources(project, definition, inventories);
+            ValidatePrerequisites(task.Id, definition.Prerequisites, ids);
+            if (prior is not null && !PreservesIntent(prior, definition))
+            {
+                throw new InvalidDataException("A persisted source-only revision changed an existing Task definition.");
+            }
+
+            prior = definition;
+        }
+    }
+
+    private static bool ValidDefinition(TaskDefinition definition)
+    {
+        return !string.IsNullOrWhiteSpace(definition.Kind) && !string.IsNullOrWhiteSpace(definition.Title)
+            && !string.IsNullOrWhiteSpace(definition.Objective) && !string.IsNullOrWhiteSpace(definition.Context)
+            && !string.IsNullOrWhiteSpace(definition.Deliverable) && !string.IsNullOrWhiteSpace(definition.TargetBranch)
+            && !string.IsNullOrWhiteSpace(definition.PlanningRevision)
+            && TaskAdmission.HasUniqueText(definition.Scope)
+            && TaskAdmission.HasUniqueText(definition.Constraints)
+            && definition.AcceptanceCriteria is { Count: > 0, }
+            && definition.AcceptanceCriteria.All(criterion => criterion is not null && !string.IsNullOrWhiteSpace(criterion.Id)
+                && !string.IsNullOrWhiteSpace(criterion.Outcome) && !string.IsNullOrWhiteSpace(criterion.Proof))
+            && definition.AcceptanceCriteria.Select(item => item.Id).Distinct().Count() == definition.AcceptanceCriteria.Count
+            && TaskAdmission.HasUniqueText(definition.AcceptanceCriteria.Select(item => item.Outcome).ToArray())
+            && definition.Sources is { Count: > 0, } && definition.Prerequisites is not null;
+    }
+
+    private static void ValidateSources(RepositoryIdentity project, TaskDefinition definition,
+        Dictionary<(long IssueId, string Revision), RequirementInventory> inventories)
+    {
+        var criterionIds = definition.AcceptanceCriteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        var issueIds = new HashSet<long>();
+        var mappedCriteria = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var source in definition.Sources)
+        {
+            if (source is null || !ValidSource(project, source.Snapshot) || !issueIds.Add(source.Snapshot.Issue.Id)
+                || !inventories.TryGetValue((source.Snapshot.Issue.Id, source.Snapshot.Revision), out var inventory)
+                || source.Coverage is not { Count: > 0, } || source.Coverage.Any(item => item is null)
+                || source.Coverage.Select(item => item.RequirementId).Distinct().Count() != source.Coverage.Count)
+            {
+                throw new InvalidDataException("A persisted Task source association is malformed or repeated.");
+            }
+
+            foreach (var coverage in source.Coverage)
+            {
+                if (!inventory.Requirements.Any(item => item.Id == coverage.RequirementId && item.Text == coverage.Requirement
+                        && item.TargetBranch == definition.TargetBranch)
+                    || coverage.CriterionIds is not { Count: > 0, }
+                    || coverage.CriterionIds.Distinct().Count() != coverage.CriterionIds.Count
+                    || !coverage.CriterionIds.All(criterionIds.Contains))
+                {
+                    throw new InvalidDataException("A persisted source requirement or criterion mapping is invalid.");
+                }
+
+                mappedCriteria.UnionWith(coverage.CriterionIds);
+            }
+        }
+
+        if (criterionIds.SetEquals(mappedCriteria))
+        {
+            return;
+        }
+
+        throw new InvalidDataException("A persisted acceptance criterion has no source coverage.");
+    }
+
+    private static bool ValidSource(RepositoryIdentity project, ObservedIssue? source)
+    {
+        return source?.Issue is { Id: > 0, Number: > 0, } issue && !string.IsNullOrWhiteSpace(issue.Title)
+            && issue.Url is { IsAbsoluteUri: true, } && issue.Assignees?.All(item => item is not null) == true
+            && issue.Labels?.All(item => item is not null) == true
+            && IssueIntake.Revision(issue, project.RepositoryId) == source.Revision;
+    }
+
+    private static void ValidatePrerequisites(in Guid taskId, IReadOnlyList<TaskPrerequisite> prerequisites, HashSet<Guid> ids)
+    {
+        var distinct = new HashSet<(Guid?, string?)>();
+        foreach (var prerequisite in prerequisites)
+        {
+            if (prerequisite is null || string.IsNullOrWhiteSpace(prerequisite.RequiredOutcome)
+                || !distinct.Add((prerequisite.TaskId, prerequisite.ExternalIssue))
+                || !ValidPrerequisite(taskId, prerequisite, ids))
+            {
+                throw new InvalidDataException("A persisted Task prerequisite is malformed or repeated.");
+            }
+        }
+    }
+
+    private static bool ValidPrerequisite(in Guid owner, TaskPrerequisite prerequisite, HashSet<Guid> ids)
+    {
+        return prerequisite.TaskId is { } id
+            ? id != owner && ids.Contains(id) && prerequisite.ExternalIssue is null && !string.IsNullOrWhiteSpace(prerequisite.TargetBranch)
+            : prerequisite.ExternalIssue is { } external && TaskAdmission.IsNativeIssueUrl(external);
+    }
+
+    private static bool PreservesIntent(TaskDefinition prior, TaskDefinition current)
+    {
+        return prior.Kind == current.Kind && prior.Title == current.Title && prior.Objective == current.Objective
+            && prior.Context == current.Context && prior.Scope.SequenceEqual(current.Scope)
+            && prior.Constraints.SequenceEqual(current.Constraints) && prior.AcceptanceCriteria.SequenceEqual(current.AcceptanceCriteria)
+            && prior.TargetBranch == current.TargetBranch && prior.PlanningRevision == current.PlanningRevision
+            && prior.Prerequisites.SequenceEqual(current.Prerequisites) && prior.Deliverable == current.Deliverable
+            && prior.Sources.All(source => current.Sources.Any(next => PreservesCoverage(source, next)));
+    }
+
+    private static bool PreservesCoverage(TaskSource prior, TaskSource next)
+    {
+        return prior.Snapshot.Issue.Id == next.Snapshot.Issue.Id && prior.Snapshot.Revision == next.Snapshot.Revision
+            && prior.Coverage.All(item => next.Coverage.Any(coverage => coverage.RequirementId == item.RequirementId
+                && coverage.Requirement == item.Requirement && coverage.CriterionIds.SequenceEqual(item.CriterionIds)));
+    }
+
+    private static void ValidateCurrentCoverage(IReadOnlyList<PreparedTask> tasks)
+    {
+        var allocations = new HashSet<(long, string, string)>();
+        var sourceRevisions = new Dictionary<long, string>();
+        var checkedTasks = new List<PreparedTask>();
+        foreach (var task in tasks)
+        {
+            if (checkedTasks.Any(item => TaskAdmission.SameIntent(item.Current, task.Current)))
+            {
+                throw new InvalidDataException("Persisted Tasks repeat the same normalized delivery intent.");
+            }
+
+            checkedTasks.Add(task);
+            foreach (var source in task.Current.Sources)
+            {
+                var issueId = source.Snapshot.Issue.Id;
+                var revision = source.Snapshot.Revision;
+                if ((!sourceRevisions.TryAdd(issueId, revision) && sourceRevisions[issueId] != revision)
+                    || source.Coverage.Any(item => !allocations.Add((issueId, revision, item.RequirementId))))
+                {
+                    throw new InvalidDataException("Persisted source revisions or requirement coverage are duplicated.");
+                }
+            }
+        }
+    }
+
+    private static void ValidatePreparations(TaskProjectData data, HashSet<Guid> ids)
+    {
+        var requests = new HashSet<Guid>();
+        foreach (var preparation in data.Preparations)
+        {
+            if (preparation is null || preparation.Id == Guid.Empty || !requests.Add(preparation.Id)
+                || !Enum.IsDefined(preparation.Status) || string.IsNullOrWhiteSpace(preparation.EffectiveTarget)
+                || preparation.Sources is not { Count: > 0, } || preparation.Sources.Any(item => !ValidSource(data.Project, item))
+                || preparation.Sources.Select(item => item.Issue.Id).Distinct().Count() != preparation.Sources.Count
+                || preparation.TaskIds?.All(ids.Contains) != true
+                || preparation.TaskIds.Distinct().Count() != preparation.TaskIds.Count
+                || preparation.Attempts?.Any(item => item is null) != false
+                || preparation.Questions?.Any(item =>
+                    item is null || string.IsNullOrWhiteSpace(item.Question)
+                    || preparation.Sources.All(source => source.Issue.Id != item.IssueId)) != false)
+            {
+                throw new InvalidDataException("A persisted preparation request is malformed.");
+            }
+        }
+    }
+}

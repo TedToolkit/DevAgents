@@ -1,0 +1,23 @@
+namespace TedToolkit.DevAgents.Application.Tasks;
+
+internal sealed record PlannerProposal(IReadOnlyList<PlannerProposal.Inventory> Inventories, IReadOnlyList<PlannerProposal.Delivery> Tasks,
+    IReadOnlyList<PlannerProposal.Reuse> ReuseTasks, IReadOnlyList<PlannerProposal.Unresolved> UnresolvedRequirements, string Rationale)
+{
+    internal sealed record Inventory(long IssueId, string Revision, IReadOnlyList<SourceRequirement> Requirements);
+
+    internal sealed record Delivery(string Key, string Kind, string Title, string Objective, string Context,
+        IReadOnlyList<string> Scope, IReadOnlyList<string> Constraints, IReadOnlyList<Criterion> AcceptanceCriteria,
+        string TargetBranch, IReadOnlyList<Allocation> Coverage, IReadOnlyList<Dependency> Prerequisites, string Deliverable);
+
+    internal sealed record Criterion(string Key, string Outcome, string Proof);
+
+    internal sealed record Allocation(long IssueId, string Revision, string RequirementKey, IReadOnlyList<string> CriterionKeys);
+
+    internal sealed record Reuse(Guid TaskId, int DefinitionRevision, IReadOnlyList<Allocation> Coverage);
+
+    internal sealed record Dependency(string? ProposedTaskKey, Guid? ExistingTaskId, string? ExternalIssue, string RequiredOutcome,
+        string? TargetBranch = null, long? UnresolvedIssueId = null, string? UnresolvedRevision = null,
+        string? UnresolvedRequirementKey = null);
+
+    internal sealed record Unresolved(long IssueId, string Revision, string RequirementKey, string Question);
+}

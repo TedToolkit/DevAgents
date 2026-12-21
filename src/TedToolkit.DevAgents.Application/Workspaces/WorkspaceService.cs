@@ -7,10 +7,11 @@ using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Projects;
+using TedToolkit.DevAgents.Application.Tasks;
 
 namespace TedToolkit.DevAgents.Application.Workspaces;
 
-[Singleton<IWorkspaceService>]
+[Singleton]
 public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
     IGitHubProjectProvider github, IGitCheckoutInspector git, IWorkspaceHistoryStore history) : IWorkspaceService, IDisposable
 {
@@ -984,6 +985,194 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         Volatile.Write(ref _state, new(_root, _document?.Manifest, connections,
             _slots.Values.Select(item => item.Observation).ToArray(), _discovered));
         StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    [Singleton<IWorkspaceService>]
+    internal static IWorkspaceService AsContract(WorkspaceService service)
+    {
+        return service;
+    }
+
+    internal async Task<TaskWorkspaceContext> CaptureTaskContextAsync(RepositoryIdentity identity,
+        IReadOnlyList<TaskIssueSelection> selection, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        if (selection.Count == 0 || selection.Select(item => item.IssueId).Distinct().Count() != selection.Count)
+        {
+            throw new InvalidOperationException("Select one or more distinct eligible Issues.");
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var manifest = RequireManifest();
+            var registration = Project(identity);
+            var slot = _slots[identity];
+            SelectedSources(slot.Observation.Issues, selection);
+            var root = _root!;
+            var document = _document!;
+            var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
+            await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
+            await VerifyManifestAsync(root, document.Revision, cancellationToken).ConfigureAwait(false);
+            var connection = Connection(registration.ConnectionId);
+            var credentialClaim = await credentials.ClaimAsync(connection.Id, cancellationToken).ConfigureAwait(false);
+            await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
+            var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
+            var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
+            var issues = await github.ListIssuesAsync(identity.RepositoryId, token, cancellationToken).ConfigureAwait(false);
+            var fresh = IssueIntake.Observe(issues, registration, connection.AccountId);
+            var sources = SelectSources(fresh, selection);
+            var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+            var target = await ReadBranchAsync(directory, identity, registration.TargetBranchOverride ?? repository.DefaultBranch,
+                token, cancellationToken).ConfigureAwait(false);
+            return new(manifest.WorkspaceId, root, registration, document.Revision, slot, Fingerprint(token), directory, sources, target);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    internal Task<TaskBranchContext> ReadTaskBranchAsync(TaskWorkspaceContext context, string branch,
+        in CancellationToken cancellationToken)
+    {
+        return WithTaskAuthorityAsync(context, (token, cancellation) =>
+            ReadBranchAsync(context.WorkingDirectory, context.Registration.Identity, branch, token, cancellation), cancellationToken);
+    }
+
+    internal async Task CommitTaskContextAsync(TaskWorkspaceContext context, IReadOnlyDictionary<string, string> targets,
+        Func<CancellationToken, Task> commit, CancellationToken cancellationToken)
+    {
+        await WithTaskAuthorityAsync(context, async (token, cancellation) =>
+        {
+            foreach (var target in targets)
+            {
+                var revision = await github.GetTargetRevisionAsync(context.Registration.Identity.RepositoryId, target.Key, token,
+                    cancellation).ConfigureAwait(false);
+                if (revision != target.Value)
+                {
+                    throw new InvalidOperationException("A Task target changed during preparation. Refresh and retry.");
+                }
+            }
+
+            await commit(cancellation).ConfigureAwait(false);
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<T> WithTaskAuthorityAsync<T>(TaskWorkspaceContext context, Func<string, CancellationToken, Task<T>> action,
+        CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_root != context.Root || _document?.Revision != context.ManifestRevision
+                || _document.Manifest.WorkspaceId != context.WorkspaceId
+                || !_slots.TryGetValue(context.Registration.Identity, out var current) || !ReferenceEquals(current, context.Slot))
+            {
+                throw new InvalidOperationException("The selected Workspace or Project changed.");
+            }
+
+            var manifestClaim = await manifests.ClaimAsync(context.Root, cancellationToken).ConfigureAwait(false);
+            await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
+            await VerifyManifestAsync(context.Root, context.ManifestRevision, cancellationToken).ConfigureAwait(false);
+            var registration = Project(context.Registration.Identity);
+            var connection = Connection(registration.ConnectionId);
+            var credentialClaim = await credentials.ClaimAsync(connection.Id, cancellationToken).ConfigureAwait(false);
+            await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
+            var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
+            if (Fingerprint(token) != context.CredentialFingerprint)
+            {
+                throw new InvalidOperationException("The credential changed during Task preparation.");
+            }
+
+            var repository = await VerifyRepositoryAsync(context.Root, registration, token, cancellationToken).ConfigureAwait(false);
+            if ((registration.TargetBranchOverride ?? repository.DefaultBranch) != context.Target.Branch)
+            {
+                throw new InvalidOperationException("The default target changed during preparation.");
+            }
+
+            var issues = await github.ListIssuesAsync(registration.Identity.RepositoryId, token, cancellationToken).ConfigureAwait(false);
+            var fresh = IssueIntake.Observe(issues, registration, connection.AccountId);
+            SelectSources(fresh, context.Sources.Select(item => new TaskIssueSelection(item.Issue.Id, item.Revision)).ToArray());
+            return await action(token, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task VerifyManifestAsync(string root, string revision, CancellationToken cancellationToken)
+    {
+        var current = await manifests.ReadAsync(root, cancellationToken).ConfigureAwait(false);
+        if (current?.Revision == revision)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("The Workspace registration changed. Reopen the Workspace.");
+    }
+
+    private async Task<NativeRepository> VerifyRepositoryAsync(string root, ProjectRegistration registration, string token,
+        CancellationToken cancellationToken)
+    {
+        var repository = await github.GetRepositoryAsync(registration.Identity.RepositoryId, token, cancellationToken)
+            .ConfigureAwait(false);
+        var checkout = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+        var inspected = await git.InspectAsync(root, checkout, cancellationToken).ConfigureAwait(false);
+        var remote = inspected.Remotes.FirstOrDefault(item =>
+            item.Name == registration.RemoteName && item.Platform == RepositoryPlatform.GitHub);
+        if (repository.Id != registration.Identity.RepositoryId || !repository.HasIssues || remote is null
+            || (await github.FindRepositoryAsync(remote.FullName, token, cancellationToken).ConfigureAwait(false)).Id != repository.Id)
+        {
+            throw new InvalidOperationException("The registered repository or checkout is no longer verified.");
+        }
+
+        return repository;
+    }
+
+    private async Task<TaskBranchContext> ReadBranchAsync(string directory, RepositoryIdentity identity, string branch, string token,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var revision = await github.GetTargetRevisionAsync(identity.RepositoryId, branch, token, cancellationToken)
+                .ConfigureAwait(false);
+            var guidance = await git.ReadGuidanceAsync(directory, branch, revision, cancellationToken).ConfigureAwait(false);
+            return new(branch, revision, guidance);
+        }
+        catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)
+        {
+            return new(branch, "", new Dictionary<string, string>(), "The target branch cannot be verified.");
+        }
+        catch (InvalidOperationException exception) when (exception is not ProviderReadException)
+        {
+            return new(branch, "", new Dictionary<string, string>(), "Required committed guidance is unavailable for this target.");
+        }
+    }
+
+    private static void SelectedSources(IssueObservation observation, IReadOnlyList<TaskIssueSelection> selection)
+    {
+        if (observation.State != IssueSyncState.Fresh)
+        {
+            throw new InvalidOperationException("Refresh the native Issues before preparing Tasks.");
+        }
+
+        SelectSources(observation.Issues, selection);
+    }
+
+    private static ObservedIssue[] SelectSources(IReadOnlyList<ObservedIssue> issues, IReadOnlyList<TaskIssueSelection> selection)
+    {
+        return selection.OrderBy(item => item.IssueId).Select(item => issues.SingleOrDefault(source =>
+                source.Issue.Id == item.IssueId && source.Revision == item.Revision && source.IsCandidate)
+            ?? throw new InvalidOperationException("A selected Issue is stale, unknown or no longer eligible. Refresh and select again."))
+            .ToArray();
+    }
+
+    private static string Fingerprint(string token)
+    {
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     }
 
     private sealed class RefreshSlot : IDisposable

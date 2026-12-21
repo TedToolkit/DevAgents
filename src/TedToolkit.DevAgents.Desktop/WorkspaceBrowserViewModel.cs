@@ -14,6 +14,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 {
     private readonly IWorkspaceService _workspace;
 
+    private readonly ITaskService? _taskService;
+
     private bool _applying;
 
     private bool _running;
@@ -24,9 +26,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private Task _settingsSave = Task.CompletedTask;
 
-    public WorkspaceBrowserViewModel(IWorkspaceService workspace)
+    public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null)
     {
         _workspace = workspace;
+        _taskService = tasks;
         RefreshLocalization();
     }
 
@@ -373,6 +376,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
             OnPropertyChanged(nameof(ResourceOwnerHint));
             OnPropertyChanged(nameof(UnmanagedRemoteMessage));
+            RefreshTaskLocalization();
         }
         finally
         {
@@ -700,14 +704,29 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    partial void OnSelectedProjectChanged(ProjectObservation? value)
+    partial void OnSelectedProjectChanged(ProjectObservation? oldValue, ProjectObservation? newValue)
     {
+        var value = newValue;
         if (!_applying)
         {
             ApplySettings(value);
         }
 
+        if (oldValue?.Registration.Identity != value?.Registration.Identity)
+        {
+            PreparationSelection = [];
+            ProjectTasks = [];
+            PreparationRequests = [];
+            SelectedTask = null;
+            SelectedPreparation = null;
+            PreparationMessage = "";
+        }
+
         FilterIssues();
+        OnPropertyChanged(nameof(CanPrepareIssues));
+        OnPropertyChanged(nameof(CanQueueTask));
+        OnPropertyChanged(nameof(CanRetryPreparation));
+        _ = LoadTaskDataAsync();
     }
 
     partial void OnSelectedIssueStateFilterChanged(LocalizedOption<string?>? value)
