@@ -48,14 +48,16 @@ GitHub Actions runs three complementary verification surfaces: the shared `TedTo
 
 An administrator must establish `main` from the chosen initial integration baseline before enabling release CI and allow GitHub Actions to create pull requests in the repository's workflow permissions. Subsequent promotions reuse the same branch and shared action.
 
-The workflow verifies the merged `main` revision again, then publishes and smoke-tests the application on the matching native runner for each target. The release version is `yyyy.M.d.N`, derived from the commit's UTC date and its reachable commit count (full Git history). This keeps the same version for retries of the same revision. A GitHub Release is published only when all of these verified assets are present, together with `COPYING`, `COPYING.LESSER`, and generated release notes:
+The workflow verifies the merged `main` revision again, then publishes and smoke-tests the application on the matching native runner for each target. A single version job reuses the pinned TedToolkit `BUILD_STAGE=version` action to resolve `yyyy.M.d.N` from the UTC date at version allocation and the latest release. The first release on a new UTC date has revision `0` and subsequent releases on the same date increment it. Existing same-day release numbers remain reserved, including historical gaps. The version job reuses the tag of a published or draft release for the exact same commit. Other CI runs use a provisional commit-date version ending in `.0`. All native packages in one run receive the same resolved version, and main workflows are queued from version resolution through publication to avoid competing allocations.
+
+A GitHub Release is published only when all of these verified assets are present, together with `COPYING`, `COPYING.LESSER`, and generated release notes:
 
 - `DevAgents-<version>-win-x64.exe` and `DevAgents-<version>-win-x64.zip`
 - `DevAgents-<version>-linux-x64.tar.gz`
 - `DevAgents-<version>-osx-arm64.tar.gz`
 - `DevAgents-<version>-osx-x64.tar.gz`
 
-A failed release upload can be retried using the same draft and version.
+A failed release upload can be retried using the same draft and version. If a workflow failed before creating its draft, re-run all jobs to resolve the current available version again, since another main workflow may have subsequently published the previously allocated number. Publication checks the candidate's existing release again and rejects a conflicting version or tag.
 
 Each archive contains the self-contained application and both repository license files. The Windows ZIP contains `DevAgents.exe`, the Linux archive contains the executable `DevAgents`, and the macOS archives contain an ad-hoc signed `DevAgents.app`. Executables bundle the .NET runtime, application assemblies, and native runtime libraries into one file. Keep Git, Codex, Passenger and their existing authentication prerequisites installed separately. To inspect the embedded version, pass `--version` to the executable. macOS Developer ID signing and notarization require separate signing credentials.
 
