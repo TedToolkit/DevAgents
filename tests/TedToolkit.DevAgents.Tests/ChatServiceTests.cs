@@ -360,6 +360,30 @@ internal sealed class ChatServiceTests
         await Assert.That((await reopened.ReadAsync(context, CancellationToken.None).ConfigureAwait(false)).Messages.Count).IsEqualTo(0);
         await Assert.That((await reopened.ReadAsync(issueScope, CancellationToken.None).ConfigureAwait(false)).Messages)
             .IsEquivalentTo(snapshot.Messages);
+        await fixture.Workspace.Service.OpenAsync(fixture.Workspace.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var alternateWorkspace = issueScope with { WorkspaceId = fixture.Workspace.Service.State.Manifest!.WorkspaceId, };
+        var sameConversation = await reopened.ReadAsync(alternateWorkspace, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(sameConversation.Context).IsEqualTo(issueScope);
+        await Assert.That(sameConversation.Messages).IsEquivalentTo(snapshot.Messages);
+        await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task DiscussResolvesTypedProjectObjectsBeforeDispatchAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var issue = (await fixture.ManagedIssues.ReadAsync(context.Project, CancellationToken.None).ConfigureAwait(false)).Single();
+        await fixture.ManagedIssues.ObserveReviewAsync(context.Project, 201, 12, new Uri("https://github.com/owner/repo/pull/12"),
+            "candidate", CancellationToken.None).ConfigureAwait(false);
+        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "Discuss the observed work.", };
+        await fixture.Chat.SendAsync(context, "Compare #1 and !1.", ChatIntent.Discuss, null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+        var prompt = fixture.Runtime.LastRequest!.Prompt;
+        await Assert.That(prompt).Contains("#1 = owner/repo/#1");
+        await Assert.That(prompt).Contains(issue.Source.Issue.Title);
+        await Assert.That(prompt).Contains("!1 = owner/repo/!1");
+        await Assert.That(prompt).Contains("https://github.com/owner/repo/pull/12");
         await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
     }
 
@@ -406,7 +430,8 @@ internal sealed class ChatServiceTests
         internal ChatService CreateChat()
         {
             return new(Workspace.Service, new ChatProjectStore(_chatRoot), TaskStore, Tasks,
-                _agents, new IssueWorkflow(_agents), Publisher, _clock, ManagedIssues);
+                _agents, new IssueWorkflow(_agents), Publisher, _clock, ManagedIssues,
+                new ProjectObjectResolver(Workspace.Service, Tasks, ManagedIssues));
         }
 
         internal async Task<ChatContext> OpenAsync()

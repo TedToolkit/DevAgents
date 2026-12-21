@@ -182,20 +182,24 @@ public sealed class ChatProjectStore : IChatProjectStore
             throw new InvalidDataException("A publication operation already has a different recorded intent.");
         }
 
-        if (current is null)
+        if (current is not null)
         {
-            await WritePublicationsAsync(project, [.. pending, publication,], cancellationToken).ConfigureAwait(false);
+            return;
         }
+
+        await WritePublicationsAsync(project, [.. pending, publication,], cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ResolvePublicationAsync(RepositoryIdentity project, string operation, CancellationToken cancellationToken)
     {
         var pending = await ReadPublicationsAsync(project, cancellationToken).ConfigureAwait(false);
-        if (pending.Any(item => item.OperationMarker == operation))
+        if (pending.All(item => item.OperationMarker != operation))
         {
-            await WritePublicationsAsync(project, pending.Where(item => item.OperationMarker != operation).ToArray(), cancellationToken)
-                .ConfigureAwait(false);
+            return;
         }
+
+        await WritePublicationsAsync(project, pending.Where(item => item.OperationMarker != operation).ToArray(), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private string PublicationPath(RepositoryIdentity project)
@@ -209,7 +213,7 @@ public sealed class ChatProjectStore : IChatProjectStore
         CheckFile(path);
         if (!File.Exists(path))
         {
-            return [];
+            return Array.Empty<PendingIssuePublication>();
         }
 
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
