@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+
 using Microsoft.Extensions.Logging.Abstractions;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
@@ -31,10 +33,16 @@ internal sealed class GitLabWorkspaceTests
         await Assert.That(fixture.Service.State.Connections.Select(item => item.Connection.ApiBaseUri)).IsEquivalentTo(
             new[] { new Uri("https://gitlab.com/api/v4/"), new Uri("http://192.168.1.10:8080/gitlab/api/v4/"), });
 
-        var manifest = await File.ReadAllTextAsync(fixture.CatalogPath).ConfigureAwait(false);
-        await Assert.That(manifest.Contains("glpat-public", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(manifest.Contains("glpat-intranet", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(manifest.Contains("gitLab", StringComparison.Ordinal)).IsTrue();
+        var catalog = await File.ReadAllTextAsync(fixture.CatalogPath).ConfigureAwait(false);
+        await Assert.That(catalog.Contains("glpat-public", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(catalog.Contains("glpat-intranet", StringComparison.Ordinal)).IsFalse();
+        using var persisted = JsonDocument.Parse(catalog);
+        var connections = persisted.RootElement.GetProperty("connections");
+        await Assert.That(connections.GetArrayLength()).IsEqualTo(2);
+        await Assert.That(connections.EnumerateArray().All(item => item.GetProperty("provider").GetString() == "GitLab")).IsTrue();
+        var reopened = await fixture.Store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened.Manifest.Connections.Select(item => item.ApiBaseUri)).IsEquivalentTo(
+            new[] { new Uri("https://gitlab.com/api/v4/"), new Uri("http://192.168.1.10:8080/gitlab/api/v4/"), });
         await Assert.That(File.Exists(Path.Combine(fixture.Root, "devagents.workspace.json"))).IsFalse();
     }
 

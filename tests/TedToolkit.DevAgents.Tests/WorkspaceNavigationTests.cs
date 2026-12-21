@@ -24,6 +24,7 @@ using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Application.EngineeringTools;
 using TedToolkit.DevAgents.Application.Repositories;
+using TedToolkit.DevAgents.Desktop;
 using TedToolkit.DevAgents.Desktop.Models;
 using TedToolkit.DevAgents.Desktop.Services;
 using TedToolkit.DevAgents.Desktop.ViewModels;
@@ -76,12 +77,14 @@ internal sealed class WorkspaceNavigationTests
                 null),
         };
 
-        var groups = WorkspaceNavigationBuilder.BuildGroups(entries);
+        var (groups, localGroupName) = await DesktopHeadlessAppBuilder.DispatchAsync(() => Task.FromResult(
+            (WorkspaceNavigationBuilder.BuildGroups(entries), Localization.Workspace.LocalGitGroup)), CancellationToken.None)
+            .ConfigureAwait(false);
 
         // acme (GitHub), acme (GitLab), engineering (GitLab), TedToolkit (GitHub), Local Git (last)
         await Assert.That(groups.Count).IsEqualTo(5);
         await Assert.That(groups[^1].IsLocal).IsTrue();
-        await Assert.That(groups[^1].Name).IsEqualTo("Local Git");
+        await Assert.That(groups[^1].Name).IsEqualTo(localGroupName);
         await Assert.That(groups[^1].Icon).IsEqualTo(MaterialIconKind.SourceRepository);
         await Assert.That(groups[^1].Projects.Single().RelativePath).IsEqualTo("scratch");
 
@@ -617,11 +620,26 @@ internal sealed class WorkspaceNavigationTests
             var view = new WorkspaceWelcomeView() { DataContext = model, };
             var window = new Window() { Content = view, };
             using var cancellation = new CancellationTokenSource();
+            var recentsReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            model.PropertyChanged += (_, args) =>
+            {
+                switch (args.PropertyName)
+                {
+                    case nameof(WorkspaceBrowserViewModel.HasRecentWorkspaces) when model.HasRecentWorkspaces:
+                        recentsReady.TrySetResult();
+                        break;
+
+                    case nameof(WorkspaceBrowserViewModel.IsOpen) when model.IsOpen:
+                        opened.TrySetResult();
+                        break;
+                }
+            };
             var monitor = model.MonitorAsync(cancellation.Token);
             window.Show();
             try
             {
-                await Task.Delay(50).ConfigureAwait(true);
+                await recentsReady.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
 
                 await Assert.That(view.GetVisualDescendants().OfType<ListBox>().Any()).IsFalse();
@@ -629,9 +647,9 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(recentList).IsNotNull();
                 var button = recentList!.GetVisualDescendants().OfType<Button>().Single();
 
+                await Assert.That(model.IsOpen).IsFalse();
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await Task.Delay(50).ConfigureAwait(true);
-                Dispatcher.UIThread.RunJobs();
+                await opened.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
 
                 await Assert.That(model.IsOpen).IsTrue();
                 await Assert.That(model.RootDirectory).IsEqualTo(

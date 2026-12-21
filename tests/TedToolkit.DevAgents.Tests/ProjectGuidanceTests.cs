@@ -162,7 +162,18 @@ internal sealed class ProjectGuidanceTests
         using var service = new WorkspaceService(manifests, fixture, [fixture,], new GitCheckoutInspector(), fixture,
             NullLogger<WorkspaceService>.Instance);
 
+        var discovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.StateChanged += (_, _) =>
+        {
+            if (service.State.DiscoveredCheckouts.Count == 0)
+            {
+                return;
+            }
+
+            discovered.TrySetResult();
+        };
         await service.OpenAsync(linked, CancellationToken.None).ConfigureAwait(false);
+        await discovered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         await Assert.That(service.State.Root).IsEqualTo(WorkspacePaths.Resolve(fixture.Checkout, "."));
         await Assert.That(service.State.Manifest!.WorkspaceId).IsEqualTo(document.Manifest.WorkspaceId);
         await Assert.That(service.State.DiscoveredCheckouts.Single().RelativePath).IsEqualTo(".");
