@@ -508,7 +508,8 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
                 .ConfigureAwait(false);
             await store.RecordPublicationAsync(decision.Context.Project,
                 new PendingIssuePublication(decision.Id, goal, proposal.IssueTitle!, proposal.OperationMarker!,
-                    decision.Context.WorkspaceId, project.Directory), cancellation)
+                    decision.Context.WorkspaceId, project.Directory, proposal.PayloadDigest, proposal.ContextDigest, proposal.ApprovedAt),
+                cancellation)
                 .ConfigureAwait(false);
             var published = await publisher.PublishAsync(receipt, proposal.IssueTitle!, proposal.IssueBody!, token, cancellation)
                 .ConfigureAwait(false);

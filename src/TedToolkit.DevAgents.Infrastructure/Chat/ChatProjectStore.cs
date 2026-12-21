@@ -194,19 +194,30 @@ public sealed class ChatProjectStore : IChatProjectStore
                 throw new PublicationHistoryException();
             }
 
+            await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(previous, cancellationToken).ConfigureAwait(false);
             var registration = await RepositoryLocalProjectStore.ReadConfigurationAsync(previous, cancellationToken).ConfigureAwait(false);
             if (registration is not { Removed: true, RelinkSource: null, RelinkDestination: not null, }
-                || registration.ProjectStateId != projectStateId || registration.Identity != project
-                || Path.GetRelativePath(registration.RelinkDestination, checkout) != ".")
+                || registration.ProjectStateId != projectStateId || registration.Identity != project)
             {
                 throw new PublicationHistoryException(
                     "An earlier checkout owns this project's publication history. Reconcile it there first.");
             }
 
-            var current = await ReadNativePublicationIntentsAsync(LocalPath(checkout), projectStateId, project, cancellationToken)
+            if (Path.GetRelativePath(registration.RelinkDestination, checkout) != ".")
+            {
+                throw new PublicationHistoryException("The replacement checkout is missing unresolved publication history.");
+            }
+
+            var original = await ReadNativePublicationIntentsAsync(LocalPath(previous), projectStateId, project, cancellationToken)
                 .ConfigureAwait(false);
-            if (!current.Any(item => item.DecisionId == publication.DecisionId && item.OperationMarker == publication.OperationMarker
-                    && item.Title == publication.Title && item.GoalMarker == publication.GoalMarker))
+            var evidence = original.SingleOrDefault(item => item.DecisionId == publication.DecisionId
+                && item.OperationMarker == publication.OperationMarker && item.Title == publication.Title
+                && item.GoalMarker == publication.GoalMarker);
+            var current = await ReadNativePublicationIntentsAsync(LocalPath(checkout), projectStateId, project, cancellationToken,
+                acceptCompleted: true).ConfigureAwait(false);
+            if (evidence is null || !current.Contains(evidence)
+                || (publication.PayloadDigest is not null && (publication.PayloadDigest != evidence.PayloadDigest
+                    || publication.ContextDigest != evidence.ContextDigest || publication.ApprovedAt != evidence.ApprovedAt)))
             {
                 throw new PublicationHistoryException("The replacement checkout is missing unresolved publication history.");
             }
@@ -261,7 +272,7 @@ public sealed class ChatProjectStore : IChatProjectStore
     }
 
     private static async Task<IReadOnlyList<PendingIssuePublication>> ReadNativePublicationIntentsAsync(string path, Guid workspaceId,
-        RepositoryIdentity project, CancellationToken cancellationToken)
+        RepositoryIdentity project, CancellationToken cancellationToken, bool acceptCompleted = false)
     {
         CheckFile(path);
         if (!File.Exists(path))
@@ -292,7 +303,8 @@ public sealed class ChatProjectStore : IChatProjectStore
                 throw new InvalidDataException("Legacy publication history contains an invalid decision.");
             }
 
-            if (kind != ChatDecisionKind.PublishIssue || state != ChatDecisionState.Reconcile)
+            if (kind != ChatDecisionKind.PublishIssue || (state != ChatDecisionState.Reconcile
+                    && (!acceptCompleted || state != ChatDecisionState.Completed)))
             {
                 continue;
             }
@@ -302,9 +314,22 @@ public sealed class ChatProjectStore : IChatProjectStore
             var operation = proposal.GetProperty("operationMarker").GetString();
             var issueTitle = proposal.GetProperty("issueTitle").GetString();
             var body = proposal.GetProperty("issueBody").GetString();
+            if (state == ChatDecisionState.Completed && (!decision.TryGetProperty("issue", out var issue)
+                    || issue.ValueKind != JsonValueKind.Object || issue.GetProperty("title").GetString() != issueTitle
+                    || issue.GetProperty("body").GetString() != body))
+            {
+                continue;
+            }
+
+            var payloadDigest = proposal.GetProperty("payloadDigest").GetString();
+            var contextDigest = proposal.GetProperty("contextDigest").GetString();
+            var approvedAt = proposal.TryGetProperty("approvedAt", out var approval) && approval.ValueKind == JsonValueKind.String
+                ? approval.GetDateTimeOffset() : default;
             if (id == Guid.Empty || string.IsNullOrWhiteSpace(objective) || string.IsNullOrWhiteSpace(operation)
                 || string.IsNullOrWhiteSpace(issueTitle)
-                || string.IsNullOrWhiteSpace(body) || !body.Contains(operation, StringComparison.Ordinal))
+                || string.IsNullOrWhiteSpace(body) || !body.Contains(operation, StringComparison.Ordinal)
+                || string.IsNullOrWhiteSpace(payloadDigest) || string.IsNullOrWhiteSpace(contextDigest) || approvedAt == default
+                || IssuePublication.PayloadDigest(issueTitle, body) != payloadDigest)
             {
                 throw new InvalidDataException("Legacy publication history contains an invalid unresolved operation.");
             }
@@ -315,7 +340,8 @@ public sealed class ChatProjectStore : IChatProjectStore
                 throw new InvalidDataException("Legacy publication history contains an invalid objective marker.");
             }
 
-            result.Add(new(id, goal, issueTitle, operation));
+            result.Add(new(id, goal, issueTitle, operation, PayloadDigest: payloadDigest, ContextDigest: contextDigest,
+                ApprovedAt: approvedAt));
         }
 
         return result;
@@ -380,6 +406,8 @@ public sealed class ChatProjectStore : IChatProjectStore
                 || string.IsNullOrWhiteSpace(item.Title) || string.IsNullOrWhiteSpace(item.OperationMarker))
             || pending.Any(item => (item.ProjectStateId is null) != (item.Checkout is null) || item.ProjectStateId == Guid.Empty
                 || (item.Checkout is not null && !Path.IsPathFullyQualified(item.Checkout)))
+            || pending.Any(item => (item.PayloadDigest is null) != (item.ContextDigest is null)
+                || (item.PayloadDigest is null) != (item.ApprovedAt is null))
             || pending.Select(item => item.OperationMarker).Distinct().Count() != pending.Length)
         {
             throw new InvalidDataException("Publication state is invalid.");
