@@ -9,7 +9,7 @@ using System.Text.Json.Serialization;
 
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
-public sealed record IssueDefinition(int Version, TaskIssueSelection Source, string Title, string Objective, string Background,
+public sealed record IssueDefinition(int IssueId, int Version, TaskIssueSelection Source, string Title, string Objective, string Background,
     IReadOnlyList<string> Scope, IReadOnlyList<string> Constraints, IReadOnlyList<SourceRequirement> Requirements,
     IReadOnlyList<IssueDefinitionCriterion> AcceptanceCriteria, IReadOnlyList<string> OpenQuestions,
     IssueDefinitionProvenance Provenance)
