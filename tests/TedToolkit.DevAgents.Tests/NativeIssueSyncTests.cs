@@ -57,7 +57,7 @@ internal sealed class NativeIssueSyncTests
         await Assert.That(first.Request.Url.Query).Contains("state=all");
         first.Response.Headers.Add("Link", $"<{address}repositories/42/issues?page=2>; rel=\"next\"");
         await RespondAsync(first, """
-            [{"id":91,"number":1,"title":"Open","body":null,"state":"open","assignees":[{"id":7,"login":"owner"}],
+            [{"id":91,"number":1,"title":"Open","body":null,"state":"open","user":{"id":8,"login":"reporter"},"assignees":[{"id":7,"login":"owner"}],
               "labels":[{"id":3,"name":"bug","color":"123456"}],"html_url":"https://github.com/owner/repo/issues/1","updated_at":"2026-01-01T00:00:00Z"},
              {"id":92,"number":2,"pull_request":{}}]
             """).ConfigureAwait(false);
@@ -69,8 +69,36 @@ internal sealed class NativeIssueSyncTests
         var issues = await operation.ConfigureAwait(false);
         await Assert.That(issues.Count).IsEqualTo(2);
         await Assert.That(issues[0].Assignees[0].Id).IsEqualTo(7);
+        await Assert.That(issues[0].Author!.Login).IsEqualTo("reporter");
         await Assert.That(issues[0].Body).IsNull();
         await Assert.That(issues[1].State).IsEqualTo("closed");
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task ReadsNativeGitHubDiscussionByIssueNumberAsync()
+    {
+        using var socket = new TcpListener(IPAddress.Loopback, 0);
+        socket.Start();
+        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
+        socket.Stop();
+        var address = new Uri($"http://127.0.0.1:{port}/");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(address.AbsoluteUri);
+        listener.Start();
+        var provider = new GitHubProjectProvider(address);
+        var operation = provider.ListIssueCommentsAsync(address, 42, 5, "fixture", CancellationToken.None);
+        var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await Assert.That(request.Request.Url!.AbsolutePath).IsEqualTo("/repositories/42/issues/5/comments");
+        await RespondAsync(request, """
+            [{"id":101,"body":"Discussion","user":{"id":6,"login":"alice"},"created_at":"2026-01-01T00:00:00Z",
+              "updated_at":"2026-01-02T00:00:00Z","html_url":"https://github.com/owner/repo/issues/5#issuecomment-101"}]
+            """).ConfigureAwait(false);
+        var comment = (await operation.ConfigureAwait(false)).Single();
+        await Assert.That(comment.Id).IsEqualTo(101L);
+        await Assert.That(comment.Author!.Login).IsEqualTo("alice");
+        await Assert.That(comment.Body).IsEqualTo("Discussion");
+        await Assert.That(comment.UpdatedAt.Day).IsEqualTo(2);
     }
 
     [Test]

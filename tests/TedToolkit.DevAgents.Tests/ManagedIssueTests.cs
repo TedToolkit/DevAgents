@@ -205,6 +205,87 @@ internal sealed class ManagedIssueTests
         await Assert.That(read.AnalysisState).IsEqualTo(ManagedIssueAnalysisState.Ready);
     }
 
+    [Test]
+    public async Task SelectedDiscussionIsBoundAndCommentEditsInvalidateDefinitionsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.Issues = [fixture.Issues[0] with { Author = new(55, "reporter"), },];
+        fixture.IssueComments = [new(12, new(56, "reviewer"), "Clarify expected behavior.", DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch),];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var service = Service(fixture, runtimeFixture, runtime);
+        var original = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(original.Discussion).IsNull();
+        await Assert.That(original.Source.Issue.Author!.Login).IsEqualTo("reporter");
+        var detail = await service.ReadDetailAsync(project, original.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(detail.Discussion!.IsAvailable).IsTrue();
+        await Assert.That(detail.Discussion.Comments.Single().Body).IsEqualTo("Clarify expected behavior.");
+        var context = await fixture.Service.CaptureTaskContextAsync(project, [original.Source.Reference,], CancellationToken.None)
+            .ConfigureAwait(false);
+        var first = (await service.EnsureCurrentAsync(context, [], CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(first.Provenance.Discussion!.Digest).IsEqualTo(detail.Discussion.Digest);
+        await Assert.That(runtimeFixture.LastRequest!.Prompt).Contains("Clarify expected behavior.");
+        fixture.IssueComments = [fixture.IssueComments[0] with
+        {
+            Body = "Edited discussion.", UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(1),
+        },];
+        await Assert.That(async () =>
+        {
+            var lease = await service.ClaimCurrentAsync(context, [first,], CancellationToken.None).ConfigureAwait(false);
+            await lease.DisposeAsync().ConfigureAwait(false);
+        }).Throws<InvalidOperationException>();
+        var changed = await service.ReadDetailAsync(project, original.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(changed.IsStale).IsTrue();
+        var revised = (await service.EnsureCurrentAsync(context, [], CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(revised.Version).IsEqualTo(2);
+        await Assert.That(revised.Provenance.Discussion!.Digest).IsNotEqualTo(first.Provenance.Discussion.Digest);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task ImportsOlderFrozenInventoryWhenDirectPreparationSeesNewerSourceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var legacyRuntime = new RuntimeFixture();
+        var proposal = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("legacy-key", "Legacy result"),]),],
+            [new("task", "development", "Legacy work", "Legacy result", "Context", ["Scope",], ["Use TDD",],
+                [new("criterion", "Verify result", "Run tests"),], "main",
+                [new(source.Issue.Id, source.Revision, "legacy-key", ["criterion",]),], [], "Verified change"),], [], [], "Legacy work");
+        legacyRuntime.Result = legacyRuntime.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
+        };
+        using var legacy = legacyRuntime.CreateService();
+        var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
+        var legacyTasks = new TaskPreparationService(fixture.Service, store, legacyRuntime.CreateWorkflow(legacy), TimeProvider.System);
+        var prepared = await legacyTasks.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(prepared.Status).IsEqualTo(PreparationStatus.Prepared);
+        var existing = await legacyTasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var inventory = existing.Inventories.Single();
+        fixture.Issues = [fixture.Issues[0] with
+            { Body = "Newer native requirements", UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(1), },];
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var latest = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var service = Service(fixture, runtimeFixture, runtime);
+        var context = await fixture.Service.CaptureTaskContextAsync(project, [latest.Reference,], CancellationToken.None)
+            .ConfigureAwait(false);
+        var current = (await service.EnsureCurrentAsync(context, existing.Inventories, CancellationToken.None).ConfigureAwait(false))
+            .Single();
+        var issue = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        var historic = issue.Definitions.Single(item => item.Source == source.Reference);
+        await Assert.That(historic.Provenance.Imported).IsTrue();
+        await Assert.That(historic.Provenance.LegacyInventoryDigest).IsEqualTo(VerifiedTaskAdmission.InventoryDigest(inventory));
+        await Assert.That(issue.Observations.Any(item => item.Reference == source.Reference)).IsTrue();
+        await Assert.That(issue.Current!.Source).IsEqualTo(latest.Reference);
+        await Assert.That(issue.Current.Version).IsEqualTo(current.Version);
+    }
+
     private static RuntimeFixture CreateRuntime()
     {
         var fixture = new RuntimeFixture();
