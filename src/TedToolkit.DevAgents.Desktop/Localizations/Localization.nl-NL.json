@@ -212,7 +212,12 @@
     "OpenWorkspaceFolder": "Werkruimtemap openen"
   },
   "Connection": {
-    "Title": "Toegang tot repository",
+    "Title": "Verbindingen",
+    "Manage": "Verbindingen beheren",
+    "New": "Nieuwe verbinding",
+    "NamePlaceholder": "Verbindingsnaam",
+    "Rename": "Naam wijzigen",
+    "Remove": "Verwijderen",
     "Subtitle": "Maak eenmalig verbinding om Issues in toegankelijke GitHub- of GitLab-projecten te synchroniseren.",
     "AccountsPlaceholder": "Accounts",
     "ReconnectRequired": "Opnieuw verbinden vereist",

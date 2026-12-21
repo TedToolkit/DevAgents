@@ -7,12 +7,10 @@
 
 using Avalonia.Controls;
 using Avalonia.Threading;
-
-using Microsoft.Extensions.Logging.Abstractions;
+using Avalonia.VisualTree;
 
 using TedToolkit.DevAgents.Application.EngineeringTools;
 using TedToolkit.DevAgents.Application.Repositories;
-using TedToolkit.DevAgents.Application.Workspaces;
 using TedToolkit.DevAgents.Desktop.ViewModels;
 using TedToolkit.DevAgents.Desktop.Views;
 
@@ -32,12 +30,8 @@ internal sealed class DesktopRuntimeSettingsTests
             using var appearance = new AppearanceFixture().CreateService();
             var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new InstalledPassenger());
-            using var workspace = new WorkspaceService(
-                new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
-                new TedToolkit.DevAgents.Infrastructure.Workspaces.HostCredentialStore(),
-                [new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),],
-                new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
-                new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore(), NullLogger<WorkspaceService>.Instance);
+            using var workspaceFixture = new WorkspaceFixture();
+            var workspace = workspaceFixture.Service;
             var model = new WorkspaceViewModel(repository, new DesktopChatFixture(),
                 runtime, tools, workspace, appearance);
             var settings = new RuntimeSettingsView() { DataContext = model, };
@@ -74,6 +68,30 @@ internal sealed class DesktopRuntimeSettingsTests
                 await Assert.That(model.ModelOptions.Count).IsEqualTo(2);
                 await Assert.That(model.PassengerStatus).IsEqualTo("Available");
                 await Assert.That(fixture.InspectCalls).IsEqualTo(1);
+
+                settings.SelectConnections();
+                Dispatcher.UIThread.RunJobs();
+                var connections = settings.GetVisualDescendants().OfType<WorkspaceConnectionView>().Single();
+                await Assert.That(connections.FindControl<ComboBox>("ConnectionSelector")).IsNotNull();
+                await Assert.That(connections.FindControl<Button>("CreateConnectionButton")!.IsVisible).IsTrue();
+                model.Browser.ConnectionName = "Personal";
+                model.Browser.Token = "fixture-token";
+                await model.Browser.ConnectCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(workspace.State.Root).IsNull();
+                await Assert.That(workspace.State.Connections.Single().DisplayName).IsEqualTo("Personal");
+                var before = (await workspaceFixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(true))
+                    .Connections.Single();
+                model.Browser.Token = "replacement-token";
+                await model.Browser.ReconnectCommand.ExecuteAsync(null).ConfigureAwait(true);
+                var after = (await workspaceFixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(true))
+                    .Connections.Single();
+                await Assert.That(after.Id).IsEqualTo(before.Id);
+                await Assert.That(after.CredentialId).IsNotEqualTo(before.CredentialId);
+                model.Browser.ConnectionName = "Renamed";
+                await model.Browser.RenameConnectionCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(workspace.State.Connections.Single().DisplayName).IsEqualTo("Renamed");
+                await model.Browser.RemoveConnectionCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(workspace.State.Connections).IsEmpty();
             }
             finally
             {

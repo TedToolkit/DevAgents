@@ -211,6 +211,24 @@ internal sealed class ChatServiceTests
         await Assert.That(results[0].Decisions.Single().Issue?.Number).IsEqualTo(2);
     }
 
+    [Test]
+    public async Task ReplacingTheConnectionGenerationInvalidatesAnIssueApprovalAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var pending = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        var previous = (await fixture.Workspace.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+            .Connections.Single();
+        await fixture.Workspace.Service.ConnectAsync("test-token", true, previous.Id, CancellationToken.None).ConfigureAwait(false);
+        var replacement = (await fixture.Workspace.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+            .Connections.Single();
+        await Assert.That(replacement.CredentialId).IsNotEqualTo(previous.CredentialId);
+        var result = await fixture.Chat.DecideAsync(context, pending.Id, pending.Revision, true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.Decisions.Single().State).IsEqualTo(ChatDecisionState.Stale);
+        await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
+    }
+
     /// <summary>Rejecting a current card and trying to approve a superseded revision cannot publish.</summary>
     [Test]
     public async Task RejectedAndSupersededCardsCannotPublishAsync()
