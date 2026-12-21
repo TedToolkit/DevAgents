@@ -18,7 +18,7 @@ internal static class DesktopHeadlessAppBuilder
 
     public static async Task<T> DispatchAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
     {
-        await _dispatchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _dispatchGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
             return await _session.Value.Dispatch(async () =>

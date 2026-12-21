@@ -16,9 +16,9 @@ internal sealed class DesktopRuntimeSettingsTests
     [Test]
     public async Task SettingsShowPassengerIndependentlyAndUpdateAfterRuntimeDiscoveryAsync()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var fixture = new RuntimeFixture() { InspectionGate = gate, };
             using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
@@ -77,7 +77,7 @@ internal sealed class DesktopRuntimeSettingsTests
             }
 
             return true;
-        }, timeout.Token).ConfigureAwait(false);
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 
     private sealed class InstalledPassenger : IEngineeringToolLocator
