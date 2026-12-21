@@ -15,11 +15,13 @@ using TedToolkit.DevAgents.Application.Contracts.Services;
 namespace TedToolkit.DevAgents.Application.EntryPoints;
 
 [Singleton]
-public sealed class CommandLineApplication(IRuntimeService runtime, IAgentService agents, IWorkspaceService workspaces, IChatService chat)
+public sealed class CommandLineApplication(IRuntimeService runtime, IAgentService agents, IWorkspaceService workspaces, IChatService chat,
+    IProjectObjectResolver? references = null)
 {
     public static bool CanHandle(string[] args)
     {
-        return args is ["--check-codex",] or ["--analyze", _, _,] or ["--create-issue", _, _, _, _, _, _,];
+        return args is ["--check-codex",] or ["--analyze", _, _,] or ["--create-issue", _, _, _, _, _, _,]
+            or ["--resolve-reference", _, _,] or ["--resolve-reference", _, _, _,];
     }
 
     public Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, in CancellationToken cancellationToken)
@@ -33,8 +35,45 @@ public sealed class CommandLineApplication(IRuntimeService runtime, IAgentServic
             ["--analyze", var directory, var prompt,] => AnalyzeAsync(directory, prompt, output, error, cancellationToken),
             ["--create-issue", var platform, var apiAddress, var project, _, var workspace, var objective,]
                 => RequestIssueAsync(platform, apiAddress, project, workspace, objective, output, error, cancellationToken),
+            ["--resolve-reference", var workspace, var reference,]
+                => ResolveReferenceAsync(workspace, null, reference, output, error, cancellationToken),
+            ["--resolve-reference", var workspace, var project, var reference,]
+                => ResolveReferenceAsync(workspace, project, reference, output, error, cancellationToken),
             _ => throw new ArgumentException("Unknown command.", nameof(args)),
         };
+    }
+
+    private async Task<int> ResolveReferenceAsync(string workspace, string? project, string reference, TextWriter output,
+        TextWriter error, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var resolver = references ?? throw new InvalidOperationException("Project reference resolution is unavailable.");
+            if (!string.Equals(workspaces.State.Root, Path.GetFullPath(workspace), StringComparison.Ordinal))
+            {
+                await workspaces.OpenAsync(workspace, cancellationToken).ConfigureAwait(false);
+            }
+
+            var context = project is null ? null : resolver.ResolveProject(project);
+            var resolved = await resolver.ResolveAsync(reference, context, cancellationToken).ConfigureAwait(false);
+            await output.WriteLineAsync($"{resolved.ProjectName}/{resolved.Reference}: {resolved.Title}".AsMemory(), CancellationToken.None)
+                .ConfigureAwait(false);
+            await output.WriteLineAsync(($"{resolved.Project.Provider} · {resolved.Project.ApiBaseUri} · "
+                + resolved.Project.RepositoryId.ToString(CultureInfo.InvariantCulture)).AsMemory(), CancellationToken.None)
+                .ConfigureAwait(false);
+            if (resolved.NativeUrl is { } url)
+            {
+                await output.WriteLineAsync(url.ToString().AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            }
+
+            return 0;
+        }
+        catch (Exception exception) when (exception is ArgumentException or UriFormatException or HttpRequestException
+            or InvalidOperationException or IOException or JsonException or OperationCanceledException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync(exception.Message.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            return 1;
+        }
     }
 
     private async Task<int> CheckCodexAsync(TextWriter output, CancellationToken cancellationToken)
