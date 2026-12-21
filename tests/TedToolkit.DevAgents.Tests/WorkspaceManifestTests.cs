@@ -255,6 +255,10 @@ internal sealed class WorkspaceManifestTests
                 .ConfigureAwait(false);
         }
 
+        var originalEvidence = "{\"schemaVersion\":2}\r\n"u8.ToArray();
+        var backupPath = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json.v2");
+        await File.WriteAllBytesAsync(backupPath, originalEvidence, CancellationToken.None).ConfigureAwait(false);
+
         var issueStore = new ManagedProjectStore();
         var issueClaim = await issueStore.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
@@ -286,6 +290,9 @@ internal sealed class WorkspaceManifestTests
             .ConfigureAwait(false);
         await Assert.That(restored.Preparations.Single().Id).IsEqualTo(request.Id);
         await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json"))).IsTrue();
+        var copiedEvidence = await File.ReadAllBytesAsync(Path.Combine(replacement, ".devagents", "tasks", "state.json.v2"),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(copiedEvidence.SequenceEqual(originalEvidence)).IsTrue();
         var restoredIssues = await issueStore.ClaimAsync(current.ProjectStateId, identity, replacement, CancellationToken.None)
             .ConfigureAwait(false);
         await using (restoredIssues.ConfigureAwait(false))
@@ -299,6 +306,13 @@ internal sealed class WorkspaceManifestTests
         var restoredChat = await chatStore.ReadProjectAsync(current.ProjectStateId, identity, replacement, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(restoredChat.Messages.Single()).IsEqualTo(message);
+        await Assert.That(() => taskStore.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => issueStore.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => chatStore.ClaimProjectAsync(registration.ProjectStateId, identity, fixture.Checkout,
+            CancellationToken.None))
+            .Throws<InvalidOperationException>();
     }
 
     /// <summary>Reopening resumes the durable relink intent before or after retirement of the prior checkout.</summary>

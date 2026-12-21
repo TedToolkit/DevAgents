@@ -34,6 +34,8 @@ public sealed class ManagedProjectStore : IManagedProjectStore
         var claim = await AcquireAsync(path + ".lock", cancellationToken).ConfigureAwait(false);
         try
         {
+            await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
+                .ConfigureAwait(false);
             return new ProjectClaim(path, claim,
                 await ReadAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false), checkout);
         }
@@ -84,6 +86,8 @@ public sealed class ManagedProjectStore : IManagedProjectStore
         public async Task WriteAsync(ManagedProjectData data, CancellationToken cancellationToken)
         {
             await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+            await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, Data.ProjectStateId, Data.Project, cancellationToken)
+                .ConfigureAwait(false);
             if (data.Revision != Data.Revision)
             {
                 throw new InvalidOperationException("Managed Project state changed. Reopen the Project and retry.");

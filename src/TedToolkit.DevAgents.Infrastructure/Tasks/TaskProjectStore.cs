@@ -37,6 +37,8 @@ public sealed class TaskProjectStore : ITaskProjectStore
         CancellationToken cancellationToken)
     {
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
         var path = LocalPath(checkout);
         if ((!File.Exists(path) && File.Exists(PathFor(projectStateId, project)))
             || await IsLegacyAsync(path, cancellationToken).ConfigureAwait(false))
@@ -115,6 +117,12 @@ public sealed class TaskProjectStore : ITaskProjectStore
         var claim = await AcquireAsync(path + ".lock", cancellationToken).ConfigureAwait(false);
         try
         {
+            if (checkout is not null)
+            {
+                await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, workspaceId, project, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             if (legacy is not null && !File.Exists(path) && File.Exists(legacy))
             {
                 await MigrateAsync(legacy, path, workspaceId, project, cancellationToken).ConfigureAwait(false);
@@ -324,6 +332,8 @@ public sealed class TaskProjectStore : ITaskProjectStore
             if (checkout is not null)
             {
                 await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+                await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, Data.WorkspaceId, Data.Project, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             if (data.Revision != Data.Revision)

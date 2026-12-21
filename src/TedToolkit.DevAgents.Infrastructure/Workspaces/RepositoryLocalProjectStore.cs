@@ -57,6 +57,19 @@ internal static class RepositoryLocalProjectStore
         return ReadValidatedConfigurationAsync(Path.Combine(ProjectStoragePaths.DirectoryFor(checkout), "project.json"), cancellationToken);
     }
 
+    internal static async Task RequireActiveProjectAsync(string checkout, Guid projectStateId, RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        var configuration = await ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
+        if (configuration is { Removed: not true, RelinkSource: null, RelinkDestination: null, }
+            && configuration.ProjectStateId == projectStateId && configuration.Identity == project)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("The checkout no longer owns this active DevAgents Project. Reopen the Project.");
+    }
+
     internal static async Task PrepareAsync(string checkout, ProjectRegistration project, CancellationToken cancellationToken)
     {
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
@@ -204,6 +217,9 @@ internal static class RepositoryLocalProjectStore
         RequireRelinkIdle(source);
         await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "tasks"), "state.json"),
             Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "tasks"), "state.json"), cancellationToken)
+            .ConfigureAwait(false);
+        await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "tasks"), "state.json.v2"),
+            Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "tasks"), "state.json.v2"), cancellationToken)
             .ConfigureAwait(false);
         await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "issues"), "state.json"),
             Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "issues"), "state.json"), cancellationToken)

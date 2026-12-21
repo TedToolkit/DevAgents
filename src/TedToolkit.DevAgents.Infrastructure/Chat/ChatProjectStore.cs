@@ -36,6 +36,8 @@ public sealed class ChatProjectStore : IChatProjectStore
         CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
         var path = LocalPath(checkout);
         if (!File.Exists(path) && File.Exists(PathFor(projectStateId, project)))
         {
@@ -79,6 +81,12 @@ public sealed class ChatProjectStore : IChatProjectStore
         var claim = await AcquireAsync(path + ".lock", cancellationToken).ConfigureAwait(false);
         try
         {
+            if (checkout is not null)
+            {
+                await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, workspaceId, project, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             if (legacyPath is not null && !File.Exists(path) && File.Exists(legacyPath))
             {
                 await MigrateAsync(legacyPath, path, workspaceId, project, legacyTaskIds, cancellationToken).ConfigureAwait(false);
@@ -386,6 +394,8 @@ public sealed class ChatProjectStore : IChatProjectStore
             if (checkout is not null)
             {
                 await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+                await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, Data.WorkspaceId, Data.Project, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             data.Validate(Data.WorkspaceId, Data.Project);
