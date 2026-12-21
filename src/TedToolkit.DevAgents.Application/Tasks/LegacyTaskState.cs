@@ -5,7 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Text;
+using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -111,9 +111,12 @@ public static class LegacyTaskState
 
     private static byte[] Restore(byte[] bytes, IReadOnlyDictionary<int, Guid> legacyIds)
     {
-        var document = JsonNode.Parse(bytes) ?? throw new InvalidDataException("Task proof payload is empty.");
-        ReplaceReferences(document, node => Legacy(node, legacyIds));
-        return Encoding.UTF8.GetBytes(document.ToJsonString());
+        using var document = JsonDocument.Parse(bytes);
+        var output = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(output);
+        WriteLegacy(writer, document.RootElement, legacyIds);
+        writer.Flush();
+        return output.WrittenSpan.ToArray();
     }
 
     private static bool TryReadGuid(JsonNode? node, out Guid value)
@@ -137,19 +140,57 @@ public static class LegacyTaskState
         throw new InvalidDataException("A legacy Task reference has no known numeric identity.");
     }
 
-    private static JsonValue? Legacy(JsonNode? node, IReadOnlyDictionary<int, Guid> mapping)
+    private static void WriteLegacy(Utf8JsonWriter writer, in JsonElement element, IReadOnlyDictionary<int, Guid> mapping)
     {
-        if (node is null)
+        if (element.ValueKind == JsonValueKind.Object)
         {
-            return null;
-        }
+            writer.WriteStartObject();
+            foreach (var property in element.EnumerateObject())
+            {
+                writer.WritePropertyName(property.Name);
+                if (property.Name is "taskId" or "existingTaskId")
+                {
+                    WriteLegacyReference(writer, property.Value, mapping);
+                }
+                else
+                {
+                    WriteLegacy(writer, property.Value, mapping);
+                }
+            }
 
-        if (node is JsonValue value && value.TryGetValue<int>(out var id) && mapping.TryGetValue(id, out var legacy))
+            writer.WriteEndObject();
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
         {
-            return JsonValue.Create(legacy.ToString());
-        }
+            writer.WriteStartArray();
+            foreach (var child in element.EnumerateArray())
+            {
+                WriteLegacy(writer, child, mapping);
+            }
 
-        throw new InvalidDataException("A legacy proof refers to a Task without a historical identity.");
+            writer.WriteEndArray();
+        }
+        else
+        {
+            // Keep exact DateTimeOffset and nested serialized attempt escaping from the proof serializer.
+            writer.WriteRawValue(element.GetRawText());
+        }
+    }
+
+    private static void WriteLegacyReference(Utf8JsonWriter writer, in JsonElement element, IReadOnlyDictionary<int, Guid> mapping)
+    {
+        if (element.ValueKind == JsonValueKind.Null)
+        {
+            writer.WriteNullValue();
+        }
+        else if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var id) && mapping.TryGetValue(id, out var legacy))
+        {
+            writer.WriteStringValue(legacy);
+        }
+        else
+        {
+            throw new InvalidDataException("A legacy proof refers to a Task without a historical identity.");
+        }
     }
 
     private static void ReplaceReferences(JsonNode node, Func<JsonNode?, JsonNode?> convert)
