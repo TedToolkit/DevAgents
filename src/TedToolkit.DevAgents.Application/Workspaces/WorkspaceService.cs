@@ -1,0 +1,783 @@
+using System.Security.Cryptography;
+using System.Text;
+
+using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.Connections;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Contracts.Services;
+using TedToolkit.DevAgents.Application.Issues;
+using TedToolkit.DevAgents.Application.Projects;
+
+namespace TedToolkit.DevAgents.Application.Workspaces;
+
+[Singleton<IWorkspaceService>]
+public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
+    IGitHubProjectProvider github, IGitCheckoutInspector git) : IWorkspaceService, IDisposable
+{
+    private static readonly Uri _githubEndpoint = new("https://api.github.com/");
+
+    private readonly SemaphoreSlim _gate = new(1);
+
+    private readonly Dictionary<RepositoryIdentity, RefreshSlot> _slots = [];
+
+    private readonly HashSet<Guid> _connected = [];
+
+    private readonly HashSet<Guid> _sessionOnly = [];
+
+    private readonly HashSet<Task> _flights = [];
+
+    private WorkspaceDocument? _document;
+
+    private string? _root;
+
+    private WorkspaceState _state = new(null, null, [], []);
+
+    public WorkspaceState State
+    {
+        get
+        {
+            return Volatile.Read(ref _state);
+        }
+    }
+
+    public event EventHandler? StateChanged;
+
+    public async Task OpenAsync(string root, bool create, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        root = Path.GetFullPath(root);
+        if (!Directory.Exists(root))
+        {
+            throw new DirectoryNotFoundException("Choose an existing workspace folder.");
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var document = await manifests.ReadAsync(root, cancellationToken).ConfigureAwait(false);
+            if (document is null)
+            {
+                if (!create)
+                {
+                    throw new InvalidOperationException("No workspace manifest exists. Choose Create workspace.");
+                }
+
+                document = await manifests.WriteAsync(root, new(1, Guid.NewGuid(), [], []), null, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            else if (create)
+            {
+                throw new InvalidOperationException("A workspace already exists. Choose Open workspace.");
+            }
+
+            Reset();
+            _root = root;
+            _document = document;
+            foreach (var project in document.Manifest.Projects)
+            {
+                _slots.Add(project.Identity, new(project));
+            }
+
+            foreach (var connection in document.Manifest.Connections.Where(item =>
+                document.Manifest.Projects.All(project => project.ConnectionId != item.Id)))
+            {
+                await RestoreConnectionAsync(connection, cancellationToken).ConfigureAwait(false);
+            }
+
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        await RefreshDueAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task CloseAsync(CancellationToken cancellationToken)
+    {
+        Task[] pending;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            pending = _flights.ToArray();
+            Reset();
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        await Task.WhenAll(pending).WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var manifest = RequireManifest();
+            var previous = reconnect is { } id ? Connection(id) : null;
+            var account = await github.VerifyAccountAsync(token, cancellationToken).ConfigureAwait(false);
+            if (account.Id <= 0 || (previous is not null && previous.AccountId != account.Id))
+            {
+                throw new InvalidOperationException("Reconnect using the original account, or create a new connection.");
+            }
+
+            var connectionId = previous?.Id ?? Guid.NewGuid();
+            var oldToken = previous is null ? null
+                : await credentials.ReadAsync(connectionId, cancellationToken).ConfigureAwait(false);
+            var sessionOnly = await credentials.SaveAsync(connectionId, token, allowSessionOnly, cancellationToken).ConfigureAwait(false);
+            var connection = new GitHubConnection(connectionId, RepositoryPlatform.GitHub, _githubEndpoint, account.Id, account.Login);
+            try
+            {
+                var updated = manifest with
+                {
+                    Connections = [.. manifest.Connections.Where(item => item.Id != connectionId), connection,],
+                };
+                await SaveAsync(updated, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                if (oldToken is null)
+                {
+                    await credentials.DeleteAsync(connectionId, CancellationToken.None).ConfigureAwait(false);
+                }
+                else
+                {
+                    await credentials.SaveAsync(connectionId, oldToken.Token, oldToken.SessionOnly, CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+
+                throw;
+            }
+
+            SetConnected(connectionId, sessionOnly);
+            foreach (var project in manifest.Projects.Where(item => item.ConnectionId == connectionId))
+            {
+                ReplaceSlot(project);
+            }
+
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        await RefreshDueAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<GitCheckout> InspectCheckoutAsync(string checkout, CancellationToken cancellationToken)
+    {
+        var root = State.Root ?? throw new InvalidOperationException("Open a workspace first.");
+        return git.InspectAsync(root, checkout, cancellationToken);
+    }
+
+    public async Task<RepositoryIdentity> RegisterAsync(string checkout, string remoteName, Guid connectionId, bool relink,
+        CancellationToken cancellationToken)
+    {
+        RepositoryIdentity identity;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var manifest = RequireManifest();
+            var connection = Connection(connectionId);
+            var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
+            var inspected = await git.InspectAsync(_root!, checkout, cancellationToken).ConfigureAwait(false);
+            var remote = inspected.Remotes.FirstOrDefault(item => item.Name == remoteName)
+                ?? throw new InvalidOperationException("Select a supported fetch remote.");
+            var repository = await github.FindRepositoryAsync(remote.FullName, token, cancellationToken).ConfigureAwait(false);
+            identity = new(RepositoryPlatform.GitHub, _githubEndpoint, repository.Id);
+            var existing = manifest.Projects.FirstOrDefault(item => item.Identity == identity);
+            if (existing is not null && !relink)
+            {
+                if (existing.CheckoutPath != inspected.RelativePath || existing.RemoteName != remoteName)
+                {
+                    throw new InvalidOperationException("Repository already registered. Relink explicitly to replace the checkout.");
+                }
+
+                return identity;
+            }
+
+            if (relink && existing is null)
+            {
+                throw new InvalidOperationException("Relink requires the same verified native repository.");
+            }
+
+            var project = existing is null
+                ? new ProjectRegistration(identity, connectionId, repository.OwnerId, repository.FullName, repository.DefaultBranch,
+                    inspected.RelativePath, remoteName, null, IssueIntakeRule.Default, 60)
+                : existing with { CheckoutPath = inspected.RelativePath, RemoteName = remoteName, };
+            await SaveAsync(manifest with { Projects = [.. manifest.Projects.Where(item => item.Identity != identity), project,], },
+                cancellationToken).ConfigureAwait(false);
+            _connected.Add(connectionId);
+            ReplaceSlot(project);
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        await RefreshAsync(identity, cancellationToken).ConfigureAwait(false);
+        return identity;
+    }
+
+    public async Task RemoveAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var manifest = RequireManifest();
+            await SaveAsync(manifest with { Projects = manifest.Projects.Where(item => item.Identity != identity).ToArray(), },
+                cancellationToken).ConfigureAwait(false);
+            if (_slots.Remove(identity, out var slot))
+            {
+                slot.Dispose();
+            }
+
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task UpdateSettingsAsync(ProjectRegistration registration, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var manifest = RequireManifest();
+            var old = Project(registration.Identity);
+            var connection = Connection(registration.ConnectionId);
+            var changed = old with
+            {
+                ConnectionId = registration.ConnectionId,
+                TargetBranchOverride = string.IsNullOrWhiteSpace(registration.TargetBranchOverride)
+                    ? null : registration.TargetBranchOverride,
+                Intake = registration.Intake,
+                IssueSyncIntervalSeconds = registration.IssueSyncIntervalSeconds,
+            };
+            if (old.ConnectionId != changed.ConnectionId)
+            {
+                var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
+                var repository = await github.GetRepositoryAsync(old.Identity.RepositoryId, token, cancellationToken).ConfigureAwait(false);
+                if (repository.Id != old.Identity.RepositoryId)
+                {
+                    throw new InvalidOperationException("The new connection cannot verify the registered repository.");
+                }
+            }
+
+            if (old.TargetBranchOverride != changed.TargetBranchOverride && changed.TargetBranchOverride is { } target)
+            {
+                var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
+                await github.GetTargetRevisionAsync(old.Identity.RepositoryId, target, token, cancellationToken).ConfigureAwait(false);
+            }
+
+            await SaveAsync(manifest with
+            {
+                Projects = manifest.Projects.Select(item => item.Identity == old.Identity ? changed : item).ToArray(),
+            },
+                cancellationToken).ConfigureAwait(false);
+            if (old.ConnectionId != changed.ConnectionId || old.TargetBranchOverride != changed.TargetBranchOverride)
+            {
+                ReplaceSlot(changed);
+            }
+            else
+            {
+                var slot = _slots[old.Identity];
+                var issues = slot.Observation.Issues;
+                slot.Observation = slot.Observation with
+                {
+                    Registration = changed,
+                    Issues = Reevaluate(issues, changed, connection.AccountId),
+                };
+                slot.Due = (issues.FinishedAt ?? DateTimeOffset.UtcNow).AddSeconds(changed.IssueSyncIntervalSeconds);
+            }
+
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        await RefreshDueAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task RefreshAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
+    {
+        Task refresh;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!_slots.TryGetValue(identity, out var slot))
+            {
+                return;
+            }
+
+            refresh = StartRefreshAsync(slot, DateTimeOffset.UtcNow);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        await refresh.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task RefreshDueAsync(CancellationToken cancellationToken)
+    {
+        var refreshes = await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
+        await Task.WhenAll(refreshes).WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<Task[]> ScheduleDueAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            return _slots.Values.Where(slot => slot.Due <= now).Select(slot => StartRefreshAsync(slot, now)).ToArray();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task MonitorAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Window shutdown owns cancellation.
+        }
+    }
+
+    public void Dispose()
+    {
+        Reset();
+        _gate.Dispose();
+    }
+
+    private Task StartRefreshAsync(RefreshSlot slot, in DateTimeOffset now)
+    {
+        if (slot.InFlight is { IsCompleted: false, } active)
+        {
+            return active;
+        }
+
+        if (slot.Observation.Issues.RetryAt is { } retryAt && retryAt > now)
+        {
+            return Task.CompletedTask;
+        }
+
+        var project = slot.Observation.Registration;
+        var connection = Connection(project.ConnectionId);
+        slot.InFlight = RefreshCoreAsync(slot, _root!, project, connection, now);
+        _flights.RemoveWhere(task => task.IsCompleted);
+        _flights.Add(slot.InFlight);
+        return slot.InFlight;
+    }
+
+    private async Task RefreshCoreAsync(RefreshSlot slot, string root, ProjectRegistration project, GitHubConnection connection,
+        DateTimeOffset startedAt)
+    {
+        var cancellationToken = slot.Token;
+        NativeRepository? repository = null;
+        GuidanceObservation? guidance = null;
+        string? localDiagnostic = null;
+        IssueObservation observation;
+        var verified = false;
+        var invalidAuthority = false;
+        string? token = null;
+        string? fingerprint = null;
+        var sessionOnly = false;
+        try
+        {
+            var secret = await credentials.ReadAsync(connection.Id, cancellationToken).ConfigureAwait(false);
+            token = secret?.Token;
+            sessionOnly = secret?.SessionOnly == true;
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                throw new ProviderReadException("Reconnect the GitHub account.", true, false);
+            }
+
+            fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+            if (!await CheckCredentialGenerationAsync(slot, connection, fingerprint, cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            var account = await github.VerifyAccountAsync(token, cancellationToken).ConfigureAwait(false);
+            if (account.Id != connection.AccountId)
+            {
+                throw new ProviderReadException("The credential belongs to another account. Reconnect.", true, false);
+            }
+
+            verified = true;
+            repository = await github.GetRepositoryAsync(project.Identity.RepositoryId, token, cancellationToken).ConfigureAwait(false);
+            if (repository.Id != project.Identity.RepositoryId)
+            {
+                throw new ProviderReadException("GitHub returned a different repository identity.", true, false);
+            }
+
+            try
+            {
+                var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
+                var inspected = await git.InspectAsync(root, checkout, cancellationToken).ConfigureAwait(false);
+                var remote = inspected.Remotes.FirstOrDefault(item => item.Name == project.RemoteName);
+                if (remote is null || (await github.FindRepositoryAsync(remote.FullName, token, cancellationToken)
+                    .ConfigureAwait(false)).Id != repository.Id)
+                {
+                    throw new InvalidOperationException("The selected Git remote no longer identifies this repository.");
+                }
+
+                var branch = project.TargetBranchOverride ?? repository.DefaultBranch;
+                var revision = await github.GetTargetRevisionAsync(repository.Id, branch, token, cancellationToken).ConfigureAwait(false);
+                guidance = await git.InspectGuidanceAsync(checkout, branch, revision, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)
+            {
+                localDiagnostic = exception.Message;
+            }
+            catch (Exception exception) when (exception is not ProviderReadException
+                && exception is (IOException or InvalidOperationException or ArgumentException))
+            {
+                localDiagnostic = "Checkout or target revision needs verification. Check the registered checkout and branch.";
+            }
+
+            if (!repository.HasIssues)
+            {
+                observation = Empty(IssueSyncState.Unavailable, "Issues are disabled for this repository.");
+            }
+            else
+            {
+                var issues = await github.ListIssuesAsync(repository.Id, token, cancellationToken).ConfigureAwait(false);
+                var choices = await github.ListChoicesAsync(repository.Id, token, cancellationToken).ConfigureAwait(false);
+                observation = new(IssueSyncState.Fresh, IssueIntake.Observe(issues, project, connection.AccountId), choices,
+                    startedAt, DateTimeOffset.UtcNow, null, null);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (ProviderReadException exception)
+        {
+            invalidAuthority = exception.AuthorityInvalid;
+            verified = !invalidAuthority && (verified || (fingerprint is not null && slot.CredentialFingerprint == fingerprint));
+            var prior = slot.Observation.Issues;
+            var retry = exception.RetryAt ?? (exception.Transient ? DateTimeOffset.UtcNow.AddSeconds(30) : null);
+            observation = exception.Transient && verified && fingerprint == slot.CredentialFingerprint && prior.FinishedAt is not null
+                ? prior with { State = IssueSyncState.Stale, Diagnostic = exception.Message, RetryAt = retry, }
+                : Empty(verified ? IssueSyncState.Unavailable : IssueSyncState.Disconnected, exception.Message, retry);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
+            or HttpRequestException or TimeoutException or OperationCanceledException or InvalidDataException)
+        {
+            verified = verified || (fingerprint is not null && slot.CredentialFingerprint == fingerprint);
+            var prior = slot.Observation.Issues;
+            const string message = "Synchronization could not complete. Refresh to retry.";
+            observation = verified && fingerprint == slot.CredentialFingerprint && prior.FinishedAt is not null
+                ? prior with { State = IssueSyncState.Stale, Diagnostic = message, }
+                : Empty(IssueSyncState.Unavailable, message);
+        }
+
+        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            if (!_slots.TryGetValue(project.Identity, out var current) || !ReferenceEquals(current, slot))
+            {
+                return;
+            }
+
+            if (token is not null
+                && token != (await credentials.ReadAsync(connection.Id, CancellationToken.None).ConfigureAwait(false))?.Token)
+            {
+                _connected.Remove(connection.Id);
+                foreach (var linked in _slots.Values.Where(item => item.Observation.Registration.ConnectionId == connection.Id)
+                    .Select(item => item.Observation.Registration).ToArray())
+                {
+                    ReplaceSlot(linked);
+                }
+
+                Publish();
+                return;
+            }
+
+            if (invalidAuthority)
+            {
+                _connected.Remove(connection.Id);
+                var linked = _slots.Values.Where(item => item.Observation.Registration.ConnectionId == connection.Id)
+                    .Select(item => item.Observation.Registration).ToArray();
+                foreach (var linkedProject in linked)
+                {
+                    ReplaceSlot(linkedProject);
+                    var disconnected = _slots[linkedProject.Identity];
+                    disconnected.Observation = disconnected.Observation with
+                    {
+                        Issues = Empty(IssueSyncState.Disconnected, "Reconnect the GitHub account."),
+                    };
+                    disconnected.Due = DateTimeOffset.UtcNow.AddSeconds(linkedProject.IssueSyncIntervalSeconds);
+                }
+
+                Publish();
+                return;
+            }
+
+            if (verified)
+            {
+                SetConnected(connection.Id, sessionOnly);
+                slot.CredentialFingerprint = fingerprint;
+            }
+
+            var registration = slot.Observation.Registration;
+            if (repository is not null)
+            {
+                var updated = registration with
+                {
+                    LastKnownOwnerId = repository.OwnerId,
+                    LastKnownFullName = repository.FullName,
+                    LastKnownDefaultBranch = repository.DefaultBranch,
+                };
+                if (updated != registration)
+                {
+                    try
+                    {
+                        var manifest = RequireManifest();
+                        await SaveAsync(manifest with
+                        {
+                            Projects = manifest.Projects.Select(item => item.Identity == project.Identity ? updated : item).ToArray(),
+                        }, CancellationToken.None).ConfigureAwait(false);
+                        registration = updated;
+                    }
+                    catch (Exception exception) when (exception is IOException or InvalidOperationException)
+                    {
+                        localDiagnostic = "Workspace metadata changed externally. Reopen the workspace.";
+                    }
+                }
+            }
+
+            slot.Observation = new(registration, guidance, Reevaluate(observation, registration, connection.AccountId), localDiagnostic);
+            slot.Due = DateTimeOffset.UtcNow.AddSeconds(registration.IssueSyncIntervalSeconds);
+            if (observation.RetryAt > slot.Due)
+            {
+                slot.Due = observation.RetryAt.Value;
+            }
+
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<bool> CheckCredentialGenerationAsync(RefreshSlot slot, GitHubConnection connection, string fingerprint,
+        CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var identity = slot.Observation.Registration.Identity;
+            if (!_slots.TryGetValue(identity, out var current) || !ReferenceEquals(current, slot))
+            {
+                return false;
+            }
+
+            var linked = _slots.Values.Where(item => item.Observation.Registration.ConnectionId == connection.Id).ToArray();
+            if (linked.All(item => item.CredentialFingerprint is null || item.CredentialFingerprint == fingerprint))
+            {
+                return true;
+            }
+
+            _connected.Remove(connection.Id);
+            foreach (var other in linked)
+            {
+                if (ReferenceEquals(other, slot))
+                {
+                    other.Observation = new(other.Observation.Registration, null, Empty(IssueSyncState.Pending), null);
+                    other.CredentialFingerprint = null;
+                }
+                else
+                {
+                    ReplaceSlot(other.Observation.Registration);
+                }
+            }
+
+            Publish();
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task RestoreConnectionAsync(GitHubConnection connection, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var secret = await credentials.ReadAsync(connection.Id, cancellationToken).ConfigureAwait(false);
+            if (secret is null)
+            {
+                return;
+            }
+
+            var account = await github.VerifyAccountAsync(secret.Token, cancellationToken).ConfigureAwait(false);
+            if (account.Id == connection.AccountId)
+            {
+                SetConnected(connection.Id, secret.SessionOnly);
+            }
+        }
+        catch (ProviderReadException)
+        {
+            // A connection without verified authority remains disconnected.
+        }
+    }
+
+    private async Task<string> GetVerifiedTokenAsync(GitHubConnection connection, CancellationToken cancellationToken)
+    {
+        var secret = await credentials.ReadAsync(connection.Id, cancellationToken).ConfigureAwait(false);
+        var token = secret?.Token;
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new ProviderReadException("No credential is available. Reconnect the GitHub account.", true, false);
+        }
+
+        var account = await github.VerifyAccountAsync(token, cancellationToken).ConfigureAwait(false);
+        if (account.Id != connection.AccountId)
+        {
+            throw new ProviderReadException("The credential belongs to a different GitHub account. Reconnect.", true, false);
+        }
+
+        return token;
+    }
+
+    private static IssueObservation Reevaluate(IssueObservation issues, ProjectRegistration registration, long accountId)
+    {
+        return issues with
+        {
+            Issues = issues.Issues.Select(item => item with
+            {
+                IsCandidate = issues.State == IssueSyncState.Fresh && IssueIntake.Matches(item.Issue, registration.Intake, accountId),
+            }).ToArray(),
+        };
+    }
+
+    private static IssueObservation Empty(IssueSyncState state, string? diagnostic = null, DateTimeOffset? retryAt = null)
+    {
+        return new(state, [], new([], [], []), null, null, retryAt, diagnostic);
+    }
+
+    private void ReplaceSlot(ProjectRegistration project)
+    {
+        if (_slots.Remove(project.Identity, out var previous))
+        {
+            previous.Dispose();
+        }
+
+        _slots.Add(project.Identity, new(project));
+    }
+
+    private void Reset()
+    {
+        foreach (var slot in _slots.Values)
+        {
+            slot.Dispose();
+        }
+
+        _slots.Clear();
+        _connected.Clear();
+        _sessionOnly.Clear();
+        _root = null;
+        _document = null;
+    }
+
+    private WorkspaceManifest RequireManifest()
+    {
+        return _document?.Manifest ?? throw new InvalidOperationException("Open a workspace first.");
+    }
+
+    private GitHubConnection Connection(Guid id)
+    {
+        return RequireManifest().Connections.FirstOrDefault(item => item.Id == id)
+            ?? throw new InvalidOperationException("Select a registered GitHub connection.");
+    }
+
+    private ProjectRegistration Project(RepositoryIdentity identity)
+    {
+        return RequireManifest().Projects.FirstOrDefault(item => item.Identity == identity)
+            ?? throw new InvalidOperationException("The project is no longer registered.");
+    }
+
+    private async Task SaveAsync(WorkspaceManifest manifest, CancellationToken cancellationToken)
+    {
+        _document = await manifests.WriteAsync(_root!, manifest, _document!.Revision, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void SetConnected(in Guid id, in bool sessionOnly)
+    {
+        _connected.Add(id);
+        if (sessionOnly)
+        {
+            _sessionOnly.Add(id);
+        }
+        else
+        {
+            _sessionOnly.Remove(id);
+        }
+    }
+
+    private void Publish()
+    {
+        var connections = _document?.Manifest.Connections.Select(item => new ConnectionObservation(item,
+                _connected.Contains(item.Id), _sessionOnly.Contains(item.Id)))
+            .ToArray() ?? Array.Empty<ConnectionObservation>();
+        Volatile.Write(ref _state, new(_root, _document?.Manifest, connections, _slots.Values.Select(item => item.Observation).ToArray()));
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private sealed class RefreshSlot : IDisposable
+    {
+        private readonly CancellationTokenSource _cancellation = new();
+
+        public RefreshSlot(ProjectRegistration project)
+        {
+            Token = _cancellation.Token;
+            Observation = new(project, null, Empty(IssueSyncState.Pending), null);
+        }
+
+        public CancellationToken Token { get; }
+
+        public ProjectObservation Observation { get; set; }
+
+        public DateTimeOffset Due { get; set; } = DateTimeOffset.MinValue;
+
+        public Task? InFlight { get; set; }
+
+        public string? CredentialFingerprint { get; set; }
+
+        public void Dispose()
+        {
+            _cancellation.Cancel();
+            _cancellation.Dispose();
+        }
+    }
+}

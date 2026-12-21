@@ -1,0 +1,126 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Workspaces;
+
+namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
+
+[Singleton<IWorkspaceManifestStore>]
+public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
+{
+    private const string FILE_NAME = "devagents.workspace.json";
+
+    private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, false), },
+    };
+
+    public async Task<WorkspaceDocument?> ReadAsync(string root, CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(root, FILE_NAME);
+        EnsureOrdinaryFile(path);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        var manifest = JsonSerializer.Deserialize<WorkspaceManifest>(bytes, _json) ?? throw new InvalidDataException("Workspace is empty.");
+        Validate(root, manifest);
+        return new(manifest, Convert.ToHexString(SHA256.HashData(bytes)));
+    }
+
+    public async Task<WorkspaceDocument> WriteAsync(string root, WorkspaceManifest manifest, string? expectedRevision,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        Validate(root, manifest);
+        var path = Path.Combine(root, FILE_NAME);
+        var lockPath = path + ".lock";
+        EnsureOrdinaryFile(path);
+        EnsureOrdinaryFile(lockPath);
+        var claim = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        await using var claimLifetime = claim.ConfigureAwait(false);
+        var current = await ReadAsync(root, cancellationToken).ConfigureAwait(false);
+        if (current?.Revision != expectedRevision)
+        {
+            throw new InvalidOperationException("The workspace changed. Reopen it before making changes.");
+        }
+
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(manifest, _json);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporary, path, true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+
+        return new(manifest, Convert.ToHexString(SHA256.HashData(bytes)));
+    }
+
+    private static void EnsureOrdinaryFile(string path)
+    {
+        var file = new FileInfo(path);
+        if (file.LinkTarget is null && !Directory.Exists(path))
+        {
+            return;
+        }
+
+        throw new InvalidDataException("Workspace manifest and lock must be ordinary files.");
+    }
+
+    private static void Validate(string root, WorkspaceManifest manifest)
+    {
+        if (manifest.SchemaVersion != 1 || manifest.WorkspaceId == Guid.Empty || manifest.Connections is null || manifest.Projects is null)
+        {
+            throw new InvalidDataException("Unsupported or malformed workspace manifest.");
+        }
+
+        var connections = new HashSet<Guid>();
+        foreach (var connection in manifest.Connections)
+        {
+            if (connection is null || connection.Id == Guid.Empty || !connections.Add(connection.Id) || connection.AccountId <= 0
+                || !IsGitHub(connection.Provider, connection.ApiBaseUri) || string.IsNullOrWhiteSpace(connection.LastKnownLogin))
+            {
+                throw new InvalidDataException("Invalid or duplicate connection.");
+            }
+        }
+
+        var identities = new HashSet<RepositoryIdentity>();
+        var paths = new HashSet<string>(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (var project in manifest.Projects)
+        {
+            if (project is null || project.Identity is null || !identities.Add(project.Identity)
+                || !IsGitHub(project.Identity.Provider, project.Identity.ApiBaseUri) || project.Identity.RepositoryId <= 0
+                || !connections.Contains(project.ConnectionId) || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
+                || string.IsNullOrWhiteSpace(project.LastKnownFullName) || string.IsNullOrWhiteSpace(project.LastKnownDefaultBranch)
+                || string.IsNullOrWhiteSpace(project.RemoteName) || project.Intake?.RequiredLabelIds is null
+                || project.Intake.RequiredLabelIds.Any(id => id <= 0)
+                || project.Intake.MilestoneId is <= 0 || project.Intake.AssigneeId is <= 0
+                || !Enum.IsDefined(project.Intake.AssigneeMode)
+                || (project.Intake.AssigneeMode == AssigneeMode.SpecificAccount && project.Intake.AssigneeId is null)
+                || !paths.Add(WorkspacePaths.Resolve(root, project.CheckoutPath)))
+            {
+                throw new InvalidDataException("Invalid or duplicate project registration.");
+            }
+        }
+    }
+
+    private static bool IsGitHub(RepositoryPlatform provider, Uri address)
+    {
+        return provider == RepositoryPlatform.GitHub && address == new Uri("https://api.github.com/");
+    }
+}

@@ -1,0 +1,136 @@
+using TedToolkit.DevAgents.Application.Connections;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Projects;
+using TedToolkit.DevAgents.Application.Workspaces;
+using TedToolkit.DevAgents.Infrastructure.Workspaces;
+
+namespace TedToolkit.DevAgents.Tests;
+
+internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectProvider, IGitCheckoutInspector, IDisposable
+{
+    private readonly Dictionary<Guid, string> _tokens = [];
+
+    public WorkspaceFixture()
+    {
+        Directory.CreateDirectory(Root);
+        Directory.CreateDirectory(Checkout);
+        Service = new(new WorkspaceManifestStore(), this, this, this);
+    }
+
+    public string Root { get; } = Path.Combine(Path.GetTempPath(), "devagents-test-" + Guid.NewGuid().ToString("N"));
+
+    public string Checkout
+    {
+        get
+        {
+            return Path.Combine(Root, "repo");
+        }
+    }
+
+    public WorkspaceService Service { get; }
+
+    public long AccountId { get; set; } = 7;
+
+    public NativeRepository Repository { get; set; } = new(42, 3, "owner/repo", "main", true);
+
+    public IReadOnlyList<NativeIssue> Issues { get; set; } =
+        [new(91, 1, "Work", "Description", new Uri("https://github.com/owner/repo/issues/1"), "open", null, [new(7, "owner"),],
+            [new(3, "bug", "123456"),], null, DateTimeOffset.UnixEpoch),];
+
+    public ProviderReadException? Failure { get; set; }
+
+    public TaskCompletionSource? IssueGate { get; set; }
+
+    public TaskCompletionSource IssueStarted { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public int Reads { get; private set; }
+
+    public async Task<RepositoryIdentity> RegisterAsync()
+    {
+        await Service.OpenAsync(Root, true, CancellationToken.None).ConfigureAwait(false);
+        await Service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        return await Service.RegisterAsync(Checkout, "origin", Service.State.Connections[0].Connection.Id, false, CancellationToken.None)
+            .ConfigureAwait(false);
+    }
+
+    public Task<HostCredential?> ReadAsync(Guid id, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<HostCredential?>(_tokens.TryGetValue(id, out var token) ? new(token, true) : null);
+    }
+
+    public Task<bool> SaveAsync(Guid id, string token, bool allowSessionOnly, CancellationToken cancellationToken)
+    {
+        _tokens[id] = token;
+        return Task.FromResult(allowSessionOnly);
+    }
+
+    public Task DeleteAsync(Guid id, CancellationToken cancellationToken)
+    {
+        _tokens.Remove(id);
+        return Task.CompletedTask;
+    }
+
+    public Task<NativeAccount> VerifyAccountAsync(string token, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new NativeAccount(AccountId, "owner"));
+    }
+
+    public Task<NativeRepository> FindRepositoryAsync(string fullName, string token, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(Repository);
+    }
+
+    public Task<NativeRepository> GetRepositoryAsync(long id, string token, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(Repository);
+    }
+
+    public Task<string> GetTargetRevisionAsync(long id, string branch, string token, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new string('a', 40));
+    }
+
+    public async Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(long id, string token, CancellationToken cancellationToken)
+    {
+        Reads++;
+        IssueStarted.TrySetResult();
+        if (IssueGate is { } gate)
+        {
+            await gate.Task.ConfigureAwait(false);
+        }
+
+        if (Failure is { } failure)
+        {
+            throw failure;
+        }
+
+        return Issues;
+    }
+
+    public Task<IssueChoices> ListChoicesAsync(long id, string token, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new IssueChoices([new(7, "owner"),], [new(3, "bug", "123456"),], []));
+    }
+
+    public Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new GitCheckout(WorkspacePaths.GetRelative(root, checkout), [new("origin", "owner/repo"),]));
+    }
+
+    public Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision,
+        CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new GuidanceObservation(branch, revision, true, [new("docs/product/README.md", true),]));
+    }
+
+    public void Dispose()
+    {
+        Service.Dispose();
+        foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, File.GetAttributes(file) & ~FileAttributes.ReadOnly);
+        }
+
+        Directory.Delete(Root, true);
+    }
+}

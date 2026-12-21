@@ -34,7 +34,8 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        _monitor = viewModel.MonitorAsync(_monitorCancellation.Token);
+        _monitor = Task.WhenAll(viewModel.MonitorAsync(_monitorCancellation.Token),
+            viewModel.Browser.MonitorAsync(_monitorCancellation.Token));
     }
 
     private async void OnClosing(object? sender, WindowClosingEventArgs args)
@@ -93,5 +94,17 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         viewModel.RefreshEngineeringToolsCommand.Execute(null);
+    }
+
+    private void ProjectClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not Button { DataContext: TedToolkit.DevAgents.Application.Contracts.Dtos.ProjectObservation project, })
+        {
+            return;
+        }
+
+        viewModel.OpenTasksCommand.Execute(null);
+        viewModel.Browser.SelectProjectCommand.Execute(project);
     }
 }

@@ -68,6 +68,8 @@ erDiagram
 | Deliverable | An investigation report, issue comment, issue, PR/MR, or other outcome required by a task. |
 
 ## Projects and repository boundaries
+For registered checkouts, the Workspace opens or creates its portable manifest in the selected folder. Connection management accepts an explicitly entered masked GitHub PAT, verifies the native account and displays the credential availability. The owner can reconnect a shared Connection or bind a Project to another verified Connection. Project Issues offers Candidates and All issues, search, state and number sorting, and read-only native Issue details. Project Settings persists the intake rules and polling interval immediately. Setup identifies the effective target branch and committed guidance evidence. Unavailable or stale observations remain visible with their status so the owner can reconnect or refresh.
+
 
 - A project represents exactly one Git repository. The user can open and operate several projects concurrently.
 - The navigation tree mirrors the repository provider's namespace hierarchy. [GitHub organizations and personal accounts](https://docs.github.com/en/get-started/learning-about-github/types-of-github-accounts) own repositories. [GitLab groups and subgroups](https://docs.gitlab.com/user/group/subgroups/) can contain projects and nested subgroups. Group views aggregate tasks recursively across descendant repositories while preserving repository ownership and individual project policy. Source server and native namespace identity distinguish groups from different provider instances. The user selects a project for repository-specific settings and operations. Group conversations can discuss priorities across member projects and propose project-scoped tasks.

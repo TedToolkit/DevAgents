@@ -35,17 +35,20 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private Task? _preferenceSave;
 
     public WorkspaceViewModel(IAgentService workflow, IRepositoryService repositories, IIssueService issues,
-        IRuntimeService runtime, IEngineeringToolsService engineeringTools)
+        IRuntimeService runtime, IEngineeringToolsService engineeringTools, IWorkspaceService workspace)
     {
         _workflow = workflow;
         _repositories = repositories;
         _issues = issues;
         _runtime = runtime;
         _engineeringTools = engineeringTools;
+        Browser = new(workspace);
         ApiAddress = repositories.DefaultApiAddress(Platform);
         ApplyState(runtime.State);
         RefreshEngineeringTools();
     }
+
+    public WorkspaceBrowserViewModel Browser { get; }
 
     [ObservableProperty]
     public partial RepositoryPlatform Platform { get; set; } = RepositoryPlatform.GitHub;
@@ -238,6 +241,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         ShowRepository = false;
         ShowReviews = false;
+        Browser.ManageWorkspaceCommand.Execute(null);
     }
 
     [RelayCommand]
