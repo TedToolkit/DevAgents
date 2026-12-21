@@ -10,7 +10,6 @@ using System.Text;
 using System.Text.Json;
 
 using TedToolkit.DependencyInjection;
-using TedToolkit.DevAgents.Application.Connections;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Workspaces;
@@ -18,31 +17,30 @@ using TedToolkit.DevAgents.Application.Workspaces;
 namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 [Singleton<IWorkspaceManifestStore>]
-public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, IGitCheckoutInspector git,
-    ProjectRelinkReceiptStore relinks) : IWorkspaceManifestStore
+public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRelinkReceiptStore relinks) : IWorkspaceManifestStore
 {
     private const string LEGACY_FILE_NAME = "devagents.workspace.json";
 
-    public async Task<IAsyncDisposable> ClaimAsync(string root, CancellationToken cancellationToken)
+    public Task<IAsyncDisposable> ClaimAsync(string root, CancellationToken cancellationToken)
     {
-        return await connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        return relinks.ClaimAsync(cancellationToken);
     }
 
     public async Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken)
     {
         var checkouts = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
-        var claim = await connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await relinks.ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         await RecoverRelinksAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
-        await MigrateAsync(root, checkouts, claim, cancellationToken).ConfigureAwait(false);
-        return await ReadProjectionAsync(root, checkouts, claim.Catalog, cancellationToken).ConfigureAwait(false);
+        var legacy = await MigrateAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
+        var document = await ReadProjectionAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
+        return document with { LegacyConnections = legacy, Checkouts = checkouts, };
     }
 
     public async Task<WorkspaceDocument?> ReadAsync(string root, CancellationToken cancellationToken)
     {
-        var catalog = await connections.ReadAsync(cancellationToken).ConfigureAwait(false);
         var checkouts = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
-        return await ReadProjectionAsync(root, checkouts, catalog, cancellationToken).ConfigureAwait(false);
+        return await ReadProjectionAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<WorkspaceDocument> WriteAsync(string root, WorkspaceManifest manifest, string? expectedRevision,
@@ -50,11 +48,16 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
     {
         ArgumentNullException.ThrowIfNull(manifest);
         Validate(root, manifest);
-        var claim = await connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        if (manifest.SchemaVersion != 2)
+        {
+            throw new InvalidDataException("Write a repository-local Workspace projection.");
+        }
+
+        var claim = await relinks.ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var checkouts = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
         await RecoverRelinksAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
-        var current = await ReadProjectionAsync(root, checkouts, claim.Catalog, cancellationToken).ConfigureAwait(false);
+        var current = await ReadProjectionAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
         if (current.Revision != expectedRevision)
         {
             throw new InvalidOperationException("Project or Connection state changed. Reopen the workspace before making changes.");
@@ -90,21 +93,9 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                 throw new InvalidOperationException("This checkout's project history was relocated. Open the owning checkout.");
             }
 
-            var binding = manifest.Connections.FirstOrDefault(item => item.Id == project.ConnectionId);
-            var expectedAccount = local?.ConnectionId == project.ConnectionId
-                ? project.ExpectedAccountId ?? local.ExpectedAccountId
-                : binding?.AccountId ?? project.ExpectedAccountId;
-            var changedBinding = local is null || local.ConnectionId != project.ConnectionId || local.ExpectedAccountId != expectedAccount;
-            if (changedBinding && binding is not null && (binding.AccountId != expectedAccount
-                || binding.Provider != project.Identity.Provider || binding.ApiBaseUri != project.Identity.ApiBaseUri))
-            {
-                throw new InvalidOperationException("The project's selected Connection has incompatible repository authority.");
-            }
-
             var registration = project with
             {
                 ProjectStateId = local?.ProjectStateId ?? (project.ProjectStateId == Guid.Empty ? Guid.NewGuid() : project.ProjectStateId),
-                ExpectedAccountId = expectedAccount,
             };
             desired.Add(registration);
             if (relinking && prior!.ProjectStateId != registration.ProjectStateId)
@@ -112,7 +103,7 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                 throw new InvalidOperationException("The replacement checkout has a different local project history.");
             }
 
-            if (prior is null || !SameRegistration(prior, registration))
+            if (prior is null || prior != registration)
             {
                 changes.Add((registration, checkout, relinking ? WorkspacePaths.Resolve(root, prior!.CheckoutPath) : null));
             }
@@ -127,7 +118,6 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
             }
         }
 
-        await MergeConnectionsAsync(claim, manifest.Connections, cancellationToken).ConfigureAwait(false);
         foreach (var (project, checkout, source) in changes)
         {
             if (source is null)
@@ -147,7 +137,7 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                 .ConfigureAwait(false);
         }
 
-        return CreateProjection(root, desired.OrderBy(item => item.CheckoutPath, StringComparer.Ordinal).ToArray(), claim.Catalog);
+        return CreateProjection(root, desired.OrderBy(item => item.CheckoutPath, StringComparer.Ordinal).ToArray());
     }
 
     private async Task RecoverRelinksAsync(string root, IReadOnlyList<GitCheckout> checkouts, CancellationToken cancellationToken)
@@ -193,7 +183,7 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
     }
 
     private static async Task<WorkspaceDocument> ReadProjectionAsync(string root, IReadOnlyList<GitCheckout> checkouts,
-        ConnectionCatalog catalog, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         var projects = new List<ProjectRegistration>();
         foreach (var checkout in checkouts.OrderBy(item => item.RelativePath, StringComparer.Ordinal))
@@ -206,31 +196,30 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
             }
         }
 
-        return CreateProjection(root, projects, catalog);
+        return CreateProjection(root, projects);
     }
 
-    private static WorkspaceDocument CreateProjection(string root, IReadOnlyList<ProjectRegistration> projects, ConnectionCatalog catalog)
+    private static WorkspaceDocument CreateProjection(string root, IReadOnlyList<ProjectRegistration> projects)
     {
-        var bindings = catalog.Connections
-            .Select(item => new ProviderConnection(item.Id, item.Provider, item.ApiBaseUri, item.AccountId, item.LastKnownLogin)
-            { CredentialId = item.CredentialId, }).ToArray();
         var workspaceId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(WorkspacePaths.Resolve(root, "."))).AsSpan(0, 16));
-        var manifest = new WorkspaceManifest(1, workspaceId, bindings, projects);
+        var manifest = new WorkspaceManifest(2, workspaceId, projects);
         Validate(root, manifest);
-        var revisionBytes = JsonSerializer.SerializeToUtf8Bytes(new { catalog.Revision, Manifest = manifest, },
-            RepositoryLocalProjectStore.Json);
+        var revisionBytes = JsonSerializer.SerializeToUtf8Bytes(manifest, RepositoryLocalProjectStore.Json);
         return new(manifest, Convert.ToHexString(SHA256.HashData(revisionBytes)));
     }
 
-    private static async Task MigrateAsync(string root, IReadOnlyList<GitCheckout> checkouts, IConnectionCatalogClaim claim,
+    private static async Task<IReadOnlyList<ProviderConnection>> MigrateAsync(string root, IReadOnlyList<GitCheckout> checkouts,
         CancellationToken cancellationToken)
     {
         var checkoutPaths = checkouts.ToDictionary(item => WorkspacePaths.Resolve(root, item.RelativePath), item => item.RelativePath,
             OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        var sourceDirectories = new HashSet<string>(checkoutPaths.Keys, checkoutPaths.Comparer);
-        for (var ancestor = new DirectoryInfo(root); ancestor is not null; ancestor = ancestor.Parent)
+        var sourceDirectories = new HashSet<string>(checkoutPaths.Comparer);
+        foreach (var directory in checkoutPaths.Keys.Append(root))
         {
-            sourceDirectories.Add(ancestor.FullName);
+            for (var ancestor = new DirectoryInfo(directory); ancestor is not null && sourceDirectories.Add(ancestor.FullName);
+                ancestor = ancestor.Parent)
+            {
+            }
         }
 
         var migrations = new Dictionary<string, ProjectRegistration>(checkoutPaths.Comparer);
@@ -275,14 +264,14 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                         continue;
                     }
 
-                    var binding = legacy.Connections.FirstOrDefault(item => item.Id == project.ConnectionId);
+                    var binding = legacy.Connections?.FirstOrDefault(item => item.Id == project.ConnectionId);
                     var migrated = project with
                     {
                         CheckoutPath = relative,
                         ProjectStateId = legacy.WorkspaceId,
-                        ExpectedAccountId = project.ExpectedAccountId ?? binding?.AccountId,
+                        ConnectionAccountId = binding?.AccountId ?? project.ConnectionAccountId,
                     };
-                    if (migrations.TryGetValue(checkout, out var previous) && !SameRegistration(previous, migrated))
+                    if (migrations.TryGetValue(checkout, out var previous) && previous != migrated)
                     {
                         throw new InvalidDataException("Multiple legacy Workspaces contain different registrations for the same checkout.");
                     }
@@ -291,7 +280,7 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                     applicableConnections.Add(project.ConnectionId);
                 }
 
-                foreach (var connection in legacy.Connections.Where(item =>
+                foreach (var connection in (legacy.Connections ?? []).Where(item =>
                     sourceDirectory == root || applicableConnections.Contains(item.Id)))
                 {
                     if (legacyConnections.TryGetValue(connection.Id, out var previous)
@@ -301,7 +290,7 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                         throw new InvalidDataException("Legacy Workspaces contain conflicting Connection identities.");
                     }
 
-                    legacyConnections[connection.Id] = connection with { CredentialId = null, };
+                    legacyConnections[connection.Id] = connection;
                 }
             }
         }
@@ -321,67 +310,24 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
             }
         }
 
-        await MergeConnectionsAsync(claim, legacyConnections.Values, cancellationToken, preserveExisting: true).ConfigureAwait(false);
         foreach (var migration in pending)
         {
             await RepositoryLocalProjectStore.WriteAsync(migration.Key, migration.Value, cancellationToken).ConfigureAwait(false);
         }
-    }
 
-    private static async Task MergeConnectionsAsync(IConnectionCatalogClaim claim, IEnumerable<ProviderConnection> desired,
-        CancellationToken cancellationToken, bool preserveExisting = false)
-    {
-        var catalog = claim.Catalog;
-        var bindings = catalog.Connections.ToDictionary(item => item.Id);
-        foreach (var connection in desired)
-        {
-            if (catalog.RemovedConnectionIds.Contains(connection.Id))
-            {
-                continue;
-            }
-
-            if (!bindings.TryGetValue(connection.Id, out var existing))
-            {
-                bindings.Add(connection.Id, new(connection.Id, connection.Provider, connection.ApiBaseUri, connection.AccountId,
-                    connection.LastKnownLogin, connection.LastKnownLogin, connection.CredentialId ?? connection.Id));
-                continue;
-            }
-
-            if (preserveExisting)
-            {
-                continue;
-            }
-
-            if (existing.Provider != connection.Provider || existing.ApiBaseUri != connection.ApiBaseUri
-                || existing.AccountId != connection.AccountId)
-            {
-                throw new InvalidDataException("The Connection identity conflicts with the application catalog.");
-            }
-
-            bindings[connection.Id] = existing with { LastKnownLogin = connection.LastKnownLogin, };
-        }
-
-        if (bindings.Count != catalog.Connections.Length || catalog.Connections.Any(item => bindings[item.Id] != item))
-        {
-            await claim.WriteAsync(catalog with { Connections = [.. bindings.Values,], }, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private static bool SameRegistration(ProjectRegistration left, ProjectRegistration right)
-    {
-        return JsonSerializer.SerializeToUtf8Bytes(left, RepositoryLocalProjectStore.Json)
-            .AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(right, RepositoryLocalProjectStore.Json));
+        return [.. legacyConnections.Values,];
     }
 
     private static void Validate(string root, WorkspaceManifest manifest)
     {
-        if (manifest.SchemaVersion != 1 || manifest.WorkspaceId == Guid.Empty || manifest.Connections is null || manifest.Projects is null)
+        if (manifest.SchemaVersion is not (1 or 2) || manifest.WorkspaceId == Guid.Empty || manifest.Projects is null
+            || (manifest.SchemaVersion == 1) != (manifest.Connections is not null))
         {
             throw new InvalidDataException("Unsupported or malformed Workspace data.");
         }
 
         var connections = new Dictionary<Guid, ProviderConnection>();
-        foreach (var connection in manifest.Connections)
+        foreach (var connection in manifest.Connections ?? [])
         {
             if (connection is null || connection.Id == Guid.Empty || !connections.TryAdd(connection.Id, connection)
                 || connection.AccountId <= 0
@@ -400,7 +346,10 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
             if (project is null || project.Identity is null || !identities.Add(project.Identity)
                 || !ProviderEndpoints.IsValidApiBaseUri(project.Identity.Provider, project.Identity.ApiBaseUri)
                 || project.Identity.RepositoryId <= 0
-                || project.ConnectionId == Guid.Empty || project.ExpectedAccountId is <= 0
+                || project.ConnectionId == Guid.Empty
+                || (manifest.SchemaVersion == 1 && (!connections.TryGetValue(project.ConnectionId, out var connection)
+                    || connection.Provider != project.Identity.Provider || connection.ApiBaseUri != project.Identity.ApiBaseUri))
+                || (manifest.SchemaVersion == 2 && project.ConnectionAccountId is not > 0)
                 || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
                 || string.IsNullOrWhiteSpace(project.LastKnownFullName) || string.IsNullOrWhiteSpace(project.LastKnownDefaultBranch)
                 || string.IsNullOrWhiteSpace(project.RemoteName) || project.Intake?.RequiredLabelIds is null

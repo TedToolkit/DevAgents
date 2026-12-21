@@ -48,6 +48,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     public event EventHandler? NavigationActivated;
 
+    public event EventHandler? ConnectionsRequested;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveDirectory))]
     public partial string? RootDirectory { get; set; }
@@ -80,9 +82,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial string RecentSearch { get; set; } = "";
 
     [ObservableProperty]
-    public partial bool ShowConnectionSettings { get; set; }
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ScopeTitle))]
     public partial string Title { get; set; } = Localization.Workspace.DefaultTitle;
 
@@ -105,6 +104,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string Token { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string ConnectionName { get; set; } = "";
+
+    [ObservableProperty]
+    public partial ConnectionObservation? SettingsConnection { get; set; }
 
     [ObservableProperty]
     public partial bool AllowSessionOnly { get; set; }
@@ -137,20 +142,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRelink))]
-    [NotifyPropertyChangedFor(nameof(ResourceOwnerHint))]
     [NotifyPropertyChangedFor(nameof(LinkProvider))]
     [NotifyPropertyChangedFor(nameof(ShowLinkServerAddress))]
     [NotifyPropertyChangedFor(nameof(LinkConnections))]
     [NotifyPropertyChangedFor(nameof(HasLinkConnections))]
-    [NotifyPropertyChangedFor(nameof(NeedsCredentials))]
-    [NotifyPropertyChangedFor(nameof(LinkButtonText))]
-    [NotifyPropertyChangedFor(nameof(LinkTokenPlaceholder))]
-    [NotifyPropertyChangedFor(nameof(LinkTokenScopeHint))]
     public partial GitRemote? SelectedRemote { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NeedsRemoteChoice))]
-    [NotifyPropertyChangedFor(nameof(HasConnections))]
     [NotifyPropertyChangedFor(nameof(LinkConnections))]
     [NotifyPropertyChangedFor(nameof(HasLinkConnections))]
     [NotifyPropertyChangedFor(nameof(ProjectConnections))]
@@ -158,11 +157,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial IReadOnlyList<ConnectionObservation> Connections { get; set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NeedsCredentials))]
-    public partial bool EnterNewToken { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NeedsCredentials))]
     public partial ConnectionObservation? SelectedConnection { get; set; }
 
     [ObservableProperty]
@@ -290,9 +284,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         get
         {
-            return Connections
-                .Where(item => WorkspaceNavigationBuilder.MatchesRemoteConnection(SelectedRemote, LinkProvider, item.Connection))
-                .ToArray();
+            return SelectedRemote is { } remote
+                ? Connections.Where(item => _workspace.IsCompatibleConnection(remote, item.Connection)).ToArray()
+                : [];
         }
     }
 
@@ -336,30 +330,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    public string LinkButtonText
-    {
-        get
-        {
-            return ShowLinkServerAddress ? Localization.Connection.ConnectGitLab : Localization.Connection.ConnectGitHub;
-        }
-    }
-
-    public string LinkTokenPlaceholder
-    {
-        get
-        {
-            return ShowLinkServerAddress ? Localization.Connection.GitLabTokenPlaceholder : Localization.Connection.TokenPlaceholder;
-        }
-    }
-
-    public string LinkTokenScopeHint
-    {
-        get
-        {
-            return ShowLinkServerAddress ? Localization.Workspace.GitLabTokenScopeHint : Localization.Workspace.TokenScopeHint;
-        }
-    }
-
     public string ReconnectButtonText
     {
         get
@@ -380,16 +350,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    public string ResourceOwnerHint
-    {
-        get
-        {
-            return SelectedRemote is { } remote
-                ? Localization.Workspace.ResourceOwner(remote.FullName.Split('/')[0])
-                : Localization.Workspace.SelectRepositoryRemote;
-        }
-    }
-
     public bool HasUnmanagedRemote
     {
         get
@@ -405,23 +365,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return SelectedEntry?.Checkout is { Remotes.Count: 0, HasOtherRemotes: true, }
                 ? Localization.Workspace.UnrecognizedRemote
                 : Localization.Workspace.PendingProviderRemote;
-        }
-    }
-
-    public bool HasConnections
-    {
-        get
-        {
-            return Connections.Count > 0;
-        }
-    }
-
-    public bool NeedsCredentials
-    {
-        get
-        {
-            return EnterNewToken || SelectedConnection is not { Connected: true, }
-                || !IsValidLinkConnection(SelectedConnection);
         }
     }
 
@@ -661,13 +604,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 ApplySettings(SelectedProject);
             }
 
-            OnPropertyChanged(nameof(ResourceOwnerHint));
             OnPropertyChanged(nameof(UnmanagedRemoteMessage));
             OnPropertyChanged(nameof(ConnectButtonText));
             OnPropertyChanged(nameof(ConnectionTokenPlaceholder));
-            OnPropertyChanged(nameof(LinkButtonText));
-            OnPropertyChanged(nameof(LinkTokenPlaceholder));
-            OnPropertyChanged(nameof(LinkTokenScopeHint));
             OnPropertyChanged(nameof(ReconnectButtonText));
             OnPropertyChanged(nameof(OpenIssueButtonText));
             if (IsOpen)
@@ -726,6 +665,16 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             ApplyState();
             await ReadRecentsAsync(cancellationToken).ConfigureAwait(true);
+            try
+            {
+                await _workspace.LoadConnectionsAsync(cancellationToken).ConfigureAwait(true);
+                ApplyState();
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                Status = exception.Message;
+            }
+
             await _workspace.MonitorAsync(cancellationToken).ConfigureAwait(true);
         }
         finally
@@ -821,14 +770,27 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [RelayCommand]
     private void ManageConnections()
     {
-        SelectedConnection = ProjectConnection ?? SelectedConnection;
-        ShowConnectionSettings = true;
-    }
+        if (SelectedProject is { } project)
+        {
+            SettingsConnection = ProjectConnections.FirstOrDefault(item => item.Connection.Id == project.Registration.ConnectionId
+                && item.Connection.AccountId == project.Registration.ConnectionAccountId);
+            if (SettingsConnection is null)
+            {
+                ConnectionProvider = project.Registration.Identity.Provider;
+                ConnectionServerAddress = project.Registration.Identity.ApiBaseUri.AbsoluteUri;
+            }
+        }
+        else if (SelectedEntry is not null)
+        {
+            SettingsConnection = IsValidLinkConnection(SelectedConnection) ? SelectedConnection : null;
+            if (SettingsConnection is null)
+            {
+                ConnectionProvider = LinkProvider;
+                ConnectionServerAddress = LinkServerAddress;
+            }
+        }
 
-    [RelayCommand]
-    private void CloseConnections()
-    {
-        ShowConnectionSettings = false;
+        ConnectionsRequested?.Invoke(this, EventArgs.Empty);
     }
 
     partial void OnRecentSearchChanged(string value)
@@ -875,43 +837,38 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void UseAnotherToken()
+    private void NewConnection()
     {
-        EnterNewToken = true;
-        SelectedConnection = null;
+        SettingsConnection = null;
+        ConnectionName = "";
         Token = "";
     }
 
     [RelayCommand]
     private async Task LinkRepositoryAsync(CancellationToken cancellationToken)
     {
-        if (_switching || RootDirectory is not { } root || SelectedEntry is not { } entry || SelectedRemote is not { } remote)
+        if (_switching || RootDirectory is null || SelectedEntry is null || SelectedRemote is null)
         {
             return;
         }
 
-        if (!EnterNewToken && SelectedConnection is { Connected: true, } && IsValidLinkConnection(SelectedConnection))
+        if (SelectedConnection is { Connected: true, } && IsValidLinkConnection(SelectedConnection))
         {
             await RegisterCoreAsync(false, cancellationToken).ConfigureAwait(true);
             return;
         }
 
-        var reconnect = EnterNewToken || !IsValidLinkConnection(SelectedConnection)
-            ? (Guid?)null
-            : SelectedConnection!.Connection.Id;
-        var serverAddress = ShowLinkServerAddress ? LinkServerAddress : null;
-        await ConnectCoreAsync(reconnect, new(root, entry.RelativePath, remote.Name, remote.FullName),
-            LinkProvider, serverAddress, cancellationToken).ConfigureAwait(true);
+        ManageConnections();
     }
 
     [RelayCommand]
     private async Task ConnectAsync(CancellationToken cancellationToken)
     {
         var serverAddress = IsConnectionGitLab ? ConnectionServerAddress : null;
-        await ConnectCoreAsync(null, null, ConnectionProvider, serverAddress, cancellationToken).ConfigureAwait(true);
+        await ConnectCoreAsync(null, ConnectionProvider, serverAddress, cancellationToken).ConfigureAwait(true);
     }
 
-    private async Task ConnectCoreAsync(Guid? reconnect, WorkspaceRemoteSelection? selection, RepositoryPlatform provider,
+    private async Task ConnectCoreAsync(Guid? reconnect, RepositoryPlatform provider,
         string? serverAddress, CancellationToken cancellationToken)
     {
         if (_switching)
@@ -925,36 +882,58 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         var accountProgress = provider == RepositoryPlatform.GitLab
             ? Localization.Workspace.VerifyingGitLabAccount
             : Localization.Workspace.VerifyingAccount;
-        var progress = selection is not null
-            ? Localization.Workspace.VerifyingRepoAccess(selection.FullName)
-            : accountProgress;
         await RunAsync(() => _workspace.ConnectAsync(
-            token, AllowSessionOnly, reconnect, cancellationToken, selection, provider, serverAddress), progress)
+            token, AllowSessionOnly, reconnect, cancellationToken, null, provider, serverAddress, ConnectionName), accountProgress)
             .ConfigureAwait(true);
         if (Connections.FirstOrDefault(item => !previousConnections.Contains(item.Connection.Id)) is { } added)
         {
-            EnterNewToken = false;
-            SelectedConnection = added;
+            SettingsConnection = added;
         }
-
-        if (!string.IsNullOrEmpty(Status))
-        {
-            return;
-        }
-
-        ShowConnectionSettings = false;
     }
 
     [RelayCommand]
     private async Task ReconnectAsync(CancellationToken cancellationToken)
     {
-        if (SelectedConnection is not { } connection)
+        if (SettingsConnection is not { } connection)
         {
             return;
         }
 
-        await ConnectCoreAsync(connection.Connection.Id, null, connection.Connection.Provider, null, cancellationToken)
+        await ConnectCoreAsync(connection.Connection.Id, connection.Connection.Provider, null, cancellationToken)
             .ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task RenameConnectionAsync(CancellationToken cancellationToken)
+    {
+        if (SettingsConnection is not { } connection)
+        {
+            return;
+        }
+
+        await RunAsync(() => _workspace.RenameConnectionAsync(connection.Connection.Id, ConnectionName, cancellationToken))
+            .ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task RemoveConnectionAsync(CancellationToken cancellationToken)
+    {
+        if (SettingsConnection is not { } connection)
+        {
+            return;
+        }
+
+        await RunAsync(() => _workspace.RemoveConnectionAsync(connection.Connection.Id, cancellationToken)).ConfigureAwait(true);
+    }
+
+    partial void OnSettingsConnectionChanged(ConnectionObservation? value)
+    {
+        if (value is not null)
+        {
+            ConnectionName = value.DisplayName;
+            ConnectionProvider = value.Connection.Provider;
+            ConnectionServerAddress = value.Connection.ApiBaseUri.AbsoluteUri;
+        }
     }
 
 #pragma warning disable RCS1231 // AsyncRelayCommand requires CancellationToken by value.
@@ -1051,7 +1030,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             SelectedNavigation = group;
         });
         ShowManagement = true;
-        ShowConnectionSettings = false;
     }
 
     private void SelectEntryCore(WorkspaceProjectEntry entry)
@@ -1065,17 +1043,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         RemoteAddress = "";
         RemoteProvider = RepositoryPlatform.GitHub;
         ShowManagement = false;
-        ShowConnectionSettings = false;
-    }
-
-    partial void OnSelectedConnectionChanged(ConnectionObservation? value)
-    {
-        if (_applying || value is null)
-        {
-            return;
-        }
-
-        EnterNewToken = false;
     }
 
     partial void OnNavigationSearchChanged(string value)
@@ -1090,9 +1057,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             LinkServerAddress = WorkspaceNavigationBuilder.InferServerAddress(value);
         }
 
-        if (!_applying && !EnterNewToken)
+        if (!_applying)
         {
-            SelectedConnection = LinkConnections.FirstOrDefault();
+            SelectedConnection = LinkConnections.Count == 1 ? LinkConnections[0] : null;
         }
     }
 
@@ -1285,6 +1252,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         var state = _workspace.State;
         var connectionId = SelectedConnection?.Connection.Id;
+        var settingsConnectionId = SettingsConnection?.Connection.Id;
         var selectedPath = SelectedEntry?.RelativePath;
         var selectedGroupKey = SelectedEntry is null ? SelectedGroup?.Key : null;
         _applying = true;
@@ -1296,15 +1264,16 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             Title = state.Root is { } root
                 ? Path.GetFileName(Path.TrimEndingDirectorySeparator(root))
                 : Localization.Workspace.DefaultTitle;
-            if (!Connections.SequenceEqual(state.Connections))
+            var connectionsChanged = !Connections.SequenceEqual(state.Connections);
+            if (connectionsChanged)
             {
                 Connections = state.Connections;
             }
 
             var availableConnections = !ShowManagement && HasUnlinkedProject ? LinkConnections : Connections;
-            SelectedConnection = EnterNewToken ? null
-                : availableConnections.FirstOrDefault(item => item.Connection.Id == connectionId)
-                ?? (availableConnections.Count > 0 ? availableConnections[0] : null);
+            SelectedConnection = availableConnections.FirstOrDefault(item => item.Connection.Id == connectionId)
+                ?? (availableConnections.Count == 1 ? availableConnections[0] : null);
+            SettingsConnection = Connections.FirstOrDefault(item => item.Connection.Id == settingsConnectionId);
             var entries = state.DiscoveredCheckouts.Select(checkout =>
             {
                 var project = state.Projects.FirstOrDefault(item => item.Registration.CheckoutPath == checkout.RelativePath);
@@ -1321,7 +1290,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 WorkspaceNavigationBuilder.UpdateObservations(Groups, rootGroups);
                 OnPropertyChanged(nameof(CanUseActiveContext));
                 OnPropertyChanged(nameof(CanRelink));
-                if (SelectedEntry is not null && (!Equals(previousCheckout, SelectedEntry.Checkout)
+                if (SelectedEntry is not null && (connectionsChanged || !Equals(previousCheckout, SelectedEntry.Checkout)
                         || !Equals(previousProject, SelectedEntry.Project)))
                 {
                     RefreshSelectedEntryState(SelectedEntry, true);
@@ -1372,7 +1341,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             SelectedNavigation = null;
         });
         ShowManagement = true;
-        ShowConnectionSettings = false;
     }
 
     private void WithNavigationSync(Action update)
@@ -1445,7 +1413,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             var intake = registration.Intake;
             TargetBranch = registration.TargetBranchOverride ?? "";
             Interval = registration.IssueSyncIntervalSeconds.ToString(CultureInfo.InvariantCulture);
-            ProjectConnection = ProjectConnections.FirstOrDefault(item => item.Connection.Id == registration.ConnectionId);
+            ProjectConnection = ProjectConnections.FirstOrDefault(item => item.Connection.Id == registration.ConnectionId
+                && item.Connection.AccountId == registration.ConnectionAccountId);
             AssigneeMode = intake.AssigneeMode;
             SelectedAssigneeMode = AssigneeModeOptions.FirstOrDefault(item => item.Value == intake.AssigneeMode) ?? AssigneeModeOptions[0];
             Assignees = IncludeMissing(project.Issues.Choices.Assignees.Select(item => new WorkspaceChoice(item.Id, item.Login)),
@@ -1537,6 +1506,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         var registration = project.Registration with
         {
             ConnectionId = connection.Connection.Id,
+            ConnectionAccountId = connection.Connection.AccountId,
             TargetBranchOverride = TargetBranch,
             IssueSyncIntervalSeconds = interval,
             Intake = new(AssigneeMode, SelectedAssignee?.Id, Labels.Where(item => item.Selected).Select(item => item.Id).ToArray(),

@@ -21,6 +21,11 @@ internal sealed partial class RuntimeSettingsView : UserControl
         InitializeComponent();
     }
 
+    public void SelectConnections()
+    {
+        SettingsTabs.SelectedItem = ConnectionsTab;
+    }
+
     private void CloseClicked(object? sender, RoutedEventArgs args)
     {
         CloseRequested?.Invoke(this, EventArgs.Empty);

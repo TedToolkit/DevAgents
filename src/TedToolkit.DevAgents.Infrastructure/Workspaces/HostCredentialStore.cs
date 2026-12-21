@@ -60,16 +60,44 @@ public sealed class HostCredentialStore : IHostCredentialStore
 
             try
             {
-                var account = id.ToString("D");
-                try
+                return new(Keyring.GetPassword(NAMESPACE, SERVICE, id.ToString("D")), false);
+            }
+            catch (Exception exception) when (IsVaultUnavailable(exception))
+            {
+                return null;
+            }
+        }, cancellationToken);
+    }
+
+    public Task<HostCredential?> ReadLegacyGitHubAsync(Guid id, CancellationToken cancellationToken)
+    {
+        return Task.Run<HostCredential?>(() =>
+        {
+            if (File.Exists(Marker(id)))
+            {
+                return null;
+            }
+
+            try
+            {
+                // A generic vault entry may be a newer credential from a provider-neutral v1 Workspace.
+                if (!string.IsNullOrEmpty(Keyring.GetPassword(NAMESPACE, SERVICE, id.ToString("D"))))
                 {
-                    return new(Keyring.GetPassword(NAMESPACE, SERVICE, account), false);
+                    return null;
                 }
-                catch (Exception exception) when (IsVaultUnavailable(exception))
-                {
-                    var legacy = Keyring.GetPassword(NAMESPACE, LEGACY_SERVICE, account);
-                    return new(legacy, false);
-                }
+            }
+            catch (KeyringException exception) when (exception.Type == ErrorType.NotFound)
+            {
+                // The original GitHub-only namespace is independently scoped to the public endpoint.
+            }
+            catch (Exception exception) when (IsVaultUnavailable(exception))
+            {
+                return null;
+            }
+
+            try
+            {
+                return new(Keyring.GetPassword(NAMESPACE, LEGACY_SERVICE, id.ToString("D")), false);
             }
             catch (Exception exception) when (IsVaultUnavailable(exception))
             {
@@ -103,7 +131,7 @@ public sealed class HostCredentialStore : IHostCredentialStore
             {
                 if (!allowSessionOnly)
                 {
-                    throw new InvalidOperationException("Credential vault unavailable. Allow session-only access or unlock the vault.");
+                    throw new HostCredentialUnavailableException();
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(marker)!);

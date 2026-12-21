@@ -10,7 +10,7 @@ Resolve required project documents from fixed, conventional repository paths thr
 
 ## Explicit configuration and tool discovery
 
-Prefer deterministic operating-system discovery for installed software and explicit application settings or documented configuration files for options. Keep machine-specific preferences in local application settings and repository and workspace configuration in their designated files. Use suitable secure host storage for credentials. Minimize dependence on environment variables, whose availability can vary across shells, IDEs, desktop launchers, and child processes. Normal desktop operation should work without manually setting environment variables. Use process-scoped environment variables only when required by an external tool's interface or for documented compatibility with existing integrations.
+Prefer deterministic operating-system discovery for installed software and explicit application settings or documented configuration files for options. Keep machine-specific and workspace view preferences in local application settings and repository configuration in its designated files. Use suitable secure host storage for credentials. Minimize dependence on environment variables, whose availability can vary across shells, IDEs, desktop launchers, and child processes. Normal desktop operation should work without manually setting environment variables. Use process-scoped environment variables only when required by an external tool's interface or for documented compatibility with existing integrations.
 
 ## Human direction and agent authorship
 

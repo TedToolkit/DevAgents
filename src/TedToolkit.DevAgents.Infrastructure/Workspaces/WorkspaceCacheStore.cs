@@ -44,7 +44,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         }
 
         var legacyPath = Path.Combine(_directory, $"{project.ProjectStateId:N}.json");
-        if (credentialId != project.ConnectionId || !File.Exists(legacyPath))
+        if (!File.Exists(legacyPath))
         {
             return null;
         }
@@ -52,7 +52,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         var bytes = await File.ReadAllBytesAsync(legacyPath, cancellationToken).ConfigureAwait(false);
         var legacy = JsonSerializer.Deserialize(bytes, WorkspaceCacheJsonContext.Default.WorkspaceObservationCache);
         var observation = legacy is { SchemaVersion: 1, Projects: not null, } && legacy.WorkspaceId == project.ProjectStateId
-            ? legacy.Projects.FirstOrDefault(item => item.Identity == project.Identity) : null;
+            ? legacy.Projects.FirstOrDefault(item => item.Identity == project.Identity && item.CredentialId == credentialId) : null;
         if (observation is not null)
         {
             await WriteAsync(checkout, project, credentialId, observation, cancellationToken).ConfigureAwait(false);
@@ -72,7 +72,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
             await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
             var configuration = await RepositoryLocalProjectStore.ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
             if (configuration?.IsActive() != true || !configuration.Matches(project)
-                || configuration.ConnectionId != project.ConnectionId
+                || configuration.ConnectionId != project.ConnectionId || configuration.ExpectedAccountId != project.ConnectionAccountId
                 || observation.Identity != project.Identity)
             {
                 return;

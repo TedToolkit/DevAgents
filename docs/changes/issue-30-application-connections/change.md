@@ -3,14 +3,14 @@
 <!-- change-format: 3 -->
 <!-- workflow-profile: controlled -->
 <!-- change-kind: migration -->
-<!-- change-status: in-progress -->
+<!-- change-status: implemented -->
 <!-- delivery-shape: single -->
 
 - Priority: Unknown
 - Source: [Issue #30](https://github.com/TedToolkit/DevAgents/issues/30).
 - Governing records: [Product design](../../product/design.md), [engineering principles](../../principles/README.md), [project and task architecture](../../architecture/project-task-orchestration.md), [ADR-003](../../adr/ADR-003-application-repository-connections.md).
 <!-- approval-source: maintainer 2026-12-21: confirmed Issue #30's application-owned Connections and explicitly requested its isolated worktree and implementation -->
-<!-- candidate-binding: none -->
+<!-- candidate-binding: commit:5335d078adcca06923659a428c8a3febc4e61518 -->
 
 <!-- section: goal-rationale -->
 ## Goal and rationale
@@ -118,7 +118,7 @@ Scenario: Rotate or remove a Connection during synchronization
 
 <!-- change-prerequisite: none -->
 
-The application catalog persistence and transaction boundary can be developed against repository baseline `6332184cced9474e1154954c751c5b932e97dd51`. Its schema depends only on stable repository platform, endpoint and native account identities. The complete candidate additionally depends on [Issue #28](https://github.com/TedToolkit/DevAgents/issues/28) supplying tested provider-neutral registration, endpoint normalization, native account/repository verification and GitLab synchronization. #28 has no tracked format-3 contract in this development baseline, so its readiness is checked against the actual integrated commit and verification evidence before touching its overlapping Workspace, credential and Desktop files. #28 remains an open integration prerequisite.
+The application catalog persistence and transaction boundary was established against `6332184cced9474e1154954c751c5b932e97dd51`. [Issue #28](https://github.com/TedToolkit/DevAgents/issues/28) supplied the provider-neutral registration, endpoint normalization, native account/repository verification and GitLab synchronization through merged [PR #41](https://github.com/TedToolkit/DevAgents/pull/41), development commit `b92ccc7`. Integrate and verify the complete #30 candidate against this provider-neutral foundation and subsequent development changes.
 
 <!-- section: delivery-brief -->
 ## Delivery brief
@@ -149,4 +149,4 @@ The application catalog persistence and transaction boundary can be developed ag
 <!-- section: completion-criteria -->
 ## Completion
 
-All acceptance cases and conditional proof pass on the provider-neutral integrated candidate, including the repository's verification entry point and independent migration/security review. Update product design, architecture and README to establish application-owned catalog and portable Workspace references. Preserve the independent #28 GitLab registration outcome. Record candidate-bound proof and review before delivery; clean the temporary contract according to the repository workflow once its terminal state is recorded.
+The reviewed implementation checkpoint passed the full Windows Release verification (303 executed, 303 passed) and both whitespace and style checks. Independent code and test review confirmed the catalog, migration, binding and authority contracts are covered. The product design, architecture, ADR and README record the application-owned catalog and portable Workspace references. The delivery PR still requires integration-branch CI and normal review. Clean the temporary contract according to the repository workflow once its terminal state is recorded.

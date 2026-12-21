@@ -7,6 +7,8 @@
 
 using System.Collections.Immutable;
 
+using TedToolkit.DevAgents.Application.Projects;
+
 namespace TedToolkit.DevAgents.Application.Connections;
 
 public sealed record ConnectionCatalog(int SchemaVersion, long Revision, ImmutableArray<CatalogConnection> Connections,
@@ -38,10 +40,8 @@ public sealed record ConnectionCatalog(int SchemaVersion, long Revision, Immutab
             || connection.Id == Guid.Empty || !identities.Add(connection.Id) || removed.Contains(connection.Id)
             || connection.CredentialId == Guid.Empty || !credentials.Add(connection.CredentialId)
             || retired.Contains(connection.CredentialId)
-            || connection.AccountId <= 0 || !Enum.IsDefined(connection.Provider)
-            || connection.ApiBaseUri is not { IsAbsoluteUri: true, } || connection.ApiBaseUri.Scheme is not ("https" or "http")
-            || !string.IsNullOrEmpty(connection.ApiBaseUri.UserInfo) || !string.IsNullOrEmpty(connection.ApiBaseUri.Query)
-            || !string.IsNullOrEmpty(connection.ApiBaseUri.Fragment) || string.IsNullOrWhiteSpace(connection.LastKnownLogin)
+            || connection.AccountId <= 0 || !ProviderEndpoints.IsValidApiBaseUri(connection.Provider, connection.ApiBaseUri)
+            || string.IsNullOrWhiteSpace(connection.LastKnownLogin)
             || string.IsNullOrWhiteSpace(connection.DisplayName)))
         {
             return;

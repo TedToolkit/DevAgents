@@ -61,6 +61,10 @@ internal sealed class IssueSynchronizationTests
         }, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Projects[0].Issues.Issues[0].IsCandidate).IsFalse();
         await Assert.That(fixture.Reads).IsEqualTo(1);
+        var issueObservation = fixture.Service.State.Projects[0].Issues;
+        await fixture.Service.DiscoverAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.Reads).IsEqualTo(1);
+        await Assert.That(fixture.Service.State.Projects[0].Issues).IsEqualTo(issueObservation);
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);

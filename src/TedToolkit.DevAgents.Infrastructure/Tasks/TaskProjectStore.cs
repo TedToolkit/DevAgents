@@ -13,7 +13,6 @@ using System.Text.Json;
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Tasks;
-using TedToolkit.DevAgents.Application.Workspaces;
 using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Tasks;
@@ -45,11 +44,6 @@ public sealed class TaskProjectStore : ITaskProjectStore
         }
 
         return await ReadCoreAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false);
-    }
-
-    internal Task<TaskProjectData> ReadAsync(in Guid workspaceId, RepositoryIdentity project, in CancellationToken cancellationToken)
-    {
-        return ReadCoreAsync(PathFor(workspaceId, project), workspaceId, project, cancellationToken);
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
@@ -92,15 +86,10 @@ public sealed class TaskProjectStore : ITaskProjectStore
             .ConfigureAwait(false);
     }
 
-    internal Task<ITaskProjectClaim> ClaimAsync(in Guid workspaceId, RepositoryIdentity project, in CancellationToken cancellationToken)
-    {
-        return ClaimCoreAsync(PathFor(workspaceId, project), workspaceId, project, null, null, cancellationToken);
-    }
-
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The returned ProjectClaim owns the stream; the failure path disposes it.")]
-    private static async Task<ITaskProjectClaim> ClaimCoreAsync(string path, Guid workspaceId, RepositoryIdentity project, string? checkout,
-        string? legacy, CancellationToken cancellationToken)
+    private static async Task<ITaskProjectClaim> ClaimCoreAsync(string path, Guid workspaceId, RepositoryIdentity project, string checkout,
+        string legacy, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         ProjectStoragePaths.RequireOrdinaryFile(path);
@@ -108,7 +97,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
         var claim = await AcquireAsync(path + ".lock", cancellationToken).ConfigureAwait(false);
         try
         {
-            if (legacy is not null && !File.Exists(path) && File.Exists(legacy))
+            if (!File.Exists(path) && File.Exists(legacy))
             {
                 await MigrateAsync(legacy, path, workspaceId, project, cancellationToken).ConfigureAwait(false);
             }
@@ -211,7 +200,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
         return data;
     }
 
-    private sealed class ProjectClaim(string path, FileStream claim, TaskProjectData data, string? checkout) : ITaskProjectClaim
+    private sealed class ProjectClaim(string path, FileStream claim, TaskProjectData data, string checkout) : ITaskProjectClaim
     {
         public TaskProjectData Data { get; private set; } = data;
 
@@ -228,10 +217,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
 
         private async Task WriteCoreAsync(TaskProjectData data, VerifiedTaskAdmission? admission, CancellationToken cancellationToken)
         {
-            if (checkout is not null)
-            {
-                await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-            }
+            await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
 
             if (data.Revision != Data.Revision)
             {

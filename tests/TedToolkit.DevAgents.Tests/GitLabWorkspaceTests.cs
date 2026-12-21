@@ -16,7 +16,7 @@ namespace TedToolkit.DevAgents.Tests;
 internal sealed class GitLabWorkspaceTests
 {
     [Test]
-    public async Task ConnectsGitLabComAndIntranetInstancesAndPersistsManifestAsync()
+    public async Task ConnectsGitLabComAndIntranetInstancesAndPersistsApplicationCatalogAsync()
     {
         using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
@@ -38,6 +38,9 @@ internal sealed class GitLabWorkspaceTests
         await Assert.That(manifest.Contains("glpat-intranet", StringComparison.Ordinal)).IsFalse();
         await Assert.That(manifest.Contains("gitLab", StringComparison.OrdinalIgnoreCase)).IsTrue();
         await Assert.That(File.Exists(Path.Combine(fixture.Root, "devagents.workspace.json"))).IsFalse();
+        var catalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(catalog.Connections.Length).IsEqualTo(2);
+        await Assert.That(catalog.Connections.All(item => item.Provider == RepositoryPlatform.GitLab)).IsTrue();
     }
 
     [Test]
@@ -149,24 +152,28 @@ internal sealed class GitLabWorkspaceTests
     }
 
     [Test]
-    public async Task OpeningWorkspaceReturnsImmediatelyWhileDiscoveryStreamsInBackgroundAsync()
+    public async Task OpeningWorkspaceUsesOneCompleteDiscoverySnapshotAsync()
     {
         using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);
         var delayed = new DelayedDiscoveryInspector();
+        var first = Path.Combine(fixture.Root, "first");
+        var second = Path.Combine(fixture.Root, "second");
+        await fixture.InspectAsync(fixture.Root, first, CancellationToken.None).ConfigureAwait(false);
+        await fixture.InspectAsync(fixture.Root, second, CancellationToken.None).ConfigureAwait(false);
         using var service = new WorkspaceService(
-            fixture.Store,
-            fixture, [fixture, fixture.GitLabProvider,], delayed, fixture, NullLogger<WorkspaceService>.Instance);
+            new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(delayed, fixture.Relinks),
+            fixture, [fixture, fixture.GitLabProvider,], delayed, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
 
         var openTask = service.OpenAsync(fixture.Root, CancellationToken.None);
-        await openTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
-        await Assert.That(service.State.Root).IsNotNull();
-        await Assert.That(service.State.DiscoveredCheckouts.Count).IsEqualTo(0);
-
+        await WaitUntilAsync(() => delayed.DiscoveryCalls == 1).ConfigureAwait(false);
         delayed.Report(new("first", []));
-        await WaitUntilAsync(() => service.State.DiscoveredCheckouts.Count == 1).ConfigureAwait(false);
+        await Assert.That(openTask.IsCompleted).IsFalse();
         delayed.Report(new("second", []));
         delayed.Complete();
-        await WaitUntilAsync(() => service.State.DiscoveredCheckouts.Count == 2).ConfigureAwait(false);
+        await openTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(service.State.Root).IsNotNull();
+        await Assert.That(service.State.DiscoveredCheckouts.Count).IsEqualTo(2);
+        await Assert.That(delayed.DiscoveryCalls).IsEqualTo(1);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -183,7 +190,7 @@ internal sealed class GitLabWorkspaceTests
         var provider = new MultiRepoFakeProvider(RepositoryPlatform.GitLab, byPath);
         using var service = new WorkspaceService(
             fixture.Store,
-            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance);
+            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
         fixture.DiscoveredCheckouts =
         [
             new("ATField", [new("origin", "robimweld/atfield", null, "http://gitlab.roboticplus.com:2022/robimweld/atfield.git"),]),
@@ -215,7 +222,7 @@ internal sealed class GitLabWorkspaceTests
         var provider = new MultiRepoFakeProvider(RepositoryPlatform.GitLab, byPath);
         using var service = new WorkspaceService(
             fixture.Store,
-            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance);
+            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
         fixture.DiscoveredCheckouts =
         [
             new("Adam", [new("origin", "robimweld/adam", null, "http://gitlab.roboticplus.com:2022/robimweld/adam.git"),]),
@@ -249,7 +256,7 @@ internal sealed class GitLabWorkspaceTests
         var provider = new StreamingFakeProvider();
         using var service = new WorkspaceService(
             fixture.Store,
-            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance);
+            fixture, [fixture, provider,], fixture, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
 
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         var connectTask = service.ConnectAsync("glpat-stream", true, null, CancellationToken.None, null,
@@ -420,24 +427,17 @@ internal sealed class GitLabWorkspaceTests
         private readonly TaskCompletionSource<IReadOnlyList<GitCheckout>> _gate =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        private IProgress<GitCheckout>? _progress;
+        public int DiscoveryCalls { get; private set; }
 
         public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
         {
-            return _gate.Task.WaitAsync(cancellationToken);
-        }
-
-        public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, IProgress<GitCheckout>? progress,
-            CancellationToken cancellationToken)
-        {
-            _progress = progress;
+            DiscoveryCalls++;
             return _gate.Task.WaitAsync(cancellationToken);
         }
 
         public void Report(GitCheckout checkout)
         {
             _items.Add(checkout);
-            _progress?.Report(checkout);
         }
 
         public void Complete()

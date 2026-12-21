@@ -10,5 +10,25 @@ namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 public sealed record IssueIntakeRule(AssigneeMode AssigneeMode, long? AssigneeId, IReadOnlyList<long> RequiredLabelIds,
     long? MilestoneId)
 {
+    public bool Equals(IssueIntakeRule? other)
+    {
+        return other is not null && AssigneeMode == other.AssigneeMode && AssigneeId == other.AssigneeId
+            && MilestoneId == other.MilestoneId && RequiredLabelIds.SequenceEqual(other.RequiredLabelIds);
+    }
+
+    public override int GetHashCode()
+    {
+        HashCode hash = default;
+        hash.Add(AssigneeMode);
+        hash.Add(AssigneeId);
+        hash.Add(MilestoneId);
+        foreach (var label in RequiredLabelIds)
+        {
+            hash.Add(label);
+        }
+
+        return hash.ToHashCode();
+    }
+
     public static IssueIntakeRule Default { get; } = new(AssigneeMode.ConnectedAccount, null, [], null);
 }

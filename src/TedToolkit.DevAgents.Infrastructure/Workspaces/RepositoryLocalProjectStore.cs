@@ -47,7 +47,7 @@ internal static class RepositoryLocalProjectStore
             configuration.IssueSyncIntervalSeconds ?? 60)
         {
             ProjectStateId = configuration.ProjectStateId,
-            ExpectedAccountId = configuration.ExpectedAccountId,
+            ConnectionAccountId = configuration.ExpectedAccountId,
         };
     }
 
@@ -58,7 +58,7 @@ internal static class RepositoryLocalProjectStore
             || configuration.Identity is null || configuration.Identity.RepositoryId <= 0
             || configuration.Identity.ApiBaseUri is not { IsAbsoluteUri: true, }
             || !Enum.IsDefined(configuration.Identity.Provider) || configuration.ConnectionId == Guid.Empty
-            || configuration.ExpectedAccountId is <= 0
+            || configuration.ExpectedAccountId is not > 0
             || configuration.IssueSyncIntervalSeconds is <= 0))
         {
             throw new InvalidDataException("Unsupported or invalid repository-local project configuration.");
@@ -104,7 +104,7 @@ internal static class RepositoryLocalProjectStore
             project.LastKnownDefaultBranch);
         await WriteAsync(SnapshotPath(checkout), snapshot, cancellationToken).ConfigureAwait(false);
         var replacement = new ProjectConfiguration(1, project.ProjectStateId, project.Identity, project.ConnectionId,
-            project.ExpectedAccountId,
+            project.ConnectionAccountId,
             project.RemoteName == "origin" ? null : project.RemoteName, project.TargetBranchOverride,
             IsDefaultIntake(project.Intake) ? null : project.Intake,
             project.IssueSyncIntervalSeconds == 60 ? null : project.IssueSyncIntervalSeconds,
