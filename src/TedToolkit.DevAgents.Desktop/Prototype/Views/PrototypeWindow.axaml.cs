@@ -102,12 +102,17 @@ internal sealed partial class PrototypeWindow : SukiWindow
         var cancel = new Button() { Content = "Cancel task", Foreground = Brushes.White, Background = Brushes.IndianRed, };
         var dialog = new Window()
         {
-            Title = "Cancel task?", Width = 440, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false,
-            Background = ThemeBrush("PrototypePanelBrush", Brushes.White), ShowInTaskbar = false,
+            Title = "Cancel task?",
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false,
+            Background = ThemeBrush("PrototypePanelBrush", Brushes.White),
+            ShowInTaskbar = false,
             Content = new StackPanel()
             {
-                Margin = new(22), Spacing = 16,
+                Margin = new(22),
+                Spacing = 16,
                 Children =
                 {
                     new TextBlock()

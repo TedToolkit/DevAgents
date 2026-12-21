@@ -20,11 +20,11 @@ namespace TedToolkit.DevAgents.Desktop.Prototype.Models;
 internal sealed record PrototypeDependencyGraph(
     IReadOnlyList<PrototypeGraphNode> Nodes, IReadOnlyList<PrototypeGraphEdge> Edges, double Width, double Height)
 {
-    private const double NodeWidth = 220;
-    private const double NodeHeight = 88;
-    private const double ColumnGap = 80;
-    private const double RowGap = 14;
-    private const double Padding = 14;
+    private const double NODE_WIDTH = 220;
+    private const double NODE_HEIGHT = 88;
+    private const double COLUMN_GAP = 80;
+    private const double ROW_GAP = 14;
+    private const double PADDING = 14;
 
     public static PrototypeDependencyGraph Create(IReadOnlyList<PrototypeTask> tasks, Action<PrototypeTask> open)
     {
@@ -50,8 +50,8 @@ internal sealed record PrototypeDependencyGraph(
             var level = levels[reference];
             var row = rowByLevel.GetValueOrDefault(level);
             rowByLevel[level] = row + 1;
-            var x = Padding + (level * (NodeWidth + ColumnGap));
-            var y = Padding + (row * (NodeHeight + RowGap));
+            var x = PADDING + (level * (NODE_WIDTH + COLUMN_GAP));
+            var y = PADDING + (row * (NODE_HEIGHT + ROW_GAP));
             if (references.TryGetValue(reference, out var task))
             {
                 nodes.Add(new(reference, task.Title, task.State, task.StateIcon, task.StateBrush, x, y,
@@ -69,11 +69,11 @@ internal sealed record PrototypeDependencyGraph(
         {
             var source = nodeByReference[reference];
             var target = nodeByReference[pair.Key];
-            return new PrototypeGraphEdge(new Point(source.X + NodeWidth, source.Y + (NodeHeight / 2)),
-                new Point(target.X, target.Y + (NodeHeight / 2)));
+            return new PrototypeGraphEdge(new Point(source.X + NODE_WIDTH, source.Y + (NODE_HEIGHT / 2)),
+                new Point(target.X, target.Y + (NODE_HEIGHT / 2)));
         })).ToArray();
-        var width = nodes.Count == 0 ? 900 : Math.Max(900, nodes.Max(node => node.X) + NodeWidth + Padding);
-        var height = nodes.Count == 0 ? 650 : Math.Max(650, nodes.Max(node => node.Y) + NodeHeight + Padding);
+        var width = nodes.Count == 0 ? 900 : Math.Max(900, nodes.Max(node => node.X) + NODE_WIDTH + PADDING);
+        var height = nodes.Count == 0 ? 650 : Math.Max(650, nodes.Max(node => node.Y) + NODE_HEIGHT + PADDING);
         return new(nodes, edges, width, height);
 
         int GetLevel(string reference, HashSet<string> visiting)

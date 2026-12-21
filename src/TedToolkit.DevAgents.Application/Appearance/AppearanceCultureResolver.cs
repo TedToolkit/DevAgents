@@ -13,41 +13,41 @@ namespace TedToolkit.DevAgents.Application.Appearance;
 
 public static class AppearanceCultureResolver
 {
-    public const string GermanCulture = "de-DE";
+    public const string GERMAN_CULTURE = "de-DE";
 
-    public const string EnglishCulture = "en-US";
+    public const string ENGLISH_CULTURE = "en-US";
 
-    public const string SpanishCulture = "es-ES";
+    public const string SPANISH_CULTURE = "es-ES";
 
-    public const string FrenchCulture = "fr-FR";
+    public const string FRENCH_CULTURE = "fr-FR";
 
-    public const string ItalianCulture = "it-IT";
+    public const string ITALIAN_CULTURE = "it-IT";
 
-    public const string JapaneseCulture = "ja-JP";
+    public const string JAPANESE_CULTURE = "ja-JP";
 
-    public const string DutchCulture = "nl-NL";
+    public const string DUTCH_CULTURE = "nl-NL";
 
-    public const string PortugueseCulture = "pt-PT";
+    public const string PORTUGUESE_CULTURE = "pt-PT";
 
-    public const string RussianCulture = "ru-RU";
+    public const string RUSSIAN_CULTURE = "ru-RU";
 
-    public const string SimplifiedChineseCulture = "zh-CN";
+    public const string SIMPLIFIED_CHINESE_CULTURE = "zh-CN";
 
     public static string Resolve(AppearanceLanguage language, CultureInfo systemCulture)
     {
         ArgumentNullException.ThrowIfNull(systemCulture);
         return language switch
         {
-            AppearanceLanguage.German => GermanCulture,
-            AppearanceLanguage.English => EnglishCulture,
-            AppearanceLanguage.Spanish => SpanishCulture,
-            AppearanceLanguage.French => FrenchCulture,
-            AppearanceLanguage.Italian => ItalianCulture,
-            AppearanceLanguage.Japanese => JapaneseCulture,
-            AppearanceLanguage.Dutch => DutchCulture,
-            AppearanceLanguage.Portuguese => PortugueseCulture,
-            AppearanceLanguage.Russian => RussianCulture,
-            AppearanceLanguage.SimplifiedChinese => SimplifiedChineseCulture,
+            AppearanceLanguage.German => GERMAN_CULTURE,
+            AppearanceLanguage.English => ENGLISH_CULTURE,
+            AppearanceLanguage.Spanish => SPANISH_CULTURE,
+            AppearanceLanguage.French => FRENCH_CULTURE,
+            AppearanceLanguage.Italian => ITALIAN_CULTURE,
+            AppearanceLanguage.Japanese => JAPANESE_CULTURE,
+            AppearanceLanguage.Dutch => DUTCH_CULTURE,
+            AppearanceLanguage.Portuguese => PORTUGUESE_CULTURE,
+            AppearanceLanguage.Russian => RUSSIAN_CULTURE,
+            AppearanceLanguage.SimplifiedChinese => SIMPLIFIED_CHINESE_CULTURE,
             AppearanceLanguage.System => ResolveSystemCulture(systemCulture),
             _ => throw new ArgumentOutOfRangeException(nameof(language), language, "Unsupported appearance language."),
         };
@@ -58,49 +58,49 @@ public static class AppearanceCultureResolver
         var iso = systemCulture.TwoLetterISOLanguageName;
         if (iso.Equals("de", StringComparison.OrdinalIgnoreCase))
         {
-            return GermanCulture;
+            return GERMAN_CULTURE;
         }
 
         if (iso.Equals("es", StringComparison.OrdinalIgnoreCase))
         {
-            return SpanishCulture;
+            return SPANISH_CULTURE;
         }
 
         if (iso.Equals("fr", StringComparison.OrdinalIgnoreCase))
         {
-            return FrenchCulture;
+            return FRENCH_CULTURE;
         }
 
         if (iso.Equals("it", StringComparison.OrdinalIgnoreCase))
         {
-            return ItalianCulture;
+            return ITALIAN_CULTURE;
         }
 
         if (iso.Equals("ja", StringComparison.OrdinalIgnoreCase))
         {
-            return JapaneseCulture;
+            return JAPANESE_CULTURE;
         }
 
         if (iso.Equals("nl", StringComparison.OrdinalIgnoreCase))
         {
-            return DutchCulture;
+            return DUTCH_CULTURE;
         }
 
         if (iso.Equals("pt", StringComparison.OrdinalIgnoreCase))
         {
-            return PortugueseCulture;
+            return PORTUGUESE_CULTURE;
         }
 
         if (iso.Equals("ru", StringComparison.OrdinalIgnoreCase))
         {
-            return RussianCulture;
+            return RUSSIAN_CULTURE;
         }
 
         if (iso.Equals("zh", StringComparison.OrdinalIgnoreCase))
         {
-            return SimplifiedChineseCulture;
+            return SIMPLIFIED_CHINESE_CULTURE;
         }
 
-        return EnglishCulture;
+        return ENGLISH_CULTURE;
     }
 }

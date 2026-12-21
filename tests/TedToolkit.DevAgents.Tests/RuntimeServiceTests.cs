@@ -66,7 +66,10 @@ internal sealed class RuntimeServiceTests
         await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         fixture.Snapshot = fixture.Snapshot with
         {
-            AccountKey = "account-b", Models = [], CatalogState = ObservationState.Unknown, CatalogObservedAt = null,
+            AccountKey = "account-b",
+            Models = [],
+            CatalogState = ObservationState.Unknown,
+            CatalogObservedAt = null,
             Usage = new(ObservationState.Unknown, null, [], null, false),
         };
         var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);

@@ -412,8 +412,11 @@ internal sealed partial class PrototypeViewModel
         var state = dependency == "None" ? "Ready" : "Blocked";
         var task = new PrototypeTask(number, title, definition.Objective)
         {
-            ProjectName = project.Name, ProjectRemote = project.Remote, Definition = definition,
-            State = queue ? state : "Backlog", Dependency = dependency,
+            ProjectName = project.Name,
+            ProjectRemote = project.Remote,
+            Definition = definition,
+            State = queue ? state : "Backlog",
+            Dependency = dependency,
             IsInvestigation = definition.Kind == "Investigation",
             Activity = queue ? "Task definition validated and queued for execution." : "Task definition prepared for owner review.",
         };

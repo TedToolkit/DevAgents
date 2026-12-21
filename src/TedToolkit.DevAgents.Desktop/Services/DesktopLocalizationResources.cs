@@ -11,7 +11,7 @@ namespace TedToolkit.DevAgents.Desktop.Services;
 
 internal static class DesktopLocalizationResources
 {
-    private const string MarkerKey = "__DevAgentsLocalizationDictionary";
+    private const string MARKER_KEY = "__DevAgentsLocalizationDictionary";
 
     public static void Apply(Avalonia.Application? application)
     {
@@ -24,7 +24,7 @@ internal static class DesktopLocalizationResources
         var merged = application.Resources.MergedDictionaries;
         for (var i = 0; i < merged.Count; i++)
         {
-            if (merged[i] is ResourceDictionary existing && existing.ContainsKey(MarkerKey))
+            if (merged[i] is ResourceDictionary existing && existing.ContainsKey(MARKER_KEY))
             {
                 merged[i] = dictionary;
                 return;
@@ -38,7 +38,7 @@ internal static class DesktopLocalizationResources
     {
         return new()
         {
-            [MarkerKey] = true,
+            [MARKER_KEY] = true,
             ["Loc.Common.AppName"] = Localization.Common.AppName,
             ["Loc.Common.Missing"] = Localization.Common.Missing,
             ["Loc.Common.Present"] = Localization.Common.Present,

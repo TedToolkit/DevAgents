@@ -27,7 +27,9 @@ internal sealed class IssuePlanningContractTests
         var response = valid ? "{\"title\":\"New issue\",\"body\":\"Details\",\"existingIssueNumber\":null}" : "{}";
         runtime.Result = runtime.Result with
         {
-            Status = status, IsPartial = partial, FinalResponse = response,
+            Status = status,
+            IsPartial = partial,
+            FinalResponse = response,
             ToolCalls = inspected ? runtime.Result.ToolCalls : [],
         };
         using var settings = new RuntimeService(runtime, runtime, new RuntimeTestClock(RuntimeFixture.ObservedAt));

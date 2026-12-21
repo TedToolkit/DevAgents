@@ -286,11 +286,11 @@ internal sealed class DesktopAppearanceTests
         }
     }
 
-    private static readonly Regex PlaceholderRegex = new(@"\{\{[^}]+\}\}", RegexOptions.Compiled);
+    private static readonly Regex _placeholderRegex = new(@"\{\{[^}]+\}\}", RegexOptions.Compiled);
 
     private static string[] ExtractPlaceholders(string value)
     {
-        return PlaceholderRegex.Matches(value)
+        return _placeholderRegex.Matches(value)
             .Select(match => match.Value)
             .Order(StringComparer.Ordinal)
             .ToArray();

@@ -17,9 +17,9 @@ namespace TedToolkit.DevAgents.Application.Runtimes;
 [Singleton]
 public sealed class RuntimeService : IRuntimeService, IDisposable
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(60);
 
-    private static readonly TimeSpan StaleAfter = PollInterval * 2;
+    private static readonly TimeSpan _staleAfter = _pollInterval * 2;
 
     private readonly IAgentRuntime _runtime;
 
@@ -123,7 +123,7 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
         while (!cancellationToken.IsCancellationRequested)
         {
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            wait.CancelAfter(PollInterval);
+            wait.CancelAfter(_pollInterval);
             try
             {
                 await _refreshRequests.Reader.ReadAsync(wait.Token).ConfigureAwait(false);
@@ -215,7 +215,7 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
             _exhaustedAccounts.Add(account);
         }
         else if (snapshot.Usage.OrdinaryUsageAllowed is true && snapshot.Usage.BillingObservedAt is { } observed
-            && _time.GetUtcNow() - observed < StaleAfter)
+            && _time.GetUtcNow() - observed < _staleAfter)
         {
             _exhaustedAccounts.Remove(account);
         }
@@ -230,16 +230,16 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
     private RuntimeSnapshot Age(RuntimeSnapshot snapshot)
     {
         var now = _time.GetUtcNow();
-        var catalog = snapshot.CatalogState == ObservationState.Current && now - snapshot.CatalogObservedAt >= StaleAfter
+        var catalog = snapshot.CatalogState == ObservationState.Current && now - snapshot.CatalogObservedAt >= _staleAfter
             ? ObservationState.Stale
             : snapshot.CatalogState;
         var usage = snapshot.Usage;
-        if (usage.State == ObservationState.Current && now - usage.ObservedAt >= StaleAfter)
+        if (usage.State == ObservationState.Current && now - usage.ObservedAt >= _staleAfter)
         {
             usage = usage with { State = ObservationState.Stale, };
         }
 
-        if (usage.BillingObservedAt is not { } billingObservedAt || now - billingObservedAt >= StaleAfter)
+        if (usage.BillingObservedAt is not { } billingObservedAt || now - billingObservedAt >= _staleAfter)
         {
             usage = usage with { PaidFallbackExcluded = false, };
         }
@@ -258,7 +258,9 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
         {
             current = current with
             {
-                CatalogState = ObservationState.Stale, CatalogObservedAt = previous.CatalogObservedAt, Models = previous.Models,
+                CatalogState = ObservationState.Stale,
+                CatalogObservedAt = previous.CatalogObservedAt,
+                Models = previous.Models,
             };
         }
 
@@ -267,7 +269,9 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
         {
             usage = usage with
             {
-                State = ObservationState.Stale, ObservedAt = previous.Usage.ObservedAt, Windows = previous.Usage.Windows,
+                State = ObservationState.Stale,
+                ObservedAt = previous.Usage.ObservedAt,
+                Windows = previous.Usage.Windows,
             };
         }
 

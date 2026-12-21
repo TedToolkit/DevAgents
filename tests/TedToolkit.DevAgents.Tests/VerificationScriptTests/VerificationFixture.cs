@@ -12,7 +12,7 @@ namespace TedToolkit.DevAgents.Tests.VerificationScriptTests;
 
 internal sealed class VerificationFixture : IDisposable
 {
-    private const string FakeDotnet = """
+    private const string FAKE_DOTNET = """
         $ErrorActionPreference = 'Stop'
         $arguments = @($args)
         $record = @{ arguments = $arguments; directory = (Get-Location).Path } | ConvertTo-Json -Compress
@@ -76,7 +76,7 @@ internal sealed class VerificationFixture : IDisposable
             File.WriteAllText(Path.Combine(Repository, "global.json"), "{}");
             File.WriteAllText(Path.Combine(Repository, "tests", "TedToolkit.DevAgents.Tests", "TedToolkit.DevAgents.Tests.csproj"),
                 "<Project />");
-            File.WriteAllText(FakeScriptPath, FakeDotnet);
+            File.WriteAllText(FakeScriptPath, FAKE_DOTNET);
             CreateDotnetShim();
         }
         catch
@@ -157,8 +157,10 @@ internal sealed class VerificationFixture : IDisposable
         var start = new ProcessStartInfo(_pwsh)
         {
             WorkingDirectory = OutsideDirectory,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
         };
         foreach (var argument in new string[] { "-NoProfile", "-NonInteractive", "-File", ScriptPath, }.Concat(args))
         {

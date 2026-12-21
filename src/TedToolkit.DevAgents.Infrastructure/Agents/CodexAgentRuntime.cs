@@ -28,7 +28,7 @@ namespace TedToolkit.DevAgents.Infrastructure.Agents;
 [Singleton<IAgentRuntime>]
 public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider time, IEngineeringToolLocator tools) : IAgentRuntime
 {
-    private const string Provider = "openai";
+    private const string PROVIDER = "openai";
 
     public event EventHandler? CapabilitiesChanged;
 
@@ -196,7 +196,8 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         {
             var limits = await codex.ReadAccountRateLimitsAsync(new AccountRateLimitsReadOptions()
             {
-                SupportsLunaReserve = false, ExcludeResetCreditDetails = true,
+                SupportsLunaReserve = false,
+                ExcludeResetCreditDetails = true,
             }, cancellationToken).ConfigureAwait(false);
             usage = CodexUsageMapping.Map(limits, time.GetUtcNow());
             accountId = limits.AccountId;
@@ -222,7 +223,7 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         }
 
         if (config.Config.TryGetProperty("model_provider", out var provider) && provider.ValueKind != JsonValueKind.Null
-            && (provider.ValueKind != JsonValueKind.String || provider.GetString() != Provider))
+            && (provider.ValueKind != JsonValueKind.String || provider.GetString() != PROVIDER))
         {
             return false;
         }
@@ -292,7 +293,7 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         var thread = await codex.StartThreadAsync(new ThreadStartOptions()
         {
             Model = request.Preference.ModelId is { } model ? (CodexModel?)CodexModel.Parse(model) : null,
-            ModelProvider = Provider,
+            ModelProvider = PROVIDER,
             Cwd = request.WorkingDirectory,
             ApprovalPolicy = CodexApprovalPolicy.Never,
             Sandbox = CodexSandboxMode.ReadOnly,
@@ -300,7 +301,7 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
             DeveloperInstructions = "Use Passenger MCP for read-only repository inspection and C# semantic navigation.",
         }, cancellationToken).ConfigureAwait(false);
 
-        if (thread.Thread.ModelProvider is { } actualProvider && actualProvider != Provider)
+        if (thread.Thread.ModelProvider is { } actualProvider && actualProvider != PROVIDER)
         {
             return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, thread.Id, null,
                 AgentRunStatus.Failed, true, null, [], "The native thread selected an unexpected model provider.");
@@ -454,7 +455,7 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         }
 
         var launch = CodexLaunch.FromFileName(CodexInstallation.Resolve(options.Executable))
-            .WithArgs([..options.PrefixArguments, "-c", "model_provider=\"openai\"", "app-server",])
+            .WithArgs([.. options.PrefixArguments, "-c", "model_provider=\"openai\"", "app-server",])
             .WithWorkingDirectory(workingDirectory)
             .WithEnvironment("OPENAI_API_KEY", "")
             .WithEnvironment("CODEX_API_KEY", "")
@@ -470,7 +471,8 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
 
         return CodexAppServerClient.StartAsync(new CodexAppServerClientOptions()
         {
-            Launch = launch, DefaultClientInfo = new("devagents", "DevAgents", "0.1.0"),
+            Launch = launch,
+            DefaultClientInfo = new("devagents", "DevAgents", "0.1.0"),
         }, cancellationToken);
     }
 

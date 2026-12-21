@@ -13,6 +13,20 @@ jobs:
     if: github.ref != 'refs/heads/main'
     uses: TedToolkit/TedToolkit/.github/workflows/build.yml@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
 
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Restore solution
+        run: dotnet restore TedToolkit.DevAgents.slnx
+      - name: Verify whitespace formatting
+        run: dotnet format whitespace TedToolkit.DevAgents.slnx --verify-no-changes --no-restore
+      - name: Verify code style formatting
+        run: dotnet format style TedToolkit.DevAgents.slnx --verify-no-changes --no-restore
+
   verify:
     strategy:
       fail-fast: false

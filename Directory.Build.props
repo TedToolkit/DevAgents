@@ -10,7 +10,6 @@
     <PackageProjectUrl>https://github.com/TedToolkit/DevAgents</PackageProjectUrl>
     <RepositoryUrl>https://github.com/TedToolkit/DevAgents</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <NoWarn>$(NoWarn);SA1600</NoWarn>
   </PropertyGroup>
   <Import Project="CodeAnalysis.props" Sdk="TedToolkit.Build.Sdk" />
 </Project>
