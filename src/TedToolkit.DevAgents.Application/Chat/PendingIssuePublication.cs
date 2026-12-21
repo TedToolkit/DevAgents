@@ -8,4 +8,5 @@
 namespace TedToolkit.DevAgents.Application.Chat;
 
 /// <summary>Installation-wide record of an approved native publication whose outcome remains unresolved.</summary>
-public sealed record PendingIssuePublication(Guid DecisionId, string GoalMarker, string Title, string OperationMarker);
+public sealed record PendingIssuePublication(Guid DecisionId, string GoalMarker, string Title, string OperationMarker,
+    Guid? ProjectStateId = null, string? Checkout = null);

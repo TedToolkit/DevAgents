@@ -21,7 +21,8 @@ public interface IChatProjectStore
 
     Task<IChatProjectClaim> ClaimAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken);
 
-    Task<IAsyncDisposable> ClaimPublicationAsync(RepositoryIdentity project, CancellationToken cancellationToken);
+    Task<IAsyncDisposable> ClaimPublicationAsync(RepositoryIdentity project, CancellationToken cancellationToken,
+        Guid? projectStateId = null, string? checkout = null);
 
     Task<Guid?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
         string currentOperation, CancellationToken cancellationToken);

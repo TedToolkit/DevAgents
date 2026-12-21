@@ -112,7 +112,7 @@ internal sealed class ProjectGuidanceTests
     }
 
     [Test]
-    public async Task DiscoveryExcludesLinkedWorktreesAsync()
+    public async Task DiscoveryAndStorageExcludeNonIndependentCheckoutsAsync()
     {
         using var fixture = new WorkspaceFixture();
         await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
@@ -126,6 +126,17 @@ internal sealed class ProjectGuidanceTests
         var checkouts = await inspector.DiscoverAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(checkouts.Count).IsEqualTo(1);
         await Assert.That(checkouts[0].RelativePath).IsEqualTo("repo");
+
+        var nested = Path.Combine(fixture.Checkout, "plain-directory");
+        Directory.CreateDirectory(nested);
+        var taskStore = new TaskProjectStore(Path.Combine(fixture.Root, "legacy"));
+        var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, new("https://api.github.com/"), 42);
+        foreach (var directory in new[] { nested, linked, })
+        {
+            await Assert.That(() => taskStore.ClaimAsync(Guid.NewGuid(), identity, directory, CancellationToken.None))
+                .Throws<InvalidOperationException>();
+            await Assert.That(Directory.Exists(Path.Combine(directory, ".devagents"))).IsFalse();
+        }
     }
 
     /// <summary>
@@ -216,6 +227,27 @@ internal sealed class ProjectGuidanceTests
             .Throws<InvalidOperationException>();
         await Assert.That(await File.ReadAllTextAsync(existing).ConfigureAwait(false)).IsEqualTo("Repository-owned content");
         await Assert.That(File.Exists(Path.Combine(storage, ".gitignore"))).IsFalse();
+        await Assert.That(File.Exists(Path.Combine(storage, "project.json"))).IsFalse();
+    }
+
+    /// <summary>Managed data cannot be registered when the existing ignore pattern does not ignore every file.</summary>
+    [Test]
+    [Arguments("!project.json\n")]
+    [Arguments(" *\n")]
+    public async Task RegistrationRejectsIncompleteGitIgnoreAsync(string pattern)
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        var storage = Path.Combine(fixture.Checkout, ".devagents");
+        Directory.CreateDirectory(storage);
+        var ignore = Path.Combine(storage, ".gitignore");
+        await File.WriteAllTextAsync(ignore, pattern).ConfigureAwait(false);
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("fixture-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var connection = fixture.Service.State.Connections.Single().Connection.Id;
+        await Assert.That(() => fixture.Service.RegisterAsync(fixture.Checkout, "origin", connection, false, CancellationToken.None))
+            .Throws<InvalidDataException>();
+        await Assert.That(await File.ReadAllTextAsync(ignore).ConfigureAwait(false)).IsEqualTo(pattern);
         await Assert.That(File.Exists(Path.Combine(storage, "project.json"))).IsFalse();
     }
 

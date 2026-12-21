@@ -75,7 +75,7 @@ internal static class ProjectStoragePaths
         }
 
         RequireOrdinaryFile(ignore);
-        if ((await File.ReadAllTextAsync(ignore, cancellationToken).ConfigureAwait(false)).Trim() == "*")
+        if ((await File.ReadAllTextAsync(ignore, cancellationToken).ConfigureAwait(false)).TrimEnd('\r', '\n') == "*")
         {
             return directory;
         }

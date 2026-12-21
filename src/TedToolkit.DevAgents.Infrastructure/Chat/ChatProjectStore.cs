@@ -146,13 +146,81 @@ public sealed class ChatProjectStore : IChatProjectStore
         }
     }
 
-    public async Task<IAsyncDisposable> ClaimPublicationAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The returned publication claim owns the stream; the failure path disposes it.")]
+    public async Task<IAsyncDisposable> ClaimPublicationAsync(RepositoryIdentity project, CancellationToken cancellationToken,
+        Guid? projectStateId = null, string? checkout = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         var path = Path.Combine(_root, "publication", ProjectKey(project) + ".lock");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         CheckFile(path);
-        return await AcquireAsync(path, cancellationToken).ConfigureAwait(false);
+        var claim = await AcquireAsync(path, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (projectStateId is { } stateId && checkout is not null)
+            {
+                await VerifyPublicationOwnerAsync(project, stateId, checkout, cancellationToken).ConfigureAwait(false);
+            }
+
+            return claim;
+        }
+        catch
+        {
+            await claim.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task VerifyPublicationOwnerAsync(RepositoryIdentity project, Guid projectStateId, string checkout,
+        CancellationToken cancellationToken)
+    {
+        checkout = WorkspacePaths.Resolve(checkout, ".");
+        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var pending = await ReadPublicationsAsync(project, cancellationToken).ConfigureAwait(false);
+        var relocated = false;
+        for (var index = 0; index < pending.Length; index++)
+        {
+            var publication = pending[index];
+            if (publication.ProjectStateId != projectStateId || publication.Checkout is not { } previous
+                || Path.GetRelativePath(previous, checkout) == ".")
+            {
+                continue;
+            }
+
+            if (!Directory.Exists(previous))
+            {
+                throw new PublicationHistoryException();
+            }
+
+            var registration = await RepositoryLocalProjectStore.ReadConfigurationAsync(previous, cancellationToken).ConfigureAwait(false);
+            if (registration is not { Removed: true, RelinkSource: null, RelinkDestination: not null, }
+                || registration.ProjectStateId != projectStateId || registration.Identity != project
+                || Path.GetRelativePath(registration.RelinkDestination, checkout) != ".")
+            {
+                throw new PublicationHistoryException(
+                    "An earlier checkout owns this project's publication history. Reconcile it there first.");
+            }
+
+            var current = await ReadNativePublicationIntentsAsync(LocalPath(checkout), projectStateId, project, cancellationToken)
+                .ConfigureAwait(false);
+            if (!current.Any(item => item.DecisionId == publication.DecisionId && item.OperationMarker == publication.OperationMarker
+                    && item.Title == publication.Title && item.GoalMarker == publication.GoalMarker))
+            {
+                throw new PublicationHistoryException("The replacement checkout is missing unresolved publication history.");
+            }
+
+            pending[index] = publication with { Checkout = checkout, };
+            relocated = true;
+        }
+
+        if (!relocated)
+        {
+            return;
+        }
+
+        await WritePublicationsAsync(project, pending, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Guid?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
@@ -310,6 +378,8 @@ public sealed class ChatProjectStore : IChatProjectStore
             ?? throw new InvalidDataException("Publication state is empty.");
         if (pending.Any(item => item is null || item.DecisionId == Guid.Empty || string.IsNullOrWhiteSpace(item.GoalMarker)
                 || string.IsNullOrWhiteSpace(item.Title) || string.IsNullOrWhiteSpace(item.OperationMarker))
+            || pending.Any(item => (item.ProjectStateId is null) != (item.Checkout is null) || item.ProjectStateId == Guid.Empty
+                || (item.Checkout is not null && !Path.IsPathFullyQualified(item.Checkout)))
             || pending.Select(item => item.OperationMarker).Distinct().Count() != pending.Length)
         {
             throw new InvalidDataException("Publication state is invalid.");
@@ -353,7 +423,7 @@ public sealed class ChatProjectStore : IChatProjectStore
                     throw new InvalidDataException("The native publication locations have conflicting operation history.");
                 }
 
-                result[pending.OperationMarker] = pending;
+                result[pending.OperationMarker] = pending with { ProjectStateId = projectStateId, Checkout = checkout, };
             }
         }
 
