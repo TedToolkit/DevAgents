@@ -237,21 +237,21 @@ internal sealed class WorkspaceManifestTests
         var replacement = Path.Combine(fixture.Root, "replacement");
         Directory.CreateDirectory(replacement);
         await fixture.InspectAsync(fixture.Root, replacement, CancellationToken.None).ConfigureAwait(false);
-        await fixture.Relinks.BeginAsync(fixture.Checkout, replacement, previous with { CheckoutPath = "replacement", },
+        var receipt = await fixture.Relinks.BeginAsync(fixture.Checkout, replacement, previous with { CheckoutPath = "replacement", },
             CancellationToken.None).ConfigureAwait(false);
         await RepositoryLocalProjectStore.WriteAsync(replacement, previous with { CheckoutPath = "replacement", }, CancellationToken.None)
             .ConfigureAwait(false);
         var destinationConfiguration = (await RepositoryLocalProjectStore.ReadConfigurationAsync(replacement, CancellationToken.None)
             .ConfigureAwait(false))!;
         await RepositoryLocalProjectStore.WriteAsync(Path.Combine(replacement, ".devagents", "project.json"),
-            destinationConfiguration with { Removed = true, RelinkSource = fixture.Checkout, }, CancellationToken.None)
+            destinationConfiguration with { Removed = true, RelinkSource = receipt.Source, }, CancellationToken.None)
             .ConfigureAwait(false);
         if (sourceRetired)
         {
             var sourceConfiguration = (await RepositoryLocalProjectStore.ReadConfigurationAsync(fixture.Checkout, CancellationToken.None)
                 .ConfigureAwait(false))!;
             await RepositoryLocalProjectStore.WriteAsync(Path.Combine(fixture.Checkout, ".devagents", "project.json"),
-                sourceConfiguration with { Removed = true, RelinkDestination = replacement, }, CancellationToken.None)
+                sourceConfiguration with { Removed = true, RelinkDestination = receipt.Destination, }, CancellationToken.None)
                 .ConfigureAwait(false);
         }
 
