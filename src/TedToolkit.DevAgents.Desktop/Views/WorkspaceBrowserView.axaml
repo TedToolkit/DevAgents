@@ -277,6 +277,10 @@
                                 <StackPanel Spacing="14">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="{DynamicResource Loc.Issues.OriginalContent}" Classes="section" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="{DynamicResource Loc.Reviews.Author}" Classes="muted" />
+                                            <TextBlock Text="{Binding DetailIssue.Source.Issue.Author.Login}" TextWrapping="Wrap" />
+                                        </StackPanel>
                                         <SelectableTextBlock Text="{Binding IssueDetailSource.Issue.Body}" TextWrapping="Wrap" />
                                         <ItemsControl ItemsSource="{Binding IssueDetailSource.Issue.Assignees}">
                                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="dto:NativeAccount">
@@ -289,6 +293,23 @@
                                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="dto:NativeLabel">
                                                 <Border Classes="panel" Padding="5,2" Margin="0,0,4,4">
                                                     <TextBlock Text="{Binding Name}" Classes="muted" />
+                                                </Border>
+                                            </DataTemplate></ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="{DynamicResource Loc.Issues.Discussion}" Classes="section" />
+                                        <TextBlock Text="{Binding IssueDiscussionStatus}" Classes="muted" TextWrapping="Wrap" />
+                                        <ItemsControl ItemsSource="{Binding DetailIssue.Discussion.Comments}">
+                                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="dto:NativeIssueComment">
+                                                <Border Classes="panel" Padding="9" Margin="0,0,0,6">
+                                                    <StackPanel Spacing="4">
+                                                        <WrapPanel>
+                                                            <TextBlock Text="{Binding Author.Login}" FontWeight="SemiBold" Margin="0,0,8,0" />
+                                                            <TextBlock Text="{Binding UpdatedAt, StringFormat='{}{0:g}'}" Classes="muted" />
+                                                        </WrapPanel>
+                                                        <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap" />
+                                                    </StackPanel>
                                                 </Border>
                                             </DataTemplate></ItemsControl.ItemTemplate>
                                         </ItemsControl>

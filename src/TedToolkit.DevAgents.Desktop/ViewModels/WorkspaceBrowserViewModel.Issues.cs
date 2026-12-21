@@ -37,6 +37,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(IssueAnalysisStatus))]
     [NotifyPropertyChangedFor(nameof(CanAnalyzeIssue))]
     [NotifyPropertyChangedFor(nameof(IssueHistoryText))]
+    [NotifyPropertyChangedFor(nameof(IssueDiscussionStatus))]
     public partial ManagedIssue? DetailIssue { get; set; }
 
     [ObservableProperty]
@@ -112,6 +113,19 @@ internal sealed partial class WorkspaceBrowserViewModel
                 ManagedIssueAnalysisState.Failed => Localization.Issues.AnalysisFailed,
                 _ => Localization.Issues.AnalysisMissing,
             };
+        }
+    }
+
+    public string IssueDiscussionStatus
+    {
+        get
+        {
+            if (DetailIssue?.Discussion is not { } discussion)
+            {
+                return Localization.Issues.DiscussionNotLoaded;
+            }
+
+            return discussion.Diagnostic ?? (discussion.Comments.Count == 0 ? Localization.Issues.NoDiscussion : "");
         }
     }
 
@@ -384,6 +398,41 @@ internal sealed partial class WorkspaceBrowserViewModel
         IssueAnalysisGuidance = "";
         UpdateIssueDetail(true);
         IsIssueDetailOpen = true;
+        _ = LoadIssueDetailAsync();
+    }
+
+    private async Task LoadIssueDetailAsync()
+    {
+        if (_managedIssueService is null || SelectedProject is not { } project || DetailIssue is not { } issue)
+        {
+            return;
+        }
+
+        var root = RootDirectory;
+        var identity = project.Registration.Identity;
+        var stateId = project.Registration.ProjectStateId;
+        try
+        {
+            var result = await _managedIssueService.ReadDetailAsync(identity, issue.Id, CancellationToken.None).ConfigureAwait(true);
+            if (!SamePresentationScope(root, identity) || SelectedProject?.Registration.ProjectStateId != stateId
+                || _detailNativeId != result.Source.Issue.Id || DetailIssue?.Id != result.Id
+                || DetailIssue.Definitions.Count > result.Definitions.Count)
+            {
+                return;
+            }
+
+            ManagedIssues = ManagedIssues.Where(item => item.Id != result.Id).Append(result).ToArray();
+            UpdateIssueDetail(false);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            if (SamePresentationScope(root, identity) && SelectedProject?.Registration.ProjectStateId == stateId
+                && _detailNativeId == issue.Source.Issue.Id)
+            {
+                IssueAnalysisDiagnostic = exception.Message;
+            }
+        }
     }
 
     private async Task LoadManagedIssueDataAsync()
