@@ -43,3 +43,7 @@ TedToolkit Skills provide the instructions and proof obligations for professiona
 ## Frontend
 
 The frontend is a simple cross-platform Avalonia desktop application using SukiUI and MVVM with CommunityToolkit.Mvvm. The complete product targets Windows, macOS and Linux, subject to the observed availability of supported subscription runtimes and per-project engineering tooling. Platform integrations are kept behind appropriate host and Infrastructure boundaries. Views and presentation-only view models bind user input, commands, and observable output. Application owns validation, workflows, lifecycle decisions, and authorization. The UI depends on the application contracts and carries no repository, execution, or scheduling logic. Subsequent capabilities can add jobs and review queues without changing the direction of application dependencies.
+
+## Native AOT readiness
+
+The DevAgents application targets Native AOT readiness on Windows, macOS and Linux. Application and Infrastructure use statically analyzable contracts and source-generated serialization and dependency injection wherever practical. Desktop uses compiled Avalonia bindings. Evaluate dependency compatibility and prove the packaged executable with Native AOT publish and runtime smoke checks before claiming release readiness. Existing dependencies and reflection-based paths require verification as part of that work.

@@ -24,7 +24,12 @@ public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
 
     public async Task<WorkspaceDocument?> ReadAsync(string root, CancellationToken cancellationToken)
     {
-        var path = Path.Combine(root, FILE_NAME);
+        var directory = await GitCheckoutInspector.WorkspaceMetadataDirectoryAsync(root, cancellationToken).ConfigureAwait(false);
+        return await ReadDocumentAsync(root, Path.Combine(directory, FILE_NAME), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<WorkspaceDocument?> ReadDocumentAsync(string root, string path, CancellationToken cancellationToken)
+    {
         EnsureOrdinaryFile(path);
         if (!File.Exists(path))
         {
@@ -42,13 +47,14 @@ public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
     {
         ArgumentNullException.ThrowIfNull(manifest);
         Validate(root, manifest);
-        var path = Path.Combine(root, FILE_NAME);
+        var directory = await GitCheckoutInspector.WorkspaceMetadataDirectoryAsync(root, cancellationToken).ConfigureAwait(false);
+        var path = Path.Combine(directory, FILE_NAME);
         var lockPath = path + ".lock";
         EnsureOrdinaryFile(path);
         EnsureOrdinaryFile(lockPath);
         var claim = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         await using var claimLifetime = claim.ConfigureAwait(false);
-        var current = await ReadAsync(root, cancellationToken).ConfigureAwait(false);
+        var current = await ReadDocumentAsync(root, path, cancellationToken).ConfigureAwait(false);
         if (current?.Revision != expectedRevision)
         {
             throw new InvalidOperationException("The workspace changed. Reopen it before making changes.");

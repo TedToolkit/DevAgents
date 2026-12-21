@@ -17,7 +17,7 @@
     </suki:SukiWindow.Hosts>
     <suki:SukiWindow.LogoContent>
         <StackPanel Orientation="Horizontal" Spacing="5" Margin="6,0">
-            <Button Classes="WindowControlsButton" Command="{Binding ToggleNavigationCommand}" ToolTip.Tip="Toggle project navigation">
+            <Button Classes="WindowControlsButton" Command="{Binding ToggleNavigationCommand}" IsVisible="{Binding Browser.IsOpen}" ToolTip.Tip="Toggle project navigation">
                 <icons:MaterialIcon Kind="Menu" Width="17" Height="17" />
             </Button>
             <Button Classes="WindowControlsButton" ToolTip.Tip="DevAgents main menu" AutomationProperties.Name="Main menu" Padding="0">
@@ -27,34 +27,41 @@
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedLeft">
                         <MenuItem Header="File">
-                            <MenuItem Header="Workspace home" Command="{Binding OpenTasksCommand}" />
+                            <MenuItem Header="Workspace home" Command="{Binding OpenTasksCommand}" IsEnabled="{Binding Browser.IsOpen}" />
+                            <MenuItem Header="Open Folder" Click="OpenFolderClicked" />
                             <MenuItem Header="Application settings" Click="OpenSettings" />
                             <Separator />
                             <MenuItem Header="Exit" Click="ExitClicked" />
                         </MenuItem>
                         <MenuItem Header="View">
-                            <MenuItem Header="Toggle project navigation" Command="{Binding ToggleNavigationCommand}" />
-                            <MenuItem Header="Tasks" Command="{Binding OpenTasksCommand}" />
-                            <MenuItem Header="Reviews" Command="{Binding OpenReviewsCommand}" />
-                            <MenuItem Header="Repository" Command="{Binding OpenRepositoryCommand}" />
+                            <MenuItem Header="Toggle project navigation" Command="{Binding ToggleNavigationCommand}" IsEnabled="{Binding Browser.IsOpen}" />
+                            <MenuItem Header="Tasks" Command="{Binding OpenTasksCommand}" IsEnabled="{Binding Browser.IsOpen}" />
+                            <MenuItem Header="Reviews" Command="{Binding OpenReviewsCommand}" IsEnabled="{Binding Browser.IsOpen}" />
+                            <MenuItem Header="Repository" Command="{Binding OpenRepositoryCommand}" IsEnabled="{Binding Browser.IsOpen}" />
                         </MenuItem>
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
-            <Button Classes="breadcrumb" ToolTip.Tip="{Binding WorkspaceDirectory}" AutomationProperties.Name="Workspace menu">
+            <Button Classes="breadcrumb" ToolTip.Tip="{Binding Browser.RootDirectory}" AutomationProperties.Name="Workspace menu" IsVisible="{Binding Browser.IsOpen}">
                 <TextBlock Text="{Binding Browser.Title}" FontFamily="Segoe UI" FontSize="14"
                            Foreground="{DynamicResource PrototypeDetailTextBrush}" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                        <MenuItem Header="Workspace home" Command="{Binding OpenTasksCommand}" />
+                        <MenuItem Header="Workspace home" Command="{Binding OpenTasksCommand}" IsEnabled="{Binding Browser.IsOpen}" />
                         <Separator />
-                        <MenuItem Header="Open / Create workspace" Command="{Binding OpenTasksCommand}" />
+                        <MenuItem Header="Open Folder" Click="OpenFolderClicked" />
+                        <MenuItem Header="Recent Workspaces" ItemsSource="{Binding Browser.RecentWorkspaces}" Click="RecentWorkspaceClicked">
+                            <MenuItem.ItemTemplate>
+                                <DataTemplate x:DataType="dto:RecentWorkspace"><TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Path}" /></DataTemplate>
+                            </MenuItem.ItemTemplate>
+                        </MenuItem>
+                        <MenuItem Header="Close Workspace" Command="{Binding Browser.CloseWorkspaceCommand}" />
 
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
-            <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="#91A0B5" />
-            <TextBlock Text="Tasks" IsVisible="{Binding ShowTasks}" VerticalAlignment="Center"
+            <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="#91A0B5" IsVisible="{Binding Browser.HasSelection}" />
+            <TextBlock Text="{Binding Browser.SelectedEntry.Name}" IsVisible="{Binding Browser.HasSelection}" VerticalAlignment="Center"
                        Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontWeight="SemiBold" />
             <TextBlock Text="Reviews" IsVisible="{Binding ShowReviews}" VerticalAlignment="Center"
                        Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontWeight="SemiBold" />
@@ -68,7 +75,7 @@
         </Button>
     </suki:SukiWindow.RightWindowTitleBarControls>
     <Grid RowDefinitions="*,Auto" Background="{DynamicResource PrototypeCanvasBrush}">
-        <Grid>
+        <Grid x:Name="OpenWorkspaceSurface" IsVisible="{Binding Browser.IsOpen}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="{Binding NavigationWidth}" />
                 <ColumnDefinition Width="*" />
@@ -92,8 +99,8 @@
                     </Button>
                     <Grid ColumnDefinitions="*,Auto" Margin="4,12,4,0">
                         <TextBlock Text="Projects" Classes="section" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding OpenTasksCommand}" ToolTip.Tip="Register a project">
-                            <icons:MaterialIcon Kind="Plus" Width="17" Height="17" />
+                        <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding Browser.DiscoverCommand}" ToolTip.Tip="Discover Git repositories">
+                            <icons:MaterialIcon Kind="Refresh" Width="17" Height="17" />
                         </Button>
                     </Grid>
                                         <ItemsControl ItemsSource="{Binding Browser.Groups}">
@@ -103,11 +110,11 @@
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="5,5,0,0" />
                                     <ItemsControl ItemsSource="{Binding Projects}">
                                         <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="dto:ProjectObservation">
+                                            <DataTemplate x:DataType="vm:WorkspaceProjectEntry">
                                                 <Button Classes="nav" Click="ProjectClicked" HorizontalAlignment="Stretch">
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                                         <icons:MaterialIcon Kind="SourceRepository" Width="15" Height="15" />
-                                                        <TextBlock Text="{Binding Registration.LastKnownFullName}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
                                                 </Button>
                                             </DataTemplate>
@@ -117,12 +124,6 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Button Classes="nav" Classes.active="{Binding ShowRepository}" Command="{Binding OpenRepositoryCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <icons:MaterialIcon Kind="SourceRepository" Width="16" Height="16" />
-                            <TextBlock Text="Inspect repository" />
-                        </StackPanel>
-                    </Button>
                 </StackPanel>
             </Border>
             <ContentControl Grid.Column="1" IsVisible="{Binding ShowTasks}"><vm:WorkspaceBrowserView DataContext="{Binding Browser}" /></ContentControl>
@@ -234,13 +235,15 @@
                                 </Button>
                             </StackPanel>
                         </Grid>
-                        <TextBlock Text="{Binding RunStatus}" Classes="muted" />
-                        <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding IssueStatus}" IsVisible="{Binding HasIssueStatus}" Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
             </Border>
         </Grid>
-        <Border Grid.Row="1" Background="{DynamicResource PrototypeFooterBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+        <ContentControl x:Name="WelcomeSurface" Grid.RowSpan="2" IsVisible="{Binding !Browser.IsOpen}">
+            <vm:WorkspaceWelcomeView DataContext="{Binding Browser}" />
+        </ContentControl>
+        <Border Grid.Row="1" IsVisible="{Binding Browser.IsOpen}" Background="{DynamicResource PrototypeFooterBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
                 BorderThickness="0,1,0,0" Padding="15,7">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -282,9 +285,8 @@
                             <TextBlock Text="{Binding UsageStatus}" FontSize="12" />
                         </StackPanel>
                     </Button>
-                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" ToolTip.Tip="Current interactive agent operation">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" ToolTip.Tip="{Binding RunStatus}">
                         <icons:MaterialIcon Kind="RobotOutline" Width="16" Height="16" />
-                        <TextBlock Text="{Binding RunStatus}" FontSize="12" />
                     </StackPanel>
                     <icons:MaterialIcon Kind="Monitor" Width="15" Height="15" Foreground="{DynamicResource PrototypeMutedTextBrush}" ToolTip.Tip="Local runtime" />
                 </StackPanel>

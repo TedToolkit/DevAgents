@@ -15,9 +15,8 @@ internal sealed class DesktopRuntimeSettingsTests
     [Test]
     public async Task SettingsShowPassengerIndependentlyAndUpdateAfterRuntimeDiscoveryAsync()
     {
-        var session = DesktopHeadlessAppBuilder.Session;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await session.Dispatch(async () =>
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var fixture = new RuntimeFixture() { InspectionGate = gate, };
@@ -29,7 +28,8 @@ internal sealed class DesktopRuntimeSettingsTests
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.HostCredentialStore(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),
-                new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector());
+                new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
+                new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore());
             var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository), runtime, tools, workspace);
             var settings = new RuntimeSettingsView() { DataContext = model, };
             var window = new Window() { Content = settings, };

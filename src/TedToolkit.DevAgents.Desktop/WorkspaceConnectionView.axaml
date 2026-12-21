@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TedToolkit.DevAgents.Desktop"
+             xmlns:dto="using:TedToolkit.DevAgents.Application.Contracts.Dtos"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="TedToolkit.DevAgents.Desktop.WorkspaceConnectionView" x:DataType="vm:WorkspaceBrowserViewModel">
+    <Border Classes="panel">
+        <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="GitHub access" Classes="section" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding CloseConnectionsCommand}" ToolTip.Tip="Close">
+                    <icons:MaterialIcon Kind="Close" Width="17" Height="17" />
+                </Button>
+            </Grid>
+            <TextBlock Text="Connect once to synchronize Issues in accessible GitHub projects." Classes="muted" TextWrapping="Wrap" />
+            <ComboBox ItemsSource="{Binding Connections}" SelectedItem="{Binding SelectedConnection}"
+                      PlaceholderText="Accounts" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="dto:ConnectionObservation">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding Connection.LastKnownLogin}" />
+                            <icons:MaterialIcon Kind="CheckCircleOutline" IsVisible="{Binding Connected}" ToolTip.Tip="Connected" Width="16" Height="16" />
+                            <TextBlock Text="Reconnect required" IsVisible="{Binding !Connected}" Classes="muted" />
+                            <TextBlock Text="Session only" IsVisible="{Binding SessionOnly}" Classes="muted" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBox Text="{Binding Token}" PasswordChar="●" PlaceholderText="GitHub personal access token" />
+            <CheckBox Content="Allow session-only access when the credential vault is unavailable" IsChecked="{Binding AllowSessionOnly}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Connect GitHub" Command="{Binding ConnectCommand}" Classes="primary" />
+                <Button Content="Reconnect" Command="{Binding ReconnectCommand}" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

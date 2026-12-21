@@ -22,8 +22,33 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
 
     private Task _settingsSave = Task.CompletedTask;
 
+    public event EventHandler? ContextChanging;
+
     [ObservableProperty]
-    public partial string RootInput { get; set; } = "";
+    [NotifyPropertyChangedFor(nameof(ActiveDirectory))]
+    public partial string? RootDirectory { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<RecentWorkspace> RecentWorkspaces { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRecentWorkspaces))]
+    public partial IReadOnlyList<RecentWorkspace> VisibleRecentWorkspaces { get; set; } = [];
+
+    public bool HasRecentWorkspaces
+    {
+        get
+        {
+            return VisibleRecentWorkspaces.Count > 0;
+        }
+    }
+
+    [ObservableProperty]
+    public partial string RecentSearch { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanManuallyLink))]
+    public partial bool ShowConnectionSettings { get; set; }
 
     [ObservableProperty]
     public partial string Title { get; set; } = "Workspace";
@@ -47,22 +72,42 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     public partial string CheckoutInput { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsRemoteChoice))]
+    [NotifyPropertyChangedFor(nameof(CanManuallyLink))]
     public partial IReadOnlyList<GitRemote> Remotes { get; set; } = [];
 
     [ObservableProperty]
     public partial GitRemote? SelectedRemote { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsRemoteChoice))]
+    [NotifyPropertyChangedFor(nameof(CanManuallyLink))]
     public partial IReadOnlyList<ConnectionObservation> Connections { get; set; } = [];
 
     [ObservableProperty]
     public partial ConnectionObservation? SelectedConnection { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasProjects))]
     public partial IReadOnlyList<WorkspaceProjectGroup> Groups { get; set; } = [];
+
+    public bool HasProjects
+    {
+        get
+        {
+            return Groups.Count > 0;
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(ActiveDirectory))]
+    [NotifyPropertyChangedFor(nameof(CanConnectGitHub))]
+    public partial WorkspaceProjectEntry? SelectedEntry { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasProject))]
+    [NotifyPropertyChangedFor(nameof(NeedsReconnect))]
     public partial ProjectObservation? SelectedProject { get; set; }
 
     public bool HasProject
@@ -70,6 +115,56 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
         get
         {
             return SelectedProject is not null;
+        }
+    }
+
+    public bool HasSelection
+    {
+        get
+        {
+            return SelectedEntry is not null;
+        }
+    }
+
+    public bool CanConnectGitHub
+    {
+        get
+        {
+            return SelectedEntry?.Checkout?.Remotes.Count > 0 || SelectedEntry?.Project is not null;
+        }
+    }
+
+    public bool NeedsRemoteChoice
+    {
+        get
+        {
+            return Remotes.Count > 1 && Remotes.All(item => item.Name != "origin") && Connections.Any(item => item.Connected);
+        }
+    }
+
+    public bool CanManuallyLink
+    {
+        get
+        {
+            return Remotes.Count > 0 && Connections.Any(item => item.Connected) && (NeedsRemoteChoice || ShowConnectionSettings);
+        }
+    }
+
+    public bool NeedsReconnect
+    {
+        get
+        {
+            return SelectedProject?.Issues.State == IssueSyncState.Disconnected;
+        }
+    }
+
+    public string? ActiveDirectory
+    {
+        get
+        {
+            return RootDirectory is { } root && SelectedEntry is { } entry
+                ? Path.GetFullPath(entry.RelativePath, root)
+                : RootDirectory;
         }
     }
 
@@ -131,6 +226,16 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     [ObservableProperty]
     public partial WorkspaceChoice? SelectedMilestone { get; set; }
 
+    public string ResolveActiveDirectory()
+    {
+        if (_switching)
+        {
+            throw new InvalidOperationException("Wait for the workspace to open.");
+        }
+
+        return workspace.ResolveExecutionDirectory(SelectedEntry?.RelativePath);
+    }
+
     public async Task MonitorAsync(CancellationToken cancellationToken)
     {
         _running = true;
@@ -138,6 +243,7 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
         try
         {
             ApplyState();
+            await ReadRecentsAsync(cancellationToken).ConfigureAwait(true);
             await workspace.MonitorAsync(cancellationToken).ConfigureAwait(true);
         }
         finally
@@ -149,21 +255,7 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
         }
     }
 
-#pragma warning disable RCS1231 // AsyncRelayCommand requires CancellationToken by value.
-    [RelayCommand]
-    private Task OpenWorkspaceAsync(CancellationToken cancellationToken)
-    {
-        return OpenCoreAsync(false, cancellationToken);
-    }
-
-    [RelayCommand]
-    private Task CreateWorkspaceAsync(CancellationToken cancellationToken)
-    {
-        return OpenCoreAsync(true, cancellationToken);
-    }
-
-#pragma warning restore RCS1231
-    private async Task OpenCoreAsync(bool create, CancellationToken cancellationToken)
+    public async Task OpenFolderAsync(string path)
     {
         if (_switching)
         {
@@ -171,16 +263,21 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
         }
 
         _switching = true;
+        ContextChanging?.Invoke(this, EventArgs.Empty);
         try
         {
             await _settingsSave.ConfigureAwait(true);
             _workspaceGeneration++;
-            var root = RootInput;
-            await RunAsync(() => workspace.OpenAsync(root, create, cancellationToken)).ConfigureAwait(true);
-            SelectedProject = null;
+            SelectedEntry = null;
             ShowManagement = true;
-            Remotes = [];
-            SelectedRemote = null;
+            ShowConnectionSettings = false;
+            await RunAsync(() => workspace.OpenAsync(path, CancellationToken.None)).ConfigureAwait(true);
+            await ReadRecentsAsync(CancellationToken.None).ConfigureAwait(true);
+            var entries = Groups.SelectMany(group => group.Projects).ToArray();
+            if (entries.Length == 1)
+            {
+                SelectEntry(entries[0]);
+            }
         }
         finally
         {
@@ -189,9 +286,87 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     }
 
     [RelayCommand]
+    private async Task CloseWorkspaceAsync(CancellationToken cancellationToken)
+    {
+        if (_switching)
+        {
+            return;
+        }
+
+        _switching = true;
+        ContextChanging?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            await _settingsSave.ConfigureAwait(true);
+            _workspaceGeneration++;
+            await RunAsync(() => workspace.CloseAsync(cancellationToken)).ConfigureAwait(true);
+            SelectedEntry = null;
+            ShowManagement = true;
+            ShowConnectionSettings = false;
+        }
+        finally
+        {
+            _switching = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ForgetRecentAsync(RecentWorkspace recent, CancellationToken cancellationToken)
+    {
+        await RunAsync(() => workspace.ForgetRecentWorkspaceAsync(recent.Path, cancellationToken)).ConfigureAwait(true);
+        await ReadRecentsAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task DiscoverAsync(CancellationToken cancellationToken)
+    {
+        await RunAsync(() => workspace.DiscoverAsync(cancellationToken)).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
     private void ManageWorkspace()
     {
+        SelectedEntry = null;
         ShowManagement = true;
+        ShowConnectionSettings = false;
+    }
+
+    [RelayCommand]
+    private void ManageConnections()
+    {
+        SelectedConnection = ProjectConnection ?? SelectedConnection;
+        ShowConnectionSettings = true;
+    }
+
+    [RelayCommand]
+    private void CloseConnections()
+    {
+        ShowConnectionSettings = false;
+    }
+
+    partial void OnRecentSearchChanged(string value)
+    {
+        FilterRecents();
+    }
+
+    private async Task ReadRecentsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            RecentWorkspaces = await workspace.ReadRecentWorkspacesAsync(cancellationToken).ConfigureAwait(true);
+            FilterRecents();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+            or ArgumentException)
+        {
+            Status = "Recent workspaces could not be loaded.";
+        }
+    }
+
+    private void FilterRecents()
+    {
+        VisibleRecentWorkspaces = RecentWorkspaces.Where(item => item.Name.Contains(RecentSearch, StringComparison.OrdinalIgnoreCase)
+            || item.Path.Contains(RecentSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
     }
 
     [RelayCommand]
@@ -200,6 +375,12 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
         var token = Token;
         Token = "";
         await RunAsync(() => workspace.ConnectAsync(token, AllowSessionOnly, null, cancellationToken)).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(Status))
+        {
+            return;
+        }
+
+        ShowConnectionSettings = false;
     }
 
     [RelayCommand]
@@ -214,24 +395,12 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
 
         await RunAsync(() => workspace.ConnectAsync(token, AllowSessionOnly, connection.Connection.Id, cancellationToken))
             .ConfigureAwait(true);
-    }
-
-    [RelayCommand]
-    private Task InspectCheckoutAsync(CancellationToken cancellationToken)
-    {
-        var generation = _workspaceGeneration;
-        return RunAsync(async () =>
+        if (!string.IsNullOrEmpty(Status))
         {
-            var result = await workspace.InspectCheckoutAsync(CheckoutInput, cancellationToken).ConfigureAwait(true);
-            if (generation != _workspaceGeneration)
-            {
-                return;
-            }
+            return;
+        }
 
-            Remotes = result.Remotes;
-            SelectedRemote = result.Remotes.FirstOrDefault(item => item.Name == "origin")
-                ?? (result.Remotes.Count == 1 ? result.Remotes[0] : null);
-        });
+        ShowConnectionSettings = false;
     }
 
 #pragma warning disable RCS1231 // AsyncRelayCommand requires CancellationToken by value.
@@ -267,8 +436,30 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     [RelayCommand]
     private void SelectProject(ProjectObservation project)
     {
-        SelectedProject = project;
+        SelectedEntry = Groups.SelectMany(group => group.Projects).FirstOrDefault(item => item.Project?.Registration.Identity
+            == project.Registration.Identity) ?? CreateEntry(null, project);
         ShowManagement = false;
+    }
+
+    [RelayCommand]
+    private void SelectEntry(WorkspaceProjectEntry entry)
+    {
+        SelectedEntry = entry;
+        ShowManagement = false;
+        ShowConnectionSettings = false;
+    }
+
+    partial void OnSelectedEntryChanged(WorkspaceProjectEntry? value)
+    {
+        SelectedProject = value?.Project;
+        Remotes = value?.Checkout?.Remotes ?? [];
+        SelectedRemote = Remotes.FirstOrDefault(item => item.Name == "origin") ?? (Remotes.Count == 1 ? Remotes[0] : null);
+        CheckoutInput = ActiveDirectory ?? "";
+        if (SelectedProject is null)
+        {
+            IssueStatus = value?.Checkout?.Diagnostic
+                ?? (Remotes.Count == 0 ? "This checkout has no supported GitHub remote." : "Connect GitHub to synchronize Issues.");
+        }
     }
 
     partial void OnSelectedProjectChanged(ProjectObservation? value)
@@ -348,8 +539,14 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
             }
 
             ApplyState();
-            SelectedProject = workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == identity);
-            ShowManagement = false;
+            var selected = Groups.SelectMany(group => group.Projects)
+                .FirstOrDefault(item => item.Project?.Registration.Identity == identity);
+            if (selected is null)
+            {
+                return;
+            }
+
+            SelectEntry(selected);
         });
     }
 
@@ -390,20 +587,30 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     {
         var state = workspace.State;
         var connectionId = SelectedConnection?.Connection.Id;
-        var identity = SelectedProject?.Registration.Identity;
+        var selectedPath = SelectedEntry?.RelativePath;
         _applying = true;
         try
         {
+            RootDirectory = state.Root;
             IsOpen = state.Root is not null;
             Title = state.Root is { } root ? Path.GetFileName(Path.TrimEndingDirectorySeparator(root)) : "Workspace";
             Connections = state.Connections;
             SelectedConnection = Connections.FirstOrDefault(item => item.Connection.Id == connectionId)
                 ?? (Connections.Count > 0 ? Connections[0] : null);
-            Groups = state.Projects.GroupBy(item => item.Registration.LastKnownOwnerId)
-                .Select(group => new WorkspaceProjectGroup(group.First().Registration.LastKnownFullName.Split('/')[0], group.ToArray()))
+            var entries = state.DiscoveredCheckouts.Select(checkout =>
+            {
+                var project = state.Projects.FirstOrDefault(item => item.Registration.CheckoutPath == checkout.RelativePath);
+                return CreateEntry(checkout, project);
+            }).ToList();
+            entries.AddRange(state.Projects.Where(project => entries.All(entry
+                => entry.Project?.Registration.Identity != project.Registration.Identity))
+                .Select(project => CreateEntry(null, project)));
+            Groups = entries.GroupBy(entry => entry.Group, StringComparer.OrdinalIgnoreCase)
+                .Select(group => new WorkspaceProjectGroup(group.Key,
+                    group.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray()))
                 .OrderBy(group => group.Name, StringComparer.OrdinalIgnoreCase).ToArray();
-            SelectedProject = state.Projects.FirstOrDefault(item => item.Registration.Identity == identity);
-            if (SelectedProject is null)
+            SelectedEntry = entries.FirstOrDefault(item => item.RelativePath == selectedPath);
+            if (SelectedEntry is null)
             {
                 ShowManagement = true;
             }
@@ -414,6 +621,17 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
         {
             _applying = false;
         }
+    }
+
+    private static WorkspaceProjectEntry CreateEntry(GitCheckout? checkout, ProjectObservation? project)
+    {
+        var path = checkout?.RelativePath ?? project!.Registration.CheckoutPath;
+        var remote = checkout?.Remotes.FirstOrDefault(item => item.Name == "origin")
+            ?? (checkout?.Remotes.Count == 1 ? checkout.Remotes[0] : null);
+        var fullName = project?.Registration.LastKnownFullName ?? remote?.FullName;
+        var group = fullName?.Split('/')[0] ?? "Local Git";
+        var name = fullName?.Split('/')[^1] ?? (path == "." ? "Repository" : Path.GetFileName(path));
+        return new(name, group, path, checkout, project);
     }
 
     private void ApplySettings(ProjectObservation? project)

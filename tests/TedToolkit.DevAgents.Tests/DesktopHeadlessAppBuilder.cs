@@ -10,11 +10,18 @@ internal static class DesktopHeadlessAppBuilder
     private static readonly Lazy<HeadlessUnitTestSession> _session =
         new(() => HeadlessUnitTestSession.StartNew(typeof(DesktopHeadlessAppBuilder)));
 
-    public static HeadlessUnitTestSession Session
+    private static readonly SemaphoreSlim _dispatchGate = new(1);
+
+    public static async Task<T> DispatchAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
     {
-        get
+        await _dispatchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return _session.Value;
+            return await _session.Value.Dispatch<T>(action, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _dispatchGate.Release();
         }
     }
 

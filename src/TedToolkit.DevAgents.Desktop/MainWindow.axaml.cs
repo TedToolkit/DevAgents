@@ -78,6 +78,27 @@ internal sealed partial class MainWindow : SukiWindow
         Close();
     }
 
+    private async void OpenFolderClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        await WorkspaceWelcomeView.OpenFolderAsync(this, viewModel.Browser).ConfigureAwait(true);
+    }
+
+    private async void RecentWorkspaceClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || args.Source is not MenuItem { DataContext: TedToolkit.DevAgents.Application.Contracts.Dtos.RecentWorkspace recent, })
+        {
+            return;
+        }
+
+        await viewModel.Browser.OpenFolderAsync(recent.Path).ConfigureAwait(true);
+    }
+
     private void OpenSettings(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel)
@@ -99,12 +120,12 @@ internal sealed partial class MainWindow : SukiWindow
     private void ProjectClicked(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel
-            || sender is not Button { DataContext: TedToolkit.DevAgents.Application.Contracts.Dtos.ProjectObservation project, })
+            || sender is not Button { DataContext: WorkspaceProjectEntry project, })
         {
             return;
         }
 
         viewModel.OpenTasksCommand.Execute(null);
-        viewModel.Browser.SelectProjectCommand.Execute(project);
+        viewModel.Browser.SelectEntryCommand.Execute(project);
     }
 }

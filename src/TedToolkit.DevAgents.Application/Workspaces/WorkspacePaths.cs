@@ -5,6 +5,11 @@ public static class WorkspacePaths
     public static void ValidateRelative(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (path == ".")
+        {
+            return;
+        }
+
         if (!path.Contains('\\', StringComparison.Ordinal) && !path.Contains(':', StringComparison.Ordinal)
             && !path.StartsWith('/', StringComparison.Ordinal)
             && path.Split('/').All(segment => segment is not ("" or "." or "..") && segment.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
@@ -28,6 +33,11 @@ public static class WorkspacePaths
     {
         ValidateRelative(relative);
         var physicalRoot = ResolvePhysical(Path.GetFullPath(root));
+        if (relative == ".")
+        {
+            return physicalRoot;
+        }
+
         var current = physicalRoot;
         var prefix = Path.EndsInDirectorySeparator(physicalRoot) ? physicalRoot : physicalRoot + Path.DirectorySeparatorChar;
         foreach (var segment in relative.Split('/'))

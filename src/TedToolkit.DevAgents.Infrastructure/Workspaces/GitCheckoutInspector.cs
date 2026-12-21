@@ -21,6 +21,81 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         "build/verify.ps1",
     ];
 
+    public async Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
+    {
+        var checkoutRoot = WorkspacePaths.Resolve(root, ".");
+        var directories = new Stack<string>();
+        directories.Push(checkoutRoot);
+        var discovered = new List<GitCheckout>();
+        var options = new EnumerationOptions()
+        {
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+        while (directories.TryPop(out var directory))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (HasGitMarker(directory))
+            {
+                try
+                {
+                    discovered.Add(await InspectAsync(checkoutRoot, directory, cancellationToken).ConfigureAwait(false));
+                }
+                catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    // An invalid or removed checkout does not prevent sibling discovery.
+                }
+
+                continue;
+            }
+
+            try
+            {
+                foreach (var child in Directory.EnumerateDirectories(directory, "*", options))
+                {
+                    directories.Push(child);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // A directory may disappear while scanning.
+            }
+        }
+
+        return discovered.OrderBy(item => item.RelativePath, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    internal static async Task<string> WorkspaceMetadataDirectoryAsync(string root, CancellationToken cancellationToken)
+    {
+        var path = WorkspacePaths.Resolve(root, ".");
+        if (!HasGitMarker(path))
+        {
+            return path;
+        }
+
+        var top = await RunAsync(path, ["rev-parse", "--show-toplevel",], cancellationToken).ConfigureAwait(false);
+        var gitDirectory = await RunAsync(path, ["rev-parse", "--absolute-git-dir",], cancellationToken).ConfigureAwait(false);
+        if (top is null || Path.GetRelativePath(path, Path.GetFullPath(top.Trim())) != "."
+            || gitDirectory is null || !Directory.Exists(gitDirectory.Trim()))
+        {
+            throw new InvalidOperationException("Unable to locate the selected checkout's Git metadata directory.");
+        }
+
+        var relative = WorkspacePaths.GetRelative(path, Path.GetFullPath(gitDirectory.Trim()));
+        if (relative == ".")
+        {
+            throw new InvalidOperationException("Select a checkout with an independent Git metadata directory.");
+        }
+
+        return WorkspacePaths.Resolve(path, relative);
+    }
+
+    private static bool HasGitMarker(string directory)
+    {
+        var marker = Path.Combine(directory, ".git");
+        return Directory.Exists(marker) || File.Exists(marker);
+    }
+
     public async Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
     {
         var relative = WorkspacePaths.GetRelative(root, checkout);
@@ -28,7 +103,7 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         var top = await RunAsync(path, ["rev-parse", "--show-toplevel",], cancellationToken).ConfigureAwait(false);
         if (top is null || Path.GetRelativePath(path, Path.GetFullPath(top.Trim())) != ".")
         {
-            throw new InvalidOperationException("Select the root of an existing non-bare Git checkout.");
+            throw new InvalidDataException("Select the root of an existing non-bare Git checkout.");
         }
 
         var names = await RunAsync(path, ["remote",], cancellationToken).ConfigureAwait(false);
@@ -41,11 +116,6 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             {
                 remotes.Add(new(name, fullName));
             }
-        }
-
-        if (remotes.Count == 0)
-        {
-            throw new InvalidOperationException("No supported GitHub fetch remote was found in this checkout.");
         }
 
         return new(relative, remotes);

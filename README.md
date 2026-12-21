@@ -22,9 +22,9 @@ The host discovers the installed Codex CLI through the SDK and the registered Co
 
 ### Register a GitHub project
 
-Open or create a Workspace in an existing folder containing one or more Git checkouts. In Workspace management, connect a GitHub account using a personal access token with repository metadata and Issues read access. Tokens are held in the native OS credential vault, with an explicit session-only option when the vault is unavailable.
+From the Welcome screen, use Open Folder or select a recent Workspace. DevAgents discovers Git checkouts automatically and opens or creates the manifest. Opening a Git repository directly opens it as a single-Project Workspace and places its manifest in Git metadata. Connect GitHub from Issues or repository access settings using a personal access token with repository metadata and Issues read access. Tokens are held in the native OS credential vault, with an explicit session-only option when the vault is unavailable.
 
-Choose an existing checkout inside the Workspace, inspect its GitHub fetch remotes, select a connection, and register it. The manifest stores portable relative paths, stable native identities and Project settings. Registration and synchronization leave the checkout and remote repository untouched.
+Accessible GitHub repositories with an unambiguous fetch remote register and synchronize automatically after connecting. Other local Git repositories remain visible. The manifest stores portable relative paths, stable native identities and Project settings. Registration and synchronization leave the checkout and remote repository untouched.
 
 The Project's Issues tab displays candidates by default. An open Issue assigned to the connected account matches by default; change the assignee, required labels, milestone, and refresh interval in Project Settings. Setup checks the required engineering paths at the exact native target revision using local Git objects. Refresh and reconnect from the Workspace when needed.
 

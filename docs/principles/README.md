@@ -24,9 +24,15 @@ Execute agents through a supported official runtime using the maintainer's subsc
 
 ## Repository-owned engineering context
 
-Git repositories and provider-native issues and pull or merge requests are authoritative engineering artifacts. Use a regular workspace directory with one minimal JSON manifest and independent repository checkouts. Keep product intent in `docs/product/README.md` and engineering guidance in the owning Git repository. Product intent identifies the desired user or consumer outcomes and scope and guides planning, design, review, and long-term quality audits. Use scoped local files for necessary execution records and task coordination metadata. Keep host secrets and temporary execution artifacts in appropriate local storage. Favor existing repository documentation and ordinary development tools. Derived indexes can be rebuilt from their sources.
+Git repositories and provider-native issues and pull or merge requests are authoritative engineering artifacts. Use a regular workspace directory with one minimal JSON manifest and independent repository checkouts. Opening the directory discovers its Git checkouts automatically. A directly opened Git checkout stores its single-Project Workspace manifest in its Git metadata directory. Keep product intent in `docs/product/README.md` and engineering guidance in the owning Git repository. Product intent identifies the desired user or consumer outcomes and scope and guides planning, design, review, and long-term quality audits. Use scoped local files for necessary execution records and task coordination metadata. Keep host secrets and temporary execution artifacts in appropriate local storage. Favor existing repository documentation and ordinary development tools. Derived indexes can be rebuilt from their sources.
 
 DevAgents developers use C#/.NET and Passenger. Preserve cross-platform product behavior across Windows, macOS and Linux by isolating operating-system-specific integrations. Managed projects may use any language or framework. Each repository documents its own technology and design requirements in the standard engineering documentation paths and exposes a deterministic verification script. Setup guides the owner through the missing decisions and delegates file authorship to an agent.
+
+## Native AOT readiness
+
+DevAgents targets Native AOT readiness across its supported platforms. Prefer source-generated dependency injection, serialization metadata, compiled bindings and statically analyzable code paths. Avoid runtime code generation and reflection-dependent discovery where a deterministic typed alternative exists. Evaluate AOT and trimming compatibility when introducing dependencies. Resolve or explicitly track required compatibility adaptations at their owning integration boundary.
+
+Prove Native AOT readiness with a successful publish and executable smoke verification for the supported release targets. Retain the ordinary managed Release build and test suite as separate regression evidence.
 
 ## Independent projects and isolated task candidates
 

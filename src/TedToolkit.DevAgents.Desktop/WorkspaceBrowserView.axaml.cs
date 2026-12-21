@@ -1,6 +1,5 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
 
 namespace TedToolkit.DevAgents.Desktop;
 
@@ -11,26 +10,14 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         InitializeComponent();
     }
 
-    private async void ChooseWorkspace(object? sender, RoutedEventArgs args)
+    private void SelectEntry(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel model
-            || await ChooseFolderAsync("Choose workspace").ConfigureAwait(true) is not { } path)
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: WorkspaceProjectEntry entry, })
         {
             return;
         }
 
-        model.RootInput = path;
-    }
-
-    private async void ChooseCheckout(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not WorkspaceBrowserViewModel model
-            || await ChooseFolderAsync("Choose checkout").ConfigureAwait(true) is not { } path)
-        {
-            return;
-        }
-
-        model.CheckoutInput = path;
+        model.SelectEntryCommand.Execute(entry);
     }
 
     private async void OpenIssue(object? sender, RoutedEventArgs args)
@@ -43,20 +30,5 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         }
 
         await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
-    }
-
-    private async Task<string?> ChooseFolderAsync(string title)
-    {
-        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { CanPickFolder: true, } storage)
-        {
-            return null;
-        }
-
-        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions()
-        {
-            Title = title,
-            AllowMultiple = false,
-        }).ConfigureAwait(true);
-        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
     }
 }

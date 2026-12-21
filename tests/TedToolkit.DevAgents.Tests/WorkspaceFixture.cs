@@ -6,15 +6,18 @@ using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
 
-internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectProvider, IGitCheckoutInspector, IDisposable
+internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectProvider, IGitCheckoutInspector,
+    IWorkspaceHistoryStore, IDisposable
 {
     private readonly Dictionary<Guid, string> _tokens = [];
+
+    private readonly List<string> _recent = [];
 
     public WorkspaceFixture()
     {
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Checkout);
-        Service = new(new WorkspaceManifestStore(), this, this, this);
+        Service = new(new WorkspaceManifestStore(), this, this, this, this);
     }
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "devagents-test-" + Guid.NewGuid().ToString("N"));
@@ -28,6 +31,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
     }
 
     public WorkspaceService Service { get; }
+
+    public bool DiscoverCheckout { get; set; }
+
+    public string RemoteFullName { get; set; } = "owner/repo";
+
+    public string? FirstRequestedRepository { get; private set; }
 
     public long AccountId { get; set; } = 7;
 
@@ -47,7 +56,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public async Task<RepositoryIdentity> RegisterAsync()
     {
-        await Service.OpenAsync(Root, true, CancellationToken.None).ConfigureAwait(false);
+        await Service.OpenAsync(Root, CancellationToken.None).ConfigureAwait(false);
         await Service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
         return await Service.RegisterAsync(Checkout, "origin", Service.State.Connections[0].Connection.Id, false, CancellationToken.None)
             .ConfigureAwait(false);
@@ -77,6 +86,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public Task<NativeRepository> FindRepositoryAsync(string fullName, string token, CancellationToken cancellationToken)
     {
+        FirstRequestedRepository ??= fullName;
         return Task.FromResult(Repository);
     }
 
@@ -112,9 +122,34 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
         return Task.FromResult(new IssueChoices([new(7, "owner"),], [new(3, "bug", "123456"),], []));
     }
 
+    public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<GitCheckout> result = DiscoverCheckout ? [new("repo", [new("origin", RemoteFullName),]),] : [];
+        return Task.FromResult(result);
+    }
+
+    Task<IReadOnlyList<RecentWorkspace>> IWorkspaceHistoryStore.ReadAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<RecentWorkspace> result = _recent.Select(path => new RecentWorkspace(Path.GetFileName(path), path, true)).ToArray();
+        return Task.FromResult(result);
+    }
+
+    public Task RememberAsync(string path, CancellationToken cancellationToken)
+    {
+        _recent.Remove(path);
+        _recent.Insert(0, path);
+        return Task.CompletedTask;
+    }
+
+    public Task ForgetAsync(string path, CancellationToken cancellationToken)
+    {
+        _recent.Remove(path);
+        return Task.CompletedTask;
+    }
+
     public Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
     {
-        return Task.FromResult(new GitCheckout(WorkspacePaths.GetRelative(root, checkout), [new("origin", "owner/repo"),]));
+        return Task.FromResult(new GitCheckout(WorkspacePaths.GetRelative(root, checkout), [new("origin", RemoteFullName),]));
     }
 
     public Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision,

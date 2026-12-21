@@ -1,6 +1,13 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 
+using TedToolkit.DevAgents.Application.Agents;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Contracts.Services;
+using TedToolkit.DevAgents.Application.EngineeringTools;
+using TedToolkit.DevAgents.Application.Issues;
+using TedToolkit.DevAgents.Application.Repositories;
+using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Desktop;
 
 namespace TedToolkit.DevAgents.Tests;
@@ -12,8 +19,7 @@ internal sealed class WorkspaceDesktopTests
     {
         using var fixture = new WorkspaceFixture();
         await fixture.RegisterAsync().ConfigureAwait(false);
-        var session = DesktopHeadlessAppBuilder.Session;
-        await session.Dispatch(async () =>
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var model = new WorkspaceBrowserViewModel(fixture.Service);
             var browser = new WorkspaceBrowserView() { DataContext = model, };
@@ -40,6 +46,100 @@ internal sealed class WorkspaceDesktopTests
                 await monitor.ConfigureAwait(true);
                 window.Close();
             }
+
+            return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task WelcomeHidesProjectOperationsUntilFolderOpensAsync()
+    {
+        using var fixture = new WorkspaceFixture() { DiscoverCheckout = true, };
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            var agents = new AgentWorkflow(runtimeFixture, runtime);
+            var repositories = new RepositoryCatalog([]);
+            var tools = new EngineeringToolsService(new StubPassenger());
+            var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
+                runtime, tools, fixture.Service);
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var welcome = window.FindControl<ContentControl>("WelcomeSurface")!;
+            var work = window.FindControl<Grid>("OpenWorkspaceSurface")!;
+            await Assert.That(welcome.IsVisible).IsTrue();
+            await Assert.That(work.IsVisible).IsFalse();
+
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(welcome.IsVisible).IsFalse();
+            await Assert.That(work.IsVisible).IsTrue();
+            await Assert.That(model.Browser.HasSelection).IsTrue();
+            await Assert.That(model.Browser.HasProject).IsFalse();
+
+            await model.Browser.CloseWorkspaceCommand.ExecuteAsync(null).ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(welcome.IsVisible).IsTrue();
+            await Assert.That(work.IsVisible).IsFalse();
+            window.Close();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task LateChatResponseDoesNotPopulateAnotherWorkspaceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var next = Path.Combine(fixture.Root, "next");
+        Directory.CreateDirectory(next);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            var delayed = new DelayedAgent();
+            var repositories = new RepositoryCatalog([]);
+            var tools = new EngineeringToolsService(new StubPassenger());
+            var issueWorkflow = new IssueWorkflow(new AgentWorkflow(runtimeFixture, runtime), repositories);
+            var model = new WorkspaceViewModel(delayed, repositories, issueWorkflow,
+                runtime, tools, fixture.Service);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Prompt = "Original workspace analysis";
+            var run = model.AnalyzeCommand.ExecuteAsync(null);
+            await delayed.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            await model.Browser.OpenFolderAsync(next).ConfigureAwait(true);
+            delayed.Result.SetResult(new(RuntimeKind.Codex, null, null, null, null, AgentRunStatus.Completed,
+                false, "Old workspace result", [], null));
+            await run.ConfigureAwait(true);
+            await Assert.That(model.Output).IsEqualTo("");
+            await Assert.That(model.Prompt).IsEqualTo("");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private sealed class DelayedAgent : IAgentService
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<AgentRunResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<AgentRunResult> AnalyzeAsync(string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress,
+            CancellationToken cancellationToken)
+        {
+            Started.TrySetResult();
+            return Result.Task;
+        }
+    }
+
+    private sealed class StubPassenger : IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
+        }
     }
 }

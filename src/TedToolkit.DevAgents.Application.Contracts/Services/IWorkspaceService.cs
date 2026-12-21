@@ -8,7 +8,15 @@ public interface IWorkspaceService
 
     event EventHandler? StateChanged;
 
-    Task OpenAsync(string root, bool create, CancellationToken cancellationToken);
+    Task OpenAsync(string root, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<RecentWorkspace>> ReadRecentWorkspacesAsync(CancellationToken cancellationToken);
+
+    Task ForgetRecentWorkspaceAsync(string path, CancellationToken cancellationToken);
+
+    Task DiscoverAsync(CancellationToken cancellationToken);
+
+    string ResolveExecutionDirectory(string? relativePath);
 
     Task CloseAsync(CancellationToken cancellationToken);
 

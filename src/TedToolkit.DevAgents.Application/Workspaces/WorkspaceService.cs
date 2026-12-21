@@ -12,7 +12,7 @@ namespace TedToolkit.DevAgents.Application.Workspaces;
 
 [Singleton<IWorkspaceService>]
 public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
-    IGitHubProjectProvider github, IGitCheckoutInspector git) : IWorkspaceService, IDisposable
+    IGitHubProjectProvider github, IGitCheckoutInspector git, IWorkspaceHistoryStore history) : IWorkspaceService, IDisposable
 {
     private static readonly Uri _githubEndpoint = new("https://api.github.com/");
 
@@ -30,7 +30,9 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
 
     private string? _root;
 
-    private WorkspaceState _state = new(null, null, [], []);
+    private IReadOnlyList<GitCheckout> _discovered = [];
+
+    private WorkspaceState _state = new(null, null, [], [], []);
 
     public WorkspaceState State
     {
@@ -42,10 +44,10 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
 
     public event EventHandler? StateChanged;
 
-    public async Task OpenAsync(string root, bool create, CancellationToken cancellationToken)
+    public async Task OpenAsync(string root, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
-        root = Path.GetFullPath(root);
+        root = WorkspacePaths.Resolve(Path.GetFullPath(root), ".");
         if (!Directory.Exists(root))
         {
             throw new DirectoryNotFoundException("Choose an existing workspace folder.");
@@ -54,34 +56,65 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var document = await manifests.ReadAsync(root, cancellationToken).ConfigureAwait(false);
-            if (document is null)
-            {
-                if (!create)
-                {
-                    throw new InvalidOperationException("No workspace manifest exists. Choose Create workspace.");
-                }
-
-                document = await manifests.WriteAsync(root, new(1, Guid.NewGuid(), [], []), null, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            else if (create)
-            {
-                throw new InvalidOperationException("A workspace already exists. Choose Open workspace.");
-            }
+            var discovered = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
+            var document = await manifests.ReadAsync(root, cancellationToken).ConfigureAwait(false)
+                ?? await manifests.WriteAsync(root, new(1, Guid.NewGuid(), [], []), null, cancellationToken).ConfigureAwait(false);
 
             Reset();
             _root = root;
             _document = document;
+            _discovered = discovered;
             foreach (var project in document.Manifest.Projects)
             {
                 _slots.Add(project.Identity, new(project));
             }
 
-            foreach (var connection in document.Manifest.Connections.Where(item =>
-                document.Manifest.Projects.All(project => project.ConnectionId != item.Id)))
+            Publish();
+            foreach (var connection in document.Manifest.Connections)
             {
-                await RestoreConnectionAsync(connection, cancellationToken).ConfigureAwait(false);
+                await AttachDiscoveredProjectsAsync(connection, cancellationToken).ConfigureAwait(false);
+            }
+
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        try
+        {
+            await history.RememberAsync(root, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // Recent history is optional; workspace registration is already durable.
+        }
+
+        await RefreshDueAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyList<RecentWorkspace>> ReadRecentWorkspacesAsync(CancellationToken cancellationToken)
+    {
+        return history.ReadAsync(cancellationToken);
+    }
+
+    public Task ForgetRecentWorkspaceAsync(string path, CancellationToken cancellationToken)
+    {
+        return history.ForgetAsync(path, cancellationToken);
+    }
+
+    public async Task DiscoverAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var manifest = RequireManifest();
+            _discovered = await git.DiscoverAsync(_root!, cancellationToken).ConfigureAwait(false);
+            Publish();
+            foreach (var connection in manifest.Connections)
+            {
+                await AttachDiscoveredProjectsAsync(connection, cancellationToken).ConfigureAwait(false);
             }
 
             Publish();
@@ -92,6 +125,25 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         }
 
         await RefreshDueAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public string ResolveExecutionDirectory(string? relativePath)
+    {
+        var state = State;
+        var root = state.Root ?? throw new InvalidOperationException("Open a workspace first.");
+        if (relativePath is not null && state.DiscoveredCheckouts.All(item => item.RelativePath != relativePath)
+            && state.Projects.All(item => item.Registration.CheckoutPath != relativePath))
+        {
+            throw new InvalidOperationException("The selected project is no longer in the workspace.");
+        }
+
+        var directory = WorkspacePaths.Resolve(root, relativePath ?? ".");
+        if (!Directory.Exists(directory))
+        {
+            throw new DirectoryNotFoundException("The selected workspace or checkout is unavailable.");
+        }
+
+        return directory;
     }
 
     public async Task CloseAsync(CancellationToken cancellationToken)
@@ -160,6 +212,8 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
                 ReplaceSlot(project);
             }
 
+            Publish();
+            await AttachDiscoveredProjectsAsync(connection, cancellationToken).ConfigureAwait(false);
             Publish();
         }
         finally
@@ -617,26 +671,84 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         }
     }
 
-    private async Task RestoreConnectionAsync(GitHubConnection connection, CancellationToken cancellationToken)
+    private async Task AttachDiscoveredProjectsAsync(GitHubConnection connection, CancellationToken cancellationToken)
     {
+        string token;
         try
         {
-            var secret = await credentials.ReadAsync(connection.Id, cancellationToken).ConfigureAwait(false);
-            if (secret is null)
+            token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ProviderReadException exception)
+        {
+            foreach (var checkout in _discovered.Where(item => item.Remotes.Count > 0).ToArray())
             {
-                return;
+                UpdateDiscovered(checkout with { Diagnostic = exception.Message, });
             }
 
-            var account = await github.VerifyAccountAsync(secret.Token, cancellationToken).ConfigureAwait(false);
-            if (account.Id == connection.AccountId)
+            return;
+        }
+
+        foreach (var checkout in _discovered)
+        {
+            var manifest = RequireManifest();
+            if (manifest.Projects.Any(project => project.CheckoutPath == checkout.RelativePath))
             {
-                SetConnected(connection.Id, secret.SessionOnly);
+                continue;
+            }
+
+            try
+            {
+                var path = WorkspacePaths.Resolve(_root!, checkout.RelativePath);
+                var inspected = await git.InspectAsync(_root!, path, cancellationToken).ConfigureAwait(false);
+                UpdateDiscovered(inspected);
+                var remote = inspected.Remotes.FirstOrDefault(item => item.Name == "origin")
+                    ?? (inspected.Remotes.Count == 1 ? inspected.Remotes[0] : null);
+                if (remote is null)
+                {
+                    continue;
+                }
+
+                var repository = await github.FindRepositoryAsync(remote.FullName, token, cancellationToken).ConfigureAwait(false);
+                var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, _githubEndpoint, repository.Id);
+                if (manifest.Projects.Any(project => project.Identity == identity))
+                {
+                    UpdateDiscovered(inspected with { Diagnostic = "Repository already registered. Relink if needed.", });
+                    continue;
+                }
+
+                var project = new ProjectRegistration(identity, connection.Id, repository.OwnerId, repository.FullName,
+                    repository.DefaultBranch, inspected.RelativePath, remote.Name, null, IssueIntakeRule.Default, 60);
+                await SaveAsync(manifest with { Projects = [.. manifest.Projects, project,], }, cancellationToken)
+                    .ConfigureAwait(false);
+                ReplaceSlot(project);
+                Publish();
+            }
+            catch (ProviderReadException exception)
+            {
+                UpdateDiscovered(checkout with { Diagnostic = exception.Message, });
+                if (exception.AuthorityInvalid)
+                {
+                    InvalidateConnection(connection.Id);
+                    return;
+                }
+
+                if (exception.Transient)
+                {
+                    return;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException
+                or UnauthorizedAccessException)
+            {
+                UpdateDiscovered(checkout with { Diagnostic = "The checkout changed or is unavailable. Refresh Git projects.", });
             }
         }
-        catch (ProviderReadException)
-        {
-            // A connection without verified authority remains disconnected.
-        }
+    }
+
+    private void UpdateDiscovered(GitCheckout updated)
+    {
+        _discovered = _discovered.Select(item => item.RelativePath == updated.RelativePath ? updated : item).ToArray();
+        Publish();
     }
 
     private async Task<string> GetVerifiedTokenAsync(GitHubConnection connection, CancellationToken cancellationToken)
@@ -719,6 +831,7 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         }
 
         _slots.Clear();
+        _discovered = [];
         _connected.Clear();
         _sessionOnly.Clear();
         _root = null;
@@ -765,7 +878,8 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         var connections = _document?.Manifest.Connections.Select(item => new ConnectionObservation(item,
                 _connected.Contains(item.Id), _sessionOnly.Contains(item.Id)))
             .ToArray() ?? Array.Empty<ConnectionObservation>();
-        Volatile.Write(ref _state, new(_root, _document?.Manifest, connections, _slots.Values.Select(item => item.Observation).ToArray()));
+        Volatile.Write(ref _state, new(_root, _document?.Manifest, connections,
+            _slots.Values.Select(item => item.Observation).ToArray(), _discovered));
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 

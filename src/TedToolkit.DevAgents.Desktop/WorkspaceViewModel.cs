@@ -34,6 +34,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private Task? _preferenceSave;
 
+    private long _chatGeneration;
+
+    private string? _chatDirectory;
+
     public WorkspaceViewModel(IAgentService workflow, IRepositoryService repositories, IIssueService issues,
         IRuntimeService runtime, IEngineeringToolsService engineeringTools, IWorkspaceService workspace)
     {
@@ -43,6 +47,18 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _runtime = runtime;
         _engineeringTools = engineeringTools;
         Browser = new(workspace);
+        Browser.ContextChanging += (_, _) => ResetChatScope();
+        Browser.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(Browser.ActiveDirectory) || string.Equals(_chatDirectory, Browser.ActiveDirectory,
+                    StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _chatDirectory = Browser.ActiveDirectory;
+            ResetChatScope();
+        };
         ApiAddress = repositories.DefaultApiAddress(Platform);
         ApplyState(runtime.State);
         RefreshEngineeringTools();
@@ -83,7 +99,16 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial string Output { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIssueStatus))]
     public partial string IssueStatus { get; set; } = "";
+
+    public bool HasIssueStatus
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(IssueStatus);
+        }
+    }
 
     [ObservableProperty]
     public partial IReadOnlyList<RuntimeOption> ModelOptions { get; set; } = [];
@@ -559,15 +584,33 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
+    private void ResetChatScope()
+    {
+        _chatGeneration++;
+        AnalyzeCommand.Cancel();
+        CreateIssueCommand.Cancel();
+        Prompt = "";
+        Output = "";
+        IssueStatus = "";
+        RunStatus = "Idle";
+    }
+
     [RelayCommand(IncludeCancelCommand = true)]
     private async Task AnalyzeAsync(CancellationToken cancellationToken)
     {
+        if (!Browser.IsOpen)
+        {
+            RunStatus = "Open a workspace first.";
+            return;
+        }
+
+        var generation = _chatGeneration;
         RunStatus = "Running";
         Output = "";
         var receiving = true;
         var progress = new Progress<AgentRunEvent>(item =>
         {
-            if (!receiving || item.Text is not { } text)
+            if (!receiving || generation != _chatGeneration || item.Text is not { } text)
             {
                 return;
             }
@@ -576,18 +619,34 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         });
         try
         {
-            var result = await _workflow.AnalyzeAsync(WorkspaceDirectory, Prompt, progress, cancellationToken).ConfigureAwait(true);
+            var directory = Browser.ResolveActiveDirectory();
+            var result = await _workflow.AnalyzeAsync(directory, Prompt, progress, cancellationToken).ConfigureAwait(true);
+            if (generation != _chatGeneration)
+            {
+                return;
+            }
+
             receiving = false;
             Output = result.FinalResponse ?? result.Diagnostic ?? "";
             RunStatus = $"Turn {result.Status} · {result.ToolCalls.Count} MCP calls";
         }
         catch (OperationCanceledException)
         {
+            if (generation != _chatGeneration)
+            {
+                return;
+            }
+
             RunStatus = cancellationToken.IsCancellationRequested ? "Canceled" : "Timed out";
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or InvalidOperationException
             or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
         {
+            if (generation != _chatGeneration)
+            {
+                return;
+            }
+
             Output = exception.Message;
             RunStatus = "Failed";
         }
@@ -600,17 +659,35 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [RelayCommand(IncludeCancelCommand = true)]
     private async Task CreateIssueAsync(CancellationToken cancellationToken)
     {
+        if (!Browser.IsOpen)
+        {
+            IssueStatus = "Open a workspace first.";
+            return;
+        }
+
+        var generation = _chatGeneration;
         IssueStatus = "Planning issue...";
         try
         {
             var repository = new RepositoryReference(Platform, new Uri(ApiAddress, UriKind.Absolute), Project, CredentialVariable);
-            var result = await _issues.CreateAsync(repository, WorkspaceDirectory, Prompt, cancellationToken).ConfigureAwait(true);
+            var directory = Browser.ResolveActiveDirectory();
+            var result = await _issues.CreateAsync(repository, directory, Prompt, cancellationToken).ConfigureAwait(true);
+            if (generation != _chatGeneration)
+            {
+                return;
+            }
+
             IssueStatus = $"{(result.Created ? "Created" : "Reused")} #{result.Issue.Number}: {result.Issue.Title}";
             Output = $"{result.Issue.WebUrl}\n\n{result.Issue.Body}";
         }
         catch (Exception exception) when (exception is ArgumentException or UriFormatException or HttpRequestException
             or InvalidOperationException or IOException or System.Text.Json.JsonException or OperationCanceledException)
         {
+            if (generation != _chatGeneration)
+            {
+                return;
+            }
+
             IssueStatus = exception.Message;
         }
     }
