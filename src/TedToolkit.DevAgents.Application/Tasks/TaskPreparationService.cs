@@ -93,8 +93,15 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             var targetRevisions = Revisions(targets);
             await workspace.CommitTaskContextAsync(context, targetRevisions, cancellation =>
             {
-                var admission = VerifiedTaskAdmission.Create(claim.Data, data, result, context, targetRevisions,
-                    result.Attempts.Count > preparation.Attempts.Count, time.GetUtcNow());
+                var plannerResult = result.Attempts.Count > preparation.Attempts.Count;
+                if (!plannerResult && !data.Tasks.Any(task => result.TaskIds.Contains(task.Id)
+                    && targetRevisions.TryGetValue(task.Current.TargetBranch, out var target) && target == task.Current.PlanningRevision))
+                {
+                    return claim.WriteAsync(data, cancellation);
+                }
+
+                var admission = VerifiedTaskAdmission.Create(claim.Data, data, result, context, targetRevisions, plannerResult,
+                    time.GetUtcNow());
                 return claim.AdmitAsync(admission, cancellation);
             }, cancellationToken).ConfigureAwait(false);
             return claim.Data.Preparations.Single(item => item.Id == result.Id);
@@ -173,13 +180,13 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
                 }
             }
 
-            PreparationQuestion[] questions = [];
+            var revisions = Revisions(targets);
             if (preparation.Queue)
             {
-                var revisions = Revisions(targets);
                 TaskAdmission.QueueCompleteSelection(tasks, preparation.Sources, revisions);
-                questions = TaskAdmission.QueueContextQuestions(tasks, preparation.Sources, revisions);
             }
+
+            var questions = TaskAdmission.PlanningContextQuestions(tasks, preparation.Sources, revisions);
 
             return WithPreparation(data with { Tasks = tasks.ToArray(), }, preparation with
             {

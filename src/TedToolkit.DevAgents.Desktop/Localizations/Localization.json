@@ -282,6 +282,7 @@
     "CheckUniqueIdentityAndIntent": "Unique Task identity and intent",
     "CheckPrerequisiteGraph": "Valid prerequisite graph",
     "CheckAtomicAdmission": "Atomic admission",
+    "CheckAtomicPreparation": "Atomic preparation (no Task admitted)",
     "CheckStructuredPlannerResult": "Structured Planner result",
     "CheckExistingCoverage": "Existing coverage revalidated",
     "PrepareAndQueue": "Prepare & queue",

@@ -229,6 +229,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 || preparation.Sources.Select(item => item.Issue.Id).Distinct().Count() != preparation.Sources.Count
                 || preparation.TaskIds?.All(ids.Contains) != true
                 || preparation.TaskIds.Distinct().Count() != preparation.TaskIds.Count
+                || (preparation.Status == PreparationStatus.Prepared && (preparation.TaskIds.Count == 0
+                    || preparation.Receipts is not { Count: > 0, } || preparation.Receipts[^1]?.TaskRevisions is not { Count: > 0, }))
                 || preparation.Attempts?.Any(item => !ValidAttempt(item)) != false
                 || preparation.Questions?.Any(item =>
                     item is null || string.IsNullOrWhiteSpace(item.Question)
@@ -277,20 +279,24 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         var tasks = data.Tasks.ToDictionary(task => task.Id);
         var receiptIds = new HashSet<Guid>();
         var verifiedRevisions = new HashSet<(Guid TaskId, int Revision)>();
+        var inventories = data.Inventories.ToDictionary(item => (item.Source.Issue.Id, item.Source.Revision));
+        var verifiedInventories = new HashSet<(long IssueId, string Revision)>();
         foreach (var preparation in data.Preparations)
         {
             foreach (var receipt in preparation.Receipts ?? [])
             {
                 ValidateReceipt(data, preparation, receipt, receiptIds, tasks, verifiedRevisions);
+                ValidateInventoryEvidence(receipt, inventories, verifiedInventories);
             }
         }
 
-        if (data.Tasks.All(task => task.Revisions.All(definition => verifiedRevisions.Contains((task.Id, definition.Revision)))))
+        if (verifiedInventories.Count == inventories.Count
+            && data.Tasks.All(task => task.Revisions.All(definition => verifiedRevisions.Contains((task.Id, definition.Revision)))))
         {
             return;
         }
 
-        throw new InvalidDataException("A Task revision has no verified preparation receipt.");
+        throw new InvalidDataException("A Task revision or source inventory has no verified preparation receipt.");
     }
 
     private static void ValidateReceipt(TaskProjectData data, TaskPreparation preparation, PreparationReceipt receipt,
@@ -302,15 +308,15 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             || receipt.Targets is not { Count: > 0, } || receipt.Targets.Any(item => item is null
                 || string.IsNullOrWhiteSpace(item.Branch) || string.IsNullOrWhiteSpace(item.Revision))
             || receipt.Targets.Select(item => item.Branch).Distinct(StringComparer.Ordinal).Count() != receipt.Targets.Count
-            || receipt.TaskRevisions is null || receipt.Checks is null)
+            || receipt.TaskRevisions is null || receipt.Checks is null || receipt.Inventories is null)
         {
             throw new InvalidDataException("A preparation receipt has an invalid identity or input context.");
         }
 
         var planner = receipt.ProposalDigest is not null;
-        if (!receipt.Checks.SequenceEqual(VerifiedTaskAdmission.Checks(planner))
-            || (planner && !preparation.Attempts.Any(attempt => attempt.StructuredProposal is { } proposal
-                && VerifiedTaskAdmission.ProposalDigest(proposal) == receipt.ProposalDigest)))
+        if (!receipt.Checks.SequenceEqual(VerifiedTaskAdmission.Checks(planner, receipt.TaskRevisions.Count > 0))
+            || (planner && !preparation.Attempts.Any(attempt => MatchesAttempt(attempt, receipt)))
+            || (!planner && (receipt.AttemptDigest is not null || receipt.TaskRevisions.Count == 0)))
         {
             throw new InvalidDataException("A preparation receipt has invalid verified checks or proposal binding.");
         }
@@ -326,15 +332,40 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
             var definition = task.Revisions.SingleOrDefault(item => item.Revision == reference.DefinitionRevision);
             if (definition is null || reference.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition)
-                || !definition.Sources.Any(source => receipt.Sources.Contains(new(source.Snapshot.Issue.Id, source.Snapshot.Revision))))
+                || !definition.Sources.Any(source => receipt.Sources.Contains(new(source.Snapshot.Issue.Id, source.Snapshot.Revision)))
+                || !receipt.Targets.Any(target => target.Branch == definition.TargetBranch
+                    && target.Revision == definition.PlanningRevision))
             {
                 throw new InvalidDataException("A preparation receipt does not bind to its Task definition and source revision.");
             }
 
-            if (receipt.Targets.Any(target => target.Branch == definition.TargetBranch && target.Revision == definition.PlanningRevision))
+            verifiedRevisions.Add((task.Id, definition.Revision));
+        }
+    }
+
+    private static bool MatchesAttempt(PreparationAttempt attempt, PreparationReceipt receipt)
+    {
+        return attempt.StructuredProposal is { } proposal && VerifiedTaskAdmission.ProposalDigest(proposal) == receipt.ProposalDigest
+            && VerifiedTaskAdmission.AttemptDigest(attempt) == receipt.AttemptDigest && attempt.Diagnostic is null
+            && attempt.ToolCalls?.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed) == true
+            && attempt.Targets?.OrderBy(item => item.Branch, StringComparer.Ordinal).SequenceEqual(receipt.Targets) == true;
+    }
+
+    private static void ValidateInventoryEvidence(PreparationReceipt receipt,
+        Dictionary<(long IssueId, string Revision), RequirementInventory> inventories, HashSet<(long IssueId, string Revision)> verified)
+    {
+        var referenced = new HashSet<(long IssueId, string Revision)>();
+        foreach (var reference in receipt.Inventories)
+        {
+            if (reference is null || !receipt.Sources.Contains(new(reference.IssueId, reference.SourceRevision))
+                || !referenced.Add((reference.IssueId, reference.SourceRevision))
+                || !inventories.TryGetValue((reference.IssueId, reference.SourceRevision), out var inventory)
+                || VerifiedTaskAdmission.InventoryDigest(inventory) != reference.InventoryDigest)
             {
-                verifiedRevisions.Add((task.Id, definition.Revision));
+                throw new InvalidDataException("A preparation receipt does not bind to its frozen source inventory.");
             }
+
+            verified.Add((reference.IssueId, reference.SourceRevision));
         }
     }
 }

@@ -423,6 +423,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             PreparationCheck.UniqueIdentityAndIntent => Localization.Tasks.CheckUniqueIdentityAndIntent,
             PreparationCheck.PrerequisiteGraph => Localization.Tasks.CheckPrerequisiteGraph,
             PreparationCheck.AtomicAdmission => Localization.Tasks.CheckAtomicAdmission,
+            PreparationCheck.AtomicPreparation => Localization.Tasks.CheckAtomicPreparation,
             PreparationCheck.StructuredPlannerResult => Localization.Tasks.CheckStructuredPlannerResult,
             PreparationCheck.ExistingCoverage => Localization.Tasks.CheckExistingCoverage,
             _ => check.ToString(),

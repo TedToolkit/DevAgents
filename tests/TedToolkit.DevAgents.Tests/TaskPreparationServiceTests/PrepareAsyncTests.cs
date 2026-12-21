@@ -74,10 +74,25 @@ internal sealed class PrepareAsyncTests
             .ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(PreparationStatus.NeedsInput);
         await Assert.That(result.Questions.Single().Question).IsEqualTo("What result is required?");
+        var receipt = result.Receipts!.Single();
+        await Assert.That(receipt.TaskRevisions.Count).IsEqualTo(0);
+        await Assert.That(receipt.Checks).Contains(PreparationCheck.AtomicPreparation);
+        await Assert.That(receipt.Checks.Contains(PreparationCheck.AtomicAdmission)).IsFalse();
+        await Assert.That(receipt.Inventories.Single().IssueId).IsEqualTo(source.Issue.Id);
         var restored = await new TaskPreparationService(fixture.Service, new TaskProjectStore(statePath), agents, TimeProvider.System)
             .ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(restored.Tasks.Count).IsEqualTo(0);
         await Assert.That(restored.Preparations.Single().Id).IsEqualTo(result.Id);
+        var claim = await new TaskProjectStore(statePath).ClaimAsync(fixture.Service.State.Manifest!.WorkspaceId, project,
+            CancellationToken.None).ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var state = claim.Data;
+            var inventory = state.Inventories.Single();
+            var altered = inventory with { Requirements = [inventory.Requirements.Single() with { Kind = TaskCriterionKind.Frame, },], };
+            await Assert.That(() => claim.WriteAsync(state with { Inventories = [altered,], }, CancellationToken.None))
+                .Throws<InvalidOperationException>();
+        }
     }
 
     /// <summary>
@@ -160,6 +175,11 @@ internal sealed class PrepareAsyncTests
             .ConfigureAwait(false);
         fixture.Issues = [source.Issue with { Body = "Changed requirements", },];
         await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var updated = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var retry = await service.PrepareAsync(project, [new(updated.Issue.Id, updated.Revision),], true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That(retry.Receipts).IsNull();
         await Assert.That(() => service.QueueAsync(project, prepared.TaskIds.Single(), CancellationToken.None))
             .Throws<InvalidOperationException>();
         var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
@@ -269,6 +289,7 @@ internal sealed class PrepareAsyncTests
         var retry = await service.PrepareAsync(project, selection, true, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(retry.Status).IsEqualTo(PreparationStatus.NeedsInput);
         await Assert.That(retry.TaskIds.Single()).IsEqualTo(first.TaskIds.Single());
+        await Assert.That(retry.Receipts!.Single().Id).IsEqualTo(first.Receipts!.Single().Id);
         await Assert.That(retry.Questions.Single().Question.Contains("target planning revision changed", StringComparison.Ordinal))
             .IsTrue();
         var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
@@ -303,14 +324,45 @@ internal sealed class PrepareAsyncTests
             var current = claim.Data;
             await Assert.That(() => claim.WriteAsync(current with { Preparations = [corrupted,], }, CancellationToken.None))
                 .Throws<InvalidOperationException>();
+            var changedAttempt = prepared.Attempts.Single() with { ToolCalls = [], SessionId = "changed", };
+            var alteredAttempt = prepared with { Attempts = [changedAttempt,], };
+            await Assert.That(() => claim.WriteAsync(current with { Preparations = [alteredAttempt,], }, CancellationToken.None))
+                .Throws<InvalidOperationException>();
+            var inventory = current.Inventories.Single();
+            var changedInventory = inventory with { Requirements = [.. inventory.Requirements, new("added", "Other", "main"),], };
+            await Assert.That(() => claim.WriteAsync(current with { Inventories = [changedInventory,], }, CancellationToken.None))
+                .Throws<InvalidOperationException>();
             await Assert.That(claim.Data.Preparations.Single().Receipts!.Single().Id).IsEqualTo(receipt.Id);
             var duplicate = current.Tasks.Single() with { Id = Guid.NewGuid(), Number = current.Tasks.Single().Number + 1, };
             await Assert.That(() => claim.WriteAsync(current with { Tasks = [.. current.Tasks, duplicate,], }, CancellationToken.None))
                 .Throws<InvalidOperationException>();
+
+            var context = await fixture.Service.CaptureTaskContextAsync(project, [new(source.Issue.Id, source.Revision),],
+                CancellationToken.None).ConfigureAwait(false);
+            var targets = new Dictionary<string, string>(StringComparer.Ordinal) { [context.Target.Branch] = context.Target.Revision, };
+            var admission = VerifiedTaskAdmission.Create(current, current, prepared, context, targets, false, DateTimeOffset.UtcNow);
+            var materialized = admission.Materialize();
+            var task = materialized.Tasks.Single();
+            var forged = task.Current with { Objective = "Changed after admission", };
+            ((IList<PreparedTask>)materialized.Tasks)[0] = task with { Revisions = [forged,], };
+            var materializedRequest = materialized.Preparations.Single();
+            var forgedReceipts = materializedRequest.Receipts!.Select(item => item with
+            {
+                TaskRevisions = [new(task.Id, forged.Revision, VerifiedTaskAdmission.DefinitionDigest(forged)),],
+            }).ToArray();
+            ((IList<TaskPreparation>)materialized.Preparations)[0] = materializedRequest with { Receipts = forgedReceipts, };
+            await claim.AdmitAsync(admission, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(claim.Data.Tasks.Single().Current.Objective).IsEqualTo(task.Current.Objective);
+            await Assert.That(claim.Data.Preparations.Single().Receipts!.Count).IsEqualTo(2);
         }
 
         var file = Directory.EnumerateFiles(path, "*.json", SearchOption.AllDirectories).Single();
-        var node = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false))!;
+        var original = await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false);
+        var node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        node["preparations"]![0]!["attempts"]![0]!["sessionId"] = "changed";
+        await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
         node["preparations"]![0]!["receipts"]![0]!["taskRevisions"]![0]!["definitionDigest"] = "changed";
         var invalid = node.ToJsonString();
         await File.WriteAllTextAsync(file, invalid, CancellationToken.None).ConfigureAwait(false);

@@ -282,6 +282,7 @@
     "CheckUniqueIdentityAndIntent": "任务身份与交付意图唯一",
     "CheckPrerequisiteGraph": "前置依赖图有效",
     "CheckAtomicAdmission": "原子接纳",
+    "CheckAtomicPreparation": "原子准备（未接纳任务）",
     "CheckStructuredPlannerResult": "结构化 Planner 结果",
     "CheckExistingCoverage": "已重新验证现有覆盖",
     "PrepareAndQueue": "准备并入队",

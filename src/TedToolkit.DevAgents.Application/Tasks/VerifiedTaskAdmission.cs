@@ -10,13 +10,19 @@ public sealed class VerifiedTaskAdmission
 {
     private readonly string _priorDigest;
 
+    private readonly byte[] _snapshot;
+
     private VerifiedTaskAdmission(TaskProjectData data, string priorDigest)
     {
-        Data = data;
+        _snapshot = JsonSerializer.SerializeToUtf8Bytes(data, PlannerJsonContext.Default.TaskProjectData);
         _priorDigest = priorDigest;
     }
 
-    public TaskProjectData Data { get; }
+    public TaskProjectData Materialize()
+    {
+        return JsonSerializer.Deserialize(_snapshot, PlannerJsonContext.Default.TaskProjectData)
+            ?? throw new InvalidDataException("Verified Task state could not be reconstructed.");
+    }
 
     internal static VerifiedTaskAdmission Create(TaskProjectData previous, TaskProjectData candidate, TaskPreparation preparation,
         TaskWorkspaceContext context, IReadOnlyDictionary<string, string> targets, bool plannerResult, in DateTimeOffset verifiedAt)
@@ -30,14 +36,29 @@ public sealed class VerifiedTaskAdmission
         }
 
         ValidateNewRevisions(previous, candidate, preparation, targets);
-        var references = candidate.Tasks.Where(task => preparation.TaskIds.Contains(task.Id))
+        if (!PreservesInventories(previous, candidate))
+        {
+            throw new InvalidDataException("Preparation changed a frozen source requirement inventory.");
+        }
+
+        var references = candidate.Tasks.Where(task => preparation.TaskIds.Contains(task.Id)
+                && targets.TryGetValue(task.Current.TargetBranch, out var target) && target == task.Current.PlanningRevision)
             .Select(task => new PreparationTaskRevision(task.Id, task.Current.Revision, DefinitionDigest(task.Current))).ToArray();
-        var proposal = plannerResult ? (preparation.Attempts.Count > 0 ? preparation.Attempts[^1].StructuredProposal : null)
-            ?? throw new InvalidDataException("A verified Planner admission requires its structured result.") : null;
+        var attempt = plannerResult && preparation.Attempts.Count > 0 ? preparation.Attempts[^1] : null;
+        var proposal = attempt?.StructuredProposal;
+        if ((plannerResult && proposal is null) || (!plannerResult && references.Length == 0))
+        {
+            throw new InvalidDataException("Verified preparation requires an accepted Planner result or current existing coverage.");
+        }
+
+        var sources = Selection(preparation.Sources);
+        var inventories = candidate.Inventories.Where(item => sources.Contains(new(item.Source.Issue.Id, item.Source.Revision)))
+            .Select(item => new PreparationInventoryRevision(item.Source.Issue.Id, item.Source.Revision, InventoryDigest(item))).ToArray();
         var proof = new PreparationReceipt(1, Guid.NewGuid(), preparation.Id, context.WorkspaceId, context.Registration.Identity,
-            verifiedAt, Selection(preparation.Sources),
+            verifiedAt, sources,
             targets.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => new PreparationTarget(item.Key, item.Value)).ToArray(),
-            proposal is null ? null : ProposalDigest(proposal), references, Checks(plannerResult));
+            proposal is null ? null : ProposalDigest(proposal), attempt is null ? null : AttemptDigest(attempt), references,
+            inventories, Checks(plannerResult, references.Length > 0));
         var existing = previous.Preparations.SingleOrDefault(item => item.Id == preparation.Id)?.Receipts ?? [];
         var accepted = preparation with { Receipts = [.. existing, proof,], };
         var data = candidate with
@@ -65,7 +86,8 @@ public sealed class VerifiedTaskAdmission
         ArgumentNullException.ThrowIfNull(updated);
         if (current.Tasks.Count == updated.Tasks.Count && !current.Tasks.Any(task =>
                 updated.Tasks.All(next => !SameRevisions(task, next)))
-            && !current.Preparations.Any(request => updated.Preparations.All(next => !SameReceipts(request, next)))
+            && current.Inventories.Count == updated.Inventories.Count && PreservesInventories(current, updated)
+            && !current.Preparations.Any(request => updated.Preparations.All(next => !PreservesRequest(request, next)))
             && !updated.Preparations.Any(request => current.Preparations.All(previous => previous.Id != request.Id)
                 && request.Receipts is { Count: > 0, }))
         {
@@ -85,11 +107,22 @@ public sealed class VerifiedTaskAdmission
         return Digest(Encoding.UTF8.GetBytes(proposal));
     }
 
-    internal static PreparationCheck[] Checks(bool plannerResult)
+    internal static PreparationCheck[] Checks(bool plannerResult, bool admittedTasks)
     {
         return [PreparationCheck.SourceAuthority, PreparationCheck.TargetContext, PreparationCheck.Coverage,
-            PreparationCheck.UniqueIdentityAndIntent, PreparationCheck.PrerequisiteGraph, PreparationCheck.AtomicAdmission,
+            PreparationCheck.UniqueIdentityAndIntent, PreparationCheck.PrerequisiteGraph,
+            admittedTasks ? PreparationCheck.AtomicAdmission : PreparationCheck.AtomicPreparation,
             plannerResult ? PreparationCheck.StructuredPlannerResult : PreparationCheck.ExistingCoverage,];
+    }
+
+    internal static string AttemptDigest(PreparationAttempt attempt)
+    {
+        return Digest(JsonSerializer.SerializeToUtf8Bytes(attempt, PlannerJsonContext.Default.PreparationAttempt));
+    }
+
+    internal static string InventoryDigest(RequirementInventory inventory)
+    {
+        return Digest(JsonSerializer.SerializeToUtf8Bytes(inventory, PlannerJsonContext.Default.RequirementInventory));
     }
 
     internal static TaskIssueSelection[] Selection(IReadOnlyList<ObservedIssue> sources)
@@ -154,10 +187,41 @@ public sealed class VerifiedTaskAdmission
         return previous.Revisions.Count == next.Revisions.Count && PreservesRevisionPrefix(previous, next);
     }
 
-    private static bool SameReceipts(TaskPreparation previous, TaskPreparation next)
+    private static bool PreservesInventories(TaskProjectData previous, TaskProjectData next)
+    {
+        return previous.Inventories.Select(InventoryDigest)
+            .SequenceEqual(next.Inventories.Take(previous.Inventories.Count).Select(InventoryDigest));
+    }
+
+    private static bool PreservesRequest(TaskPreparation previous, TaskPreparation next)
     {
         return previous.Id == next.Id && (previous.Receipts ?? []).Select(ReceiptDigest)
-            .SequenceEqual((next.Receipts ?? []).Select(ReceiptDigest));
+            .SequenceEqual((next.Receipts ?? []).Select(ReceiptDigest)) && PreservesAttempts(previous.Attempts, next.Attempts);
+    }
+
+    private static bool PreservesAttempts(IReadOnlyList<PreparationAttempt> previous, IReadOnlyList<PreparationAttempt> next)
+    {
+        if (next.Count < previous.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < previous.Count; index++)
+        {
+            var prior = previous[index];
+            var current = next[index];
+            if (index == previous.Count - 1 && prior.StructuredProposal is null)
+            {
+                current = current with { StructuredProposal = null, };
+            }
+
+            if (AttemptDigest(prior) != AttemptDigest(current))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static string ReceiptDigest(PreparationReceipt receipt)

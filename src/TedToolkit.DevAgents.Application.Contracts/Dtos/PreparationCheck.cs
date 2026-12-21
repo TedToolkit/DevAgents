@@ -17,4 +17,6 @@ public enum PreparationCheck
     StructuredPlannerResult = 6,
 
     ExistingCoverage = 7,
+
+    AtomicPreparation = 8,
 }

@@ -102,8 +102,9 @@ internal sealed class TaskAdmission
         if (_preparation.Queue)
         {
             QueueCompleteSelection(_tasks, _preparation.Sources, _targets);
-            questions.AddRange(QueueContextQuestions(_tasks, _preparation.Sources, _targets));
         }
+
+        questions.AddRange(PlanningContextQuestions(_tasks, _preparation.Sources, _targets));
 
         var result = _preparation with
         {
@@ -146,15 +147,16 @@ internal sealed class TaskAdmission
         }
     }
 
-    internal static PreparationQuestion[] QueueContextQuestions(IReadOnlyList<PreparedTask> tasks, IReadOnlyList<ObservedIssue> sources,
+    internal static PreparationQuestion[] PlanningContextQuestions(IReadOnlyList<PreparedTask> tasks, IReadOnlyList<ObservedIssue> sources,
         IReadOnlyDictionary<string, string> targets)
     {
         var selected = sources.Select(source => (source.Issue.Id, source.Revision)).ToHashSet();
-        return tasks.Where(task => task.QueueOrder is null
-                && task.Current.Sources.All(source => selected.Contains((source.Snapshot.Issue.Id, source.Snapshot.Revision)))
-                && (!targets.TryGetValue(task.Current.TargetBranch, out var revision) || revision != task.Current.PlanningRevision))
-            .SelectMany(task => task.Current.Sources.Select(source => new PreparationQuestion(source.Snapshot.Issue.Id, "",
-                $"Task {task.Reference}'s target planning revision changed. Reconcile its definition before queueing."))).ToArray();
+        return tasks.Where(task => !targets.TryGetValue(task.Current.TargetBranch, out var revision)
+                || revision != task.Current.PlanningRevision)
+            .SelectMany(task => task.Current.Sources.Where(source =>
+                    selected.Contains((source.Snapshot.Issue.Id, source.Snapshot.Revision)))
+                .Select(source => new PreparationQuestion(source.Snapshot.Issue.Id, "",
+                    $"Task {task.Reference}'s target planning revision changed. Reconcile its definition."))).ToArray();
     }
 
     private void ReadInventories(IReadOnlyList<PlannerProposal.Inventory> inventories)

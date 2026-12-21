@@ -154,7 +154,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
         public Task AdmitAsync(VerifiedTaskAdmission admission, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(admission);
-            return WriteCoreAsync(admission.Data, admission, cancellationToken);
+            return WriteCoreAsync(admission.Materialize(), admission, cancellationToken);
         }
 
         private async Task WriteCoreAsync(TaskProjectData data, VerifiedTaskAdmission? admission, CancellationToken cancellationToken)
