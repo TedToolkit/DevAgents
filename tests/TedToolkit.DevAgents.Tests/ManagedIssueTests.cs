@@ -1,0 +1,168 @@
+// -----------------------------------------------------------------------
+// <copyright file="ManagedIssueTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Issues;
+using TedToolkit.DevAgents.Infrastructure.Issues;
+using TedToolkit.DevAgents.Infrastructure.Tasks;
+
+namespace TedToolkit.DevAgents.Tests;
+
+internal sealed class ManagedIssueTests
+{
+    private static readonly string[] _candidates = ["candidate-a", "candidate-b",];
+
+    [Test]
+    public async Task PersistsIndependentIssueAndReviewSequencesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var service = Service(fixture, runtimeFixture, runtime);
+        var reads = await Task.WhenAll(service.ReadAsync(project, CancellationToken.None),
+            service.ReadAsync(project, CancellationToken.None)).ConfigureAwait(false);
+        await Assert.That(reads[0].Single().Reference).IsEqualTo("#1");
+        await Assert.That(reads[1].Single().Id).IsEqualTo(reads[0].Single().Id);
+
+        var url = new Uri("https://github.com/owner/repo/pull/14");
+        var reviews = await Task.WhenAll(
+            service.ObserveReviewAsync(project, 1001, 14, url, "candidate-a", CancellationToken.None),
+            service.ObserveReviewAsync(project, 1001, 14, url, "candidate-a", CancellationToken.None)).ConfigureAwait(false);
+        await Assert.That(reviews[0].Reference).IsEqualTo("!1");
+        await Assert.That(reviews[1].Id).IsEqualTo(reviews[0].Id);
+        var updated = await service.ObserveReviewAsync(project, 1001, 17, url, "candidate-b", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(updated.Id).IsEqualTo(reviews[0].Id);
+        await Assert.That(updated.CandidateRevisions).IsEquivalentTo(_candidates);
+
+        fixture.Issues = [fixture.Issues[0] with { Number = 11, Url = new("https://github.com/owner/repo/issues/11"),
+            UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(1), },
+            fixture.Issues[0] with { Id = 92, Number = 4, },];
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var reopened = Service(fixture, runtimeFixture, runtime);
+        var issues = await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(issues.Single(item => item.Source.Issue.Id == 91).Reference).IsEqualTo("#1");
+        await Assert.That(issues.Single(item => item.Source.Issue.Id == 92).Reference).IsEqualTo("#2");
+        await Assert.That((await reopened.ReadReviewsAsync(project, CancellationToken.None).ConfigureAwait(false)).Single().Id)
+            .IsEqualTo(1);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task PersistsDefinitionsAndReusesStableRequirementIdentitiesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var service = Service(fixture, runtimeFixture, runtime);
+        var issue = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        var analyzed = await service.AnalyzeAsync(project, issue.Id, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(analyzed.AnalysisState).IsEqualTo(ManagedIssueAnalysisState.Ready);
+        var first = analyzed.Current!;
+        await Assert.That(first.IssueId).IsEqualTo(issue.Id);
+        await Assert.That(first.Version).IsEqualTo(1);
+        await Assert.That(first.Source).IsEqualTo(issue.Source.Reference);
+        await Assert.That(first.Provenance.RunId).IsEqualTo("turn");
+        await Assert.That(first.Requirements.Select(item => item.Kind)).IsEquivalentTo(
+            new[] { TaskCriterionKind.Outcome, TaskCriterionKind.Frame, });
+
+        var revised = await service.AnalyzeAsync(project, issue.Id, "Clarify the checks.", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(revised.Current!.Version).IsEqualTo(2);
+        await Assert.That(revised.Current.Requirements.Select(item => item.Id)).IsEquivalentTo(first.Requirements.Select(item => item.Id));
+        await Assert.That(revised.Current.Provenance.Guidance).IsEqualTo("Clarify the checks.");
+        var reopened = Service(fixture, runtimeFixture, runtime);
+        var read = (await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(read.Definitions.Count).IsEqualTo(2);
+        await Assert.That(IssueDefinitionAnalysis.Digest(read.Definitions[0])).IsEqualTo(IssueDefinitionAnalysis.Digest(first));
+
+        fixture.Issues = [fixture.Issues[0] with { Body = "Changed requirements", UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(1), },];
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var stale = (await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(stale.IsStale).IsTrue();
+        await Assert.That(stale.Observations.Count).IsEqualTo(2);
+        await Assert.That(stale.Current!.Version).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task ImportsLegacyInventoryAndFencesAChangedDefinitionLeaseAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var service = Service(fixture, runtimeFixture, runtime);
+        var context = await fixture.Service.CaptureTaskContextAsync(project, [source.Reference,], CancellationToken.None)
+            .ConfigureAwait(false);
+        var inventory = new RequirementInventory(source.Reference, [new("legacy-key", "Implement the result", "main"),]);
+        var imported = (await service.EnsureCurrentAsync(context, [inventory,], CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(imported.Provenance.Imported).IsTrue();
+        await Assert.That(imported.Requirements.Single().Id).IsEqualTo("legacy-key");
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(0);
+        var reused = (await service.EnsureCurrentAsync(context, [], CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(IssueDefinitionAnalysis.Digest(reused)).IsEqualTo(IssueDefinitionAnalysis.Digest(imported));
+
+        var lease = await service.ClaimCurrentAsync(context, [imported,], CancellationToken.None).ConfigureAwait(false);
+        await lease.DisposeAsync().ConfigureAwait(false);
+        var revised = await service.AnalyzeAsync(project, imported.IssueId, "Add verification details.", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(revised.Current!.Version).IsEqualTo(2);
+        await Assert.That(revised.Current.Requirements[0].Id).IsEqualTo("legacy-key");
+        await Assert.That(async () =>
+        {
+            var stale = await service.ClaimCurrentAsync(context, [imported,], CancellationToken.None).ConfigureAwait(false);
+            await stale.DisposeAsync().ConfigureAwait(false);
+        }).Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task RejectsAnalysisIfNativeSourceChangesDuringTheRunAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var service = Service(fixture, runtimeFixture, runtime);
+        var issue = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        runtimeFixture.RunHook = (_, _) =>
+        {
+            fixture.Issues = [fixture.Issues[0] with
+                { Title = "Changed after capture", UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(1), },];
+            return Task.FromResult(runtimeFixture.Result);
+        };
+        var failed = await service.AnalyzeAsync(project, issue.Id, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(failed.Definitions.Count).IsEqualTo(0);
+        await Assert.That(failed.AnalysisState).IsEqualTo(ManagedIssueAnalysisState.Failed);
+        await Assert.That(failed.Diagnostic).IsNotNull();
+    }
+
+    private static RuntimeFixture CreateRuntime()
+    {
+        var fixture = new RuntimeFixture();
+        var draft = new IssueDefinitionDraft("Title", "Implement the result", "Background", ["Current area",], [],
+            [new("outcome", "Implement the result", "main"), new("frame", "Preserve existing behavior", "main", TaskCriterionKind.Frame),],
+            [new("c1", "outcome", "New result is observed", "Run the focused test", TaskCriterionKind.Outcome),
+                new("c2", "frame", "Existing behavior remains", "Run regression tests", TaskCriterionKind.Frame),], []);
+        fixture.Result = fixture.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(draft, IssueDefinitionJsonContext.Default.IssueDefinitionDraft),
+        };
+        return fixture;
+    }
+
+    private static ManagedIssueService Service(WorkspaceFixture fixture, RuntimeFixture runtimeFixture,
+        TedToolkit.DevAgents.Application.Runtimes.RuntimeService runtime)
+    {
+        return new(fixture.Service, new ManagedProjectStore(), new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
+            runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+    }
+}

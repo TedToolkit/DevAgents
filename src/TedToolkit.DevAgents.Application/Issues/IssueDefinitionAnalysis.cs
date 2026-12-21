@@ -117,6 +117,7 @@ internal static class IssueDefinitionAnalysis
         return provenance is not null && provenance.CreatedAt != default && !string.IsNullOrWhiteSpace(provenance.Branch)
             && provenance.ToolCalls is not null
             && (provenance.Imported || (provenance.Runtime is not null
+                && !string.IsNullOrWhiteSpace(provenance.TargetRevision) && !string.IsNullOrWhiteSpace(provenance.ContextDigest)
                 && provenance.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed)));
     }
 

@@ -30,12 +30,12 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
 
     public async Task<IReadOnlyList<ManagedIssue>> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
-        var observed = workspace.State.Projects.SingleOrDefault(item => item.Registration.Identity == project)
-            ?? throw new InvalidOperationException("Select a registered Project.");
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
         var taskData = await tasks.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
+        var observed = workspace.State.Projects.SingleOrDefault(item => item.Registration.Identity == project)
+            ?? throw new InvalidOperationException("Select a registered Project.");
         var data = ImportHistory(claim.Data, taskData, time.GetUtcNow());
         if (observed.Issues.State == IssueSyncState.Fresh)
         {
@@ -65,12 +65,14 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         try
         {
             var definition = await AnalyzeDefinitionAsync(scope, issue, capture.Source, capture.Project.Directory,
-                capture.Project.Branch, null, capture.Project.Guidance, guidance, cancellationToken).ConfigureAwait(false);
+                capture.Project.Branch, capture.Project.TargetRevision, capture.Project.Guidance, guidance, cancellationToken)
+                .ConfigureAwait(false);
             await workspace.WithChatProjectAsync(scope, capture.Project.Branch, async (current, _, cancellation) =>
             {
                 var currentSource = current.Issues.SingleOrDefault(item => item.Id == issue.Source.Issue.Id);
                 if (currentSource is null || IssueIntake.Revision(currentSource, project.RepositoryId) != capture.Source.Revision
                     || current.AuthorityDigest != capture.Project.AuthorityDigest || current.Directory != capture.Project.Directory
+                    || current.TargetRevision != capture.Project.TargetRevision
                     || GuidanceDigest(current.Guidance) != GuidanceDigest(capture.Project.Guidance))
                 {
                     throw new InvalidOperationException("The Issue source or its governing context changed during analysis.");
@@ -103,7 +105,9 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         foreach (var source in context.Sources)
         {
             var issue = claim.Data.Issues.Single(item => item.Source.Issue.Id == source.Issue.Id);
-            if (issue.Current is { } current && current.Source == source.Reference)
+            if (issue.Current is { } current && current.Source == source.Reference && issue.Diagnostic is null
+                && (current.Provenance.Imported || (current.Provenance.Branch == context.Target.Branch
+                    && current.Provenance.TargetRevision == context.Target.Revision)))
             {
                 definitions.Add(current);
                 continue;
@@ -111,10 +115,12 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
 
             try
             {
-                var inventory = existingInventories.SingleOrDefault(item => item.Source == source.Reference);
+                var inventory = issue.Definitions.Any(item => item.Source == source.Reference) ? null
+                    : existingInventories.SingleOrDefault(item => item.Source == source.Reference);
                 var definition = inventory is null
                     ? await AnalyzeDefinitionAsync(scope, issue, source, context.WorkingDirectory, context.Target.Branch,
-                        context.Target.Revision, context.Target.Guidance, null, cancellationToken).ConfigureAwait(false)
+                        context.Target.Revision, context.Target.Guidance, null, cancellationToken, usesInteractiveSlot: false)
+                        .ConfigureAwait(false)
                     : IssueDefinitionAnalysis.Import(issue, source, inventory, time.GetUtcNow());
                 await workspace.CommitTaskContextAsync(context,
                     new Dictionary<string, string>() { [context.Target.Branch] = context.Target.Revision, },
@@ -142,7 +148,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
             foreach (var definition in definitions)
             {
                 var issue = claim.Data.Issues.SingleOrDefault(item => item.Id == definition.IssueId);
-                if (issue?.Current is null || issue.IsStale || context.Sources.All(source => source.Reference != definition.Source)
+                if (issue?.Current is null || issue.IsStale || issue.Diagnostic is not null
+                    || context.Sources.All(source => source.Reference != definition.Source)
                     || IssueDefinitionAnalysis.Digest(issue.Current) != IssueDefinitionAnalysis.Digest(definition))
                 {
                     throw new InvalidOperationException("An Issue Definition changed during Task planning. Prepare again.");
@@ -195,7 +202,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
 
     private async Task<IssueDefinition> AnalyzeDefinitionAsync(ChatContext scope, ManagedIssue issue, ObservedIssue source,
         string directory, string branch, string? targetRevision, IReadOnlyDictionary<string, string> projectGuidance,
-        string? ownerGuidance, CancellationToken cancellationToken)
+        string? ownerGuidance, CancellationToken cancellationToken, bool usesInteractiveSlot = true)
     {
         var started = time.GetUtcNow();
         var prompt = $"""
@@ -224,7 +231,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         var schema = IssueDefinitionJsonContext.Default.IssueDefinitionDraft.GetJsonSchemaAsNode(
             new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
         using var schemaDocument = JsonDocument.Parse(schema.ToJsonString());
-        var result = await agents.AnalyzeAsync(directory, prompt, null, schemaDocument.RootElement.Clone(), null, cancellationToken)
+        var result = await agents.AnalyzeAsync(directory, prompt, null, schemaDocument.RootElement.Clone(), null, cancellationToken,
+                usesInteractiveSlot)
             .ConfigureAwait(false);
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse)
             || !result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed))
