@@ -12,4 +12,6 @@ public sealed record IssueDefinitionProvenance(DateTimeOffset CreatedAt, string 
     IReadOnlyList<AgentToolCall> ToolCalls, bool Imported)
 {
     public string? ContextDigest { get; init; }
+
+    public string? LegacyInventoryDigest { get; init; }
 }
