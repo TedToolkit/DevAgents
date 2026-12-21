@@ -31,7 +31,8 @@ internal sealed class ProjectObjectResolverTests
         await Assert.That(ProjectObjectResolver.SelectProject(manifest, "Other/Geometry").Identity).IsEqualTo(third.Identity);
         await Assert.That(ProjectObjectResolver.SelectProject(manifest, "github.com/TedToolkit/Geometry").Identity)
             .IsEqualTo(first.Identity);
-        await Assert.That(ProjectObjectResolver.SelectProject(manifest, "https://gitlab.example:8443/instance/TedToolkit/Geometry").Identity)
+        await Assert.That(ProjectObjectResolver.SelectProject(manifest,
+            "https://gitlab.example:8443/instance/TedToolkit/Geometry").Identity)
             .IsEqualTo(second.Identity);
         await Assert.That(ProjectObjectResolver.SelectProject(manifest, "gitlab.example:8443/instance/api/v4/TedToolkit/Geometry")
             .Identity).IsEqualTo(second.Identity);
@@ -79,8 +80,10 @@ internal sealed class ProjectObjectResolverTests
 
         var chat = new DesktopChatFixture();
         var cli = new CommandLineApplication(runtime, agents, fixture.Service, chat, resolver);
-        await using var output = new StringWriter();
-        await using var error = new StringWriter();
+        var output = new StringWriter();
+        await using var outputLifetime = output.ConfigureAwait(false);
+        var error = new StringWriter();
+        await using var errorLifetime = error.ConfigureAwait(false);
         var qualified = await cli.RunAsync(["--resolve-reference", fixture.Root, "owner/repo/!1",], output, error,
             CancellationToken.None).ConfigureAwait(false);
         await Assert.That(qualified).IsEqualTo(0);
