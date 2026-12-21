@@ -36,6 +36,8 @@ internal sealed class GitLabDesktopTests
             RepositoryPlatform.GitHub).ConfigureAwait(false);
         await fixture.Service.ConnectAsync("glpat-other", true, null, CancellationToken.None, null,
             RepositoryPlatform.GitLab, "https://gitlab.com").ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("wrong-port", true, null, CancellationToken.None, null,
+            RepositoryPlatform.GitLab, "http://192.168.1.10:9090").ConfigureAwait(false);
 
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
@@ -59,8 +61,14 @@ internal sealed class GitLabDesktopTests
                 await Assert.That(model.LinkServerAddress).IsEqualTo("http://192.168.1.10:8080");
                 await Assert.That(model.LinkConnections.Count).IsEqualTo(0);
 
-                model.Token = "glpat-intranet";
+                var openSettings = false;
+                model.ConnectionsRequested += (_, _) => openSettings = true;
                 await model.LinkRepositoryCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(openSettings).IsTrue();
+                model.ConnectionProvider = RepositoryPlatform.GitLab;
+                model.ConnectionServerAddress = model.LinkServerAddress;
+                model.Token = "glpat-intranet";
+                await model.ConnectCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
 
@@ -73,6 +81,36 @@ internal sealed class GitLabDesktopTests
                 await Assert.That(model.ProjectConnections.Count).IsEqualTo(1);
                 await Assert.That(model.ProjectConnections[0].Connection.ApiBaseUri)
                     .IsEqualTo(new Uri("http://192.168.1.10:8080/api/v4/"));
+
+                var original = model.SelectedProject!.Registration.ConnectionId;
+                await fixture.Service.ConnectAsync("second-scope", true, null, CancellationToken.None, null,
+                    RepositoryPlatform.GitLab, "http://192.168.1.10:8080").ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                var second = model.ProjectConnections.Single(item => item.Connection.Id != original);
+                browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 3;
+                Dispatcher.UIThread.RunJobs();
+                var rebound = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                EventHandler changed = (_, _) =>
+                {
+                    if (fixture.Service.State.Projects.Single().Registration.ConnectionId != second.Connection.Id)
+                    {
+                        return;
+                    }
+
+                    rebound.TrySetResult();
+                };
+                fixture.Service.StateChanged += changed;
+                try
+                {
+                    browser.FindControl<ComboBox>("ProjectConnectionSelector")!.SelectedItem = second;
+                    await rebound.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                }
+                finally
+                {
+                    fixture.Service.StateChanged -= changed;
+                }
+
+                await Assert.That(fixture.Service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(second.Connection.Id);
             }
             finally
             {
@@ -89,8 +127,6 @@ internal sealed class GitLabDesktopTests
     public async Task ConnectionViewConnectsCustomGitLabServerAsync()
     {
         using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);
-        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
-
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var model = new WorkspaceBrowserViewModel(fixture.Service);

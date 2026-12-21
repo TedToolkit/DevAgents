@@ -12,6 +12,7 @@ using TedToolkit.DevAgents.Application.Connections;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Workspaces;
+using TedToolkit.DevAgents.Infrastructure.Connections;
 using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
@@ -19,7 +20,9 @@ namespace TedToolkit.DevAgents.Tests;
 internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider, IGitCheckoutInspector,
     IWorkspaceHistoryStore, IDisposable
 {
-    private readonly Dictionary<Guid, string> _tokens = [];
+    private readonly Dictionary<Guid, HostCredential> _tokens = [];
+
+    private readonly Dictionary<Guid, string> _legacyGitHubTokens = [];
 
     private readonly List<string> _recent = [];
 
@@ -34,8 +37,9 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Checkout);
         GitLabProvider = new(RepositoryPlatform.GitLab, this);
+        CatalogStore = new(Path.Combine(Root, "app-connections.json"));
         Service = new(new WorkspaceManifestStore(), this, [this, GitLabProvider,], this, this,
-            logger ?? NullLogger<WorkspaceService>.Instance);
+            logger ?? NullLogger<WorkspaceService>.Instance, CatalogStore);
     }
 
     public RepositoryPlatform Platform
@@ -62,6 +66,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public WorkspaceService Service { get; }
 
+    public ConnectionCatalogStore CatalogStore { get; }
+
     public bool DiscoverCheckout { get; set; }
 
     public IReadOnlyList<GitCheckout>? DiscoveredCheckouts { get; set; }
@@ -71,6 +77,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     public GitRemote? AlternateRemote { get; set; }
 
     public ProviderReadException? RepositoryLookupFailure { get; set; }
+
+    public ProviderReadException? RepositoryReadFailure { get; set; }
 
     public ProviderReadException? AccountVerificationFailure { get; set; }
 
@@ -98,6 +106,35 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public int Reads { get; private set; }
 
+    public bool RejectCredentialSave { get; set; }
+
+    public bool RejectCredentialDelete { get; set; }
+
+    public TaskCompletionSource? CredentialReadGate { get; set; }
+
+    public TaskCompletionSource CredentialReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public int CredentialCount
+    {
+        get
+        {
+            return _tokens.Count;
+        }
+    }
+
+    public void EndCredentialSessions()
+    {
+        foreach (var id in _tokens.Where(item => item.Value.SessionOnly).Select(item => item.Key).ToArray())
+        {
+            _tokens.Remove(id);
+        }
+    }
+
+    public void StoreLegacyGitHubToken(in Guid id, string token)
+    {
+        _legacyGitHubTokens[id] = token;
+    }
+
     public async Task<RepositoryIdentity> RegisterAsync()
     {
         await Service.OpenAsync(Root, CancellationToken.None).ConfigureAwait(false);
@@ -118,19 +155,41 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.FromResult<IReadOnlyDictionary<string, string>>(guidance);
     }
 
-    public Task<HostCredential?> ReadAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<HostCredential?> ReadAsync(Guid id, CancellationToken cancellationToken)
     {
-        return Task.FromResult<HostCredential?>(_tokens.TryGetValue(id, out var token) ? new(token, true) : null);
+        if (CredentialReadGate is { } gate)
+        {
+            CredentialReadStarted.TrySetResult();
+            await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return _tokens.GetValueOrDefault(id);
+    }
+
+    public Task<HostCredential?> ReadLegacyGitHubAsync(Guid id, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<HostCredential?>(!_tokens.ContainsKey(id) && _legacyGitHubTokens.TryGetValue(id, out var token)
+            ? new(token, false) : null);
     }
 
     public Task<bool> SaveAsync(Guid id, string token, bool allowSessionOnly, CancellationToken cancellationToken)
     {
-        _tokens[id] = token;
+        if (RejectCredentialSave)
+        {
+            throw new HostCredentialUnavailableException();
+        }
+
+        _tokens[id] = new(token, allowSessionOnly);
         return Task.FromResult(allowSessionOnly);
     }
 
     public Task DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
+        if (RejectCredentialDelete)
+        {
+            throw new IOException("Controlled vault cleanup failure.");
+        }
+
         _tokens.Remove(id);
         return Task.CompletedTask;
     }
@@ -158,6 +217,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
+        if (RepositoryReadFailure is { } failure)
+        {
+            throw failure;
+        }
+
         return Task.FromResult(Repository);
     }
 

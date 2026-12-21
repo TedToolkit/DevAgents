@@ -23,13 +23,13 @@ internal sealed class WorkspaceManifestTests
         Directory.CreateDirectory(Path.Combine(folder.Root, "repo"));
         var project = new ProjectRegistration(identity, connection.Id, 34, "owner/repo", "development", "repo", "origin", null,
             IssueIntakeRule.Default, 60);
-        var manifest = new WorkspaceManifest(1, Guid.NewGuid(), [connection,], [project,]);
+        var manifest = new WorkspaceManifest(1, Guid.NewGuid(), [project,], [connection,]);
         var written = await store.WriteAsync(folder.Root, manifest, null, CancellationToken.None).ConfigureAwait(false);
         var reopened = await store.ReadAsync(folder.Root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(reopened!.Revision).IsEqualTo(written.Revision);
         await Assert.That(reopened.Manifest.Projects[0].Identity).IsEqualTo(identity);
         await Assert.That(reopened.Manifest.Projects[0].CheckoutPath).IsEqualTo("repo");
-        await Assert.That(reopened.Manifest.Connections[0].AccountId).IsEqualTo(12);
+        await Assert.That(reopened.Manifest.Connections![0].AccountId).IsEqualTo(12);
         var json = await File.ReadAllTextAsync(Path.Combine(folder.Root, "devagents.workspace.json")).ConfigureAwait(false);
         await Assert.That(json.Contains("checkoutPath", StringComparison.Ordinal)).IsTrue();
         await Assert.That(json.Contains(folder.Root, StringComparison.OrdinalIgnoreCase)).IsFalse();
@@ -70,7 +70,7 @@ internal sealed class WorkspaceManifestTests
         var project = before.Manifest.Projects[0];
         await Assert.That(() => store.WriteAsync(fixture.Root, before.Manifest with { Projects = [project, project,], },
             before.Revision, CancellationToken.None)).Throws<InvalidDataException>();
-        await Assert.That(() => store.WriteAsync(fixture.Root, before.Manifest with { SchemaVersion = 2, },
+        await Assert.That(() => store.WriteAsync(fixture.Root, before.Manifest with { SchemaVersion = 3, },
             before.Revision, CancellationToken.None)).Throws<InvalidDataException>();
         var after = await store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(after!.Revision).IsEqualTo(before.Revision);
@@ -108,7 +108,7 @@ internal sealed class WorkspaceManifestTests
 
         Directory.CreateDirectory(Path.Combine(folder.Root, "gh-repo"));
         Directory.CreateDirectory(Path.Combine(folder.Root, "gl-repo"));
-        var manifest = new WorkspaceManifest(1, Guid.NewGuid(), [githubConnection, gitlabConnection,], [githubProject, gitlabProject,]);
+        var manifest = new WorkspaceManifest(1, Guid.NewGuid(), [githubProject, gitlabProject,], [githubConnection, gitlabConnection,]);
         var written = await store.WriteAsync(folder.Root, manifest, null, CancellationToken.None).ConfigureAwait(false);
         var reopened = await store.ReadAsync(folder.Root, CancellationToken.None).ConfigureAwait(false);
 
