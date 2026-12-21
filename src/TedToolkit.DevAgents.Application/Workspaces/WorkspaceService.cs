@@ -1864,7 +1864,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
+            var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+            await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
             await CheckChatTextWhileAuthorityHeldAsync(context, text, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -1873,7 +1874,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
     }
 
-    /// <summary>Checks content while the Workspace authority gate is already held by the caller.</summary>
+    /// <summary>Checks content while the Workspace gate and current Connection catalog claim are held.</summary>
     internal async Task CheckChatTextWhileAuthorityHeldAsync(ChatContext context, string text, CancellationToken cancellationToken)
     {
         var manifest = RequireManifest();
@@ -1882,7 +1883,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             throw new InvalidOperationException("The selected Workspace or Project changed.");
         }
 
-        foreach (var connection in _catalog.Connections)
+        var catalog = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var connection in catalog.Connections)
         {
             var credential = await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(credential?.Token) && text.Contains(credential.Token, StringComparison.Ordinal))

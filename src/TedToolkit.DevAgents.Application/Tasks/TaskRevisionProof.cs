@@ -31,6 +31,7 @@ internal static class TaskRevisionProof
             {identity.ApiBaseUri.AbsoluteUri}
             {identity.RepositoryId}
             {context.Registration.ConnectionId:N}
+            {context.CredentialId:N}
             {context.CredentialFingerprint}
             {task.Id:N}
             {VerifiedTaskAdmission.DefinitionDigest(task.Current)}
