@@ -11,6 +11,8 @@ namespace TedToolkit.DevAgents.Application.Projects;
 
 public interface IGitCheckoutInspector
 {
+    Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken);
 
     Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken);

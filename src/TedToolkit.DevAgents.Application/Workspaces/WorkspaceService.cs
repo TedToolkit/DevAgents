@@ -69,6 +69,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             throw new DirectoryNotFoundException("Choose an existing workspace folder.");
         }
 
+        root = await git.ResolveWorkspaceRootAsync(root, cancellationToken).ConfigureAwait(false);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {

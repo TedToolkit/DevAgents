@@ -173,6 +173,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
         return Task.FromResult(new IssueChoices([new(7, "owner"),], [new(3, "bug", "123456"),], []));
     }
 
+    public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(WorkspacePaths.Resolve(root, "."));
+    }
+
     public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
     {
         if (DiscoveredCheckouts is not null)
