@@ -259,6 +259,7 @@ The existing prototype implements illustrative presentation models and fixture d
 - Preserve immutable task and candidate revision provenance for review findings, verification and conversation-driven changes.
 - Recoverable failures must leave a comprehensible state and an explicit reason for waiting, retry, cancellation or owner intervention. Concurrency and rework limits must apply consistently to all entry points.
 - Keep agent role policy, task scheduling, external write authorization, and evidence verification in the Application boundary. The desktop layer uses presentation-only MVVM.
+- Enforce four-axis stage contracts, monotonic `AgentEffect` attenuation, proof-carrying permits/evidence, and Trusted Computing Base separation across all runtimes and entry points per [ADR-002](../adr/ADR-002-agent-behavior-constraints.md).
 - Maintain the existing GitHub and custom GitLab integrations and use typed official runtime integration protocols under supported subscription authentication.
 
 Reassess this proposal if projects need shared writable repositories, the application requires independent background execution or multi-user coordination, or provider behavior prevents reliable issue-backed task tracking. This proposal records intended architecture and does not establish implementation completion.
