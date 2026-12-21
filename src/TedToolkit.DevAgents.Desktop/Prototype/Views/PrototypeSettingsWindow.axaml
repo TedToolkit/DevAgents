@@ -1,0 +1,137 @@
+<suki:SukiWindow xmlns="https://github.com/avaloniaui"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
+                 xmlns:icons="using:Material.Icons.Avalonia"
+                 xmlns:vm="using:TedToolkit.DevAgents.Desktop.Prototype.ViewModels"
+                 xmlns:models="using:TedToolkit.DevAgents.Desktop.Prototype.Models"
+                 x:Class="TedToolkit.DevAgents.Desktop.Prototype.Views.PrototypeSettingsWindow"
+                 x:DataType="vm:PrototypeSettingsViewModel"
+                 Title="{Binding Title}" Icon="avares://TedToolkit.DevAgents.Desktop/Assets/icon.ico" BackgroundStyle="Flat" Background="{DynamicResource PrototypeCanvasBrush}" TransparencyLevelHint="None" WindowStartupLocation="CenterOwner"
+                 Width="680" Height="690" MinWidth="530" MinHeight="410" CanResize="True">
+    <suki:SukiWindow.LogoContent>
+        <icons:MaterialIcon Kind="CogOutline" Foreground="{DynamicResource PrototypeAccentTextBrush}" Width="19" Height="19" Margin="9,0" />
+    </suki:SukiWindow.LogoContent>
+    <suki:SukiWindow.Styles>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeMutedTextBrush}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="TextBlock.section">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeHeadingBrush}" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Border.panel">
+            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="15" />
+        </Style>
+    </suki:SukiWindow.Styles>
+    <Grid Background="{DynamicResource PrototypeCanvasBrush}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="20" Spacing="14">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding Scope}" FontWeight="SemiBold" FontSize="18" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding GuidanceSources}" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="Changes take effect immediately." Classes="muted" />
+                </StackPanel>
+                <TabControl IsVisible="{Binding IsApplication}">
+                    <TabItem Header="Agents">
+                        <Border Classes="panel">
+                            <StackPanel Spacing="10">
+                        <TextBlock Text="Agent runtimes" Classes="section" />
+                        <TextBlock Text="Use your existing subscription sign-in with an installed runtime. This prototype uses sample availability and usage." Classes="muted" TextWrapping="Wrap" />
+                        <ComboBox ItemsSource="{Binding Application.Runtimes}" SelectedItem="{Binding Application.DefaultRuntime}" HorizontalAlignment="Stretch" />
+                        <TextBlock Text="Default model" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding Application.ModelOptions}" SelectedItem="{Binding Application.DefaultModel}" HorizontalAlignment="Stretch"/>
+                        <TextBlock Text="Default agent allocation" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding Application.AgentAllocationModes}" SelectedItem="{Binding Application.AgentAllocation}" HorizontalAlignment="Stretch"/>
+                        <Expander Header="Agent roles and models" HorizontalAlignment="Stretch">
+                            <ItemsControl ItemsSource="{Binding Application.RoleRuntimes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PrototypeRoleRuntime">
+                                        <Grid ColumnDefinitions="*,145,145" ColumnSpacing="6" Margin="0,4">
+                                            <TextBlock Text="{Binding Role}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Runtime}" HorizontalAlignment="Stretch"/>
+                                            <ComboBox Grid.Column="2" ItemsSource="{Binding ModelOptions}" SelectedItem="{Binding Model}" HorizontalAlignment="Stretch"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Expander>
+                        <Grid ColumnDefinitions="*,110" ColumnSpacing="12">
+                            <TextBlock Text="Maximum concurrent agents across all workspaces" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding Application.MaxAgents}" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding Application.Usage}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:PrototypeRuntimeUsage">
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="3" Margin="0,6">
+                                        <TextBlock Text="{Binding Runtime}" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="1" Text="{Binding ShortWindow, StringFormat='{}{0} used'}" />
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Reset}" Classes="muted" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </TabItem>
+                    <TabItem Header="Appearance">
+                        <Border Classes="panel">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Language" Classes="section"/>
+                                <ComboBox ItemsSource="{Binding Application.Languages}" SelectedItem="{Binding Application.Language}" HorizontalAlignment="Stretch"/>
+                                <TextBlock Text="Language selection preview. Full interface localization follows in the product." Classes="muted" TextWrapping="Wrap"/>
+                                <TextBlock Text="Theme" Classes="section"/>
+                                <ComboBox ItemsSource="{Binding Application.Themes}" SelectedItem="{Binding Application.Theme}" HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+                        </Border>
+                    </TabItem>
+                </TabControl>
+                <Border Classes="panel" IsVisible="{Binding IsWorkspace}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Workspace" Classes="section" />
+                        <TextBlock Text="devagents.workspace.json · Local workspace manifest" Classes="muted" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="*,110" ColumnSpacing="12">
+                            <TextBlock Text="Maximum concurrent agents" VerticalAlignment="Center" />
+                            <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Increment="1" FormatString="0" Value="{Binding Workspace.MaxAgents}" />
+                        </Grid>
+                        <TextBlock Text="This limit applies within this workspace and is bounded by the application-wide limit." Classes="muted" TextWrapping="Wrap" />
+                        <TextBlock Text="Default agent allocation" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding Workspace.AgentAllocationModes}" SelectedItem="{Binding Workspace.AgentAllocation}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel" IsVisible="{Binding IsGroup}">
+                    <StackPanel Spacing="9">
+                        <TextBlock Text="Repositories" Classes="section" />
+                        <ItemsControl ItemsSource="{Binding GroupProjects}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PrototypeProject">
+                                    <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,5">
+                                        <icons:MaterialIcon Kind="SourceBranch" Width="16" Height="16" Foreground="{DynamicResource PrototypeLinkBrush}" />
+                                        <TextBlock Text="{Binding Remote}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="Engineering documents live in each repository." Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel" IsVisible="{Binding IsWorkspace}">
+                    <StackPanel Spacing="9">
+                        <TextBlock Text="Repository connections" Classes="section" />
+                        <TextBlock Text="GitHub" FontWeight="SemiBold" />
+                        <TextBox PasswordChar="●" PlaceholderText="Personal access token (prototype)" />
+                        <TextBlock Text="GitLab" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding Workspace.GitLabUrl, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="GitLab server URL" />
+                        <TextBox PasswordChar="●" PlaceholderText="Personal access token (prototype)" />
+                        <TextBlock Text="Production tokens are held by the host. These prototype inputs are illustrative." Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</suki:SukiWindow>

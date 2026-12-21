@@ -9,8 +9,10 @@ using TedToolkit.DevAgents.Application.EngineeringTools;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Application.Runtimes;
-using TedToolkit.DevAgents.Desktop;
-using TedToolkit.DevAgents.Desktop.Prototype;
+using TedToolkit.DevAgents.Desktop.Controls;
+using TedToolkit.DevAgents.Desktop.Prototype.Views;
+using TedToolkit.DevAgents.Desktop.ViewModels;
+using TedToolkit.DevAgents.Desktop.Views;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -76,6 +78,7 @@ internal sealed class BrandAssetsTests
             var welcomeLogo = new WorkspaceWelcomeView().FindControl<DevAgentsLogo>("WelcomeLogo");
             await Assert.That(welcomeLogo).IsNotNull();
 
+#pragma warning disable CS0618
             var prototypeWindow = new PrototypeWindow();
             await Assert.That(prototypeWindow.Icon).IsNotNull();
             var prototypeLogo = prototypeWindow.FindControl<DevAgentsLogo>("TitleBarLogo");
@@ -83,6 +86,7 @@ internal sealed class BrandAssetsTests
 
             var settingsWindow = new PrototypeSettingsWindow();
             await Assert.That(settingsWindow.Icon).IsNotNull();
+#pragma warning restore CS0618
 
             foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark, })
             {

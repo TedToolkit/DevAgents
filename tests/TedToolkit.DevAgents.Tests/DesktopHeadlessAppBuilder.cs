@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using SukiUI;
 
 using TedToolkit.DevAgents.Desktop;
+using TedToolkit.DevAgents.Desktop.Services;
 using TedToolkit.Localizations;
 
 namespace TedToolkit.DevAgents.Tests;

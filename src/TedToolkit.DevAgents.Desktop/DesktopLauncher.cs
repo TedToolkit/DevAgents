@@ -5,7 +5,10 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Microsoft.Extensions.DependencyInjection;
 
 using TedToolkit.DevAgents.Application.Contracts.Services;
-using TedToolkit.DevAgents.Desktop.Prototype;
+using TedToolkit.DevAgents.Desktop.Prototype.Services;
+using TedToolkit.DevAgents.Desktop.Services;
+using TedToolkit.DevAgents.Desktop.ViewModels;
+using TedToolkit.DevAgents.Desktop.Views;
 
 namespace TedToolkit.DevAgents.Desktop;
 
@@ -15,7 +18,9 @@ public static class DesktopLauncher
     {
         if (args is ["--prototype"])
         {
+#pragma warning disable CS0618
             return RunDesktop(() => new PrototypeWorkspaceSession().CreateInitialWindow(), []);
+#pragma warning restore CS0618
         }
 
         var appearance = provider.GetRequiredService<IAppearanceService>();
