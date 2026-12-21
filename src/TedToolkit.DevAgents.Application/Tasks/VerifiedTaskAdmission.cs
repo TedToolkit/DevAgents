@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="VerifiedTaskAdmission.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -56,7 +63,7 @@ public sealed class VerifiedTaskAdmission
         var sources = Ordered(preparation.Sources).Select(source => new PreparationSourceRevision(source,
             SnapshotDigest(snapshots[source]), inventories.TryGetValue(source, out var inventory) ? InventoryDigest(inventory) : null))
             .ToArray();
-        var proof = new PreparationReceipt(TaskProjectData.CurrentSchemaVersion, Guid.NewGuid(), preparation.Id,
+        var proof = new PreparationReceipt(TaskProjectData.CURRENT_SCHEMA_VERSION, Guid.NewGuid(), preparation.Id,
             context.WorkspaceId, context.Registration.Identity,
             verifiedAt, sources,
             targets.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => new PreparationTarget(item.Key, item.Value)).ToArray(),

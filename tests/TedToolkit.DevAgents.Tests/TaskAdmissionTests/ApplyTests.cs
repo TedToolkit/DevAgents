@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="ApplyTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Tasks;
@@ -126,7 +133,8 @@ internal sealed class ApplyTests
             [Delivery("a", first, "r1", "One"),]), _targets);
         var other = Delivery("b", second, "r2", "One") with
         {
-            Title = "Different title", Deliverable = "Different delivery wording",
+            Title = "Different title",
+            Deliverable = "Different delivery wording",
             AcceptanceCriteria = [new("criterion", "One", "Different proof wording"),],
         };
         var duplicate = Plan([second,], [other,]);

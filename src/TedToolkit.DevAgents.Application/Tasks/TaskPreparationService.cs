@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskPreparationService.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Text.Json;
 using System.Text.Json.Schema;
 
@@ -193,7 +200,9 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             return WithPreparation(data with { Tasks = tasks.ToArray(), }, preparation with
             {
                 Status = questions.Length == 0 ? PreparationStatus.Prepared : PreparationStatus.NeedsInput,
-                TaskIds = linked, Questions = questions, Diagnostic = null,
+                TaskIds = linked,
+                Questions = questions,
+                Diagnostic = null,
             });
         }
 

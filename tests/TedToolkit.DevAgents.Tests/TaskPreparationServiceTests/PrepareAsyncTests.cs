@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="PrepareAsyncTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Text.Json;
 
 using TedToolkit.DevAgents.Application.Agents;
@@ -54,7 +61,7 @@ internal sealed class PrepareAsyncTests
         var file = Directory.EnumerateFiles(statePath, "*.json", SearchOption.AllDirectories).Single();
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false));
         var state = document.RootElement;
-        await Assert.That(state.GetProperty("schemaVersion").GetInt32()).IsEqualTo(TaskProjectData.CurrentSchemaVersion);
+        await Assert.That(state.GetProperty("schemaVersion").GetInt32()).IsEqualTo(TaskProjectData.CURRENT_SCHEMA_VERSION);
         await Assert.That(state.GetProperty("issueSnapshots").GetArrayLength()).IsEqualTo(1);
         await Assert.That(state.GetProperty("inventories").GetArrayLength()).IsEqualTo(1);
         var persistedTaskSource = state.GetProperty("tasks")[0].GetProperty("revisions")[0].GetProperty("sources")[0];

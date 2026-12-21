@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="IssueWorkflow.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,7 +25,7 @@ namespace TedToolkit.DevAgents.Application.Issues;
 [Singleton<IIssueService>]
 public sealed class IssueWorkflow(AgentWorkflow agents, RepositoryCatalog repositories) : IIssueService
 {
-    private static readonly JsonSerializerOptions ProposalOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions _proposalOptions = new(JsonSerializerDefaults.Web)
     {
         TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -56,7 +63,7 @@ public sealed class IssueWorkflow(AgentWorkflow agents, RepositoryCatalog reposi
             Existing issues (JSON):
             {issueList}
             """;
-        var schema = JsonSerializer.SerializeToElement(ProposalOptions.GetJsonSchemaAsNode(typeof(IssueProposal),
+        var schema = JsonSerializer.SerializeToElement(_proposalOptions.GetJsonSchemaAsNode(typeof(IssueProposal),
             new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, }));
         var result = await agents.AnalyzeAsync(workingDirectory, prompt, null, schema,
             repository.CredentialVariable, cancellationToken).ConfigureAwait(false);
@@ -67,7 +74,7 @@ public sealed class IssueWorkflow(AgentWorkflow agents, RepositoryCatalog reposi
             throw new InvalidOperationException("Issue planning requires a completed agent run with Passenger inspection.");
         }
 
-        var proposal = JsonSerializer.Deserialize<IssueProposal>(result.FinalResponse, ProposalOptions)
+        var proposal = JsonSerializer.Deserialize<IssueProposal>(result.FinalResponse, _proposalOptions)
             ?? throw new InvalidOperationException("The agent did not provide an issue proposal.");
         if (proposal.ExistingIssueNumber is { } existingNumber)
         {

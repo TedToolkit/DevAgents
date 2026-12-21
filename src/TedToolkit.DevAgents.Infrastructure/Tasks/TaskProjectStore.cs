@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskProjectStore.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
@@ -130,7 +137,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var version)
             || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var schema)
-            || schema != TaskProjectData.CurrentSchemaVersion)
+            || schema != TaskProjectData.CURRENT_SCHEMA_VERSION)
         {
             throw new InvalidDataException("Task state uses an unsupported schema. The existing file has been preserved.");
         }

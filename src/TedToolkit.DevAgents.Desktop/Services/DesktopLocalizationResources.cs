@@ -1,10 +1,17 @@
+// -----------------------------------------------------------------------
+// <copyright file="DesktopLocalizationResources.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using Avalonia.Controls;
 
 namespace TedToolkit.DevAgents.Desktop.Services;
 
 internal static class DesktopLocalizationResources
 {
-    private const string MarkerKey = "__DevAgentsLocalizationDictionary";
+    private const string MARKER_KEY = "__DevAgentsLocalizationDictionary";
 
     public static void Apply(Avalonia.Application? application)
     {
@@ -17,7 +24,7 @@ internal static class DesktopLocalizationResources
         var merged = application.Resources.MergedDictionaries;
         for (var i = 0; i < merged.Count; i++)
         {
-            if (merged[i] is ResourceDictionary existing && existing.ContainsKey(MarkerKey))
+            if (merged[i] is ResourceDictionary existing && existing.ContainsKey(MARKER_KEY))
             {
                 merged[i] = dictionary;
                 return;
@@ -31,7 +38,7 @@ internal static class DesktopLocalizationResources
     {
         return new()
         {
-            [MarkerKey] = true,
+            [MARKER_KEY] = true,
             ["Loc.Tasks.PrepareAndQueue"] = Localization.Tasks.PrepareAndQueue,
             ["Loc.Tasks.PrepareOnly"] = Localization.Tasks.PrepareOnly,
             ["Loc.Tasks.Queue"] = Localization.Tasks.Queue,

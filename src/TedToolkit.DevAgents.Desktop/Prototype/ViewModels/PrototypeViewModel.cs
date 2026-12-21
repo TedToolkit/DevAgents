@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="PrototypeViewModel.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
@@ -15,7 +22,7 @@ namespace TedToolkit.DevAgents.Desktop.Prototype.ViewModels;
 [Obsolete("Prototype UI is illustrative only and will be removed once production Desktop views are complete.")]
 internal sealed partial class PrototypeViewModel : ObservableObject
 {
-    private static readonly PrototypeWorkflowStep EmptyStep = new("", "", "Waiting", "Select a workflow stage.", "", []);
+    private static readonly PrototypeWorkflowStep _emptyStep = new("", "", "Waiting", "Select a workflow stage.", "", []);
 
     private readonly PrototypeTask _emptyTask = new(0, "", "");
 
@@ -548,7 +555,7 @@ internal sealed partial class PrototypeViewModel : ObservableObject
     {
         get
         {
-            return SelectedStep ?? EmptyStep;
+            return SelectedStep ?? _emptyStep;
         }
     }
 
@@ -1348,7 +1355,10 @@ internal sealed partial class PrototypeViewModel : ObservableObject
         project.PublishedIssueNumber = number;
         var issue = new PrototypeIssue(number, proposal.Title, proposal.Description)
         {
-            Author = "Agent proposal", Label = proposal.Label, Milestone = proposal.Milestone, Assignee = proposal.Assignee,
+            Author = "Agent proposal",
+            Label = proposal.Label,
+            Milestone = proposal.Milestone,
+            Assignee = proposal.Assignee,
             PreparedDefinition = PrototypeTaskDefinition.ForSample(proposal.Description, $"Issue #{number} · revision 1"),
         };
         issue.MatchesPolicy = MatchesIssuePolicy(project, issue);

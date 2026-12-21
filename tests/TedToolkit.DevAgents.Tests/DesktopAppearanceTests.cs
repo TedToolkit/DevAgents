@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="DesktopAppearanceTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -279,11 +286,11 @@ internal sealed class DesktopAppearanceTests
         }
     }
 
-    private static readonly Regex PlaceholderRegex = new(@"\{\{[^}]+\}\}", RegexOptions.Compiled);
+    private static readonly Regex _placeholderRegex = new(@"\{\{[^}]+\}\}", RegexOptions.Compiled);
 
     private static string[] ExtractPlaceholders(string value)
     {
-        return PlaceholderRegex.Matches(value)
+        return _placeholderRegex.Matches(value)
             .Select(match => match.Value)
             .Order(StringComparer.Ordinal)
             .ToArray();

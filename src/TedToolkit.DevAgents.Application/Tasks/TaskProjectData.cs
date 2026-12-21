@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskProjectData.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Text.Json;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
@@ -9,11 +16,11 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     IReadOnlyList<PreparedTask> Tasks, IReadOnlyList<TaskPreparation> Preparations, IReadOnlyList<RequirementInventory> Inventories,
     IReadOnlyList<ObservedIssue> IssueSnapshots)
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CURRENT_SCHEMA_VERSION = 2;
 
     public static TaskProjectData Empty(in Guid workspaceId, RepositoryIdentity project)
     {
-        return new(CurrentSchemaVersion, workspaceId, project, 0, [], [], [], []);
+        return new(CURRENT_SCHEMA_VERSION, workspaceId, project, 0, [], [], [], []);
     }
 
     internal TaskProjectData WithIssueSnapshots(IReadOnlyList<ObservedIssue> observed)
@@ -25,7 +32,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     public static void Validate(TaskProjectData data, in Guid workspaceId, RepositoryIdentity project)
     {
         ArgumentNullException.ThrowIfNull(data);
-        if (data.SchemaVersion != CurrentSchemaVersion || data.WorkspaceId != workspaceId || data.Project != project || data.Revision < 0
+        if (data.SchemaVersion != CURRENT_SCHEMA_VERSION || data.WorkspaceId != workspaceId || data.Project != project || data.Revision < 0
             || data.Tasks is null || data.Preparations is null || data.Inventories is null || data.IssueSnapshots is null
             || data.Tasks.Any(task => task is null || task.Id == Guid.Empty || task.Number <= 0 || task.Revisions is not { Count: > 0, }
                 || task.Revisions.Any(definition => definition is null))
@@ -337,7 +344,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     private static void ValidateReceipt(TaskProjectData data, TaskPreparation preparation, PreparationReceipt receipt,
         HashSet<Guid> receiptIds, Dictionary<Guid, PreparedTask> tasks, HashSet<(Guid TaskId, int Revision)> verifiedRevisions)
     {
-        if (receipt is null || receipt.SchemaVersion != CurrentSchemaVersion || receipt.Id == Guid.Empty || !receiptIds.Add(receipt.Id)
+        if (receipt is null || receipt.SchemaVersion != CURRENT_SCHEMA_VERSION || receipt.Id == Guid.Empty || !receiptIds.Add(receipt.Id)
             || receipt.RequestId != preparation.Id || receipt.WorkspaceId != data.WorkspaceId || receipt.Project != data.Project
             || receipt.VerifiedAt == default || receipt.Sources?.Any(item => item?.Source is null) != false
             || !receipt.Sources.Select(item => item.Source).SequenceEqual(VerifiedTaskAdmission.Ordered(preparation.Sources))

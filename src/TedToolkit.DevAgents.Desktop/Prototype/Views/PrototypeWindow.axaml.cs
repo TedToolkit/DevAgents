@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="PrototypeWindow.axaml.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
@@ -95,12 +102,17 @@ internal sealed partial class PrototypeWindow : SukiWindow
         var cancel = new Button() { Content = "Cancel task", Foreground = Brushes.White, Background = Brushes.IndianRed, };
         var dialog = new Window()
         {
-            Title = "Cancel task?", Width = 440, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false,
-            Background = ThemeBrush("PrototypePanelBrush", Brushes.White), ShowInTaskbar = false,
+            Title = "Cancel task?",
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false,
+            Background = ThemeBrush("PrototypePanelBrush", Brushes.White),
+            ShowInTaskbar = false,
             Content = new StackPanel()
             {
-                Margin = new(22), Spacing = 16,
+                Margin = new(22),
+                Spacing = 16,
                 Children =
                 {
                     new TextBlock()

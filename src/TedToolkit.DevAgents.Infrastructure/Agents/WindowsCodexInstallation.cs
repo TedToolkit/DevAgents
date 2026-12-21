@@ -1,3 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="WindowsCodexInstallation.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -6,15 +13,15 @@ namespace TedToolkit.DevAgents.Infrastructure.Agents;
 [SupportedOSPlatform("windows")]
 internal static partial class WindowsCodexInstallation
 {
-    private const string PackageFamily = "OpenAI.Codex_2p2nqsd0c76g0";
+    private const string PACKAGE_FAMILY = "OpenAI.Codex_2p2nqsd0c76g0";
 
-    private const int InsufficientBuffer = 122;
+    private const int INSUFFICIENT_BUFFER = 122;
 
     public static unsafe string? Find()
     {
         uint count = 0;
         uint length = 0;
-        if (GetPackagesByPackageFamily(PackageFamily, ref count, null, ref length, null) != InsufficientBuffer)
+        if (GetPackagesByPACKAGE_FAMILY(PACKAGE_FAMILY, ref count, null, ref length, null) != INSUFFICIENT_BUFFER)
         {
             return null;
         }
@@ -25,7 +32,7 @@ internal static partial class WindowsCodexInstallation
         {
             fixed (char* bufferPointer = buffer)
             {
-                if (GetPackagesByPackageFamily(PackageFamily, ref count, namePointer, ref length, bufferPointer) != 0)
+                if (GetPackagesByPACKAGE_FAMILY(PACKAGE_FAMILY, ref count, namePointer, ref length, bufferPointer) != 0)
                 {
                     return null;
                 }
@@ -53,7 +60,7 @@ internal static partial class WindowsCodexInstallation
     private static unsafe string? GetPackageDirectory(string fullName)
     {
         uint length = 0;
-        if (GetPackagePathByFullName(fullName, ref length, null) != InsufficientBuffer)
+        if (GetPackagePathByFullName(fullName, ref length, null) != INSUFFICIENT_BUFFER)
         {
             return null;
         }
@@ -69,7 +76,7 @@ internal static partial class WindowsCodexInstallation
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static unsafe partial int GetPackagesByPackageFamily(
+    private static unsafe partial int GetPackagesByPACKAGE_FAMILY(
         string packageFamilyName, ref uint count, nint* packageFullNames, ref uint bufferLength, char* buffer);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
