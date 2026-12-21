@@ -1,11 +1,46 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 namespace TedToolkit.DevAgents.Desktop;
 
-internal sealed record WorkspaceProjectEntry(string Name, string Group, string RelativePath, GitCheckout? Checkout,
-    ProjectObservation? Project, RepositoryPlatform? Provider = null, string? Server = null, string? FullName = null,
-    string? DisplayNameOverride = null)
+internal sealed partial class WorkspaceProjectEntry : ObservableObject
 {
+    public WorkspaceProjectEntry(string name, string group, string relativePath, GitCheckout? checkout,
+        ProjectObservation? project, RepositoryPlatform? provider = null, string? server = null, string? fullName = null,
+        string? displayNameOverride = null)
+    {
+        Name = name;
+        Group = group;
+        RelativePath = relativePath;
+        Provider = provider;
+        Server = server;
+        FullName = fullName;
+        DisplayNameOverride = displayNameOverride;
+        Checkout = checkout;
+        Project = project;
+    }
+
+    public string Name { get; }
+
+    public string Group { get; }
+
+    public string RelativePath { get; }
+
+    public RepositoryPlatform? Provider { get; }
+
+    public string? Server { get; }
+
+    public string? FullName { get; }
+
+    public string? DisplayNameOverride { get; }
+
+    [ObservableProperty]
+    public partial GitCheckout? Checkout { get; set; }
+
+    [ObservableProperty]
+    public partial ProjectObservation? Project { get; set; }
+
     public string DisplayName
     {
         get
@@ -34,5 +69,28 @@ internal sealed record WorkspaceProjectEntry(string Name, string Group, string R
 
             return baseLabel;
         }
+    }
+
+    public WorkspaceProjectEntry WithDisplayNameOverride(string displayNameOverride)
+    {
+        return new(Name, Group, RelativePath, Checkout, Project, Provider, Server, FullName, displayNameOverride);
+    }
+
+    public void UpdateObservation(GitCheckout? checkout, ProjectObservation? project)
+    {
+        Checkout = checkout;
+        Project = project;
+    }
+
+    public bool HasSameStructure(WorkspaceProjectEntry other)
+    {
+        return string.Equals(RelativePath, other.RelativePath, StringComparison.Ordinal)
+            && string.Equals(Name, other.Name, StringComparison.Ordinal)
+            && string.Equals(DisplayName, other.DisplayName, StringComparison.Ordinal)
+            && string.Equals(Tooltip, other.Tooltip, StringComparison.Ordinal)
+            && string.Equals(Group, other.Group, StringComparison.Ordinal)
+            && Provider == other.Provider
+            && string.Equals(Server, other.Server, StringComparison.Ordinal)
+            && string.Equals(FullName, other.FullName, StringComparison.Ordinal);
     }
 }

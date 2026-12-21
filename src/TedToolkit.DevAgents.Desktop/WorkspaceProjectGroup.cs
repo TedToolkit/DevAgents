@@ -119,4 +119,37 @@ internal sealed class WorkspaceProjectGroup(string key, string name, RepositoryP
             return IsLocal ? Name : NamespacePath.Replace("/", " / ", StringComparison.Ordinal);
         }
     }
+
+    public bool HasSameStructure(WorkspaceProjectGroup other)
+    {
+        if (!string.Equals(Key, other.Key, StringComparison.Ordinal)
+            || !string.Equals(Name, other.Name, StringComparison.Ordinal)
+            || !string.Equals(Tooltip, other.Tooltip, StringComparison.Ordinal)
+            || Icon != other.Icon
+            || !string.Equals(DisplayPath, other.DisplayPath, StringComparison.Ordinal)
+            || IsLocal != other.IsLocal
+            || Subgroups.Count != other.Subgroups.Count
+            || Projects.Count != other.Projects.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < Subgroups.Count; i++)
+        {
+            if (!Subgroups[i].HasSameStructure(other.Subgroups[i]))
+            {
+                return false;
+            }
+        }
+
+        for (var i = 0; i < Projects.Count; i++)
+        {
+            if (!Projects[i].HasSameStructure(other.Projects[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

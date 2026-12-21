@@ -267,4 +267,202 @@ internal sealed class WorkspaceNavigationTests
             return "Passenger";
         }
     }
+
+    [Test]
+    public async Task NavigationSearchFiltersTreeAndPreservesSelectionAsync()
+    {
+        using var fixture = new WorkspaceFixture()
+        {
+            DiscoveredCheckouts =
+            [
+                new("repo", [new("origin", "owner/repo", RepositoryPlatform.GitHub, "https://github.com/owner/repo.git"),]),
+                new("factory", [new("origin", "engineering/manufacturing/automation/factory", RepositoryPlatform.GitLab,
+                    "https://gitlab.example.com/engineering/manufacturing/automation/factory.git"),]),
+                new("local-tool", []),
+            ],
+        };
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var appearance = new AppearanceFixture().CreateService();
+            var agents = new AgentWorkflow(runtimeFixture, runtime);
+            var repositories = new RepositoryCatalog([]);
+            var tools = new EngineeringToolsService(new StubPassenger());
+            var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
+                runtime, tools, fixture.Service, appearance);
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                var searchBox = window.FindControl<TextBox>("NavigationSearchBox");
+                await Assert.That(searchBox).IsNotNull();
+
+                var ownerProject = model.Browser.Groups.Single(group => group.Name == "owner").Projects.Single();
+                model.Browser.SelectEntryCommand.Execute(ownerProject);
+                Dispatcher.UIThread.RunJobs();
+
+                // Filter by nested project name
+                model.Browser.NavigationSearch = "factory";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.NavigationRoots.Length).IsEqualTo(1);
+                var eng = (WorkspaceProjectGroup)model.Browser.NavigationRoots[0];
+                await Assert.That(eng.ProjectCount).IsEqualTo(1);
+                await Assert.That(model.Browser.SelectedEntry).IsSameReferenceAs(ownerProject);
+                await Assert.That(model.Browser.SelectedNavigation).IsNull();
+
+                // Filter by subgroup name keeps descendant projects
+                model.Browser.NavigationSearch = "manufacturing";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.NavigationRoots.Length).IsEqualTo(1);
+                var filteredEng = (WorkspaceProjectGroup)model.Browser.NavigationRoots[0];
+                await Assert.That(filteredEng.Subgroups.Single().Name).IsEqualTo("manufacturing");
+                await Assert.That(filteredEng.ProjectCount).IsEqualTo(1);
+
+                // Clear search restores full tree and re-syncs SelectedNavigation
+                model.Browser.NavigationSearch = "";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.NavigationRoots.Length).IsEqualTo(3);
+                await Assert.That(model.Browser.SelectedEntry).IsSameReferenceAs(ownerProject);
+                await Assert.That(model.Browser.SelectedNavigation).IsSameReferenceAs(ownerProject);
+
+                await model.StopAsync().ConfigureAwait(true);
+            }
+            finally
+            {
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ObservationRefreshDoesNotRebuildNavigationRootsAsync()
+    {
+        using var fixture = new WorkspaceFixture()
+        {
+            DiscoveredCheckouts =
+            [
+                new("repo", [new("origin", "owner/repo", RepositoryPlatform.GitHub, "https://github.com/owner/repo.git"),]),
+                new("other", [new("origin", "owner/other", RepositoryPlatform.GitHub, "https://github.com/owner/other.git"),]),
+            ],
+        };
+        await fixture.RegisterAsync().ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                var ownerProject = model.Groups.Single(group => group.Name == "owner")
+                    .Projects.Single(project => project.RelativePath == "repo");
+                model.SelectEntryCommand.Execute(ownerProject);
+                Dispatcher.UIThread.RunJobs();
+
+                var initialRoots = model.NavigationRoots;
+                var rootsChangedCount = 0;
+                model.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName != nameof(WorkspaceBrowserViewModel.NavigationRoots))
+                    {
+                        return;
+                    }
+
+                    rootsChangedCount++;
+                };
+
+                fixture.Issues =
+                [
+                    new(91, 1, "Work", "Description", new Uri("https://github.com/owner/repo/issues/1"), "open", null,
+                        [new(7, "owner"),], [new(3, "bug", "123456"),], null, DateTimeOffset.UnixEpoch),
+                    new(92, 2, "Updated Issue", "Second", new Uri("https://github.com/owner/repo/issues/2"), "open", null,
+                        [new(7, "owner"),], [], null, DateTimeOffset.UnixEpoch),
+                ];
+
+                await model.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(rootsChangedCount).IsEqualTo(0);
+                await Assert.That(model.NavigationRoots).IsSameReferenceAs(initialRoots);
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(2);
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task SplittersAreConfiguredAndSidebarWidthPersistsAcrossToggleAsync()
+    {
+        using var fixture = new WorkspaceFixture()
+        {
+            DiscoveredCheckouts =
+            [
+                new("repo", [new("origin", "owner/repo", RepositoryPlatform.GitHub, "https://github.com/owner/repo.git"),]),
+            ],
+        };
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var appearance = new AppearanceFixture().CreateService();
+            var agents = new AgentWorkflow(runtimeFixture, runtime);
+            var repositories = new RepositoryCatalog([]);
+            var tools = new EngineeringToolsService(new StubPassenger());
+            var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
+                runtime, tools, fixture.Service, appearance);
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                var navSplitter = window.FindControl<GridSplitter>("NavigationSplitter");
+                var chatSplitter = window.FindControl<GridSplitter>("ChatSplitter");
+                await Assert.That(navSplitter).IsNotNull();
+                await Assert.That(chatSplitter).IsNotNull();
+                await Assert.That(navSplitter!.IsVisible).IsTrue();
+                await Assert.That(model.NavigationWidth.Value).IsEqualTo(270);
+
+                model.NavigationWidth = new(340);
+                model.ToggleNavigationCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.ShowNavigation).IsFalse();
+                await Assert.That(model.NavigationWidth.Value).IsEqualTo(0);
+                await Assert.That(navSplitter.IsVisible).IsFalse();
+
+                model.ToggleNavigationCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.ShowNavigation).IsTrue();
+                await Assert.That(model.NavigationWidth.Value).IsEqualTo(340);
+                await Assert.That(navSplitter.IsVisible).IsTrue();
+
+                await model.StopAsync().ConfigureAwait(true);
+            }
+            finally
+            {
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
 }

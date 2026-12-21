@@ -9,7 +9,8 @@
             <StackPanel Spacing="4">
                 <TextBlock Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding ScopeSubtitle}" Classes="muted" IsVisible="{Binding ScopeSubtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap"
+                           IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" />
             </StackPanel>
             <Button Grid.Column="1" Command="{Binding ManageConnectionsCommand}" ToolTip.Tip="{DynamicResource Loc.Workspace.RepositoryAccessTooltip}" IsVisible="{Binding !HasUnlinkedProject}">

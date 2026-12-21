@@ -46,6 +46,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private long _chatGeneration;
 
+    private double _expandedNavigationWidth = 270;
+
     private string? _chatDirectory;
 
     public WorkspaceViewModel(IAgentService workflow, IRepositoryService repositories, IIssueService issues,
@@ -262,8 +264,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NavigationWidth))]
+    [NotifyPropertyChangedFor(nameof(NavigationMinWidth))]
+    [NotifyPropertyChangedFor(nameof(NavigationMaxWidth))]
+    [NotifyPropertyChangedFor(nameof(NavigationSplitterWidth))]
     public partial bool ShowNavigation { get; set; } = true;
+
+    [ObservableProperty]
+    public partial GridLength NavigationWidth { get; set; } = new(270);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowTasks))]
@@ -289,12 +296,44 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty]
     public partial string CatalogStatus { get; set; } = "Model catalog · Unknown";
 
-    public GridLength NavigationWidth
+    public double NavigationMinWidth
     {
         get
         {
-            return new(ShowNavigation ? 216 : 0);
+            return ShowNavigation ? 180 : 0;
         }
+    }
+
+    public double NavigationMaxWidth
+    {
+        get
+        {
+            return ShowNavigation ? 520 : 0;
+        }
+    }
+
+    public GridLength NavigationSplitterWidth
+    {
+        get
+        {
+            return new(ShowNavigation ? 5 : 0);
+        }
+    }
+
+    partial void OnShowNavigationChanged(bool value)
+    {
+        if (value)
+        {
+            NavigationWidth = new(_expandedNavigationWidth);
+            return;
+        }
+
+        if (NavigationWidth.IsAbsolute && NavigationWidth.Value > 0)
+        {
+            _expandedNavigationWidth = Math.Clamp(NavigationWidth.Value, 180, 520);
+        }
+
+        NavigationWidth = new(0);
     }
 
     public string WorkspaceTitle

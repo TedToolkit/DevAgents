@@ -113,6 +113,93 @@ internal static partial class WorkspaceNavigationBuilder
         return [];
     }
 
+    public static bool HasSameStructure(IReadOnlyList<WorkspaceProjectGroup> existing,
+        IReadOnlyList<WorkspaceProjectGroup> candidate)
+    {
+        if (existing.Count != candidate.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < existing.Count; i++)
+        {
+            if (!existing[i].HasSameStructure(candidate[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static void UpdateObservations(IReadOnlyList<WorkspaceProjectGroup> existing,
+        IReadOnlyList<WorkspaceProjectGroup> candidate)
+    {
+        var updates = candidate.SelectMany(group => group.AllProjects)
+            .ToDictionary(entry => entry.RelativePath, StringComparer.Ordinal);
+        foreach (var entry in existing.SelectMany(group => group.AllProjects))
+        {
+            if (updates.TryGetValue(entry.RelativePath, out var updated))
+            {
+                entry.UpdateObservation(updated.Checkout, updated.Project);
+            }
+        }
+    }
+
+    public static IReadOnlyList<WorkspaceProjectGroup> FilterGroups(IReadOnlyList<WorkspaceProjectGroup> roots, string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return roots;
+        }
+
+        var trimmed = query.Trim();
+        var filtered = new List<WorkspaceProjectGroup>();
+        foreach (var root in roots)
+        {
+            if (FilterGroup(root, trimmed) is { } match)
+            {
+                filtered.Add(match);
+            }
+        }
+
+        return filtered;
+    }
+
+    private static WorkspaceProjectGroup? FilterGroup(WorkspaceProjectGroup group, string query)
+    {
+        if (group.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || group.NamespacePath.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || group.DisplayPath.Contains(query, StringComparison.OrdinalIgnoreCase))
+        {
+            return group;
+        }
+
+        var subgroups = new List<WorkspaceProjectGroup>();
+        foreach (var subgroup in group.Subgroups)
+        {
+            if (FilterGroup(subgroup, query) is { } match)
+            {
+                subgroups.Add(match);
+            }
+        }
+
+        var projects = group.Projects
+            .Where(project => project.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || project.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || project.RelativePath.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || (project.FullName?.Contains(query, StringComparison.OrdinalIgnoreCase) == true))
+            .ToArray();
+
+        if (subgroups.Count == 0 && projects.Length == 0)
+        {
+            return null;
+        }
+
+        return new(group.Key, group.Name, group.Provider, group.Server, group.NamespacePath, group.IsLocal,
+            subgroups, projects);
+    }
+
     private static bool TryFindPath(WorkspaceProjectGroup current, WorkspaceProjectGroup target,
         List<WorkspaceProjectGroup> path)
     {
@@ -219,7 +306,7 @@ internal static partial class WorkspaceNavigationBuilder
 
             var projects = Projects
                 .Select(project => nameCounts[project.Name] > 1
-                    ? project with { DisplayNameOverride = $"{project.Name} ({project.RelativePath})", }
+                    ? project.WithDisplayNameOverride($"{project.Name} ({project.RelativePath})")
                     : project)
                 .OrderBy(project => project.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(project => project.RelativePath, StringComparer.OrdinalIgnoreCase)

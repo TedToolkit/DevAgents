@@ -39,7 +39,7 @@
     "Tasks": "Tasks",
     "Reviews": "Reviews",
     "Projects": "Projects",
-    "GroupsAndProjects": "GROUPS & PROJECTS",
+    "SearchProjectsPlaceholder": "Search groups or projects",
     "DiscoverRepositories": "Discover Git repositories"
   },
   "Reviews": {

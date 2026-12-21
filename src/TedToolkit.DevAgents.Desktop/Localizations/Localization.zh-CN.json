@@ -39,7 +39,7 @@
     "Tasks": "任务",
     "Reviews": "代码审查",
     "Projects": "项目",
-    "GroupsAndProjects": "分组与项目",
+    "SearchProjectsPlaceholder": "搜索分组或项目",
     "DiscoverRepositories": "发现 Git 仓库"
   },
   "Reviews": {
