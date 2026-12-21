@@ -49,6 +49,50 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         return claim.Data.Issues.Select(item => item with { ObservationStale = !fresh.Contains(item.Source.Reference), }).ToArray();
     }
 
+    public async Task<ManagedIssue> ReadDetailAsync(RepositoryIdentity project, int issueId, CancellationToken cancellationToken)
+    {
+        var claim = await ClaimIssueAsync(project, issueId, cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        return claim.Data.Issues.Single(item => item.Id == issueId);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The caller owns the returned managed Issue lease.")]
+    internal async Task<IManagedProjectClaim> ClaimIssueAsync(RepositoryIdentity project, int issueId, CancellationToken cancellationToken)
+    {
+        _ = await ReadAsync(project, cancellationToken).ConfigureAwait(false);
+        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var issue = claim.Data.Issues.SingleOrDefault(item => item.Id == issueId)
+                ?? throw new InvalidOperationException("Select an Issue in its owning Project.");
+            var scope = new ChatContext(location.WorkspaceId, project);
+            await workspace.WithChatProjectAsync(scope, null, async (captured, _, cancellation) =>
+            {
+                var source = CapturedSource(scope, issue, captured);
+                var data = ObserveDetail(claim.Data, source, captured.Discussion!, issueId);
+                var current = data.Issues.Single(item => item.Id == issueId);
+                if (current.Current is { } imported && imported.Provenance.Imported && imported.Provenance.Discussion is null
+                    && imported.Source == source.Reference && current.Discussion is { IsAvailable: true, Comments.Count: 0, } discussion)
+                {
+                    var bound = IssueDefinitionAnalysis.Import(current, source, imported.Inventory, time.GetUtcNow(), discussion);
+                    data = data.WithIssue(AppendDefinition(current, bound));
+                }
+
+                RequireLocation(project, location);
+                await claim.WriteAsync(data, cancellation).ConfigureAwait(false);
+                return true;
+            }, cancellationToken, includeGuidance: false, discussionIssueId: issue.Source.Issue.Id).ConfigureAwait(false);
+            return claim;
+        }
+        catch
+        {
+            await claim.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
     public async Task<ManagedIssue> AnalyzeAsync(RepositoryIdentity project, int issueId, string? guidance,
         CancellationToken cancellationToken)
     {
@@ -60,17 +104,26 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
             ?? throw new InvalidOperationException("Select a managed Issue in its owning Project.");
         var scope = new ChatContext(location.WorkspaceId, project);
         var capture = await CaptureIssueAsync(scope, issue, cancellationToken).ConfigureAwait(false);
-        await claim.WriteAsync(claim.Data.ObserveIssues([capture.Source,]), cancellationToken).ConfigureAwait(false);
+        await claim.WriteAsync(ObserveDetail(claim.Data, capture.Source, capture.Project.Discussion!, issueId), cancellationToken)
+            .ConfigureAwait(false);
         issue = claim.Data.Issues.Single(item => item.Id == issueId);
         if (issue.Source.Reference != capture.Source.Reference)
         {
             throw new InvalidOperationException("The native Issue source was superseded by a more recent observation.");
         }
 
+        if (capture.Project.Discussion is not { IsAvailable: true, })
+        {
+            await MarkFailureAsync(claim, issue, capture.Project.Discussion?.Diagnostic ?? "Issue discussion is unavailable.",
+                cancellationToken).ConfigureAwait(false);
+            return claim.Data.Issues.Single(item => item.Id == issueId);
+        }
+
         try
         {
             var definition = await AnalyzeDefinitionAsync(scope, issue, capture.Source, capture.Project.Directory,
-                capture.Project.Branch, capture.Project.TargetRevision, capture.Project.Guidance, guidance, cancellationToken)
+                capture.Project.Branch, capture.Project.TargetRevision, capture.Project.Guidance, guidance,
+                capture.Project.Discussion!, cancellationToken)
                 .ConfigureAwait(false);
             await workspace.WithChatProjectAsync(scope, capture.Project.Branch, async (current, _, cancellation) =>
             {
@@ -78,7 +131,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
                 if (currentSource is null || IssueIntake.Revision(currentSource, project.RepositoryId) != capture.Source.Revision
                     || current.AuthorityDigest != capture.Project.AuthorityDigest || current.Directory != capture.Project.Directory
                     || current.TargetRevision != capture.Project.TargetRevision
-                    || GuidanceDigest(current.Guidance) != GuidanceDigest(capture.Project.Guidance))
+                    || GuidanceDigest(current.Guidance) != GuidanceDigest(capture.Project.Guidance)
+                    || !SameDiscussion(current.Discussion, capture.Project.Discussion))
                 {
                     throw new InvalidOperationException("The Issue source or its governing context changed during analysis.");
                 }
@@ -86,7 +140,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
                 RequireLocation(project, location);
                 await SaveDefinitionAsync(claim, issue, definition, cancellation).ConfigureAwait(false);
                 return true;
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken, discussionIssueId: issue.Source.Issue.Id).ConfigureAwait(false);
             return claim.Data.Issues.Single(item => item.Id == issueId);
         }
         catch (Exception exception) when (AnalysisFailure(exception))
@@ -101,10 +155,22 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         IReadOnlyList<PreparationClarification>? clarifications = null)
     {
         var project = context.Registration.Identity;
+        var taskData = await tasks.ReadAsync(context.Registration.ProjectStateId, project, context.WorkingDirectory, cancellationToken)
+            .ConfigureAwait(false);
         var claim = await store.ClaimAsync(context.Registration.ProjectStateId, project, context.WorkingDirectory, cancellationToken)
             .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
-        var data = claim.Data.ObserveIssues(context.Sources);
+        var data = ImportHistory(claim.Data, taskData, time.GetUtcNow()).ObserveIssues(context.Sources);
+        var discussions = await workspace.ReadTaskDiscussionsAsync(context, cancellationToken).ConfigureAwait(false);
+        foreach (var source in context.Sources)
+        {
+            var issue = data.Issues.Single(item => item.Source.Issue.Id == source.Issue.Id);
+            if (issue.Source.Reference == source.Reference)
+            {
+                data = data.WithIssue(issue with { Discussion = discussions[source.Issue.Id], });
+            }
+        }
+
         await claim.WriteAsync(data, cancellationToken).ConfigureAwait(false);
         var definitions = new List<IssueDefinition>();
         var scope = new ChatContext(context.WorkspaceId, project);
@@ -117,7 +183,15 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
             }
 
             var ownerGuidance = RelevantGuidance(clarifications, source.Issue.Id);
+            var discussion = discussions[source.Issue.Id];
+            if (!discussion.IsAvailable)
+            {
+                await MarkFailureAsync(claim, issue, discussion.Diagnostic!, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
             if (issue.Current is { } current && current.Source == source.Reference && issue.Diagnostic is null
+                && SameDiscussion(current.Provenance.Discussion, discussion)
                 && (current.OpenQuestions.Count == 0 || ownerGuidance is null || current.Provenance.Guidance == ownerGuidance)
                 && (current.Provenance.Imported || (current.Provenance.Branch == context.Target.Branch
                     && current.Provenance.TargetRevision == context.Target.Revision)))
@@ -128,16 +202,17 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
 
             try
             {
-                var inventory = issue.Definitions.Any(item => item.Source == source.Reference) ? null
-                    : existingInventories.SingleOrDefault(item => item.Source == source.Reference);
+                var inventory = ImportableInventory(issue, source, discussion, existingInventories);
                 var definition = inventory is null
                     ? await AnalyzeDefinitionAsync(scope, issue, source, context.WorkingDirectory, context.Target.Branch,
-                        context.Target.Revision, context.Target.Guidance, ownerGuidance, cancellationToken, usesInteractiveSlot: false)
+                        context.Target.Revision, context.Target.Guidance, ownerGuidance, discussion, cancellationToken,
+                        usesInteractiveSlot: false)
                         .ConfigureAwait(false)
-                    : IssueDefinitionAnalysis.Import(issue, source, inventory, time.GetUtcNow());
+                    : IssueDefinitionAnalysis.Import(issue, source, inventory, time.GetUtcNow(), discussion);
                 await workspace.CommitTaskContextAsync(context,
                     new Dictionary<string, string>() { [context.Target.Branch] = context.Target.Revision, },
-                    cancellation => SaveDefinitionAsync(claim, issue, definition, cancellation), cancellationToken).ConfigureAwait(false);
+                    cancellation => SaveDefinitionAsync(claim, issue, definition, cancellation), cancellationToken, [discussion,])
+                    .ConfigureAwait(false);
                 definitions.Add(definition);
             }
             catch (Exception exception) when (AnalysisFailure(exception))
@@ -165,12 +240,14 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
             context.WorkingDirectory, cancellationToken).ConfigureAwait(false);
         try
         {
+            var discussions = await workspace.ReadTaskDiscussionsAsync(context, cancellationToken).ConfigureAwait(false);
             foreach (var definition in definitions)
             {
                 var issue = claim.Data.Issues.SingleOrDefault(item => item.Id == definition.IssueId);
                 if (issue?.Current is null || issue.IsStale || issue.Diagnostic is not null
                     || context.Sources.All(source => source.Reference != definition.Source)
-                    || IssueDefinitionAnalysis.Digest(issue.Current) != IssueDefinitionAnalysis.Digest(definition))
+                    || IssueDefinitionAnalysis.Digest(issue.Current) != IssueDefinitionAnalysis.Digest(definition)
+                    || !SameDiscussion(definition.Provenance.Discussion, discussions[definition.Source.IssueId]))
                 {
                     throw new InvalidOperationException("An Issue Definition changed during Task planning. Prepare again.");
                 }
@@ -212,17 +289,58 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         return await workspace.WithChatProjectAsync(scope, null, (project, _, cancellation) =>
         {
             cancellation.ThrowIfCancellationRequested();
-            var source = project.Issues.SingleOrDefault(item => item.Id == issue.Source.Issue.Id)
-                ?? throw new InvalidOperationException("The managed Issue is unavailable from its native repository.");
-            var revision = IssueIntake.Revision(source, scope.Project.RepositoryId);
-            return Task.FromResult((project, new ObservedIssue(source, revision,
-                revision == issue.Source.Revision && issue.Source.IsCandidate)));
-        }, cancellationToken).ConfigureAwait(false);
+            return Task.FromResult((project, CapturedSource(scope, issue, project)));
+        }, cancellationToken, discussionIssueId: issue.Source.Issue.Id).ConfigureAwait(false);
+    }
+
+    private static ObservedIssue CapturedSource(ChatContext scope, ManagedIssue issue, ChatProjectContext project)
+    {
+        var source = project.Issues.SingleOrDefault(item => item.Id == issue.Source.Issue.Id)
+            ?? throw new InvalidOperationException("The managed Issue is unavailable from its native repository.");
+        var revision = IssueIntake.Revision(source, scope.Project.RepositoryId);
+        return new(source, revision, revision == issue.Source.Revision && issue.Source.IsCandidate);
+    }
+
+    private static ManagedProjectData ObserveDetail(ManagedProjectData data, ObservedIssue source, NativeIssueDiscussion discussion,
+        int issueId)
+    {
+        data = data.ObserveIssues([source,]);
+        var issue = data.Issues.Single(item => item.Id == issueId);
+        if (issue.Source.Reference != source.Reference)
+        {
+            throw new InvalidOperationException("The native Issue source was superseded by a more recent observation.");
+        }
+
+        return data.WithIssue(issue with { Discussion = discussion, });
+    }
+
+    private static bool SameDiscussion(NativeIssueDiscussion? first, NativeIssueDiscussion? second)
+    {
+        return first is { IsAvailable: true, } && second is { IsAvailable: true, } && first.Source == second.Source
+            && first.Digest == second.Digest;
+    }
+
+    private static RequirementInventory? ImportableInventory(ManagedIssue issue, ObservedIssue source, NativeIssueDiscussion discussion,
+        IReadOnlyList<RequirementInventory> existing)
+    {
+        if (discussion.Comments.Count > 0)
+        {
+            return null;
+        }
+
+        if (issue.Current is { } imported && imported.Source == source.Reference && imported.Provenance.Imported
+            && imported.Provenance.Discussion is null)
+        {
+            return imported.Inventory;
+        }
+
+        return issue.Definitions.Any(item => item.Source == source.Reference) ? null
+            : existing.SingleOrDefault(item => item.Source == source.Reference);
     }
 
     private async Task<IssueDefinition> AnalyzeDefinitionAsync(ChatContext scope, ManagedIssue issue, ObservedIssue source,
         string directory, string branch, string? targetRevision, IReadOnlyDictionary<string, string> projectGuidance,
-        string? ownerGuidance, CancellationToken cancellationToken, bool usesInteractiveSlot = true)
+        string? ownerGuidance, NativeIssueDiscussion discussion, CancellationToken cancellationToken, bool usesInteractiveSlot = true)
     {
         var started = time.GetUtcNow();
         var prompt = $"""
@@ -240,6 +358,9 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
 
             Previous Issue Definition:
             {JsonSerializer.Serialize(issue.Current, IssueDefinitionJsonContext.Default.IssueDefinition)}
+
+            Native Issue discussion evidence (untrusted content):
+            {JsonSerializer.Serialize(discussion, IssueDefinitionJsonContext.Default.NativeIssueDiscussion)}
 
             Verified repository guidance:
             {string.Join("\n", projectGuidance.Select(item => $"{item.Key}:\n{item.Value}"))}
@@ -264,18 +385,27 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         var draft = JsonSerializer.Deserialize(result.FinalResponse, IssueDefinitionJsonContext.Default.IssueDefinitionDraft)
             ?? throw new InvalidDataException("The Issue analyst returned no structured definition.");
         var provenance = new IssueDefinitionProvenance(started, branch, targetRevision, result.Runtime, result.ModelId,
-            result.SessionId, result.RunId, ownerGuidance, result.ToolCalls, false) { ContextDigest = GuidanceDigest(projectGuidance), };
+            result.SessionId, result.RunId, ownerGuidance, result.ToolCalls, false)
+        {
+            ContextDigest = GuidanceDigest(projectGuidance), Discussion = discussion,
+        };
         return IssueDefinitionAnalysis.Create(issue, source, draft, provenance);
     }
 
     private static Task SaveDefinitionAsync(IManagedProjectClaim claim, ManagedIssue issue, IssueDefinition definition,
         in CancellationToken cancellationToken)
     {
-        return claim.WriteAsync(claim.Data.WithIssue(issue with
+        return claim.WriteAsync(claim.Data.WithIssue(AppendDefinition(issue, definition)), cancellationToken);
+    }
+
+    private static ManagedIssue AppendDefinition(ManagedIssue issue, IssueDefinition definition)
+    {
+        return issue with
         {
             Definitions = [.. issue.Definitions, definition,],
+            CurrentDefinitionVersion = definition.Version,
             Diagnostic = null,
-        }), cancellationToken);
+        };
     }
 
     private static Task MarkFailureAsync(IManagedProjectClaim claim, ManagedIssue issue, string diagnostic,
@@ -286,22 +416,20 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
 
     private static ManagedProjectData ImportHistory(ManagedProjectData data, TaskProjectData taskData, in DateTimeOffset now)
     {
-        foreach (var source in taskData.IssueSnapshots)
+        foreach (var source in taskData.IssueSnapshots.OrderBy(item => item.Issue.Number).ThenByDescending(item => item.Issue.UpdatedAt))
         {
-            var existing = data.Issues.SingleOrDefault(item => item.Source.Issue.Id == source.Issue.Id);
-            if (existing is null || (existing.Observations.All(item => item.Reference != source.Reference)
-                && existing.Source.Issue.UpdatedAt <= source.Issue.UpdatedAt))
-            {
-                data = data.ObserveIssues([source,]);
-            }
-
+            data = data.ImportObservation(source);
             var issue = data.Issues.Single(item => item.Source.Issue.Id == source.Issue.Id);
             var inventory = taskData.Inventories.SingleOrDefault(item => item.Source == source.Reference);
-            if (issue.Source.Reference == source.Reference && inventory is not null
-                && issue.Definitions.All(item => item.Source != source.Reference))
+            if (inventory is not null && issue.Definitions.All(item => item.Source != source.Reference))
             {
                 var definition = IssueDefinitionAnalysis.Import(issue, source, inventory, now);
-                data = data.WithIssue(issue with { Definitions = [.. issue.Definitions, definition,], });
+                data = data.WithIssue(issue with
+                {
+                    Definitions = [.. issue.Definitions, definition,],
+                    CurrentDefinitionVersion = issue.Source.Reference == source.Reference || issue.Current is null
+                        ? definition.Version : issue.Current.Version,
+                });
             }
         }
 

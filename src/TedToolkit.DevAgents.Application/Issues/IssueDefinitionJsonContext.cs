@@ -16,5 +16,6 @@ namespace TedToolkit.DevAgents.Application.Issues;
 [JsonSerializable(typeof(IssueDefinitionDraft))]
 [JsonSerializable(typeof(IssueDefinition))]
 [JsonSerializable(typeof(ObservedIssue))]
+[JsonSerializable(typeof(NativeIssueDiscussion))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class IssueDefinitionJsonContext : JsonSerializerContext;

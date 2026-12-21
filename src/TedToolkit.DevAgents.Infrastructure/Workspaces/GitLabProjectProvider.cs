@@ -83,6 +83,20 @@ public sealed class GitLabProjectProvider : IProjectProvider
         return all;
     }
 
+    public Task<IReadOnlyList<NativeIssueComment>> ListIssueCommentsAsync(Uri apiBaseUri, long id, int issueNumber, string token,
+        in CancellationToken cancellationToken)
+    {
+        var cancellation = cancellationToken;
+        return ReadAsync<IReadOnlyList<NativeIssueComment>>(apiBaseUri, token, "read Issue discussion", async client =>
+        {
+            return await RunBlockingAsync(() => client.GetProjectIssueNoteClient(id).ForIssue(issueNumber)
+                .Select(note => new NativeIssueComment(note.NoteId,
+                    note.Author is { } author ? new NativeAccount(author.Id, author.Username) : null, note.Body ?? "",
+                    ToUtc(note.CreatedAt), ToUtc(note.UpdatedAt != default ? note.UpdatedAt : note.CreatedAt))).ToArray(),
+                cancellation).ConfigureAwait(false);
+        }, cancellation);
+    }
+
     public IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamIssuesAsync(Uri apiBaseUri, long id, string token,
         CancellationToken cancellationToken)
     {
@@ -358,7 +372,8 @@ public sealed class GitLabProjectProvider : IProjectProvider
             .ToArray();
         var utc = ToUtc(issue.UpdatedAt != default ? issue.UpdatedAt : issue.CreatedAt);
         return new(issue.Id, checked((int)issue.IssueId), issue.Title, issue.Description, new Uri(issue.WebUrl), state, null,
-            assignees, labels, issue.Milestone is { } milestone ? Map(milestone) : null, utc);
+            assignees, labels, issue.Milestone is { } milestone ? Map(milestone) : null, utc,
+            issue.Author is { } author ? new NativeAccount(author.Id, author.Username) : null);
     }
 
     private static DateTimeOffset ToUtc(in DateTime timestamp)

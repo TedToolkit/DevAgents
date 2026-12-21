@@ -1728,7 +1728,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     internal async Task<T> WithChatProjectAsync<T>(ChatContext context, string? targetBranch,
         Func<ChatProjectContext, string, CancellationToken, Task<T>> action, CancellationToken cancellationToken,
-        bool includeGuidance = true)
+        bool includeGuidance = true, long? discussionIssueId = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -1767,9 +1767,18 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
             var issues = await Provider(context.Project.Provider)
                 .ListIssuesAsync(context.Project.ApiBaseUri, context.Project.RepositoryId, token, cancellationToken).ConfigureAwait(false);
+            NativeIssueDiscussion? discussion = null;
+            if (discussionIssueId is { } issueId)
+            {
+                var issue = issues.SingleOrDefault(item => item.Id == issueId)
+                    ?? throw new InvalidOperationException("The selected native Issue is unavailable.");
+                discussion = await ReadDiscussionAsync(context.Project, issue, token, cancellationToken).ConfigureAwait(false);
+            }
+
             var authority = ChatProjectData.Digest(FormattableString.Invariant(
                 $"{connection.Id:N}|{connection.AccountId}|{Fingerprint(token)}|{registration.CheckoutPath}|{registration.RemoteName}"));
-            var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority, targetRevision);
+            var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority,
+                targetRevision, discussion);
             return await action(captured, token, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -1814,14 +1823,15 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     internal Task<TaskBranchContext> ReadTaskBranchAsync(TaskWorkspaceContext context, string branch,
         in CancellationToken cancellationToken)
     {
-        return WithTaskAuthorityAsync(context, (token, cancellation) =>
+        return WithTaskAuthorityAsync(context, (token, _, cancellation) =>
             ReadBranchAsync(context.WorkingDirectory, context.Registration.Identity, branch, token, cancellation), cancellationToken);
     }
 
     internal async Task CommitTaskContextAsync(TaskWorkspaceContext context, IReadOnlyDictionary<string, string> targets,
-        Func<CancellationToken, Task> commit, CancellationToken cancellationToken)
+        Func<CancellationToken, Task> commit, CancellationToken cancellationToken,
+        IReadOnlyList<NativeIssueDiscussion>? discussions = null)
     {
-        await WithTaskAuthorityAsync(context, async (token, cancellation) =>
+        await WithTaskAuthorityAsync(context, async (token, sources, cancellation) =>
         {
             var projectProvider = Provider(context.Registration.Identity.Provider);
             foreach (var target in targets)
@@ -1834,12 +1844,61 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
             }
 
+            foreach (var discussion in discussions ?? [])
+            {
+                var source = sources.SingleOrDefault(item => item.Reference == discussion.Source)
+                    ?? throw new InvalidOperationException("An Issue discussion source was superseded.");
+                var verified = await ReadDiscussionAsync(context.Registration.Identity, source.Issue, token, cancellation)
+                    .ConfigureAwait(false);
+                if (!verified.IsAvailable || !discussion.IsAvailable || verified.Digest != discussion.Digest)
+                {
+                    throw new InvalidOperationException("Native Issue discussion changed during Task preparation. Analyze again.");
+                }
+            }
+
             await commit(cancellation).ConfigureAwait(false);
             return true;
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<T> WithTaskAuthorityAsync<T>(TaskWorkspaceContext context, Func<string, CancellationToken, Task<T>> action,
+    internal Task<IReadOnlyDictionary<long, NativeIssueDiscussion>> ReadTaskDiscussionsAsync(TaskWorkspaceContext context,
+        in CancellationToken cancellationToken)
+    {
+        return WithTaskAuthorityAsync<IReadOnlyDictionary<long, NativeIssueDiscussion>>(context, async (token, sources, cancellation) =>
+        {
+            var discussions = new Dictionary<long, NativeIssueDiscussion>();
+            foreach (var source in sources)
+            {
+                discussions.Add(source.Issue.Id, await ReadDiscussionAsync(context.Registration.Identity, source.Issue,
+                    token, cancellation).ConfigureAwait(false));
+            }
+
+            return discussions;
+        }, cancellationToken);
+    }
+
+    private async Task<NativeIssueDiscussion> ReadDiscussionAsync(RepositoryIdentity project, NativeIssue issue,
+        string token, CancellationToken cancellationToken)
+    {
+        var source = new TaskIssueSelection(issue.Id, IssueIntake.Revision(issue, project.RepositoryId));
+        try
+        {
+            var comments = await Provider(project.Provider).ListIssueCommentsAsync(project.ApiBaseUri, project.RepositoryId,
+                issue.Number, token, cancellationToken).ConfigureAwait(false);
+            return IssueDiscussionEvidence.Create(source, issue.Author, comments);
+        }
+        catch (ProviderReadException exception) when (!exception.AuthorityInvalid)
+        {
+            return IssueDiscussionEvidence.Unavailable(source, issue.Author, exception.Message);
+        }
+        catch (NotSupportedException exception)
+        {
+            return IssueDiscussionEvidence.Unavailable(source, issue.Author, exception.Message);
+        }
+    }
+
+    private async Task<T> WithTaskAuthorityAsync<T>(TaskWorkspaceContext context,
+        Func<string, IReadOnlyList<ObservedIssue>, CancellationToken, Task<T>> action,
         CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -1875,8 +1934,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 .ListIssuesAsync(registration.Identity.ApiBaseUri, registration.Identity.RepositoryId, token, cancellationToken)
                 .ConfigureAwait(false);
             var fresh = IssueIntake.Observe(issues, registration, connection.AccountId);
-            SelectSources(fresh, context.Sources.Select(item => new TaskIssueSelection(item.Issue.Id, item.Revision)).ToArray());
-            return await action(token, cancellationToken).ConfigureAwait(false);
+            var sources = SelectSources(fresh, context.Sources.Select(item => item.Reference).ToArray());
+            return await action(token, sources, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
