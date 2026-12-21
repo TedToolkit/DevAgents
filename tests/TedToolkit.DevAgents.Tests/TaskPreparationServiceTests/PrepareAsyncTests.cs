@@ -40,6 +40,9 @@ internal sealed class PrepareAsyncTests
         var read = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(read.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Backlog);
         var id = read.Tasks.Single().Task.Id;
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
         var reopened = new TaskPreparationService(fixture.Service, new TaskProjectStore(statePath), agents, TimeProvider.System);
         var queued = await reopened.PrepareAsync(project, selection, true, CancellationToken.None).ConfigureAwait(false);
         var restored = await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);

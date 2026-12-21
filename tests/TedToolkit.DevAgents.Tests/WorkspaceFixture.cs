@@ -37,7 +37,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Checkout);
         EnsureCheckoutMarker(Checkout);
-        Store = new(new ConnectionCatalogStore(CatalogPath), new GitCheckoutInspector());
+        Relinks = new(Path.Combine(Root, "application", "relinks"));
+        Store = new(new ConnectionCatalogStore(CatalogPath), new GitCheckoutInspector(), Relinks);
         GitLabProvider = new(RepositoryPlatform.GitLab, this);
         Service = new(Store, this, [this, GitLabProvider,], this, this, logger ?? NullLogger<WorkspaceService>.Instance);
     }
@@ -67,6 +68,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     public WorkspaceService Service { get; }
 
     public WorkspaceManifestStore Store { get; }
+
+    public ProjectRelinkReceiptStore Relinks { get; }
 
     public string CatalogPath
     {

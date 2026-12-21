@@ -59,6 +59,7 @@ internal sealed class RoundTripTests
     public async Task MigratesLegacyStateIntoRepositoryAsync()
     {
         using var fixture = new WorkspaceFixture();
+        await fixture.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var root = Path.Combine(fixture.Root, "legacy-tasks");
         var stateId = Guid.NewGuid();
         var project = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 42);

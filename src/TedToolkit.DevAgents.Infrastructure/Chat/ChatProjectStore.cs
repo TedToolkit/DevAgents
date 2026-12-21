@@ -13,6 +13,7 @@ using TedToolkit.DevAgents.Application.Chat;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Tasks;
 using TedToolkit.DevAgents.Application.Workspaces;
+using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Chat;
 
@@ -34,6 +35,7 @@ public sealed class ChatProjectStore : IChatProjectStore
     public async Task<ChatProjectData> ReadProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {
+        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
         var path = LocalPath(checkout);
         if (!File.Exists(path) && File.Exists(PathFor(projectStateId, project)))
         {
@@ -48,9 +50,10 @@ public sealed class ChatProjectStore : IChatProjectStore
     public async Task<IChatProjectClaim> ClaimProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {
+        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
         await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
         return await ClaimCoreAsync(LocalPath(checkout), projectStateId, project, PathFor(projectStateId, project), cancellationToken,
-                legacyTaskIds)
+                legacyTaskIds, checkout)
             .ConfigureAwait(false);
     }
 
@@ -67,7 +70,8 @@ public sealed class ChatProjectStore : IChatProjectStore
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The returned claim owns the stream; the failure path disposes it.")]
     private static async Task<IChatProjectClaim> ClaimCoreAsync(string path, Guid workspaceId, RepositoryIdentity project,
-        string? legacyPath, CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
+        string? legacyPath, CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null,
+        string? checkout = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         CheckFile(path);
@@ -81,7 +85,7 @@ public sealed class ChatProjectStore : IChatProjectStore
             }
 
             var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken, legacyTaskIds).ConfigureAwait(false);
-            return new ProjectClaim(path, claim, data);
+            return new ProjectClaim(path, claim, data, checkout);
         }
         catch
         {
@@ -373,12 +377,17 @@ public sealed class ChatProjectStore : IChatProjectStore
         throw new InvalidDataException("Chat state and claims must be ordinary files.");
     }
 
-    private sealed class ProjectClaim(string path, FileStream claim, ChatProjectData data) : IChatProjectClaim
+    private sealed class ProjectClaim(string path, FileStream claim, ChatProjectData data, string? checkout) : IChatProjectClaim
     {
         public ChatProjectData Data { get; private set; } = data;
 
         public async Task WriteAsync(ChatProjectData data, CancellationToken cancellationToken)
         {
+            if (checkout is not null)
+            {
+                await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+            }
+
             data.Validate(Data.WorkspaceId, Data.Project);
             data.ValidateTransition(Data);
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

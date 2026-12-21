@@ -12,6 +12,7 @@ using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Workspaces;
+using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Issues;
 
@@ -23,6 +24,7 @@ public sealed class ManagedProjectStore : IManagedProjectStore
     public async Task<IManagedProjectClaim> ClaimAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken)
     {
+        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
         await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
         var directory = ProjectStoragePaths.SubdirectoryFor(checkout, "issues");
         Directory.CreateDirectory(directory);
@@ -33,7 +35,7 @@ public sealed class ManagedProjectStore : IManagedProjectStore
         try
         {
             return new ProjectClaim(path, claim,
-                await ReadAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false));
+                await ReadAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false), checkout);
         }
         catch
         {
@@ -75,12 +77,13 @@ public sealed class ManagedProjectStore : IManagedProjectStore
         return state;
     }
 
-    private sealed class ProjectClaim(string path, FileStream claim, ManagedProjectData data) : IManagedProjectClaim
+    private sealed class ProjectClaim(string path, FileStream claim, ManagedProjectData data, string checkout) : IManagedProjectClaim
     {
         public ManagedProjectData Data { get; private set; } = data;
 
         public async Task WriteAsync(ManagedProjectData data, CancellationToken cancellationToken)
         {
+            await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
             if (data.Revision != Data.Revision)
             {
                 throw new InvalidOperationException("Managed Project state changed. Reopen the Project and retry.");

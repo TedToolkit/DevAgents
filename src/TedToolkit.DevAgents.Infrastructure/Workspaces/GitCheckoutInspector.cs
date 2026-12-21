@@ -193,6 +193,18 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         return Directory.Exists(marker) || File.Exists(marker);
     }
 
+    internal static async Task RequireUntrackedProjectStorageAsync(string checkout, CancellationToken cancellationToken)
+    {
+        var tracked = await RunAsync(checkout, ["ls-files", "--", ProjectStoragePaths.DIRECTORY_NAME,], cancellationToken)
+            .ConfigureAwait(false);
+        if (tracked is "")
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("The project's DevAgents storage must be inside an available Git checkout and untracked.");
+    }
+
     private static async Task<bool> IsLinkedWorktreeAsync(string directory, CancellationToken cancellationToken)
     {
         var gitMarker = Path.Combine(directory, ".git");

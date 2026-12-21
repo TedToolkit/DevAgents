@@ -11,8 +11,9 @@ namespace TedToolkit.DevAgents.Application.Workspaces;
 
 public interface IWorkspaceCacheStore
 {
-    Task<CachedProjectObservation?> ReadAsync(string checkout, ProjectRegistration project, CancellationToken cancellationToken);
+    Task<CachedProjectObservation?> ReadAsync(string checkout, ProjectRegistration project, Guid credentialId,
+        CancellationToken cancellationToken);
 
-    Task WriteAsync(string checkout, ProjectRegistration project, CachedProjectObservation observation,
+    Task WriteAsync(string checkout, ProjectRegistration project, Guid credentialId, CachedProjectObservation observation,
         CancellationToken cancellationToken);
 }

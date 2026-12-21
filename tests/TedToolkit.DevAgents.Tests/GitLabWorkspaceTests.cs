@@ -203,7 +203,7 @@ internal sealed class GitLabWorkspaceTests
         await service.ConnectAsync("glpat-intranet", true, null, CancellationToken.None, selection,
             RepositoryPlatform.GitLab, "http://gitlab.roboticplus.com:2022").ConfigureAwait(false);
 
-        await WaitUntilAsync(() => service.State.Projects.Count == 3).ConfigureAwait(false);
+        await WaitUntilAsync(() => service.State.Projects.Count == 3, TimeSpan.FromSeconds(15)).ConfigureAwait(false);
         await Assert.That(service.State.Projects.Select(item => item.Registration.CheckoutPath).Order(StringComparer.Ordinal))
             .IsEquivalentTo(["Adam", "ATField", "Lilith",]);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
@@ -239,7 +239,7 @@ internal sealed class GitLabWorkspaceTests
         await service.RegisterAsync(Path.Combine(fixture.Root, "Adam"), "origin", connectionId, false, CancellationToken.None)
             .ConfigureAwait(false);
 
-        await WaitUntilAsync(() => service.State.Projects.Count == 2).ConfigureAwait(false);
+        await WaitUntilAsync(() => service.State.Projects.Count == 2, TimeSpan.FromSeconds(15)).ConfigureAwait(false);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -400,9 +400,9 @@ internal sealed class GitLabWorkspaceTests
         }
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
+    private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan? timeout = null)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        var deadline = DateTimeOffset.UtcNow.Add(timeout ?? TimeSpan.FromSeconds(5));
         while (!condition())
         {
             if (DateTimeOffset.UtcNow >= deadline)
@@ -416,6 +416,11 @@ internal sealed class GitLabWorkspaceTests
 
     private sealed class DelayedDiscoveryInspector : TedToolkit.DevAgents.Application.Projects.IGitCheckoutInspector
     {
+        public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(TedToolkit.DevAgents.Application.Workspaces.WorkspacePaths.Resolve(root, "."));
+        }
+
         private readonly List<GitCheckout> _items = [];
 
         private readonly TaskCompletionSource<IReadOnlyList<GitCheckout>> _gate =

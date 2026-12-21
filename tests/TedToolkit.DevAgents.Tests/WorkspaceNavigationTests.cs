@@ -85,6 +85,7 @@ internal sealed class WorkspaceNavigationTests
         await Assert.That(groups.Count).IsEqualTo(5);
         await Assert.That(groups[^1].IsLocal).IsTrue();
         await Assert.That(groups[^1].Name).IsEqualTo(localGroupName);
+        await Assert.That(groups[^1].Key).IsEqualTo("local");
         await Assert.That(groups[^1].Icon).IsEqualTo(MaterialIconKind.SourceRepository);
         await Assert.That(groups[^1].Projects.Single().RelativePath).IsEqualTo("scratch");
 
