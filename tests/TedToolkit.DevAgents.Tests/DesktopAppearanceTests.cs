@@ -16,6 +16,10 @@ using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Desktop;
+using TedToolkit.DevAgents.Desktop.Models;
+using TedToolkit.DevAgents.Desktop.Services;
+using TedToolkit.DevAgents.Desktop.ViewModels;
+using TedToolkit.DevAgents.Desktop.Views;
 using TedToolkit.DevAgents.Infrastructure.Appearance;
 using TedToolkit.Localizations;
 

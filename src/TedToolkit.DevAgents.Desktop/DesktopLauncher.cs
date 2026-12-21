@@ -5,7 +5,10 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Microsoft.Extensions.DependencyInjection;
 
 using TedToolkit.DevAgents.Application.Contracts.Services;
-using TedToolkit.DevAgents.Desktop.Prototype;
+using TedToolkit.DevAgents.Desktop.Prototype.Services;
+using TedToolkit.DevAgents.Desktop.Services;
+using TedToolkit.DevAgents.Desktop.ViewModels;
+using TedToolkit.DevAgents.Desktop.Views;
 
 namespace TedToolkit.DevAgents.Desktop;
 
