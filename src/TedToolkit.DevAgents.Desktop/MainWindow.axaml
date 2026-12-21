@@ -31,17 +31,28 @@
                         <MenuItem Header="View">
                             <MenuItem Header="Toggle project navigation" Command="{Binding ToggleNavigationCommand}" />
                             <MenuItem Header="Tasks" Command="{Binding OpenTasksCommand}" />
+                            <MenuItem Header="Reviews" Command="{Binding OpenReviewsCommand}" />
                             <MenuItem Header="Repository" Command="{Binding OpenRepositoryCommand}" />
                         </MenuItem>
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
-            <Button Classes="breadcrumb" Command="{Binding OpenTasksCommand}" ToolTip.Tip="{Binding WorkspaceDirectory}">
+            <Button Classes="breadcrumb" ToolTip.Tip="{Binding WorkspaceDirectory}" AutomationProperties.Name="Workspace menu">
                 <TextBlock Text="{Binding WorkspaceTitle}" FontFamily="Segoe UI" FontSize="14"
                            Foreground="{DynamicResource PrototypeDetailTextBrush}" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem Header="Workspace home" Command="{Binding OpenTasksCommand}" />
+                        <Separator />
+                        <MenuItem Header="Open workspace" IsEnabled="False" />
+                        <MenuItem Header="No recent workspaces" IsEnabled="False" />
+                    </MenuFlyout>
+                </Button.Flyout>
             </Button>
             <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="#91A0B5" />
-            <TextBlock Text="Tasks" IsVisible="{Binding !ShowRepository}" VerticalAlignment="Center"
+            <TextBlock Text="Tasks" IsVisible="{Binding ShowTasks}" VerticalAlignment="Center"
+                       Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontWeight="SemiBold" />
+            <TextBlock Text="Reviews" IsVisible="{Binding ShowReviews}" VerticalAlignment="Center"
                        Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontWeight="SemiBold" />
             <TextBlock Text="Repository" IsVisible="{Binding ShowRepository}" VerticalAlignment="Center"
                        Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontWeight="SemiBold" />
@@ -63,13 +74,13 @@
             <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
                     BorderThickness="0,0,1,0" Padding="11,16" IsVisible="{Binding ShowNavigation}">
                 <StackPanel Spacing="9">
-                    <Button Classes="nav" Classes.active="{Binding !ShowRepository}" Command="{Binding OpenTasksCommand}">
+                    <Button Classes="nav" Classes.active="{Binding ShowTasks}" Command="{Binding OpenTasksCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="16" Height="16" />
                             <TextBlock Text="Tasks" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="nav" IsEnabled="False" ToolTip.Tip="Review synchronization will be available after project registration.">
+                    <Button Classes="nav" Classes.active="{Binding ShowReviews}" Command="{Binding OpenReviewsCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <icons:MaterialIcon Kind="SourceMerge" Width="16" Height="16" />
                             <TextBlock Text="Reviews" />
@@ -90,7 +101,7 @@
                     </Button>
                 </StackPanel>
             </Border>
-            <Grid Grid.Column="1" Margin="22,20" RowDefinitions="Auto,Auto,*" RowSpacing="14" IsVisible="{Binding !ShowRepository}">
+            <Grid Grid.Column="1" Margin="22,20" RowDefinitions="Auto,Auto,*" RowSpacing="14" IsVisible="{Binding ShowTasks}">
                 <StackPanel Spacing="5">
                     <TextBlock Text="{Binding WorkspaceTitle}" FontSize="25" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding WorkspaceDirectory}" Classes="muted" TextWrapping="Wrap" />
@@ -113,15 +124,15 @@
                                 <TextBlock Text="0" Classes="muted" VerticalAlignment="Center" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                                <Button Classes="viewOption active" IsEnabled="False" ToolTip.Tip="List view">
+                                <Button Classes="viewOption" Classes.active="{Binding !ShowCanvas}" Command="{Binding OpenListCommand}" ToolTip.Tip="List view">
                                     <icons:MaterialIcon Kind="FormatListBulleted" Width="17" Height="17" />
                                 </Button>
-                                <Button Classes="viewOption" IsEnabled="False" ToolTip.Tip="Dependency canvas">
+                                <Button Classes="viewOption" Classes.active="{Binding ShowCanvas}" Command="{Binding OpenCanvasCommand}" ToolTip.Tip="Dependency canvas">
                                     <icons:MaterialIcon Kind="GraphOutline" Width="17" Height="17" />
                                 </Button>
                             </StackPanel>
                         </Grid>
-                        <Border Grid.Row="1" Background="{DynamicResource PrototypeTableHeaderBrush}" Padding="9,10" CornerRadius="4">
+                        <Border Grid.Row="1" Background="{DynamicResource PrototypeTableHeaderBrush}" Padding="9,10" CornerRadius="4" IsVisible="{Binding !ShowCanvas}">
                             <Grid ColumnDefinitions="84,*,100,90,100" ColumnSpacing="8">
                                 <TextBlock Text="Issue" Classes="muted" FontWeight="SemiBold" />
                                 <TextBlock Grid.Column="1" Text="Task" Classes="muted" FontWeight="SemiBold" />
@@ -130,11 +141,49 @@
                                 <TextBlock Grid.Column="4" Text="Depends on" Classes="muted" FontWeight="SemiBold" />
                             </Grid>
                         </Border>
-                        <StackPanel Grid.Row="2" Spacing="7" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <StackPanel Grid.Row="2" Spacing="7" VerticalAlignment="Center" HorizontalAlignment="Center" IsVisible="{Binding !ShowCanvas}">
                             <icons:MaterialIcon Kind="ClipboardListOutline" Foreground="{DynamicResource PrototypeMutedTextBrush}"
                                                 Width="30" Height="30" HorizontalAlignment="Center" />
                             <TextBlock Text="No tasks" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
                             <TextBlock Text="Tasks will appear here when a project is registered." Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Border Grid.Row="1" Grid.RowSpan="2" Background="{DynamicResource PrototypeAltSurfaceBrush}"
+                                BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="6"
+                                IsVisible="{Binding ShowCanvas}">
+                            <StackPanel Spacing="7" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <icons:MaterialIcon Kind="GraphOutline" Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                                    Width="32" Height="32" HorizontalAlignment="Center" />
+                                <TextBlock Text="No task dependencies" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                <TextBlock Text="Task relationships will appear here." Classes="muted" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+            </Grid>
+            <Grid Grid.Column="1" Margin="22,20" RowDefinitions="Auto,*" RowSpacing="14" IsVisible="{Binding ShowReviews}">
+                <StackPanel Spacing="5">
+                    <TextBlock Text="Reviews" FontSize="25" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding WorkspaceTitle}" Classes="muted" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Grid.Row="1" Classes="panel">
+                    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="All reviews" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="0" Classes="muted" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Border Grid.Row="1" Background="{DynamicResource PrototypeTableHeaderBrush}" Padding="9,10" CornerRadius="4">
+                            <Grid ColumnDefinitions="90,*,100,100" ColumnSpacing="8">
+                                <TextBlock Text="PR / MR" Classes="muted" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="1" Text="Title" Classes="muted" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="2" Text="Status" Classes="muted" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="3" Text="Author" Classes="muted" FontWeight="SemiBold" />
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Row="2" Spacing="7" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <icons:MaterialIcon Kind="SourceMerge" Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                                Width="30" Height="30" HorizontalAlignment="Center" />
+                            <TextBlock Text="No reviews" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                            <TextBlock Text="Review synchronization is unavailable." Classes="muted" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
                 </Border>

@@ -107,14 +107,48 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial bool CanRun { get; set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<string> UsageDetails { get; set; } = [];
+    public partial string AccountStatus { get; set; } = "Not checked";
+
+    [ObservableProperty]
+    public partial string PassengerStatus { get; set; } = "Not checked";
+
+    [ObservableProperty]
+    public partial string UsageObserved { get; set; } = "Unknown";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUsageWindows))]
+    public partial IReadOnlyList<RuntimeUsageRow> UsageWindows { get; set; } = [];
+
+    public bool HasUsageWindows
+    {
+        get
+        {
+            return UsageWindows.Count > 0;
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NavigationWidth))]
     public partial bool ShowNavigation { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTasks))]
     public partial bool ShowRepository { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTasks))]
+    public partial bool ShowReviews { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowCanvas { get; set; }
+
+    public bool ShowTasks
+    {
+        get
+        {
+            return !ShowRepository && !ShowReviews;
+        }
+    }
 
     [ObservableProperty]
     public partial string CatalogStatus { get; set; } = "Model catalog · Unknown";
@@ -154,12 +188,33 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private void OpenTasks()
     {
         ShowRepository = false;
+        ShowReviews = false;
     }
 
     [RelayCommand]
     private void OpenRepository()
     {
+        ShowReviews = false;
         ShowRepository = true;
+    }
+
+    [RelayCommand]
+    private void OpenReviews()
+    {
+        ShowRepository = false;
+        ShowReviews = true;
+    }
+
+    [RelayCommand]
+    private void OpenList()
+    {
+        ShowCanvas = false;
+    }
+
+    [RelayCommand]
+    private void OpenCanvas()
+    {
+        ShowCanvas = true;
     }
 
     public IReadOnlyList<RepositoryPlatform> Platforms { get; } = Enum.GetValues<RepositoryPlatform>();
@@ -238,6 +293,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             var snapshot = state.Snapshot;
             ConnectionStatus = $"{snapshot.Runtime} · {snapshot.Connection} · {snapshot.Plan ?? "Unknown plan"} · "
                 + $"Passenger {(snapshot.PassengerAvailable ? "available" : "missing")}";
+            AccountStatus = $"{snapshot.Connection} · {snapshot.Plan ?? "Unknown plan"}";
+            PassengerStatus = snapshot.PassengerAvailable ? "Available" : "Missing";
             CanSignIn = snapshot.Connection is RuntimeConnection.SignInRequired
                 or RuntimeConnection.UnsupportedAuthentication or RuntimeConnection.Failed;
             CatalogStatus = $"Model catalog · {snapshot.CatalogState} · {snapshot.Models.Count} selectable";
@@ -253,10 +310,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             ApplyEfforts(snapshot, state.Preference);
             var percentages = snapshot.Usage.Windows.Select(window => window.UsedPercent is { } used ? $"{used:0.#}%" : "Unknown");
             UsageStatus = $"Codex · {snapshot.Usage.State} · {string.Join(" · ", percentages)}";
-            UsageDetails = snapshot.Usage.Windows.Select(FormatWindow).Append(
-                $"Observed: {snapshot.Usage.ObservedAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture) ?? "Unknown"}")
-                .ToArray();
-            UsageTooltip = string.Join(Environment.NewLine, UsageDetails);
+            var observed = snapshot.Usage.ObservedAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture);
+            UsageObserved = $"{snapshot.Usage.State} · Last checked {observed ?? "Unknown"}";
+            UsageWindows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
+            UsageTooltip = string.Join(Environment.NewLine,
+                UsageWindows.Select(row => $"{row.Name} · {row.Percentage} · {row.Detail}").Append(UsageObserved));
             DispatchStatus = state.PreferenceError ?? state.DispatchDiagnostic ?? "Included subscription execution available.";
             CanRun = state.CanRunManually;
         }
@@ -285,12 +343,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         SelectedEffort = efforts.FirstOrDefault(effort => effort.Id == preference.ReasoningEffort);
     }
 
-    private static string FormatWindow(UsageWindow window)
+    private static RuntimeUsageRow FormatWindow(UsageWindow window)
     {
         var used = window.UsedPercent?.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
         var duration = window.DurationMinutes is { } minutes ? $"{minutes} min" : "Unknown duration";
         var reset = window.ResetsAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture) ?? "Unknown";
-        return $"{window.Name} · {(used is null ? "Unknown usage" : used + "% used")} · {duration} · Resets {reset}";
+        return new(window.Name, used is null ? "Unknown" : used + "% used", window.UsedPercent ?? 0,
+            used is not null, $"{duration} · Resets {reset}");
     }
 
     private async Task SavePreferenceAsync(string? model, string? effort)
