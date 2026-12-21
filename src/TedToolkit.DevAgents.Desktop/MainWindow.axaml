@@ -93,7 +93,10 @@
                        CompactPaneLength="0"
                        PaneBackground="Transparent">
                 <SplitView.Pane>
-                    <Grid ColumnDefinitions="*,5">
+                    <Grid x:Name="NavigationPaneContent"
+                          ColumnDefinitions="*,5"
+                          Width="{Binding NavigationPaneLength}"
+                          HorizontalAlignment="Right">
                         <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
                                 BorderThickness="0,0,1,0" Padding="11,16">
                 <Grid RowDefinitions="Auto,*" RowSpacing="10">

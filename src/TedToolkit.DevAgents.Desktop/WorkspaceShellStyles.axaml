@@ -66,8 +66,13 @@
         <Style Selector="TreeViewItem:selected">
             <Setter Property="Foreground" Value="White" />
         </Style>
+        <Style Selector="TreeView.navigationTree /template/ ScrollViewer /template/ ScrollContentPresenter#PART_ContentPresenter">
+            <Setter Property="Grid.ColumnSpan" Value="2" />
+        </Style>
         <Style Selector="TreeView.navigationTree /template/ ScrollViewer /template/ ScrollBar">
             <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="ZIndex" Value="1" />
             <Setter Property="Transitions">
                 <Transitions>
                     <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
@@ -76,12 +81,21 @@
         </Style>
         <Style Selector="TreeView.navigationTree:pointerover /template/ ScrollViewer /template/ ScrollBar">
             <Setter Property="Opacity" Value="1" />
+            <Setter Property="IsHitTestVisible" Value="True" />
+        </Style>
+        <Style Selector="SplitView#NavigationSplitView /template/ Panel#PART_PaneRoot">
+            <Setter Property="ClipToBounds" Value="True" />
         </Style>
         <Style Selector="SplitView#NavigationSplitView:not(.resizing) /template/ Panel#PART_PaneRoot">
             <Setter Property="Transitions">
                 <Transitions>
                     <DoubleTransition Property="Width" Duration="0:0:0.2" Easing="CubicEaseOut" />
                 </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="SplitView#NavigationSplitView.resizing /template/ Panel#PART_PaneRoot">
+            <Setter Property="Transitions">
+                <Transitions />
             </Setter>
         </Style>
 </Styles>

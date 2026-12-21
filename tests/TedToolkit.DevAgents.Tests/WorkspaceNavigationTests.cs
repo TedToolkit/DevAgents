@@ -1,6 +1,8 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -437,10 +439,12 @@ internal sealed class WorkspaceNavigationTests
                 Dispatcher.UIThread.RunJobs();
 
                 var splitView = window.FindControl<SplitView>("NavigationSplitView");
+                var paneContent = window.FindControl<Grid>("NavigationPaneContent");
                 var navSplitter = window.FindControl<Thumb>("NavigationSplitter");
                 var chatSplitter = window.FindControl<GridSplitter>("ChatSplitter");
                 var tree = window.FindControl<TreeView>("NavigationTree");
                 await Assert.That(splitView).IsNotNull();
+                await Assert.That(paneContent).IsNotNull();
                 await Assert.That(navSplitter).IsNotNull();
                 await Assert.That(chatSplitter).IsNotNull();
                 await Assert.That(tree).IsNotNull();
@@ -448,18 +452,30 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(splitView.IsPaneOpen).IsTrue();
                 await Assert.That(splitView.CompactPaneLength).IsEqualTo(0);
                 await Assert.That(splitView.OpenPaneLength).IsEqualTo(270);
+                await Assert.That(paneContent!.Width).IsEqualTo(270);
+                await Assert.That(paneContent.HorizontalAlignment).IsEqualTo(HorizontalAlignment.Right);
                 await Assert.That(ScrollViewer.GetHorizontalScrollBarVisibility(tree!))
                     .IsEqualTo(ScrollBarVisibility.Disabled);
                 await Assert.That(ScrollViewer.GetAllowAutoHide(tree!)).IsTrue();
-                foreach (var scrollBar in tree!.GetVisualDescendants().OfType<ScrollBar>())
+                var scrollViewer = tree!.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+                var presenter = tree.GetVisualDescendants()
+                    .OfType<ScrollContentPresenter>()
+                    .FirstOrDefault(item => item.Name == "PART_ContentPresenter");
+                await Assert.That(scrollViewer).IsNotNull();
+                await Assert.That(presenter).IsNotNull();
+                await Assert.That(Grid.GetColumnSpan(presenter!)).IsEqualTo(2);
+                await Assert.That(Math.Abs(presenter!.Bounds.Width - scrollViewer!.Bounds.Width)).IsLessThan(1);
+                foreach (var scrollBar in tree.GetVisualDescendants().OfType<ScrollBar>())
                 {
                     await Assert.That(scrollBar.Opacity).IsEqualTo(0);
+                    await Assert.That(scrollBar.IsHitTestVisible).IsFalse();
                 }
 
                 model.ResizeNavigation(70);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.NavigationPaneLength).IsEqualTo(340);
                 await Assert.That(splitView.OpenPaneLength).IsEqualTo(340);
+                await Assert.That(paneContent.Width).IsEqualTo(340);
 
                 model.ToggleNavigationCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
