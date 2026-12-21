@@ -15,7 +15,7 @@ using TedToolkit.DevAgents.Application.Contracts.Services;
 namespace TedToolkit.DevAgents.Application.EntryPoints;
 
 [Singleton]
-public sealed class CommandLineApplication(IRuntimeService runtime, IAgentService agents, IIssueService issues)
+public sealed class CommandLineApplication(IRuntimeService runtime, IAgentService agents, IWorkspaceService workspaces, IChatService chat)
 {
     public static bool CanHandle(string[] args)
     {
@@ -31,8 +31,8 @@ public sealed class CommandLineApplication(IRuntimeService runtime, IAgentServic
         {
             ["--check-codex",] => CheckCodexAsync(output, cancellationToken),
             ["--analyze", var directory, var prompt,] => AnalyzeAsync(directory, prompt, output, error, cancellationToken),
-            ["--create-issue", var platform, var apiAddress, var project, var credential, var workspace, var objective,]
-                => CreateIssueAsync(platform, apiAddress, project, credential, workspace, objective, output, error, cancellationToken),
+            ["--create-issue", var platform, var apiAddress, var project, _, var workspace, var objective,]
+                => RequestIssueAsync(platform, apiAddress, project, workspace, objective, output, error, cancellationToken),
             _ => throw new ArgumentException("Unknown command.", nameof(args)),
         };
     }
@@ -92,19 +92,50 @@ public sealed class CommandLineApplication(IRuntimeService runtime, IAgentServic
         }
     }
 
-    private async Task<int> CreateIssueAsync(string platform, string apiAddress, string project, string credential, string workspace,
+    private async Task<int> RequestIssueAsync(string platform, string apiAddress, string project, string workspace,
         string objective, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
         try
         {
-            var repository = new RepositoryReference(Enum.Parse<RepositoryPlatform>(platform, true),
-                new Uri(apiAddress, UriKind.Absolute), project, credential);
-            var result = await issues.CreateAsync(repository, workspace, objective, cancellationToken).ConfigureAwait(false);
-            await output.WriteLineAsync(
-                $"{(result.Created ? "Created" : "Reused")} #{result.Issue.Number}: {result.Issue.Title}".AsMemory(),
-                CancellationToken.None).ConfigureAwait(false);
-            await output.WriteLineAsync(result.Issue.WebUrl.ToString().AsMemory(), CancellationToken.None).ConfigureAwait(false);
-            return 0;
+            var provider = Enum.Parse<RepositoryPlatform>(platform, true);
+            var endpoint = new Uri(apiAddress.TrimEnd('/') + "/", UriKind.Absolute);
+            if (!string.Equals(workspaces.State.Root, Path.GetFullPath(workspace), StringComparison.Ordinal))
+            {
+                await workspaces.OpenAsync(workspace, cancellationToken).ConfigureAwait(false);
+            }
+
+            var manifest = workspaces.State.Manifest ?? throw new InvalidOperationException("Open a registered Workspace in DevAgents.");
+            var destination = manifest.Projects.SingleOrDefault(item => item.Identity.Provider == provider
+                && item.Identity.ApiBaseUri == endpoint
+                && string.Equals(item.LastKnownFullName, project, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("Select a registered destination Project and its host Connection in DevAgents.");
+            var context = new ChatContext(manifest.WorkspaceId, destination.Identity);
+            var before = await chat.ReadAsync(context, cancellationToken).ConfigureAwait(false);
+            var result = await chat.SendAsync(context, objective, ChatIntent.PrepareIssue, null, null, cancellationToken)
+                .ConfigureAwait(false);
+            var decision = result.Decisions.LastOrDefault(item => !before.Decisions.Any(prior => prior == item));
+            if (decision?.Issue is { } issue)
+            {
+                await output.WriteLineAsync($"Reused #{issue.Number}: {issue.Title}".AsMemory(), CancellationToken.None)
+                    .ConfigureAwait(false);
+                await output.WriteLineAsync(issue.Url.ToString().AsMemory(), CancellationToken.None).ConfigureAwait(false);
+                return 0;
+            }
+
+            if (decision is { State: ChatDecisionState.Pending, })
+            {
+                await output.WriteLineAsync($"Pending decision {decision.Id} (revision {decision.Revision}): {decision.Title}".AsMemory(),
+                    CancellationToken.None).ConfigureAwait(false);
+                await output.WriteLineAsync("Review and approve publication in Desktop Chat.".AsMemory(), CancellationToken.None)
+                    .ConfigureAwait(false);
+                return 0;
+            }
+
+            var diagnostic = result.Messages.Count > 0 ? result.Messages[^1].Text : null;
+            await error.WriteLineAsync((decision?.Diagnostic ?? diagnostic
+                ?? "No Issue proposal was prepared. Review the request in Desktop Chat.").AsMemory(), CancellationToken.None)
+                .ConfigureAwait(false);
+            return 1;
         }
         catch (Exception exception) when (exception is ArgumentException or UriFormatException or HttpRequestException
             or InvalidOperationException or IOException or JsonException or OperationCanceledException)

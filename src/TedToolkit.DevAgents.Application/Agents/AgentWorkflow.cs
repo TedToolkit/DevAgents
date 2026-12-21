@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Text.Json;
+using System.Threading.Channels;
 
 using Microsoft.Extensions.Logging;
 
@@ -20,6 +21,16 @@ namespace TedToolkit.DevAgents.Application.Agents;
 public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService settings,
     ILogger<AgentWorkflow> logger) : IAgentService
 {
+    private readonly Channel<bool> _interactiveSlot = CreateInteractiveSlot();
+
+    public bool InteractiveBusy
+    {
+        get
+        {
+            return _interactiveSlot.Reader.Count == 0;
+        }
+    }
+
     public Task<AgentRunResult> AnalyzeAsync(
         string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
     {
@@ -28,7 +39,7 @@ public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService 
 
     internal async Task<AgentRunResult> AnalyzeAsync(
         string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress,
-        JsonElement? outputSchema, string? credentialVariable, CancellationToken cancellationToken)
+        JsonElement? outputSchema, string? credentialVariable, CancellationToken cancellationToken, bool isInteractive = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
@@ -39,10 +50,41 @@ public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService 
             throw new DirectoryNotFoundException("The selected workspace does not exist.");
         }
 
+        if (!isInteractive)
+        {
+            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, false, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        try
+        {
+            await _interactiveSlot.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            LogAnalysisCanceled();
+            throw;
+        }
+
+        try
+        {
+            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, true, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _interactiveSlot.Writer.TryWrite(true);
+        }
+    }
+
+    private async Task<AgentRunResult> RunAsync(string fullPath, string prompt, IProgress<AgentRunEvent>? progress,
+        JsonElement? outputSchema, string? credentialVariable, bool isInteractive, CancellationToken cancellationToken)
+    {
         LogAnalysisStarted(runtime.Kind);
         try
         {
-            var request = await settings.PrepareRunAsync(fullPath, prompt, outputSchema, credentialVariable, cancellationToken)
+            var request = await settings.PrepareRunAsync(fullPath, prompt, outputSchema, credentialVariable, cancellationToken,
+                isInteractive)
                 .ConfigureAwait(false);
             var result = await runtime.RunReadOnlyAsync(request, progress, cancellationToken).ConfigureAwait(false);
             if (result.Status == AgentRunStatus.UsageLimited)
@@ -80,6 +122,13 @@ public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService 
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Read-only analysis could not complete ({ExceptionType}).")]
     private partial void LogAnalysisFailed(string exceptionType);
+
+    private static Channel<bool> CreateInteractiveSlot()
+    {
+        var slot = Channel.CreateBounded<bool>(1);
+        slot.Writer.TryWrite(true);
+        return slot;
+    }
 
     [Singleton<IAgentService>]
     internal static IAgentService AsContract(AgentWorkflow service)

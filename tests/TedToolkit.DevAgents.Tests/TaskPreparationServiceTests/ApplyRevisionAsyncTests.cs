@@ -1,0 +1,83 @@
+// -----------------------------------------------------------------------
+// <copyright file="ApplyRevisionAsyncTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+
+using TedToolkit.DevAgents.Application.Authorization;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Tasks;
+using TedToolkit.DevAgents.Infrastructure.Tasks;
+
+namespace TedToolkit.DevAgents.Tests.TaskPreparationServiceTests;
+
+internal sealed class ApplyRevisionAsyncTests
+{
+    /// <summary>Appends only an approved, exact revision and makes a repeated approval idempotent after reopening.</summary>
+    [Test]
+    public async Task ApprovedRevisionRetainsTaskIdentityAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = PrepareAsyncTests.CreateRuntime(source);
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var path = Path.Combine(fixture.Root, "task-state");
+        var store = new TaskProjectStore(path);
+        var service = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System);
+        var initial = await service.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
+        var scope = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, project, initial.TaskIds.Single());
+        var original = (await store.ReadAsync(scope.WorkspaceId, project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        var revision = original.Current with { Revision = 2, Objective = "Implement the result with explicit validation", };
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(revision with { Context = "test-token", }, PlannerJsonContext.Default.TaskDefinition),
+        };
+        await Assert.That(() => service.ProposeRevisionAsync(scope, "Revise context", CancellationToken.None))
+            .Throws<InvalidDataException>();
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(revision with { AcceptanceCriteria = [], }, PlannerJsonContext.Default.TaskDefinition),
+        };
+        await Assert.That(() => service.ProposeRevisionAsync(scope, "Remove acceptance criteria", CancellationToken.None))
+            .Throws<InvalidDataException>();
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(revision, PlannerJsonContext.Default.TaskDefinition),
+        };
+        var draft = await service.ProposeRevisionAsync(scope, "Explicit validation", CancellationToken.None).ConfigureAwait(false);
+        var proposalId = Guid.NewGuid();
+        var invalid = new OwnerApprovalReceipt(scope, proposalId, 1, AgentEffect.ReviseTaskDefinition, "wrong", draft.ContextDigest,
+            DateTimeOffset.UtcNow);
+        await Assert.That(() => service.ApplyRevisionAsync(draft, invalid, CancellationToken.None)).ThrowsException();
+        var receipt = new OwnerApprovalReceipt(scope, proposalId, 1, AgentEffect.ReviseTaskDefinition, draft.PayloadDigest,
+            draft.ContextDigest, DateTimeOffset.UtcNow);
+        fixture.TargetRevisionOverride = new('c', 40);
+        await Assert.That(() => service.ApplyRevisionAsync(draft, receipt, CancellationToken.None)).Throws<InvalidOperationException>();
+        var unchanged = await store.ReadAsync(scope.WorkspaceId, project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(unchanged.Tasks.Single().Revisions.Count).IsEqualTo(1);
+        fixture.TargetRevisionOverride = null;
+        await service.ApplyRevisionAsync(draft, receipt, CancellationToken.None).ConfigureAwait(false);
+        var reopened = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
+        await reopened.ApplyRevisionAsync(draft, receipt, CancellationToken.None).ConfigureAwait(false);
+        var updated = await store.ReadAsync(scope.WorkspaceId, project, CancellationToken.None).ConfigureAwait(false);
+        var task = updated.Tasks.Single();
+        await Assert.That(task.Id).IsEqualTo(original.Id);
+        await Assert.That(task.QueueOrder).IsEqualTo(original.QueueOrder);
+        await Assert.That(task.Revisions.Count).IsEqualTo(2);
+        await Assert.That(VerifiedTaskAdmission.DefinitionDigest(task.Revisions[0]))
+            .IsEqualTo(VerifiedTaskAdmission.DefinitionDigest(original.Current));
+        await Assert.That(task.Current.Objective).IsEqualTo(revision.Objective);
+        await Assert.That(updated.Preparations.Single().Receipts!.Single().Id).IsEqualTo(initial.Receipts!.Single().Id);
+        await Assert.That(updated.RevisionReceipts!.Single().ProposalId).IsEqualTo(proposalId);
+        var file = Directory.EnumerateFiles(path, "*.json", SearchOption.AllDirectories).Single();
+        var node = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false))!;
+        node["revisionReceipts"]![0]!["definitionDigest"] = "changed";
+        await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => store.ReadAsync(scope.WorkspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+    }
+}

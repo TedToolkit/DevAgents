@@ -23,7 +23,6 @@ using Material.Icons;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Application.EngineeringTools;
-using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Desktop.Models;
 using TedToolkit.DevAgents.Desktop.Services;
@@ -167,10 +166,9 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var agents = runtimeFixture.CreateWorkflow(runtime);
             var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
+            var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
                 runtime, tools, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -303,10 +301,9 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var agents = runtimeFixture.CreateWorkflow(runtime);
             var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
+            var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
                 runtime, tools, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -443,10 +440,9 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var agents = runtimeFixture.CreateWorkflow(runtime);
             var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
+            var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
                 runtime, tools, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

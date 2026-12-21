@@ -152,15 +152,18 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
     }
 
     internal async Task<AgentRunRequest> PrepareRunAsync(
-        string directory, string prompt, JsonElement? schema, string? credentialVariable, CancellationToken cancellationToken)
+        string directory, string prompt, JsonElement? schema, string? credentialVariable, CancellationToken cancellationToken,
+        bool isInteractive = true)
     {
         var state = await RefreshAsync(directory, credentialVariable, cancellationToken).ConfigureAwait(false);
-        if (!state.CanRunManually || state.Snapshot.AccountKey is null)
+        if (!(isInteractive ? state.CanRunManually : state.CanRunAutomatically) || state.Snapshot.AccountKey is null)
         {
-            throw new InvalidOperationException(state.DispatchDiagnostic ?? "Runtime execution is unavailable.");
+            throw new InvalidOperationException(RuntimeDispatchPolicy.Evaluate(state.Snapshot, state.Preference, isInteractive,
+                state.PreferenceError) ?? "Runtime execution is unavailable.");
         }
 
-        return new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey, true, schema, credentialVariable);
+        return new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey, isInteractive, schema,
+            credentialVariable);
     }
 
     private async Task<RuntimeSettingsState> RefreshAsync(string directory, string? credentialVariable, CancellationToken cancellationToken)

@@ -1,0 +1,608 @@
+// -----------------------------------------------------------------------
+// <copyright file="WorkspaceViewModel.Chat.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Globalization;
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Desktop.Models;
+
+namespace TedToolkit.DevAgents.Desktop.ViewModels;
+
+internal sealed partial class WorkspaceViewModel
+{
+    private long _chatGeneration;
+
+    private long _chatReadGeneration;
+
+    private ChatDecision? _revisionTarget;
+
+    private Guid? _selectedChatTask;
+
+    private Guid? _selectedChatPreparation;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanUseChat))]
+    [NotifyPropertyChangedFor(nameof(CanSendChat))]
+    [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
+    [NotifyPropertyChangedFor(nameof(CanReviseTask))]
+    [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
+    public partial ChatContext? ChatScope { get; set; }
+
+    [ObservableProperty]
+    public partial string ChatScopeTitle { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSendChat))]
+    [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
+    [NotifyPropertyChangedFor(nameof(CanReviseTask))]
+    [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
+    public partial string Prompt { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasChatMessages))]
+    public partial IReadOnlyList<ChatMessage> ChatMessages { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<ChatDecisionItem> ChatDecisions { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PendingDecisionCount))]
+    public partial IReadOnlyList<ChatDecisionItem> PendingDecisions { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSendChat))]
+    [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
+    [NotifyPropertyChangedFor(nameof(CanReviseTask))]
+    [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
+    [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
+    public partial bool IsChatBusy { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
+    public partial bool InteractiveBusy { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSendingChat { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowPendingDecisions { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasChatDiagnostic))]
+    public partial string ChatDiagnostic { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRevisingProposal))]
+    [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
+    [NotifyPropertyChangedFor(nameof(CanReviseTask))]
+    [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
+    public partial string RevisionTargetTitle { get; set; } = "";
+
+    public bool CanUseChat
+    {
+        get
+        {
+            return ChatScope is not null;
+        }
+    }
+
+    public bool CanSendChat
+    {
+        get
+        {
+            return CanUseChat && !IsChatBusy && !string.IsNullOrWhiteSpace(Prompt);
+        }
+    }
+
+    public bool CanPrepareIssue
+    {
+        get
+        {
+            return CanSendChat && !IsRevisingProposal && ChatScope?.PreparationId is null;
+        }
+    }
+
+    public bool CanReviseTask
+    {
+        get
+        {
+            return CanSendChat && !IsRevisingProposal && ChatScope?.TaskId is not null;
+        }
+    }
+
+    public bool CanClarifyPreparation
+    {
+        get
+        {
+            return CanSendChat && !IsRevisingProposal && ChatScope?.PreparationId is not null
+                && Browser.SelectedPreparation?.Request.Status == PreparationStatus.NeedsInput;
+        }
+    }
+
+    public bool HasChatMessages
+    {
+        get
+        {
+            return ChatMessages.Count > 0;
+        }
+    }
+
+    public bool HasChatDiagnostic
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(ChatDiagnostic);
+        }
+    }
+
+    public bool IsRevisingProposal
+    {
+        get
+        {
+            return _revisionTarget is not null;
+        }
+    }
+
+    public bool CanOpenTaskChat
+    {
+        get
+        {
+            return Browser.ProjectChatContext is not null && Browser.SelectedTask is not null;
+        }
+    }
+
+    public bool CanOpenPreparationChat
+    {
+        get
+        {
+            return Browser.ProjectChatContext is not null && Browser.SelectedPreparation is not null;
+        }
+    }
+
+    public int PendingDecisionCount
+    {
+        get
+        {
+            return PendingDecisions.Count;
+        }
+    }
+
+    public string InteractiveStatus
+    {
+        get
+        {
+            return Localization.Chat.InteractiveSlot(InteractiveBusy ? "1" : "0");
+        }
+    }
+
+    internal async Task MonitorChatAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(true))
+            {
+                await RefreshChatAsync(cancellationToken).ConfigureAwait(true);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Ends with the window lifetime.
+        }
+    }
+
+    private void OnBrowserChatScopeChanged(string? property)
+    {
+        if (property is nameof(Browser.SelectedProject) or nameof(Browser.IsOpen) or nameof(Browser.RootDirectory))
+        {
+            var project = Browser.ProjectChatContext;
+            if (project?.Project != ChatScope?.Project || project?.WorkspaceId != ChatScope?.WorkspaceId)
+            {
+                SelectChatScope(project);
+            }
+            else if (property is nameof(Browser.IsOpen) or nameof(Browser.RootDirectory))
+            {
+                _ = RefreshChatAsync(CancellationToken.None);
+            }
+        }
+
+        if (property == nameof(Browser.SelectedTask))
+        {
+            OnPropertyChanged(nameof(CanOpenTaskChat));
+            var previous = _selectedChatTask;
+            _selectedChatTask = Browser.SelectedTask?.Task.Id;
+            if (_selectedChatTask is not null && previous != _selectedChatTask)
+            {
+                OpenTaskChat();
+            }
+        }
+        else if (property == nameof(Browser.SelectedPreparation))
+        {
+            OnPropertyChanged(nameof(CanOpenPreparationChat));
+            OnPropertyChanged(nameof(CanClarifyPreparation));
+            var previous = _selectedChatPreparation;
+            _selectedChatPreparation = Browser.SelectedPreparation?.Request.Id;
+            if (_selectedChatPreparation is not null && previous != _selectedChatPreparation)
+            {
+                OpenPreparationChat();
+            }
+        }
+
+        if (property is not (nameof(Browser.SelectedTask) or nameof(Browser.SelectedPreparation)))
+        {
+            return;
+        }
+
+        RefreshChatScopeTitle();
+    }
+
+    private void ResetChatScope()
+    {
+        _chatGeneration++;
+        _chatReadGeneration++;
+        SelectChatScope(null, false);
+        PendingDecisions = [];
+    }
+
+    private void SelectChatScope(ChatContext? context, bool refresh = true)
+    {
+        if (context == ChatScope)
+        {
+            RefreshChatScopeTitle();
+            if (refresh)
+            {
+                _ = RefreshChatAsync(CancellationToken.None);
+            }
+
+            return;
+        }
+
+        _chatGeneration++;
+        CancelInteractiveChat();
+        Prompt = "";
+        ChatMessages = [];
+        ChatDecisions = [];
+        ChatDiagnostic = "";
+        CancelRevision();
+        ChatScope = context;
+        _hasCustomRunStatus = false;
+        RunStatus = Localization.Common.Idle;
+        RefreshChatScopeTitle();
+        if (!refresh)
+        {
+            return;
+        }
+
+        _ = RefreshChatAsync(CancellationToken.None);
+    }
+
+    private void RefreshChatScopeTitle()
+    {
+        ChatScopeTitle = ChatScope is { } scope ? DescribeChatScope(scope) : Localization.Chat.SelectProject;
+    }
+
+    private string DescribeChatScope(ChatContext scope)
+    {
+        var name = Browser.ChatProjectName(scope.Project);
+        if (scope.TaskId is { } task)
+        {
+            var reference = Browser.ProjectTasks.FirstOrDefault(item => item.Task.Id == task)?.Task.Reference ?? task.ToString("N");
+            return $"{name} · {Localization.Chat.TaskScope} {reference}";
+        }
+
+        if (scope.PreparationId is { } preparation)
+        {
+            var reference = Browser.PreparationRequests.FirstOrDefault(item => item.Request.Id == preparation)?.SourceLabel
+                ?? preparation.ToString("N");
+            return $"{name} · {Localization.Chat.PreparationScope} {reference}";
+        }
+
+        return name;
+    }
+
+    [RelayCommand]
+    private void OpenProjectChat()
+    {
+        SelectChatScope(Browser.ProjectChatContext);
+    }
+
+    [RelayCommand]
+    private void OpenTaskChat()
+    {
+        if (Browser.ProjectChatContext is not { } scope || Browser.SelectedTask is not { } task)
+        {
+            return;
+        }
+
+        SelectChatScope(scope with { TaskId = task.Task.Id, });
+    }
+
+    [RelayCommand]
+    private void OpenPreparationChat()
+    {
+        if (Browser.ProjectChatContext is not { } scope || Browser.SelectedPreparation is not { } preparation)
+        {
+            return;
+        }
+
+        SelectChatScope(scope with { PreparationId = preparation.Request.Id, });
+    }
+
+    [RelayCommand]
+    private async Task OpenPendingDecisionAsync(ChatDecision decision)
+    {
+        ClearSecondaryViews();
+        if (!await Browser.NavigateToChatContextAsync(decision.Context).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        SelectChatScope(decision.Context);
+    }
+
+    [RelayCommand]
+    private void TogglePendingDecisions()
+    {
+        ShowPendingDecisions = !ShowPendingDecisions;
+    }
+
+    [RelayCommand]
+    private async Task RefreshChatAsync(CancellationToken cancellationToken)
+    {
+        if (_stopping || (ChatScope ?? Browser.WorkspaceChatContext) is not { } context)
+        {
+            return;
+        }
+
+        var generation = _chatGeneration;
+        var readGeneration = ++_chatReadGeneration;
+        try
+        {
+            var snapshot = await _chat.ReadAsync(context, cancellationToken).ConfigureAwait(true);
+            if (generation == _chatGeneration && readGeneration == _chatReadGeneration)
+            {
+                if (IsChatBusy)
+                {
+                    InteractiveBusy = snapshot.InteractiveBusy;
+                }
+                else
+                {
+                    ApplyChatSnapshot(snapshot);
+                }
+            }
+        }
+        catch (Exception exception) when (IsChatFailure(exception))
+        {
+            if (generation == _chatGeneration && readGeneration == _chatReadGeneration)
+            {
+                ChatDiagnostic = exception.Message;
+            }
+        }
+    }
+
+    private void ApplyChatSnapshot(ChatSnapshot snapshot)
+    {
+        InteractiveBusy = snapshot.InteractiveBusy;
+        if (snapshot.Context == ChatScope)
+        {
+            if (!ChatMessages.SequenceEqual(snapshot.Messages))
+            {
+                ChatMessages = snapshot.Messages;
+            }
+
+            var decisions = snapshot.Decisions.Reverse().OrderBy(decision => decision.State is
+                ChatDecisionState.Pending or ChatDecisionState.Approved or ChatDecisionState.Failed or ChatDecisionState.Reconcile ? 0 : 1)
+                .ToArray();
+            if (!ChatDecisions.Select(item => item.Decision).SequenceEqual(decisions))
+            {
+                ChatDecisions = decisions.Select(ToDecisionItem).ToArray();
+            }
+        }
+
+        if (!PendingDecisions.Select(item => item.Decision).SequenceEqual(snapshot.Pending))
+        {
+            PendingDecisions = snapshot.Pending.Select(ToDecisionItem).ToArray();
+        }
+    }
+
+    private ChatDecisionItem ToDecisionItem(ChatDecision decision)
+    {
+        return new(decision, DescribeChatScope(decision.Context));
+    }
+
+    private void RefreshChatLocalization()
+    {
+        RefreshChatScopeTitle();
+        ChatDecisions = ChatDecisions.Select(item => ToDecisionItem(item.Decision)).ToArray();
+        PendingDecisions = PendingDecisions.Select(item => ToDecisionItem(item.Decision)).ToArray();
+        OnPropertyChanged(nameof(InteractiveStatus));
+    }
+
+    [RelayCommand]
+    private void ReviseDecision(ChatDecision decision)
+    {
+        if (IsChatBusy || decision.Context != ChatScope)
+        {
+            return;
+        }
+
+        _revisionTarget = decision;
+        RevisionTargetTitle = $"{decision.Title} · r{decision.Revision.ToString(CultureInfo.CurrentCulture)}";
+    }
+
+    [RelayCommand]
+    private void CancelRevision()
+    {
+        _revisionTarget = null;
+        RevisionTargetTitle = "";
+    }
+
+    [RelayCommand]
+    private void CancelInteractiveChat()
+    {
+        SendChatCommand.Cancel();
+        PrepareIssueCommand.Cancel();
+        ReviseTaskCommand.Cancel();
+        ClarifyPreparationCommand.Cancel();
+    }
+
+#pragma warning disable RCS1231 // Generated command signatures require value parameters.
+    [RelayCommand]
+    private Task SendChatAsync(CancellationToken cancellationToken)
+    {
+        return SendChatIntentAsync(_revisionTarget is null ? ChatIntent.Discuss : ChatIntent.ReviseProposal, cancellationToken);
+    }
+
+    [RelayCommand]
+    private Task PrepareIssueAsync(CancellationToken cancellationToken)
+    {
+        return SendChatIntentAsync(ChatIntent.PrepareIssue, cancellationToken);
+    }
+
+    [RelayCommand]
+    private Task ReviseTaskAsync(CancellationToken cancellationToken)
+    {
+        return SendChatIntentAsync(ChatIntent.ReviseTask, cancellationToken);
+    }
+
+    [RelayCommand]
+    private Task ClarifyPreparationAsync(CancellationToken cancellationToken)
+    {
+        return SendChatIntentAsync(ChatIntent.ClarifyPreparation, cancellationToken);
+    }
+#pragma warning restore RCS1231
+
+    private async Task SendChatIntentAsync(ChatIntent intent, CancellationToken cancellationToken)
+    {
+        if (!CanSendChat || ChatScope is not { } scope)
+        {
+            return;
+        }
+
+        var proposal = _revisionTarget;
+        var text = Prompt;
+        IsSendingChat = true;
+        bool completed;
+        try
+        {
+            completed = await RunChatActionAsync(scope, token => _chat.SendAsync(scope, text, intent, proposal?.Id,
+                proposal?.Revision, token), cancellationToken).ConfigureAwait(true);
+        }
+        finally
+        {
+            IsSendingChat = false;
+        }
+
+        if (!completed || ChatScope != scope)
+        {
+            return;
+        }
+
+        Prompt = "";
+        CancelRevision();
+        if (intent != ChatIntent.ClarifyPreparation)
+        {
+            return;
+        }
+
+        await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+    }
+
+#pragma warning disable RCS1231 // Generated command signatures require value parameters.
+    [RelayCommand]
+    private Task ApproveDecisionAsync(ChatDecision decision, CancellationToken cancellationToken)
+    {
+        return DecideAsync(decision, true, cancellationToken);
+    }
+
+    [RelayCommand]
+    private Task RejectDecisionAsync(ChatDecision decision, CancellationToken cancellationToken)
+    {
+        return DecideAsync(decision, false, cancellationToken);
+    }
+#pragma warning restore RCS1231
+
+    private async Task DecideAsync(ChatDecision decision, bool approve, CancellationToken cancellationToken)
+    {
+        if (!await RunChatActionAsync(decision.Context, token => _chat.DecideAsync(decision.Context, decision.Id,
+                decision.Revision, approve, token), cancellationToken).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        CancelRevision();
+        await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task RetryDecisionAsync(ChatDecision decision, CancellationToken cancellationToken)
+    {
+        if (!await RunChatActionAsync(decision.Context, token => _chat.RetryAsync(decision.Context, decision.Id,
+                decision.Revision, token), cancellationToken).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+    }
+
+    private async Task<bool> RunChatActionAsync(ChatContext scope, Func<CancellationToken, Task<ChatSnapshot>> action,
+        CancellationToken cancellationToken)
+    {
+        if (_stopping || IsChatBusy || scope != ChatScope)
+        {
+            return false;
+        }
+
+        var generation = _chatGeneration;
+        _chatReadGeneration++;
+        IsChatBusy = true;
+        _hasCustomRunStatus = true;
+        RunStatus = Localization.Common.Running;
+        ChatDiagnostic = "";
+        try
+        {
+            var snapshot = await action(cancellationToken).ConfigureAwait(true);
+            if (generation != _chatGeneration)
+            {
+                return false;
+            }
+
+            _chatReadGeneration++;
+            ApplyChatSnapshot(snapshot);
+            RunStatus = Localization.Common.Idle;
+            return true;
+        }
+        catch (Exception exception) when (IsChatFailure(exception))
+        {
+            if (generation == _chatGeneration)
+            {
+                ChatDiagnostic = exception.Message;
+                RunStatus = cancellationToken.IsCancellationRequested ? Localization.Common.Canceled : Localization.Common.Failed;
+            }
+
+            return false;
+        }
+        finally
+        {
+            IsChatBusy = false;
+            if (!_stopping)
+            {
+                await RefreshChatAsync(CancellationToken.None).ConfigureAwait(true);
+            }
+        }
+    }
+
+    private static bool IsChatFailure(Exception exception)
+    {
+        return exception is ArgumentException or IOException or InvalidOperationException or OperationCanceledException
+            or UnauthorizedAccessException or System.Text.Json.JsonException or HttpRequestException;
+    }
+}

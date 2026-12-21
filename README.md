@@ -31,7 +31,7 @@ Download the package for your platform from [GitHub Releases](https://github.com
 
 macOS bundles are ad-hoc signed for integrity. Distribution with Apple Developer ID signing and notarization requires the maintainer's signing credentials. See [Apple's guidance on opening downloaded apps](https://support.apple.com/en-us/102445) and the [release verification guide](docs/development/verification.md#github-releases).
 
-The production Avalonia desktop uses the prototype-style workspace shell with native title bar navigation, a collapsible Projects panel, central workspace, persistent Chat, and status bar. Registered GitHub projects show their native Issues, intake settings and target-revision guidance. Tasks and Reviews remain empty until their execution workflows are delivered. The app lets you open Agents settings, sign in with ChatGPT, discover selectable models and quota windows, check the Codex connection, inspect a GitHub or GitLab repository, analyze a local workspace, and create a repository issue from a development objective.
+The production Avalonia desktop uses the prototype-style workspace shell with native title bar navigation, a collapsible Projects panel, central workspace, persistent Chat, and status bar. Registered GitHub projects show their native Issues, intake settings, target-revision guidance and prepared Tasks. Review and execution workflows follow in later deliveries. The app lets you manage subscription runtime settings, inspect connected repositories and guide agent-authored work through Project and Task Chat.
 
 The host discovers the installed Codex CLI through the SDK and the registered Codex desktop package on Windows. Set `DEVAGENTS_CODEX_EXECUTABLE` to select a specific official CLI installation. Use Sign in in Agents settings or the official `codex login` command for ChatGPT subscription access. Model and reasoning-effort preferences are stored in the host-local DevAgents runtime settings file; authentication remains owned by Codex. Passenger uses its standard platform installation path, or `DEVAGENTS_PASSENGER_EXECUTABLE` when installed elsewhere. DevAgents uses `JKToolKit.CodexSDK` to connect to the installed Codex and configures Passenger MCP for each dispatched workspace.
 
@@ -60,7 +60,7 @@ The command-line host also provides the following operations:
 ```shell
 dotnet run --project src/TedToolkit.DevAgents -- --check-codex
 dotnet run --project src/TedToolkit.DevAgents -- --analyze "/absolute/path/to/repository" "Summarize this repository's current architecture."
-dotnet run --project src/TedToolkit.DevAgents -- --create-issue GitHub https://api.github.com/ owner/project DEVAGENTS_GITHUB_TOKEN "/absolute/path/to/repository" "Plan the issue-to-draft delivery workflow."
+dotnet run --project src/TedToolkit.DevAgents -- --create-issue GitHub https://api.github.com/ owner/project unused "/absolute/path/to/workspace" "Plan the issue-to-draft delivery workflow."
 ```
 
 To explore the proposed product experience using illustrative local data and presentation-only interactions:
@@ -71,11 +71,17 @@ dotnet run --project src/TedToolkit.DevAgents -- --prototype
 
 The prototype includes provider-native namespace and subgroup navigation, many-to-many Issue and Task relationships, dependencies, structured definitions and acceptance criteria, iterative agent workflows, project and task conversations, issue triage within tasks, delivery evidence, discovery, guided repository setup, collaborator reviews, configurable agent roles and scoped engineering rules. DevAgents is written in C#/.NET, and managed repositories may define their own technologies. The prototype is intended for iterative design review.
 
-The legacy Repository inspection and CLI surfaces retain credential-variable compatibility. GitLab accepts a custom API base URL, including a self-managed server, port, and path prefix. Registered GitHub projects use explicit Workspace connections.
+The legacy Repository inspection surface retains credential-variable compatibility. GitLab accepts a custom API base URL, including a self-managed server, port, and path prefix. Registered GitHub projects use explicit Workspace connections.
 
 Repository integrations use [Octokit](https://github.com/octokit/octokit.net) for GitHub and [NGitLab](https://github.com/ubisoft/NGitLab) for GitLab.
 
-Issue creation requires a repository credential with issue read/write access. The agent inspects the local workspace and proposes an issue using Codex subscription authentication. DevAgents checks existing issues and publishes or reuses the issue through the selected repository API. Repeating the same objective reuses the issue, including closed issues. The desktop action and `--create-issue` command authorize this repository write.
+### Chat decisions and Issue publication
+
+Select a registered Project or prepared Task to open its conversation. Ask the agent to prepare an Issue, request changes to an existing proposal, or provide clarification for a blocked preparation. Task definition changes and native Issue publication require an explicit approval on the current decision card. The card contains the exact proposal and its destination. Revisions invalidate the earlier decision and retain its history. Interactive agent turns have one application-wide slot, while deterministic decisions and preparation remain independent of that capacity.
+
+Issue publication requires a verified registered Connection with Issue read/write permission. The host checks current authority, duplicate objectives and the exact approved payload, then creates or reuses the native Issue. Repeating an objective can reuse a closed Issue. If a publication result is uncertain, DevAgents retains the operation for reconciliation and checks for its exact marker before retrying.
+
+The `--create-issue` compatibility command submits a proposal to the registered Project's Desktop Chat. Its former credential-variable argument is retained as an unused positional argument; the selected Project's host Connection provides authority. The command prints the pending decision identity or a reused native Issue. Approve the current proposal in Desktop Chat to publish it.
 
 ## Project guide
 

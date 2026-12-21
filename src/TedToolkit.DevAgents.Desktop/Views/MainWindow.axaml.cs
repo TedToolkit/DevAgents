@@ -33,6 +33,8 @@ internal sealed partial class MainWindow : SukiWindow
 
     private bool _readyToClose;
 
+    private (Guid Id, int Revision)? _lastPendingDecision;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -49,7 +51,33 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         _monitor = Task.WhenAll(viewModel.MonitorAsync(_monitorCancellation.Token),
-            viewModel.Browser.MonitorAsync(_monitorCancellation.Token));
+            viewModel.Browser.MonitorAsync(_monitorCancellation.Token), viewModel.MonitorChatAsync(_monitorCancellation.Token));
+        viewModel.PropertyChanged += OnChatChanged;
+    }
+
+    private void OnChatChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (sender is not WorkspaceViewModel model)
+        {
+            return;
+        }
+
+        if (args.PropertyName == nameof(WorkspaceViewModel.ChatScope))
+        {
+            _lastPendingDecision = null;
+            ChatPanelScroll.ScrollToHome();
+            return;
+        }
+
+        if (args.PropertyName != nameof(WorkspaceViewModel.ChatDecisions)
+            || model.ChatDecisions.FirstOrDefault(item => item.CanDecide)?.Decision is not { } pending
+            || _lastPendingDecision == (pending.Id, pending.Revision))
+        {
+            return;
+        }
+
+        _lastPendingDecision = (pending.Id, pending.Revision);
+        ChatPanelScroll.ScrollToHome();
     }
 
     private async void OnClosing(object? sender, WindowClosingEventArgs args)
@@ -71,6 +99,7 @@ internal sealed partial class MainWindow : SukiWindow
             await _monitorCancellation.CancelAsync().ConfigureAwait(true);
             if (DataContext is WorkspaceViewModel viewModel)
             {
+                viewModel.PropertyChanged -= OnChatChanged;
                 await viewModel.StopAsync().ConfigureAwait(true);
             }
 

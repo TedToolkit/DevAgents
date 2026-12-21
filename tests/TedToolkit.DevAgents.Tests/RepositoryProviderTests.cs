@@ -84,7 +84,7 @@ internal sealed class RepositoryProviderTests
         {
             var repository = new RepositoryReference(RepositoryPlatform.GitLab, new Uri(server.Address, "team/api/v4/"),
                 "group/subgroup/project", variable);
-            var operation = new GitLabRepositoryProvider().CreateIssueAsync(repository, "Improve tests", "Acceptance criteria",
+            var operation = GitLabRepositoryProvider.CreateIssueAsync(repository, "Improve tests", "Acceptance criteria",
                 CancellationToken.None);
             var projectRequest = await projectResponse.ConfigureAwait(false);
             var request = await server.ReplyAsync("""
