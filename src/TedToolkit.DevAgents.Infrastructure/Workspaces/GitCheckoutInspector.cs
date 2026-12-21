@@ -39,6 +39,11 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             {
                 try
                 {
+                    if (await IsLinkedWorktreeAsync(directory, cancellationToken).ConfigureAwait(false))
+                    {
+                        continue;
+                    }
+
                     discovered.Add(await InspectAsync(checkoutRoot, directory, cancellationToken).ConfigureAwait(false));
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -94,6 +99,24 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
     {
         var marker = Path.Combine(directory, ".git");
         return Directory.Exists(marker) || File.Exists(marker);
+    }
+
+    private static async Task<bool> IsLinkedWorktreeAsync(string directory, CancellationToken cancellationToken)
+    {
+        if (Directory.Exists(Path.Combine(directory, ".git")))
+        {
+            return false;
+        }
+
+        var output = await RunAsync(directory, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir",],
+            cancellationToken).ConfigureAwait(false);
+        var lines = output?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines is not { Length: 2, })
+        {
+            return false;
+        }
+
+        return Path.GetRelativePath(Path.GetFullPath(lines[1]), Path.GetFullPath(lines[0])) != ".";
     }
 
     public async Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)

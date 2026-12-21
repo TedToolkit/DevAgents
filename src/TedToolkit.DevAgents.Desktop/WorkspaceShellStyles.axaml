@@ -66,4 +66,15 @@
         <Style Selector="TreeViewItem:selected">
             <Setter Property="Foreground" Value="White" />
         </Style>
+        <Style Selector="TreeView.navigationTree /template/ ScrollViewer /template/ ScrollBar">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="TreeView.navigationTree:pointerover /template/ ScrollViewer /template/ ScrollBar">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
 </Styles>

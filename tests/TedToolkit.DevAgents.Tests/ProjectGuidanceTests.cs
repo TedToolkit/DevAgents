@@ -89,6 +89,23 @@ internal sealed class ProjectGuidanceTests
     }
 
     [Test]
+    public async Task DiscoveryExcludesLinkedWorktreesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "remote", "add", "origin", "https://github.com/owner/repo.git").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false",
+            "commit", "--allow-empty", "-m", "Initial").ConfigureAwait(false);
+        var linked = Path.Combine(fixture.Root, "repo-worktree");
+        await GitAsync(fixture.Checkout, "worktree", "add", "--detach", linked).ConfigureAwait(false);
+
+        var inspector = new GitCheckoutInspector();
+        var checkouts = await inspector.DiscoverAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(checkouts.Count).IsEqualTo(1);
+        await Assert.That(checkouts[0].RelativePath).IsEqualTo("repo");
+    }
+
+    [Test]
     [Arguments(RepositoryPlatform.GitHub, "https://github.com/owner/repo.git")]
     [Arguments(RepositoryPlatform.GitLab, "ssh://git@gitlab.example.test:2222/group/sub/repo.git")]
     public async Task ExplicitConnectConfiguresOriginWithoutOverwritingExistingRemoteAsync(

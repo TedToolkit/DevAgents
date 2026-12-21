@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -436,10 +437,19 @@ internal sealed class WorkspaceNavigationTests
 
                 var navSplitter = window.FindControl<GridSplitter>("NavigationSplitter");
                 var chatSplitter = window.FindControl<GridSplitter>("ChatSplitter");
+                var tree = window.FindControl<TreeView>("NavigationTree");
                 await Assert.That(navSplitter).IsNotNull();
                 await Assert.That(chatSplitter).IsNotNull();
+                await Assert.That(tree).IsNotNull();
                 await Assert.That(navSplitter!.IsVisible).IsTrue();
                 await Assert.That(model.NavigationWidth.Value).IsEqualTo(270);
+                await Assert.That(ScrollViewer.GetHorizontalScrollBarVisibility(tree!))
+                    .IsEqualTo(ScrollBarVisibility.Disabled);
+                await Assert.That(ScrollViewer.GetAllowAutoHide(tree!)).IsTrue();
+                foreach (var scrollBar in tree!.GetVisualDescendants().OfType<ScrollBar>())
+                {
+                    await Assert.That(scrollBar.Opacity).IsEqualTo(0);
+                }
 
                 model.NavigationWidth = new(340);
                 model.ToggleNavigationCommand.Execute(null);

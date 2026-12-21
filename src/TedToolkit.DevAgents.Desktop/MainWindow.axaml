@@ -120,8 +120,13 @@
                             </TextBox.InnerLeftContent>
                         </TextBox>
                     </StackPanel>
-                    <TreeView Grid.Row="1" x:Name="NavigationTree" ItemsSource="{Binding Browser.NavigationRoots}" SelectedItem="{Binding Browser.SelectedNavigation}"
-                              Background="Transparent" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto" Tapped="NavigationTreeTapped">
+                    <TreeView Grid.Row="1" x:Name="NavigationTree" Classes="navigationTree"
+                              ItemsSource="{Binding Browser.NavigationRoots}" SelectedItem="{Binding Browser.SelectedNavigation}"
+                              Background="Transparent" BorderThickness="0"
+                              ScrollViewer.VerticalScrollBarVisibility="Auto"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                              ScrollViewer.AllowAutoHide="True"
+                              Tapped="NavigationTreeTapped">
                         <TreeView.DataTemplates>
                             <TreeDataTemplate DataType="{x:Type vm:WorkspaceProjectGroup}" ItemsSource="{Binding Children}" x:DataType="vm:WorkspaceProjectGroup">
                                 <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Tooltip}">
