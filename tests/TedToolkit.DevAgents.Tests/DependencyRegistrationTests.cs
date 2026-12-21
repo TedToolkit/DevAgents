@@ -1,8 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
 
-using TedToolkit.DevAgents.Application;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
+using TedToolkit.DevAgents.Application.EntryPoints;
+using TedToolkit.DevAgents.Application.Repositories;
+using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Infrastructure.Agents;
 
 namespace TedToolkit.DevAgents.Tests;
@@ -25,6 +27,7 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(provider.GetRequiredService<IRepositoryService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IIssueService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IAgentRuntime>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<CommandLineApplication>()).IsNotNull();
         var runtime = provider.GetRequiredService<IRuntimeService>();
         await Assert.That(ReferenceEquals(runtime, provider.GetRequiredService<RuntimeService>())).IsTrue();
     }

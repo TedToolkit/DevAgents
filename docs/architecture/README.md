@@ -16,11 +16,11 @@ The maintainer approved the intended dependency layout in [ADR-001](../adr/ADR-0
 | `Application` | Domain state, use cases, orchestration, authorization, and outbound service interfaces | Application.Contracts |
 | `Infrastructure` | Codex and Passenger adapters, repository providers, Git workspaces, persistence, and other external adapters | Application |
 | `Desktop` | Avalonia presentation, window lifecycle, input bindings, and view models | Application.Contracts |
-| `DevAgents` | Executable, host configuration, CLI, composition root, process lifetime | Application, Infrastructure, Desktop |
+| `DevAgents` | Executable, host configuration, composition root, entry-point selection, process lifetime | Application, Infrastructure, Desktop |
 
-The application remains a modular monolith. Application combines the responsibilities of a domain core and use-case layer and owns the outbound service contracts implemented by Infrastructure. The Desktop library uses the client-facing services through Application.Contracts. The executable composes the generated TedToolkit.DependencyInjection registrations and runs both the desktop entry point and application CLI commands in the same process.
+The application remains a modular monolith. Application combines the responsibilities of a domain core and use-case layer and owns the outbound service contracts implemented by Infrastructure. The Desktop library uses the client-facing services through Application.Contracts. The executable composes the generated TedToolkit.DependencyInjection registrations and selects the desktop or Application command-line entry point. Application owns command routing and invokes the same service contracts used by Desktop. Command-line input/output streams are provided by the executable.
 
-Application.Contracts organizes service interfaces in the Services folder and namespace, and provider-neutral data contracts (including enumerations and event payloads) in Dtos. The core reuses these client-facing values where their semantics match. Internal domain and outbound-only concepts remain in Application. Codex SDK, Octokit and NGitLab models and local resource implementation details remain within Infrastructure.
+Application.Contracts organizes service interfaces in the Services folder and namespace, and provider-neutral data contracts (including enumerations and event payloads) in Dtos. The core reuses these client-facing values where their semantics match. Application organizes domain and use-case code by capability in Agents, Runtimes, Repositories and Issues. EntryPoints owns inbound application coordination for the CLI and reuses the core services. Internal domain and outbound-only concepts remain in Application. Codex SDK, Octokit and NGitLab models and local resource implementation details remain within Infrastructure.
 
 ## Repository platforms
 

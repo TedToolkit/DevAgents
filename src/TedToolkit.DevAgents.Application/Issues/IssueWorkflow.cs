@@ -8,10 +8,12 @@ using System.Text.Json.Serialization.Metadata;
 
 using TedToolkit.DependencyInjection;
 
+using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
+using TedToolkit.DevAgents.Application.Repositories;
 
-namespace TedToolkit.DevAgents.Application;
+namespace TedToolkit.DevAgents.Application.Issues;
 
 [Singleton<IIssueService>]
 public sealed class IssueWorkflow(AgentWorkflow agents, RepositoryCatalog repositories) : IIssueService

@@ -3,8 +3,9 @@ using System.Text.Json;
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
+using TedToolkit.DevAgents.Application.Runtimes;
 
-namespace TedToolkit.DevAgents.Application;
+namespace TedToolkit.DevAgents.Application.Agents;
 
 [Singleton]
 public sealed class AgentWorkflow(IAgentRuntime runtime, RuntimeService settings) : IAgentService

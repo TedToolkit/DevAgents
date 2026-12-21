@@ -9,6 +9,13 @@ namespace TedToolkit.DevAgents;
 
 internal static class DevAgentsComposition
 {
+    public static ServiceProvider CreateDefault()
+    {
+        var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE");
+        var settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "runtime.json");
+        return Create(new CodexRuntimeOptions(executable), new RuntimePreferenceStoreOptions(settings));
+    }
+
     public static ServiceProvider Create(CodexRuntimeOptions runtime, RuntimePreferenceStoreOptions preferences, TimeProvider? time = null)
     {
         var services = new ServiceCollection();

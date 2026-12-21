@@ -1,5 +1,8 @@
-using TedToolkit.DevAgents.Application;
+using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Issues;
+using TedToolkit.DevAgents.Application.Repositories;
+using TedToolkit.DevAgents.Application.Runtimes;
 
 namespace TedToolkit.DevAgents.Tests;
 

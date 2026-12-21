@@ -5,7 +5,7 @@ using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 
-namespace TedToolkit.DevAgents.Application;
+namespace TedToolkit.DevAgents.Application.Runtimes;
 
 [Singleton]
 public sealed class RuntimeService : IRuntimeService, IDisposable
