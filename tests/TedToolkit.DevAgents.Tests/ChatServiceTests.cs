@@ -230,6 +230,24 @@ internal sealed class ChatServiceTests
         await Assert.That(results[0].Decisions.Single().Issue?.Number).IsEqualTo(2);
     }
 
+    [Test]
+    public async Task ReplacingTheConnectionGenerationInvalidatesAnIssueApprovalAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var pending = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        var previous = (await fixture.Workspace.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+            .Connections.Single();
+        await fixture.Workspace.Service.ConnectAsync("test-token", true, previous.Id, CancellationToken.None).ConfigureAwait(false);
+        var replacement = (await fixture.Workspace.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+            .Connections.Single();
+        await Assert.That(replacement.CredentialId).IsNotEqualTo(previous.CredentialId);
+        var result = await fixture.Chat.DecideAsync(context, pending.Id, pending.Revision, true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.Decisions.Single().State).IsEqualTo(ChatDecisionState.Stale);
+        await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
+    }
+
     /// <summary>Rejecting a current card and trying to approve a superseded revision cannot publish.</summary>
     [Test]
     public async Task RejectedAndSupersededCardsCannotPublishAsync()
@@ -423,9 +441,11 @@ internal sealed class ChatServiceTests
             .DoesNotContain("other-connection-credential");
     }
 
-    /// <summary>Reopens and approves a real Chat Task proposal, appending one immutable definition and its approval evidence.</summary>
+    /// <summary>Reopens a Task proposal and admits it only under the original Connection authority.</summary>
     [Test]
-    public async Task ChatTaskRevisionAdmitsExactApprovedDefinitionAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ChatTaskRevisionAdmitsExactApprovedDefinitionAsync(bool reconnect)
     {
         using var fixture = new Fixture();
         var context = await fixture.OpenAsync().ConfigureAwait(false);
@@ -449,12 +469,30 @@ internal sealed class ChatServiceTests
         var reopened = fixture.CreateChat();
         var stored = await reopened.ReadAsync(scope, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(stored.Decisions.Single()).IsEqualTo(pending);
+        if (reconnect)
+        {
+            var previous = (await fixture.Workspace.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+                .Connections.Single();
+            await fixture.Workspace.Service.ConnectAsync("test-token", true, previous.Id, CancellationToken.None).ConfigureAwait(false);
+            var replacement = (await fixture.Workspace.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+                .Connections.Single();
+            await Assert.That(replacement.CredentialId).IsNotEqualTo(previous.CredentialId);
+        }
+
         var approved = await reopened.DecideAsync(scope, pending.Id, pending.Revision, true, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(approved.Decisions.Single().State).IsEqualTo(ChatDecisionState.Completed);
         var updated = await fixture.TaskStore.ReadAsync(projectStateId, context.Project, fixture.Workspace.Checkout,
             CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(updated.Tasks.Single().Id).IsEqualTo(original.Id);
+        if (reconnect)
+        {
+            await Assert.That(approved.Decisions.Single().State).IsEqualTo(ChatDecisionState.Stale);
+            await Assert.That(updated.Tasks.Single().Revisions.Count).IsEqualTo(1);
+            await Assert.That(updated.RevisionReceipts?.Count ?? 0).IsEqualTo(0);
+            return;
+        }
+
+        await Assert.That(approved.Decisions.Single().State).IsEqualTo(ChatDecisionState.Completed);
         await Assert.That(updated.Tasks.Single().Revisions.Count).IsEqualTo(2);
         await Assert.That(VerifiedTaskAdmission.DefinitionDigest(updated.Tasks.Single().Current))
             .IsEqualTo(VerifiedTaskAdmission.DefinitionDigest(definition));

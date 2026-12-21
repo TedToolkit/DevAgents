@@ -237,6 +237,33 @@ internal sealed class ConnectionAuthorityTests
         await Assert.That(committed).IsFalse();
     }
 
+    /// <summary>Prevents a Connection generation from changing during Chat credential validation.</summary>
+    [Test]
+    public async Task ChatTextValidationClaimsCurrentCatalogAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var scope = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, identity);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.CredentialReadGate = gate;
+        var validation = fixture.Service.CheckChatTextAsync(scope, "Owner guidance", CancellationToken.None);
+        try
+        {
+            await fixture.CredentialReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Assert.That(async () =>
+            {
+                var competing = await fixture.CatalogStore.ClaimAsync(CancellationToken.None).ConfigureAwait(false);
+                await competing.DisposeAsync().ConfigureAwait(false);
+            }).Throws<IOException>();
+        }
+        finally
+        {
+            fixture.CredentialReadGate = null;
+            gate.TrySetResult();
+            await validation.ConfigureAwait(false);
+        }
+    }
+
     private sealed class ControlledCatalogStore(IConnectionCatalogStore inner) : IConnectionCatalogStore
     {
         public bool RejectWrites { get; set; }
