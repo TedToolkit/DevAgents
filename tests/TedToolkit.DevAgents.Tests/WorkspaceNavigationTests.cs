@@ -463,10 +463,18 @@ internal sealed class WorkspaceNavigationTests
                     .FirstOrDefault(panel => panel.Name == "PART_PaneRoot");
                 var gripLine = navSplitter!.GetVisualDescendants().OfType<Border>()
                     .FirstOrDefault(border => border.Name == "PART_GripLine");
+                var chatPanel = window.FindControl<Border>("ChatPanel");
+                var chatGripLine = chatSplitter!.GetVisualDescendants().OfType<Border>()
+                    .FirstOrDefault(border => border.Name == "PART_GripLine");
                 await Assert.That(paneRoot).IsNotNull();
                 await Assert.That(gripLine).IsNotNull();
                 await Assert.That(gripLine!.Opacity).IsEqualTo(0);
                 await Assert.That(navSplitter.GetVisualChildren().Any()).IsTrue();
+                await Assert.That(chatPanel).IsNotNull();
+                await Assert.That(chatGripLine).IsNotNull();
+                await Assert.That(chatGripLine!.Opacity).IsEqualTo(0);
+                await Assert.That(chatGripLine.HorizontalAlignment).IsEqualTo(HorizontalAlignment.Left);
+                await Assert.That(Math.Abs(chatPanel!.Bounds.Width - 390)).IsLessThan(1);
                 await Assert.That(splitView.DisplayMode).IsEqualTo(SplitViewDisplayMode.Inline);
                 await Assert.That(splitView.IsPaneOpen).IsTrue();
                 await Assert.That(splitView.CompactPaneLength).IsEqualTo(0);
@@ -555,6 +563,30 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(model.ShowNavigation).IsTrue();
                 await Assert.That(splitView.IsPaneOpen).IsTrue();
                 await Assert.That(Math.Abs(splitView.OpenPaneLength - 260)).IsLessThan(1);
+
+                var chatCenter = chatSplitter.TranslatePoint(
+                    new Point(chatSplitter.Bounds.Width / 2, chatSplitter.Bounds.Height / 2), window);
+                await Assert.That(chatCenter.HasValue).IsTrue();
+                window.MouseDown(chatCenter!.Value, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                window.MouseMove(new Point(chatCenter.Value.X - 70, chatCenter.Value.Y),
+                    RawInputModifiers.LeftMouseButton);
+                Dispatcher.UIThread.RunJobs();
+                window.MouseUp(new Point(chatCenter.Value.X - 70, chatCenter.Value.Y), MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(Math.Abs(chatPanel.Bounds.Width - 460)).IsLessThan(1);
+
+                var updatedChatCenter = chatSplitter.TranslatePoint(
+                    new Point(chatSplitter.Bounds.Width / 2, chatSplitter.Bounds.Height / 2), window);
+                await Assert.That(updatedChatCenter.HasValue).IsTrue();
+                window.MouseDown(updatedChatCenter!.Value, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                window.MouseMove(new Point(updatedChatCenter.Value.X + 80, updatedChatCenter.Value.Y),
+                    RawInputModifiers.LeftMouseButton);
+                Dispatcher.UIThread.RunJobs();
+                window.MouseUp(new Point(updatedChatCenter.Value.X + 80, updatedChatCenter.Value.Y), MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(Math.Abs(chatPanel.Bounds.Width - 380)).IsLessThan(1);
 
                 await model.StopAsync().ConfigureAwait(true);
             }

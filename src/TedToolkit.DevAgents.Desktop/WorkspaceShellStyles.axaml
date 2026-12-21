@@ -73,10 +73,10 @@
         <Style Selector="TreeView.navigationTree:pointerover">
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
         </Style>
-        <Style Selector="Thumb.splitter">
+        <Style Selector=":is(Thumb).splitter">
             <Setter Property="Width" Value="5" />
             <Setter Property="Cursor" Value="SizeWestEast" />
-            <Setter Property="Background" Value="{DynamicResource PrototypeGraphOutlineBrush}" />
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Background="Transparent">
@@ -99,11 +99,11 @@
                 </ControlTemplate>
             </Setter>
         </Style>
-        <Style Selector="Thumb.splitter:pointerover /template/ Border#PART_GripLine">
-            <Setter Property="Opacity" Value="0.55" />
+        <Style Selector=":is(Thumb).splitter[HorizontalAlignment=Left] /template/ Border#PART_GripLine">
+            <Setter Property="HorizontalAlignment" Value="Left" />
         </Style>
-        <Style Selector="SplitView#NavigationSplitView.resizing Thumb.splitter /template/ Border#PART_GripLine">
-            <Setter Property="Opacity" Value="0.75" />
+        <Style Selector=":is(Thumb).splitter:pointerover /template/ Border#PART_GripLine">
+            <Setter Property="Opacity" Value="0.55" />
         </Style>
         <Style Selector="SplitView#NavigationSplitView /template/ Panel#PART_PaneRoot">
             <Setter Property="ClipToBounds" Value="True" />
