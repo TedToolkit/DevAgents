@@ -5,17 +5,16 @@
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="TedToolkit.DevAgents.Desktop.WorkspaceWelcomeView"
              x:DataType="vm:WorkspaceBrowserViewModel">
-    <Grid MaxWidth="850" Margin="35" HorizontalAlignment="Stretch" VerticalAlignment="Center"
-          ColumnDefinitions="*,255" ColumnSpacing="26">
-        <Border Classes="panel" Padding="24">
+    <StackPanel Orientation="Horizontal" Spacing="26" Margin="35" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border x:Name="RecentPanel" Classes="panel" Padding="24" Width="550" IsVisible="{Binding HasRecentWorkspaces}">
             <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16">
                 <StackPanel Spacing="5">
                     <TextBlock Text="Recent workspaces" FontSize="22" FontWeight="SemiBold" />
                     <TextBlock Text="Open a folder to discover its Git projects." Classes="muted" TextWrapping="Wrap" />
                 </StackPanel>
                 <TextBox Grid.Row="1" Text="{Binding RecentSearch}" PlaceholderText="Find a workspace" />
-                <TextBlock Grid.Row="2" Text="No recent workspaces" Classes="muted" Margin="0,12" IsVisible="{Binding !HasRecentWorkspaces}" />
-                <ListBox Grid.Row="2" IsVisible="{Binding HasRecentWorkspaces}" x:Name="RecentList" ItemsSource="{Binding VisibleRecentWorkspaces}"
+                <TextBlock Grid.Row="2" Text="No matching workspaces" Classes="muted" Margin="0,12" IsVisible="{Binding !HasMatchingRecentWorkspaces}" />
+                <ListBox Grid.Row="2" IsVisible="{Binding HasMatchingRecentWorkspaces}" x:Name="RecentList" ItemsSource="{Binding VisibleRecentWorkspaces}"
                          DoubleTapped="OpenRecent" MinHeight="150" MaxHeight="380">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="dto:RecentWorkspace">
@@ -38,7 +37,7 @@
                 </ListBox>
             </Grid>
         </Border>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="14">
+        <StackPanel Width="255" VerticalAlignment="Center" Spacing="14">
             <Border Background="{DynamicResource PrototypeAccentDeepBrush}" Width="50" Height="50" CornerRadius="12"
                     HorizontalAlignment="Left">
                 <icons:MaterialIcon Kind="RobotOutline" Width="34" Height="34" Foreground="White" HorizontalAlignment="Center"
@@ -54,5 +53,5 @@
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" />
             <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
-    </Grid>
+    </StackPanel>
 </UserControl>

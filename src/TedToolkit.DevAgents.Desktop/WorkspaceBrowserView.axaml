@@ -11,7 +11,7 @@
                 <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" />
                 <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" />
             </StackPanel>
-            <Button Grid.Column="1" Command="{Binding ManageConnectionsCommand}" ToolTip.Tip="Repository access">
+            <Button Grid.Column="1" Command="{Binding ManageConnectionsCommand}" ToolTip.Tip="Repository access" IsVisible="{Binding !HasUnlinkedProject}">
                 <icons:MaterialIcon Kind="CogOutline" Width="18" Height="18" />
             </Button>
         </Grid>
@@ -58,7 +58,65 @@
                 <TextBlock Text="{Binding SelectedEntry.RelativePath}" Classes="muted" />
                 <TextBlock Text="{Binding SelectedProject.Diagnostic}" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
-            <TabControl Grid.Row="1" x:Name="ProjectTabs" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding HasSelection}">
+            <Border Grid.Row="1" x:Name="ProjectLinkPanel" Classes="panel" MaxWidth="490" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasUnlinkedProject}"
+                    IsEnabled="{Binding !IsBusy}">
+                <StackPanel Spacing="14">
+                    <icons:MaterialIcon Kind="SourceRepository" Width="32" Height="32" Foreground="{DynamicResource PrototypeAccentTextBrush}" />
+                    <TextBlock Text="Connect repository" FontSize="22" FontWeight="SemiBold" />
+                    <StackPanel Spacing="10" IsVisible="{Binding NeedsRemoteSetup}">
+                        <TextBlock Text="Choose a hosting provider and enter an existing repository address." Classes="muted" TextWrapping="Wrap" />
+                        <ComboBox ItemsSource="{Binding RemoteProviders}" SelectedItem="{Binding RemoteProvider}" HorizontalAlignment="Stretch" />
+                        <TextBox Text="{Binding RemoteAddress}" PlaceholderText="Repository HTTPS or SSH address" />
+                        <Button Classes="primary" Content="Connect" Command="{Binding ConfigureRemoteCommand}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <StackPanel Spacing="10" IsVisible="{Binding HasGitHubRemote}">
+                        <TextBlock Text="{Binding SelectedRemote.FullName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextWrapping="Wrap" />
+                        <ComboBox ItemsSource="{Binding Remotes}" SelectedItem="{Binding SelectedRemote}"
+                                  IsVisible="{Binding NeedsRemoteChoice}" HorizontalAlignment="Stretch" PlaceholderText="Choose GitHub remote">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="dto:GitRemote"><TextBlock Text="{Binding FullName}" /></DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasConnections}">
+                            <ComboBox ItemsSource="{Binding Connections}" SelectedItem="{Binding SelectedConnection}"
+                                      PlaceholderText="Select GitHub connection" HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="dto:ConnectionObservation">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <TextBlock Text="{Binding Connection.LastKnownLogin}" />
+                                            <TextBlock Text="Connected" IsVisible="{Binding Connected}" Classes="muted" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Grid.Column="1" Content="New token" Command="{Binding UseAnotherTokenCommand}" />
+                        </Grid>
+                        <StackPanel Spacing="8" IsVisible="{Binding NeedsGitHubCredentials}">
+                            <TextBox Text="{Binding Token}" PasswordChar="●" PlaceholderText="GitHub personal access token" />
+                            <TextBlock Text="{Binding ResourceOwnerHint}" FontWeight="SemiBold" />
+                            <TextBlock Text="Use a token scoped to this repository owner with Metadata, Issues and Contents read access."
+                                       Classes="muted" TextWrapping="Wrap" />
+                            <CheckBox Content="Allow session-only access if the vault is unavailable" IsChecked="{Binding AllowSessionOnly}" />
+                        </StackPanel>
+                        <Button Classes="primary" Content="Connect GitHub" Command="{Binding LinkGitHubCommand}" HorizontalAlignment="Stretch" />
+                        <Button Content="Relink existing checkout" Command="{Binding RelinkCommand}" IsVisible="{Binding CanRelink}" />
+                    </StackPanel>
+                    <StackPanel Spacing="8" IsVisible="{Binding HasUnmanagedRemote}">
+                        <ItemsControl ItemsSource="{Binding SelectedEntry.Checkout.Remotes}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:GitRemote">
+                                    <TextBlock Text="{Binding Address}" TextWrapping="Wrap" Classes="muted" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding UnmanagedRemoteMessage}" Classes="muted" TextWrapping="Wrap" />
+                        <Button Content="Refresh Git remotes" Command="{Binding DiscoverCommand}" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <TabControl Grid.Row="1" x:Name="ProjectTabs" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding HasProject}">
                 <TabItem Header="Issues">
                     <Grid>
                     <Grid IsVisible="{Binding HasProject}" RowDefinitions="Auto,Auto,*,Auto,*" RowSpacing="9" Margin="0,9">
@@ -123,26 +181,6 @@
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
-                    <StackPanel Spacing="12" IsVisible="{Binding !HasProject}" Margin="8,22">
-                        <TextBlock Text="{Binding IssueStatus}" TextWrapping="Wrap" />
-                        <Button Classes="primary" Content="Connect GitHub" IsVisible="{Binding CanConnectGitHub}"
-                                Command="{Binding ManageConnectionsCommand}" HorizontalAlignment="Left" />
-                        <ComboBox ItemsSource="{Binding Remotes}" SelectedItem="{Binding SelectedRemote}"
-                                  IsVisible="{Binding NeedsRemoteChoice}" HorizontalAlignment="Stretch" PlaceholderText="Choose a remote">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="dto:GitRemote">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding FullName}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanManuallyLink}">
-                            <Button Content="Use selected account and remote" Command="{Binding RegisterCommand}" />
-                            <Button Content="Relink existing" Command="{Binding RelinkCommand}" />
-                        </StackPanel>
-                    </StackPanel>
                     </Grid>
                 </TabItem>
                 <TabItem Header="Tasks">

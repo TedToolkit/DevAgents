@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
@@ -73,6 +74,9 @@ internal sealed class WorkspaceDesktopTests
             var work = window.FindControl<Grid>("OpenWorkspaceSurface")!;
             await Assert.That(welcome.IsVisible).IsTrue();
             await Assert.That(work.IsVisible).IsFalse();
+            var recentPanel = window.GetVisualDescendants().OfType<WorkspaceWelcomeView>().Single()
+                .FindControl<Border>("RecentPanel")!;
+            await Assert.That(recentPanel.IsVisible).IsFalse();
 
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
             Dispatcher.UIThread.RunJobs();
@@ -80,6 +84,11 @@ internal sealed class WorkspaceDesktopTests
             await Assert.That(work.IsVisible).IsTrue();
             await Assert.That(model.Browser.HasSelection).IsTrue();
             await Assert.That(model.Browser.HasProject).IsFalse();
+            var browser = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
+            await Assert.That(browser.FindControl<Border>("ProjectLinkPanel")!.IsVisible).IsTrue();
+            await Assert.That(browser.FindControl<TabControl>("ProjectTabs")!.IsVisible).IsFalse();
+            await Assert.That(model.Browser.CanUseActiveContext).IsFalse();
+            await Assert.That(window.Title).IsEqualTo("");
 
             model.OpenReviewsCommand.Execute(null);
             await Assert.That(model.ShowReviews).IsTrue();
@@ -88,6 +97,12 @@ internal sealed class WorkspaceDesktopTests
             Dispatcher.UIThread.RunJobs();
             await Assert.That(welcome.IsVisible).IsTrue();
             await Assert.That(work.IsVisible).IsFalse();
+            await Assert.That(recentPanel.IsVisible).IsTrue();
+            model.Browser.RecentSearch = "no matching workspace";
+            await Assert.That(recentPanel.IsVisible).IsTrue();
+            await Assert.That(model.Browser.VisibleRecentWorkspaces.Count).IsEqualTo(0);
+            await model.Browser.ForgetRecentCommand.ExecuteAsync(model.Browser.RecentWorkspaces.Single()).ConfigureAwait(true);
+            await Assert.That(recentPanel.IsVisible).IsFalse();
             window.Close();
             await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
             return true;
@@ -98,6 +113,7 @@ internal sealed class WorkspaceDesktopTests
     public async Task LateChatResponseDoesNotPopulateAnotherWorkspaceAsync()
     {
         using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
         var next = Path.Combine(fixture.Root, "next");
         Directory.CreateDirectory(next);
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>

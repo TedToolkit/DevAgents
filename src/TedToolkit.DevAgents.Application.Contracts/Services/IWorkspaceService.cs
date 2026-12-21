@@ -20,12 +20,16 @@ public interface IWorkspaceService
 
     Task CloseAsync(CancellationToken cancellationToken);
 
-    Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken);
+    Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken,
+        WorkspaceRemoteSelection? selection = null);
+
+    Task ConfigureRemoteAsync(string root, string relativePath, RepositoryPlatform provider, string address,
+        CancellationToken cancellationToken);
 
     Task<GitCheckout> InspectCheckoutAsync(string checkout, CancellationToken cancellationToken);
 
     Task<RepositoryIdentity> RegisterAsync(string checkout, string remoteName, Guid connectionId, bool relink,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, WorkspaceRemoteSelection? selection = null);
 
     Task RemoveAsync(RepositoryIdentity identity, CancellationToken cancellationToken);
 

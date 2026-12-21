@@ -25,7 +25,7 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider
 
     public Task<NativeAccount> VerifyAccountAsync(string token, CancellationToken cancellationToken)
     {
-        return ReadAsync(token, async client =>
+        return ReadAsync(token, "read the signed-in account", async client =>
         {
             var user = await client.User.Current().ConfigureAwait(false);
             return new NativeAccount(user.Id, user.Login);
@@ -35,18 +35,20 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider
     public Task<NativeRepository> FindRepositoryAsync(string fullName, string token, CancellationToken cancellationToken)
     {
         var segments = RepositoryConnection.ParseProjectPath(fullName, 2, 2);
-        return ReadAsync(token, async client => Map(await client.Repository.Get(segments[0], segments[1]).ConfigureAwait(false)),
+        return ReadAsync(token, "read repository metadata",
+            async client => Map(await client.Repository.Get(segments[0], segments[1]).ConfigureAwait(false)),
             cancellationToken);
     }
 
     public Task<NativeRepository> GetRepositoryAsync(long id, string token, CancellationToken cancellationToken)
     {
-        return ReadAsync(token, async client => Map(await client.Repository.Get(id).ConfigureAwait(false)), cancellationToken);
+        return ReadAsync(token, "read repository metadata",
+            async client => Map(await client.Repository.Get(id).ConfigureAwait(false)), cancellationToken);
     }
 
     public Task<string> GetTargetRevisionAsync(long id, string branch, string token, CancellationToken cancellationToken)
     {
-        return ReadAsync(token, async client =>
+        return ReadAsync(token, "read the target branch", async client =>
         {
             var result = await client.Repository.Branch.Get(id, branch).ConfigureAwait(false);
             return result.Commit.Sha;
@@ -55,7 +57,7 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider
 
     public Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(long id, string token, CancellationToken cancellationToken)
     {
-        return ReadAsync<IReadOnlyList<NativeIssue>>(token, async client =>
+        return ReadAsync<IReadOnlyList<NativeIssue>>(token, "list Issues", async client =>
         {
             var issues = await client.Issue.GetAllForRepository(id, new RepositoryIssueRequest() { State = ItemStateFilter.All, })
                 .ConfigureAwait(false);
@@ -63,19 +65,22 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider
         }, cancellationToken);
     }
 
-    public Task<IssueChoices> ListChoicesAsync(long id, string token, CancellationToken cancellationToken)
+    public async Task<IssueChoices> ListChoicesAsync(long id, string token, CancellationToken cancellationToken)
     {
-        return ReadAsync(token, async client =>
-        {
-            var users = await client.Issue.Assignee.GetAllForRepository(id).ConfigureAwait(false);
-            var labels = await client.Issue.Labels.GetAllForRepository(id).ConfigureAwait(false);
-            var milestones = await client.Issue.Milestone.GetAllForRepository(id,
-                new MilestoneRequest() { State = ItemStateFilter.All, }).ConfigureAwait(false);
-            return new IssueChoices(users.Select(Map).ToArray(), labels.Select(Map).ToArray(), milestones.Select(Map).ToArray());
-        }, cancellationToken);
+        var users = await ReadAsync(token, "list issue assignees", client => client.Issue.Assignee.GetAllForRepository(id),
+            cancellationToken)
+            .ConfigureAwait(false);
+        var labels = await ReadAsync(token, "list issue labels", client => client.Issue.Labels.GetAllForRepository(id), cancellationToken)
+            .ConfigureAwait(false);
+        var milestones = await ReadAsync(token, "list milestones",
+            client => client.Issue.Milestone.GetAllForRepository(id, new MilestoneRequest() { State = ItemStateFilter.All, }),
+            cancellationToken)
+            .ConfigureAwait(false);
+        return new(users.Select(Map).ToArray(), labels.Select(Map).ToArray(), milestones.Select(Map).ToArray());
     }
 
-    private async Task<T> ReadAsync<T>(string token, Func<GitHubClient, Task<T>> read, CancellationToken cancellationToken)
+    private async Task<T> ReadAsync<T>(string token, string operation, Func<GitHubClient, Task<T>> read,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
@@ -96,10 +101,26 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider
         }
         catch (ApiException exception)
         {
-            var unauthorized = exception.StatusCode == HttpStatusCode.Unauthorized;
             var code = (int)exception.StatusCode;
-            throw new ProviderReadException($"GitHub request failed (HTTP {code}). Check connection and repository permissions.",
-                unauthorized, code is >= 500 or 429, code == 429 ? RetryAt(exception) : null);
+            var rateLimited = code == 429 || (code == 403
+                && (Header(exception, "Retry-After") is not null || Header(exception, "X-RateLimit-Remaining") == "0"));
+            if (rateLimited)
+            {
+                throw new ProviderReadException($"GitHub rate limit reached while attempting to {operation}.", false, true,
+                    RetryAt(exception));
+            }
+
+            var diagnostic = $"GitHub could not {operation} (HTTP {code}).";
+            if (code == 403)
+            {
+                diagnostic += PermissionHint(operation, exception);
+            }
+            else if (code == 404)
+            {
+                diagnostic += " Confirm the repository exists and the token has access to its resource owner.";
+            }
+
+            throw new ProviderReadException(diagnostic, code == 401, code >= 500);
         }
         catch (HttpRequestException)
         {
@@ -107,12 +128,42 @@ public sealed class GitHubProjectProvider : IGitHubProjectProvider
         }
     }
 
+    private static string PermissionHint(string operation, ApiException exception)
+    {
+        if (Header(exception, "X-GitHub-SSO")?.StartsWith("required", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return " Authorize organization SSO for this token.";
+        }
+
+        var permission = operation switch
+        {
+            "read repository metadata" => "Metadata: Read",
+            "read the target branch" => "Contents: Read",
+            "read the signed-in account" => "an active personal access token",
+            _ => "Issues: Read",
+        };
+        return $" Check {permission}, the token's resource owner, selected repositories, and any organization approval requirements.";
+    }
+
+    private static string? Header(ApiException exception, string name)
+    {
+        return exception.HttpResponse?.Headers
+            .FirstOrDefault(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
+    }
+
     private static DateTimeOffset RetryAt(ApiException exception)
     {
-        if (exception.HttpResponse.Headers.TryGetValue("Retry-After", out var value)
+        if (Header(exception, "Retry-After") is { } value
             && int.TryParse(value, CultureInfo.InvariantCulture, out var seconds) && seconds >= 0)
         {
             return DateTimeOffset.UtcNow.AddSeconds(seconds);
+        }
+
+        if (Header(exception, "X-RateLimit-Reset") is { } reset
+            && long.TryParse(reset, CultureInfo.InvariantCulture, out var timestamp)
+            && timestamp >= DateTimeOffset.UtcNow.ToUnixTimeSeconds() && timestamp <= DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds())
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(timestamp);
         }
 
         return DateTimeOffset.UtcNow.AddMinutes(1);

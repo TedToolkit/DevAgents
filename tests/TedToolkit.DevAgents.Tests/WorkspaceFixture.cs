@@ -36,6 +36,10 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public string RemoteFullName { get; set; } = "owner/repo";
 
+    public GitRemote? AlternateRemote { get; set; }
+
+    public ProviderReadException? RepositoryLookupFailure { get; set; }
+
     public string? FirstRequestedRepository { get; private set; }
 
     public long AccountId { get; set; } = 7;
@@ -87,6 +91,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
     public Task<NativeRepository> FindRepositoryAsync(string fullName, string token, CancellationToken cancellationToken)
     {
         FirstRequestedRepository ??= fullName;
+        if (RepositoryLookupFailure is { } failure)
+        {
+            throw failure;
+        }
+
         return Task.FromResult(Repository);
     }
 
@@ -124,7 +133,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
     {
-        IReadOnlyList<GitCheckout> result = DiscoverCheckout ? [new("repo", [new("origin", RemoteFullName),]),] : [];
+        IReadOnlyList<GitCheckout> result = DiscoverCheckout ? [new("repo", Remotes()),] : [];
         return Task.FromResult(result);
     }
 
@@ -149,7 +158,19 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
 
     public Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
     {
-        return Task.FromResult(new GitCheckout(WorkspacePaths.GetRelative(root, checkout), [new("origin", RemoteFullName),]));
+        return Task.FromResult(new GitCheckout(WorkspacePaths.GetRelative(root, checkout), Remotes()));
+    }
+
+    private IReadOnlyList<GitRemote> Remotes()
+    {
+        return AlternateRemote is { } alternate ? [new("origin", RemoteFullName), alternate,] : [new("origin", RemoteFullName),];
+    }
+
+    public Task<GitCheckout> ConfigureRemoteAsync(string root, string checkout, RepositoryPlatform provider, string address,
+        CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new GitCheckout(WorkspacePaths.GetRelative(root, checkout),
+            [new("origin", RemoteFullName, provider, address),]));
     }
 
     public Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision,

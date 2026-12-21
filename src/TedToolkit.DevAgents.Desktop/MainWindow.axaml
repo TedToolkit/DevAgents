@@ -6,7 +6,7 @@
                  xmlns:icons="using:Material.Icons.Avalonia"
                  x:Class="TedToolkit.DevAgents.Desktop.MainWindow"
                  x:DataType="vm:WorkspaceViewModel"
-                 Title="DevAgents" LogoDoubleTapClosesWindow="False"
+                 Title="" LogoDoubleTapClosesWindow="False"
                  BackgroundStyle="Flat" WindowStartupLocation="CenterScreen"
                  Width="1460" Height="880" MinWidth="1060" MinHeight="680">
     <suki:SukiWindow.Styles>
@@ -189,7 +189,7 @@
                         <TextBlock Text="{Binding ConnectionStatus}" Classes="muted" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding DispatchStatus}" Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer Grid.Row="1" IsVisible="{Binding Browser.CanUseActiveContext}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Spacing="12">
                             <TextBlock Text="No agent response yet." IsVisible="{Binding !HasOutput}" Classes="muted"
                                        HorizontalAlignment="Center" Margin="0,35" />
@@ -207,7 +207,9 @@
                             </Grid>
                         </StackPanel>
                     </ScrollViewer>
-                    <StackPanel Grid.Row="2" Spacing="9">
+                    <TextBlock Grid.Row="1" Text="Connect a repository to enable Chat." IsVisible="{Binding !Browser.CanUseActiveContext}"
+                               Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <StackPanel Grid.Row="2" IsVisible="{Binding Browser.CanUseActiveContext}" Spacing="9">
                         <TextBox Text="{Binding Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88"
                                  PlaceholderText="Describe what you want the agent to inspect." />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">

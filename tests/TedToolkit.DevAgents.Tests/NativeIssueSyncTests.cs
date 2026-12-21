@@ -61,6 +61,36 @@ internal sealed class NativeIssueSyncTests
         await Assert.That(issues[1].State).IsEqualTo("closed");
     }
 
+    [Test]
+    public async Task ForbiddenMetadataResponseExplainsFineGrainedTokenScopeWithoutEchoingSecretAsync()
+    {
+        using var socket = new TcpListener(IPAddress.Loopback, 0);
+        socket.Start();
+        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
+        socket.Stop();
+        var address = new Uri($"http://127.0.0.1:{port}/");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(address.AbsoluteUri);
+        listener.Start();
+        var provider = new GitHubProjectProvider(address);
+        var operation = provider.FindRepositoryAsync("owner/repo", "fixture-secret", CancellationToken.None);
+        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        context.Response.StatusCode = 403;
+        await RespondAsync(context, """{"message":"Resource not accessible by personal access token"}""").ConfigureAwait(false);
+        try
+        {
+            await operation.ConfigureAwait(false);
+            throw new InvalidOperationException("A forbidden response must not establish repository access.");
+        }
+        catch (TedToolkit.DevAgents.Application.Projects.ProviderReadException exception)
+        {
+            await Assert.That(exception.Message).Contains("repository metadata");
+            await Assert.That(exception.Message).Contains("resource owner");
+            await Assert.That(exception.Message.Contains("fixture-secret", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(exception.AuthorityInvalid).IsFalse();
+        }
+    }
+
     private static async Task RespondAsync(HttpListenerContext context, string json)
     {
         using var response = context.Response;

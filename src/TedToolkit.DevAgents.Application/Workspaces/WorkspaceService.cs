@@ -131,10 +131,10 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
     {
         var state = State;
         var root = state.Root ?? throw new InvalidOperationException("Open a workspace first.");
-        if (relativePath is not null && state.DiscoveredCheckouts.All(item => item.RelativePath != relativePath)
-            && state.Projects.All(item => item.Registration.CheckoutPath != relativePath))
+        if (state.Projects.Count == 0
+            || (relativePath is not null && state.Projects.All(item => item.Registration.CheckoutPath != relativePath)))
         {
-            throw new InvalidOperationException("The selected project is no longer in the workspace.");
+            throw new InvalidOperationException("Connect the project to a supported repository provider before running an agent.");
         }
 
         var directory = WorkspacePaths.Resolve(root, relativePath ?? ".");
@@ -164,13 +164,20 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         await Task.WhenAll(pending).WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken)
+    public async Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken,
+        WorkspaceRemoteSelection? selection = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var manifest = RequireManifest();
+            if (selection is not null && (selection.Root != _root
+                || _discovered.All(item => item.RelativePath != selection.RelativePath)))
+            {
+                throw new InvalidOperationException("The selected workspace or Git checkout changed.");
+            }
+
             var previous = reconnect is { } id ? Connection(id) : null;
             var account = await github.VerifyAccountAsync(token, cancellationToken).ConfigureAwait(false);
             if (account.Id <= 0 || (previous is not null && previous.AccountId != account.Id))
@@ -213,8 +220,40 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             }
 
             Publish();
-            await AttachDiscoveredProjectsAsync(connection, cancellationToken).ConfigureAwait(false);
+            await AttachDiscoveredProjectsAsync(connection, cancellationToken, selection).ConfigureAwait(false);
             Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        await RefreshDueAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task ConfigureRemoteAsync(string root, string relativePath, RepositoryPlatform provider, string address,
+        CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var manifest = RequireManifest();
+            if (root != _root || _discovered.All(item => item.RelativePath != relativePath)
+                || manifest.Projects.Any(project => project.CheckoutPath == relativePath))
+            {
+                throw new InvalidOperationException("Select a discovered, unlinked Git checkout.");
+            }
+
+            var checkout = WorkspacePaths.Resolve(_root!, relativePath);
+            var inspected = await git.ConfigureRemoteAsync(_root!, checkout, provider, address, cancellationToken).ConfigureAwait(false);
+            UpdateDiscovered(inspected);
+            if (provider == RepositoryPlatform.GitHub)
+            {
+                foreach (var connection in manifest.Connections)
+                {
+                    await AttachDiscoveredProjectsAsync(connection, cancellationToken).ConfigureAwait(false);
+                }
+            }
         }
         finally
         {
@@ -231,18 +270,29 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
     }
 
     public async Task<RepositoryIdentity> RegisterAsync(string checkout, string remoteName, Guid connectionId, bool relink,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, WorkspaceRemoteSelection? selection = null)
     {
         RepositoryIdentity identity;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var manifest = RequireManifest();
+            if (selection is not null && selection.Root != _root)
+            {
+                throw new InvalidOperationException("The selected workspace changed.");
+            }
+
             var connection = Connection(connectionId);
             var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
             var inspected = await git.InspectAsync(_root!, checkout, cancellationToken).ConfigureAwait(false);
-            var remote = inspected.Remotes.FirstOrDefault(item => item.Name == remoteName)
+            var remote = inspected.Remotes.FirstOrDefault(item => item.Name == remoteName && item.Platform == RepositoryPlatform.GitHub)
                 ?? throw new InvalidOperationException("Select a supported fetch remote.");
+            if (selection is not null && (selection.RelativePath != inspected.RelativePath || selection.RemoteName != remote.Name
+                || selection.FullName != remote.FullName))
+            {
+                throw new InvalidOperationException("The selected Git remote changed. Refresh and select it again.");
+            }
+
             var repository = await github.FindRepositoryAsync(remote.FullName, token, cancellationToken).ConfigureAwait(false);
             identity = new(RepositoryPlatform.GitHub, _githubEndpoint, repository.Id);
             var existing = manifest.Projects.FirstOrDefault(item => item.Identity == identity);
@@ -495,7 +545,8 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             {
                 var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
                 var inspected = await git.InspectAsync(root, checkout, cancellationToken).ConfigureAwait(false);
-                var remote = inspected.Remotes.FirstOrDefault(item => item.Name == project.RemoteName);
+                var remote = inspected.Remotes.FirstOrDefault(item
+                    => item.Name == project.RemoteName && item.Platform == RepositoryPlatform.GitHub);
                 if (remote is null || (await github.FindRepositoryAsync(remote.FullName, token, cancellationToken)
                     .ConfigureAwait(false)).Id != repository.Id)
                 {
@@ -671,7 +722,8 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         }
     }
 
-    private async Task AttachDiscoveredProjectsAsync(GitHubConnection connection, CancellationToken cancellationToken)
+    private async Task AttachDiscoveredProjectsAsync(GitHubConnection connection, CancellationToken cancellationToken,
+        WorkspaceRemoteSelection? selection = null)
     {
         string token;
         try
@@ -680,7 +732,8 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
         }
         catch (ProviderReadException exception)
         {
-            foreach (var checkout in _discovered.Where(item => item.Remotes.Count > 0).ToArray())
+            foreach (var checkout in _discovered.Where(item => item.Remotes.Any(remote => remote.Platform == RepositoryPlatform.GitHub))
+                .ToArray())
             {
                 UpdateDiscovered(checkout with { Diagnostic = exception.Message, });
             }
@@ -688,7 +741,9 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
             return;
         }
 
-        foreach (var checkout in _discovered)
+        var checkouts = selection is null ? _discovered
+            : _discovered.OrderByDescending(item => item.RelativePath == selection.RelativePath).ToArray();
+        foreach (var checkout in checkouts)
         {
             var manifest = RequireManifest();
             if (manifest.Projects.Any(project => project.CheckoutPath == checkout.RelativePath))
@@ -701,10 +756,17 @@ public sealed class WorkspaceService(IWorkspaceManifestStore manifests, IHostCre
                 var path = WorkspacePaths.Resolve(_root!, checkout.RelativePath);
                 var inspected = await git.InspectAsync(_root!, path, cancellationToken).ConfigureAwait(false);
                 UpdateDiscovered(inspected);
-                var remote = inspected.Remotes.FirstOrDefault(item => item.Name == "origin")
-                    ?? (inspected.Remotes.Count == 1 ? inspected.Remotes[0] : null);
+                var githubRemotes = inspected.Remotes.Where(item => item.Platform == RepositoryPlatform.GitHub).ToArray();
+                var remote = selection?.RelativePath == checkout.RelativePath
+                    ? githubRemotes.FirstOrDefault(item => item.Name == selection.RemoteName && item.FullName == selection.FullName)
+                    : githubRemotes.FirstOrDefault(item => item.Name == "origin") ?? (githubRemotes.Length == 1 ? githubRemotes[0] : null);
                 if (remote is null)
                 {
+                    if (selection?.RelativePath == checkout.RelativePath)
+                    {
+                        UpdateDiscovered(inspected with { Diagnostic = "The selected Git remote changed. Refresh and select it again.", });
+                    }
+
                     continue;
                 }
 

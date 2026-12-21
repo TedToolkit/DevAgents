@@ -1,5 +1,7 @@
 using System.Diagnostics;
 
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
 using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
@@ -84,6 +86,41 @@ internal sealed class ProjectGuidanceTests
         await Assert.That(() => store.WriteAsync(linked, manifest, null, CancellationToken.None)).Throws<ArgumentException>();
         await Assert.That(Directory.EnumerateFiles(Path.Combine(fixture.Checkout, ".git"), "devagents.workspace.json",
             SearchOption.AllDirectories).Any()).IsFalse();
+    }
+
+    [Test]
+    [Arguments(RepositoryPlatform.GitHub, "https://github.com/owner/repo.git")]
+    [Arguments(RepositoryPlatform.GitLab, "ssh://git@gitlab.example.test:2222/group/sub/repo.git")]
+    public async Task ExplicitConnectConfiguresOriginWithoutOverwritingExistingRemoteAsync(
+        RepositoryPlatform provider, string address)
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        var inspector = new GitCheckoutInspector();
+        var connected = await inspector.ConfigureRemoteAsync(fixture.Root, fixture.Checkout, provider, address, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(connected.Remotes.Count).IsEqualTo(1);
+        await Assert.That(connected.Remotes[0].Address).IsEqualTo(address);
+        await Assert.That((await GitAsync(fixture.Checkout, "remote", "get-url", "origin").ConfigureAwait(false)).Trim())
+            .IsEqualTo(address);
+        var other = provider == RepositoryPlatform.GitHub
+            ? "https://github.com/another/repo.git" : "https://gitlab.example.test/another/repo.git";
+        await Assert.That(() => inspector.ConfigureRemoteAsync(fixture.Root, fixture.Checkout, provider, other, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That((await GitAsync(fixture.Checkout, "remote", "get-url", "origin").ConfigureAwait(false)).Trim())
+            .IsEqualTo(address);
+    }
+
+    [Test]
+    public async Task RejectsCredentialBearingRemoteWithoutChangingGitConfigurationAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        var inspector = new GitCheckoutInspector();
+        await Assert.That(() => inspector.ConfigureRemoteAsync(fixture.Root, fixture.Checkout,
+            RepositoryPlatform.GitHub, "https://secret@github.com/owner/repo.git",
+            CancellationToken.None)).Throws<ArgumentException>();
+        await Assert.That((await GitAsync(fixture.Checkout, "remote").ConfigureAwait(false)).Trim()).IsEqualTo("");
     }
 
     private static async Task<string> GitAsync(string checkout, params string[] arguments)

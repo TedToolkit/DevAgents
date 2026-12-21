@@ -29,13 +29,22 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     public partial string? RootDirectory { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRecentWorkspaces))]
     public partial IReadOnlyList<RecentWorkspace> RecentWorkspaces { get; set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasRecentWorkspaces))]
+    [NotifyPropertyChangedFor(nameof(HasMatchingRecentWorkspaces))]
     public partial IReadOnlyList<RecentWorkspace> VisibleRecentWorkspaces { get; set; } = [];
 
     public bool HasRecentWorkspaces
+    {
+        get
+        {
+            return RecentWorkspaces.Count > 0;
+        }
+    }
+
+    public bool HasMatchingRecentWorkspaces
     {
         get
         {
@@ -47,7 +56,6 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     public partial string RecentSearch { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanManuallyLink))]
     public partial bool ShowConnectionSettings { get; set; }
 
     [ObservableProperty]
@@ -63,32 +71,48 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
+    public partial RepositoryPlatform RemoteProvider { get; set; } = RepositoryPlatform.GitHub;
+
+    public IReadOnlyList<RepositoryPlatform> RemoteProviders { get; } = Enum.GetValues<RepositoryPlatform>();
+
+    [ObservableProperty]
+    public partial string RemoteAddress { get; set; } = "";
+
+    [ObservableProperty]
     public partial string Token { get; set; } = "";
 
     [ObservableProperty]
     public partial bool AllowSessionOnly { get; set; }
 
     [ObservableProperty]
-    public partial string CheckoutInput { get; set; } = "";
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NeedsRemoteChoice))]
-    [NotifyPropertyChangedFor(nameof(CanManuallyLink))]
+    [NotifyPropertyChangedFor(nameof(HasGitHubRemote))]
+    [NotifyPropertyChangedFor(nameof(HasUnmanagedRemote))]
     public partial IReadOnlyList<GitRemote> Remotes { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRelink))]
+    [NotifyPropertyChangedFor(nameof(ResourceOwnerHint))]
     public partial GitRemote? SelectedRemote { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NeedsRemoteChoice))]
-    [NotifyPropertyChangedFor(nameof(CanManuallyLink))]
+    [NotifyPropertyChangedFor(nameof(HasConnections))]
+    [NotifyPropertyChangedFor(nameof(CanRelink))]
     public partial IReadOnlyList<ConnectionObservation> Connections { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsGitHubCredentials))]
+    public partial bool EnterNewToken { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsGitHubCredentials))]
     public partial ConnectionObservation? SelectedConnection { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasProjects))]
+    [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
+    [NotifyPropertyChangedFor(nameof(CanRelink))]
     public partial IReadOnlyList<WorkspaceProjectGroup> Groups { get; set; } = [];
 
     public bool HasProjects
@@ -101,12 +125,19 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(HasUnlinkedProject))]
+    [NotifyPropertyChangedFor(nameof(NeedsRemoteSetup))]
+    [NotifyPropertyChangedFor(nameof(HasGitHubRemote))]
+    [NotifyPropertyChangedFor(nameof(HasUnmanagedRemote))]
+    [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     [NotifyPropertyChangedFor(nameof(ActiveDirectory))]
-    [NotifyPropertyChangedFor(nameof(CanConnectGitHub))]
+    [NotifyPropertyChangedFor(nameof(UnmanagedRemoteMessage))]
     public partial WorkspaceProjectEntry? SelectedEntry { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasProject))]
+    [NotifyPropertyChangedFor(nameof(HasUnlinkedProject))]
+    [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     [NotifyPropertyChangedFor(nameof(NeedsReconnect))]
     public partial ProjectObservation? SelectedProject { get; set; }
 
@@ -126,11 +157,87 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
         }
     }
 
-    public bool CanConnectGitHub
+    public bool HasUnlinkedProject
     {
         get
         {
-            return SelectedEntry?.Checkout?.Remotes.Count > 0 || SelectedEntry?.Project is not null;
+            return HasSelection && !HasProject;
+        }
+    }
+
+    public bool NeedsRemoteSetup
+    {
+        get
+        {
+            return SelectedEntry?.Checkout is { HasConfiguredRemotes: false, };
+        }
+    }
+
+    public bool HasGitHubRemote
+    {
+        get
+        {
+            return Remotes.Count > 0;
+        }
+    }
+
+    public string ResourceOwnerHint
+    {
+        get
+        {
+            return SelectedRemote is { } remote ? $"Resource owner: {remote.FullName.Split('/')[0]}" : "Select a repository remote.";
+        }
+    }
+
+    public bool HasUnmanagedRemote
+    {
+        get
+        {
+            return HasUnlinkedProject && !NeedsRemoteSetup && !HasGitHubRemote;
+        }
+    }
+
+    public string UnmanagedRemoteMessage
+    {
+        get
+        {
+            return SelectedEntry?.Checkout is { Remotes.Count: 0, HasOtherRemotes: true, }
+                ? "An existing Git remote could not be recognized. Check its Git configuration, then refresh."
+                : "A remote is configured. GitLab and self-managed project integration is pending.";
+        }
+    }
+
+    public bool HasConnections
+    {
+        get
+        {
+            return Connections.Count > 0;
+        }
+    }
+
+    public bool NeedsGitHubCredentials
+    {
+        get
+        {
+            return EnterNewToken || SelectedConnection?.Connected != true;
+        }
+    }
+
+    public bool CanUseActiveContext
+    {
+        get
+        {
+            return HasProject || (!HasSelection && Groups.SelectMany(group => group.Projects).Any(entry => entry.Project is not null));
+        }
+    }
+
+    public bool CanRelink
+    {
+        get
+        {
+            return SelectedRemote is { } remote && Connections.Any(item => item.Connected)
+                && Groups.SelectMany(group => group.Projects).Any(entry => entry.Project?.Registration.LastKnownFullName == remote.FullName
+                    && entry.RelativePath != SelectedEntry?.RelativePath);
         }
     }
 
@@ -138,15 +245,7 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     {
         get
         {
-            return Remotes.Count > 1 && Remotes.All(item => item.Name != "origin") && Connections.Any(item => item.Connected);
-        }
-    }
-
-    public bool CanManuallyLink
-    {
-        get
-        {
-            return Remotes.Count > 0 && Connections.Any(item => item.Connected) && (NeedsRemoteChoice || ShowConnectionSettings);
+            return Remotes.Count > 1;
         }
     }
 
@@ -370,11 +469,73 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     }
 
     [RelayCommand]
+    private async Task ConfigureRemoteAsync(CancellationToken cancellationToken)
+    {
+        if (_switching || RootDirectory is not { } root || SelectedEntry is not { } entry)
+        {
+            return;
+        }
+
+        await RunAsync(() => workspace.ConfigureRemoteAsync(root, entry.RelativePath, RemoteProvider, RemoteAddress, cancellationToken))
+            .ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(Status))
+        {
+            return;
+        }
+
+        RemoteAddress = "";
+    }
+
+    [RelayCommand]
+    private void UseAnotherToken()
+    {
+        EnterNewToken = true;
+        SelectedConnection = null;
+        Token = "";
+    }
+
+    [RelayCommand]
+    private async Task LinkGitHubAsync(CancellationToken cancellationToken)
+    {
+        if (_switching || RootDirectory is not { } root || SelectedEntry is not { } entry || SelectedRemote is not { } remote)
+        {
+            return;
+        }
+
+        if (!EnterNewToken && SelectedConnection is { Connected: true, })
+        {
+            await RegisterCoreAsync(false, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
+        var reconnect = EnterNewToken ? null : SelectedConnection?.Connection.Id;
+        await ConnectCoreAsync(reconnect, new(root, entry.RelativePath, remote.Name, remote.FullName), cancellationToken)
+            .ConfigureAwait(true);
+    }
+
+    [RelayCommand]
     private async Task ConnectAsync(CancellationToken cancellationToken)
     {
+        await ConnectCoreAsync(null, null, cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task ConnectCoreAsync(Guid? reconnect, WorkspaceRemoteSelection? selection, CancellationToken cancellationToken)
+    {
+        if (_switching)
+        {
+            return;
+        }
+
         var token = Token;
         Token = "";
-        await RunAsync(() => workspace.ConnectAsync(token, AllowSessionOnly, null, cancellationToken)).ConfigureAwait(true);
+        var previousConnections = Connections.Select(item => item.Connection.Id).ToHashSet();
+        await RunAsync(() => workspace.ConnectAsync(token, AllowSessionOnly, reconnect, cancellationToken, selection)).ConfigureAwait(true);
+        if (Connections.FirstOrDefault(item => !previousConnections.Contains(item.Connection.Id)) is { } added)
+        {
+            EnterNewToken = false;
+            SelectedConnection = added;
+        }
+
         if (!string.IsNullOrEmpty(Status))
         {
             return;
@@ -386,30 +547,15 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     [RelayCommand]
     private async Task ReconnectAsync(CancellationToken cancellationToken)
     {
-        var token = Token;
-        Token = "";
         if (SelectedConnection is not { } connection)
         {
             return;
         }
 
-        await RunAsync(() => workspace.ConnectAsync(token, AllowSessionOnly, connection.Connection.Id, cancellationToken))
-            .ConfigureAwait(true);
-        if (!string.IsNullOrEmpty(Status))
-        {
-            return;
-        }
-
-        ShowConnectionSettings = false;
+        await ConnectCoreAsync(connection.Connection.Id, null, cancellationToken).ConfigureAwait(true);
     }
 
 #pragma warning disable RCS1231 // AsyncRelayCommand requires CancellationToken by value.
-    [RelayCommand]
-    private Task RegisterAsync(CancellationToken cancellationToken)
-    {
-        return RegisterCoreAsync(false, cancellationToken);
-    }
-
     [RelayCommand]
     private Task RelinkAsync(CancellationToken cancellationToken)
     {
@@ -445,20 +591,33 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
     private void SelectEntry(WorkspaceProjectEntry entry)
     {
         SelectedEntry = entry;
+        RemoteAddress = "";
+        RemoteProvider = RepositoryPlatform.GitHub;
         ShowManagement = false;
         ShowConnectionSettings = false;
     }
 
+    partial void OnSelectedConnectionChanged(ConnectionObservation? value)
+    {
+        if (_applying || value is null)
+        {
+            return;
+        }
+
+        EnterNewToken = false;
+    }
+
     partial void OnSelectedEntryChanged(WorkspaceProjectEntry? value)
     {
+        var previousRemote = _applying ? SelectedRemote : null;
         SelectedProject = value?.Project;
-        Remotes = value?.Checkout?.Remotes ?? [];
-        SelectedRemote = Remotes.FirstOrDefault(item => item.Name == "origin") ?? (Remotes.Count == 1 ? Remotes[0] : null);
-        CheckoutInput = ActiveDirectory ?? "";
+        Remotes = value?.Checkout?.Remotes.Where(item => item.Platform == RepositoryPlatform.GitHub).ToArray() ?? Array.Empty<GitRemote>();
+        SelectedRemote = Remotes.FirstOrDefault(item => item == previousRemote)
+            ?? Remotes.FirstOrDefault(item => item.Name == "origin") ?? (Remotes.Count == 1 ? Remotes[0] : null);
         if (SelectedProject is null)
         {
             IssueStatus = value?.Checkout?.Diagnostic
-                ?? (Remotes.Count == 0 ? "This checkout has no supported GitHub remote." : "Connect GitHub to synchronize Issues.");
+                ?? (Remotes.Count == 0 ? "" : "Connect GitHub to synchronize Issues.");
         }
     }
 
@@ -526,12 +685,21 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
 
     private Task RegisterCoreAsync(bool relink, CancellationToken cancellationToken)
     {
+        if (_switching)
+        {
+            return Task.CompletedTask;
+        }
+
         var generation = _workspaceGeneration;
         return RunAsync(async () =>
         {
             var remote = SelectedRemote ?? throw new InvalidOperationException("Inspect the checkout and select a remote.");
             var connection = SelectedConnection ?? throw new InvalidOperationException("Select a connection.");
-            var identity = await workspace.RegisterAsync(CheckoutInput, remote.Name, connection.Connection.Id, relink, cancellationToken)
+            var root = RootDirectory ?? throw new InvalidOperationException("Open a workspace first.");
+            var entry = SelectedEntry ?? throw new InvalidOperationException("Select a checkout.");
+            var selection = new WorkspaceRemoteSelection(root, entry.RelativePath, remote.Name, remote.FullName);
+            var identity = await workspace.RegisterAsync(Path.GetFullPath(entry.RelativePath, root), remote.Name,
+                    connection.Connection.Id, relink, cancellationToken, selection)
                 .ConfigureAwait(true);
             if (generation != _workspaceGeneration)
             {
@@ -595,7 +763,7 @@ internal sealed partial class WorkspaceBrowserViewModel(IWorkspaceService worksp
             IsOpen = state.Root is not null;
             Title = state.Root is { } root ? Path.GetFileName(Path.TrimEndingDirectorySeparator(root)) : "Workspace";
             Connections = state.Connections;
-            SelectedConnection = Connections.FirstOrDefault(item => item.Connection.Id == connectionId)
+            SelectedConnection = EnterNewToken ? null : Connections.FirstOrDefault(item => item.Connection.Id == connectionId)
                 ?? (Connections.Count > 0 ? Connections[0] : null);
             var entries = state.DiscoveredCheckouts.Select(checkout =>
             {

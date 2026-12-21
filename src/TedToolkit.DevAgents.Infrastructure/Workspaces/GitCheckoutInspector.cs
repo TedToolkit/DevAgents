@@ -106,20 +106,120 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             throw new InvalidDataException("Select the root of an existing non-bare Git checkout.");
         }
 
-        var names = await RunAsync(path, ["remote",], cancellationToken).ConfigureAwait(false);
+        var names = await RunAsync(path, ["remote",], cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidDataException("Git could not list the checkout's remotes.");
+        var remoteNames = names.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var remotes = new List<GitRemote>();
-        foreach (var name in (names ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var name in remoteNames)
         {
             var urls = await RunAsync(path, ["remote", "get-url", "--all", "--", name,], cancellationToken).ConfigureAwait(false);
             var list = urls?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (list is { Length: 1, } && GitHubFullName(list[0]) is { } fullName)
+            if (list is { Length: 1, } && ReadRemote(name, list[0]) is { } remote)
             {
-                remotes.Add(new(name, fullName));
+                remotes.Add(remote);
             }
         }
 
-        return new(relative, remotes);
+        return new(relative, remotes, HasOtherRemotes: remoteNames.Length != remotes.Count);
     }
+
+    public async Task<GitCheckout> ConfigureRemoteAsync(string root, string checkout, RepositoryPlatform provider, string address,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(address);
+        var remote = ReadRemote("origin", address.Trim());
+        if (remote is null || (provider == RepositoryPlatform.GitHub && remote.Platform != RepositoryPlatform.GitHub)
+            || (provider == RepositoryPlatform.GitLab && remote.Platform == RepositoryPlatform.GitHub) || !Enum.IsDefined(provider))
+        {
+            throw new ArgumentException("Enter a repository HTTPS or Git SSH address without credentials.", nameof(address));
+        }
+
+        var inspected = await InspectAsync(root, checkout, cancellationToken).ConfigureAwait(false);
+        if (inspected.HasConfiguredRemotes)
+        {
+            if (inspected.Remotes.Any(item => item.Address == remote.Address))
+            {
+                return inspected;
+            }
+
+            throw new InvalidOperationException("The checkout already has a Git remote. Existing remote configuration is preserved.");
+        }
+
+        var path = WorkspacePaths.Resolve(root, inspected.RelativePath);
+        var common = await RunAsync(path, ["rev-parse", "--path-format=absolute", "--git-common-dir",], cancellationToken)
+            .ConfigureAwait(false);
+        if (common is null || !Directory.Exists(common.Trim()))
+        {
+            throw new InvalidOperationException("The checkout Git configuration directory is unavailable.");
+        }
+
+        var metadata = WorkspacePaths.Resolve(root, WorkspacePaths.GetRelative(root, common.Trim()));
+        var configuration = new FileInfo(Path.Combine(metadata, "config"));
+        if (!configuration.Exists || configuration.LinkTarget is not null)
+        {
+            throw new InvalidOperationException("The checkout Git configuration must be an ordinary file.");
+        }
+
+        var confirmed = await RunAsync(path, ["rev-parse", "--path-format=absolute", "--git-common-dir",], cancellationToken)
+            .ConfigureAwait(false);
+        if (confirmed is null || WorkspacePaths.Resolve(root, WorkspacePaths.GetRelative(root, confirmed.Trim())) != metadata
+            || await RunAsync(path, ["--git-dir", metadata, "remote",], cancellationToken).ConfigureAwait(false) is not "")
+        {
+            throw new InvalidOperationException("The checkout Git configuration changed. Refresh Git projects and try again.");
+        }
+
+        if (await RunAsync(path, ["--git-dir", metadata, "remote", "add", "--", "origin", remote.Address!,], cancellationToken)
+            .ConfigureAwait(false) is null)
+        {
+            throw new InvalidOperationException("Git could not configure origin. Recheck the current remotes.");
+        }
+
+        return await InspectAsync(root, checkout, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static GitRemote? ReadRemote(string name, string address)
+    {
+        if (address.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)))
+        {
+            return null;
+        }
+
+        var shorthand = ScpRemotePattern().Match(address);
+        var uriAddress = shorthand.Success ? $"ssh://git@{shorthand.Groups[1].Value}/{shorthand.Groups[2].Value}" : address;
+        if (!Uri.TryCreate(uriAddress, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.Host)
+            || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)
+            || ((uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length != 0) && (uri.Scheme != "ssh" || uri.UserInfo != "git")))
+        {
+            return null;
+        }
+
+        var path = uri.AbsolutePath.Trim('/');
+        if (!RepositoryPathPattern().IsMatch(path) || path.Split('/').Any(segment => segment is "." or ".."))
+        {
+            return null;
+        }
+
+        var fullName = path.EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? path[..^4] : path;
+        if (fullName.EndsWith('/', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return GitHubFullName(address) is { } github ? new(name, github, RepositoryPlatform.GitHub, address) : null;
+        }
+
+        var platform = string.Equals(uri.Host, "gitlab.com", StringComparison.OrdinalIgnoreCase)
+            ? RepositoryPlatform.GitLab : (RepositoryPlatform?)null;
+        return new(name, fullName, platform, address);
+    }
+
+    [GeneratedRegex(@"\Agit@([^:/\s]+):([^\s]+)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ScpRemotePattern();
+
+    [GeneratedRegex(@"\A(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex RepositoryPathPattern();
 
     public async Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision,
         CancellationToken cancellationToken)
