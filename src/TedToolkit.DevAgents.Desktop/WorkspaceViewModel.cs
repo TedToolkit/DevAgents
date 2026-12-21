@@ -447,6 +447,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             {
                 new(AppearanceLanguage.System, Localization.Appearance.LanguageSystem),
                 new(AppearanceLanguage.English, Localization.Appearance.LanguageEnglish),
+                new(AppearanceLanguage.German, Localization.Appearance.LanguageGerman),
+                new(AppearanceLanguage.Spanish, Localization.Appearance.LanguageSpanish),
+                new(AppearanceLanguage.French, Localization.Appearance.LanguageFrench),
+                new(AppearanceLanguage.Italian, Localization.Appearance.LanguageItalian),
+                new(AppearanceLanguage.Japanese, Localization.Appearance.LanguageJapanese),
+                new(AppearanceLanguage.Dutch, Localization.Appearance.LanguageDutch),
+                new(AppearanceLanguage.Portuguese, Localization.Appearance.LanguagePortuguese),
+                new(AppearanceLanguage.Russian, Localization.Appearance.LanguageRussian),
                 new(AppearanceLanguage.SimplifiedChinese, Localization.Appearance.LanguageSimplifiedChinese),
             };
             LanguageOptions = languages;
