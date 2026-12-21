@@ -219,7 +219,7 @@ internal sealed class WorkspaceOpeningTests
         var cacheDir = Path.Combine(fixture.Root, "cache");
         using var cache = new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceCacheStore(cacheDir);
         using var service = new WorkspaceService(
-            new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
+            fixture.Store,
             fixture, fixture, fixture, fixture, NullLogger<WorkspaceService>.Instance, cache);
 
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);

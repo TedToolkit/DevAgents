@@ -8,6 +8,7 @@
 using System.Text.Json;
 
 using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
@@ -30,56 +31,64 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         _directory = directory;
     }
 
-    public async Task<WorkspaceObservationCache?> ReadAsync(Guid workspaceId, CancellationToken cancellationToken)
+    public async Task<CachedProjectObservation?> ReadAsync(string checkout, ProjectRegistration project,
+        CancellationToken cancellationToken)
     {
-        if (workspaceId == Guid.Empty)
+        ArgumentNullException.ThrowIfNull(project);
+        var path = LocalPath(checkout);
+        var current = await RepositoryLocalProjectStore.ReadAsync<ProjectObservationCache>(path, cancellationToken).ConfigureAwait(false);
+        if (current is not null)
+        {
+            return Matches(current, project) ? current.Observation : null;
+        }
+
+        var legacyPath = Path.Combine(_directory, $"{project.ProjectStateId:N}.json");
+        if (!File.Exists(legacyPath))
         {
             return null;
         }
 
-        var path = FilePath(workspaceId);
-        if (!File.Exists(path))
+        var bytes = await File.ReadAllBytesAsync(legacyPath, cancellationToken).ConfigureAwait(false);
+        var legacy = JsonSerializer.Deserialize(bytes, WorkspaceCacheJsonContext.Default.WorkspaceObservationCache);
+        var observation = legacy is { SchemaVersion: 1, Projects: not null, } && legacy.WorkspaceId == project.ProjectStateId
+            ? legacy.Projects.FirstOrDefault(item => item.Identity == project.Identity) : null;
+        if (observation is not null)
         {
-            return null;
+            await WriteAsync(checkout, project, observation, cancellationToken).ConfigureAwait(false);
         }
 
-        try
-        {
-            var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-            var cache = JsonSerializer.Deserialize(bytes, WorkspaceCacheJsonContext.Default.WorkspaceObservationCache);
-            return cache is { SchemaVersion: 1, Projects: not null, } && cache.WorkspaceId == workspaceId ? cache : null;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return null;
-        }
+        return observation;
     }
 
-    public async Task WriteAsync(WorkspaceObservationCache cache, CancellationToken cancellationToken)
+    public async Task WriteAsync(string checkout, ProjectRegistration project, CachedProjectObservation observation,
+        CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(cache);
-        if (cache.WorkspaceId == Guid.Empty)
-        {
-            return;
-        }
-
+        ArgumentNullException.ThrowIfNull(observation);
+        ArgumentNullException.ThrowIfNull(project);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            Directory.CreateDirectory(_directory);
-            var path = FilePath(cache.WorkspaceId);
-            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
+            var configuration = await RepositoryLocalProjectStore.ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
+            if (configuration is null || configuration.Removed == true || configuration.Identity != project.Identity
+                || configuration.ProjectStateId != project.ProjectStateId || configuration.ConnectionId != project.ConnectionId
+                || observation.Identity != project.Identity)
             {
-                var bytes = JsonSerializer.SerializeToUtf8Bytes(cache, WorkspaceCacheJsonContext.Default.WorkspaceObservationCache);
-                await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
-                cancellationToken.ThrowIfCancellationRequested();
-                File.Move(temporary, path, true);
+                return;
             }
-            finally
+
+            var path = LocalPath(checkout);
+            var existing = await RepositoryLocalProjectStore.ReadAsync<ProjectObservationCache>(path, cancellationToken)
+                .ConfigureAwait(false);
+            if (existing is not null && Matches(existing, project)
+                && existing.Observation.Issues.FinishedAt > observation.Issues.FinishedAt)
             {
-                File.Delete(temporary);
+                return;
             }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await RepositoryLocalProjectStore.WriteAsync(path,
+                new ProjectObservationCache(1, project.ProjectStateId, project.ConnectionId, observation), cancellationToken)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -99,8 +108,17 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         _gate.Dispose();
     }
 
-    private string FilePath(in Guid workspaceId)
+    private static string LocalPath(string checkout)
     {
-        return Path.Combine(_directory, $"{workspaceId:N}.json");
+        return Path.Combine(ProjectStoragePaths.SubdirectoryFor(checkout, "issues"), "observation.json");
     }
+
+    private static bool Matches(ProjectObservationCache cache, ProjectRegistration project)
+    {
+        return cache.SchemaVersion == 1 && cache.ProjectStateId == project.ProjectStateId && cache.ConnectionId == project.ConnectionId
+            && cache.Observation is not null && cache.Observation.Identity == project.Identity;
+    }
+
+    private sealed record ProjectObservationCache(int SchemaVersion, Guid ProjectStateId, Guid ConnectionId,
+        CachedProjectObservation Observation);
 }

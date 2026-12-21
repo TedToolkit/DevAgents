@@ -74,33 +74,36 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         try
         {
             var discoverTask = git.DiscoverAsync(root, cancellationToken);
-            var manifestTask = manifests.ReadAsync(root, cancellationToken);
+            var manifestTask = manifests.OpenAsync(root, cancellationToken);
             await Task.WhenAll(discoverTask, manifestTask).ConfigureAwait(false);
             var discovered = await discoverTask.ConfigureAwait(false);
-            var existing = await manifestTask.ConfigureAwait(false);
-            var cached = existing is not null && cache is not null
-                ? await ReadCacheSafeAsync(existing.Manifest.WorkspaceId, cancellationToken).ConfigureAwait(false)
-                : null;
-            var document = existing
-                ?? await manifests.WriteAsync(root, new(1, Guid.NewGuid(), [], []), null, cancellationToken).ConfigureAwait(false);
+            var document = await manifestTask.ConfigureAwait(false);
+            var connectionAccounts = document.Manifest.Connections.ToDictionary(item => item.Id, item => item.AccountId);
+            var cached = new Dictionary<RepositoryIdentity, CachedProjectObservation>();
+            foreach (var project in document.Manifest.Projects)
+            {
+                if (connectionAccounts.ContainsKey(project.ConnectionId)
+                    && await ReadCacheSafeAsync(root, project, cancellationToken).ConfigureAwait(false) is { } entry)
+                {
+                    cached.Add(project.Identity, entry);
+                }
+            }
 
             Reset();
             _root = root;
             _document = document;
             _discovered = discovered;
             _workspaceCancellation = new();
-            var cachedByIdentity = cached?.Projects.ToDictionary(item => item.Identity);
-            var connectionAccounts = document.Manifest.Connections.ToDictionary(item => item.Id, item => item.AccountId);
             foreach (var project in document.Manifest.Projects)
             {
                 var slot = new RefreshSlot(project);
-                if (cachedByIdentity is not null && cachedByIdentity.TryGetValue(project.Identity, out var entry))
+                if (cached.TryGetValue(project.Identity, out var entry))
                 {
                     var staleIssues = entry.Issues.State == IssueSyncState.Fresh
                         ? entry.Issues with { State = IssueSyncState.Stale, }
                         : entry.Issues;
-                    var accountId = connectionAccounts.GetValueOrDefault(project.ConnectionId);
-                    slot.Observation = new(project, entry.Guidance, Reevaluate(staleIssues, project, accountId), entry.Diagnostic);
+                    slot.Observation = new(project, entry.Guidance,
+                        Reevaluate(staleIssues, project, connectionAccounts[project.ConnectionId]), entry.Diagnostic);
                 }
 
                 _slots.Add(project.Identity, slot);
@@ -152,8 +155,24 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var manifest = RequireManifest();
             _discovered = await git.DiscoverAsync(_root!, cancellationToken).ConfigureAwait(false);
+            _document = await manifests.OpenAsync(_root!, cancellationToken).ConfigureAwait(false);
+            var manifest = RequireManifest();
+            foreach (var identity in _slots.Keys.Where(identity => manifest.Projects.All(project => project.Identity != identity))
+                .ToArray())
+            {
+                _slots[identity].Dispose();
+                _slots.Remove(identity);
+            }
+
+            foreach (var project in manifest.Projects)
+            {
+                if (!_slots.TryGetValue(project.Identity, out var slot) || slot.Observation.Registration != project)
+                {
+                    ReplaceSlot(project);
+                }
+            }
+
             Publish();
             foreach (var connection in manifest.Connections)
             {
@@ -575,7 +594,18 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
 
         var project = slot.Observation.Registration;
-        var connection = Connection(project.ConnectionId);
+        var connection = RequireManifest().Connections.FirstOrDefault(item => item.Id == project.ConnectionId);
+        if (connection is null)
+        {
+            slot.Observation = slot.Observation with
+            {
+                Issues = Empty(IssueSyncState.Disconnected, "Select a compatible application Connection in Project Settings."),
+            };
+            slot.Due = now.AddSeconds(project.IssueSyncIntervalSeconds);
+            Publish();
+            return Task.CompletedTask;
+        }
+
         slot.InFlight = RefreshCoreAsync(slot, _root!, project, connection, now);
         TrackFlight(slot.InFlight);
         return slot.InFlight;
@@ -920,7 +950,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         string checkoutPath, string remoteName)
     {
         return new(identity, connectionId, repository.OwnerId, repository.FullName, repository.DefaultBranch, checkoutPath, remoteName,
-            null, IssueIntakeRule.Default, 60);
+            null, IssueIntakeRule.Default, 60) { ProjectStateId = Guid.NewGuid(), };
     }
 
     private async Task AttachDiscoveredProjectsAsync(GitHubConnection connection, CancellationToken cancellationToken)
@@ -1140,7 +1170,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
     }
 
-    private async Task<WorkspaceObservationCache?> ReadCacheSafeAsync(Guid workspaceId, CancellationToken cancellationToken)
+    private async Task<CachedProjectObservation?> ReadCacheSafeAsync(string root, ProjectRegistration project,
+        CancellationToken cancellationToken)
     {
         if (cache is null)
         {
@@ -1149,9 +1180,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         try
         {
-            return await cache.ReadAsync(workspaceId, cancellationToken).ConfigureAwait(false);
+            return await cache.ReadAsync(WorkspacePaths.Resolve(root, project.CheckoutPath), project, cancellationToken)
+                .ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+            or InvalidDataException)
         {
             return null;
         }
@@ -1159,18 +1192,23 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private void ScheduleCacheWrite()
     {
-        if (cache is null || _document is null || _workspaceCancellation is not { IsCancellationRequested: false, } cancellation)
+        if (cache is null || _root is null || _workspaceCancellation is not { IsCancellationRequested: false, })
         {
             return;
         }
 
-        var snapshot = new WorkspaceObservationCache(1, _document.Manifest.WorkspaceId,
-            _slots.Values.Select(slot => new CachedProjectObservation(slot.Observation.Registration.Identity,
-                slot.Observation.Guidance, slot.Observation.Issues, slot.Observation.Diagnostic)).ToArray());
-        TrackFlight(WriteCacheSafeAsync(snapshot, CancellationToken.None));
+        foreach (var slot in _slots.Values.ToArray())
+        {
+            var project = slot.Observation.Registration;
+            var snapshot = new CachedProjectObservation(project.Identity, slot.Observation.Guidance, slot.Observation.Issues,
+                slot.Observation.Diagnostic);
+            TrackFlight(WriteCacheSafeAsync(WorkspacePaths.Resolve(_root, project.CheckoutPath), project, snapshot,
+                CancellationToken.None));
+        }
     }
 
-    private async Task WriteCacheSafeAsync(WorkspaceObservationCache snapshot, CancellationToken cancellationToken)
+    private async Task WriteCacheSafeAsync(string checkout, ProjectRegistration project, CachedProjectObservation snapshot,
+        CancellationToken cancellationToken)
     {
         if (cache is null)
         {
@@ -1179,9 +1217,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         try
         {
-            await cache.WriteAsync(snapshot, cancellationToken).ConfigureAwait(false);
+            await cache.WriteAsync(checkout, project, snapshot, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or OperationCanceledException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or OperationCanceledException
+            or InvalidDataException)
         {
             // Observation cache is a best-effort performance optimization.
         }

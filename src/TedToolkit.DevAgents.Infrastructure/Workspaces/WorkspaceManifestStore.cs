@@ -6,55 +6,41 @@
 // -----------------------------------------------------------------------
 
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.Connections;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 [Singleton<IWorkspaceManifestStore>]
-public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
+public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, IGitCheckoutInspector git) : IWorkspaceManifestStore
 {
-    private const string FILE_NAME = "devagents.workspace.json";
-
-    private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true,
-        RespectRequiredConstructorParameters = true,
-        RespectNullableAnnotations = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, false), },
-    };
+    private const string LEGACY_FILE_NAME = "devagents.workspace.json";
 
     public async Task<IAsyncDisposable> ClaimAsync(string root, CancellationToken cancellationToken)
     {
-        var directory = await GitCheckoutInspector.WorkspaceMetadataDirectoryAsync(root, cancellationToken).ConfigureAwait(false);
-        var lockPath = Path.Combine(directory, FILE_NAME + ".lock");
-        EnsureOrdinaryFile(lockPath);
-        return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        return await connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken)
+    {
+        var checkouts = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
+        var claim = await connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        await MigrateAsync(root, checkouts, claim, cancellationToken).ConfigureAwait(false);
+        return await ReadProjectionAsync(root, checkouts, claim.Catalog, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<WorkspaceDocument?> ReadAsync(string root, CancellationToken cancellationToken)
     {
-        var directory = await GitCheckoutInspector.WorkspaceMetadataDirectoryAsync(root, cancellationToken).ConfigureAwait(false);
-        return await ReadDocumentAsync(root, Path.Combine(directory, FILE_NAME), cancellationToken).ConfigureAwait(false);
-    }
-
-    private static async Task<WorkspaceDocument?> ReadDocumentAsync(string root, string path, CancellationToken cancellationToken)
-    {
-        EnsureOrdinaryFile(path);
-        if (!File.Exists(path))
-        {
-            return null;
-        }
-
-        var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-        var manifest = JsonSerializer.Deserialize<WorkspaceManifest>(bytes, _json) ?? throw new InvalidDataException("Workspace is empty.");
-        Validate(root, manifest);
-        return new(manifest, Convert.ToHexString(SHA256.HashData(bytes)));
+        var catalog = await connections.ReadAsync(cancellationToken).ConfigureAwait(false);
+        var checkouts = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
+        return await ReadProjectionAsync(root, checkouts, catalog, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<WorkspaceDocument> WriteAsync(string root, WorkspaceManifest manifest, string? expectedRevision,
@@ -62,60 +48,216 @@ public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
     {
         ArgumentNullException.ThrowIfNull(manifest);
         Validate(root, manifest);
-        var directory = await GitCheckoutInspector.WorkspaceMetadataDirectoryAsync(root, cancellationToken).ConfigureAwait(false);
-        var path = Path.Combine(directory, FILE_NAME);
-        var lockPath = path + ".lock";
-        EnsureOrdinaryFile(path);
-        EnsureOrdinaryFile(lockPath);
-        var claim = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        await using var claimLifetime = claim.ConfigureAwait(false);
-        var current = await ReadDocumentAsync(root, path, cancellationToken).ConfigureAwait(false);
-        if (current?.Revision != expectedRevision)
+        var claim = await connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        var checkouts = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
+        var current = await ReadProjectionAsync(root, checkouts, claim.Catalog, cancellationToken).ConfigureAwait(false);
+        if (current.Revision != expectedRevision)
         {
-            throw new InvalidOperationException("The workspace changed. Reopen it before making changes.");
+            throw new InvalidOperationException("Project or Connection state changed. Reopen the workspace before making changes.");
         }
 
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(manifest, _json);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
+        var previous = current.Manifest.Projects.ToDictionary(item => item.CheckoutPath, StringComparer.Ordinal);
+        var desired = new List<ProjectRegistration>(manifest.Projects.Count);
+        foreach (var project in manifest.Projects)
         {
-            await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporary, path, true);
-        }
-        finally
-        {
-            File.Delete(temporary);
+            var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
+            if (checkouts.All(item => item.RelativePath != project.CheckoutPath))
+            {
+                throw new InvalidOperationException("A registered project must be an independent Git checkout.");
+            }
+
+            var local = await RepositoryLocalProjectStore.ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
+            if (local is not null && local.Identity != project.Identity)
+            {
+                throw new InvalidOperationException("The checkout has a different repository-local registration.");
+            }
+
+            desired.Add(project with { ProjectStateId = local?.ProjectStateId ?? NonemptyId(project.ProjectStateId), });
         }
 
-        return new(manifest, Convert.ToHexString(SHA256.HashData(bytes)));
+        await MergeConnectionsAsync(claim, manifest.Connections, cancellationToken).ConfigureAwait(false);
+        foreach (var project in desired)
+        {
+            if (!previous.TryGetValue(project.CheckoutPath, out var old) || !SameRegistration(old, project))
+            {
+                await RepositoryLocalProjectStore.WriteAsync(WorkspacePaths.Resolve(root, project.CheckoutPath), project, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+
+        foreach (var removed in previous.Values.Where(item => desired.All(project => project.CheckoutPath != item.CheckoutPath)))
+        {
+            await RepositoryLocalProjectStore.RemoveAsync(WorkspacePaths.Resolve(root, removed.CheckoutPath), cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return await ReadProjectionAsync(root, checkouts, claim.Catalog, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void EnsureOrdinaryFile(string path)
+    private static async Task<WorkspaceDocument> ReadProjectionAsync(string root, IReadOnlyList<GitCheckout> checkouts,
+        ConnectionCatalog catalog, CancellationToken cancellationToken)
     {
-        var file = new FileInfo(path);
-        if (file.LinkTarget is null && !Directory.Exists(path))
+        var projects = new List<ProjectRegistration>();
+        foreach (var checkout in checkouts.OrderBy(item => item.RelativePath, StringComparer.Ordinal))
         {
-            return;
+            var registration = await RepositoryLocalProjectStore.ReadAsync(WorkspacePaths.Resolve(root, checkout.RelativePath),
+                checkout.RelativePath, cancellationToken).ConfigureAwait(false);
+            if (registration is not null)
+            {
+                projects.Add(registration);
+            }
         }
 
-        throw new InvalidDataException("Workspace manifest and lock must be ordinary files.");
+        var bindings = catalog.Connections.OrderBy(item => item.Id)
+            .Select(item => new GitHubConnection(item.Id, item.Provider, item.ApiBaseUri, item.AccountId, item.LastKnownLogin)).ToArray();
+        var workspaceId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(WorkspacePaths.Resolve(root, "."))).AsSpan(0, 16));
+        var manifest = new WorkspaceManifest(1, workspaceId, bindings, projects);
+        Validate(root, manifest);
+        var revisionBytes = JsonSerializer.SerializeToUtf8Bytes(new { catalog.Revision, Manifest = manifest, },
+            RepositoryLocalProjectStore.Json);
+        return new(manifest, Convert.ToHexString(SHA256.HashData(revisionBytes)));
+    }
+
+    private static async Task MigrateAsync(string root, IReadOnlyList<GitCheckout> checkouts, IConnectionCatalogClaim claim,
+        CancellationToken cancellationToken)
+    {
+        var checkoutPaths = checkouts.ToDictionary(item => WorkspacePaths.Resolve(root, item.RelativePath), item => item.RelativePath,
+            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var sourceDirectories = new HashSet<string>(checkoutPaths.Keys, checkoutPaths.Comparer);
+        for (var ancestor = new DirectoryInfo(root); ancestor is not null; ancestor = ancestor.Parent)
+        {
+            sourceDirectories.Add(ancestor.FullName);
+        }
+
+        var migrations = new Dictionary<string, ProjectRegistration>(checkoutPaths.Comparer);
+        var legacyConnections = new Dictionary<Guid, GitHubConnection>();
+        foreach (var sourceDirectory in sourceDirectories)
+        {
+            var paths = new List<string>() { Path.Combine(sourceDirectory, LEGACY_FILE_NAME), };
+            var gitDirectory = new DirectoryInfo(Path.Combine(sourceDirectory, ".git"));
+            if (gitDirectory.Exists && gitDirectory.LinkTarget is null)
+            {
+                paths.Add(Path.Combine(gitDirectory.FullName, LEGACY_FILE_NAME));
+            }
+
+            foreach (var path in paths)
+            {
+                var legacy = await RepositoryLocalProjectStore.ReadAsync<WorkspaceManifest>(path, cancellationToken).ConfigureAwait(false);
+                if (legacy is null)
+                {
+                    continue;
+                }
+
+                Validate(sourceDirectory, legacy);
+                foreach (var project in legacy.Projects)
+                {
+                    var checkout = WorkspacePaths.Resolve(sourceDirectory, project.CheckoutPath);
+                    if (!checkoutPaths.TryGetValue(checkout, out var relative))
+                    {
+                        continue;
+                    }
+
+                    var migrated = project with { CheckoutPath = relative, ProjectStateId = legacy.WorkspaceId, };
+                    if (migrations.TryGetValue(checkout, out var previous) && !SameRegistration(previous, migrated))
+                    {
+                        throw new InvalidDataException("Multiple legacy Workspaces contain different registrations for the same checkout.");
+                    }
+
+                    migrations[checkout] = migrated;
+                }
+
+                foreach (var connection in legacy.Connections)
+                {
+                    if (legacyConnections.TryGetValue(connection.Id, out var previous) && previous != connection)
+                    {
+                        throw new InvalidDataException("Legacy Workspaces contain conflicting Connection identities.");
+                    }
+
+                    legacyConnections[connection.Id] = connection;
+                }
+            }
+        }
+
+        await MergeConnectionsAsync(claim, legacyConnections.Values, cancellationToken, preserveExisting: true).ConfigureAwait(false);
+        foreach (var migration in migrations)
+        {
+            var existing = await RepositoryLocalProjectStore.ReadConfigurationAsync(migration.Key, cancellationToken).ConfigureAwait(false);
+            if (existing is null)
+            {
+                await RepositoryLocalProjectStore.WriteAsync(migration.Key, migration.Value, cancellationToken).ConfigureAwait(false);
+            }
+            else if (existing.Identity != migration.Value.Identity || existing.ProjectStateId != migration.Value.ProjectStateId)
+            {
+                throw new InvalidDataException("The repository-local registration conflicts with legacy Workspace history.");
+            }
+        }
+    }
+
+    private static async Task MergeConnectionsAsync(IConnectionCatalogClaim claim, IEnumerable<GitHubConnection> desired,
+        CancellationToken cancellationToken, bool preserveExisting = false)
+    {
+        var catalog = claim.Catalog;
+        var bindings = catalog.Connections.ToDictionary(item => item.Id);
+        foreach (var connection in desired)
+        {
+            if (catalog.RemovedConnectionIds.Contains(connection.Id))
+            {
+                continue;
+            }
+
+            if (bindings.TryGetValue(connection.Id, out var existing))
+            {
+                if (existing.Provider != connection.Provider || existing.ApiBaseUri != connection.ApiBaseUri
+                    || existing.AccountId != connection.AccountId)
+                {
+                    throw new InvalidDataException("The Connection identity conflicts with the application catalog.");
+                }
+
+                if (!preserveExisting)
+                {
+                    bindings[connection.Id] = existing with { LastKnownLogin = connection.LastKnownLogin, };
+                }
+            }
+            else
+            {
+                bindings.Add(connection.Id, new(connection.Id, connection.Provider, connection.ApiBaseUri, connection.AccountId,
+                    connection.LastKnownLogin, connection.LastKnownLogin, connection.Id));
+            }
+        }
+
+        if (bindings.Count != catalog.Connections.Length || catalog.Connections.Any(item => bindings[item.Id] != item))
+        {
+            await claim.WriteAsync(catalog with { Connections = [.. bindings.Values,], }, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static Guid NonemptyId(in Guid value)
+    {
+        return value == Guid.Empty ? Guid.NewGuid() : value;
+    }
+
+    private static bool SameRegistration(ProjectRegistration left, ProjectRegistration right)
+    {
+        return JsonSerializer.SerializeToUtf8Bytes(left, RepositoryLocalProjectStore.Json)
+            .AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(right, RepositoryLocalProjectStore.Json));
     }
 
     private static void Validate(string root, WorkspaceManifest manifest)
     {
         if (manifest.SchemaVersion != 1 || manifest.WorkspaceId == Guid.Empty || manifest.Connections is null || manifest.Projects is null)
         {
-            throw new InvalidDataException("Unsupported or malformed workspace manifest.");
+            throw new InvalidDataException("Unsupported or malformed Workspace data.");
         }
 
         var connections = new HashSet<Guid>();
         foreach (var connection in manifest.Connections)
         {
             if (connection is null || connection.Id == Guid.Empty || !connections.Add(connection.Id) || connection.AccountId <= 0
-                || !IsGitHub(connection.Provider, connection.ApiBaseUri) || string.IsNullOrWhiteSpace(connection.LastKnownLogin))
+                || !ValidIdentity(connection.Provider, connection.ApiBaseUri) || string.IsNullOrWhiteSpace(connection.LastKnownLogin))
             {
-                throw new InvalidDataException("Invalid or duplicate connection.");
+                throw new InvalidDataException("Invalid or duplicate Connection.");
             }
         }
 
@@ -125,8 +267,8 @@ public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
         foreach (var project in manifest.Projects)
         {
             if (project is null || project.Identity is null || !identities.Add(project.Identity)
-                || !IsGitHub(project.Identity.Provider, project.Identity.ApiBaseUri) || project.Identity.RepositoryId <= 0
-                || !connections.Contains(project.ConnectionId) || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
+                || !ValidIdentity(project.Identity.Provider, project.Identity.ApiBaseUri) || project.Identity.RepositoryId <= 0
+                || project.ConnectionId == Guid.Empty || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
                 || string.IsNullOrWhiteSpace(project.LastKnownFullName) || string.IsNullOrWhiteSpace(project.LastKnownDefaultBranch)
                 || string.IsNullOrWhiteSpace(project.RemoteName) || project.Intake?.RequiredLabelIds is null
                 || project.Intake.RequiredLabelIds.Any(id => id <= 0)
@@ -140,8 +282,9 @@ public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
         }
     }
 
-    private static bool IsGitHub(RepositoryPlatform provider, Uri address)
+    private static bool ValidIdentity(RepositoryPlatform provider, Uri address)
     {
-        return provider == RepositoryPlatform.GitHub && address == new Uri("https://api.github.com/");
+        return Enum.IsDefined(provider) && address is { IsAbsoluteUri: true, } && address.Scheme is "https" or "http"
+            && string.IsNullOrEmpty(address.UserInfo) && string.IsNullOrEmpty(address.Query) && string.IsNullOrEmpty(address.Fragment);
     }
 }

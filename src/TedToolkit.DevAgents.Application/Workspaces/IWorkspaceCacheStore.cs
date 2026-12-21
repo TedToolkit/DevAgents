@@ -5,11 +5,14 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
 namespace TedToolkit.DevAgents.Application.Workspaces;
 
 public interface IWorkspaceCacheStore
 {
-    Task<WorkspaceObservationCache?> ReadAsync(Guid workspaceId, CancellationToken cancellationToken);
+    Task<CachedProjectObservation?> ReadAsync(string checkout, ProjectRegistration project, CancellationToken cancellationToken);
 
-    Task WriteAsync(WorkspaceObservationCache cache, CancellationToken cancellationToken);
+    Task WriteAsync(string checkout, ProjectRegistration project, CachedProjectObservation observation,
+        CancellationToken cancellationToken);
 }

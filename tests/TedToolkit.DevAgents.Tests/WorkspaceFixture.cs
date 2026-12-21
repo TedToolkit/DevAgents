@@ -12,6 +12,7 @@ using TedToolkit.DevAgents.Application.Connections;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Projects;
 using TedToolkit.DevAgents.Application.Workspaces;
+using TedToolkit.DevAgents.Infrastructure.Connections;
 using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
@@ -27,7 +28,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
     {
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Checkout);
-        Service = new(new WorkspaceManifestStore(), this, this, this, this, logger ?? NullLogger<WorkspaceService>.Instance);
+        Store = new(new ConnectionCatalogStore(CatalogPath), new GitCheckoutInspector());
+        Service = new(Store, this, this, this, this, logger ?? NullLogger<WorkspaceService>.Instance);
     }
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "devagents-test-" + Guid.NewGuid().ToString("N"));
@@ -41,6 +43,16 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
     }
 
     public WorkspaceService Service { get; }
+
+    public WorkspaceManifestStore Store { get; }
+
+    public string CatalogPath
+    {
+        get
+        {
+            return Path.Combine(Root, "application", "connections.json");
+        }
+    }
 
     public bool DiscoverCheckout { get; set; }
 
@@ -208,9 +220,18 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
         return Task.CompletedTask;
     }
 
-    public Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
+    public async Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken)
     {
-        return Task.FromResult(new GitCheckout(WorkspacePaths.GetRelative(root, checkout), Remotes()));
+        var marker = Path.Combine(checkout, ".git");
+        if (!Directory.Exists(marker) && !File.Exists(marker))
+        {
+            Directory.CreateDirectory(marker);
+            await File.WriteAllTextAsync(Path.Combine(marker, "HEAD"), "ref: refs/heads/main\n", cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(marker, "config"), "[core]\n repositoryformatversion = 0\n", cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return new(WorkspacePaths.GetRelative(root, checkout), Remotes());
     }
 
     private IReadOnlyList<GitRemote> Remotes()

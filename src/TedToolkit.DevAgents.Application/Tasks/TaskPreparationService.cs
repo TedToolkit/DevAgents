@@ -23,10 +23,10 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     public async Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
         var state = workspace.State;
-        var workspaceId = WorkspaceId(state, project);
-        var data = await store.ReadAsync(workspaceId, project, cancellationToken).ConfigureAwait(false);
+        var location = ProjectLocation(state, project);
+        var data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         var current = workspace.State;
-        if (current.Root != state.Root || WorkspaceId(current, project) != workspaceId)
+        if (current.Root != state.Root || ProjectLocation(current, project) != location)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }
@@ -37,7 +37,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             views.Add(await OverviewAsync(project, task, cancellationToken).ConfigureAwait(false));
         }
 
-        if (workspace.State.Root != state.Root || WorkspaceId(workspace.State, project) != workspaceId)
+        if (workspace.State.Root != state.Root || ProjectLocation(workspace.State, project) != location)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }
@@ -49,11 +49,12 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         bool queue, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
-        var workspaceId = WorkspaceId(workspace.State, project);
-        var claim = await store.ClaimAsync(workspaceId, project, cancellationToken).ConfigureAwait(false);
+        var location = ProjectLocation(workspace.State, project);
+        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != workspaceId)
+        if (context.WorkspaceId != location.WorkspaceId || context.Registration.ProjectStateId != location.ProjectStateId
+            || context.WorkingDirectory != location.Checkout)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }
@@ -134,8 +135,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     public async Task QueueAsync(RepositoryIdentity project, Guid id, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
-        var workspaceId = WorkspaceId(workspace.State, project);
-        var claim = await store.ClaimAsync(workspaceId, project, cancellationToken).ConfigureAwait(false);
+        var location = ProjectLocation(workspace.State, project);
+        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var data = claim.Data;
         var task = data.Tasks.SingleOrDefault(item => item.Id == id)
@@ -147,7 +148,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
 
         var selection = task.Current.Sources.Select(source => source.Source).ToArray();
         var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != workspaceId)
+        if (context.WorkspaceId != location.WorkspaceId || context.Registration.ProjectStateId != location.ProjectStateId
+            || context.WorkingDirectory != location.Checkout)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }
@@ -335,11 +337,14 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             .Select(item => item.Source.IssueId).ToHashSet();
     }
 
-    private static Guid WorkspaceId(WorkspaceState state, RepositoryIdentity project)
+    private static (Guid WorkspaceId, Guid ProjectStateId, string Checkout) ProjectLocation(WorkspaceState state,
+        RepositoryIdentity project)
     {
-        if (state.Manifest is { } manifest && manifest.Projects.Any(item => item.Identity == project))
+        if (state.Root is not null && state.Manifest is { } manifest
+            && manifest.Projects.FirstOrDefault(item => item.Identity == project) is { } registration
+            && registration.ProjectStateId != Guid.Empty)
         {
-            return manifest.WorkspaceId;
+            return (manifest.WorkspaceId, registration.ProjectStateId, WorkspacePaths.Resolve(state.Root, registration.CheckoutPath));
         }
 
         throw new InvalidOperationException("Select a registered Project in an open Workspace.");

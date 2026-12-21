@@ -81,7 +81,7 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         while (directories.TryPop(out var directory))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (string.Equals(Path.GetFileName(directory), ".devagents", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(Path.GetFileName(directory), ProjectStoragePaths.DIRECTORY_NAME, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }

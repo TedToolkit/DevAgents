@@ -56,7 +56,7 @@ internal sealed class PrepareAsyncTests
         await Assert.That(restored.Tasks.Single().Task.Current.Sources.Single().Source).IsEqualTo(source.Reference);
         await Assert.That(restored.Inventories.Single().Source).IsEqualTo(source.Reference);
 
-        var file = Directory.EnumerateFiles(statePath, "*.json", SearchOption.AllDirectories).Single();
+        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false));
         var state = document.RootElement;
         await Assert.That(state.GetProperty("schemaVersion").GetInt32()).IsEqualTo(TaskProjectData.CURRENT_SCHEMA_VERSION);
@@ -105,7 +105,8 @@ internal sealed class PrepareAsyncTests
             .ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(restored.Tasks.Count).IsEqualTo(0);
         await Assert.That(restored.Preparations.Single().Id).IsEqualTo(result.Id);
-        var claim = await new TaskProjectStore(statePath).ClaimAsync(fixture.Service.State.Manifest!.WorkspaceId, project,
+        var claim = await new TaskProjectStore(statePath).ClaimAsync(fixture.Service.State.Projects.Single().Registration.ProjectStateId,
+            project, fixture.Checkout,
             CancellationToken.None).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
@@ -176,7 +177,8 @@ internal sealed class PrepareAsyncTests
             .ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(PreparationStatus.NeedsInput);
         await Assert.That(result.TaskIds.Count).IsEqualTo(1);
-        var claim = await store.ClaimAsync(fixture.Service.State.Manifest!.WorkspaceId, project, CancellationToken.None)
+        var claim = await store.ClaimAsync(fixture.Service.State.Projects.Single().Registration.ProjectStateId,
+            project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
@@ -410,9 +412,9 @@ internal sealed class PrepareAsyncTests
         var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var prepared = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None)
             .ConfigureAwait(false);
-        var workspaceId = fixture.Service.State.Manifest!.WorkspaceId;
+        var workspaceId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
         var receipt = prepared.Receipts!.Single();
-        var claim = await store.ClaimAsync(workspaceId, project, CancellationToken.None).ConfigureAwait(false);
+        var claim = await store.ClaimAsync(workspaceId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             var changed = receipt with { AttemptDigest = "changed", };
@@ -456,34 +458,40 @@ internal sealed class PrepareAsyncTests
             await Assert.That(claim.Data.Preparations.Single().Receipts!.Count).IsEqualTo(2);
         }
 
-        var file = Directory.EnumerateFiles(path, "*.json", SearchOption.AllDirectories).Single();
+        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
         var original = await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false);
         var node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
         node["preparations"]![0]!["receipts"]![1]!["sources"]![0]!["inventoryDigest"] = null;
         await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        await Assert.That(() => store.ReadAsync(workspaceId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidDataException>();
         node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
         node["issueSnapshots"]![0]!["issue"]!["url"] = "https://github.com/other/issues/1";
         await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        await Assert.That(() => store.ReadAsync(workspaceId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidDataException>();
         node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
         node["issueSnapshots"] = new System.Text.Json.Nodes.JsonArray();
         await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        await Assert.That(() => store.ReadAsync(workspaceId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidDataException>();
         node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
         var snapshots = node["issueSnapshots"]!.AsArray();
         snapshots.Add(snapshots[0]!.DeepClone());
         await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        await Assert.That(() => store.ReadAsync(workspaceId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidDataException>();
         node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
         node["preparations"]![0]!["attempts"]![0]!["sessionId"] = "changed";
         await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        await Assert.That(() => store.ReadAsync(workspaceId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidDataException>();
         node = System.Text.Json.Nodes.JsonNode.Parse(original)!;
         node["preparations"]![0]!["receipts"]![0]!["taskRevisions"]![0]!["definitionDigest"] = "changed";
         var invalid = node.ToJsonString();
         await File.WriteAllTextAsync(file, invalid, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(() => store.ReadAsync(workspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        await Assert.That(() => store.ReadAsync(workspaceId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidDataException>();
         await Assert.That(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(invalid);
     }
 
@@ -502,7 +510,7 @@ internal sealed class PrepareAsyncTests
         var store = new TaskProjectStore(path);
         var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var prepared = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
-        var file = Directory.EnumerateFiles(path, "*.json", SearchOption.AllDirectories).Single();
+        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
         const string legacy = "{ \"schemaVersion\": 1, \"tasks\": [] }";
         await File.WriteAllTextAsync(file, legacy, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => service.ReadAsync(project, CancellationToken.None)).Throws<InvalidDataException>();

@@ -17,8 +17,10 @@ internal sealed class GitHubConnectionTests
         var connection = fixture.Service.State.Connections[0].Connection;
         await Assert.That(connection.AccountId).IsEqualTo(7);
         await Assert.That(fixture.Service.State.Connections[0].SessionOnly).IsTrue();
-        var manifest = await File.ReadAllTextAsync(Path.Combine(fixture.Root, "devagents.workspace.json")).ConfigureAwait(false);
-        await Assert.That(manifest.Contains("test-token", StringComparison.Ordinal)).IsFalse();
+        var catalog = await File.ReadAllTextAsync(fixture.CatalogPath).ConfigureAwait(false);
+        var project = await File.ReadAllTextAsync(Path.Combine(fixture.Checkout, ".devagents", "project.json")).ConfigureAwait(false);
+        await Assert.That(catalog.Contains("test-token", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(project.Contains("test-token", StringComparison.Ordinal)).IsFalse();
         fixture.AccountId = 8;
         await Assert.That(() => fixture.Service.ConnectAsync("new-token", true, connection.Id, CancellationToken.None))
             .Throws<InvalidOperationException>();
