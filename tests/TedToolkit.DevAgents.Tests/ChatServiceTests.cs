@@ -68,8 +68,8 @@ internal sealed class ChatServiceTests
         fixture.Runtime.Result = TaskPreparationServiceTests.PrepareAsyncTests.CreateRuntime(source).Result;
         var preparation = await fixture.Tasks.PrepareAsync(context.Project, [source.Reference,], false, CancellationToken.None)
             .ConfigureAwait(false);
-        var original = (await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, CancellationToken.None)
-            .ConfigureAwait(false)).Tasks.Single();
+        var original = (await fixture.TaskStore.ReadAsync(context.WorkspaceId, context.Project, fixture.Workspace.Checkout,
+            CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
         var definition = original.Current with { Revision = 2, Objective = "Implement the result with explicit validation", };
         fixture.Runtime.Result = fixture.Runtime.Result with
         {

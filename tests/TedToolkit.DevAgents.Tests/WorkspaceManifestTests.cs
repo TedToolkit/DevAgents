@@ -201,7 +201,7 @@ internal sealed class WorkspaceManifestTests
             Projects = [githubProject, gitlabProject with { ConnectionId = githubConnection.Id, },],
         };
         await Assert.That(() => store.WriteAsync(fixture.Root, mismatched, written.Revision, CancellationToken.None))
-            .Throws<InvalidDataException>();
+            .Throws<InvalidOperationException>();
 
         var invalid = gitlabConnection with { ApiBaseUri = new("http://192.168.1.10:8080/gitlab/"), };
         await Assert.That(() => store.WriteAsync(fixture.Root, manifest with { Connections = [invalid,], Projects = [], },

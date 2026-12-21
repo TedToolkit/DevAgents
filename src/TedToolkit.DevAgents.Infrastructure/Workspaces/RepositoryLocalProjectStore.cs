@@ -181,11 +181,13 @@ internal static class RepositoryLocalProjectStore
         }
 
         var conversations = ProjectStoragePaths.SubdirectoryFor(source, "conversations");
-        if (Directory.Exists(conversations) && Directory.EnumerateFileSystemEntries(conversations).Any(path =>
-            Path.GetFileName(path) is not ("project.json" or "project.json.lock")))
+        if (!Directory.Exists(conversations) || !Directory.EnumerateFileSystemEntries(conversations).Any(path =>
+                Path.GetFileName(path) is not ("project.json" or "project.json.lock")))
         {
-            throw new InvalidOperationException("Resolve the previous checkout's unmanaged conversation artifacts before relinking.");
+            return;
         }
+
+        throw new InvalidOperationException("Resolve the previous checkout's unmanaged conversation artifacts before relinking.");
     }
 
     private static FileStream AcquireStateClaim(string checkout, string directoryName, string fileName)

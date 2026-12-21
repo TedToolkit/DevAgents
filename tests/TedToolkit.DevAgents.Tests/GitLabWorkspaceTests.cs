@@ -416,11 +416,6 @@ internal sealed class GitLabWorkspaceTests
 
     private sealed class DelayedDiscoveryInspector : TedToolkit.DevAgents.Application.Projects.IGitCheckoutInspector
     {
-        public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
-        {
-            return Task.FromResult(TedToolkit.DevAgents.Application.Workspaces.WorkspacePaths.Resolve(root, "."));
-        }
-
         private readonly List<GitCheckout> _items = [];
 
         private readonly TaskCompletionSource<IReadOnlyList<GitCheckout>> _gate =
