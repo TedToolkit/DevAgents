@@ -8,7 +8,11 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 
+using TedToolkit.DevAgents.Application.Authorization;
+using TedToolkit.DevAgents.Application.Chat;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
@@ -111,5 +115,46 @@ internal sealed class NativeIssueSyncTests
         response.ContentType = "application/json";
         response.ContentLength64 = bytes.Length;
         await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+    }
+
+    /// <summary>Uses native repository identity and refuses a mismatched receipt before the provider call.</summary>
+    [Test]
+    [NotInParallel]
+    public async Task NativePublicationRequiresExactReceiptAndPostsApprovedPayloadAsync()
+    {
+        using var socket = new TcpListener(IPAddress.Loopback, 0);
+        socket.Start();
+        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
+        socket.Stop();
+        var address = new Uri($"http://127.0.0.1:{port}/");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(address.AbsoluteUri);
+        listener.Start();
+
+        const string title = "Approved change";
+        const string body = "Exact Markdown";
+        var scope = new ChatContext(Guid.NewGuid(), new RepositoryIdentity(RepositoryPlatform.GitHub, address, 42));
+        var receipt = new OwnerApprovalReceipt(scope, Guid.NewGuid(), 1, AgentEffect.WriteRemoteIssueOrComment,
+            IssuePublication.PayloadDigest(title, body), "verified-context", DateTimeOffset.UtcNow);
+        var provider = new GitHubProjectProvider(address);
+        await Assert.That(() => provider.PublishAsync(receipt, title, "Changed", "fixture-secret", CancellationToken.None))
+            .ThrowsException();
+        var operation = provider.PublishAsync(receipt, title, body, "fixture-secret", CancellationToken.None);
+        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await Assert.That(context.Request.HttpMethod).IsEqualTo("POST");
+        await Assert.That(context.Request.Url!.AbsolutePath).IsEqualTo("/repositories/42/issues");
+        using var reader = new StreamReader(context.Request.InputStream);
+        var requestBody = await reader.ReadToEndAsync().ConfigureAwait(false);
+        using var payload = JsonDocument.Parse(requestBody);
+        await Assert.That(payload.RootElement.GetProperty("title").GetString()).IsEqualTo(title);
+        await Assert.That(payload.RootElement.GetProperty("body").GetString()).IsEqualTo(body);
+        context.Response.StatusCode = 201;
+        await RespondAsync(context, """
+            {"id":91,"number":1,"title":"Approved change","body":"Exact Markdown","state":"open",
+             "assignees":[],"labels":[],"html_url":"https://github.com/owner/repo/issues/1","updated_at":"2026-01-01T00:00:00Z"}
+            """).ConfigureAwait(false);
+        var issue = await operation.ConfigureAwait(false);
+        await Assert.That(issue.Id).IsEqualTo(91);
+        await Assert.That(issue.Body).IsEqualTo(body);
     }
 }

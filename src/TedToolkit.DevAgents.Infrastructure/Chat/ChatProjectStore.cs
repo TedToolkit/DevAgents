@@ -1,0 +1,187 @@
+// -----------------------------------------------------------------------
+// <copyright file="ChatProjectStore.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+
+using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.Chat;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
+namespace TedToolkit.DevAgents.Infrastructure.Chat;
+
+[Singleton<IChatProjectStore>]
+public sealed class ChatProjectStore : IChatProjectStore
+{
+    private readonly string _root;
+
+    public ChatProjectStore()
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "chat"))
+    {
+    }
+
+    internal ChatProjectStore(string root)
+    {
+        _root = Path.GetFullPath(root);
+    }
+
+    public Task<ChatProjectData> ReadAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        return ReadDocumentAsync(PathFor(workspaceId, project), workspaceId, project, cancellationToken);
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The returned claim owns the stream; the failure path disposes it.")]
+    public async Task<IChatProjectClaim> ClaimAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        var path = PathFor(workspaceId, project);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        CheckFile(path + ".lock");
+        var claim = await AcquireAsync(path + ".lock", cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
+            return new ProjectClaim(path, claim, data);
+        }
+        catch
+        {
+            await claim.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task<IAsyncDisposable> ClaimPublicationAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var path = Path.Combine(_root, "publication", ProjectKey(project) + ".lock");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        CheckFile(path);
+        return await AcquireAsync(path, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<ChatDecision?> FindUnresolvedPublicationAsync(RepositoryIdentity project, string goalMarker, string title,
+        string currentOperation, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        foreach (var directory in Directory.EnumerateDirectories(_root))
+        {
+            if (!Guid.TryParseExact(Path.GetFileName(directory), "N", out var workspaceId))
+            {
+                continue;
+            }
+
+            var data = await ReadAsync(workspaceId, project, cancellationToken).ConfigureAwait(false);
+            var unresolved = data.Proposals.FirstOrDefault(item => item.Decision.State == ChatDecisionState.Reconcile
+                && item.Decision.Kind == ChatDecisionKind.PublishIssue && item.OperationMarker != currentOperation
+                && (item.IssueBody?.Contains(goalMarker, StringComparison.Ordinal) == true
+                    || string.Equals(item.IssueTitle, title, StringComparison.OrdinalIgnoreCase)));
+            if (unresolved is not null)
+            {
+                return unresolved.Decision;
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<FileStream> AcquireAsync(string path, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private string PathFor(in Guid workspaceId, RepositoryIdentity project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        if (workspaceId == Guid.Empty || project.RepositoryId <= 0 || !project.ApiBaseUri.IsAbsoluteUri)
+        {
+            throw new ArgumentException("A registered Workspace and Project are required.");
+        }
+
+        return Path.Combine(_root, workspaceId.ToString("N"), ProjectKey(project) + ".json");
+    }
+
+    private static string ProjectKey(RepositoryIdentity project)
+    {
+        return ChatProjectData.Digest(FormattableString.Invariant(
+            $"{project.Provider}|{project.ApiBaseUri.AbsoluteUri}|{project.RepositoryId}"));
+    }
+
+    private static async Task<ChatProjectData> ReadDocumentAsync(string path, Guid workspaceId, RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        CheckFile(path);
+        if (!File.Exists(path))
+        {
+            return ChatProjectData.Empty(workspaceId, project);
+        }
+
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        await using var lifetime = stream.ConfigureAwait(false);
+        var data = await JsonSerializer.DeserializeAsync(stream, ChatProjectJsonContext.Default.ChatProjectData, cancellationToken)
+            .ConfigureAwait(false) ?? throw new InvalidDataException("Chat state is empty.");
+        data.Validate(workspaceId, project);
+        return data;
+    }
+
+    private static void CheckFile(string path)
+    {
+        if (new FileInfo(path).LinkTarget is null && !Directory.Exists(path))
+        {
+            return;
+        }
+
+        throw new InvalidDataException("Chat state and claims must be ordinary files.");
+    }
+
+    private sealed class ProjectClaim(string path, FileStream claim, ChatProjectData data) : IChatProjectClaim
+    {
+        public ChatProjectData Data { get; private set; } = data;
+
+        public async Task WriteAsync(ChatProjectData data, CancellationToken cancellationToken)
+        {
+            data.Validate(Data.WorkspaceId, Data.Project);
+            data.ValidateTransition(Data);
+            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
+                    FileOptions.Asynchronous | FileOptions.WriteThrough);
+                await using (stream.ConfigureAwait(false))
+                {
+                    await JsonSerializer.SerializeAsync(stream, data, ChatProjectJsonContext.Default.ChatProjectData, cancellationToken)
+                        .ConfigureAwait(false);
+                    await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                CheckFile(path);
+                File.Move(temporary, path, true);
+                Data = data;
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            return claim.DisposeAsync();
+        }
+    }
+}

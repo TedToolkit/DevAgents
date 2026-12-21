@@ -11,6 +11,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 
 using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.Chat;
 using TedToolkit.DevAgents.Application.Connections;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
@@ -1314,6 +1315,87 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         finally
         {
             _gate.Release();
+        }
+    }
+
+    internal async Task<T> WithChatProjectAsync<T>(ChatContext context, string? targetBranch,
+        Func<ChatProjectContext, string, CancellationToken, Task<T>> action, CancellationToken cancellationToken,
+        bool includeGuidance = true)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var manifest = RequireManifest();
+            if (manifest.WorkspaceId != context.WorkspaceId)
+            {
+                throw new InvalidOperationException("The selected Workspace changed.");
+            }
+
+            var registration = Project(context.Project);
+            var root = _root!;
+            var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
+            await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
+            await VerifyManifestAsync(root, _document!.Revision, cancellationToken).ConfigureAwait(false);
+            var connection = Connection(registration.ConnectionId);
+            var credentialClaim = await credentials.ClaimAsync(connection.Id, cancellationToken).ConfigureAwait(false);
+            await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
+            var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
+            var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
+            var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+            var branch = targetBranch ?? registration.TargetBranchOverride ?? repository.DefaultBranch;
+            IReadOnlyDictionary<string, string> guidance = new Dictionary<string, string>();
+            if (includeGuidance)
+            {
+                var target = await ReadBranchAsync(directory, context.Project, branch, token, cancellationToken).ConfigureAwait(false);
+                if (target.Diagnostic is { } diagnostic)
+                {
+                    throw new InvalidOperationException(diagnostic);
+                }
+
+                guidance = target.Guidance;
+            }
+
+            var issues = await github.ListIssuesAsync(context.Project.RepositoryId, token, cancellationToken).ConfigureAwait(false);
+            var authority = ChatProjectData.Digest(FormattableString.Invariant(
+                $"{connection.Id:N}|{connection.AccountId}|{Fingerprint(token)}|{registration.CheckoutPath}|{registration.RemoteName}"));
+            var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority);
+            return await action(captured, token, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    internal async Task CheckChatTextAsync(ChatContext context, string text, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await CheckChatTextWhileAuthorityHeldAsync(context, text, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Checks content while the Workspace authority gate is already held by the caller.</summary>
+    internal async Task CheckChatTextWhileAuthorityHeldAsync(ChatContext context, string text, CancellationToken cancellationToken)
+    {
+        var manifest = RequireManifest();
+        if (manifest.WorkspaceId != context.WorkspaceId || manifest.Projects.All(item => item.Identity != context.Project))
+        {
+            throw new InvalidOperationException("The selected Workspace or Project changed.");
+        }
+
+        foreach (var connection in manifest.Connections)
+        {
+            var credential = await credentials.ReadAsync(connection.Id, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(credential?.Token) && text.Contains(credential.Token, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Chat content contains a host credential.");
+            }
         }
     }
 

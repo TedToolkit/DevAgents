@@ -12,7 +12,6 @@ using Avalonia.VisualTree;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Application.EngineeringTools;
-using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Desktop.ViewModels;
 using TedToolkit.DevAgents.Desktop.Views;
@@ -67,10 +66,9 @@ internal sealed class WorkspaceDesktopTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var agents = runtimeFixture.CreateWorkflow(runtime);
             var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
+            var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
                 runtime, tools, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -128,37 +126,208 @@ internal sealed class WorkspaceDesktopTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var delayed = new DelayedAgent();
+            var delayed = new DesktopChatFixture() { DelayedResult = new(), };
             var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var issueWorkflow = new IssueWorkflow(runtimeFixture.CreateWorkflow(runtime), repositories);
-            var model = new WorkspaceViewModel(delayed, repositories, issueWorkflow,
+            var model = new WorkspaceViewModel(repositories, delayed,
                 runtime, tools, fixture.Service, appearance);
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
             model.Prompt = "Original workspace analysis";
-            var run = model.AnalyzeCommand.ExecuteAsync(null);
+            var run = model.SendChatCommand.ExecuteAsync(null);
             await delayed.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
             await model.Browser.OpenFolderAsync(next).ConfigureAwait(true);
-            delayed.Result.SetResult(new(RuntimeKind.Codex, null, null, null, null, AgentRunStatus.Completed,
-                false, "Old workspace result", [], null));
+            delayed.DelayedResult.SetResult(new(delayed.SentContext!,
+                [new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Old workspace result"),], [], [], false));
             await run.ConfigureAwait(true);
-            await Assert.That(model.Output).IsEqualTo("");
+            await Assert.That(model.ChatMessages.Count).IsEqualTo(0);
             await Assert.That(model.Prompt).IsEqualTo("");
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
-    private sealed class DelayedAgent : IAgentService
+    /// <summary>Shows durable Chat read corruption as an actionable diagnostic without faulting the Desktop command.</summary>
+    [Test]
+    public async Task CorruptChatStateShowsDiagnosticAsync()
     {
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(new RepositoryCatalog([]), chat, runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            chat.ReadFailure = new("Chat state is invalid. The existing file has been preserved.");
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.ChatDiagnostic).IsEqualTo(chat.ReadFailure.Message);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
 
-        public TaskCompletionSource<AgentRunResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>Requests a revision in the production Chat and explicitly approves the exact displayed version through its card.</summary>
+    [Test]
+    public async Task ActualChatDecisionCardUsesDisplayedRevisionAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var context = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, project);
+        var decision = new ChatDecision(Guid.NewGuid(), 2, context, ChatDecisionKind.PublishIssue, ChatDecisionState.Pending,
+            "Issue for review", "Exact preview\n\n- Acceptance criterion", Destination: "https://github.com/owner/repo");
+        var chat = new DesktopChatFixture()
+        {
+            Decision = decision,
+            Messages = [new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", "Prepare a proposal."),
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "The proposal is ready for review.", "run-1"),],
+        };
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new RepositoryCatalog([]), chat, runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.ChatMessages.Count).IsEqualTo(2);
+                model.Prompt = "Create an Issue from this discussion";
+                var prepare = window.FindControl<Button>("PrepareIssueButton")!;
+                await Assert.That(prepare.IsEnabled).IsTrue();
+                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)prepare.Command!).ExecuteAsync(prepare.CommandParameter)
+                    .ConfigureAwait(true);
+                await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.PrepareIssue);
+                await Assert.That(chat.Approved).IsNull();
+                Dispatcher.UIThread.RunJobs();
+                var approve = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ApproveDecisionButton");
+                var revise = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ReviseDecisionButton");
+                await Assert.That(approve.IsVisible && approve.IsEnabled).IsTrue();
+                await Assert.That(window.GetVisualDescendants().OfType<SelectableTextBlock>()
+                    .Any(preview => preview.Name == "DecisionMarkdownPreview" && preview.Text == decision.Markdown)).IsTrue();
+                revise.Command!.Execute(revise.CommandParameter);
+                model.Prompt = "Add a test.";
+                await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.ReviseProposal);
+                await Assert.That(chat.SentRevision).IsEqualTo(decision.Revision);
+                Dispatcher.UIThread.RunJobs();
+                approve = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ApproveDecisionButton");
+                var command = (CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)approve.Command!;
+                await command.ExecuteAsync(approve.CommandParameter).ConfigureAwait(true);
+                await Assert.That(chat.Approved).IsTrue();
+                await Assert.That(chat.SentContext).IsEqualTo(context);
+                await Assert.That(chat.SentProposal).IsEqualTo(decision.Id);
+                await Assert.That(chat.SentRevision).IsEqualTo(decision.Revision);
+            }
+            finally
+            {
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
 
-        public Task<AgentRunResult> AnalyzeAsync(string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress,
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>Routes pending work to its Task and clarifies the selected preparation through production controls.</summary>
+    [Test]
+    public async Task ChatRoutesTaskAndPreparationScopeAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var issue = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var source = new TaskIssueSelection(issue.Issue.Id, issue.Revision);
+        var task = new PreparedTask(Guid.NewGuid(), 1,
+            [new(1, "development", "Implement result", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),], null);
+        var preparation = new TaskPreparation(Guid.NewGuid(), [source,], "main", false, PreparationStatus.NeedsInput, [], [],
+            [new(source.IssueId, "requirement", "Which outcome should be used?"),], null, null);
+        var taskContext = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, project, TaskId: task.Id);
+        var decision = new ChatDecision(Guid.NewGuid(), 1, taskContext, ChatDecisionKind.ReviseTask, ChatDecisionState.Pending,
+            "Revise Task", "New scope");
+        var chat = new DesktopChatFixture() { Decision = decision, };
+        var tasks = new DesktopTasks(new([new(task, PreparedTaskStatus.Backlog, null),], [preparation,], [issue,], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new RepositoryCatalog([]), chat, runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks);
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                model.ShowPendingDecisions = true;
+                Dispatcher.UIThread.RunJobs();
+                var pending = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "OpenPendingDecisionButton");
+                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)pending.Command!).ExecuteAsync(pending.CommandParameter)
+                    .ConfigureAwait(true);
+                await Assert.That(model.ChatScope).IsEqualTo(taskContext);
+                await Assert.That(model.Browser.SelectedTask?.Task.Id).IsEqualTo(task.Id);
+                await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(1);
+                model.Prompt = "Refine the Task's acceptance criteria.";
+                Dispatcher.UIThread.RunJobs();
+                var revise = window.FindControl<Button>("ReviseTaskButton")!;
+                await Assert.That(revise.IsEnabled).IsTrue();
+                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)revise.Command!).ExecuteAsync(revise.CommandParameter)
+                    .ConfigureAwait(true);
+                await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.ReviseTask);
+                await Assert.That(chat.SentContext).IsEqualTo(taskContext);
+
+                var browser = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
+                browser.FindControl<ComboBox>("PreparationRequests")!.SelectedIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+                model.Prompt = "Use the first outcome.";
+                var clarify = window.FindControl<Button>("ClarifyPreparationButton")!;
+                await Assert.That(clarify.IsEnabled).IsTrue();
+                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)clarify.Command!).ExecuteAsync(clarify.CommandParameter)
+                    .ConfigureAwait(true);
+                await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.ClarifyPreparation);
+                await Assert.That(chat.SentContext?.PreparationId).IsEqualTo(preparation.Id);
+                await Assert.That(chat.SentContext?.TaskId).IsNull();
+            }
+            finally
+            {
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private sealed class DesktopTasks(TaskProjectView view) : ITaskService
+    {
+        public Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(view);
+        }
+
+        public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection, bool queue,
             CancellationToken cancellationToken)
         {
-            Started.TrySetResult();
-            return Result.Task;
+            throw new NotSupportedException();
+        }
+
+        public Task QueueAsync(RepositoryIdentity project, Guid id, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
         }
     }
 

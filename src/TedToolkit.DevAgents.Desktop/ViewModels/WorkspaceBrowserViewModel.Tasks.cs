@@ -25,6 +25,65 @@ internal sealed partial class WorkspaceBrowserViewModel
     private Dictionary<TaskIssueSelection, RequirementInventory> _requirementInventories = [];
 
     [ObservableProperty]
+    public partial int SelectedProjectTab { get; set; }
+
+    internal ChatContext? ProjectChatContext
+    {
+        get
+        {
+            return _workspace.State.Manifest is { } manifest
+                && SelectedProject?.Registration.Identity is { } project && manifest.Projects.Any(item => item.Identity == project)
+                    ? new(manifest.WorkspaceId, project) : null;
+        }
+    }
+
+    internal ChatContext? WorkspaceChatContext
+    {
+        get
+        {
+            return _workspace.State.Manifest is { Projects.Count: > 0, } manifest
+                ? new(manifest.WorkspaceId, manifest.Projects[0].Identity) : null;
+        }
+    }
+
+    internal async Task<bool> NavigateToChatContextAsync(ChatContext context)
+    {
+        if (_workspace.State.Manifest?.WorkspaceId != context.WorkspaceId
+            || _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == context.Project) is not { } project)
+        {
+            return false;
+        }
+
+        SelectProject(project);
+        if (context.TaskId is null && context.PreparationId is null)
+        {
+            return true;
+        }
+
+        await LoadTaskDataAsync().ConfigureAwait(true);
+        if (ProjectChatContext?.Project != context.Project || ProjectChatContext?.WorkspaceId != context.WorkspaceId)
+        {
+            return false;
+        }
+
+        SelectedProjectTab = 1;
+        SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == context.TaskId);
+        SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == context.PreparationId);
+        return true;
+    }
+
+    internal string ChatProjectName(RepositoryIdentity identity)
+    {
+        return _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == identity)
+            ?.Registration.LastKnownFullName ?? $"{identity.Provider} #{identity.RepositoryId}";
+    }
+
+    internal Task RefreshTaskDataAsync()
+    {
+        return LoadTaskDataAsync();
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
     public partial IReadOnlyList<ObservedIssue> PreparationSelection { get; set; } = [];
 
@@ -261,8 +320,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             && request.Sources.Any(previous => previous.IssueId == source.Issue.Id)).ToArray();
         return PrepareSelectedAsync(request.Queue, selected, cancellationToken);
     }
-
 #pragma warning restore RCS1231
+
     [RelayCommand]
     private async Task QueueTaskAsync(CancellationToken cancellationToken)
     {

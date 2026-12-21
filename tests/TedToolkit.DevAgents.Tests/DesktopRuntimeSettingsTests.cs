@@ -11,7 +11,6 @@ using Avalonia.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using TedToolkit.DevAgents.Application.EngineeringTools;
-using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Application.Workspaces;
 using TedToolkit.DevAgents.Desktop.ViewModels;
@@ -31,7 +30,6 @@ internal sealed class DesktopRuntimeSettingsTests
             var fixture = new RuntimeFixture() { InspectionGate = gate, };
             using var runtime = fixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var agents = fixture.CreateWorkflow(runtime);
             var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new InstalledPassenger());
             using var workspaceFixture = new WorkspaceFixture();
@@ -41,7 +39,7 @@ internal sealed class DesktopRuntimeSettingsTests
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore(), NullLogger<WorkspaceService>.Instance);
-            var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository),
+            var model = new WorkspaceViewModel(repository, new DesktopChatFixture(),
                 runtime, tools, workspace, appearance);
             var settings = new RuntimeSettingsView() { DataContext = model, };
             var window = new Window() { Content = settings, };

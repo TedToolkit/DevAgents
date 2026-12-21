@@ -27,11 +27,9 @@ namespace TedToolkit.DevAgents.Desktop.ViewModels;
     Justification = "Activated by generated dependency injection registration.")]
 internal sealed partial class WorkspaceViewModel : ObservableObject
 {
-    private readonly IAgentService _workflow;
-
     private readonly IRepositoryService _repositories;
 
-    private readonly IIssueService _issues;
+    private readonly IChatService _chat;
 
     private readonly IRuntimeService _runtime;
 
@@ -53,17 +51,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private Task? _appearanceSave;
 
-    private long _chatGeneration;
-
-    private string? _chatDirectory;
-
-    public WorkspaceViewModel(IAgentService workflow, IRepositoryService repositories, IIssueService issues,
+    public WorkspaceViewModel(IRepositoryService repositories, IChatService chat,
         IRuntimeService runtime, IEngineeringToolsService engineeringTools, IWorkspaceService workspace,
         IAppearanceService appearance, ITaskService? tasks = null)
     {
-        _workflow = workflow;
         _repositories = repositories;
-        _issues = issues;
+        _chat = chat;
         _runtime = runtime;
         _engineeringTools = engineeringTools;
         _appearance = appearance;
@@ -83,19 +76,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 OnPropertyChanged(nameof(HeaderBreadcrumbs));
             }
 
-            if (args.PropertyName != nameof(Browser.ActiveDirectory) || string.Equals(_chatDirectory, Browser.ActiveDirectory,
-                    StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            _chatDirectory = Browser.ActiveDirectory;
-            ResetChatScope();
+            OnBrowserChatScopeChanged(args.PropertyName);
         };
         ApiAddress = repositories.DefaultApiAddress(Platform);
         ApplyAppearanceState(appearance.State);
         ApplyState(runtime.State);
         RefreshEngineeringTools();
+        RefreshChatScopeTitle();
     }
 
     public WorkspaceBrowserViewModel Browser { get; }
@@ -123,26 +110,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial string WorkspaceDirectory { get; set; } = Environment.CurrentDirectory;
 
     [ObservableProperty]
-    public partial string Prompt { get; set; } = "";
-
-    [ObservableProperty]
     public partial string RunStatus { get; set; } = Localization.Common.Idle;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasOutput))]
-    public partial string Output { get; set; } = "";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasIssueStatus))]
-    public partial string IssueStatus { get; set; } = "";
-
-    public bool HasIssueStatus
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(IssueStatus);
-        }
-    }
 
     [ObservableProperty]
     public partial IReadOnlyList<RuntimeOption> ModelOptions { get; set; } = [];
@@ -306,14 +274,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             var directory = WorkspaceDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             return string.IsNullOrWhiteSpace(directory) ? Localization.Workspace.LocalWorkspace : Path.GetFileName(directory);
-        }
-    }
-
-    public bool HasOutput
-    {
-        get
-        {
-            return Output.Length > 0;
         }
     }
 
@@ -485,9 +445,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public async Task StopAsync()
     {
         _stopping = true;
+        _chatGeneration++;
         var commands = new IAsyncRelayCommand[]
         {
-            CheckConnectionCommand, SignInCommand, InspectRepositoryCommand, AnalyzeCommand, CreateIssueCommand,
+            CheckConnectionCommand, SignInCommand, InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
+            ClarifyPreparationCommand, ApproveDecisionCommand, RejectDecisionCommand, RetryDecisionCommand, RefreshChatCommand,
+            OpenPendingDecisionCommand,
         };
         foreach (var command in commands)
         {
@@ -573,6 +536,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ApplyState(_runtime.State);
         RefreshEngineeringTools();
         Browser.RefreshLocalization();
+        RefreshChatLocalization();
         OnPropertyChanged(nameof(HeaderBreadcrumbs));
     }
 
@@ -828,121 +792,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             _hasInspectedRepository = true;
             RepositoryStatus = exception.Message;
-        }
-    }
-
-    private void ResetChatScope()
-    {
-        _chatGeneration++;
-        AnalyzeCommand.Cancel();
-        CreateIssueCommand.Cancel();
-        Prompt = "";
-        Output = "";
-        IssueStatus = "";
-        _hasCustomRunStatus = false;
-        RunStatus = Localization.Common.Idle;
-    }
-
-    [RelayCommand(IncludeCancelCommand = true)]
-    private async Task AnalyzeAsync(CancellationToken cancellationToken)
-    {
-        if (!Browser.IsOpen)
-        {
-            _hasCustomRunStatus = true;
-            RunStatus = Localization.Chat.OpenWorkspaceFirst;
-            return;
-        }
-
-        var generation = _chatGeneration;
-        _hasCustomRunStatus = true;
-        RunStatus = Localization.Common.Running;
-        Output = "";
-        var receiving = true;
-        var progress = new Progress<AgentRunEvent>(item =>
-        {
-            if (!receiving || generation != _chatGeneration || item.Text is not { } text)
-            {
-                return;
-            }
-
-            Output += text;
-        });
-        try
-        {
-            var directory = Browser.ResolveActiveDirectory();
-            var result = await _workflow.AnalyzeAsync(directory, Prompt, progress, cancellationToken).ConfigureAwait(true);
-            if (generation != _chatGeneration)
-            {
-                return;
-            }
-
-            receiving = false;
-            Output = result.FinalResponse ?? result.Diagnostic ?? "";
-            RunStatus = Localization.Chat.TurnSummary(result.Status.ToString(),
-                result.ToolCalls.Count.ToString(System.Globalization.CultureInfo.CurrentCulture));
-        }
-        catch (OperationCanceledException)
-        {
-            if (generation != _chatGeneration)
-            {
-                return;
-            }
-
-            RunStatus = cancellationToken.IsCancellationRequested ? Localization.Common.Canceled : Localization.Common.TimedOut;
-        }
-        catch (Exception exception) when (exception is ArgumentException or IOException or InvalidOperationException
-            or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
-        {
-            if (generation != _chatGeneration)
-            {
-                return;
-            }
-
-            Output = exception.Message;
-            RunStatus = Localization.Common.Failed;
-        }
-        finally
-        {
-            receiving = false;
-        }
-    }
-
-    [RelayCommand(IncludeCancelCommand = true)]
-    private async Task CreateIssueAsync(CancellationToken cancellationToken)
-    {
-        if (!Browser.IsOpen)
-        {
-            IssueStatus = Localization.Chat.OpenWorkspaceFirst;
-            return;
-        }
-
-        var generation = _chatGeneration;
-        IssueStatus = Localization.Chat.PlanningIssue;
-        try
-        {
-            var repository = new RepositoryReference(Platform, new Uri(ApiAddress, UriKind.Absolute), Project, CredentialVariable);
-            var directory = Browser.ResolveActiveDirectory();
-            var result = await _issues.CreateAsync(repository, directory, Prompt, cancellationToken).ConfigureAwait(true);
-            if (generation != _chatGeneration)
-            {
-                return;
-            }
-
-            var issueNumber = result.Issue.Number.ToString(System.Globalization.CultureInfo.CurrentCulture);
-            IssueStatus = result.Created
-                ? Localization.Chat.IssueCreated(issueNumber, result.Issue.Title)
-                : Localization.Chat.IssueReused(issueNumber, result.Issue.Title);
-            Output = $"{result.Issue.WebUrl}\n\n{result.Issue.Body}";
-        }
-        catch (Exception exception) when (exception is ArgumentException or UriFormatException or HttpRequestException
-            or InvalidOperationException or IOException or System.Text.Json.JsonException or OperationCanceledException)
-        {
-            if (generation != _chatGeneration)
-            {
-                return;
-            }
-
-            IssueStatus = exception.Message;
         }
     }
 }

@@ -1,0 +1,26 @@
+// -----------------------------------------------------------------------
+// <copyright file="ChatJsonContext.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json.Serialization;
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Issues;
+using TedToolkit.DevAgents.Application.Tasks;
+
+namespace TedToolkit.DevAgents.Application.Chat;
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true,
+    RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true,
+    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
+[JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(ChatMessage[]))]
+[JsonSerializable(typeof(TaskDefinition))]
+[JsonSerializable(typeof(TaskPreparation))]
+[JsonSerializable(typeof(TaskRevisionDraft))]
+[JsonSerializable(typeof(NativeIssue[]))]
+[JsonSerializable(typeof(IssueAuthorProposal))]
+internal sealed partial class ChatJsonContext : JsonSerializerContext;

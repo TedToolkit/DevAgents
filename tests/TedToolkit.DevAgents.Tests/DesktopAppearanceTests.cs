@@ -21,7 +21,6 @@ using SukiUI;
 using TedToolkit.DevAgents.Application.Appearance;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.EngineeringTools;
-using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Application.Workspaces;
 using TedToolkit.DevAgents.Desktop;
@@ -50,7 +49,6 @@ internal sealed class DesktopAppearanceTests
                 using var appearance = new AppearanceService(store, cultureProvider);
                 var runtimeFixture = new RuntimeFixture();
                 using var runtime = runtimeFixture.CreateService();
-                var agents = runtimeFixture.CreateWorkflow(runtime);
                 var repositories = new RepositoryCatalog([]);
                 var tools = new EngineeringToolsService(new StubPassenger());
                 using var workspaceFixture = new WorkspaceFixture();
@@ -61,7 +59,7 @@ internal sealed class DesktopAppearanceTests
                     new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
                     new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore(), NullLogger<WorkspaceService>.Instance);
 
-                var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
+                var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
                     runtime, tools, workspace, appearance);
                 var settings = new RuntimeSettingsView() { DataContext = model, };
                 var window = new Window() { Content = settings, };
