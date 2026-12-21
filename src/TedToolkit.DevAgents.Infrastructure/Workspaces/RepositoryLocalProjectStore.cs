@@ -28,7 +28,7 @@ internal static class RepositoryLocalProjectStore
     internal static async Task<ProjectRegistration?> ReadAsync(string checkout, string relative, CancellationToken cancellationToken)
     {
         var configuration = await ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
-        if (configuration is null || configuration.Removed == true || configuration.RelinkSource is not null)
+        if (configuration?.IsActive() != true)
         {
             return null;
         }
@@ -52,9 +52,20 @@ internal static class RepositoryLocalProjectStore
         };
     }
 
-    internal static Task<ProjectConfiguration?> ReadConfigurationAsync(string checkout, in CancellationToken cancellationToken)
+    internal static async Task<ProjectConfiguration?> ReadConfigurationAsync(string checkout, CancellationToken cancellationToken)
     {
-        return ReadValidatedConfigurationAsync(Path.Combine(ProjectStoragePaths.DirectoryFor(checkout), "project.json"), cancellationToken);
+        var configuration = await ReadAsync<ProjectConfiguration>(ConfigurationPath(checkout), cancellationToken).ConfigureAwait(false);
+        if (configuration is not null && (configuration.SchemaVersion != 1 || configuration.ProjectStateId == Guid.Empty
+            || configuration.Identity is null || configuration.Identity.RepositoryId <= 0
+            || !ProviderEndpoints.IsValidApiBaseUri(configuration.Identity.Provider, configuration.Identity.ApiBaseUri)
+            || configuration.ConnectionId == Guid.Empty
+            || configuration.ExpectedAccountId is <= 0
+            || configuration.IssueSyncIntervalSeconds is <= 0))
+        {
+            throw new InvalidDataException("Unsupported or invalid repository-local project configuration.");
+        }
+
+        return configuration;
     }
 
     internal static async Task RequireActiveProjectAsync(string checkout, Guid projectStateId, RepositoryIdentity project,
@@ -74,17 +85,17 @@ internal static class RepositoryLocalProjectStore
     {
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
         var configuration = await ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
-        if (configuration is not null && (configuration.Identity != project.Identity
-            || configuration.ProjectStateId != project.ProjectStateId))
+        if (configuration?.Matches(project) == false)
         {
             throw new InvalidOperationException("The checkout belongs to a different DevAgents project.");
         }
 
-        var directory = await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
-        ProjectStoragePaths.RequireOrdinaryFile(Path.Combine(directory, "project.json"));
-        Directory.CreateDirectory(ProjectStoragePaths.SubdirectoryFor(checkout, "issues"));
-        Directory.CreateDirectory(ProjectStoragePaths.SubdirectoryFor(checkout, "tasks"));
-        Directory.CreateDirectory(ProjectStoragePaths.SubdirectoryFor(checkout, "worktrees"));
+        await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
+        foreach (var name in new[] { "issues", "tasks", "worktrees", })
+        {
+            Directory.CreateDirectory(ProjectStoragePaths.SubdirectoryFor(checkout, name));
+        }
+
         var snapshot = await ReadAsync<RepositorySnapshot>(SnapshotPath(checkout), cancellationToken).ConfigureAwait(false);
         if (snapshot is null || snapshot.Identity == project.Identity)
         {
@@ -94,16 +105,15 @@ internal static class RepositoryLocalProjectStore
         throw new InvalidOperationException("The managed directory contains metadata for a different Git repository.");
     }
 
-    internal static async Task WriteAsync(string checkout, ProjectRegistration project, CancellationToken cancellationToken)
+    internal static Task WriteAsync(string checkout, ProjectRegistration project, in CancellationToken cancellationToken)
     {
-        await WriteRegistrationAsync(checkout, project, null, null, cancellationToken).ConfigureAwait(false);
+        return WriteRegistrationAsync(checkout, project, null, cancellationToken);
     }
 
-    private static async Task WriteRegistrationAsync(string checkout, ProjectRegistration project, bool? removed, string? relinkSource,
-        CancellationToken cancellationToken)
+    private static async Task<ProjectConfiguration> WriteRegistrationAsync(string checkout, ProjectRegistration project,
+        string? relinkSource, CancellationToken cancellationToken)
     {
         await PrepareAsync(checkout, project, cancellationToken).ConfigureAwait(false);
-        var directory = ProjectStoragePaths.DirectoryFor(checkout);
         var snapshot = new RepositorySnapshot(project.Identity, project.LastKnownOwnerId, project.LastKnownFullName,
             project.LastKnownDefaultBranch);
         await WriteAsync(SnapshotPath(checkout), snapshot, cancellationToken).ConfigureAwait(false);
@@ -112,8 +122,9 @@ internal static class RepositoryLocalProjectStore
             project.RemoteName == "origin" ? null : project.RemoteName, project.TargetBranchOverride,
             IsDefaultIntake(project.Intake) ? null : project.Intake,
             project.IssueSyncIntervalSeconds == 60 ? null : project.IssueSyncIntervalSeconds,
-            removed, relinkSource, null);
-        await WriteAsync(Path.Combine(directory, "project.json"), replacement, cancellationToken).ConfigureAwait(false);
+            relinkSource is null ? null : true, relinkSource, null);
+        await WriteAsync(ConfigurationPath(checkout), replacement, cancellationToken).ConfigureAwait(false);
+        return replacement;
     }
 
     internal static async Task RelinkAsync(string source, string destination, ProjectRegistration project,
@@ -123,10 +134,9 @@ internal static class RepositoryLocalProjectStore
         var destinationPath = VerifiedRelinkPath(destination, source);
         var original = await ReadConfigurationAsync(sourcePath, cancellationToken).ConfigureAwait(false);
         var current = await ReadConfigurationAsync(destinationPath, cancellationToken).ConfigureAwait(false);
-        if (original is null || original.Identity != project.Identity || original.ProjectStateId != project.ProjectStateId
-            || original.RelinkSource is not null
+        if (original?.Matches(project) != true || original.RelinkSource is not null
             || (original.Removed == true && original.RelinkDestination != destinationPath)
-            || (current is not null && (current.Identity != project.Identity || current.ProjectStateId != project.ProjectStateId
+            || (current is not null && (!current.Matches(project)
                 || (current.RelinkSource is not null && current.RelinkSource != sourcePath))))
         {
             throw new InvalidDataException("The authorized relink has conflicting history. Both directories are preserved.");
@@ -141,9 +151,7 @@ internal static class RepositoryLocalProjectStore
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(destinationPath, cancellationToken).ConfigureAwait(false);
         if (current?.RelinkSource != sourcePath || current.Removed != true)
         {
-            await WriteRegistrationAsync(destinationPath, project, true, sourcePath, cancellationToken).ConfigureAwait(false);
-            current = await ReadConfigurationAsync(destinationPath, cancellationToken).ConfigureAwait(false)
-                ?? throw new InvalidDataException("The authorized relink lost its pending configuration.");
+            current = await WriteRegistrationAsync(destinationPath, project, sourcePath, cancellationToken).ConfigureAwait(false);
         }
 
         await using var sourceChat = AcquireStateClaim(sourcePath, "conversations", "project.json").ConfigureAwait(false);
@@ -178,7 +186,7 @@ internal static class RepositoryLocalProjectStore
         }
 
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-        await WriteAsync(Path.Combine(ProjectStoragePaths.DirectoryFor(checkout), "project.json"),
+        await WriteAsync(ConfigurationPath(checkout),
             configuration with { Removed = true, }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -215,11 +223,10 @@ internal static class RepositoryLocalProjectStore
     private static async Task CopyHistoryForRelinkAsync(string source, string destination, CancellationToken cancellationToken)
     {
         RequireRelinkIdle(source);
-        await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "tasks"), "state.json"),
-            Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "tasks"), "state.json"), cancellationToken)
+        await CopyFileAsync(ProjectStoragePaths.TaskStateFile(source), ProjectStoragePaths.TaskStateFile(destination), cancellationToken)
             .ConfigureAwait(false);
-        await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "tasks"), "state.json.v2"),
-            Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "tasks"), "state.json.v2"), cancellationToken)
+        await CopyFileAsync(ProjectStoragePaths.TaskStateFile(source) + ".v2", ProjectStoragePaths.TaskStateFile(destination) + ".v2",
+            cancellationToken)
             .ConfigureAwait(false);
         await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "issues"), "state.json"),
             Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "issues"), "state.json"), cancellationToken)
@@ -228,13 +235,13 @@ internal static class RepositoryLocalProjectStore
             Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "conversations"), "project.json"), cancellationToken)
             .ConfigureAwait(false);
 
-        var destinationObservation = Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "issues"), "observation.json");
+        var destinationObservation = ProjectStoragePaths.IssueObservationFile(destination);
         if (File.Exists(destinationObservation))
         {
             return;
         }
 
-        await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "issues"), "observation.json"),
+        await CopyFileAsync(ProjectStoragePaths.IssueObservationFile(source),
             destinationObservation, cancellationToken).ConfigureAwait(false);
     }
 
@@ -247,16 +254,14 @@ internal static class RepositoryLocalProjectStore
         }
 
         var original = await ReadConfigurationAsync(source, cancellationToken).ConfigureAwait(false);
-        if (original is null || original.Removed == true || original.RelinkSource is not null
-            || original.Identity != project.Identity || original.ProjectStateId != project.ProjectStateId)
+        if (original?.IsActive() != true || !original.Matches(project))
         {
             return false;
         }
 
         var pending = Directory.Exists(destination)
             ? await ReadConfigurationAsync(destination, cancellationToken).ConfigureAwait(false) : null;
-        return pending is null || (pending.Removed == true && pending.RelinkSource == source
-            && pending.Identity == project.Identity && pending.ProjectStateId == project.ProjectStateId);
+        return pending is null || (pending.Removed == true && pending.RelinkSource == source && pending.Matches(project));
     }
 
     private static async Task CopyFileAsync(string source, string destination, CancellationToken cancellationToken)
@@ -280,17 +285,7 @@ internal static class RepositoryLocalProjectStore
             return;
         }
 
-        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporary, destination);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
+        await ProjectStoragePaths.WriteAtomicAsync(destination, bytes, false, cancellationToken).ConfigureAwait(false);
     }
 
     internal static async Task<T?> ReadAsync<T>(string path, CancellationToken cancellationToken)
@@ -314,43 +309,10 @@ internal static class RepositoryLocalProjectStore
         }
     }
 
-    internal static async Task WriteAsync<T>(string path, T data, CancellationToken cancellationToken)
+    internal static Task WriteAsync<T>(string path, T data, in CancellationToken cancellationToken)
     {
-        ProjectStoragePaths.RequireOrdinaryFile(path);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
-                FileOptions.Asynchronous | FileOptions.WriteThrough);
-            await using (stream.ConfigureAwait(false))
-            {
-                await JsonSerializer.SerializeAsync(stream, data, Json, cancellationToken).ConfigureAwait(false);
-                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporary, path, true);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
-    }
-
-    private static async Task<ProjectConfiguration?> ReadValidatedConfigurationAsync(string path, CancellationToken cancellationToken)
-    {
-        var configuration = await ReadAsync<ProjectConfiguration>(path, cancellationToken).ConfigureAwait(false);
-        if (configuration is not null && (configuration.SchemaVersion != 1 || configuration.ProjectStateId == Guid.Empty
-            || configuration.Identity is null || configuration.Identity.RepositoryId <= 0
-            || !ProviderEndpoints.IsValidApiBaseUri(configuration.Identity.Provider, configuration.Identity.ApiBaseUri)
-            || configuration.ConnectionId == Guid.Empty
-            || configuration.ExpectedAccountId is <= 0
-            || configuration.IssueSyncIntervalSeconds is <= 0))
-        {
-            throw new InvalidDataException("Unsupported or invalid repository-local project configuration.");
-        }
-
-        return configuration;
+        return ProjectStoragePaths.WriteAtomicAsync(path, (stream, token) => JsonSerializer.SerializeAsync(stream, data, Json, token),
+            true, cancellationToken);
     }
 
     private static string SnapshotPath(string checkout)
@@ -371,7 +333,18 @@ internal static class RepositoryLocalProjectStore
 
     internal sealed record ProjectConfiguration(int SchemaVersion, Guid ProjectStateId, RepositoryIdentity Identity, Guid ConnectionId,
         long? ExpectedAccountId, string? RemoteName, string? TargetBranchOverride, IssueIntakeRule? Intake, int? IssueSyncIntervalSeconds,
-        bool? Removed, string? RelinkSource, string? RelinkDestination);
+        bool? Removed, string? RelinkSource, string? RelinkDestination)
+    {
+        internal bool IsActive()
+        {
+            return Removed != true && RelinkSource is null && RelinkDestination is null;
+        }
+
+        internal bool Matches(ProjectRegistration project)
+        {
+            return Identity == project.Identity && ProjectStateId == project.ProjectStateId;
+        }
+    }
 
     private sealed record RepositorySnapshot(RepositoryIdentity Identity, long OwnerId, string FullName, string DefaultBranch);
 }

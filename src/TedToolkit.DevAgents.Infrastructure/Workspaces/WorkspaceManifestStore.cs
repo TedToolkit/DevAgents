@@ -60,11 +60,14 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
             throw new InvalidOperationException("Project or Connection state changed. Reopen the workspace before making changes.");
         }
 
-        var previous = current.Manifest.Projects.ToDictionary(item => item.CheckoutPath, StringComparer.Ordinal);
+        var previous = current.Manifest.Projects.ToDictionary(item => item.Identity);
         var desired = new List<ProjectRegistration>(manifest.Projects.Count);
+        var changes = new List<(ProjectRegistration Project, string Checkout, string? RelinkSource)>();
         foreach (var project in manifest.Projects)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            previous.TryGetValue(project.Identity, out var prior);
+            var relinking = prior is not null && prior.CheckoutPath != project.CheckoutPath;
             var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
             if (checkouts.All(item => item.RelativePath != project.CheckoutPath))
             {
@@ -77,13 +80,12 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                 throw new InvalidOperationException("The checkout has a different repository-local registration.");
             }
 
-            if (local?.RelinkSource is not null && current.Manifest.Projects.All(item =>
-                item.Identity != project.Identity || item.CheckoutPath == project.CheckoutPath))
+            if (local?.RelinkSource is not null && !relinking)
             {
                 throw new InvalidDataException("This checkout has a pending relink without an active application authorization.");
             }
 
-            if (local?.RelinkDestination is not null && current.Manifest.Projects.All(item => item.Identity != project.Identity))
+            if (local?.RelinkDestination is not null && prior is null)
             {
                 throw new InvalidOperationException("This checkout's project history was relocated. Open the owning checkout.");
             }
@@ -99,51 +101,47 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                 throw new InvalidOperationException("The project's selected Connection has incompatible repository authority.");
             }
 
-            desired.Add(project with
+            var registration = project with
             {
-                ProjectStateId = local?.ProjectStateId ?? NonemptyId(project.ProjectStateId),
+                ProjectStateId = local?.ProjectStateId ?? (project.ProjectStateId == Guid.Empty ? Guid.NewGuid() : project.ProjectStateId),
                 ExpectedAccountId = expectedAccount,
-            });
-        }
-
-        var changed = desired.Where(project => !previous.TryGetValue(project.CheckoutPath, out var old)
-            || !SameRegistration(old, project)).ToArray();
-        foreach (var project in changed)
-        {
-            var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
-            await RepositoryLocalProjectStore.PrepareAsync(checkout, project, cancellationToken).ConfigureAwait(false);
-            var prior = previous.Values.FirstOrDefault(item =>
-                item.Identity == project.Identity && item.CheckoutPath != project.CheckoutPath);
-            if (prior is not null && prior.ProjectStateId != project.ProjectStateId)
+            };
+            desired.Add(registration);
+            if (relinking && prior!.ProjectStateId != registration.ProjectStateId)
             {
                 throw new InvalidOperationException("The replacement checkout has a different local project history.");
             }
 
-            if (prior is not null)
+            if (prior is null || !SameRegistration(prior, registration))
             {
-                RepositoryLocalProjectStore.RequireRelinkIdle(WorkspacePaths.Resolve(root, prior.CheckoutPath));
+                changes.Add((registration, checkout, relinking ? WorkspacePaths.Resolve(root, prior!.CheckoutPath) : null));
+            }
+        }
+
+        foreach (var (project, checkout, source) in changes)
+        {
+            await RepositoryLocalProjectStore.PrepareAsync(checkout, project, cancellationToken).ConfigureAwait(false);
+            if (source is not null)
+            {
+                RepositoryLocalProjectStore.RequireRelinkIdle(source);
             }
         }
 
         await MergeConnectionsAsync(claim, manifest.Connections, cancellationToken).ConfigureAwait(false);
-        foreach (var project in changed)
+        foreach (var (project, checkout, source) in changes)
         {
-            var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
-            var prior = previous.Values.FirstOrDefault(item =>
-                item.Identity == project.Identity && item.CheckoutPath != project.CheckoutPath);
-            if (prior is null)
+            if (source is null)
             {
                 await RepositoryLocalProjectStore.WriteAsync(checkout, project, cancellationToken).ConfigureAwait(false);
             }
             else
             {
-                var receipt = await relinks.BeginAsync(WorkspacePaths.Resolve(root, prior.CheckoutPath), checkout, project,
-                    cancellationToken).ConfigureAwait(false);
+                var receipt = await relinks.BeginAsync(source, checkout, project, cancellationToken).ConfigureAwait(false);
                 await CompleteRelinkAsync(receipt, false, cancellationToken).ConfigureAwait(false);
             }
         }
 
-        foreach (var removed in previous.Values.Where(item => desired.All(project => project.CheckoutPath != item.CheckoutPath)))
+        foreach (var removed in previous.Values.Where(item => desired.All(project => project.Identity != item.Identity)))
         {
             await RepositoryLocalProjectStore.RemoveAsync(WorkspacePaths.Resolve(root, removed.CheckoutPath), cancellationToken)
                 .ConfigureAwait(false);
@@ -317,7 +315,7 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                 await RepositoryLocalProjectStore.PrepareAsync(migration.Key, migration.Value, cancellationToken).ConfigureAwait(false);
                 pending.Add(migration);
             }
-            else if (existing.Identity != migration.Value.Identity || existing.ProjectStateId != migration.Value.ProjectStateId)
+            else if (!existing.Matches(migration.Value))
             {
                 throw new InvalidDataException("The repository-local registration conflicts with legacy Workspace history.");
             }
@@ -342,40 +340,31 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
                 continue;
             }
 
-            if (bindings.TryGetValue(connection.Id, out var existing))
-            {
-                if (existing.Provider != connection.Provider || existing.ApiBaseUri != connection.ApiBaseUri
-                    || existing.AccountId != connection.AccountId)
-                {
-                    if (preserveExisting)
-                    {
-                        continue;
-                    }
-
-                    throw new InvalidDataException("The Connection identity conflicts with the application catalog.");
-                }
-
-                if (!preserveExisting)
-                {
-                    bindings[connection.Id] = existing with { LastKnownLogin = connection.LastKnownLogin, };
-                }
-            }
-            else
+            if (!bindings.TryGetValue(connection.Id, out var existing))
             {
                 bindings.Add(connection.Id, new(connection.Id, connection.Provider, connection.ApiBaseUri, connection.AccountId,
                     connection.LastKnownLogin, connection.LastKnownLogin, connection.CredentialId ?? connection.Id));
+                continue;
             }
+
+            if (preserveExisting)
+            {
+                continue;
+            }
+
+            if (existing.Provider != connection.Provider || existing.ApiBaseUri != connection.ApiBaseUri
+                || existing.AccountId != connection.AccountId)
+            {
+                throw new InvalidDataException("The Connection identity conflicts with the application catalog.");
+            }
+
+            bindings[connection.Id] = existing with { LastKnownLogin = connection.LastKnownLogin, };
         }
 
         if (bindings.Count != catalog.Connections.Length || catalog.Connections.Any(item => bindings[item.Id] != item))
         {
             await claim.WriteAsync(catalog with { Connections = [.. bindings.Values,], }, cancellationToken).ConfigureAwait(false);
         }
-    }
-
-    private static Guid NonemptyId(in Guid value)
-    {
-        return value == Guid.Empty ? Guid.NewGuid() : value;
     }
 
     private static bool SameRegistration(ProjectRegistration left, ProjectRegistration right)

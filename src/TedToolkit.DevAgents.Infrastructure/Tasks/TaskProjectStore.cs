@@ -39,7 +39,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
         await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
-        var path = LocalPath(checkout);
+        var path = ProjectStoragePaths.TaskStateFile(checkout);
         if ((!File.Exists(path) && File.Exists(PathFor(projectStateId, project)))
             || await IsLegacyAsync(path, cancellationToken).ConfigureAwait(false))
         {
@@ -73,7 +73,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
             return data;
         }
 
-        EnsureOrdinaryFile(path + ".lock");
+        ProjectStoragePaths.RequireOrdinaryFile(path + ".lock");
         var claim = TryAcquireRead(path + ".lock");
         await using var lifetime = (claim ?? Stream.Null).ConfigureAwait(false);
         if (claim is null)
@@ -96,7 +96,8 @@ public sealed class TaskProjectStore : ITaskProjectStore
     {
         await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
         await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
-        return await ClaimCoreAsync(LocalPath(checkout), projectStateId, project, checkout, PathFor(projectStateId, project),
+        return await ClaimCoreAsync(ProjectStoragePaths.TaskStateFile(checkout), projectStateId, project, checkout,
+            PathFor(projectStateId, project),
             cancellationToken)
             .ConfigureAwait(false);
     }
@@ -112,8 +113,8 @@ public sealed class TaskProjectStore : ITaskProjectStore
         string? legacy, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        EnsureOrdinaryFile(path);
-        EnsureOrdinaryFile(path + ".lock");
+        ProjectStoragePaths.RequireOrdinaryFile(path);
+        ProjectStoragePaths.RequireOrdinaryFile(path + ".lock");
         var claim = await AcquireAsync(path + ".lock", cancellationToken).ConfigureAwait(false);
         try
         {
@@ -146,8 +147,8 @@ public sealed class TaskProjectStore : ITaskProjectStore
     private static async Task MigrateAsync(string source, string destination, Guid projectStateId, RepositoryIdentity project,
         CancellationToken cancellationToken)
     {
-        EnsureOrdinaryFile(source);
-        EnsureOrdinaryFile(source + ".lock");
+        ProjectStoragePaths.RequireOrdinaryFile(source);
+        ProjectStoragePaths.RequireOrdinaryFile(source + ".lock");
         var claim = await AcquireAsync(source + ".lock", cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -162,11 +163,6 @@ public sealed class TaskProjectStore : ITaskProjectStore
         {
             File.Delete(temporary);
         }
-    }
-
-    private static string LocalPath(string checkout)
-    {
-        return Path.Combine(ProjectStoragePaths.SubdirectoryFor(checkout, "tasks"), "state.json");
     }
 
     private static FileStream? TryAcquireRead(string path)
@@ -213,7 +209,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
     private static async Task<TaskProjectData> ReadDocumentAsync(string path, Guid workspaceId, RepositoryIdentity project,
         CancellationToken cancellationToken)
     {
-        EnsureOrdinaryFile(path);
+        ProjectStoragePaths.RequireOrdinaryFile(path);
         if (!File.Exists(path))
         {
             return TaskProjectData.Empty(workspaceId, project);
@@ -239,7 +235,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
 
     private static async Task<bool> IsLegacyAsync(string path, CancellationToken cancellationToken)
     {
-        EnsureOrdinaryFile(path);
+        ProjectStoragePaths.RequireOrdinaryFile(path);
         if (!File.Exists(path))
         {
             return false;
@@ -256,7 +252,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
     private static async Task WriteMigrationAsync(string path, TaskProjectData data, CancellationToken cancellationToken)
     {
         var backup = path + ".v2";
-        EnsureOrdinaryFile(backup);
+        ProjectStoragePaths.RequireOrdinaryFile(backup);
         if (!File.Exists(backup))
         {
             var backupTemporary = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -300,16 +296,6 @@ public sealed class TaskProjectStore : ITaskProjectStore
         {
             File.Delete(temporary);
         }
-    }
-
-    private static void EnsureOrdinaryFile(string path)
-    {
-        if (new FileInfo(path).LinkTarget is null && !Directory.Exists(path))
-        {
-            return;
-        }
-
-        throw new InvalidDataException("Task state and claims must be ordinary files.");
     }
 
     private sealed class ProjectClaim(string path, FileStream claim, TaskProjectData data, string? checkout) : ITaskProjectClaim
@@ -358,26 +344,10 @@ public sealed class TaskProjectStore : ITaskProjectStore
             }
 
             TaskProjectData.Validate(replacement, Data.WorkspaceId, Data.Project);
-            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
-                    FileOptions.Asynchronous | FileOptions.WriteThrough);
-                await using (stream.ConfigureAwait(false))
-                {
-                    await JsonSerializer.SerializeAsync(stream, replacement, TaskProjectJsonContext.Default.TaskProjectData,
-                        cancellationToken).ConfigureAwait(false);
-                    await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                cancellationToken.ThrowIfCancellationRequested();
-                File.Move(temporary, path, true);
-                Data = replacement;
-            }
-            finally
-            {
-                File.Delete(temporary);
-            }
+            await ProjectStoragePaths.WriteAtomicAsync(path, (stream, token) =>
+                JsonSerializer.SerializeAsync(stream, replacement, TaskProjectJsonContext.Default.TaskProjectData, token),
+                true, cancellationToken).ConfigureAwait(false);
+            Data = replacement;
         }
 
         public ValueTask DisposeAsync()
