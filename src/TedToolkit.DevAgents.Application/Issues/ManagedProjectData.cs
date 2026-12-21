@@ -48,7 +48,9 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
                         Observations = known ? existing.Observations.Select(item => item.Reference == source.Reference ? source : item)
                             .ToArray()
                             : [.. existing.Observations, source,],
-                        CurrentSource = source.Reference, Discussion = null, Diagnostic = null,
+                        CurrentSource = source.Reference,
+                        Discussion = null,
+                        Diagnostic = null,
                     };
                 }
             }

@@ -44,7 +44,8 @@ internal static class RepositoryLocalProjectStore
         return new(configuration.Identity, configuration.ConnectionId, snapshot.OwnerId, snapshot.FullName, snapshot.DefaultBranch,
             relative, configuration.RemoteName ?? "origin", configuration.TargetBranchOverride,
             configuration.Intake ?? IssueIntakeRule.Default,
-            configuration.IssueSyncIntervalSeconds ?? 60) { ProjectStateId = configuration.ProjectStateId, };
+            configuration.IssueSyncIntervalSeconds ?? 60)
+        { ProjectStateId = configuration.ProjectStateId, };
     }
 
     internal static Task<ProjectConfiguration?> ReadConfigurationAsync(string checkout, in CancellationToken cancellationToken)

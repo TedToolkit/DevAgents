@@ -387,7 +387,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         var provenance = new IssueDefinitionProvenance(started, branch, targetRevision, result.Runtime, result.ModelId,
             result.SessionId, result.RunId, ownerGuidance, result.ToolCalls, false)
         {
-            ContextDigest = GuidanceDigest(projectGuidance), Discussion = discussion,
+            ContextDigest = GuidanceDigest(projectGuidance),
+            Discussion = discussion,
         };
         return IssueDefinitionAnalysis.Create(issue, source, draft, provenance);
     }

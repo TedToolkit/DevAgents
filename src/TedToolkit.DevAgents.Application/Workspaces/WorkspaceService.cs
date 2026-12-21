@@ -1112,7 +1112,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         string checkoutPath, string remoteName)
     {
         return new(identity, connectionId, repository.OwnerId, repository.FullName, repository.DefaultBranch, checkoutPath, remoteName,
-            null, IssueIntakeRule.Default, 60) { ProjectStateId = Guid.NewGuid(), };
+            null, IssueIntakeRule.Default, 60)
+        { ProjectStateId = Guid.NewGuid(), };
     }
 
     private async Task AttachDiscoveredProjectsAsync(ProviderConnection connection, CancellationToken cancellationToken)

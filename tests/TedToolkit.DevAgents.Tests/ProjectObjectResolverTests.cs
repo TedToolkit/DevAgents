@@ -104,6 +104,7 @@ internal sealed class ProjectObjectResolverTests
     private static ProjectRegistration Registration(RepositoryPlatform provider, string apiBase, string fullName, long repositoryId)
     {
         return new(new(provider, new Uri(apiBase), repositoryId), Guid.NewGuid(), 1, fullName, "main", fullName, "origin", null,
-            IssueIntakeRule.Default, 60) { ProjectStateId = Guid.NewGuid(), };
+            IssueIntakeRule.Default, 60)
+        { ProjectStateId = Guid.NewGuid(), };
     }
 }

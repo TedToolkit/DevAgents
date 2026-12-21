@@ -195,7 +195,8 @@ internal sealed class ManagedIssueTests
         var runtimeFixture = CreateRuntime();
         var resolved = runtimeFixture.Result;
         var incomplete = JsonSerializer.Deserialize(resolved.FinalResponse!, IssueDefinitionJsonContext.Default.IssueDefinitionDraft)!
-            with { OpenQuestions = ["Which result is expected?",], };
+            with
+        { OpenQuestions = ["Which result is expected?",], };
         runtimeFixture.Result = resolved with
         {
             FinalResponse = JsonSerializer.Serialize(incomplete, IssueDefinitionJsonContext.Default.IssueDefinitionDraft),

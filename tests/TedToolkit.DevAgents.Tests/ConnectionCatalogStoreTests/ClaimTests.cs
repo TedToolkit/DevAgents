@@ -175,17 +175,17 @@ internal sealed class ClaimTests
                 var replacement = connection with { DisplayName = "Work (read only)", CredentialId = Guid.NewGuid(), };
                 await claim.WriteAsync(claim.Catalog with { Connections = [replacement,], }, CancellationToken.None).ConfigureAwait(false);
                 await Assert.That(() => claim.WriteAsync(claim.Catalog with
-                    { Connections = [replacement with { AccountId = 99, },], }, CancellationToken.None))
+                { Connections = [replacement with { AccountId = 99, },], }, CancellationToken.None))
                     .Throws<InvalidOperationException>();
                 await Assert.That(() => claim.WriteAsync(claim.Catalog with
-                    { Connections = [replacement with { ApiBaseUri = new("https://other.example.com/api/v4/"), },], },
+                { Connections = [replacement with { ApiBaseUri = new("https://other.example.com/api/v4/"), },], },
                     CancellationToken.None)).Throws<InvalidOperationException>();
 
                 var other = replacement with { Id = Guid.NewGuid(), };
                 await Assert.That(() => claim.WriteAsync(claim.Catalog with { Connections = [replacement, other,], },
                     CancellationToken.None)).Throws<InvalidDataException>();
                 await Assert.That(() => claim.WriteAsync(claim.Catalog with
-                    { Connections = [other,], RemovedConnectionIds = [connection.Id,], }, CancellationToken.None))
+                { Connections = [other,], RemovedConnectionIds = [connection.Id,], }, CancellationToken.None))
                     .Throws<InvalidOperationException>();
                 await Assert.That(() => claim.WriteAsync(claim.Catalog with { Connections = [connection,], }, CancellationToken.None))
                     .Throws<InvalidDataException>();

@@ -147,7 +147,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             definition = definition with
             {
                 Sources = definition.Sources.Select(source => source with
-                    { Definition = references.GetValueOrDefault(source.Source), }).ToArray(),
+                { Definition = references.GetValueOrDefault(source.Source), }).ToArray(),
             };
         }
 
