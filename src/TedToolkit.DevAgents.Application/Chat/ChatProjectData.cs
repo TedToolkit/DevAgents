@@ -72,7 +72,7 @@ public sealed record ChatProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     private bool ValidScope(ChatContext context)
     {
         return context is not null && context.WorkspaceId == WorkspaceId && context.Project == Project
-            && context.TaskId != Guid.Empty && context.PreparationId != Guid.Empty
+            && context.TaskId is null or > 0 && context.PreparationId != Guid.Empty
             && (context.TaskId is null || context.PreparationId is null);
     }
 }

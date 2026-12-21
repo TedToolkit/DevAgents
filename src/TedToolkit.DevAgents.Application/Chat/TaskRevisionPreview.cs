@@ -11,7 +11,7 @@ namespace TedToolkit.DevAgents.Application.Chat;
 
 internal static class TaskRevisionPreview
 {
-    internal static string Markdown(TaskDefinition definition)
+    internal static string Markdown(TaskDefinition definition, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {
         var criteria = string.Join("\n", definition.AcceptanceCriteria.Select(item =>
             $"- {item.Id} ({item.Kind}): {item.Outcome}\n  Proof: {item.Proof}"));
@@ -19,7 +19,7 @@ internal static class TaskRevisionPreview
             $"- Issue {source.Source.IssueId} ({source.Source.Revision})\n"
             + string.Join("\n", source.Coverage.Select(item => $"  - {item.RequirementId}: {string.Join(", ", item.CriterionIds)}"))));
         var prerequisites = string.Join("\n", definition.Prerequisites.Select(item =>
-            $"- {item.TaskId?.ToString() ?? item.ExternalIssue} ({item.TargetBranch}): {item.RequiredOutcome}"));
+            $"- {PrerequisiteReference(item, legacyTaskIds)} ({item.TargetBranch}): {item.RequiredOutcome}"));
         return $"""
             Definition revision: {definition.Revision}
             Kind: {definition.Kind}
@@ -50,6 +50,16 @@ internal static class TaskRevisionPreview
             ## Deliverable
             {definition.Deliverable}
             """;
+    }
+
+    private static string? PrerequisiteReference(TaskPrerequisite item, IReadOnlyDictionary<int, Guid>? legacyTaskIds)
+    {
+        if (item.TaskId is not { } id)
+        {
+            return item.ExternalIssue;
+        }
+
+        return legacyTaskIds is null ? new ProjectObjectReference(ProjectObjectKind.Task, id).ToString() : legacyTaskIds[id].ToString();
     }
 
     private static string Bullets(IEnumerable<string> items)

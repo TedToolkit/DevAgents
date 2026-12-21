@@ -320,7 +320,7 @@ internal sealed class ChatServiceTests
         await Assert.That(authorMessage.Context).IsEqualTo(context);
         await Assert.That(authorMessage.Message.Text).IsEqualTo("Improve tests");
 
-        var otherScope = context with { TaskId = Guid.NewGuid(), };
+        var otherScope = context with { TaskId = int.MaxValue, };
         await Assert.That(() => fixture.Chat.DecideAsync(otherScope, pending.Id, pending.Revision, true, CancellationToken.None))
             .ThrowsException();
         await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);

@@ -523,7 +523,7 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         var manifest = workspace.State.Manifest;
         if (manifest is null || manifest.WorkspaceId != context.WorkspaceId
             || manifest.Projects.All(item => item.Identity != context.Project)
-            || context.TaskId == Guid.Empty || context.PreparationId == Guid.Empty
+            || context.TaskId is <= 0 || context.PreparationId == Guid.Empty
             || (context.TaskId is not null && context.PreparationId is not null))
         {
             throw new InvalidOperationException("Select a registered Project and valid Chat scope.");

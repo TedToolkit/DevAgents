@@ -29,7 +29,7 @@ public sealed record ChatProposal(ChatDecision Decision, string PayloadDigest, s
                     && revision.PayloadDigest == PayloadDigest && revision.ContextDigest == ContextDigest
                     && TaskRevisionProof.PayloadDigest(revision) == PayloadDigest
                     && Decision.Title == revision.Definition.Title
-                    && Decision.Markdown == TaskRevisionPreview.Markdown(revision.Definition));
+                    && Decision.Markdown == TaskRevisionPreview.Markdown(revision.Definition, revision.LegacyTaskIds));
     }
 
     private bool ValidDecisionState()

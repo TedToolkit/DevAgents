@@ -23,7 +23,7 @@ internal sealed partial class WorkspaceViewModel
 
     private ChatDecision? _revisionTarget;
 
-    private Guid? _selectedChatTask;
+    private int? _selectedChatTask;
 
     private Guid? _selectedChatPreparation;
 
@@ -293,7 +293,8 @@ internal sealed partial class WorkspaceViewModel
         var name = Browser.ChatProjectName(scope.Project);
         if (scope.TaskId is { } task)
         {
-            var reference = Browser.ProjectTasks.FirstOrDefault(item => item.Task.Id == task)?.Task.Reference ?? task.ToString("N");
+            var reference = Browser.ProjectTasks.FirstOrDefault(item => item.Task.Id == task)?.Task.Reference
+                ?? new ProjectObjectReference(ProjectObjectKind.Task, task).ToString();
             return $"{name} · {Localization.Chat.TaskScope} {reference}";
         }
 

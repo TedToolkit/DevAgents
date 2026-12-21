@@ -17,7 +17,7 @@ internal static class TaskRevisionProof
 {
     internal static string PayloadDigest(TaskRevisionDraft draft)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(draft with { PayloadDigest = "", }, PlannerJsonContext.Default.TaskRevisionDraft);
+        var bytes = LegacyTaskState.SerializeDraft(draft with { PayloadDigest = "", });
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
@@ -32,7 +32,7 @@ internal static class TaskRevisionProof
             {identity.RepositoryId}
             {context.Registration.ConnectionId:N}
             {context.CredentialFingerprint}
-            {task.Id:N}
+            {task.Id}
             {VerifiedTaskAdmission.DefinitionDigest(task.Current)}
             {branch.Branch}
             {branch.Revision}
@@ -47,7 +47,7 @@ internal static class TaskRevisionProof
             && attempt.ToolCalls?.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed) == true
             && attempt.Targets is { Count: 1, } targets && targets[0].Branch == draft.Definition.TargetBranch
             && targets[0].Revision == draft.Definition.PlanningRevision
-            && proposal == JsonSerializer.Serialize(draft.Definition, PlannerJsonContext.Default.TaskDefinition))
+            && proposal == Encoding.UTF8.GetString(LegacyTaskState.SerializeDefinition(draft.Definition, draft.LegacyTaskIds)))
         {
             return;
         }

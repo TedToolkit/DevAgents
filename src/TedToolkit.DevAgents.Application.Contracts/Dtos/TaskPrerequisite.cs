@@ -7,4 +7,4 @@
 
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
-public sealed record TaskPrerequisite(Guid? TaskId, string? ExternalIssue, string RequiredOutcome, string? TargetBranch = null);
+public sealed record TaskPrerequisite(int? TaskId, string? ExternalIssue, string RequiredOutcome, string? TargetBranch = null);

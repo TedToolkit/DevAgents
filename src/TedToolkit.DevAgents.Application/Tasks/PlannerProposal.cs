@@ -25,9 +25,9 @@ internal sealed record PlannerProposal(IReadOnlyList<PlannerProposal.Inventory> 
 
     internal sealed record Allocation(long IssueId, string Revision, string RequirementKey, IReadOnlyList<string> CriterionKeys);
 
-    internal sealed record Reuse(Guid TaskId, int DefinitionRevision, IReadOnlyList<Allocation> Coverage);
+    internal sealed record Reuse(int TaskId, int DefinitionRevision, IReadOnlyList<Allocation> Coverage);
 
-    internal sealed record Dependency(string? ProposedTaskKey, Guid? ExistingTaskId, string? ExternalIssue, string RequiredOutcome,
+    internal sealed record Dependency(string? ProposedTaskKey, int? ExistingTaskId, string? ExternalIssue, string RequiredOutcome,
         string? TargetBranch = null, long? UnresolvedIssueId = null, string? UnresolvedRevision = null,
         string? UnresolvedRequirementKey = null);
 
