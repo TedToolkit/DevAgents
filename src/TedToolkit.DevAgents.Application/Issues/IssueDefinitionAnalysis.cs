@@ -33,14 +33,14 @@ internal static class IssueDefinitionAnalysis
             throw new InvalidDataException("The Issue analyst returned malformed requirement or criterion identities.");
         }
 
-        var previous = issue.Definitions.SelectMany(item => item.Requirements).ToArray();
+        var previous = (issue.Current?.Requirements ?? []).Concat(issue.Definitions.SelectMany(item => item.Requirements)).ToArray();
         var requirements = new List<SourceRequirement>();
         var keys = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var requirement in draft.Requirements)
         {
             var target = requirement.TargetBranch ?? provenance.Branch;
             var identity = Identity(requirement.Text, target, requirement.Kind);
-            var id = previous.LastOrDefault(item => Identity(item.Text, item.TargetBranch, item.Kind) == identity)?.Id
+            var id = previous.FirstOrDefault(item => Identity(item.Text, item.TargetBranch, item.Kind) == identity)?.Id
                 ?? "r-" + Digest(identity);
             keys.Add(requirement.Id, id);
             requirements.Add(requirement with { Id = id, TargetBranch = target, });
@@ -67,12 +67,12 @@ internal static class IssueDefinitionAnalysis
     }
 
     internal static IssueDefinition Import(ManagedIssue issue, ObservedIssue source, RequirementInventory inventory,
-        in DateTimeOffset now)
+        in DateTimeOffset now, NativeIssueDiscussion? discussion = null)
     {
         var branch = inventory.Requirements[0].TargetBranch
             ?? throw new InvalidDataException("An established requirement lacks its target branch.");
         var provenance = new IssueDefinitionProvenance(now, branch, null, null, null, null, null, null, [], true)
-        { LegacyInventoryDigest = VerifiedTaskAdmission.InventoryDigest(inventory), };
+        { LegacyInventoryDigest = VerifiedTaskAdmission.InventoryDigest(inventory), Discussion = discussion, };
         var criteria = inventory.Requirements.Select(item => new IssueDefinitionCriterion("c-" + Digest(item.Id), item.Id,
             item.Text, "Retain the original Task acceptance and verification evidence.", item.Kind)).ToArray();
         var definition = new IssueDefinition(issue.Id, issue.Definitions.Count + 1, source.Reference, source.Issue.Title,
@@ -100,6 +100,11 @@ internal static class IssueDefinitionAnalysis
         if (definition.Requirements.Count > 0)
         {
             TaskProjectData.ValidateRequirements(definition.Requirements);
+        }
+
+        if (definition.Provenance.Discussion is { } discussion)
+        {
+            IssueDiscussionEvidence.Validate(discussion, definition.Source);
         }
 
         var requirements = definition.Requirements.ToDictionary(item => item.Id, StringComparer.Ordinal);

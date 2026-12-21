@@ -10,7 +10,7 @@ using System.Text.Json.Serialization;
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 public sealed record NativeIssueDiscussion(TaskIssueSelection Source, IReadOnlyList<NativeIssueComment> Comments,
-    string? Digest, string? Diagnostic)
+    string? Digest, string? Diagnostic, NativeAccount? Author = null)
 {
     [JsonIgnore]
     public bool IsAvailable

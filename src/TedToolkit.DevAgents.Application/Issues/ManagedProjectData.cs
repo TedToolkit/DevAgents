@@ -34,17 +34,43 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
             {
                 issues[source.Issue.Id] = existing with
                 {
-                    Observations = [.. existing.Observations.Take(existing.Observations.Count - 1), source,],
+                    Observations = existing.Observations.Select(item => item.Reference == source.Reference ? source : item).ToArray(),
                 };
             }
-            else if (source.Issue.UpdatedAt >= existing.Source.Issue.UpdatedAt
-                && existing.Observations.All(item => item.Reference != source.Reference))
+            else
             {
-                issues[source.Issue.Id] = existing with { Observations = [.. existing.Observations, source,], Diagnostic = null, };
+                var known = existing.Observations.Any(item => item.Reference == source.Reference);
+                if (source.Issue.UpdatedAt > existing.Source.Issue.UpdatedAt
+                    || (!known && source.Issue.UpdatedAt == existing.Source.Issue.UpdatedAt))
+                {
+                    issues[source.Issue.Id] = existing with
+                    {
+                        Observations = known ? existing.Observations.Select(item => item.Reference == source.Reference ? source : item)
+                            .ToArray()
+                            : [.. existing.Observations, source,],
+                        CurrentSource = source.Reference, Discussion = null, Diagnostic = null,
+                    };
+                }
             }
         }
 
         return this with { LastIssueId = lastId, Issues = issues.Values.OrderBy(item => item.Id).ToArray(), };
+    }
+
+    public ManagedProjectData ImportObservation(ObservedIssue source)
+    {
+        ValidateSource(source, Project);
+        var issue = Issues.SingleOrDefault(item => item.Source.Issue.Id == source.Issue.Id);
+        if (issue is null)
+        {
+            return ObserveIssues([source,]);
+        }
+
+        return issue.Observations.Any(item => item.Reference == source.Reference) ? this : WithIssue(issue with
+        {
+            Observations = [.. issue.Observations, source,],
+            CurrentSource = issue.Source.Reference,
+        });
     }
 
     public ManagedProjectData ObserveReview(long nativeId, int nativeNumber, Uri nativeUrl, string candidateRevision)
@@ -143,9 +169,11 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
             ValidateSource(source, project);
         }
 
-        if (issue.Observations.Any(item => item.Issue.Id != issue.Source.Issue.Id)
+        if (issue.Definitions.Any(definition => definition is null)
+            || (issue.CurrentSource is { } current && issue.Observations.All(item => item.Reference != current))
+            || (issue.CurrentDefinitionVersion is { } version && issue.Definitions.All(item => item.Version != version))
+            || issue.Observations.Any(item => item.Issue.Id != issue.Source.Issue.Id)
             || issue.Observations.Select(item => item.Reference).Distinct().Count() != issue.Observations.Count
-            || issue.Definitions.Any(definition => definition is null)
             || !issue.Definitions.Select(item => item.Version).SequenceEqual(Enumerable.Range(1, issue.Definitions.Count)))
         {
             throw new InvalidDataException("Managed Issue observation or definition history is invalid.");
@@ -160,6 +188,13 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
 
             IssueDefinitionAnalysis.Validate(definition);
         }
+
+        if (issue.Discussion is not { } discussion)
+        {
+            return;
+        }
+
+        IssueDiscussionEvidence.Validate(discussion, issue.Source.Reference);
     }
 
     private static void ValidateSource(ObservedIssue source, RepositoryIdentity project)
