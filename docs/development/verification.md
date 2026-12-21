@@ -40,7 +40,7 @@ An available native report has `kind: "test-results"`, `format: "trx"`, `path: "
 
 For a Red TDD step, assess the native nonzero result and the identity of the expected failed assertion in the TRX. The script preserves that failure so the later Harness can make this determination from evidence.
 
-The GitHub Actions matrix executes Full on Ubuntu, Windows, and macOS and runs a real Targeted smoke test after Full passes. Each platform uploads its available evidence even when verification fails; failed required invocations fail the platform job.
+GitHub Actions runs two complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via `BUILD_SOLUTION` and `BUILD_TEST_PROJECTS` repository variables), and the three-platform `verify` matrix (`ubuntu-latest`, `windows-latest`, and `macos-latest`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each platform uploads its available evidence even when verification fails; failed required invocations fail the job.
 
 For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. The prototype launches with `--prototype` and uses illustrative data. Open `TedToolkit.DevAgents.slnx` in Passenger for semantic inspection and UI verification.
 

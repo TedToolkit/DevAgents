@@ -4,6 +4,10 @@
 
 <h1 align="center">DevAgents</h1>
 
+<p align="center">
+  <a href="COPYING.LESSER"><img src="https://img.shields.io/badge/license-LGPL--3.0-blue.svg" alt="License: LGPL-3.0" /></a>
+</p>
+
 An autonomous software development and repository management application for individual maintainers and engineering teams. DevAgents coordinates AI agents through reusable TedToolkit Skills, using official Codex subscription authentication and repository-native development tools.
 
 ## Getting started
@@ -71,3 +75,7 @@ Issue creation requires a repository credential with issue read/write access. Th
 - [Contributor guidance](CLAUDE.md)
 
 The development plan describes the path from subscription-connected issue planning to isolated implementation, independent review, persisted scheduling, and further integrations.
+
+## License
+
+Licensed under the [GNU Lesser General Public License v3.0 (LGPL-3.0)](COPYING.LESSER). See [COPYING](COPYING) and [COPYING.LESSER](COPYING.LESSER) for the full license text.

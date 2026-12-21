@@ -7,8 +7,10 @@
     <IsPackable>false</IsPackable>
     <Version>0.1.0</Version>
     <Company>TedToolkit</Company>
-    <RepositoryUrl>https://github.com/TedToolkit/TedToolkit.DevAgents</RepositoryUrl>
-    <NoWarn>$(NoWarn);SA1600;SA1633</NoWarn>
+    <PackageProjectUrl>https://github.com/TedToolkit/DevAgents</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/TedToolkit/DevAgents</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <NoWarn>$(NoWarn);SA1600</NoWarn>
   </PropertyGroup>
   <Import Project="CodeAnalysis.props" Sdk="TedToolkit.Build.Sdk" />
 </Project>

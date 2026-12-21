@@ -9,6 +9,10 @@ permissions:
   contents: read
 
 jobs:
+  run-build-project:
+    if: github.ref != 'refs/heads/main'
+    uses: TedToolkit/TedToolkit/.github/workflows/build.yml@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+
   verify:
     strategy:
       fail-fast: false
