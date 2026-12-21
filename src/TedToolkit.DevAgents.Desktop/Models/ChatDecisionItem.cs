@@ -46,19 +46,11 @@ internal sealed record ChatDecisionItem(ChatDecision Decision, string Destinatio
         }
     }
 
-    public bool CanRevise
-    {
-        get
-        {
-            return Decision.State == ChatDecisionState.Pending;
-        }
-    }
-
     public bool CanRetry
     {
         get
         {
-            return Decision.State is ChatDecisionState.Approved or ChatDecisionState.Failed or ChatDecisionState.Reconcile;
+            return Decision.CanRetry();
         }
     }
 

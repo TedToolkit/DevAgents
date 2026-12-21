@@ -33,9 +33,7 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         {
             var item = project.Identity == context.Project ? data
                 : await store.ReadAsync(context.WorkspaceId, project.Identity, cancellationToken).ConfigureAwait(false);
-            pending.AddRange(item.Proposals.Select(proposal => proposal.Decision).Where(decision =>
-                decision.State is ChatDecisionState.Pending or ChatDecisionState.Approved or ChatDecisionState.Failed
-                    or ChatDecisionState.Reconcile));
+            pending.AddRange(item.Proposals.Select(proposal => proposal.Decision).Where(decision => decision.RequiresAttention()));
         }
 
         RequireContext(context);
@@ -103,30 +101,27 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         await using (claim.ConfigureAwait(false))
         {
             var proposal = Current(claim.Data, context, proposalId, revision);
-            if (proposal.Decision.State == ChatDecisionState.Pending)
+            if (proposal.Decision.State != ChatDecisionState.Pending)
             {
-                if (approve)
+                if (approve ? proposal.ApprovedAt is null : proposal.Decision.State != ChatDecisionState.Rejected)
                 {
-                    proposal = proposal with
-                    {
-                        ApprovedAt = time.GetUtcNow(),
-                        Decision = proposal.Decision with
-                        {
-                            State = ChatDecisionState.Approved,
-                        },
-                    };
-                    await ReplaceAsync(claim, proposal, cancellationToken).ConfigureAwait(false);
-                    await ExecuteApprovedAsync(claim, proposal, cancellationToken).ConfigureAwait(false);
-                }
-                else
-                {
-                    await UpdateAsync(claim, proposal, ChatDecisionState.Rejected, "Rejected by owner.", cancellationToken)
-                        .ConfigureAwait(false);
+                    throw new InvalidOperationException("This decision has already been resolved.");
                 }
             }
-            else if (approve ? proposal.ApprovedAt is null : proposal.Decision.State != ChatDecisionState.Rejected)
+            else if (approve)
             {
-                throw new InvalidOperationException("This decision has already been resolved.");
+                proposal = proposal with
+                {
+                    ApprovedAt = time.GetUtcNow(),
+                    Decision = proposal.Decision with { State = ChatDecisionState.Approved, },
+                };
+                await ReplaceAsync(claim, proposal, cancellationToken).ConfigureAwait(false);
+                await ExecuteApprovedAsync(claim, proposal, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await UpdateAsync(claim, proposal, ChatDecisionState.Rejected, "Rejected by owner.", cancellationToken)
+                    .ConfigureAwait(false);
             }
         }
 
@@ -140,8 +135,7 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         await using (claim.ConfigureAwait(false))
         {
             var proposal = Current(claim.Data, context, proposalId, revision);
-            if (proposal.ApprovedAt is null || proposal.Decision.State is not
-                (ChatDecisionState.Approved or ChatDecisionState.Failed or ChatDecisionState.Reconcile or ChatDecisionState.Completed))
+            if (proposal.ApprovedAt is null || (!proposal.Decision.CanRetry() && proposal.Decision.State != ChatDecisionState.Completed))
             {
                 throw new InvalidOperationException("Retry requires a current approved decision.");
             }
@@ -396,7 +390,8 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
                 {
                     await workspace.CheckChatTextWhileAuthorityHeldAsync(decision.Context, IssueText(exact[0]), cancellation)
                         .ConfigureAwait(false);
-                    await CompleteAsync(claim, proposal, exact[0], "Reconciled native publication.", CancellationToken.None)
+                    await UpdateAsync(claim, proposal, ChatDecisionState.Completed, "Reconciled native publication.",
+                            CancellationToken.None, exact[0])
                         .ConfigureAwait(false);
                     return true;
                 }
@@ -429,7 +424,8 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
             {
                 await workspace.CheckChatTextWhileAuthorityHeldAsync(decision.Context, IssueText(duplicate), cancellation)
                     .ConfigureAwait(false);
-                await CompleteAsync(claim, proposal, duplicate, "Reused existing native Issue.", cancellation).ConfigureAwait(false);
+                await UpdateAsync(claim, proposal, ChatDecisionState.Completed, "Reused existing native Issue.", cancellation, duplicate)
+                    .ConfigureAwait(false);
                 return true;
             }
 
@@ -455,7 +451,8 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
 
             await workspace.CheckChatTextWhileAuthorityHeldAsync(decision.Context, IssueText(published), CancellationToken.None)
                 .ConfigureAwait(false);
-            await CompleteAsync(claim, proposal, published, "Published native Issue.", CancellationToken.None).ConfigureAwait(false);
+            await UpdateAsync(claim, proposal, ChatDecisionState.Completed, "Published native Issue.", CancellationToken.None, published)
+                .ConfigureAwait(false);
             return true;
         }, cancellationToken, decision.State != ChatDecisionState.Reconcile).ConfigureAwait(false);
     }
@@ -582,21 +579,14 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
     }
 
     private static Task UpdateAsync(IChatProjectClaim claim, ChatProposal proposal, ChatDecisionState state, string diagnostic,
-        in CancellationToken cancellationToken)
-    {
-        return ReplaceAsync(claim, proposal with { Decision = proposal.Decision with { State = state, Diagnostic = diagnostic, }, },
-            cancellationToken);
-    }
-
-    private static Task CompleteAsync(IChatProjectClaim claim, ChatProposal proposal, NativeIssue issue, string diagnostic,
-        in CancellationToken cancellationToken)
+        in CancellationToken cancellationToken, NativeIssue? issue = null)
     {
         return ReplaceAsync(claim, proposal with
         {
             Decision = proposal.Decision with
             {
-                State = ChatDecisionState.Completed,
-                Issue = issue,
+                State = state,
+                Issue = issue ?? proposal.Decision.Issue,
                 Diagnostic = diagnostic,
             },
         }, cancellationToken);

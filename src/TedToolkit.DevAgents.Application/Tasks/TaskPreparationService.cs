@@ -87,7 +87,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         RequireScope(scope);
         var data = await store.ReadAsync(scope.WorkspaceId, scope.Project, cancellationToken).ConfigureAwait(false);
         var task = ScopedTask(data, scope);
-        var (context, branch) = await CurrentRevisionContextAsync(scope, task, cancellationToken).ConfigureAwait(false);
+        var (context, branch) = await CaptureTaskTargetAsync(scope.WorkspaceId, scope.Project, task, cancellationToken)
+            .ConfigureAwait(false);
         var started = time.GetUtcNow();
         var input = new PlannerInput(scope.Project, context.Sources,
             data.Inventories.Where(item => task.Current.Sources.Any(source => source.Source == item.Source)).ToArray(),
@@ -165,7 +166,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         }
 
         var task = ScopedTask(claim.Data, draft.Scope);
-        var (context, branch) = await CurrentRevisionContextAsync(draft.Scope, task, cancellationToken).ConfigureAwait(false);
+        var (context, branch) = await CaptureTaskTargetAsync(draft.Scope.WorkspaceId, draft.Scope.Project, task, cancellationToken)
+            .ConfigureAwait(false);
         if (task.Current.Revision != draft.PreviousRevision || draft.Definition.PlanningRevision != branch.Revision
             || draft.ContextDigest != TaskRevisionProof.ContextDigest(context, task, branch))
         {
@@ -191,7 +193,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         var views = new List<TaskOverview>();
         foreach (var task in data.Tasks)
         {
-            views.Add(await OverviewAsync(project, task, cancellationToken).ConfigureAwait(false));
+            views.Add(await OverviewAsync(workspaceId, project, task, cancellationToken).ConfigureAwait(false));
         }
 
         if (workspace.State.Root != state.Root || WorkspaceId(workspace.State, project) != workspaceId)
@@ -312,15 +314,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             return;
         }
 
-        var selection = task.Current.Sources.Select(source => source.Source).ToArray();
-        var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != workspaceId)
-        {
-            throw new InvalidOperationException("The selected Workspace changed.");
-        }
-
-        var branch = task.Current.TargetBranch == context.Target.Branch ? context.Target
-            : await workspace.ReadTaskBranchAsync(context, task.Current.TargetBranch, cancellationToken).ConfigureAwait(false);
+        var (context, branch) = await CaptureTaskTargetAsync(workspaceId, project, task, cancellationToken).ConfigureAwait(false);
         RequireCurrentTarget(task, branch);
 
         var order = data.Tasks.Max(item => item.QueueOrder) ?? 0;
@@ -543,12 +537,12 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             ?? throw new InvalidOperationException("The selected Task no longer exists.");
     }
 
-    private async Task<(TaskWorkspaceContext Context, TaskBranchContext Branch)> CurrentRevisionContextAsync(ChatContext scope,
-        PreparedTask task, CancellationToken cancellationToken)
+    private async Task<(TaskWorkspaceContext Context, TaskBranchContext Branch)> CaptureTaskTargetAsync(Guid workspaceId,
+        RepositoryIdentity project, PreparedTask task, CancellationToken cancellationToken)
     {
-        var context = await workspace.CaptureTaskContextAsync(scope.Project, task.Current.Sources.Select(item => item.Source).ToArray(),
+        var context = await workspace.CaptureTaskContextAsync(project, task.Current.Sources.Select(item => item.Source).ToArray(),
             cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != scope.WorkspaceId)
+        if (context.WorkspaceId != workspaceId)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }
@@ -574,15 +568,13 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         throw new InvalidDataException("Preparation requires a complete structured Planner result with scoped inspection.");
     }
 
-    private async Task<TaskOverview> OverviewAsync(RepositoryIdentity project, PreparedTask task, CancellationToken cancellationToken)
+    private async Task<TaskOverview> OverviewAsync(Guid workspaceId, RepositoryIdentity project, PreparedTask task,
+        CancellationToken cancellationToken)
     {
         string? blocker = null;
         try
         {
-            var selection = task.Current.Sources.Select(source => source.Source).ToArray();
-            var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
-            var target = task.Current.TargetBranch == context.Target.Branch ? context.Target
-                : await workspace.ReadTaskBranchAsync(context, task.Current.TargetBranch, cancellationToken).ConfigureAwait(false);
+            var (_, target) = await CaptureTaskTargetAsync(workspaceId, project, task, cancellationToken).ConfigureAwait(false);
             RequireCurrentTarget(task, target);
         }
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or IOException
@@ -606,11 +598,6 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
 
     private static void RequireCurrentTarget(PreparedTask task, TaskBranchContext target)
     {
-        if (target.Diagnostic is { } diagnostic)
-        {
-            throw new InvalidOperationException(diagnostic);
-        }
-
         if (target.Revision == task.Current.PlanningRevision)
         {
             return;

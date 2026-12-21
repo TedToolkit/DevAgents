@@ -306,7 +306,7 @@
                                                         <Button Content="{DynamicResource Loc.Chat.Reject}" IsVisible="{Binding CanDecide}"
                                                                 Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RejectDecisionCommand}"
                                                                 CommandParameter="{Binding Decision}" />
-                                                        <Button x:Name="ReviseDecisionButton" Content="{DynamicResource Loc.Chat.Revise}" IsVisible="{Binding CanRevise}"
+                                                        <Button x:Name="ReviseDecisionButton" Content="{DynamicResource Loc.Chat.Revise}" IsVisible="{Binding CanDecide}"
                                                                 Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).ReviseDecisionCommand}"
                                                                 CommandParameter="{Binding Decision}" />
                                                         <Button Content="{DynamicResource Loc.Tasks.Retry}" IsVisible="{Binding CanRetry}"
