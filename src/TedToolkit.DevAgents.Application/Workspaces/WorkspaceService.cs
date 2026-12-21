@@ -1873,7 +1873,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
     }
 
@@ -1886,7 +1886,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
     }
 

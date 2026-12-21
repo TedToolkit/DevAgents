@@ -80,6 +80,18 @@ internal sealed partial class MainWindow : SukiWindow
         ChatPanelScroll.ScrollToHome();
     }
 
+    private async void OpenPublishedIssue(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatDecisionItem { Decision.Issue.Url: { } url, }, }
+            || url.Scheme != Uri.UriSchemeHttps || !string.Equals(url.Host, "github.com", StringComparison.OrdinalIgnoreCase)
+            || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
+    }
+
     private async void OnClosing(object? sender, WindowClosingEventArgs args)
     {
         if (_readyToClose)

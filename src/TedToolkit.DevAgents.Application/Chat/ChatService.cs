@@ -56,6 +56,11 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             throw new ArgumentException("Unknown Chat intent.", nameof(intent));
         }
 
+        if (intent == ChatIntent.PrepareIssue && context.Project.Provider != RepositoryPlatform.GitHub)
+        {
+            throw new InvalidOperationException("Chat Issue publication currently supports GitHub Projects.");
+        }
+
         var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {

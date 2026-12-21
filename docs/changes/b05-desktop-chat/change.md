@@ -9,7 +9,7 @@
 - Priority: P0
 - Source: [Issue #34](https://github.com/TedToolkit/DevAgents/issues/34), B05 in the [development roadmap](../../development-plan.md), [checkpoint #2](https://github.com/TedToolkit/DevAgents/issues/2).
 - Baseline: `development` at `6332184cced9474e1154954c751c5b932e97dd51`.
-- Implementation integration baseline: `081715d6378dc7302d5a172cf58e260dfaf95507` (includes #32 logging and #33 release automation).
+- Implementation integration baseline: `081715d6378dc7302d5a172cf58e260dfaf95507` (includes #32 logging and #33 release automation), followed by `b92ccc7` (#41 GitLab registration and synchronization).
 - Governing records: [product design](../../product/design.md), [engineering principles](../../principles/README.md), [orchestration architecture](../../architecture/project-task-orchestration.md), [ADR-002](../../adr/ADR-002-agent-behavior-constraints.md).
 <!-- approval-source: maintainer 2026-12-21: approved explicit Desktop decision-card authority, immutable same-ID Task revisions with B04 verification, and operation-sensitive revision invalidation; delegated remaining design decisions and requested proceeding to a visible implementation. Independently reviewed amendment SHA256 9FF4D15D39C07B72BCE6C8C136E91881E5C872B73F09AB0C5856DBE724FD4579. Issue #34 published. -->
 <!-- candidate-binding: commit:c48ae5fc697601b01336f8348c4faf57403aa39a -->

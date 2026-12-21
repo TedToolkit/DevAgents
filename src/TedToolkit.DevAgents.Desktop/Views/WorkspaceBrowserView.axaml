@@ -397,7 +397,9 @@
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
-                            <TextBlock Text="{Binding PreparationDetail}" TextWrapping="Wrap" />
+                            <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <TextBlock Text="{Binding PreparationDetail}" TextWrapping="Wrap" />
+                            </ScrollViewer>
                             <Button x:Name="RetryPreparationButton" Content="{DynamicResource Loc.Tasks.Retry}" Command="{Binding RetryPreparationCommand}" IsEnabled="{Binding CanRetryPreparation}" HorizontalAlignment="Left" />
                         </StackPanel>
                         <ScrollViewer Grid.Row="4">
