@@ -48,6 +48,19 @@ internal sealed class ProjectGuidanceTests
     }
 
     [Test]
+    public async Task ExplicitInspectionUsesEffectiveGitRemoteAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "remote", "add", "origin", "https://github.com/owner/repo.git").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "config", "--local", "url.https://github.com/other/.insteadOf", "https://github.com/owner/")
+            .ConfigureAwait(false);
+        var inspector = new GitCheckoutInspector();
+        var checkout = await inspector.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(checkout.Remotes.Single().FullName).IsEqualTo("other/repo");
+    }
+
+    [Test]
     public async Task DiscoveryFindsNestedGitRootsAndRootManifestStaysInGitMetadataAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -171,6 +184,41 @@ internal sealed class ProjectGuidanceTests
             RepositoryPlatform.GitHub, "https://secret@github.com/owner/repo.git",
             CancellationToken.None)).Throws<ArgumentException>();
         await Assert.That((await GitAsync(fixture.Checkout, "remote").ConfigureAwait(false)).Trim()).IsEqualTo("");
+    }
+
+    /// <summary>
+    /// Task preparation reads required committed guidance without changing a dirty checkout.
+    /// </summary>
+    [Test]
+    public async Task ReadPreparationGuidanceUsesExactCommitAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        string[] required =
+        [
+            "docs/product/README.md", "docs/principles/README.md", "docs/architecture/README.md",
+            "docs/development/commits.md", "docs/development/verification.md", "build/verify.ps1",
+        ];
+        foreach (var file in required)
+        {
+            var path = Path.Combine(fixture.Checkout, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, "Committed " + file).ConfigureAwait(false);
+        }
+
+        await GitAsync(fixture.Checkout, "add", ".").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false",
+            "commit", "-m", "Committed preparation context").ConfigureAwait(false);
+        var revision = (await GitAsync(fixture.Checkout, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
+        var modified = Path.Combine(fixture.Checkout, required[0]);
+        await File.WriteAllTextAsync(modified, "Uncommitted edit").ConfigureAwait(false);
+        var before = await GitAsync(fixture.Checkout, "status", "--porcelain").ConfigureAwait(false);
+        var inspector = new GitCheckoutInspector();
+        var context = await inspector.ReadGuidanceAsync(fixture.Checkout, "main", revision, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(context.Count).IsEqualTo(required.Length);
+        await Assert.That(context[required[0]]).IsEqualTo("Committed " + required[0]);
+        await Assert.That(await GitAsync(fixture.Checkout, "status", "--porcelain").ConfigureAwait(false)).IsEqualTo(before);
+        await Assert.That(await File.ReadAllTextAsync(modified).ConfigureAwait(false)).IsEqualTo("Uncommitted edit");
     }
 
     private static async Task<string> GitAsync(string checkout, params string[] arguments)

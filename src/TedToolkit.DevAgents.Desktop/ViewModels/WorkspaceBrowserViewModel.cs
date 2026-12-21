@@ -23,6 +23,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 {
     private readonly IWorkspaceService _workspace;
 
+    private readonly ITaskService? _taskService;
+
     private bool _applying;
 
     private bool _running;
@@ -35,9 +37,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private Task _settingsSave = Task.CompletedTask;
 
-    public WorkspaceBrowserViewModel(IWorkspaceService workspace)
+    public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null)
     {
         _workspace = workspace;
+        _taskService = tasks;
         RefreshLocalization();
     }
 
@@ -520,6 +523,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             OnPropertyChanged(nameof(ScopeSubgroups));
             OnPropertyChanged(nameof(HasScopeSubgroups));
             OnPropertyChanged(nameof(VisibleProjectGroups));
+            RefreshTaskLocalization();
         }
         finally
         {
@@ -915,14 +919,26 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             ?? (Remotes.Count == 0 ? "" : Localization.Workspace.ConnectGitHubToSync);
     }
 
-    partial void OnSelectedProjectChanged(ProjectObservation? value)
+    partial void OnSelectedProjectChanged(ProjectObservation? oldValue, ProjectObservation? newValue)
     {
+        var value = newValue;
         if (!_applying)
         {
             ApplySettings(value);
         }
 
+        if (oldValue?.Registration.Identity != value?.Registration.Identity)
+        {
+            PreparationSelection = [];
+            ClearTaskData();
+            PreparationMessage = "";
+        }
+
         FilterIssues();
+        OnPropertyChanged(nameof(CanPrepareIssues));
+        OnPropertyChanged(nameof(CanQueueTask));
+        OnPropertyChanged(nameof(CanRetryPreparation));
+        _ = LoadTaskDataAsync();
     }
 
     partial void OnSelectedIssueStateFilterChanged(LocalizedOption<string?>? value)

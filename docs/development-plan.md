@@ -23,7 +23,7 @@ Initial operation is intentionally bounded to the registered DevAgents repositor
 
 ## Bootstrap Issues
 
-The identifiers B01–B11 are local planning references. The first approved batch has been published as [B01 — #4](https://github.com/TedToolkit/DevAgents/issues/4), [B02 — #5](https://github.com/TedToolkit/DevAgents/issues/5) and [B03 — #6](https://github.com/TedToolkit/DevAgents/issues/6), assigned to the connected maintainer. Each row defines a standalone Issue with an independently useful and verifiable outcome. Future roadmap references receive native Issue identities when the maintainer approves publication. The named prerequisites are completion outcomes consumed by the dependent Issue. Work may be scheduled concurrently only when those prerequisites and shared-file integration constraints permit.
+The identifiers B01–B11 are local planning references. The approved bootstrap Issues are [B01 — #4](https://github.com/TedToolkit/DevAgents/issues/4), [B02 — #5](https://github.com/TedToolkit/DevAgents/issues/5), [B03 — #6](https://github.com/TedToolkit/DevAgents/issues/6) and [B04 — #14](https://github.com/TedToolkit/DevAgents/issues/14), assigned to the connected maintainer. Each row defines a standalone Issue with an independently useful and verifiable outcome. Future roadmap references receive native Issue identities when the maintainer approves publication. The named prerequisites are completion outcomes consumed by the dependent Issue. Work may be scheduled concurrently only when those prerequisites and shared-file integration constraints permit.
 
 | ID | Proposed Issue title | Delivery outcome and acceptance boundary | Prerequisites |
 | --- | --- | --- | --- |

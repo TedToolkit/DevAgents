@@ -8,7 +8,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
-using TedToolkit.DevAgents.Desktop.Models;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Desktop.ViewModels;
 
 namespace TedToolkit.DevAgents.Desktop.Views;
@@ -28,6 +28,27 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         }
 
         model.SelectEntryCommand.Execute(entry);
+    }
+
+    private void IssueSelectionChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not ListBox list)
+        {
+            return;
+        }
+
+        model.PreparationSelection = list.SelectedItems?.OfType<ObservedIssue>().ToArray() ?? Array.Empty<ObservedIssue>();
+    }
+
+    private void OpenTask(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: TaskOverview task, })
+        {
+            return;
+        }
+
+        model.SelectedTask = task;
+        ProjectTabs.SelectedIndex = 1;
     }
 
     private async void OpenIssue(object? sender, RoutedEventArgs args)

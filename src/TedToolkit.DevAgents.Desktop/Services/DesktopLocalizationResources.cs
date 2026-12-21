@@ -39,6 +39,11 @@ internal static class DesktopLocalizationResources
         return new()
         {
             [MARKER_KEY] = true,
+            ["Loc.Tasks.PrepareAndQueue"] = Localization.Tasks.PrepareAndQueue,
+            ["Loc.Tasks.PrepareOnly"] = Localization.Tasks.PrepareOnly,
+            ["Loc.Tasks.Queue"] = Localization.Tasks.Queue,
+            ["Loc.Tasks.Requests"] = Localization.Tasks.Requests,
+            ["Loc.Tasks.Retry"] = Localization.Tasks.Retry,
             ["Loc.Common.AppName"] = Localization.Common.AppName,
             ["Loc.Common.Missing"] = Localization.Common.Missing,
             ["Loc.Common.Present"] = Localization.Common.Present,

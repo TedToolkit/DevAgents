@@ -1,0 +1,192 @@
+// -----------------------------------------------------------------------
+// <copyright file="PreparationControlsTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+
+using Avalonia.Controls;
+using Avalonia.Threading;
+
+using CommunityToolkit.Mvvm.Input;
+
+using TedToolkit.DevAgents.Application.Agents;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Runtimes;
+using TedToolkit.DevAgents.Application.Tasks;
+using TedToolkit.DevAgents.Desktop;
+using TedToolkit.DevAgents.Desktop.ViewModels;
+using TedToolkit.DevAgents.Desktop.Views;
+using TedToolkit.DevAgents.Infrastructure.Tasks;
+
+namespace TedToolkit.DevAgents.Tests.TaskDesktopTests;
+
+internal sealed class PreparationControlsTests
+{
+    /// <summary>
+    /// Production controls select multiple native Issues, prepare their shared Task, and explicitly queue it.
+    /// </summary>
+    [Test]
+    public async Task SharedTaskCanBePreparedAndQueuedAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var original = fixture.Issues.Single();
+        fixture.Issues = [original, original with { Id = 92, Number = 2, Title = "Related work", },];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var sources = fixture.Service.State.Projects.Single().Issues.Issues;
+        var proposal = new PlannerProposal(sources.Select(source => new PlannerProposal.Inventory(source.Issue.Id, source.Revision,
+                [new("requirement", "Shared outcome"),
+                    new("frame", "Existing behavior stays intact", Kind: TaskCriterionKind.Frame),])).ToArray(),
+            [new("delivery", "development", "Shared delivery", "Shared outcome", "Project", ["Scope",], ["TDD",],
+                [new("criterion", "Observable result", "Run verification"),
+                    new("frame", "Existing behavior stays intact", "Run regressions", TaskCriterionKind.Frame),], "main",
+                sources.SelectMany(source => new PlannerProposal.Allocation[]
+                {
+                    new(source.Issue.Id, source.Revision, "requirement", ["criterion",]),
+                    new(source.Issue.Id, source.Revision, "frame", ["frame",]),
+                }).ToArray(), [], "Verified delivery"),], [], [], "Related Issues share one Task.");
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
+        };
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
+            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service, tasks: service);
+            var browser = new WorkspaceBrowserView() { DataContext = model, };
+            var window = new Window() { Content = browser, };
+            window.Show();
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                model.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+                Dispatcher.UIThread.RunJobs();
+                var issueList = browser.FindControl<ListBox>("IssueList")!;
+                issueList.SelectAll();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.PreparationSelection.Count).IsEqualTo(2);
+                var prepare = browser.FindControl<Button>("PrepareOnlyButton")!;
+                await Assert.That(prepare.IsEnabled).IsTrue();
+                await ((IAsyncRelayCommand)prepare.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.ProjectTasks.Count).IsEqualTo(1);
+                await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.VerifiedByHarness, StringComparison.Ordinal))
+                    .IsTrue();
+                await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.AssessedByPlanner, StringComparison.Ordinal))
+                    .IsTrue();
+                var task = model.ProjectTasks.Single().Task;
+                await Assert.That(task.Current.Sources.Count).IsEqualTo(2);
+                await Assert.That(task.QueueOrder).IsNull();
+
+                issueList.SelectedItems!.Clear();
+                issueList.SelectedIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+                var prepareAndQueue = browser.FindControl<Button>("PrepareAndQueueButton")!;
+                await ((IAsyncRelayCommand)prepareAndQueue.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.ProjectTasks.Single().Task.QueueOrder).IsNull();
+
+                browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;
+                browser.FindControl<ListBox>("TaskList")!.SelectedIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.TaskDetail.Contains("Observable result", StringComparison.Ordinal)).IsTrue();
+                await Assert.That(model.TaskDetail.Contains("Existing behavior stays intact", StringComparison.Ordinal)).IsTrue();
+                var queue = browser.FindControl<Button>("QueueTaskButton")!;
+                await Assert.That(queue.IsEnabled).IsTrue();
+                await ((IAsyncRelayCommand)queue.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(true);
+                await Assert.That(view.Tasks.Single().Task.Id).IsEqualTo(task.Id);
+                await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNotNull();
+                await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Reopened production controls retain clarification and retry against the current selected Issue revision.
+    /// </summary>
+    [Test]
+    public async Task ReopensAndRetriesClarificationAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var plan = new PlannerProposal([new(source.Issue.Id, source.Revision, [new("requirement", "Missing outcome"),]),], [], [],
+            [new(source.Issue.Id, source.Revision, "requirement", "What outcome is required?"),], "Clarify");
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(plan, PlannerJsonContext.Default.PlannerProposal),
+        };
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var path = Path.Combine(fixture.Root, "task-state");
+        var agents = new AgentWorkflow(runtimeFixture, runtime);
+        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
+        var initial = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(initial.Status).IsEqualTo(PreparationStatus.NeedsInput);
+
+        fixture.Issues = [source.Issue with { Body = "Clarified requirements", },];
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var current = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var completed = new PlannerProposal([new(current.Issue.Id, current.Revision, [new("requirement", "Clarified outcome"),]),],
+            [new("delivery", "development", "Clarified delivery", "Clarified outcome", "Context", ["Scope",], ["TDD",],
+                [new("criterion", "Result verified", "Verification"),], "main",
+                [new(current.Issue.Id, current.Revision, "requirement", ["criterion",]),], [], "Delivery"),], [], [], "Resolved");
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = JsonSerializer.Serialize(completed, PlannerJsonContext.Default.PlannerProposal),
+        };
+        var reopened = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service, tasks: reopened);
+            var browser = new WorkspaceBrowserView() { DataContext = model, };
+            var window = new Window() { Content = browser, };
+            window.Show();
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                model.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+                for (var attempt = 0; attempt < 100 && model.PreparationRequests.Count == 0; attempt++)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;
+                browser.FindControl<ComboBox>("PreparationRequests")!.SelectedIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.PreparationDetail.Contains("What outcome is required?", StringComparison.Ordinal)).IsTrue();
+                var retry = browser.FindControl<Button>("RetryPreparationButton")!;
+                await Assert.That(retry.IsEnabled).IsTrue();
+                await ((IAsyncRelayCommand)retry.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                var task = model.ProjectTasks.Single().Task;
+                await Assert.That(task.Current.Sources.Single().Source.Revision).IsEqualTo(current.Revision);
+                await Assert.That(task.QueueOrder).IsNull();
+                await Assert.That(model.PreparationRequests.Count).IsEqualTo(2);
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+}

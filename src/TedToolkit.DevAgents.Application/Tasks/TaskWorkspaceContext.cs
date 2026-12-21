@@ -1,0 +1,13 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskWorkspaceContext.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
+namespace TedToolkit.DevAgents.Application.Tasks;
+
+internal sealed record TaskWorkspaceContext(Guid WorkspaceId, string Root, ProjectRegistration Registration, string ManifestRevision,
+    object Slot, string CredentialFingerprint, string WorkingDirectory, IReadOnlyList<ObservedIssue> Sources, TaskBranchContext Target);

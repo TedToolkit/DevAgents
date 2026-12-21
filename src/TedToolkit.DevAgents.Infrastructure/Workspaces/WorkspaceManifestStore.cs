@@ -29,6 +29,14 @@ public sealed class WorkspaceManifestStore : IWorkspaceManifestStore
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, false), },
     };
 
+    public async Task<IAsyncDisposable> ClaimAsync(string root, CancellationToken cancellationToken)
+    {
+        var directory = await GitCheckoutInspector.WorkspaceMetadataDirectoryAsync(root, cancellationToken).ConfigureAwait(false);
+        var lockPath = Path.Combine(directory, FILE_NAME + ".lock");
+        EnsureOrdinaryFile(lockPath);
+        return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    }
+
     public async Task<WorkspaceDocument?> ReadAsync(string root, CancellationToken cancellationToken)
     {
         var directory = await GitCheckoutInspector.WorkspaceMetadataDirectoryAsync(root, cancellationToken).ConfigureAwait(false);

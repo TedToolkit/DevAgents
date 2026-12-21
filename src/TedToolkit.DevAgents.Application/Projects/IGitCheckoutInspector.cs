@@ -18,5 +18,8 @@ public interface IGitCheckoutInspector
     Task<GitCheckout> ConfigureRemoteAsync(string root, string checkout, RepositoryPlatform provider, string address,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyDictionary<string, string>> ReadGuidanceAsync(string checkout, string branch, string revision,
+        CancellationToken cancellationToken);
+
     Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision, CancellationToken cancellationToken);
 }

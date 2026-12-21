@@ -34,6 +34,13 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(provider.GetRequiredService<IAgentService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IRepositoryService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IIssueService>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<ITaskService>()).IsNotNull();
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var workspace = provider.GetRequiredService<Desktop.ViewModels.WorkspaceViewModel>();
+            await Assert.That(workspace.Browser.HasTaskPreparation).IsTrue();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(provider.GetRequiredService<IEngineeringToolsService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IAgentRuntime>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<CommandLineApplication>()).IsNotNull();

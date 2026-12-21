@@ -1,0 +1,13 @@
+// -----------------------------------------------------------------------
+// <copyright file="PreparationAttempt.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
+
+public sealed record PreparationAttempt(DateTimeOffset StartedAt, RuntimeKind? Runtime, string? ModelId,
+    string? SessionId, string? RunId, string? Diagnostic, string? ReasoningEffort = null,
+    IReadOnlyList<AgentToolCall>? ToolCalls = null, IReadOnlyList<PreparationTarget>? Targets = null,
+    string? StructuredProposal = null);

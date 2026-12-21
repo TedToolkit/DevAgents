@@ -47,6 +47,8 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
 
     public AgentRunRequest? LastRequest { get; private set; }
 
+    public Func<AgentRunRequest, CancellationToken, Task<AgentRunResult>>? RunHook { get; set; }
+
     public AgentRunResult Result { get; set; } = new(RuntimeKind.Codex, "model-a", "high", "session", "turn",
         AgentRunStatus.Completed, false, "response", [new AgentToolCall("passenger", "workspace", AgentRunStatus.Completed),], null);
 
@@ -85,7 +87,7 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
         RunCalls++;
         LastRequest = request;
         progress?.Report(new AgentRunEvent("response"));
-        return Task.FromResult(Result);
+        return RunHook?.Invoke(request, cancellationToken) ?? Task.FromResult(Result);
     }
 
     public RuntimePreference Read()
