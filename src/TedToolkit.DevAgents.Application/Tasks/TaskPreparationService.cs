@@ -32,7 +32,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         RequireScope(scope);
         await workspace.CheckChatTextAsync(scope, text, cancellationToken).ConfigureAwait(false);
-        if (scope.TaskId is not null || scope.PreparationId is not { } requestId || messageId == Guid.Empty)
+        if (scope.TaskId is not null || scope.IssueId is not null || scope.PreparationId is not { } requestId || messageId == Guid.Empty)
         {
             throw new InvalidOperationException("Select the unresolved preparation in its owning Chat.");
         }
@@ -68,7 +68,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         }
 
         var context = await workspace.CaptureTaskContextAsync(scope.Project, request.Sources, cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != scope.WorkspaceId || context.Target.Branch != request.EffectiveTarget)
+        if ((context.WorkspaceId != scope.WorkspaceId && context.Registration.ProjectStateId != scope.WorkspaceId)
+            || context.Target.Branch != request.EffectiveTarget)
         {
             throw new InvalidOperationException("The preparation Project or target changed. Refresh before clarifying.");
         }
@@ -305,7 +306,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         }
     }
 
-    public async Task QueueAsync(RepositoryIdentity project, Guid id, CancellationToken cancellationToken)
+    public async Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
         var location = ProjectLocation(workspace.State, project);
@@ -535,7 +536,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     private void RequireScope(ChatContext scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        if (ProjectLocation(workspace.State, scope.Project).WorkspaceId == scope.WorkspaceId)
+        var location = ProjectLocation(workspace.State, scope.Project);
+        if (location.WorkspaceId == scope.WorkspaceId || location.ProjectStateId == scope.WorkspaceId)
         {
             return;
         }
@@ -545,7 +547,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
 
     private static PreparedTask ScopedTask(TaskProjectData data, ChatContext scope)
     {
-        if (scope.TaskId is not { } taskId || scope.PreparationId is not null)
+        if (scope.TaskId is not { } taskId || scope.PreparationId is not null || scope.IssueId is not null)
         {
             throw new InvalidOperationException("Select a Task in its owning Chat.");
         }
@@ -559,7 +561,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     {
         var context = await workspace.CaptureTaskContextAsync(scope.Project, task.Current.Sources.Select(item => item.Source).ToArray(),
             cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != scope.WorkspaceId)
+        if (context.WorkspaceId != scope.WorkspaceId && context.Registration.ProjectStateId != scope.WorkspaceId)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }

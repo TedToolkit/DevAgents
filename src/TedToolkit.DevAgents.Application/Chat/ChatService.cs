@@ -563,7 +563,7 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         var manifest = workspace.State.Manifest;
         if (manifest is null || manifest.Projects.FirstOrDefault(item => item.Identity == context.Project) is not { } project
             || (manifest.WorkspaceId != context.WorkspaceId && project.ProjectStateId != context.WorkspaceId)
-            || context.TaskId == Guid.Empty || context.PreparationId == Guid.Empty
+            || context.TaskId is <= 0 || context.PreparationId == Guid.Empty
             || context.IssueId is <= 0
             || (context.TaskId is not null && (context.PreparationId is not null || context.IssueId is not null))
             || (context.PreparationId is not null && context.IssueId is not null))

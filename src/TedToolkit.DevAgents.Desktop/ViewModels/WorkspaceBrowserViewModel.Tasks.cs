@@ -195,7 +195,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             foreach (var prerequisite in definition.Prerequisites)
             {
                 var reference = ProjectTasks.FirstOrDefault(item => item.Task.Id == prerequisite.TaskId)?.Task.Reference
-                    ?? prerequisite.ExternalIssue ?? prerequisite.TaskId?.ToString();
+                    ?? prerequisite.ExternalIssue ?? prerequisite.TaskId?.ToString(CultureInfo.InvariantCulture);
                 text.AppendLine(CultureInfo.CurrentCulture, $"• {reference}: {prerequisite.RequiredOutcome}");
             }
 
@@ -262,7 +262,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 foreach (var revision in receipt.TaskRevisions)
                 {
                     var reference = ProjectTasks.FirstOrDefault(item => item.Task.Id == revision.TaskId)?.Task.Reference
-                        ?? revision.TaskId.ToString("N");
+                        ?? new ProjectObjectReference(ProjectObjectKind.Task, revision.TaskId).ToString();
                     text.AppendLine(CultureInfo.CurrentCulture, $"{reference} · r{revision.DefinitionRevision}");
                 }
 

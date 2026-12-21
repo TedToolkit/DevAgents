@@ -36,7 +36,8 @@ public sealed class TaskProjectStore : ITaskProjectStore
         CancellationToken cancellationToken)
     {
         var path = LocalPath(checkout);
-        if (!File.Exists(path) && File.Exists(PathFor(projectStateId, project)))
+        if ((!File.Exists(path) && File.Exists(PathFor(projectStateId, project)))
+            || await IsLegacyAsync(path, cancellationToken).ConfigureAwait(false))
         {
             var migration = await ClaimAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
             await migration.DisposeAsync().ConfigureAwait(false);
@@ -45,9 +46,16 @@ public sealed class TaskProjectStore : ITaskProjectStore
         return await ReadCoreAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false);
     }
 
-    internal Task<TaskProjectData> ReadAsync(in Guid workspaceId, RepositoryIdentity project, in CancellationToken cancellationToken)
+    internal async Task<TaskProjectData> ReadAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken)
     {
-        return ReadCoreAsync(PathFor(workspaceId, project), workspaceId, project, cancellationToken);
+        var path = PathFor(workspaceId, project);
+        if (await IsLegacyAsync(path, cancellationToken).ConfigureAwait(false))
+        {
+            var migration = await ClaimAsync(workspaceId, project, cancellationToken).ConfigureAwait(false);
+            await migration.DisposeAsync().ConfigureAwait(false);
+        }
+
+        return await ReadCoreAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
@@ -109,6 +117,11 @@ public sealed class TaskProjectStore : ITaskProjectStore
             }
 
             var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
+            if (await IsLegacyAsync(path, cancellationToken).ConfigureAwait(false))
+            {
+                await WriteMigrationAsync(path, data, cancellationToken).ConfigureAwait(false);
+            }
+
             return new ProjectClaim(path, claim, data);
         }
         catch
@@ -200,15 +213,81 @@ public sealed class TaskProjectStore : ITaskProjectStore
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var version)
             || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var schema)
-            || schema != TaskProjectData.CURRENT_SCHEMA_VERSION)
+            || schema is not (2 or TaskProjectData.CURRENT_SCHEMA_VERSION))
         {
             throw new InvalidDataException("Task state uses an unsupported schema. The existing file has been preserved.");
         }
 
-        var data = root.Deserialize(TaskProjectJsonContext.Default.TaskProjectData)
+        var data = (schema == 2 ? LegacyTaskState.UpgradeTaskState(root).Deserialize(TaskProjectJsonContext.Default.TaskProjectData)
+                : root.Deserialize(TaskProjectJsonContext.Default.TaskProjectData))
             ?? throw new InvalidDataException("Task state is empty.");
         TaskProjectData.Validate(data, workspaceId, project);
         return data;
+    }
+
+    private static async Task<bool> IsLegacyAsync(string path, CancellationToken cancellationToken)
+    {
+        EnsureOrdinaryFile(path);
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        await using var lifetime = stream.ConfigureAwait(false);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return document.RootElement.ValueKind == JsonValueKind.Object
+            && document.RootElement.TryGetProperty("schemaVersion", out var version)
+            && version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var schema) && schema == 2;
+    }
+
+    private static async Task WriteMigrationAsync(string path, TaskProjectData data, CancellationToken cancellationToken)
+    {
+        var backup = path + ".v2";
+        EnsureOrdinaryFile(backup);
+        if (!File.Exists(backup))
+        {
+            var backupTemporary = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.Copy(path, backupTemporary);
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(backupTemporary, backup);
+            }
+            finally
+            {
+                File.Delete(backupTemporary);
+            }
+        }
+        else
+        {
+            var sourceBytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+            var backupBytes = await File.ReadAllBytesAsync(backup, cancellationToken).ConfigureAwait(false);
+            if (!sourceBytes.AsSpan().SequenceEqual(backupBytes))
+            {
+                throw new InvalidDataException("The retained v2 Task state differs from the current migration source.");
+            }
+        }
+
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
+                FileOptions.Asynchronous | FileOptions.WriteThrough);
+            await using (stream.ConfigureAwait(false))
+            {
+                await JsonSerializer.SerializeAsync(stream, data, TaskProjectJsonContext.Default.TaskProjectData, cancellationToken)
+                    .ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporary, path, true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 
     private static void EnsureOrdinaryFile(string path)
