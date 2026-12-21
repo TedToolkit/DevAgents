@@ -1,0 +1,82 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Runtimes;
+
+namespace TedToolkit.DevAgents.Infrastructure.Agents;
+
+[Singleton<IRuntimePreferenceStore>]
+public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options) : IRuntimePreferenceStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        WriteIndented = true,
+    };
+
+    public RuntimePreference Read()
+    {
+        // Open the file directly so access errors are not mistaken for a missing first-run preference.
+        try
+        {
+            using var stream = File.OpenRead(options.Path);
+            using var document = JsonDocument.Parse(stream);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("runtime", out _)
+                || !root.TryGetProperty("modelId", out _) || !root.TryGetProperty("reasoningEffort", out _))
+            {
+                throw new JsonException("The runtime preference is incomplete.");
+            }
+
+            var preference = root.Deserialize<RuntimePreference>(JsonOptions)
+                ?? throw new JsonException("Runtime preference is empty.");
+            Validate(preference);
+            return preference;
+        }
+        catch (FileNotFoundException)
+        {
+            return new();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return new();
+        }
+    }
+
+    public void Write(RuntimePreference preference)
+    {
+        ArgumentNullException.ThrowIfNull(preference);
+        Validate(preference);
+        var destination = Path.GetFullPath(options.Path);
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(stream, preference, JsonOptions);
+                stream.Flush(true);
+            }
+
+            File.Move(temporary, destination, true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    private static void Validate(RuntimePreference preference)
+    {
+        if (Enum.IsDefined(preference.Runtime)
+            && (preference.ModelId is null || !string.IsNullOrWhiteSpace(preference.ModelId))
+            && (preference.ReasoningEffort is null || !string.IsNullOrWhiteSpace(preference.ReasoningEffort)))
+        {
+            return;
+        }
+
+        throw new JsonException("The runtime preference is invalid.");
+    }
+}

@@ -4,34 +4,42 @@ An autonomous software development and repository management application for ind
 
 ## Getting started
 
-Prerequisites: .NET 11 SDK, Git, the official Codex CLI signed in with a ChatGPT account, and Passenger IDE.
+Prerequisites: .NET 11 SDK, Git, the official Codex CLI, a ChatGPT subscription account, and Passenger IDE.
 
 ```shell
 dotnet restore
 dotnet build -c Release
-dotnet run --project src/TedToolkit.DevAgents.Desktop
+dotnet run --project src/TedToolkit.DevAgents
 ```
 
-The Avalonia desktop window uses SukiUI for a consistent interface and lets you check the Codex connection, inspect a GitHub or GitLab repository, analyze a local workspace, and create a repository issue from a development objective.
+The production Avalonia desktop uses the prototype-style workspace shell with native title bar navigation, a collapsible Projects panel, central workspace, persistent Chat, and status bar. Unimplemented project registration and tasks are empty until those capabilities are delivered. The app lets you open Agents settings, sign in with ChatGPT, discover selectable models and quota windows, check the Codex connection, inspect a GitHub or GitLab repository, analyze a local workspace, and create a repository issue from a development objective.
 
-The host uses the `codex` executable on PATH by default. Set `DEVAGENTS_CODEX_EXECUTABLE` to select a different official CLI installation. Use `codex login` for ChatGPT subscription access. Passenger uses its standard platform installation path, or `DEVAGENTS_PASSENGER_EXECUTABLE` when installed elsewhere. DevAgents uses `JKToolKit.CodexSDK` to connect to the installed Codex and configures Passenger MCP for each dispatched workspace.
+The host discovers the installed Codex CLI through the SDK and the registered Codex desktop package on Windows. Set `DEVAGENTS_CODEX_EXECUTABLE` to select a specific official CLI installation. Use Sign in in Agents settings or the official `codex login` command for ChatGPT subscription access. Model and reasoning-effort preferences are stored in the host-local DevAgents runtime settings file; authentication remains owned by Codex. Passenger uses its standard platform installation path, or `DEVAGENTS_PASSENGER_EXECUTABLE` when installed elsewhere. DevAgents uses `JKToolKit.CodexSDK` to connect to the installed Codex and configures Passenger MCP for each dispatched workspace.
 
 - [Passenger](https://github.com/Zaneris/passenger)
 - [JKToolKit.CodexSDK](https://github.com/JKamsker/JKToolKit.CodexSDK)
 - [SukiUI](https://github.com/kikipoulet/SukiUI)
 
+### Subscription runtime settings
+
+The Agents settings dialog uses the native Codex account and model catalog. Runtime default delegates the model and reasoning effort to the installed runtime. An explicit preference that disappears from the catalog remains visible and blocks new runs until changed. Preferences apply immediately and survive restart; authentication credentials are never stored in the DevAgents settings file.
+
+The status bar shows observed quota windows and exposes reset times and freshness in its tooltip and settings dialog. Unavailable observations remain unknown or stale. DevAgents checks native subscription authentication, the official first-party provider, selected profile, and included-only usage authority before a turn. A zero native spend cap with consistent no-credit evidence can establish additional-paid-usage exclusion; unsupported or ambiguous paid fallback blocks execution. DevAgents does not purchase credits, consume usage resets, or select API-key billing. When additional paid usage cannot be ruled out, the user must inspect the account's billing settings before execution can proceed.
+
+`--check-codex` reads connection and capabilities without starting a model turn. It reports an unavailable dispatch separately from a connected subscription.
+
 The command-line host also provides the following operations:
 
 ```shell
-dotnet run --project src/TedToolkit.DevAgents.Desktop -- --check-codex
-dotnet run --project src/TedToolkit.DevAgents.Desktop -- --analyze "/absolute/path/to/repository" "Summarize this repository's current architecture."
-dotnet run --project src/TedToolkit.DevAgents.Desktop -- --create-issue GitHub https://api.github.com/ owner/project DEVAGENTS_GITHUB_TOKEN "/absolute/path/to/repository" "Plan the issue-to-draft delivery workflow."
+dotnet run --project src/TedToolkit.DevAgents -- --check-codex
+dotnet run --project src/TedToolkit.DevAgents -- --analyze "/absolute/path/to/repository" "Summarize this repository's current architecture."
+dotnet run --project src/TedToolkit.DevAgents -- --create-issue GitHub https://api.github.com/ owner/project DEVAGENTS_GITHUB_TOKEN "/absolute/path/to/repository" "Plan the issue-to-draft delivery workflow."
 ```
 
 To explore the proposed product experience using illustrative local data and presentation-only interactions:
 
 ```shell
-dotnet run --project src/TedToolkit.DevAgents.Desktop -- --prototype
+dotnet run --project src/TedToolkit.DevAgents -- --prototype
 ```
 
 The prototype includes provider-native namespace and subgroup navigation, many-to-many Issue and Task relationships, dependencies, structured definitions and acceptance criteria, iterative agent workflows, project and task conversations, issue triage within tasks, delivery evidence, discovery, guided repository setup, collaborator reviews, configurable agent roles and scoped engineering rules. DevAgents is written in C#/.NET, and managed repositories may define their own technologies. The prototype is intended for iterative design review.

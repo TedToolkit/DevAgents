@@ -1,0 +1,134 @@
+using System.Globalization;
+using System.Text.Json;
+
+using JKToolKit.CodexSDK.AppServer;
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
+namespace TedToolkit.DevAgents.Infrastructure.Agents;
+
+internal static class CodexUsageMapping
+{
+    public static RuntimeUsage Map(AccountRateLimitsReadResult result, in DateTimeOffset observedAt)
+    {
+        var windows = new List<UsageWindow>();
+        if (result.RateLimitsByLimitId is { Count: > 0, } buckets)
+        {
+            foreach (var bucket in buckets)
+            {
+                AddWindows(windows, bucket.Key, bucket.Value);
+            }
+        }
+        else
+        {
+            AddWindows(windows, "codex", result.RateLimits);
+        }
+
+        var included = result.OrdinaryUsageAllowed;
+        if (result.RateLimitsByLimitId is { } limits && limits.TryGetValue("codex", out var ordinary))
+        {
+            included ??= ReadReached(ordinary) ? false : null;
+        }
+
+        included ??= ReadReached(result.RateLimits) ? false : null;
+        var paidExcluded = !string.IsNullOrWhiteSpace(result.AccountId) && HasZeroSpendCap(result.RateLimits);
+        if (result.RateLimitsByLimitId is { Count: > 0, } mapped)
+        {
+            paidExcluded &= mapped.TryGetValue("codex", out var primary) && HasZeroSpendCap(primary)
+                && !mapped.Values.Any(bucket => HasConflictingPaidEvidence(bucket));
+        }
+
+        return new(windows.Count > 0 ? ObservationState.Current : ObservationState.Unknown,
+            observedAt, windows, included, paidExcluded, observedAt);
+    }
+
+    public static bool HasConflictingPaidEvidence(in JsonElement bucket)
+    {
+        if (TryProperty(bucket, "credits", out var credits))
+        {
+            if ((TryProperty(credits, "hasCredits", out var available) && available.ValueKind == JsonValueKind.True)
+                || (TryProperty(credits, "unlimited", out var unlimited) && unlimited.ValueKind == JsonValueKind.True)
+                || (TryProperty(credits, "balance", out var balance) && balance.ValueKind != JsonValueKind.Null && !IsZero(balance)))
+            {
+                return true;
+            }
+        }
+
+        return TryProperty(bucket, "individualLimit", out var limit)
+            && (limit.ValueKind == JsonValueKind.Null || !TryProperty(limit, "limit", out var amount) || !IsZero(amount)
+                || !TryProperty(bucket, "spendControlReached", out var reached) || reached.ValueKind != JsonValueKind.True);
+    }
+
+    private static bool ReadReached(in JsonElement bucket)
+    {
+        return TryProperty(bucket, "rateLimitReachedType", out var reached) && reached.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(reached.GetString());
+    }
+
+    /// <summary>Determines whether native policy establishes an enforceable zero spend cap.</summary>
+    private static bool HasZeroSpendCap(in JsonElement bucket)
+    {
+        if (!TryProperty(bucket, "spendControlReached", out var reached) || reached.ValueKind != JsonValueKind.True
+            || !TryProperty(bucket, "individualLimit", out var limit)
+            || !TryProperty(limit, "limit", out var amount)
+            || !IsZero(amount) || !TryProperty(bucket, "credits", out var credits)
+            || !TryProperty(credits, "hasCredits", out var hasCredits) || hasCredits.ValueKind != JsonValueKind.False
+            || !TryProperty(credits, "unlimited", out var unlimited) || unlimited.ValueKind != JsonValueKind.False)
+        {
+            return false;
+        }
+
+        return !TryProperty(credits, "balance", out var balance) || IsZero(balance);
+    }
+
+    private static bool IsZero(in JsonElement amount)
+    {
+        return amount.ValueKind switch
+        {
+            JsonValueKind.Number => amount.TryGetDecimal(out var number) && number == 0,
+            JsonValueKind.String => decimal.TryParse(amount.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number)
+                && number == 0,
+            _ => false,
+        };
+    }
+
+    private static void AddWindows(List<UsageWindow> windows, string bucket, in JsonElement value)
+    {
+        var name = ReadString(value, "limitName") ?? bucket;
+        AddWindow(windows, bucket, name, value, "primary");
+        AddWindow(windows, bucket, name, value, "secondary");
+    }
+
+    private static void AddWindow(List<UsageWindow> windows, string bucket, string name, in JsonElement value, string key)
+    {
+        if (!TryProperty(value, key, out var window) || window.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        double? used = TryProperty(window, "usedPercent", out var percent) && percent.ValueKind == JsonValueKind.Number
+            && percent.TryGetDouble(out var fraction) && double.IsFinite(fraction) && fraction >= 0 ? fraction : null;
+        int? minutes = TryProperty(window, "windowDurationMins", out var duration) && duration.ValueKind == JsonValueKind.Number
+            && duration.TryGetInt32(out var length) && length > 0 ? length : null;
+        DateTimeOffset? reset = null;
+        if (TryProperty(window, "resetsAt", out var expires) && expires.ValueKind == JsonValueKind.Number
+            && expires.TryGetInt64(out var unix)
+            && unix is >= -62135596800 and <= 253402300799)
+        {
+            reset = DateTimeOffset.FromUnixTimeSeconds(unix);
+        }
+
+        windows.Add(new UsageWindow(bucket, $"{name} ({key})", used, minutes, reset));
+    }
+
+    private static string? ReadString(in JsonElement value, string name)
+    {
+        return TryProperty(value, name, out var property) && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
+    }
+
+    private static bool TryProperty(in JsonElement value, string name, out JsonElement property)
+    {
+        property = default;
+        return value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out property);
+    }
+}

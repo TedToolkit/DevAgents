@@ -11,6 +11,8 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/TedToolkit.DevAgents/TedToolkit.DevAgents.csproj" />
+    <Project Path="src/TedToolkit.DevAgents.Application.Contracts/TedToolkit.DevAgents.Application.Contracts.csproj" />
     <Project Path="src/TedToolkit.DevAgents.Application/TedToolkit.DevAgents.Application.csproj" />
     <Project Path="src/TedToolkit.DevAgents.Desktop/TedToolkit.DevAgents.Desktop.csproj" />
     <Project Path="src/TedToolkit.DevAgents.Infrastructure/TedToolkit.DevAgents.Infrastructure.csproj" />

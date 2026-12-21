@@ -6,56 +6,30 @@
 - Product source: [Product design draft](../product/design.md).
 - Direction source: product planning conversation on 2026-12-18.
 
-This record describes the architecture of the intended complete product. Backend delivery remains paused pending product and architecture review. The decision-level boundaries below guide future change designs and leave release sequencing, storage migrations, and detailed contracts to those designs.
+This record describes the architecture of the intended complete product. The maintainer-approved bootstrap roadmap governs delivery sequencing. The decision-level boundaries below guide future change designs and leave release sequencing, storage migrations, and detailed contracts to those designs.
 
 The governing [engineering principles](../principles/README.md) require deterministic software first, harness-governed AI, repository-owned engineering files, isolated task candidates and TDD.
 
 ## Module boundaries
 
-Retain the existing .NET 11 modular monolith and its generated dependency injection composition. The complete product targets Windows, macOS and Linux through the cross-platform Desktop, Application and Infrastructure boundaries. Keep operating-system-specific process, credential, file, tray and other integrations behind appropriate host adapters and expose unavailable features according to observed platform and runtime capabilities. Organize the Application module by the product concepts and shared use cases. Desktop owns the process lifetime and composition root; Infrastructure owns external resources. A single coordinator runs in the Desktop process and continues while its windows are closed through a system tray presence. Explicit Exit initiates a recoverable shutdown and prevents new dispatch. A subsequent launch reconciles durable claims and outstanding repository operations before resuming eligible work.
+Retain the .NET 11 modular monolith and its generated dependency injection composition. Apply the maintainer-confirmed [dependency layout](../adr/ADR-001-application-contracts-and-composition.md) as the intended project structure. Target Windows, macOS and Linux. Keep technology-specific integrations behind Application-owned outbound interfaces and expose observed platform and runtime capabilities. Organize Application by product concepts and use cases. The DevAgents executable owns host composition and process lifetime. Desktop owns presentation and window lifecycle. A single coordinator runs in the DevAgents process and continues while its windows are closed through a system tray presence. Explicit Exit initiates a recoverable shutdown and prevents new dispatch. A subsequent launch reconciles durable claims and outstanding repository operations before resuming eligible work.
 
 ```mermaid
 flowchart TD
-    subgraph Desktop["Desktop (composition root)"]
-        UI["Avalonia / SukiUI / MVVM"]
-        CLI["CLI entry point"]
-        MCP["Local MCP entry point"]
-        DI["Generated DI and process lifecycle"]
-    end
-    UI --> UseCases
-    CLI --> UseCases
-    MCP --> UseCases
-    DI -.-> Adapters
-    subgraph Application["Application"]
-        UseCases["Commands and queries"]
-        Projects["Project registry, policy and engineering context"]
-        Tasks["Tasks, dependencies and conversations"]
-        Orchestration["Coordinator, workflows and agent runs"]
-        Results["Evidence and delivery"]
-        Contracts["External service and persistence contracts"]
-        UseCases --> Projects
-        UseCases --> Tasks
-        UseCases --> Orchestration
-        Orchestration --> Tasks
-        Orchestration --> Results
-        Projects --> Contracts
-        Orchestration --> Contracts
-    end
-    subgraph Infrastructure["Infrastructure"]
-        Adapters["Contract implementations"]
-        Repository["Octokit / NGitLab"]
-        Runtime["Subscription runtime adapters / Passenger MCP"]
-        Workspace["Git workspaces"]
-        Persistence["Local state and evidence"]
-        Adapters --> Repository
-        Adapters --> Runtime
-        Adapters --> Workspace
-        Adapters --> Persistence
-    end
-    Adapters -. implements .-> Contracts
+    Root["DevAgents (executable)"]
+    Desktop["Desktop (Avalonia / SukiUI / MVVM)"]
+    Contracts["Application.Contracts (commands, queries and DTOs)"]
+    Core["Application (domain, use cases and outbound ports)"]
+    Infra["Infrastructure (external adapters)"]
+    Root --> Desktop
+    Root --> Core
+    Root --> Infra
+    Desktop --> Contracts
+    Core --> Contracts
+    Infra --> Core
 ```
 
-Application owns domain state, use cases, lifecycle transitions, permissions and contracts. Infrastructure depends on Application to implement those contracts. The Desktop executable references Infrastructure in its composition root and implements interaction adapters over Application use cases. The existing Codex-specific Application boundary will evolve into a runtime-neutral contract for session identity, execution requests, normalized events, usage observations, capabilities and outcomes. Reuse `JKToolKit.CodexSDK` typed account, thread, turn and item models inside the Codex adapter. Keep other runtime-native protocol types and Octokit and NGitLab types inside their respective adapters. The intent is to retain the existing three production projects with internal modules organized by responsibility.
+Application owns domain state, use cases, lifecycle transitions, permissions, and outbound service interfaces. Application.Contracts exposes the client-facing application service interfaces and associated values consumed by Desktop and implemented by Application. Infrastructure references Application to implement outbound ports. The DevAgents executable composes the modules and hosts the CLI and desktop entry points. The Codex-specific baseline will evolve into a runtime-neutral contract for session identity, execution requests, normalized events, usage observations, capabilities, and outcomes. Reuse native SDK models only inside their respective adapters. The intended project structure is a single executable with four libraries; Application combines domain and application responsibilities.
 
 | Boundary | Owns |
 | --- | --- |

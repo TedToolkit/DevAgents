@@ -1,0 +1,19 @@
+using Microsoft.Extensions.DependencyInjection;
+
+using TedToolkit.DevAgents.Application.EntryPoints;
+using TedToolkit.DevAgents.Desktop;
+
+namespace TedToolkit.DevAgents;
+
+internal static class Program
+{
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        using var provider = DevAgentsComposition.CreateDefault();
+        return CommandLineApplication.CanHandle(args)
+            ? provider.GetRequiredService<CommandLineApplication>().RunAsync(args, Console.Out, Console.Error, CancellationToken.None)
+                .GetAwaiter().GetResult()
+            : DesktopLauncher.Run(provider, args);
+    }
+}

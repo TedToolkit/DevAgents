@@ -1,11 +1,97 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+
 using SukiUI.Controls;
+using SukiUI.Dialogs;
 
 namespace TedToolkit.DevAgents.Desktop;
 
 internal sealed partial class MainWindow : SukiWindow
 {
+    private readonly CancellationTokenSource _monitorCancellation = new();
+
+    private readonly SukiDialogManager _settingsDialogs = new();
+
+    private Task? _monitor;
+
+    private bool _closing;
+
+    private bool _readyToClose;
+
     public MainWindow()
     {
         InitializeComponent();
+        SettingsDialogHost.Manager = _settingsDialogs;
+        Opened += OnOpened;
+        Closing += OnClosing;
+    }
+
+    private void OnOpened(object? sender, EventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        _monitor = viewModel.MonitorAsync(_monitorCancellation.Token);
+    }
+
+    private async void OnClosing(object? sender, WindowClosingEventArgs args)
+    {
+        if (_readyToClose)
+        {
+            return;
+        }
+
+        args.Cancel = true;
+        if (_closing)
+        {
+            return;
+        }
+
+        _closing = true;
+        try
+        {
+            await _monitorCancellation.CancelAsync().ConfigureAwait(true);
+            if (DataContext is WorkspaceViewModel viewModel)
+            {
+                await viewModel.StopAsync().ConfigureAwait(true);
+            }
+
+            if (_monitor is not null)
+            {
+                await _monitor.ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            _monitorCancellation.Dispose();
+            _readyToClose = true;
+            Dispatcher.UIThread.Post(Close);
+        }
+    }
+
+    private void ExitClicked(object? sender, RoutedEventArgs args)
+    {
+        Close();
+    }
+
+    private void OpenSettings(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        var settings = new RuntimeSettingsView() { DataContext = viewModel, };
+        settings.CloseRequested += (_, _) => _settingsDialogs.DismissDialog();
+        if (!_settingsDialogs.CreateDialog().WithContent(settings).ShowCardBackground(false)
+            .Dismiss().ByClickingBackground().TryShow())
+        {
+            return;
+        }
+
+        viewModel.RefreshEngineeringToolsCommand.Execute(null);
     }
 }

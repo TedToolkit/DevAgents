@@ -1,7 +1,8 @@
 using Octokit;
 
 using TedToolkit.DependencyInjection;
-using TedToolkit.DevAgents.Application;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Repositories;
 
 namespace TedToolkit.DevAgents.Infrastructure;
 
@@ -16,7 +17,8 @@ public sealed class GitHubRepositoryProvider : IRepositoryProvider
         }
     }
 
-    public async Task<RepositorySnapshot> InspectAsync(Application.RepositoryReference repository, CancellationToken cancellationToken)
+    public async Task<RepositorySnapshot> InspectAsync(
+        Application.Contracts.Dtos.RepositoryReference repository, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);
         var (client, owner, name) = Connect(repository);
@@ -32,7 +34,7 @@ public sealed class GitHubRepositoryProvider : IRepositoryProvider
     }
 
     public async Task<IReadOnlyList<RepositoryIssue>> ListIssuesAsync(
-        Application.RepositoryReference repository, CancellationToken cancellationToken)
+        Application.Contracts.Dtos.RepositoryReference repository, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);
         var (client, owner, name) = Connect(repository);
@@ -49,7 +51,7 @@ public sealed class GitHubRepositoryProvider : IRepositoryProvider
     }
 
     public async Task<RepositoryIssue> CreateIssueAsync(
-        Application.RepositoryReference repository, string title, string body, CancellationToken cancellationToken)
+        Application.Contracts.Dtos.RepositoryReference repository, string title, string body, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentException.ThrowIfNullOrWhiteSpace(repository.CredentialVariable);
@@ -66,7 +68,7 @@ public sealed class GitHubRepositoryProvider : IRepositoryProvider
         }
     }
 
-    private static (GitHubClient Client, string Owner, string Name) Connect(Application.RepositoryReference repository)
+    private static (GitHubClient Client, string Owner, string Name) Connect(Application.Contracts.Dtos.RepositoryReference repository)
     {
         var token = RepositoryConnection.ReadCredential(repository);
         var segments = RepositoryConnection.ParseProjectPath(repository.Project, 2, 2);

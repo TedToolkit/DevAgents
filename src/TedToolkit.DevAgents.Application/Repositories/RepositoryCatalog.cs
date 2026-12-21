@@ -1,14 +1,17 @@
 using TedToolkit.DependencyInjection;
 
-namespace TedToolkit.DevAgents.Application;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Contracts.Services;
+
+namespace TedToolkit.DevAgents.Application.Repositories;
 
 [Singleton]
-public sealed class RepositoryCatalog(IEnumerable<IRepositoryProvider> providers)
+public sealed class RepositoryCatalog(IEnumerable<IRepositoryProvider> providers) : IRepositoryService
 {
     private readonly Dictionary<RepositoryPlatform, IRepositoryProvider> _providers =
         providers.ToDictionary(provider => provider.Platform);
 
-    public static string DefaultApiAddress(in RepositoryPlatform platform)
+    public string DefaultApiAddress(RepositoryPlatform platform)
     {
         return platform switch
         {
@@ -19,11 +22,11 @@ public sealed class RepositoryCatalog(IEnumerable<IRepositoryProvider> providers
     }
 
     public Task<RepositorySnapshot> InspectAsync(
-        in RepositoryPlatform platform,
+        RepositoryPlatform platform,
         string apiAddress,
         string project,
         string credentialVariable,
-        in CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         return InspectAsync(
             new RepositoryReference(platform, new Uri(apiAddress, UriKind.Absolute), project, credentialVariable), cancellationToken);
@@ -38,5 +41,11 @@ public sealed class RepositoryCatalog(IEnumerable<IRepositoryProvider> providers
     {
         ArgumentNullException.ThrowIfNull(repository);
         return _providers[repository.Platform];
+    }
+
+    [Singleton<IRepositoryService>]
+    internal static IRepositoryService AsContract(RepositoryCatalog service)
+    {
+        return service;
     }
 }

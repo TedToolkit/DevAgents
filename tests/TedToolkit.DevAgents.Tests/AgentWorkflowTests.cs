@@ -1,8 +1,8 @@
-using System.Text.Json;
-
-using JKToolKit.CodexSDK.AppServer;
-
-using TedToolkit.DevAgents.Application;
+using TedToolkit.DevAgents.Application.Agents;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Issues;
+using TedToolkit.DevAgents.Application.Repositories;
+using TedToolkit.DevAgents.Application.Runtimes;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -11,11 +11,15 @@ internal sealed class AgentWorkflowTests
     [Test]
     public async Task InvalidWorkspaceDoesNotDispatchCodexAsync()
     {
-        var workflow = new AgentWorkflow(new UndispatchedRuntime());
+        var runtime = new RuntimeFixture();
+        using var settings = new RuntimeService(runtime, runtime, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var workflow = new AgentWorkflow(runtime, settings);
         var missingWorkspace = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
 
         await Assert.That(() => workflow.AnalyzeAsync(missingWorkspace, "Review the repository.", null, CancellationToken.None))
             .Throws<DirectoryNotFoundException>();
+        await Assert.That(runtime.InspectCalls).IsEqualTo(0);
+        await Assert.That(runtime.RunCalls).IsEqualTo(0);
     }
 
     [Test]
@@ -24,7 +28,9 @@ internal sealed class AgentWorkflowTests
         var issue = new RepositoryIssue(42, "Existing issue",
             "<!-- devagents:goal:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD -->", false,
             new Uri("https://github.com/owner/project/issues/42"));
-        var workflow = new IssueWorkflow(new AgentWorkflow(new UndispatchedRuntime()),
+        var runtime = new RuntimeFixture();
+        using var settings = new RuntimeService(runtime, runtime, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var workflow = new IssueWorkflow(new AgentWorkflow(runtime, settings),
             new RepositoryCatalog([new ExistingIssueProvider(issue),]));
         var repository = new RepositoryReference(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), "owner/project", "TOKEN");
 
@@ -33,6 +39,8 @@ internal sealed class AgentWorkflowTests
 
         await Assert.That(result.Created).IsFalse();
         await Assert.That(result.Issue).IsEqualTo(issue);
+        await Assert.That(runtime.InspectCalls).IsEqualTo(0);
+        await Assert.That(runtime.RunCalls).IsEqualTo(0);
     }
 
     private sealed class ExistingIssueProvider(RepositoryIssue issue) : IRepositoryProvider
@@ -59,25 +67,6 @@ internal sealed class AgentWorkflowTests
             RepositoryReference repository, string title, string body, CancellationToken cancellationToken)
         {
             throw new InvalidOperationException("The existing issue must be reused.");
-        }
-    }
-
-    private sealed class UndispatchedRuntime : ICodexRuntime
-    {
-        public Task<CodexChatGptAccountInfo> CheckConnectionAsync(CancellationToken cancellationToken)
-        {
-            throw new InvalidOperationException("The runtime must not be invoked during workspace validation.");
-        }
-
-        public Task<CodexTurnResult> RunReadOnlyAsync(
-            string workingDirectory,
-            string prompt,
-            IProgress<string>? progress,
-            CancellationToken cancellationToken,
-            JsonElement? outputSchema = null,
-            string? credentialVariable = null)
-        {
-            throw new InvalidOperationException("The runtime must not be invoked during workspace validation.");
         }
     }
 }

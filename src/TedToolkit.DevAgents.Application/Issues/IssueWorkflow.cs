@@ -6,14 +6,17 @@ using System.Text.Json.Schema;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
-using JKToolKit.CodexSDK.AppServer.ThreadRead;
-
 using TedToolkit.DependencyInjection;
 
-namespace TedToolkit.DevAgents.Application;
+using TedToolkit.DevAgents.Application.Agents;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Contracts.Services;
+using TedToolkit.DevAgents.Application.Repositories;
 
-[Singleton]
-public sealed class IssueWorkflow(AgentWorkflow agents, RepositoryCatalog repositories)
+namespace TedToolkit.DevAgents.Application.Issues;
+
+[Singleton<IIssueService>]
+public sealed class IssueWorkflow(AgentWorkflow agents, RepositoryCatalog repositories) : IIssueService
 {
     private static readonly JsonSerializerOptions ProposalOptions = new(JsonSerializerDefaults.Web)
     {
@@ -55,21 +58,21 @@ public sealed class IssueWorkflow(AgentWorkflow agents, RepositoryCatalog reposi
             """;
         var schema = JsonSerializer.SerializeToElement(ProposalOptions.GetJsonSchemaAsNode(typeof(IssueProposal),
             new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, }));
-        var result = await agents.AnalyzeAsync(workingDirectory, prompt, null, cancellationToken, schema,
-            repository.CredentialVariable).ConfigureAwait(false);
-        if (result.Status != "completed" || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse)
-            || !result.Items.OfType<CodexThreadItemMcpToolCall>()
-                .Any(call => call.Server == "passenger" && call.Status == CodexMcpToolCallStatus.Completed))
+        var result = await agents.AnalyzeAsync(workingDirectory, prompt, null, schema,
+            repository.CredentialVariable, cancellationToken).ConfigureAwait(false);
+        if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse)
+            || !result.ToolCalls
+                .Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed))
         {
-            throw new InvalidOperationException("Issue planning requires a completed Codex turn with Passenger inspection.");
+            throw new InvalidOperationException("Issue planning requires a completed agent run with Passenger inspection.");
         }
 
         var proposal = JsonSerializer.Deserialize<IssueProposal>(result.FinalResponse, ProposalOptions)
-            ?? throw new InvalidOperationException("Codex did not provide an issue proposal.");
+            ?? throw new InvalidOperationException("The agent did not provide an issue proposal.");
         if (proposal.ExistingIssueNumber is { } existingNumber)
         {
             existing = issues.FirstOrDefault(issue => issue.Number == existingNumber)
-                ?? throw new InvalidOperationException("Codex proposed an unknown existing issue.");
+                ?? throw new InvalidOperationException("The agent proposed an unknown existing issue.");
             return (existing, false);
         }
 
@@ -91,7 +94,7 @@ public sealed class IssueWorkflow(AgentWorkflow agents, RepositoryCatalog reposi
     }
 
     [SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes",
-        Justification = "Deserialized from Codex structured output.")]
+        Justification = "Deserialized from agent structured output.")]
     private sealed record IssueProposal
     {
         public required string Title { get; init; }

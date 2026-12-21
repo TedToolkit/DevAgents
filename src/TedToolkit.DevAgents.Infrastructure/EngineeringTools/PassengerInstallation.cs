@@ -1,8 +1,12 @@
-namespace TedToolkit.DevAgents.Infrastructure.Agents;
+using TedToolkit.DependencyInjection;
+using TedToolkit.DevAgents.Application.EngineeringTools;
 
-internal static class PassengerInstallation
+namespace TedToolkit.DevAgents.Infrastructure.EngineeringTools;
+
+[Singleton<IEngineeringToolLocator>]
+internal sealed class PassengerInstallation : IEngineeringToolLocator
 {
-    public static string? Find()
+    public string? FindPassenger()
     {
         var configured = Environment.GetEnvironmentVariable("DEVAGENTS_PASSENGER_EXECUTABLE");
         if (!string.IsNullOrWhiteSpace(configured))
@@ -12,9 +16,12 @@ internal static class PassengerInstallation
 
         if (OperatingSystem.IsWindows())
         {
-            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "PassengerIDE", "current", "Passenger.exe");
-            return File.Exists(path) ? path : null;
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PassengerIDE");
+            var candidates = new string[]
+            {
+                Path.Combine(directory, "current", "Passenger.exe"), Path.Combine(directory, "Passenger.exe"),
+            };
+            return candidates.FirstOrDefault(File.Exists);
         }
 
         if (OperatingSystem.IsMacOS())
