@@ -2,7 +2,6 @@ using System.Xml.Linq;
 
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Styling;
 
 using TedToolkit.DevAgents.Application.Agents;
@@ -57,22 +56,24 @@ internal sealed class BrandAssetsTests
     [NotInParallel]
     public async Task DesktopWindowsDisplayBrandLogoAndIconAsync()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopHeadlessAppBuilder));
-        await using var lifetime = session.ConfigureAwait(false);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await session.Dispatch(async () =>
+        using var workspace = new WorkspaceFixture();
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var fixture = new RuntimeFixture();
             using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
             var agents = new AgentWorkflow(fixture, runtime);
             var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new MissingPassenger());
-            var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository), runtime, tools);
+            var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository), runtime, tools,
+                workspace.Service);
 
             var mainWindow = new MainWindow() { DataContext = model, };
             await Assert.That(mainWindow.Icon).IsNotNull();
             var mainLogo = mainWindow.FindControl<DevAgentsLogo>("TitleBarLogo");
             await Assert.That(mainLogo).IsNotNull();
+            var welcomeLogo = new WorkspaceWelcomeView().FindControl<DevAgentsLogo>("WelcomeLogo");
+            await Assert.That(welcomeLogo).IsNotNull();
 
             var prototypeWindow = new PrototypeWindow();
             await Assert.That(prototypeWindow.Icon).IsNotNull();

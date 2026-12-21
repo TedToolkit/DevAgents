@@ -16,13 +16,21 @@ dotnet build -c Release
 dotnet run --project src/TedToolkit.DevAgents
 ```
 
-The production Avalonia desktop uses the prototype-style workspace shell with native title bar navigation, a collapsible Projects panel, central workspace, persistent Chat, and status bar. Unimplemented project registration and tasks are empty until those capabilities are delivered. The app lets you open Agents settings, sign in with ChatGPT, discover selectable models and quota windows, check the Codex connection, inspect a GitHub or GitLab repository, analyze a local workspace, and create a repository issue from a development objective.
+The production Avalonia desktop uses the prototype-style workspace shell with native title bar navigation, a collapsible Projects panel, central workspace, persistent Chat, and status bar. Registered GitHub projects show their native Issues, intake settings and target-revision guidance. Tasks and Reviews remain empty until their execution workflows are delivered. The app lets you open Agents settings, sign in with ChatGPT, discover selectable models and quota windows, check the Codex connection, inspect a GitHub or GitLab repository, analyze a local workspace, and create a repository issue from a development objective.
 
 The host discovers the installed Codex CLI through the SDK and the registered Codex desktop package on Windows. Set `DEVAGENTS_CODEX_EXECUTABLE` to select a specific official CLI installation. Use Sign in in Agents settings or the official `codex login` command for ChatGPT subscription access. Model and reasoning-effort preferences are stored in the host-local DevAgents runtime settings file; authentication remains owned by Codex. Passenger uses its standard platform installation path, or `DEVAGENTS_PASSENGER_EXECUTABLE` when installed elsewhere. DevAgents uses `JKToolKit.CodexSDK` to connect to the installed Codex and configures Passenger MCP for each dispatched workspace.
 
 - [Passenger](https://github.com/Zaneris/passenger)
 - [JKToolKit.CodexSDK](https://github.com/JKamsker/JKToolKit.CodexSDK)
 - [SukiUI](https://github.com/kikipoulet/SukiUI)
+
+### Register a GitHub project
+
+From the Welcome screen, use Open Folder or select a recent Workspace. DevAgents discovers Git checkouts automatically and opens or creates the manifest. Opening a Git repository directly opens it as a single-Project Workspace and places its manifest in Git metadata. Connect GitHub from the selected repository's connection page using a fine-grained personal access token whose resource owner matches the private repository and whose repository permissions include Metadata, Issues and Contents read access. Use a separate scoped token for each required organization or owner, and obtain approval where an organization requires it. Tokens are held in the native OS credential vault, with an explicit session-only option when the vault is unavailable.
+
+The selected GitHub repository registers after its access is verified, and Issue synchronization runs in the background. Opening or refreshing a Workspace automatically registers accessible GitHub repositories with an unambiguous fetch remote. Other local Git repositories remain visible and offer a dedicated connection screen. To link a checkout with no remote, choose GitHub or GitLab and supply its existing repository HTTPS or SSH address. An explicit Connect action adds origin without fetching or pushing. Native GitLab project synchronization remains a subsequent delivery. The manifest stores portable relative paths, stable native identities and Project settings. Registration and synchronization leave the checkout and remote repository untouched.
+
+The Project's Issues tab displays candidates by default. An open Issue assigned to the connected account matches by default; change the assignee, required labels, milestone, and refresh interval in Project Settings. Setup checks the required engineering paths at the exact native target revision using local Git objects. Refresh and reconnect from the Workspace when needed.
 
 ### Subscription runtime settings
 
@@ -48,7 +56,7 @@ dotnet run --project src/TedToolkit.DevAgents -- --prototype
 
 The prototype includes provider-native namespace and subgroup navigation, many-to-many Issue and Task relationships, dependencies, structured definitions and acceptance criteria, iterative agent workflows, project and task conversations, issue triage within tasks, delivery evidence, discovery, guided repository setup, collaborator reviews, configurable agent roles and scoped engineering rules. DevAgents is written in C#/.NET, and managed repositories may define their own technologies. The prototype is intended for iterative design review.
 
-For private repository inspection, provide a credential through a host environment variable and enter its name in the workspace interface. GitLab accepts a custom API base URL, including a self-managed server, port, and path prefix.
+The legacy Repository inspection and CLI surfaces retain credential-variable compatibility. GitLab accepts a custom API base URL, including a self-managed server, port, and path prefix. Registered GitHub projects use explicit Workspace connections.
 
 Repository integrations use [Octokit](https://github.com/octokit/octokit.net) for GitHub and [NGitLab](https://github.com/ubisoft/NGitLab) for GitLab.
 

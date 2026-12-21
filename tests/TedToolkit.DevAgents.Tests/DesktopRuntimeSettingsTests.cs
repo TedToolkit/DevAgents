@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Threading;
 
 using TedToolkit.DevAgents.Application.Agents;
@@ -16,10 +15,8 @@ internal sealed class DesktopRuntimeSettingsTests
     [Test]
     public async Task SettingsShowPassengerIndependentlyAndUpdateAfterRuntimeDiscoveryAsync()
     {
-        var session = HeadlessUnitTestSession.StartNew(typeof(DesktopHeadlessAppBuilder));
-        await using var lifetime = session.ConfigureAwait(false);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await session.Dispatch(async () =>
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var fixture = new RuntimeFixture() { InspectionGate = gate, };
@@ -27,7 +24,13 @@ internal sealed class DesktopRuntimeSettingsTests
             var agents = new AgentWorkflow(fixture, runtime);
             var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new InstalledPassenger());
-            var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository), runtime, tools);
+            using var workspace = new TedToolkit.DevAgents.Application.Workspaces.WorkspaceService(
+                new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
+                new TedToolkit.DevAgents.Infrastructure.Workspaces.HostCredentialStore(),
+                new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),
+                new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
+                new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore());
+            var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository), runtime, tools, workspace);
             var settings = new RuntimeSettingsView() { DataContext = model, };
             var window = new Window() { Content = settings, };
             window.Show();

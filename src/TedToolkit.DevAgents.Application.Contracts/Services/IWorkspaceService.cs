@@ -1,0 +1,41 @@
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
+namespace TedToolkit.DevAgents.Application.Contracts.Services;
+
+public interface IWorkspaceService
+{
+    WorkspaceState State { get; }
+
+    event EventHandler? StateChanged;
+
+    Task OpenAsync(string root, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<RecentWorkspace>> ReadRecentWorkspacesAsync(CancellationToken cancellationToken);
+
+    Task ForgetRecentWorkspaceAsync(string path, CancellationToken cancellationToken);
+
+    Task DiscoverAsync(CancellationToken cancellationToken);
+
+    string ResolveExecutionDirectory(string? relativePath);
+
+    Task CloseAsync(CancellationToken cancellationToken);
+
+    Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken,
+        WorkspaceRemoteSelection? selection = null);
+
+    Task ConfigureRemoteAsync(string root, string relativePath, RepositoryPlatform provider, string address,
+        CancellationToken cancellationToken);
+
+    Task<GitCheckout> InspectCheckoutAsync(string checkout, CancellationToken cancellationToken);
+
+    Task<RepositoryIdentity> RegisterAsync(string checkout, string remoteName, Guid connectionId, bool relink,
+        CancellationToken cancellationToken, WorkspaceRemoteSelection? selection = null);
+
+    Task RemoveAsync(RepositoryIdentity identity, CancellationToken cancellationToken);
+
+    Task UpdateSettingsAsync(ProjectRegistration registration, CancellationToken cancellationToken);
+
+    Task RefreshAsync(RepositoryIdentity identity, CancellationToken cancellationToken);
+
+    Task MonitorAsync(CancellationToken cancellationToken);
+}

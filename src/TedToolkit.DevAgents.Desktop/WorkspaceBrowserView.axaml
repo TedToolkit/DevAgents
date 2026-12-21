@@ -1,0 +1,256 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TedToolkit.DevAgents.Desktop"
+             xmlns:dto="using:TedToolkit.DevAgents.Application.Contracts.Dtos"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="TedToolkit.DevAgents.Desktop.WorkspaceBrowserView" x:DataType="vm:WorkspaceBrowserViewModel">
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12" Margin="20">
+        <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" />
+                <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" />
+            </StackPanel>
+            <Button Grid.Column="1" Command="{Binding ManageConnectionsCommand}" ToolTip.Tip="Repository access" IsVisible="{Binding !HasUnlinkedProject}">
+                <icons:MaterialIcon Kind="CogOutline" Width="18" Height="18" />
+            </Button>
+        </Grid>
+        <vm:WorkspaceConnectionView Grid.Row="1" IsVisible="{Binding ShowConnectionSettings}" IsEnabled="{Binding !IsBusy}" />
+        <ScrollViewer Grid.Row="2" IsVisible="{Binding ShowManagement}">
+            <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Projects" FontSize="20" FontWeight="SemiBold" />
+                    <Button Grid.Column="1" Command="{Binding DiscoverCommand}" ToolTip.Tip="Discover Git repositories">
+                        <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                    </Button>
+                </Grid>
+                <TextBlock Text="No Git repositories found in this folder." Classes="muted" IsVisible="{Binding !HasProjects}" />
+                <ItemsControl ItemsSource="{Binding Groups}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WorkspaceProjectGroup">
+                            <StackPanel Spacing="5" Margin="0,0,0,12">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Classes="muted" />
+                                <ItemsControl ItemsSource="{Binding Projects}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:WorkspaceProjectEntry">
+                                            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="SelectEntry" Padding="12,10">
+                                                <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="10">
+                                                    <icons:MaterialIcon Kind="SourceRepository" Width="18" Height="18" VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" Spacing="3">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding RelativePath}" Classes="muted" />
+                                                    </StackPanel>
+                                                    <icons:MaterialIcon Grid.Column="2" Kind="ChevronRight" Width="17" Height="17" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8" IsVisible="{Binding !ShowManagement}">
+            <StackPanel Spacing="3" IsVisible="{Binding HasSelection}">
+                <TextBlock Text="{Binding SelectedEntry.Name}" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding SelectedEntry.RelativePath}" Classes="muted" />
+                <TextBlock Text="{Binding SelectedProject.Diagnostic}" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+            <Border Grid.Row="1" x:Name="ProjectLinkPanel" Classes="panel" MaxWidth="490" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasUnlinkedProject}"
+                    IsEnabled="{Binding !IsBusy}">
+                <StackPanel Spacing="14">
+                    <icons:MaterialIcon Kind="SourceRepository" Width="32" Height="32" Foreground="{DynamicResource PrototypeAccentTextBrush}" />
+                    <TextBlock Text="Connect repository" FontSize="22" FontWeight="SemiBold" />
+                    <StackPanel Spacing="10" IsVisible="{Binding NeedsRemoteSetup}">
+                        <TextBlock Text="Choose a hosting provider and enter an existing repository address." Classes="muted" TextWrapping="Wrap" />
+                        <ComboBox ItemsSource="{Binding RemoteProviders}" SelectedItem="{Binding RemoteProvider}" HorizontalAlignment="Stretch" />
+                        <TextBox Text="{Binding RemoteAddress}" PlaceholderText="Repository HTTPS or SSH address" />
+                        <Button Classes="primary" Content="Connect" Command="{Binding ConfigureRemoteCommand}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <StackPanel Spacing="10" IsVisible="{Binding HasGitHubRemote}">
+                        <TextBlock Text="{Binding SelectedRemote.FullName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextWrapping="Wrap" />
+                        <ComboBox ItemsSource="{Binding Remotes}" SelectedItem="{Binding SelectedRemote}"
+                                  IsVisible="{Binding NeedsRemoteChoice}" HorizontalAlignment="Stretch" PlaceholderText="Choose GitHub remote">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="dto:GitRemote"><TextBlock Text="{Binding FullName}" /></DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasConnections}">
+                            <ComboBox ItemsSource="{Binding Connections}" SelectedItem="{Binding SelectedConnection}"
+                                      PlaceholderText="Select GitHub connection" HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="dto:ConnectionObservation">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <TextBlock Text="{Binding Connection.LastKnownLogin}" />
+                                            <TextBlock Text="Connected" IsVisible="{Binding Connected}" Classes="muted" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Grid.Column="1" Content="New token" Command="{Binding UseAnotherTokenCommand}" />
+                        </Grid>
+                        <StackPanel Spacing="8" IsVisible="{Binding NeedsGitHubCredentials}">
+                            <TextBox Text="{Binding Token}" PasswordChar="●" PlaceholderText="GitHub personal access token" />
+                            <TextBlock Text="{Binding ResourceOwnerHint}" FontWeight="SemiBold" />
+                            <TextBlock Text="Use a token scoped to this repository owner with Metadata, Issues and Contents read access."
+                                       Classes="muted" TextWrapping="Wrap" />
+                            <CheckBox Content="Allow session-only access if the vault is unavailable" IsChecked="{Binding AllowSessionOnly}" />
+                        </StackPanel>
+                        <Button Classes="primary" Content="Connect GitHub" Command="{Binding LinkGitHubCommand}" HorizontalAlignment="Stretch" />
+                        <Button Content="Relink existing checkout" Command="{Binding RelinkCommand}" IsVisible="{Binding CanRelink}" />
+                    </StackPanel>
+                    <StackPanel Spacing="8" IsVisible="{Binding HasUnmanagedRemote}">
+                        <ItemsControl ItemsSource="{Binding SelectedEntry.Checkout.Remotes}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:GitRemote">
+                                    <TextBlock Text="{Binding Address}" TextWrapping="Wrap" Classes="muted" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding UnmanagedRemoteMessage}" Classes="muted" TextWrapping="Wrap" />
+                        <Button Content="Refresh Git remotes" Command="{Binding DiscoverCommand}" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <TabControl Grid.Row="1" x:Name="ProjectTabs" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding HasProject}">
+                <TabItem Header="Issues">
+                    <Grid>
+                    <Grid IsVisible="{Binding HasProject}" RowDefinitions="Auto,Auto,*,Auto,*" RowSpacing="9" Margin="0,9">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                            <TextBox Text="{Binding Search}" PlaceholderText="Search Issues" />
+                            <ToggleButton Grid.Column="1" IsChecked="{Binding CandidatesOnly}" Content="Candidates" ToolTip.Tip="Show matching Issues only" />
+                            <ComboBox Grid.Column="2" ItemsSource="{Binding IssueStateFilters}" SelectedItem="{Binding IssueStateFilter}" />
+                            <Button Grid.Column="3" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh Issues">
+                                <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                            </Button>
+                        </Grid>
+                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
+                            <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="Reconnect GitHub" IsVisible="{Binding NeedsReconnect}" Command="{Binding ManageConnectionsCommand}" />
+                            <ToggleButton Grid.Column="2" IsChecked="{Binding NewestFirst}" ToolTip.Tip="Newest Issue number first">
+                                <icons:MaterialIcon Kind="SortDescending" Width="18" Height="18" />
+                            </ToggleButton>
+                        </Grid>
+                        <ListBox Grid.Row="2" x:Name="IssueList" ItemsSource="{Binding VisibleIssues}" SelectedItem="{Binding SelectedIssue}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="dto:ObservedIssue">
+                                    <Grid ColumnDefinitions="60,*,Auto" ColumnSpacing="8" Margin="4,5">
+                                        <TextBlock Text="{Binding Issue.Number, StringFormat='\#{0}'}" Classes="muted" />
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="{Binding Issue.Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                            <ItemsControl ItemsSource="{Binding Issue.Labels}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="dto:NativeLabel">
+                                                        <Border Classes="panel" Padding="4,2" Margin="0,0,5,0">
+                                                            <TextBlock Text="{Binding Name}" FontSize="11" />
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="4">
+                                            <TextBlock Text="{Binding Issue.State}" Classes="muted" />
+                                            <icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" IsVisible="{Binding IsCandidate}"
+                                                                ToolTip.Tip="Matches intake rules" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <GridSplitter Grid.Row="3" Height="4" HorizontalAlignment="Stretch" />
+                        <ScrollViewer Grid.Row="4">
+                            <StackPanel Spacing="9">
+                                <TextBlock Text="{Binding SelectedIssue.Issue.Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <Button Click="OpenIssue" HorizontalAlignment="Left" ToolTip.Tip="{Binding SelectedIssue.Issue.Url}" Content="Open on GitHub" />
+                                <TextBlock Text="{Binding SelectedIssue.Issue.Body}" TextWrapping="Wrap" />
+                                <ItemsControl ItemsSource="{Binding SelectedIssue.Issue.Assignees}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="dto:NativeAccount">
+                                            <TextBlock Text="{Binding Login}" Classes="muted" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding SelectedIssue.Issue.Milestone.Title}" Classes="muted" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Tasks">
+                    <TextBlock Text="Task preparation is unavailable." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </TabItem>
+                <TabItem Header="Reviews">
+                    <TextBlock Text="Review synchronization is unavailable." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </TabItem>
+                <TabItem Header="Settings">
+                    <ScrollViewer IsVisible="{Binding HasProject}">
+                        <StackPanel Spacing="10" Margin="0,12">
+                            <TextBlock Text="Connection" Classes="section" />
+                            <ComboBox ItemsSource="{Binding Connections}" SelectedItem="{Binding ProjectConnection}" HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="dto:ConnectionObservation">
+                                        <TextBlock Text="{Binding Connection.LastKnownLogin}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Text="Target branch override" />
+                            <TextBox Text="{Binding TargetBranch, UpdateSourceTrigger=LostFocus}" PlaceholderText="Repository default branch" />
+                            <TextBlock Text="Issue refresh interval (seconds)" />
+                            <TextBox Text="{Binding Interval, UpdateSourceTrigger=LostFocus}" />
+                            <TextBlock Text="Issue intake" Classes="section" Margin="0,10,0,0" />
+                            <TextBlock Text="Open Issues matching all enabled conditions" Classes="muted" />
+                            <TextBlock Text="Assignee" />
+                            <ComboBox ItemsSource="{Binding AssigneeModes}" SelectedItem="{Binding AssigneeMode}" HorizontalAlignment="Stretch" />
+                            <ComboBox ItemsSource="{Binding Assignees}" SelectedItem="{Binding SelectedAssignee}"
+                                      PlaceholderText="Specific account" HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WorkspaceChoice"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Text="Required labels" />
+                            <ItemsControl ItemsSource="{Binding Labels}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WorkspaceLabelOption">
+                                        <CheckBox Content="{Binding Title}" IsChecked="{Binding Selected}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Milestone" />
+                            <ComboBox ItemsSource="{Binding Milestones}" SelectedItem="{Binding SelectedMilestone}" HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WorkspaceChoice"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Setup">
+                    <StackPanel Spacing="10" Margin="0,12">
+                        <TextBlock Text="Engineering guidance" Classes="section" />
+                        <TextBlock Text="{Binding GuidanceStatus}" Classes="muted" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding SelectedProject.Guidance.Files}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:GuidanceFile">
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,6">
+                                        <TextBlock Text="{Binding Path}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="1" Text="Present" IsVisible="{Binding Present}" />
+                                        <TextBlock Grid.Column="1" Text="Missing" IsVisible="{Binding !Present}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Command="{Binding RefreshCommand}" Content="Check target revision" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </Grid>
+</UserControl>

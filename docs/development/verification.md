@@ -43,3 +43,7 @@ For a Red TDD step, assess the native nonzero result and the identity of the exp
 The GitHub Actions matrix executes Full on Ubuntu, Windows, and macOS and runs a real Targeted smoke test after Full passes. Each platform uploads its available evidence even when verification fails; failed required invocations fail the platform job.
 
 For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. The prototype launches with `--prototype` and uses illustrative data. Open `TedToolkit.DevAgents.slnx` in Passenger for semantic inspection and UI verification.
+
+## Native AOT release verification
+
+The repository targets Native AOT readiness. Validate the Native AOT publish and the resulting executable for the supported release OS and architecture targets before claiming AOT support. Resolve trimming/AOT diagnostics in first-party code and verify the compatibility of runtime dependencies. Retain managed Full verification as regression evidence and record the Native AOT publish and executable smoke results independently.

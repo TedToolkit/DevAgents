@@ -1,0 +1,151 @@
+using System.Diagnostics;
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
+using TedToolkit.DevAgents.Infrastructure.Workspaces;
+
+namespace TedToolkit.DevAgents.Tests;
+
+internal sealed class ProjectGuidanceTests
+{
+    [Test]
+    public async Task InspectCommittedTreeInsteadOfWorkingFilesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "remote", "add", "origin", "https://github.com/owner/repo.git").ConfigureAwait(false);
+        var guidancePath = Path.Combine(fixture.Checkout, "docs", "product", "README.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(guidancePath)!);
+        await File.WriteAllTextAsync(guidancePath, "Committed product guidance").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "add", ".").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false",
+            "commit", "-m", "Test guidance").ConfigureAwait(false);
+        var revision = (await GitAsync(fixture.Checkout, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
+        File.Delete(guidancePath);
+        var uncommitted = Path.Combine(fixture.Checkout, "build", "verify.ps1");
+        Directory.CreateDirectory(Path.GetDirectoryName(uncommitted)!);
+        await File.WriteAllTextAsync(uncommitted, "throw 'must not execute'").ConfigureAwait(false);
+
+        var inspector = new GitCheckoutInspector();
+        var checkout = await inspector.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(checkout.Remotes[0].FullName).IsEqualTo("owner/repo");
+        var result = await inspector.InspectGuidanceAsync(fixture.Checkout, "main", revision, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.RevisionAvailable).IsTrue();
+        await Assert.That(result.Files.Single(item => item.Path == "docs/product/README.md").Present).IsTrue();
+        await Assert.That(result.Files.Single(item => item.Path == "build/verify.ps1").Present).IsFalse();
+        var missing = await inspector.InspectGuidanceAsync(fixture.Checkout, "main", new string('f', 40), CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(missing.RevisionAvailable).IsFalse();
+        await Assert.That(File.Exists(uncommitted)).IsTrue();
+        await Assert.That(File.Exists(guidancePath)).IsFalse();
+    }
+
+    [Test]
+    public async Task DiscoveryFindsNestedGitRootsAndRootManifestStaysInGitMetadataAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var nested = Path.Combine(fixture.Root, "group", "other");
+        Directory.CreateDirectory(nested);
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        await GitAsync(nested, "init").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "remote", "add", "origin", "https://github.com/owner/repo.git").ConfigureAwait(false);
+
+        var malformed = Path.Combine(fixture.Root, "malformed");
+        Directory.CreateDirectory(malformed);
+        await File.WriteAllTextAsync(Path.Combine(malformed, ".git"), "invalid marker").ConfigureAwait(false);
+        var inspector = new GitCheckoutInspector();
+        var checkouts = await inspector.DiscoverAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(checkouts.Count).IsEqualTo(2);
+        await Assert.That(checkouts.Single(item => item.RelativePath == "repo").Remotes.Count).IsEqualTo(1);
+        await Assert.That(checkouts.Single(item => item.RelativePath == "group/other").Remotes.Count).IsEqualTo(0);
+
+        var single = await inspector.DiscoverAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(single.Count).IsEqualTo(1);
+        await Assert.That(single[0].RelativePath).IsEqualTo(".");
+        var store = new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore();
+        var manifest = new TedToolkit.DevAgents.Application.Contracts.Dtos.WorkspaceManifest(1, Guid.NewGuid(), [], []);
+        await store.WriteAsync(fixture.Checkout, manifest, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".git", "devagents.workspace.json"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(fixture.Checkout, "devagents.workspace.json"))).IsFalse();
+        await Assert.That((await store.ReadAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false))!.Manifest.WorkspaceId)
+            .IsEqualTo(manifest.WorkspaceId);
+        await Assert.That((await GitAsync(fixture.Checkout, "status", "--short").ConfigureAwait(false)).Trim()).IsEqualTo("");
+    }
+
+    [Test]
+    public async Task SingleRepositoryDoesNotWriteIntoAnotherCheckoutsMetadataAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false",
+            "commit", "--allow-empty", "-m", "Initial").ConfigureAwait(false);
+        var linked = Path.Combine(fixture.Root, "linked");
+        await GitAsync(fixture.Checkout, "worktree", "add", "--detach", linked).ConfigureAwait(false);
+        var store = new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore();
+        var manifest = new TedToolkit.DevAgents.Application.Contracts.Dtos.WorkspaceManifest(1, Guid.NewGuid(), [], []);
+        await Assert.That(() => store.WriteAsync(linked, manifest, null, CancellationToken.None)).Throws<ArgumentException>();
+        await Assert.That(Directory.EnumerateFiles(Path.Combine(fixture.Checkout, ".git"), "devagents.workspace.json",
+            SearchOption.AllDirectories).Any()).IsFalse();
+    }
+
+    [Test]
+    [Arguments(RepositoryPlatform.GitHub, "https://github.com/owner/repo.git")]
+    [Arguments(RepositoryPlatform.GitLab, "ssh://git@gitlab.example.test:2222/group/sub/repo.git")]
+    public async Task ExplicitConnectConfiguresOriginWithoutOverwritingExistingRemoteAsync(
+        RepositoryPlatform provider, string address)
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        var inspector = new GitCheckoutInspector();
+        var connected = await inspector.ConfigureRemoteAsync(fixture.Root, fixture.Checkout, provider, address, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(connected.Remotes.Count).IsEqualTo(1);
+        await Assert.That(connected.Remotes[0].Address).IsEqualTo(address);
+        await Assert.That((await GitAsync(fixture.Checkout, "remote", "get-url", "origin").ConfigureAwait(false)).Trim())
+            .IsEqualTo(address);
+        var other = provider == RepositoryPlatform.GitHub
+            ? "https://github.com/another/repo.git" : "https://gitlab.example.test/another/repo.git";
+        await Assert.That(() => inspector.ConfigureRemoteAsync(fixture.Root, fixture.Checkout, provider, other, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That((await GitAsync(fixture.Checkout, "remote", "get-url", "origin").ConfigureAwait(false)).Trim())
+            .IsEqualTo(address);
+    }
+
+    [Test]
+    public async Task RejectsCredentialBearingRemoteWithoutChangingGitConfigurationAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        var inspector = new GitCheckoutInspector();
+        await Assert.That(() => inspector.ConfigureRemoteAsync(fixture.Root, fixture.Checkout,
+            RepositoryPlatform.GitHub, "https://secret@github.com/owner/repo.git",
+            CancellationToken.None)).Throws<ArgumentException>();
+        await Assert.That((await GitAsync(fixture.Checkout, "remote").ConfigureAwait(false)).Trim()).IsEqualTo("");
+    }
+
+    private static async Task<string> GitAsync(string checkout, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = checkout,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Git unavailable.");
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync().ConfigureAwait(false);
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(await error.ConfigureAwait(false));
+        }
+
+        return await output.ConfigureAwait(false);
+    }
+}
