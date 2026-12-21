@@ -56,4 +56,14 @@
         <Style Selector="MenuFlyoutPresenter">
             <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
         </Style>
+        <Style Selector="TreeViewItem">
+            <Setter Property="IsExpanded" Value="True" />
+            <Setter Property="MinHeight" Value="27" />
+            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
+        </Style>
+        <Style Selector="TreeViewItem:selected">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
 </Styles>

@@ -245,15 +245,6 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
         </Style>
-        <Style Selector="TreeViewItem">
-            <Setter Property="IsExpanded" Value="True" />
-            <Setter Property="MinHeight" Value="27" />
-            <Setter Property="Padding" Value="3,1" />
-            <Setter Property="FontSize" Value="13" />
-        </Style>
-        <Style Selector="TreeViewItem:selected">
-            <Setter Property="Foreground" Value="White" />
-        </Style>
         <Style Selector="primitives|TabStripItem.projectTab">
             <Setter Property="Foreground" Value="{DynamicResource PrototypeSecondaryTextBrush}" />
             <Setter Property="Template">

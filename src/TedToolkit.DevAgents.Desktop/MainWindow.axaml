@@ -26,7 +26,7 @@
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedLeft">
                         <MenuItem Header="{DynamicResource Loc.Menu.File}">
-                            <MenuItem Header="{DynamicResource Loc.Menu.WorkspaceHome}" Command="{Binding OpenTasksCommand}" IsEnabled="{Binding Browser.IsOpen}" />
+                            <MenuItem Header="{DynamicResource Loc.Menu.WorkspaceHome}" Command="{Binding OpenWorkspaceHomeCommand}" IsEnabled="{Binding Browser.IsOpen}" />
                             <MenuItem Header="{DynamicResource Loc.Menu.OpenFolder}" Click="OpenFolderClicked" />
                             <MenuItem Header="{DynamicResource Loc.Menu.ApplicationSettings}" Click="OpenSettings" />
                             <Separator />
@@ -46,7 +46,7 @@
                            Foreground="{DynamicResource PrototypeDetailTextBrush}" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                        <MenuItem Header="{DynamicResource Loc.Menu.WorkspaceHome}" Command="{Binding OpenTasksCommand}" IsEnabled="{Binding Browser.IsOpen}" />
+                        <MenuItem Header="{DynamicResource Loc.Menu.WorkspaceHome}" Command="{Binding OpenWorkspaceHomeCommand}" IsEnabled="{Binding Browser.IsOpen}" />
                         <Separator />
                         <MenuItem Header="{DynamicResource Loc.Menu.OpenFolder}" Click="OpenFolderClicked" />
                         <MenuItem Header="{DynamicResource Loc.Menu.RecentWorkspaces}" ItemsSource="{Binding Browser.RecentWorkspaces}" Click="RecentWorkspaceClicked">
@@ -59,13 +59,23 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
-            <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="{DynamicResource PrototypeMutedTextBrush}" IsVisible="{Binding Browser.HasSelection}" />
-            <TextBlock Text="{Binding Browser.SelectedEntry.Name}" IsVisible="{Binding Browser.HasSelection}" VerticalAlignment="Center"
-                       Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontWeight="SemiBold" />
-            <TextBlock Text="{DynamicResource Loc.Nav.Reviews}" IsVisible="{Binding ShowReviews}" VerticalAlignment="Center"
-                       Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontWeight="SemiBold" />
-            <TextBlock Text="{DynamicResource Loc.Menu.Repository}" IsVisible="{Binding ShowRepository}" VerticalAlignment="Center"
-                       Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontWeight="SemiBold" />
+            <ItemsControl x:Name="HeaderBreadcrumbs" ItemsSource="{Binding HeaderBreadcrumbs}" IsVisible="{Binding Browser.IsOpen}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WorkspaceBreadcrumb">
+                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
+                            <Button Classes="breadcrumb" Command="{Binding Navigate}" IsVisible="{Binding IsLink}">
+                                <TextBlock Text="{Binding Label}" FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource PrototypeDetailTextBrush}" />
+                            </Button>
+                            <TextBlock Text="{Binding Label}" Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontWeight="SemiBold"
+                                       IsVisible="{Binding !IsLink}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </StackPanel>
     </suki:SukiWindow.LogoContent>
     <suki:SukiWindow.RightWindowTitleBarControls>
@@ -83,47 +93,46 @@
             </Grid.ColumnDefinitions>
             <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
                     BorderThickness="0,0,1,0" Padding="11,16" IsVisible="{Binding ShowNavigation}">
-                <StackPanel Spacing="9">
-                    <Button Classes="nav" Classes.active="{Binding ShowTasks}" Command="{Binding OpenTasksCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="16" Height="16" />
-                            <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" />
-                        </StackPanel>
-                    </Button>
-                    <Button Classes="nav" Classes.active="{Binding ShowReviews}" Command="{Binding OpenReviewsCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <icons:MaterialIcon Kind="SourceMerge" Width="16" Height="16" />
-                            <TextBlock Text="{DynamicResource Loc.Nav.Reviews}" />
-                        </StackPanel>
-                    </Button>
-                    <Grid ColumnDefinitions="*,Auto" Margin="4,12,4,0">
-                        <TextBlock Text="{DynamicResource Loc.Nav.Projects}" Classes="section" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding Browser.DiscoverCommand}" ToolTip.Tip="{DynamicResource Loc.Nav.DiscoverRepositories}">
-                            <icons:MaterialIcon Kind="Refresh" Width="17" Height="17" />
+                <Grid RowDefinitions="Auto,*" RowSpacing="10">
+                    <StackPanel Spacing="9">
+                        <Button Classes="nav" Classes.active="{Binding ShowTasks}" Command="{Binding OpenTasksCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="16" Height="16" />
+                                <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" />
+                            </StackPanel>
                         </Button>
-                    </Grid>
-                                        <ItemsControl ItemsSource="{Binding Browser.Groups}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:WorkspaceProjectGroup">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="5,5,0,0" />
-                                    <ItemsControl ItemsSource="{Binding Projects}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:WorkspaceProjectEntry">
-                                                <Button Classes="nav" Click="ProjectClicked" HorizontalAlignment="Stretch">
-                                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                                        <icons:MaterialIcon Kind="SourceRepository" Width="15" Height="15" />
-                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                                    </StackPanel>
-                                                </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                        <Button Classes="nav" Classes.active="{Binding ShowReviews}" Command="{Binding OpenReviewsCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <icons:MaterialIcon Kind="SourcePull" Width="16" Height="16" />
+                                <TextBlock Text="{DynamicResource Loc.Nav.Reviews}" />
+                            </StackPanel>
+                        </Button>
+                        <Grid ColumnDefinitions="*,Auto" Margin="5,5,0,0">
+                            <TextBlock Text="{DynamicResource Loc.Nav.GroupsAndProjects}" FontWeight="SemiBold" FontSize="11"
+                                       Foreground="{DynamicResource PrototypeMutedTextBrush}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding Browser.DiscoverCommand}" ToolTip.Tip="{DynamicResource Loc.Nav.DiscoverRepositories}">
+                                <icons:MaterialIcon Kind="Refresh" Width="15" Height="15" />
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+                    <TreeView Grid.Row="1" x:Name="NavigationTree" ItemsSource="{Binding Browser.NavigationRoots}" SelectedItem="{Binding Browser.SelectedNavigation}"
+                              Background="Transparent" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto" Tapped="NavigationTreeTapped">
+                        <TreeView.DataTemplates>
+                            <TreeDataTemplate DataType="{x:Type vm:WorkspaceProjectGroup}" ItemsSource="{Binding Children}" x:DataType="vm:WorkspaceProjectGroup">
+                                <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Tooltip}">
+                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="15" Height="15" />
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </TreeDataTemplate>
+                            <DataTemplate DataType="{x:Type vm:WorkspaceProjectEntry}" x:DataType="vm:WorkspaceProjectEntry">
+                                <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Tooltip}">
+                                    <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" />
+                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                        </TreeView.DataTemplates>
+                    </TreeView>
+                </Grid>
             </Border>
             <ContentControl Grid.Column="1" IsVisible="{Binding ShowTasks}"><vm:WorkspaceBrowserView DataContext="{Binding Browser}" /></ContentControl>
             <Grid Grid.Column="1" Margin="22,20" RowDefinitions="Auto,*" RowSpacing="14" IsVisible="{Binding ShowReviews}">

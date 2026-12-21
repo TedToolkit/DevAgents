@@ -39,6 +39,7 @@
     "Tasks": "任务",
     "Reviews": "代码审查",
     "Projects": "项目",
+    "GroupsAndProjects": "分组与项目",
     "DiscoverRepositories": "发现 Git 仓库"
   },
   "Reviews": {
@@ -223,7 +224,9 @@
     "VerifyingAccount": "正在验证 GitHub 账号…",
     "VerifyingRepoAccess": "正在验证对 {{name}} 的访问权限…",
     "VerifyingGitHubAccess": "正在验证 GitHub 仓库访问权限…",
-    "ConnectGitHubToSync": "连接 GitHub 以同步 Issue。"
+    "ConnectGitHubToSync": "连接 GitHub 以同步 Issue。",
+    "SingleProjectCount": "1 个项目",
+    "MultipleProjectsCount": "{{count}} 个项目"
   },
   "Issues": {
     "Tab": "Issues",

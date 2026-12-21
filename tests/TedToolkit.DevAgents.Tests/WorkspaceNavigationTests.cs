@@ -1,0 +1,270 @@
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using Material.Icons;
+
+using TedToolkit.DevAgents.Application.Agents;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Contracts.Services;
+using TedToolkit.DevAgents.Application.EngineeringTools;
+using TedToolkit.DevAgents.Application.Issues;
+using TedToolkit.DevAgents.Application.Repositories;
+using TedToolkit.DevAgents.Application.Runtimes;
+using TedToolkit.DevAgents.Desktop;
+
+namespace TedToolkit.DevAgents.Tests;
+
+internal sealed class WorkspaceNavigationTests
+{
+    [Test]
+    public async Task BuilderConstructsNestedSubgroupsCrossServerSeparationLocalAndDuplicatesAsync()
+    {
+        var registeredGitHub = new ProjectObservation(
+            new(new(RepositoryPlatform.GitHub, new("https://api.github.com/"), 101),
+                Guid.NewGuid(), 1, "acme/web", "main", "gh-web", "origin", null,
+                new(AssigneeMode.ConnectedAccount, null, [], null), 60),
+            null,
+            new(IssueSyncState.Fresh, [], new([], [], []), null, null, null, null),
+            null);
+
+        var entries = new WorkspaceProjectEntry[]
+        {
+            WorkspaceNavigationBuilder.CreateEntry(
+                new("factory", [new("origin", "engineering/manufacturing/automation/factory", RepositoryPlatform.GitLab,
+                    "https://gitlab.example.com/engineering/manufacturing/automation/factory.git"),]),
+                null),
+            WorkspaceNavigationBuilder.CreateEntry(
+                new("shared", [new("origin", "engineering/shared", RepositoryPlatform.GitLab,
+                    "https://gitlab.example.com/engineering/shared.git"),]),
+                null),
+            WorkspaceNavigationBuilder.CreateEntry(
+                new("gh-web", [new("origin", "acme/web", RepositoryPlatform.GitHub, "https://github.com/acme/web.git"),]),
+                registeredGitHub),
+            WorkspaceNavigationBuilder.CreateEntry(
+                new("gh-docs", [new("origin", "acme/docs", RepositoryPlatform.GitHub, "https://github.com/acme/docs.git"),]),
+                null),
+            WorkspaceNavigationBuilder.CreateEntry(
+                new("gl-api", [new("origin", "acme/api", RepositoryPlatform.GitLab, "https://gitlab.com/acme/api.git"),]),
+                null),
+            WorkspaceNavigationBuilder.CreateEntry(
+                new("DevAgents", [new("origin", "TedToolkit/DevAgents", RepositoryPlatform.GitHub,
+                    "https://github.com/TedToolkit/DevAgents.git"),]),
+                null),
+            WorkspaceNavigationBuilder.CreateEntry(
+                new("DevAgents-B04", [new("origin", "TedToolkit/DevAgents", RepositoryPlatform.GitHub,
+                    "https://github.com/TedToolkit/DevAgents.git"),]),
+                null),
+            WorkspaceNavigationBuilder.CreateEntry(
+                new("scratch", []),
+                null),
+        };
+
+        var groups = WorkspaceNavigationBuilder.BuildGroups(entries);
+
+        // acme (GitHub), acme (GitLab), engineering (GitLab), TedToolkit (GitHub), Local Git (last)
+        await Assert.That(groups.Count).IsEqualTo(5);
+        await Assert.That(groups[^1].IsLocal).IsTrue();
+        await Assert.That(groups[^1].Name).IsEqualTo("Local Git");
+        await Assert.That(groups[^1].Icon).IsEqualTo(MaterialIconKind.SourceRepository);
+        await Assert.That(groups[^1].Projects.Single().RelativePath).IsEqualTo("scratch");
+
+        // Cross-server separation for same-named "acme"
+        var acmeGroups = groups.Where(group => group.Name == "acme").ToArray();
+        await Assert.That(acmeGroups.Length).IsEqualTo(2);
+        await Assert.That(acmeGroups.Any(group => group.Provider == RepositoryPlatform.GitHub
+            && group.Server == "github.com" && group.Projects.Count == 2)).IsTrue();
+        await Assert.That(acmeGroups.Any(group => group.Provider == RepositoryPlatform.GitLab
+            && group.Server == "gitlab.com" && group.Projects.Count == 1)).IsTrue();
+
+        // Nested GitLab subgroups with Subgroups before Projects in Children
+        var engineering = groups.Single(group => group.Name == "engineering");
+        await Assert.That(engineering.Icon).IsEqualTo(MaterialIconKind.Gitlab);
+        await Assert.That(engineering.Subgroups.Count).IsEqualTo(1);
+        await Assert.That(engineering.Projects.Count).IsEqualTo(1);
+        await Assert.That(engineering.ProjectCount).IsEqualTo(2);
+        await Assert.That(engineering.Children[0]).IsSameReferenceAs(engineering.Subgroups[0]);
+        await Assert.That(engineering.Children[1]).IsSameReferenceAs(engineering.Projects[0]);
+
+        var manufacturing = engineering.Subgroups[0];
+        await Assert.That(manufacturing.Name).IsEqualTo("manufacturing");
+        await Assert.That(manufacturing.Icon).IsEqualTo(MaterialIconKind.FolderOutline);
+        var automation = manufacturing.Subgroups[0];
+        await Assert.That(automation.Name).IsEqualTo("automation");
+        await Assert.That(automation.Icon).IsEqualTo(MaterialIconKind.FolderOutline);
+        await Assert.That(automation.Projects.Single().Name).IsEqualTo("factory");
+
+        // Duplicate sibling names disambiguated in DisplayName while preserving Name
+        var tedToolkit = groups.Single(group => group.Name == "TedToolkit");
+        await Assert.That(tedToolkit.Icon).IsEqualTo(MaterialIconKind.Github);
+        await Assert.That(tedToolkit.Projects.Count).IsEqualTo(2);
+        await Assert.That(tedToolkit.Projects.All(project => project.Name == "DevAgents")).IsTrue();
+        await Assert.That(tedToolkit.Projects.Select(project => project.DisplayName).ToArray())
+            .IsEquivalentTo(["DevAgents (DevAgents)", "DevAgents (DevAgents-B04)",]);
+    }
+
+    [Test]
+    public async Task SingleProjectInsideNestedSubgroupAutoSelectsOnOpenFolderAsync()
+    {
+        using var fixture = new WorkspaceFixture()
+        {
+            DiscoveredCheckouts =
+            [
+                new("factory", [new("origin", "engineering/manufacturing/automation/factory", RepositoryPlatform.GitLab,
+                    "https://gitlab.example.com/engineering/manufacturing/automation/factory.git"),]),
+            ],
+        };
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            await model.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+
+            await Assert.That(model.Groups.Count).IsEqualTo(1);
+            await Assert.That(model.SelectedEntry).IsNotNull();
+            await Assert.That(model.SelectedEntry!.Name).IsEqualTo("factory");
+            await Assert.That(model.SelectedGroup).IsNotNull();
+            await Assert.That(model.SelectedGroup!.NamespacePath).IsEqualTo("engineering/manufacturing/automation");
+            await Assert.That(model.SelectedNavigation).IsSameReferenceAs(model.SelectedEntry);
+            await Assert.That(model.ShowManagement).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task MainWindowNavigationTreeBreadcrumbsScopesRefreshAndLocalizationWorkEndToEndAsync()
+    {
+        using var fixture = new WorkspaceFixture()
+        {
+            DiscoveredCheckouts =
+            [
+                new("repo", [new("origin", "owner/repo", RepositoryPlatform.GitHub, "https://github.com/owner/repo.git"),]),
+                new("factory", [new("origin", "engineering/manufacturing/automation/factory", RepositoryPlatform.GitLab,
+                    "https://gitlab.example.com/engineering/manufacturing/automation/factory.git"),]),
+                new("local-tool", []),
+            ],
+        };
+        await fixture.RegisterAsync().ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var appearance = new AppearanceFixture().CreateService();
+            var agents = new AgentWorkflow(runtimeFixture, runtime);
+            var repositories = new RepositoryCatalog([]);
+            var tools = new EngineeringToolsService(new StubPassenger());
+            var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
+                runtime, tools, fixture.Service, appearance);
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                var tree = window.FindControl<TreeView>("NavigationTree");
+                await Assert.That(tree).IsNotNull();
+                await Assert.That(model.Browser.NavigationRoots.Length).IsEqualTo(3);
+
+                // Select a nested subgroup via NavigationTree.SelectedItem
+                var engineering = model.Browser.Groups.Single(group => group.Name == "engineering");
+                var manufacturing = engineering.Subgroups.Single();
+                tree!.SelectedItem = manufacturing;
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(model.Browser.SelectedGroup).IsSameReferenceAs(manufacturing);
+                await Assert.That(model.Browser.SelectedEntry).IsNull();
+                await Assert.That(model.Browser.ShowManagement).IsTrue();
+                await Assert.That(model.Browser.ScopeTitle).IsEqualTo("manufacturing");
+                await Assert.That(model.Browser.ScopeSubgroups.Count).IsEqualTo(1);
+                await Assert.That(model.Browser.ScopeSubgroups[0].Name).IsEqualTo("automation");
+                await Assert.That(model.Browser.VisibleProjectGroups.Count).IsEqualTo(1);
+                await Assert.That(model.HeaderBreadcrumbs.Select(crumb => crumb.Label).ToArray())
+                    .IsEquivalentTo(["engineering", "manufacturing",]);
+                await Assert.That(model.HeaderBreadcrumbs[0].IsLink).IsTrue();
+                await Assert.That(model.HeaderBreadcrumbs[1].IsLink).IsFalse();
+
+                // Select a project via NavigationTree.SelectedItem
+                var automation = manufacturing.Subgroups.Single();
+                var factory = automation.Projects.Single();
+                tree.SelectedItem = factory;
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(model.Browser.SelectedEntry).IsSameReferenceAs(factory);
+                await Assert.That(model.Browser.ShowManagement).IsFalse();
+                await Assert.That(model.HeaderBreadcrumbs.Select(crumb => crumb.Label).ToArray())
+                    .IsEquivalentTo(["engineering", "manufacturing", "automation", "factory",]);
+
+                // Click ancestor breadcrumb to navigate back to group scope
+                model.HeaderBreadcrumbs[1].Navigate!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.SelectedEntry).IsNull();
+                await Assert.That(model.Browser.SelectedGroup).IsSameReferenceAs(manufacturing);
+                await Assert.That(model.Browser.ShowManagement).IsTrue();
+
+                // Select registered project, switch to Reviews, then OpenTasks preserves scope
+                var ownerProject = model.Browser.Groups.Single(group => group.Name == "owner").Projects.Single();
+                tree.SelectedItem = ownerProject;
+                Dispatcher.UIThread.RunJobs();
+
+                model.OpenReviewsCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.ShowReviews).IsTrue();
+                await Assert.That(model.HeaderBreadcrumbs.Select(crumb => crumb.Label).ToArray())
+                    .IsEquivalentTo(["owner", "repo", "Reviews",]);
+
+                model.OpenTasksCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.ShowTasks).IsTrue();
+                await Assert.That(model.Browser.SelectedEntry).IsSameReferenceAs(ownerProject);
+                await Assert.That(model.Browser.ShowManagement).IsFalse();
+
+                // Refresh preserves selected project in NavigationRoots/SelectedNavigation
+                await model.Browser.DiscoverCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.SelectedEntry?.RelativePath).IsEqualTo("repo");
+                await Assert.That(model.Browser.SelectedNavigation).IsSameReferenceAs(model.Browser.SelectedEntry);
+
+                // Live language switch updates Local Git group and project counts
+                model.SelectedLanguage = model.LanguageOptions.Single(option => option.Value == AppearanceLanguage.SimplifiedChinese);
+                await Task.Delay(50).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.Groups.Single(group => group.IsLocal).Name).IsEqualTo("本地 Git");
+                var engAfterZh = model.Browser.Groups.Single(group => group.Name == "engineering");
+                model.Browser.SelectGroupCommand.Execute(engAfterZh);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.ScopeSubgroups[0].Detail).IsEqualTo("1 个项目");
+
+                // Switch back to English and Workspace Home
+                model.SelectedLanguage = model.LanguageOptions.Single(option => option.Value == AppearanceLanguage.English);
+                await Task.Delay(50).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                model.OpenWorkspaceHomeCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.SelectedGroup).IsNull();
+                await Assert.That(model.Browser.SelectedEntry).IsNull();
+                await Assert.That(model.Browser.SelectedNavigation).IsNull();
+                await Assert.That(model.HeaderBreadcrumbs.Count).IsEqualTo(0);
+
+                await model.StopAsync().ConfigureAwait(true);
+            }
+            finally
+            {
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private sealed class StubPassenger : IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
+        }
+    }
+}

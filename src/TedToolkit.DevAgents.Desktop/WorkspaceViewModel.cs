@@ -66,8 +66,19 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             ShowReviews = false;
             ResetChatScope();
         };
+        Browser.NavigationActivated += (_, _) =>
+        {
+            ShowRepository = false;
+            ShowReviews = false;
+        };
         Browser.PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
+                or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen))
+            {
+                OnPropertyChanged(nameof(HeaderBreadcrumbs));
+            }
+
             if (args.PropertyName != nameof(Browser.ActiveDirectory) || string.Equals(_chatDirectory, Browser.ActiveDirectory,
                     StringComparison.Ordinal))
             {
@@ -256,10 +267,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowTasks))]
+    [NotifyPropertyChangedFor(nameof(HeaderBreadcrumbs))]
     public partial bool ShowRepository { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowTasks))]
+    [NotifyPropertyChangedFor(nameof(HeaderBreadcrumbs))]
     public partial bool ShowReviews { get; set; }
 
     [ObservableProperty]
@@ -301,6 +314,58 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
+    public IReadOnlyList<WorkspaceBreadcrumb> HeaderBreadcrumbs
+    {
+        get
+        {
+            if (!Browser.IsOpen)
+            {
+                return [];
+            }
+
+            var crumbs = new List<(string Label, Action? Action)>();
+            if (Browser.SelectedGroup is { } selectedGroup)
+            {
+                foreach (var ancestor in Browser.GetAncestorGroups(selectedGroup))
+                {
+                    crumbs.Add((ancestor.Name, () =>
+                    {
+                        ShowRepository = false;
+                        ShowReviews = false;
+                        Browser.SelectGroupCommand.Execute(ancestor);
+                    }));
+                }
+            }
+
+            if (Browser.SelectedEntry is { } entry)
+            {
+                crumbs.Add((entry.DisplayName, () =>
+                {
+                    ShowRepository = false;
+                    ShowReviews = false;
+                    Browser.SelectEntryCommand.Execute(entry);
+                }));
+            }
+
+            if (ShowReviews)
+            {
+                crumbs.Add((Localization.Nav.Reviews, null));
+            }
+            else if (ShowRepository)
+            {
+                crumbs.Add((Localization.Menu.Repository, null));
+            }
+
+            if (crumbs.Count == 0)
+            {
+                return [];
+            }
+
+            return crumbs.Select((item, index) => new WorkspaceBreadcrumb(item.Label,
+                index == crumbs.Count - 1 || item.Action is null ? null : new RelayCommand(item.Action))).ToArray();
+        }
+    }
+
     [RelayCommand]
     private void ToggleNavigation()
     {
@@ -308,11 +373,18 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenTasks()
+    private void OpenWorkspaceHome()
     {
         ShowRepository = false;
         ShowReviews = false;
         Browser.ManageWorkspaceCommand.Execute(null);
+    }
+
+    [RelayCommand]
+    private void OpenTasks()
+    {
+        ShowRepository = false;
+        ShowReviews = false;
     }
 
     [RelayCommand]
@@ -486,6 +558,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ApplyState(_runtime.State);
         RefreshEngineeringTools();
         Browser.RefreshLocalization();
+        OnPropertyChanged(nameof(HeaderBreadcrumbs));
     }
 
     private static string? LocalizeAppearanceError(string? error)

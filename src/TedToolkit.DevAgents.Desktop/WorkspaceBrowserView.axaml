@@ -7,7 +7,8 @@
     <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12" Margin="20">
         <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="4">
-                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding ScopeSubtitle}" Classes="muted" IsVisible="{Binding ScopeSubtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" />
                 <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" />
             </StackPanel>
@@ -25,19 +26,40 @@
                     </Button>
                 </Grid>
                 <TextBlock Text="{DynamicResource Loc.Workspace.NoRepositoriesFound}" Classes="muted" IsVisible="{Binding !HasProjects}" />
-                <ItemsControl ItemsSource="{Binding Groups}">
+                <ItemsControl ItemsSource="{Binding ScopeSubgroups}" IsVisible="{Binding HasScopeSubgroups}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="7" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WorkspaceScopeChild">
+                            <Button Command="{Binding Open}" Width="190" Padding="10,8" HorizontalContentAlignment="Stretch" ToolTip.Tip="{Binding Tooltip}">
+                                <Grid ColumnDefinitions="22,*" ColumnSpacing="8">
+                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="18" Height="18" Foreground="{DynamicResource PrototypeLinkBrush}" />
+                                    <StackPanel Grid.Column="1" Spacing="3">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Detail}" Classes="muted" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl ItemsSource="{Binding VisibleProjectGroups}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:WorkspaceProjectGroup">
                             <StackPanel Spacing="5" Margin="0,0,0,12">
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Classes="muted" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Tooltip}">
+                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="16" Height="16" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
+                                    <TextBlock Text="{Binding DisplayPath}" FontWeight="SemiBold" Classes="muted" />
+                                </StackPanel>
                                 <ItemsControl ItemsSource="{Binding Projects}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:WorkspaceProjectEntry">
-                                            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="SelectEntry" Padding="12,10">
+                                            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="SelectEntry" Padding="12,10" ToolTip.Tip="{Binding Tooltip}">
                                                 <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="10">
-                                                    <icons:MaterialIcon Kind="SourceRepository" Width="18" Height="18" VerticalAlignment="Center" />
+                                                    <icons:MaterialIcon Kind="SourceBranch" Width="18" Height="18" VerticalAlignment="Center" />
                                                     <StackPanel Grid.Column="1" Spacing="3">
-                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
                                                         <TextBlock Text="{Binding RelativePath}" Classes="muted" />
                                                     </StackPanel>
                                                     <icons:MaterialIcon Grid.Column="2" Kind="ChevronRight" Width="17" Height="17" VerticalAlignment="Center" />

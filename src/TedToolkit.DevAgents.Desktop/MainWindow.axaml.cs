@@ -1,6 +1,9 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using SukiUI.Controls;
 using SukiUI.Dialogs;
@@ -117,15 +120,17 @@ internal sealed partial class MainWindow : SukiWindow
         viewModel.RefreshEngineeringToolsCommand.Execute(null);
     }
 
-    private void ProjectClicked(object? sender, RoutedEventArgs args)
+    private void NavigationTreeTapped(object? sender, TappedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel
-            || sender is not Button { DataContext: WorkspaceProjectEntry project, })
+            || (!viewModel.ShowReviews && !viewModel.ShowRepository)
+            || args.Source is not Control control
+            || control.FindAncestorOfType<ToggleButton>() is not null
+            || control.FindAncestorOfType<TreeViewItem>() is null)
         {
             return;
         }
 
         viewModel.OpenTasksCommand.Execute(null);
-        viewModel.Browser.SelectEntryCommand.Execute(project);
     }
 }

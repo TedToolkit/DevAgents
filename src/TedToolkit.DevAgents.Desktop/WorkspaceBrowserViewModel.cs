@@ -20,6 +20,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private bool _switching;
 
+    private bool _synchronizingNavigation;
+
     private long _workspaceGeneration;
 
     private Task _settingsSave = Task.CompletedTask;
@@ -31,6 +33,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
     public event EventHandler? ContextChanging;
+
+    public event EventHandler? NavigationActivated;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveDirectory))]
@@ -67,6 +71,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial bool ShowConnectionSettings { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScopeTitle))]
     public partial string Title { get; set; } = Localization.Workspace.DefaultTitle;
 
     [ObservableProperty]
@@ -121,7 +126,28 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasProjects))]
     [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     [NotifyPropertyChangedFor(nameof(CanRelink))]
+    [NotifyPropertyChangedFor(nameof(ScopeTitle))]
+    [NotifyPropertyChangedFor(nameof(ScopeSubtitle))]
+    [NotifyPropertyChangedFor(nameof(ScopeSubgroups))]
+    [NotifyPropertyChangedFor(nameof(HasScopeSubgroups))]
+    [NotifyPropertyChangedFor(nameof(VisibleProjectGroups))]
     public partial IReadOnlyList<WorkspaceProjectGroup> Groups { get; set; } = [];
+
+    [ObservableProperty]
+    public partial object[] NavigationRoots { get; set; } = [];
+
+    [ObservableProperty]
+    public partial object? SelectedNavigation { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedGroup))]
+    [NotifyPropertyChangedFor(nameof(ScopeTitle))]
+    [NotifyPropertyChangedFor(nameof(ScopeSubtitle))]
+    [NotifyPropertyChangedFor(nameof(ScopeSubgroups))]
+    [NotifyPropertyChangedFor(nameof(HasScopeSubgroups))]
+    [NotifyPropertyChangedFor(nameof(VisibleProjectGroups))]
+    [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
+    public partial WorkspaceProjectGroup? SelectedGroup { get; set; }
 
     public bool HasProjects
     {
@@ -133,6 +159,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(HasSelectedGroup))]
     [NotifyPropertyChangedFor(nameof(HasUnlinkedProject))]
     [NotifyPropertyChangedFor(nameof(NeedsRemoteSetup))]
     [NotifyPropertyChangedFor(nameof(HasGitHubRemote))]
@@ -140,6 +167,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     [NotifyPropertyChangedFor(nameof(ActiveDirectory))]
     [NotifyPropertyChangedFor(nameof(UnmanagedRemoteMessage))]
+    [NotifyPropertyChangedFor(nameof(ScopeTitle))]
+    [NotifyPropertyChangedFor(nameof(ScopeSubtitle))]
+    [NotifyPropertyChangedFor(nameof(ScopeSubgroups))]
+    [NotifyPropertyChangedFor(nameof(HasScopeSubgroups))]
+    [NotifyPropertyChangedFor(nameof(VisibleProjectGroups))]
     public partial WorkspaceProjectEntry? SelectedEntry { get; set; }
 
     [ObservableProperty]
@@ -233,11 +265,95 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
+    public bool HasSelectedGroup
+    {
+        get
+        {
+            return SelectedGroup is not null && SelectedEntry is null;
+        }
+    }
+
+    public string ScopeTitle
+    {
+        get
+        {
+            return HasSelectedGroup ? SelectedGroup!.Name : Title;
+        }
+    }
+
+    public string ScopeSubtitle
+    {
+        get
+        {
+            if (HasSelectedGroup)
+            {
+                return $"{SelectedGroup!.Tooltip} · {FormatProjectCount(SelectedGroup.ProjectCount)}";
+            }
+
+            if (!HasSelection && HasProjects)
+            {
+                return FormatProjectCount(Groups.SelectMany(group => group.AllProjects).Count());
+            }
+
+            return "";
+        }
+    }
+
+    public IReadOnlyList<WorkspaceScopeChild> ScopeSubgroups
+    {
+        get
+        {
+            if (HasSelection)
+            {
+                return [];
+            }
+
+            var children = SelectedGroup?.Subgroups ?? Groups;
+            return children.Select(group => new WorkspaceScopeChild(group.Name,
+                FormatProjectCount(group.ProjectCount), group.Icon, group.Tooltip,
+                new RelayCommand(() => SelectGroup(group)))).ToArray();
+        }
+    }
+
+    public bool HasScopeSubgroups
+    {
+        get
+        {
+            return ScopeSubgroups.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<WorkspaceProjectGroup> VisibleProjectGroups
+    {
+        get
+        {
+            if (HasSelection)
+            {
+                return [];
+            }
+
+            var groups = SelectedGroup is not null
+                ? SelectedGroup.AllGroups
+                : Groups.SelectMany(group => group.AllGroups);
+            return groups.Where(group => group.Projects.Count > 0).ToArray();
+        }
+    }
+
     public bool CanUseActiveContext
     {
         get
         {
-            return HasProject || (!HasSelection && Groups.SelectMany(group => group.Projects).Any(entry => entry.Project is not null));
+            if (HasSelection)
+            {
+                return HasProject;
+            }
+
+            if (SelectedGroup is not null)
+            {
+                return SelectedGroup.AllProjects.Any(entry => entry.Project is not null);
+            }
+
+            return Groups.SelectMany(group => group.AllProjects).Any(entry => entry.Project is not null);
         }
     }
 
@@ -246,8 +362,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         get
         {
             return SelectedRemote is { } remote && Connections.Any(item => item.Connected)
-                && Groups.SelectMany(group => group.Projects).Any(entry => entry.Project?.Registration.LastKnownFullName == remote.FullName
-                    && entry.RelativePath != SelectedEntry?.RelativePath);
+                && Groups.SelectMany(group => group.AllProjects)
+                    .Any(entry => entry.Project?.Registration.LastKnownFullName == remote.FullName
+                        && entry.RelativePath != SelectedEntry?.RelativePath);
         }
     }
 
@@ -373,6 +490,16 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
             OnPropertyChanged(nameof(ResourceOwnerHint));
             OnPropertyChanged(nameof(UnmanagedRemoteMessage));
+            if (IsOpen)
+            {
+                ApplyState();
+            }
+
+            OnPropertyChanged(nameof(ScopeTitle));
+            OnPropertyChanged(nameof(ScopeSubtitle));
+            OnPropertyChanged(nameof(ScopeSubgroups));
+            OnPropertyChanged(nameof(HasScopeSubgroups));
+            OnPropertyChanged(nameof(VisibleProjectGroups));
         }
         finally
         {
@@ -442,12 +569,23 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             await _settingsSave.ConfigureAwait(true);
             _workspaceGeneration++;
-            SelectedEntry = null;
+            _synchronizingNavigation = true;
+            try
+            {
+                SelectedGroup = null;
+                SelectedEntry = null;
+                SelectedNavigation = null;
+            }
+            finally
+            {
+                _synchronizingNavigation = false;
+            }
+
             ShowManagement = true;
             ShowConnectionSettings = false;
             await RunAsync(() => _workspace.OpenAsync(path, CancellationToken.None)).ConfigureAwait(true);
             await ReadRecentsAsync(CancellationToken.None).ConfigureAwait(true);
-            var entries = Groups.SelectMany(group => group.Projects).ToArray();
+            var entries = Groups.SelectMany(group => group.AllProjects).ToArray();
             if (entries.Length == 1)
             {
                 SelectEntry(entries[0]);
@@ -474,7 +612,18 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             await _settingsSave.ConfigureAwait(true);
             _workspaceGeneration++;
             await RunAsync(() => _workspace.CloseAsync(cancellationToken)).ConfigureAwait(true);
-            SelectedEntry = null;
+            _synchronizingNavigation = true;
+            try
+            {
+                SelectedGroup = null;
+                SelectedEntry = null;
+                SelectedNavigation = null;
+            }
+            finally
+            {
+                _synchronizingNavigation = false;
+            }
+
             ShowManagement = true;
             ShowConnectionSettings = false;
         }
@@ -500,7 +649,18 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [RelayCommand]
     private void ManageWorkspace()
     {
-        SelectedEntry = null;
+        _synchronizingNavigation = true;
+        try
+        {
+            SelectedGroup = null;
+            SelectedEntry = null;
+            SelectedNavigation = null;
+        }
+        finally
+        {
+            _synchronizingNavigation = false;
+        }
+
         ShowManagement = true;
         ShowConnectionSettings = false;
     }
@@ -658,18 +818,86 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             : Task.CompletedTask;
     }
 
+    public IReadOnlyList<WorkspaceProjectGroup> GetAncestorGroups(WorkspaceProjectGroup group)
+    {
+        return WorkspaceNavigationBuilder.GetAncestors(Groups, group);
+    }
+
+    [RelayCommand]
+    private void SelectGroup(WorkspaceProjectGroup group)
+    {
+        SelectGroupCore(group);
+        NavigationActivated?.Invoke(this, EventArgs.Empty);
+    }
+
     [RelayCommand]
     private void SelectProject(ProjectObservation project)
     {
-        SelectedEntry = Groups.SelectMany(group => group.Projects).FirstOrDefault(item => item.Project?.Registration.Identity
-            == project.Registration.Identity) ?? CreateEntry(null, project);
-        ShowManagement = false;
+        var entry = Groups.SelectMany(group => group.AllProjects).FirstOrDefault(item => item.Project?.Registration.Identity
+            == project.Registration.Identity) ?? WorkspaceNavigationBuilder.CreateEntry(null, project);
+        SelectEntryCore(entry);
+        NavigationActivated?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
     private void SelectEntry(WorkspaceProjectEntry entry)
     {
-        SelectedEntry = entry;
+        SelectEntryCore(entry);
+        NavigationActivated?.Invoke(this, EventArgs.Empty);
+    }
+
+    partial void OnSelectedNavigationChanged(object? value)
+    {
+        if (_applying || _synchronizingNavigation)
+        {
+            return;
+        }
+
+        switch (value)
+        {
+            case WorkspaceProjectGroup group:
+                SelectGroupCore(group);
+                NavigationActivated?.Invoke(this, EventArgs.Empty);
+                break;
+            case WorkspaceProjectEntry entry:
+                SelectEntryCore(entry);
+                NavigationActivated?.Invoke(this, EventArgs.Empty);
+                break;
+        }
+    }
+
+    private void SelectGroupCore(WorkspaceProjectGroup group)
+    {
+        _synchronizingNavigation = true;
+        try
+        {
+            SelectedEntry = null;
+            SelectedGroup = group;
+            SelectedNavigation = group;
+        }
+        finally
+        {
+            _synchronizingNavigation = false;
+        }
+
+        ShowManagement = true;
+        ShowConnectionSettings = false;
+    }
+
+    private void SelectEntryCore(WorkspaceProjectEntry entry)
+    {
+        _synchronizingNavigation = true;
+        try
+        {
+            SelectedGroup = WorkspaceNavigationBuilder.FindOwnerGroup(Groups, entry);
+            SelectedEntry = entry;
+            SelectedNavigation = entry;
+        }
+        finally
+        {
+            _synchronizingNavigation = false;
+        }
+
         RemoteAddress = "";
         RemoteProvider = RepositoryPlatform.GitHub;
         ShowManagement = false;
@@ -799,7 +1027,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             ApplyState();
-            var selected = Groups.SelectMany(group => group.Projects)
+            var selected = Groups.SelectMany(group => group.AllProjects)
                 .FirstOrDefault(item => item.Project?.Registration.Identity == identity);
             if (selected is null)
             {
@@ -849,7 +1077,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         var state = _workspace.State;
         var connectionId = SelectedConnection?.Connection.Id;
         var selectedPath = SelectedEntry?.RelativePath;
+        var selectedGroupKey = SelectedEntry is null ? SelectedGroup?.Key : null;
         _applying = true;
+        _synchronizingNavigation = true;
         try
         {
             RootDirectory = state.Root;
@@ -863,16 +1093,22 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             var entries = state.DiscoveredCheckouts.Select(checkout =>
             {
                 var project = state.Projects.FirstOrDefault(item => item.Registration.CheckoutPath == checkout.RelativePath);
-                return CreateEntry(checkout, project);
+                return WorkspaceNavigationBuilder.CreateEntry(checkout, project);
             }).ToList();
             entries.AddRange(state.Projects.Where(project => entries.All(entry
                 => entry.Project?.Registration.Identity != project.Registration.Identity))
-                .Select(project => CreateEntry(null, project)));
-            Groups = entries.GroupBy(entry => entry.Group, StringComparer.OrdinalIgnoreCase)
-                .Select(group => new WorkspaceProjectGroup(group.Key,
-                    group.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray()))
-                .OrderBy(group => group.Name, StringComparer.OrdinalIgnoreCase).ToArray();
-            SelectedEntry = entries.FirstOrDefault(item => item.RelativePath == selectedPath);
+                .Select(project => WorkspaceNavigationBuilder.CreateEntry(null, project)));
+            var rootGroups = WorkspaceNavigationBuilder.BuildGroups(entries);
+            Groups = rootGroups;
+            NavigationRoots = rootGroups.Cast<object>().ToArray();
+            var allEntries = rootGroups.SelectMany(group => group.AllProjects).ToArray();
+            var nextEntry = selectedPath is not null
+                ? allEntries.FirstOrDefault(item => string.Equals(item.RelativePath, selectedPath, StringComparison.Ordinal))
+                : null;
+            var nextGroup = ResolveSelectedGroup(rootGroups, nextEntry, selectedGroupKey);
+            SelectedGroup = nextGroup;
+            SelectedEntry = nextEntry;
+            SelectedNavigation = (object?)nextEntry ?? nextGroup;
             if (SelectedEntry is null)
             {
                 ShowManagement = true;
@@ -882,19 +1118,30 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
         finally
         {
+            _synchronizingNavigation = false;
             _applying = false;
         }
     }
 
-    private static WorkspaceProjectEntry CreateEntry(GitCheckout? checkout, ProjectObservation? project)
+    private static WorkspaceProjectGroup? ResolveSelectedGroup(IReadOnlyList<WorkspaceProjectGroup> rootGroups,
+        WorkspaceProjectEntry? nextEntry, string? selectedGroupKey)
     {
-        var path = checkout?.RelativePath ?? project!.Registration.CheckoutPath;
-        var remote = checkout?.Remotes.FirstOrDefault(item => item.Name == "origin")
-            ?? (checkout?.Remotes.Count == 1 ? checkout.Remotes[0] : null);
-        var fullName = project?.Registration.LastKnownFullName ?? remote?.FullName;
-        var group = fullName?.Split('/')[0] ?? Localization.Workspace.LocalGitGroup;
-        var name = fullName?.Split('/')[^1] ?? (path == "." ? Localization.Workspace.RepositoryFallbackName : Path.GetFileName(path));
-        return new(name, group, path, checkout, project);
+        if (nextEntry is not null)
+        {
+            return WorkspaceNavigationBuilder.FindOwnerGroup(rootGroups, nextEntry);
+        }
+
+        return selectedGroupKey is not null
+            ? rootGroups.SelectMany(group => group.AllGroups)
+                .FirstOrDefault(group => string.Equals(group.Key, selectedGroupKey, StringComparison.OrdinalIgnoreCase))
+            : null;
+    }
+
+    private static string FormatProjectCount(int count)
+    {
+        return count == 1
+            ? Localization.Workspace.SingleProjectCount
+            : Localization.Workspace.MultipleProjectsCount(count.ToString(CultureInfo.CurrentCulture));
     }
 
     private void ApplySettings(ProjectObservation? project)

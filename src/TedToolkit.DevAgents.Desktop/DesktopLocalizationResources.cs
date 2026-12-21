@@ -58,6 +58,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Nav.Tasks"] = Localization.Nav.Tasks,
             ["Loc.Nav.Reviews"] = Localization.Nav.Reviews,
             ["Loc.Nav.Projects"] = Localization.Nav.Projects,
+            ["Loc.Nav.GroupsAndProjects"] = Localization.Nav.GroupsAndProjects,
             ["Loc.Nav.DiscoverRepositories"] = Localization.Nav.DiscoverRepositories,
             ["Loc.Reviews.Title"] = Localization.Reviews.Title,
             ["Loc.Reviews.AllReviews"] = Localization.Reviews.AllReviews,
