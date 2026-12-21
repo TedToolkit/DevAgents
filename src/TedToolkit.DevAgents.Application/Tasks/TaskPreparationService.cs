@@ -99,7 +99,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         var data = await store.ReadAsync(location.ProjectStateId, scope.Project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
         var task = ScopedTask(data, scope);
-        var (context, branch) = await CurrentRevisionContextAsync(scope, task, cancellationToken).ConfigureAwait(false);
+        var (context, branch) = await CaptureTaskTargetAsync(location, scope.Project, task, cancellationToken).ConfigureAwait(false);
         var sourceDefinitions = await CurrentTaskDefinitionsAsync(scope.Project, task.Current, data, false, cancellationToken)
             .ConfigureAwait(false);
         var started = time.GetUtcNow();
@@ -194,7 +194,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         }
 
         var task = ScopedTask(claim.Data, draft.Scope);
-        var (context, branch) = await CurrentRevisionContextAsync(draft.Scope, task, cancellationToken).ConfigureAwait(false);
+        var (context, branch) = await CaptureTaskTargetAsync(location, draft.Scope.Project, task, cancellationToken).ConfigureAwait(false);
         var definitions = await CurrentTaskDefinitionsAsync(draft.Scope.Project, draft.Definition, claim.Data, true, cancellationToken)
             .ConfigureAwait(false);
         var definitionLease = managedIssues is null || definitions is null ? Stream.Null
@@ -225,7 +225,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         var views = new List<TaskOverview>();
         foreach (var task in data.Tasks)
         {
-            views.Add(await OverviewAsync(project, task, data, cancellationToken).ConfigureAwait(false));
+            views.Add(await OverviewAsync(location, project, task, data, cancellationToken).ConfigureAwait(false));
         }
 
         if (workspace.State.Root != state.Root || ProjectLocation(workspace.State, project) != location)
@@ -400,15 +400,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             return;
         }
 
-        var selection = task.Current.Sources.Select(source => source.Source).ToArray();
-        var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
-        if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
-        {
-            throw new InvalidOperationException("The selected Workspace changed.");
-        }
-
-        var branch = task.Current.TargetBranch == context.Target.Branch ? context.Target
-            : await workspace.ReadTaskBranchAsync(context, task.Current.TargetBranch, cancellationToken).ConfigureAwait(false);
+        var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
         RequireCurrentTarget(task, branch);
         var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken).ConfigureAwait(false);
         var definitionLease = managedIssues is null || definitions is null ? Stream.Null
@@ -655,12 +647,13 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             ?? throw new InvalidOperationException("The selected Task no longer exists.");
     }
 
-    private async Task<(TaskWorkspaceContext Context, TaskBranchContext Branch)> CurrentRevisionContextAsync(ChatContext scope,
-        PreparedTask task, CancellationToken cancellationToken)
+    private async Task<(TaskWorkspaceContext Context, TaskBranchContext Branch)> CaptureTaskTargetAsync(
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
+        RepositoryIdentity project, PreparedTask task, CancellationToken cancellationToken)
     {
-        var context = await workspace.CaptureTaskContextAsync(scope.Project, task.Current.Sources.Select(item => item.Source).ToArray(),
+        var context = await workspace.CaptureTaskContextAsync(project, task.Current.Sources.Select(item => item.Source).ToArray(),
             cancellationToken).ConfigureAwait(false);
-        if (context.WorkspaceId != scope.WorkspaceId && context.Registration.ProjectStateId != scope.WorkspaceId)
+        if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
         }
@@ -686,16 +679,13 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         throw new InvalidDataException("Preparation requires a complete structured Planner result with scoped inspection.");
     }
 
-    private async Task<TaskOverview> OverviewAsync(RepositoryIdentity project, PreparedTask task, TaskProjectData data,
-        CancellationToken cancellationToken)
+    private async Task<TaskOverview> OverviewAsync((Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
+        RepositoryIdentity project, PreparedTask task, TaskProjectData data, CancellationToken cancellationToken)
     {
         string? blocker = null;
         try
         {
-            var selection = task.Current.Sources.Select(source => source.Source).ToArray();
-            var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
-            var target = task.Current.TargetBranch == context.Target.Branch ? context.Target
-                : await workspace.ReadTaskBranchAsync(context, task.Current.TargetBranch, cancellationToken).ConfigureAwait(false);
+            var (context, target) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
             RequireCurrentTarget(task, target);
             var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken).ConfigureAwait(false);
             if (managedIssues is not null && definitions is not null)
@@ -771,11 +761,6 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
 
     private static void RequireCurrentTarget(PreparedTask task, TaskBranchContext target)
     {
-        if (target.Diagnostic is { } diagnostic)
-        {
-            throw new InvalidOperationException(diagnostic);
-        }
-
         if (target.Revision == task.Current.PlanningRevision)
         {
             return;

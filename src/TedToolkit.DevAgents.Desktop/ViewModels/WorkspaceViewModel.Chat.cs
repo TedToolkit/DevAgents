@@ -483,9 +483,7 @@ internal sealed partial class WorkspaceViewModel
                 ChatMessages = snapshot.Messages;
             }
 
-            var decisions = snapshot.Decisions.Reverse().OrderBy(decision => decision.State is
-                ChatDecisionState.Pending or ChatDecisionState.Approved or ChatDecisionState.Failed or ChatDecisionState.Reconcile ? 0 : 1)
-                .ToArray();
+            var decisions = snapshot.Decisions.Reverse().OrderByDescending(decision => decision.RequiresAttention()).ToArray();
             if (!ChatDecisions.Select(item => item.Decision).SequenceEqual(decisions))
             {
                 ChatDecisions = decisions.Select(ToDecisionItem).ToArray();

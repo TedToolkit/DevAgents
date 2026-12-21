@@ -95,4 +95,6 @@ Use one B05 branch and Draft PR. Extend the existing production Chat and registe
 <!-- section: completion-criteria -->
 ## Completion
 
-All acceptance and conditional gates pass for the exact Draft PR candidate. Independent design and implementation review are recorded, documentation describes the governing behavior, and the maintainer receives the visible worktree, native linked Draft PR and verification evidence. Merge awaits separate maintainer authorization.
+All acceptance and conditional gates must pass for the exact PR candidate. Independent design and implementation review are recorded, documentation describes the governing behavior, and the maintainer receives the visible worktree, [PR #40](https://github.com/TedToolkit/DevAgents/pull/40), and verification evidence. The maintainer authorized squash integration after behavior-preserving simplification and regression verification on 2026-12-21.
+
+The live registered GitHub Issue read and official Codex account, model, tool, and quota discovery succeeded. The subscription-only runtime policy correctly blocked a real Agent turn because the native account reported available paid credits without a confirmed zero spend cap. The maintainer retained that policy and explicitly deferred real Codex conversation and GitHub Issue creation acceptance for this integration. The controlled Desktop-to-Application journey and typed provider checks remain the B05 acceptance evidence; PR #40 records the exact candidate and verification results.
