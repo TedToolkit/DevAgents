@@ -27,16 +27,15 @@ internal sealed class GitLabWorkspaceTests
             RepositoryPlatform.GitLab, "http://192.168.1.10:8080/gitlab").ConfigureAwait(false);
 
         await Assert.That(fixture.Service.State.Connections.Count).IsEqualTo(2);
-        await Assert.That(fixture.Service.State.Connections[0].Connection.Provider).IsEqualTo(RepositoryPlatform.GitLab);
-        await Assert.That(fixture.Service.State.Connections[0].Connection.ApiBaseUri)
-            .IsEqualTo(new Uri("https://gitlab.com/api/v4/"));
-        await Assert.That(fixture.Service.State.Connections[1].Connection.ApiBaseUri)
-            .IsEqualTo(new Uri("http://192.168.1.10:8080/gitlab/api/v4/"));
+        await Assert.That(fixture.Service.State.Connections.All(item => item.Connection.Provider == RepositoryPlatform.GitLab)).IsTrue();
+        await Assert.That(fixture.Service.State.Connections.Select(item => item.Connection.ApiBaseUri)).IsEquivalentTo(
+            new[] { new Uri("https://gitlab.com/api/v4/"), new Uri("http://192.168.1.10:8080/gitlab/api/v4/"), });
 
-        var manifest = await File.ReadAllTextAsync(Path.Combine(fixture.Root, "devagents.workspace.json")).ConfigureAwait(false);
+        var manifest = await File.ReadAllTextAsync(fixture.CatalogPath).ConfigureAwait(false);
         await Assert.That(manifest.Contains("glpat-public", StringComparison.Ordinal)).IsFalse();
         await Assert.That(manifest.Contains("glpat-intranet", StringComparison.Ordinal)).IsFalse();
         await Assert.That(manifest.Contains("gitLab", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(fixture.Root, "devagents.workspace.json"))).IsFalse();
     }
 
     [Test]

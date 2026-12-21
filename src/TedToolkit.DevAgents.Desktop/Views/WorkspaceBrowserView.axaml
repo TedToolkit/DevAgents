@@ -284,6 +284,14 @@
                                             </DataTemplate></ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                         <TextBlock Text="{Binding IssueDetailSource.Issue.Milestone.Title}" Classes="muted" />
+                                        <ItemsControl ItemsSource="{Binding IssueDetailSource.Issue.Labels}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="dto:NativeLabel">
+                                                <Border Classes="panel" Padding="5,2" Margin="0,0,4,4">
+                                                    <TextBlock Text="{Binding Name}" Classes="muted" />
+                                                </Border>
+                                            </DataTemplate></ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                     </StackPanel>
                                     <Border Classes="panel" Padding="12">
                                         <StackPanel Spacing="8">
@@ -298,6 +306,8 @@
                                                         IsEnabled="{Binding CanAnalyzeIssue}" Content="{DynamicResource Loc.Issues.AnalyzeDefinition}" Margin="0,0,6,4" />
                                                 <Button x:Name="PrepareDetailIssueButton" Command="{Binding PrepareDetailIssueCommand}"
                                                         IsEnabled="{Binding CanPrepareDetailIssue}" Content="{DynamicResource Loc.Tasks.PrepareOnly}" Margin="0,0,6,4" />
+                                                <Button x:Name="PrepareAndQueueDetailIssueButton" Command="{Binding PrepareAndQueueDetailIssueCommand}"
+                                                        IsEnabled="{Binding CanPrepareDetailIssue}" Content="{DynamicResource Loc.Tasks.PrepareAndQueue}" Margin="0,0,6,4" />
                                             </WrapPanel>
                                             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IssueAnalysisBusy}" Height="3" />
                                             <ComboBox x:Name="IssueDefinitionHistoryPicker" ItemsSource="{Binding DetailIssue.Definitions}"

@@ -91,7 +91,7 @@ internal sealed class IssueDefinitionPlanningTests
         },];
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var selected = fixture.Service.State.Projects.Single().Issues.Issues.Select(item => item.Reference).ToArray();
-        var runtimeFixture = CreateRuntime(unresolvedIssue: 91);
+        var runtimeFixture = CreateRuntime(unresolvedIssue: 91, noIdentifiedRequirements: true);
         using var runtime = runtimeFixture.CreateService();
         var (issues, tasks) = Services(fixture, runtimeFixture, runtime);
         var result = await tasks.PrepareAsync(project, selected, true, CancellationToken.None).ConfigureAwait(false);
@@ -111,7 +111,26 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(3);
     }
 
-    private static RuntimeFixture CreateRuntime(bool tamper = false, long? unresolvedIssue = null)
+    [Test]
+    public async Task AdmitsIdentifiedRequirementsInAnIssueWithOtherOpenQuestionsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selected = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
+        var runtimeFixture = CreateRuntime(unresolvedIssue: selected.IssueId);
+        using var runtime = runtimeFixture.CreateService();
+        var (_, tasks) = Services(fixture, runtimeFixture, runtime);
+        var result = await tasks.PrepareAsync(project, [selected,], true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That(result.Questions.Single().IssueId).IsEqualTo(selected.IssueId);
+        var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var admitted = view.Tasks.Single();
+        await Assert.That(admitted.Task.Reference).IsEqualTo("&1");
+        await Assert.That(admitted.Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await Assert.That(admitted.Task.Current.Sources.Single().Coverage.Count).IsEqualTo(2);
+    }
+
+    private static RuntimeFixture CreateRuntime(bool tamper = false, long? unresolvedIssue = null, bool noIdentifiedRequirements = false)
     {
         var runtime = new RuntimeFixture();
         runtime.RunHook = (request, _) =>
@@ -127,6 +146,11 @@ internal sealed class IssueDefinitionPlanningTests
                     [new("c1", "outcome", "The requested result is observable.", "Run the focused test", TaskCriterionKind.Outcome),
                         new("c2", "frame", "Existing behavior remains intact.", "Run regression tests", TaskCriterionKind.Frame),],
                     unresolvedIssue == source.Issue.Id ? ["Which result is expected?",] : []);
+                if (noIdentifiedRequirements && unresolvedIssue == source.Issue.Id)
+                {
+                    draft = draft with { Requirements = [], AcceptanceCriteria = [], };
+                }
+
                 return Task.FromResult(runtime.Result with
                 {
                     FinalResponse = JsonSerializer.Serialize(draft, IssueDefinitionJsonContext.Default.IssueDefinitionDraft),

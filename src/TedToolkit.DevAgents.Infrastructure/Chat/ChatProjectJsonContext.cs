@@ -8,6 +8,7 @@
 using System.Text.Json.Serialization;
 
 using TedToolkit.DevAgents.Application.Chat;
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 namespace TedToolkit.DevAgents.Infrastructure.Chat;
 
@@ -16,4 +17,5 @@ namespace TedToolkit.DevAgents.Infrastructure.Chat;
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(ChatProjectData))]
 [JsonSerializable(typeof(PendingIssuePublication[]))]
+[JsonSerializable(typeof(RepositoryIdentity))]
 internal sealed partial class ChatProjectJsonContext : JsonSerializerContext;

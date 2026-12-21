@@ -287,8 +287,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             var definitions = managedIssues is null ? null
                 : await managedIssues.EnsureCurrentAsync(context, claim.Data.Inventories, cancellationToken, preparation.Clarifications)
                     .ConfigureAwait(false);
-            var questionsBeforePlanning = DefinitionQuestions(claim.Data, preparation.Sources, definitions);
-            var blocked = questionsBeforePlanning.Select(question => question.IssueId).ToHashSet();
+            var (questionsBeforePlanning, blocked) = DefinitionQuestions(claim.Data, preparation.Sources, definitions);
             var eligible = preparation.Sources.Where(source => !blocked.Contains(source.IssueId)).ToArray();
             var scoped = preparation with { Sources = eligible, };
             var selectedDefinitions = definitions?.Where(item => eligible.Contains(item.Source)).ToArray();
@@ -338,7 +337,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         }
     }
 
-    private static List<PreparationQuestion> DefinitionQuestions(TaskProjectData data, IReadOnlyList<TaskIssueSelection> sources,
+    private static (List<PreparationQuestion> Questions, HashSet<long> Blocked) DefinitionQuestions(TaskProjectData data,
+        IReadOnlyList<TaskIssueSelection> sources,
         IReadOnlyList<IssueDefinition>? definitions)
     {
         var changed = ChangedAdmittedSources(data, sources);
@@ -346,7 +346,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             "The admitted Issue revision changed. Reconcile its existing Task before preparing new work.")).ToList();
         if (definitions is null)
         {
-            return questions;
+            return (questions, changed);
         }
 
         foreach (var source in sources.Where(item => !changed.Contains(item.IssueId)))
@@ -355,6 +355,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             if (definition is null)
             {
                 questions.Add(new(source.IssueId, "", "The current Issue Definition is unavailable. Analyze the Issue again."));
+                changed.Add(source.IssueId);
                 continue;
             }
 
@@ -365,6 +366,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
                     && item.Definition is not null && item.Definition != reference))
             {
                 questions.Add(new(source.IssueId, "", "The Issue Definition changed. Reconcile the existing Task coverage."));
+                changed.Add(source.IssueId);
             }
             else
             {
@@ -373,10 +375,15 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
                 {
                     questions.Add(new(source.IssueId, "", "The Issue Definition has no actionable requirements."));
                 }
+
+                if (definition.Requirements.Count == 0)
+                {
+                    changed.Add(source.IssueId);
+                }
             }
         }
 
-        return questions;
+        return (questions, changed);
     }
 
     public async Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
@@ -509,6 +516,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             Preserve each native Issue ID and exact revision. When the planning input contains Issue Definitions, use them as the
             authoritative structured requirements and return the exact identified requirement inventories without reinterpreting,
             deleting, renumbering, or inventing requirements. Group and split those requirements into executable Tasks.
+            Respect each Definition's open questions and mark any affected identified requirements or dependencies unresolved.
+            Independently complete requirements may proceed while unrelated questions remain open.
             Each requirement records its kind (Outcome for a result or Frame for behavior that must remain intact) and the
             target branch explicitly stated by the source, or null for the default target.
             For a selected Issue with an existing inventory, return its exact stored requirement IDs and text and do not renumber it.
@@ -723,8 +732,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         foreach (var source in task.Sources)
         {
             var issue = issues.SingleOrDefault(item => item.Source.Issue.Id == source.Source.IssueId);
-            if (issue?.Current is not { } definition || issue.IsStale || definition.Source != source.Source
-                || definition.OpenQuestions.Count > 0)
+            if (issue?.Current is not { } definition || issue.IsStale || definition.Source != source.Source)
             {
                 throw new InvalidOperationException("A source Issue Definition is missing, stale, or requires clarification.");
             }

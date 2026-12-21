@@ -155,6 +155,12 @@ internal sealed partial class WorkspaceBrowserViewModel
                 foreach (var source in task.Task.Current.Sources.Where(item => item.Source.IssueId == _detailNativeId))
                 {
                     text.AppendLine(CultureInfo.CurrentCulture, $"  {Localization.Issues.SourceRevision}: {source.Source.Revision}");
+                    if (source.Definition is { } definition)
+                    {
+                        text.AppendLine(CultureInfo.CurrentCulture,
+                            $"  {Localization.Issues.Definition} #{definition.IssueId} · {Localization.Tasks.DefinitionRevision} {definition.Version}");
+                    }
+
                     foreach (var coverage in source.Coverage)
                     {
                         text.AppendLine(CultureInfo.CurrentCulture,
@@ -345,6 +351,13 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         return CanPrepareDetailIssue && IssueDetailSource is { } source
             ? PrepareSelectedAsync(false, [source,], CancellationToken.None) : Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private Task PrepareAndQueueDetailIssueAsync()
+    {
+        return CanPrepareDetailIssue && IssueDetailSource is { } source
+            ? PrepareSelectedAsync(true, [source,], CancellationToken.None) : Task.CompletedTask;
     }
 
     internal async Task<bool> NavigateToManagedIssueAsync(int id)

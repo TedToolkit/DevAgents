@@ -158,14 +158,67 @@ public sealed class ChatProjectStore : IChatProjectStore
                 continue;
             }
 
-            var data = await ReadAsync(workspaceId, project, cancellationToken).ConfigureAwait(false);
-            var unresolved = data.Proposals.FirstOrDefault(item => item.Decision.State == ChatDecisionState.Reconcile
-                && item.Decision.Kind == ChatDecisionKind.PublishIssue && item.OperationMarker != currentOperation
-                && (item.IssueBody?.Contains(goalMarker, StringComparison.Ordinal) == true
-                    || string.Equals(item.IssueTitle, title, StringComparison.OrdinalIgnoreCase)));
-            if (unresolved is not null)
+            var unresolved = await FindLegacyPublicationAsync(PathFor(workspaceId, project), workspaceId, project, goalMarker,
+                title, currentOperation, cancellationToken).ConfigureAwait(false);
+            if (unresolved.HasValue)
             {
-                return unresolved.Decision.Id;
+                return unresolved;
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<Guid?> FindLegacyPublicationAsync(string path, Guid workspaceId, RepositoryIdentity project,
+        string goalMarker, string title, string currentOperation, CancellationToken cancellationToken)
+    {
+        CheckFile(path);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        await using var lifetime = stream.ConfigureAwait(false);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var root = document.RootElement;
+        if (root.GetProperty("workspaceId").GetGuid() != workspaceId
+            || root.GetProperty("schemaVersion").GetInt32() != 1
+            || root.GetProperty("project").Deserialize(ChatProjectJsonContext.Default.RepositoryIdentity) != project)
+        {
+            throw new InvalidDataException("Legacy publication history belongs to another Project or schema.");
+        }
+
+        // Historical Task-scoped Chat data may contain UUIDs. Publication recovery needs only its immutable native operation.
+        foreach (var proposal in root.GetProperty("proposals").EnumerateArray())
+        {
+            var decision = proposal.GetProperty("decision");
+            if (!Enum.TryParse<ChatDecisionKind>(decision.GetProperty("kind").GetString(), true, out var kind)
+                || !Enum.TryParse<ChatDecisionState>(decision.GetProperty("state").GetString(), true, out var state)
+                || !Enum.IsDefined(kind) || !Enum.IsDefined(state))
+            {
+                throw new InvalidDataException("Legacy publication history contains an invalid decision.");
+            }
+
+            if (kind != ChatDecisionKind.PublishIssue || state != ChatDecisionState.Reconcile)
+            {
+                continue;
+            }
+
+            var id = decision.GetProperty("id").GetGuid();
+            var operation = proposal.GetProperty("operationMarker").GetString();
+            var issueTitle = proposal.GetProperty("issueTitle").GetString();
+            var body = proposal.GetProperty("issueBody").GetString();
+            if (id == Guid.Empty || string.IsNullOrWhiteSpace(operation) || string.IsNullOrWhiteSpace(issueTitle)
+                || string.IsNullOrWhiteSpace(body) || !body.Contains(operation, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Legacy publication history contains an invalid unresolved operation.");
+            }
+
+            if (operation != currentOperation && (body.Contains(goalMarker, StringComparison.Ordinal)
+                    || string.Equals(issueTitle, title, StringComparison.OrdinalIgnoreCase)))
+            {
+                return id;
             }
         }
 

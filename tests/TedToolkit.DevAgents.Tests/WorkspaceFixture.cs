@@ -36,6 +36,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         RemotePlatform = remotePlatform;
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Checkout);
+        EnsureCheckoutMarker(Checkout);
         Store = new(new ConnectionCatalogStore(CatalogPath), new GitCheckoutInspector());
         GitLabProvider = new(RepositoryPlatform.GitLab, this);
         Service = new(Store, this, [this, GitLabProvider,], this, this, logger ?? NullLogger<WorkspaceService>.Instance);
@@ -281,8 +282,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         }
 
         Directory.CreateDirectory(marker);
+        Directory.CreateDirectory(Path.Combine(marker, "objects"));
+        Directory.CreateDirectory(Path.Combine(marker, "refs", "heads"));
+        Directory.CreateDirectory(Path.Combine(marker, "refs", "tags"));
         File.WriteAllText(Path.Combine(marker, "HEAD"), "ref: refs/heads/main\n");
-        File.WriteAllText(Path.Combine(marker, "config"), "[core]\n repositoryformatversion = 0\n");
+        File.WriteAllText(Path.Combine(marker, "config"), "[core]\n repositoryformatversion = 0\n bare = false\n");
     }
 
     public string? RemoteAddress { get; set; }
