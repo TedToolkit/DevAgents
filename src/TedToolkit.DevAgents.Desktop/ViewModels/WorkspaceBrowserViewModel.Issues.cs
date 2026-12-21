@@ -20,6 +20,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 {
     private long _issueReadGeneration;
 
+    private long _issueDetailReadGeneration;
+
     private long? _detailNativeId;
 
     [ObservableProperty]
@@ -308,6 +310,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void CloseIssueDetail()
     {
         AnalyzeIssueDefinitionCommand.Cancel();
+        _issueDetailReadGeneration++;
         _detailNativeId = null;
         IsIssueDetailOpen = false;
         DetailIssue = null;
@@ -403,6 +406,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private async Task LoadIssueDetailAsync()
     {
+        var generation = ++_issueDetailReadGeneration;
         if (_managedIssueService is null || SelectedProject is not { } project || DetailIssue is not { } issue)
         {
             return;
@@ -414,7 +418,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         try
         {
             var result = await _managedIssueService.ReadDetailAsync(identity, issue.Id, CancellationToken.None).ConfigureAwait(true);
-            if (!SamePresentationScope(root, identity) || SelectedProject?.Registration.ProjectStateId != stateId
+            if (generation != _issueDetailReadGeneration || !SamePresentationScope(root, identity)
+                || SelectedProject?.Registration.ProjectStateId != stateId
                 || _detailNativeId != result.Source.Issue.Id || DetailIssue?.Id != result.Id
                 || DetailIssue.Definitions.Count > result.Definitions.Count)
             {
@@ -427,7 +432,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            if (SamePresentationScope(root, identity) && SelectedProject?.Registration.ProjectStateId == stateId
+            if (generation == _issueDetailReadGeneration && SamePresentationScope(root, identity)
+                && SelectedProject?.Registration.ProjectStateId == stateId
                 && _detailNativeId == issue.Source.Issue.Id)
             {
                 IssueAnalysisDiagnostic = exception.Message;
@@ -459,6 +465,11 @@ internal sealed partial class WorkspaceBrowserViewModel
             if (Search.Length > 0 && Search[0] == '#')
             {
                 FilterIssues();
+            }
+
+            if (IsIssueDetailOpen && !IssueAnalysisBusy)
+            {
+                await LoadIssueDetailAsync().ConfigureAwait(true);
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException

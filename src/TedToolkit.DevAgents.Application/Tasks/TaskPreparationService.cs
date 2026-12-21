@@ -699,7 +699,12 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             var target = task.Current.TargetBranch == context.Target.Branch ? context.Target
                 : await workspace.ReadTaskBranchAsync(context, task.Current.TargetBranch, cancellationToken).ConfigureAwait(false);
             RequireCurrentTarget(task, target);
-            await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken).ConfigureAwait(false);
+            var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken).ConfigureAwait(false);
+            if (managedIssues is not null && definitions is not null)
+            {
+                var claim = await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken).ConfigureAwait(false);
+                await claim.DisposeAsync().ConfigureAwait(false);
+            }
         }
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or IOException
             or UnauthorizedAccessException or ArgumentException)

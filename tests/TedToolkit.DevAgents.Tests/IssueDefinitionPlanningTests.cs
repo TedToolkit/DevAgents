@@ -59,6 +59,31 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     [Test]
+    public async Task QueuedTaskBecomesBlockedWhenOnlySourceDiscussionChangesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.IssueComments = [new(12, new(56, "reviewer"), "Initial discussion", DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch),];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selected = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var (_, tasks) = Services(fixture, runtimeFixture, runtime);
+        var result = await tasks.PrepareAsync(project, [selected,], true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
+        var before = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(before.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Ready);
+
+        fixture.IssueComments = [fixture.IssueComments[0] with
+        {
+            Body = "Changed discussion", UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(1),
+        },];
+        var after = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(after.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Blocked);
+        await Assert.That(after.Tasks.Single().Blocker).IsNotNull();
+    }
+
+    [Test]
     public async Task RejectsPlannerRewritingTheAnalyzedRequirementsAsync()
     {
         using var fixture = new WorkspaceFixture();
