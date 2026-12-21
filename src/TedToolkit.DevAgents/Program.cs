@@ -20,14 +20,26 @@ internal static partial class Program
     {
         using var provider = CreateProvider();
         var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Program).FullName!);
-        var commandLine = CommandLineApplication.CanHandle(args);
+        var version = args is ["--version"];
+        var commandLine = version || CommandLineApplication.CanHandle(args);
         LogStarting(logger, commandLine ? "CLI" : "Desktop");
         try
         {
-            var exitCode = commandLine
-                ? provider.GetRequiredService<CommandLineApplication>().RunAsync(args, Console.Out, Console.Error, CancellationToken.None)
-                    .GetAwaiter().GetResult()
-                : DesktopLauncher.Run(provider, args);
+            int exitCode;
+            if (version)
+            {
+                Console.WriteLine(typeof(Program).Assembly.GetName().Version);
+                exitCode = 0;
+            }
+            else
+            {
+                exitCode = commandLine
+                    ? provider.GetRequiredService<CommandLineApplication>()
+                        .RunAsync(args, Console.Out, Console.Error, CancellationToken.None)
+                        .GetAwaiter().GetResult()
+                    : DesktopLauncher.Run(provider, args);
+            }
+
             LogStopped(logger, exitCode == 0 ? LogLevel.Information : LogLevel.Warning, exitCode);
             return exitCode;
         }

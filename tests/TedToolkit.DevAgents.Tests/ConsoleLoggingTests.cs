@@ -20,6 +20,17 @@ namespace TedToolkit.DevAgents.Tests;
 
 internal sealed class ConsoleLoggingTests
 {
+    /// <summary>Verifies the packaged application version remains machine-readable alongside console logging.</summary>
+    [Test]
+    public async Task VersionKeepsConsoleDiagnosticsSeparateAsync()
+    {
+        var (exitCode, output, diagnostics) = await RunCliAsync(["--version",]).ConfigureAwait(false);
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(output.Trim()).IsEqualTo(typeof(DevAgentsComposition).Assembly.GetName().Version!.ToString());
+        await Assert.That(diagnostics).Contains("Starting DevAgents in CLI mode.");
+        await Assert.That(diagnostics).Contains("DevAgents exited with code 0.");
+    }
+
     /// <summary>Verifies that CLI diagnostics reach standard error while preserving failed exit and output.</summary>
     [Test]
     public async Task FailedAnalysisWritesSafeConsoleDiagnosticsAsync()

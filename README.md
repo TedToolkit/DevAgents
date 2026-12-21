@@ -20,6 +20,17 @@ dotnet build -c Release
 dotnet run --project src/TedToolkit.DevAgents
 ```
 
+Download the package for your platform from [GitHub Releases](https://github.com/TedToolkit/DevAgents/releases). Each package includes the .NET runtime and application dependencies. Git, the Codex CLI, subscription authentication and Passenger remain separate prerequisites.
+
+| Platform | Release asset | Start the application |
+| --- | --- | --- |
+| Windows x64 | `DevAgents-<version>-win-x64.exe` or `-win-x64.zip` | Run the executable directly or extract the ZIP and run `DevAgents.exe`. |
+| Linux x64 | `DevAgents-<version>-linux-x64.tar.gz` | Extract the archive and run `./DevAgents` in a graphical desktop session. |
+| macOS Apple silicon | `DevAgents-<version>-osx-arm64.tar.gz` | Extract the archive and open `DevAgents.app`. |
+| macOS Intel | `DevAgents-<version>-osx-x64.tar.gz` | Extract the archive and open `DevAgents.app`. |
+
+macOS bundles are ad-hoc signed for integrity. Distribution with Apple Developer ID signing and notarization requires the maintainer's signing credentials. See [Apple's guidance on opening downloaded apps](https://support.apple.com/en-us/102445) and the [release verification guide](docs/development/verification.md#github-releases).
+
 The production Avalonia desktop uses the prototype-style workspace shell with native title bar navigation, a collapsible Projects panel, central workspace, persistent Chat, and status bar. Registered GitHub projects show their native Issues, intake settings and target-revision guidance. Tasks and Reviews remain empty until their execution workflows are delivered. The app lets you open Agents settings, sign in with ChatGPT, discover selectable models and quota windows, check the Codex connection, inspect a GitHub or GitLab repository, analyze a local workspace, and create a repository issue from a development objective.
 
 The host discovers the installed Codex CLI through the SDK and the registered Codex desktop package on Windows. Set `DEVAGENTS_CODEX_EXECUTABLE` to select a specific official CLI installation. Use Sign in in Agents settings or the official `codex login` command for ChatGPT subscription access. Model and reasoning-effort preferences are stored in the host-local DevAgents runtime settings file; authentication remains owned by Codex. Passenger uses its standard platform installation path, or `DEVAGENTS_PASSENGER_EXECUTABLE` when installed elsewhere. DevAgents uses `JKToolKit.CodexSDK` to connect to the installed Codex and configures Passenger MCP for each dispatched workspace.
