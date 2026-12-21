@@ -24,4 +24,5 @@ namespace TedToolkit.DevAgents.Application.Chat;
 [JsonSerializable(typeof(NativeIssue[]))]
 [JsonSerializable(typeof(IssueAuthorProposal))]
 [JsonSerializable(typeof(IssueDefinition))]
+[JsonSerializable(typeof(NativeIssueDiscussion))]
 internal sealed partial class ChatJsonContext : JsonSerializerContext;

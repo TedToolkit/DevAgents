@@ -157,6 +157,37 @@ internal sealed class ChatServiceTests
         await Assert.That(fixture.Publisher.Writes + (second?.Publisher.Writes ?? 0)).IsEqualTo(1);
     }
 
+    [Test]
+    public async Task LegacyGuidScopedPublicationRemainsVisibleToReconciliationAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var pending = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        fixture.Publisher.Ambiguous = true;
+        await fixture.Chat.DecideAsync(context, pending.Id, pending.Revision, true, CancellationToken.None).ConfigureAwait(false);
+        var current = Path.Combine(fixture.Workspace.Checkout, ".devagents", "conversations", "project.json");
+        var legacy = JsonNode.Parse(await File.ReadAllTextAsync(current, CancellationToken.None).ConfigureAwait(false))!;
+        var legacyWorkspace = Guid.NewGuid();
+        var legacyTask = Guid.NewGuid();
+        legacy["workspaceId"] = legacyWorkspace.ToString();
+        var decision = legacy["proposals"]![0]!["decision"]!;
+        decision["context"]!["workspaceId"] = legacyWorkspace.ToString();
+        decision["context"]!["taskId"] = legacyTask.ToString();
+        var legacyRoot = Path.Combine(fixture.Workspace.Root, "legacy-chat");
+        var folder = Path.Combine(legacyRoot, legacyWorkspace.ToString("N"));
+        Directory.CreateDirectory(folder);
+        var key = ChatProjectData.Digest(FormattableString.Invariant(
+            $"{context.Project.Provider}|{context.Project.ApiBaseUri.AbsoluteUri}|{context.Project.RepositoryId}"));
+        await File.WriteAllTextAsync(Path.Combine(folder, key + ".json"), legacy.ToJsonString(), CancellationToken.None)
+            .ConfigureAwait(false);
+        var store = new ChatProjectStore(legacyRoot);
+        var claim = await store.ClaimPublicationAsync(context.Project, CancellationToken.None).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        var unresolved = await store.FindUnresolvedPublicationAsync(context.Project, IssuePublication.GoalMarker("Improve tests"),
+            pending.Title, "another approved operation", CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(unresolved).IsEqualTo(pending.Id);
+    }
+
     /// <summary>Rejects corrupted approval and completion state instead of showing a false decision on reopen.</summary>
     [Test]
     [Arguments(false)]

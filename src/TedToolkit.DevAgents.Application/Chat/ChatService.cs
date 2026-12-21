@@ -23,7 +23,7 @@ namespace TedToolkit.DevAgents.Application.Chat;
 [Singleton<IChatService>]
 internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskProjectStore taskStore,
     TaskPreparationService tasks, AgentWorkflow agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
-    TimeProvider time, IManagedIssueService managedIssues, IProjectObjectResolver resolver) : IChatService
+    TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver) : IChatService
 {
     public async Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
     {
@@ -384,11 +384,16 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
                 await PublishWithScopeAsync(claim, proposal, receipt, ScopeFrom(context, taskClaim.Data), cancellationToken)
                     .ConfigureAwait(false);
             }
+            else if (proposal.Decision.State != ChatDecisionState.Reconcile && context.IssueId is { } issueId)
+            {
+                var issueClaim = await managedIssues.ClaimIssueAsync(context.Project, issueId, cancellationToken).ConfigureAwait(false);
+                await using var lifetime = issueClaim.ConfigureAwait(false);
+                var issue = issueClaim.Data.Issues.Single(item => item.Id == issueId);
+                await PublishWithScopeAsync(claim, proposal, receipt, IssueScope(issue), cancellationToken).ConfigureAwait(false);
+            }
             else
             {
-                var scope = context.IssueId is not null && proposal.Decision.State != ChatDecisionState.Reconcile
-                    ? await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false) : ScopeInput.Empty;
-                await PublishWithScopeAsync(claim, proposal, receipt, scope, cancellationToken).ConfigureAwait(false);
+                await PublishWithScopeAsync(claim, proposal, receipt, ScopeInput.Empty, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (IssuePublicationRejectedException)
@@ -511,7 +516,8 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             await store.ResolvePublicationAsync(decision.Context.Project, proposal.OperationMarker!, CancellationToken.None)
                 .ConfigureAwait(false);
             return true;
-        }, cancellationToken, decision.State != ChatDecisionState.Reconcile).ConfigureAwait(false);
+        }, cancellationToken, decision.State != ChatDecisionState.Reconcile,
+            discussionIssueId: scope.Discussion?.Source.IssueId).ConfigureAwait(false);
     }
 
     private static string IssueText(NativeIssue issue)
@@ -522,7 +528,8 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     private async Task<CapturedEvidence> CaptureAsync(ChatContext context, ScopeInput scope, CancellationToken cancellationToken)
     {
         var result = await workspace.WithChatProjectAsync(context, scope.Branch, (project, _, _) =>
-            Task.FromResult(Evidence(context, project, scope)), cancellationToken).ConfigureAwait(false);
+            Task.FromResult(Evidence(context, project, scope)), cancellationToken,
+            discussionIssueId: scope.Discussion?.Source.IssueId).ConfigureAwait(false);
         var issueTitles = string.Join("\n", result.Project.Issues.Select(issue => issue.Title));
         await workspace.CheckChatTextAsync(context, result.Text + issueTitles, cancellationToken).ConfigureAwait(false);
         return result;
@@ -530,6 +537,13 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
 
     private static CapturedEvidence Evidence(ChatContext context, ChatProjectContext project, ScopeInput scope)
     {
+        if (scope.Discussion is { IsAvailable: true, } discussion
+            && (project.Discussion is not { IsAvailable: true, } current || current.Source != discussion.Source
+                || current.Digest != discussion.Digest))
+        {
+            throw new InvalidOperationException("The referenced native Issue discussion changed.");
+        }
+
         var sources = scope.Sources.OrderBy(item => item.IssueId).Select(reference => project.Issues.SingleOrDefault(issue =>
                 issue.Id == reference.IssueId && IssueIntake.Revision(issue, context.Project.RepositoryId) == reference.Revision)
             ?? throw new InvalidOperationException("The referenced native Issue changed.")).ToArray();
@@ -549,17 +563,23 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     {
         if (context.IssueId is { } issueId)
         {
-            var issues = await managedIssues.ReadAsync(context.Project, cancellationToken).ConfigureAwait(false);
-            var issue = issues.SingleOrDefault(item => item.Id == issueId)
-                ?? throw new InvalidOperationException("The selected Issue no longer exists.");
-            return new(null, [issue.Source.Reference,], issue.Current is { } definition
-                ? JsonSerializer.Serialize(definition, ChatJsonContext.Default.IssueDefinition) : issue.Source.Issue.Title);
+            var issue = await managedIssues.ReadDetailAsync(context.Project, issueId, cancellationToken).ConfigureAwait(false);
+            return IssueScope(issue);
         }
 
         var location = TaskPreparationService.ProjectLocation(workspace.State, context.Project);
         return context.TaskId is null && context.PreparationId is null ? ScopeInput.Empty
             : ScopeFrom(context, await taskStore.ReadAsync(location.ProjectStateId, context.Project, location.Checkout, cancellationToken)
                 .ConfigureAwait(false));
+    }
+
+    private static ScopeInput IssueScope(ManagedIssue issue)
+    {
+        var definition = issue.Current is { } current
+            ? JsonSerializer.Serialize(current, ChatJsonContext.Default.IssueDefinition) : issue.Source.Issue.Title;
+        var discussion = issue.Discussion is { } observed
+            ? JsonSerializer.Serialize(observed, ChatJsonContext.Default.NativeIssueDiscussion) : "";
+        return new(null, [issue.Source.Reference,], definition + "\n" + discussion, issue.Discussion);
     }
 
     private async Task<string> ReferenceContextAsync(ChatContext scope, string text, CancellationToken cancellationToken)
@@ -716,10 +736,12 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     private static bool IsExpectedFailure(Exception exception)
     {
         return exception is IOException or InvalidOperationException or ArgumentException or InvalidDataException
-            or UnauthorizedAccessException or JsonException or HttpRequestException or TimeoutException;
+            or UnauthorizedAccessException or JsonException or HttpRequestException or TimeoutException or KeyNotFoundException
+            or FormatException;
     }
 
-    private sealed record ScopeInput(string? Branch, IReadOnlyList<TaskIssueSelection> Sources, string Text)
+    private sealed record ScopeInput(string? Branch, IReadOnlyList<TaskIssueSelection> Sources, string Text,
+        NativeIssueDiscussion? Discussion = null)
     {
         internal static readonly ScopeInput Empty = new(null, [], "");
     }
