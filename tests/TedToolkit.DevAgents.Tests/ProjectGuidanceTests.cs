@@ -161,7 +161,8 @@ internal sealed class ProjectGuidanceTests
         Directory.CreateDirectory(Path.GetDirectoryName(linked)!);
         await GitAsync(fixture.Checkout, "worktree", "add", "--detach", linked).ConfigureAwait(false);
         var manifests = fixture.Store;
-        using var service = new WorkspaceService(manifests, fixture, fixture, new GitCheckoutInspector(), fixture,
+        using var service = new WorkspaceService(manifests, fixture, [fixture, fixture.GitLabProvider,],
+            new GitCheckoutInspector(), fixture,
             NullLogger<WorkspaceService>.Instance);
 
         await service.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
@@ -181,6 +182,7 @@ internal sealed class ProjectGuidanceTests
         await Assert.That(service.State.Manifest!.WorkspaceId).IsEqualTo(viewId);
         await Assert.That(service.State.Projects.Single().Registration.Identity).IsEqualTo(identity);
         await Assert.That(service.State.Projects.Single().Registration.ProjectStateId).IsEqualTo(stateId);
+        await service.DiscoverAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(service.State.DiscoveredCheckouts.Single().RelativePath).IsEqualTo(".");
     }
 
@@ -237,7 +239,7 @@ internal sealed class ProjectGuidanceTests
         using var fixture = new WorkspaceFixture();
         var metadata = Path.Combine(fixture.Checkout, "metadata");
         await GitAsync(fixture.Checkout, "init", "--separate-git-dir", metadata).ConfigureAwait(false);
-        var connection = new GitHubConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 7, "owner");
+        var connection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 7, "owner");
         var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, connection.ApiBaseUri, 42);
         var project = new ProjectRegistration(identity, connection.Id, 3, "owner/repo", "main", ".", "origin", null,
             IssueIntakeRule.Default, 60);

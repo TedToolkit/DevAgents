@@ -197,15 +197,18 @@
     "OpenWorkspaceFolder": "ワークスペースフォルダーを開く"
   },
   "Connection": {
-    "Title": "GitHub アクセス",
-    "Subtitle": "一度接続すると、アクセス可能な GitHub プロジェクトの Issue を同期できます。",
+    "Title": "リポジトリへのアクセス",
+    "Subtitle": "一度接続すると、アクセス可能な GitHub または GitLab プロジェクトの Issue を同期できます。",
     "AccountsPlaceholder": "アカウント",
     "ReconnectRequired": "再接続が必要です",
     "SessionOnly": "セッションのみ",
     "TokenPlaceholder": "GitHub 個人用アクセストークン",
     "AllowSessionOnly": "資格情報ストアが利用できない場合はセッション限定アクセスを許可する",
     "ConnectGitHub": "GitHub に接続",
-    "AllowSessionOnlyShort": "資格情報ストア不可時にセッション限定アクセスを許可"
+    "AllowSessionOnlyShort": "資格情報ストア不可時にセッション限定アクセスを許可",
+    "GitLabTokenPlaceholder": "GitLab パーソナルアクセストークン",
+    "ServerPlaceholder": "GitLab サーバー URL（例: https://gitlab.com）",
+    "ConnectGitLab": "GitLab に接続"
   },
   "Workspace": {
     "DefaultTitle": "ワークスペース",
@@ -234,7 +237,14 @@
     "VerifyingGitHubAccess": "GitHub リポジトリへのアクセスを確認中…",
     "ConnectGitHubToSync": "Issue を同期するには GitHub に接続してください。",
     "SingleProjectCount": "1 件のプロジェクト",
-    "MultipleProjectsCount": "{{count}} 件のプロジェクト"
+    "MultipleProjectsCount": "{{count}} 件のプロジェクト",
+    "VerifyingGitLabAccess": "GitLab リポジトリへのアクセスを確認中…",
+    "VerifyingGitLabAccount": "GitLab アカウントを確認中…",
+    "SelectConnection": "接続を選択",
+    "ServerAddressHint": "GitLab サーバー URL",
+    "GitLabTokenScopeHint": "この GitLab インスタンスの read_api スコープを持つトークンを使用してください。",
+    "ChooseRemote": "リポジトリのリモートを選択",
+    "ConnectProviderToSync": "接続して Issue を同期します。"
   },
   "Issues": {
     "Tab": "Issues",
@@ -252,7 +262,9 @@
     "StateOpen": "オープン",
     "StateClosed": "クローズ済み",
     "StatusWithTime": "{{state}} · {{time}}",
-    "StatusWithTimeAndDiagnostic": "{{state}} · {{time}} · {{diagnostic}}"
+    "StatusWithTimeAndDiagnostic": "{{state}} · {{time}} · {{diagnostic}}",
+    "ReconnectGitLab": "GitLab に再接続",
+    "OpenOnGitLab": "GitLab で開く"
   },
   "ProjectSettings": {
     "Tab": "設定",

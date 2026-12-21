@@ -15,6 +15,21 @@ public interface IGitCheckoutInspector
 
     Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken);
 
+    async Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, IProgress<GitCheckout>? progress,
+        CancellationToken cancellationToken)
+    {
+        var discovered = await DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
+        if (progress is not null)
+        {
+            foreach (var item in discovered)
+            {
+                progress.Report(item);
+            }
+        }
+
+        return discovered;
+    }
+
     Task<GitCheckout> InspectAsync(string root, string checkout, CancellationToken cancellationToken);
 
     Task<GitCheckout> ConfigureRemoteAsync(string root, string checkout, RepositoryPlatform provider, string address,

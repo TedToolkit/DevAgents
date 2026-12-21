@@ -55,6 +55,40 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(() => WorkspacePaths.ValidateRelative(path)).Throws<ArgumentException>();
     }
 
+    /// <summary>GitHub and a self-managed GitLab checkout can share a folder view while retaining independent compatible bindings.</summary>
+    [Test]
+    public async Task SelfManagedGitLabRegistrationRejectsProviderMismatchAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var gitlabCheckout = Path.Combine(fixture.Root, "gitlab");
+        Directory.CreateDirectory(gitlabCheckout);
+        await fixture.InspectAsync(fixture.Root, gitlabCheckout, CancellationToken.None).ConfigureAwait(false);
+        var github = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 12, "owner");
+        var gitlab = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitLab,
+            new("http://192.168.1.10:8080/gitlab/api/v4/"), 25, "intranet-user");
+        var githubProject = new ProjectRegistration(new(RepositoryPlatform.GitHub, github.ApiBaseUri, 42),
+            github.Id, 34, "owner/repo", "development", "repo", "origin", null, IssueIntakeRule.Default, 60);
+        var gitlabProject = new ProjectRegistration(new(RepositoryPlatform.GitLab, gitlab.ApiBaseUri, 77),
+            gitlab.Id, 99, "group/sub/repo", "main", "gitlab", "origin", null, IssueIntakeRule.Default, 60);
+        var initial = await fixture.Store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var written = await fixture.Store.WriteAsync(fixture.Root,
+            initial.Manifest with { Connections = [github, gitlab,], Projects = [githubProject, gitlabProject,], },
+            initial.Revision, CancellationToken.None).ConfigureAwait(false);
+        var direct = await fixture.Store.OpenAsync(gitlabCheckout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(direct.Manifest.Projects.Single().Identity).IsEqualTo(gitlabProject.Identity);
+        await Assert.That(File.Exists(Path.Combine(gitlabCheckout, ".devagents", "project.json"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(fixture.Root, "devagents.workspace.json"))).IsFalse();
+        var mismatch = gitlabProject with { ConnectionId = github.Id, };
+        await Assert.That(() => fixture.Store.WriteAsync(fixture.Root,
+            written.Manifest with { Projects = [githubProject, mismatch,], }, written.Revision, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        var invalid = gitlab with { ApiBaseUri = new("http://192.168.1.10:8080/gitlab/"), };
+        await Assert.That(() => fixture.Store.WriteAsync(fixture.Root,
+            written.Manifest with { Connections = [github, invalid,], }, written.Revision, CancellationToken.None))
+            .Throws<InvalidDataException>();
+    }
+
     /// <summary>Overlapping views fence conflicting writes to the same repository.</summary>
     [Test]
     public async Task ConflictingWritePreservesExistingRegistrationAsync()
@@ -137,9 +171,9 @@ internal sealed class WorkspaceManifestTests
     {
         using var fixture = new WorkspaceFixture();
         await fixture.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
-        var connection = new GitHubConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 12, "owner")
+        var connection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 12, "owner")
         { CredentialId = Guid.NewGuid(), };
-        var unrelated = new GitHubConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, connection.ApiBaseUri, 88, "unrelated");
+        var unrelated = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, connection.ApiBaseUri, 88, "unrelated");
         var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, connection.ApiBaseUri, 42);
         var project = new ProjectRegistration(identity, connection.Id, 34, "owner/repo", "development", "repo", "origin", null,
             IssueIntakeRule.Default, 60);

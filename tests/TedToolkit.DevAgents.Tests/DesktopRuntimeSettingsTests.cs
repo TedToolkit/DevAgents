@@ -38,7 +38,7 @@ internal sealed class DesktopRuntimeSettingsTests
             using var workspace = new WorkspaceService(
                 workspaceFixture.Store,
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.HostCredentialStore(),
-                new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),
+                [new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),],
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore(), NullLogger<WorkspaceService>.Instance);
             var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository),
