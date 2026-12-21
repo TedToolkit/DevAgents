@@ -10,6 +10,8 @@ using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Application.Tasks;
 using TedToolkit.DevAgents.Desktop;
+using TedToolkit.DevAgents.Desktop.ViewModels;
+using TedToolkit.DevAgents.Desktop.Views;
 using TedToolkit.DevAgents.Infrastructure.Tasks;
 
 namespace TedToolkit.DevAgents.Tests.TaskDesktopTests;

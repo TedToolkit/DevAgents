@@ -30,7 +30,7 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(provider.GetRequiredService<ITaskService>()).IsNotNull();
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            var workspace = provider.GetRequiredService<Desktop.WorkspaceViewModel>();
+            var workspace = provider.GetRequiredService<Desktop.ViewModels.WorkspaceViewModel>();
             await Assert.That(workspace.Browser.HasTaskPreparation).IsTrue();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
