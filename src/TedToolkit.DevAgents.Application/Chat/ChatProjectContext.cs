@@ -10,4 +10,4 @@ using TedToolkit.DevAgents.Application.Contracts.Dtos;
 namespace TedToolkit.DevAgents.Application.Chat;
 
 internal sealed record ChatProjectContext(string Directory, string Destination, string Branch,
-    IReadOnlyDictionary<string, string> Guidance, IReadOnlyList<NativeIssue> Issues, string AuthorityDigest);
+    IReadOnlyDictionary<string, string> Guidance, IReadOnlyList<NativeIssue> Issues, string AuthorityDigest, string? TargetRevision = null);

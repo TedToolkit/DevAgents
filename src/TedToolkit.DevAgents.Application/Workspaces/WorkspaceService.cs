@@ -1344,6 +1344,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
             var branch = targetBranch ?? registration.TargetBranchOverride ?? repository.DefaultBranch;
             IReadOnlyDictionary<string, string> guidance = new Dictionary<string, string>();
+            string? targetRevision = null;
             if (includeGuidance)
             {
                 var target = await ReadBranchAsync(directory, context.Project, branch, token, cancellationToken).ConfigureAwait(false);
@@ -1353,12 +1354,13 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
 
                 guidance = target.Guidance;
+                targetRevision = target.Revision;
             }
 
             var issues = await github.ListIssuesAsync(context.Project.RepositoryId, token, cancellationToken).ConfigureAwait(false);
             var authority = ChatProjectData.Digest(FormattableString.Invariant(
                 $"{connection.Id:N}|{connection.AccountId}|{Fingerprint(token)}|{registration.CheckoutPath}|{registration.RemoteName}"));
-            var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority);
+            var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority, targetRevision);
             return await action(captured, token, cancellationToken).ConfigureAwait(false);
         }
         finally
