@@ -38,11 +38,7 @@
             </Grid>
         </Border>
         <StackPanel Width="255" VerticalAlignment="Center" Spacing="14">
-            <Border Background="{DynamicResource PrototypeAccentDeepBrush}" Width="50" Height="50" CornerRadius="12"
-                    HorizontalAlignment="Left">
-                <icons:MaterialIcon Kind="RobotOutline" Width="34" Height="34" Foreground="White" HorizontalAlignment="Center"
-                                    VerticalAlignment="Center" />
-            </Border>
+            <vm:DevAgentsLogo x:Name="WelcomeLogo" Width="50" Height="50" HorizontalAlignment="Left" />
             <TextBlock Text="DevAgents" FontSize="29" FontWeight="SemiBold" />
             <Button Classes="primary" Click="OpenFolder" HorizontalAlignment="Stretch" IsEnabled="{Binding !IsBusy}">
                 <StackPanel Orientation="Horizontal" Spacing="8">

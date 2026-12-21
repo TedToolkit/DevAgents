@@ -1,4 +1,8 @@
-# DevAgents
+<p align="center">
+  <img src="assets/logo.svg" alt="DevAgents logo" width="96" height="96" />
+</p>
+
+<h1 align="center">DevAgents</h1>
 
 An autonomous software development and repository management application for individual maintainers and engineering teams. DevAgents coordinates AI agents through reusable TedToolkit Skills, using official Codex subscription authentication and repository-native development tools.
 
@@ -22,9 +26,9 @@ The host discovers the installed Codex CLI through the SDK and the registered Co
 
 ### Register a GitHub project
 
-From the Welcome screen, use Open Folder or select a recent Workspace. DevAgents discovers Git checkouts automatically and opens or creates the manifest. Opening a Git repository directly opens it as a single-Project Workspace and places its manifest in Git metadata. Connect GitHub from Issues or repository access settings using a fine-grained personal access token whose resource owner matches the private repository and whose repository permissions include Metadata, Issues and Contents read access. Use a separate scoped token for each required organization or owner, and obtain approval where an organization requires it. Tokens are held in the native OS credential vault, with an explicit session-only option when the vault is unavailable.
+From the Welcome screen, use Open Folder or select a recent Workspace. DevAgents discovers Git checkouts automatically and opens or creates the manifest. Opening a Git repository directly opens it as a single-Project Workspace and places its manifest in Git metadata. Connect GitHub from the selected repository's connection page using a fine-grained personal access token whose resource owner matches the private repository and whose repository permissions include Metadata, Issues and Contents read access. Use a separate scoped token for each required organization or owner, and obtain approval where an organization requires it. Tokens are held in the native OS credential vault, with an explicit session-only option when the vault is unavailable.
 
-Accessible GitHub repositories with an unambiguous fetch remote register and synchronize automatically after connecting. Other local Git repositories remain visible and offer a dedicated connection screen. To link a checkout with no remote, choose GitHub or GitLab and supply its existing repository HTTPS or SSH address. An explicit Connect action adds origin without fetching or pushing. Native GitLab project synchronization remains a subsequent delivery. The manifest stores portable relative paths, stable native identities and Project settings. Registration and synchronization leave the checkout and remote repository untouched.
+The selected GitHub repository registers after its access is verified, and Issue synchronization runs in the background. Opening or refreshing a Workspace automatically registers accessible GitHub repositories with an unambiguous fetch remote. Other local Git repositories remain visible and offer a dedicated connection screen. To link a checkout with no remote, choose GitHub or GitLab and supply its existing repository HTTPS or SSH address. An explicit Connect action adds origin without fetching or pushing. Native GitLab project synchronization remains a subsequent delivery. The manifest stores portable relative paths, stable native identities and Project settings. Registration and synchronization leave the checkout and remote repository untouched.
 
 The Project's Issues tab displays candidates by default. An open Issue assigned to the connected account matches by default; change the assignee, required labels, milestone, and refresh interval in Project Settings. Setup checks the required engineering paths at the exact native target revision using local Git objects. Refresh and reconnect from the Workspace when needed.
 

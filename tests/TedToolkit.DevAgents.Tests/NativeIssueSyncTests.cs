@@ -27,6 +27,7 @@ internal sealed class NativeIssueSyncTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task NativeProviderReadsAllPagesByRepositoryIdAndExcludesPullRequestsAsync()
     {
         using var socket = new TcpListener(IPAddress.Loopback, 0);
@@ -62,6 +63,7 @@ internal sealed class NativeIssueSyncTests
     }
 
     [Test]
+    [NotInParallel]
     [Arguments(403)]
     [Arguments(404)]
     public async Task InaccessibleMetadataResponseExplainsFineGrainedTokenScopeWithoutEchoingSecretAsync(int status)

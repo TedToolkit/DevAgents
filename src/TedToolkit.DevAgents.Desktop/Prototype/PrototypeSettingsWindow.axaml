@@ -5,7 +5,7 @@
                  xmlns:vm="using:TedToolkit.DevAgents.Desktop.Prototype"
                  x:Class="TedToolkit.DevAgents.Desktop.Prototype.PrototypeSettingsWindow"
                  x:DataType="vm:PrototypeSettingsViewModel"
-                 Title="{Binding Title}" BackgroundStyle="Flat" Background="{DynamicResource PrototypeCanvasBrush}" TransparencyLevelHint="None" WindowStartupLocation="CenterOwner"
+                 Title="{Binding Title}" Icon="avares://TedToolkit.DevAgents.Desktop/Assets/icon.ico" BackgroundStyle="Flat" Background="{DynamicResource PrototypeCanvasBrush}" TransparencyLevelHint="None" WindowStartupLocation="CenterOwner"
                  Width="680" Height="690" MinWidth="530" MinHeight="410" CanResize="True">
     <suki:SukiWindow.LogoContent>
         <icons:MaterialIcon Kind="CogOutline" Foreground="{DynamicResource PrototypeAccentTextBrush}" Width="19" Height="19" Margin="9,0" />

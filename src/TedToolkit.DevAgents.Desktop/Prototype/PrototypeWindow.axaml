@@ -4,9 +4,11 @@
                  xmlns:icons="using:Material.Icons.Avalonia"
                  xmlns:primitives="using:Avalonia.Controls.Primitives"
                  xmlns:vm="using:TedToolkit.DevAgents.Desktop.Prototype"
+                 xmlns:desktop="using:TedToolkit.DevAgents.Desktop"
                  x:Class="TedToolkit.DevAgents.Desktop.Prototype.PrototypeWindow"
                  x:DataType="vm:PrototypeViewModel"
                  Title="DevAgents"
+                 Icon="avares://TedToolkit.DevAgents.Desktop/Assets/icon.ico"
                  LogoDoubleTapClosesWindow="False"
                  BackgroundStyle="Flat" WindowStartupLocation="CenterScreen"
                  Width="1460" Height="880" MinWidth="1060" MinHeight="680">
@@ -279,9 +281,7 @@
                 <icons:MaterialIcon Kind="Menu" Width="17" Height="17" />
             </Button>
             <Button Classes="WindowControlsButton" ToolTip.Tip="DevAgents main menu" AutomationProperties.Name="Main menu" Padding="0">
-                <Border Background="{DynamicResource PrototypeAccentTextBrush}" CornerRadius="5" Width="22" Height="22" VerticalAlignment="Center">
-                    <icons:MaterialIcon Kind="RobotOutline" Foreground="White" Width="16" Height="16" />
-                </Border>
+                <desktop:DevAgentsLogo x:Name="TitleBarLogo" Width="22" Height="22" VerticalAlignment="Center" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedLeft">
                         <MenuItem Header="File">
