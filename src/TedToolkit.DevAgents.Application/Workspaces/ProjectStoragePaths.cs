@@ -26,6 +26,12 @@ public static class ProjectStoragePaths
 
     public static string SubdirectoryFor(string checkout, string name)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (Path.GetFileName(name) != name || name is "." or "..")
+        {
+            throw new ArgumentException("Select a single DevAgents storage directory name.", nameof(name));
+        }
+
         var directory = Path.Combine(DirectoryFor(checkout), name);
         RequireOrdinaryDirectory(directory);
         return directory;
@@ -39,6 +45,12 @@ public static class ProjectStoragePaths
         RequireOrdinaryDirectory(directory);
         var ignore = Path.Combine(directory, ".gitignore");
         RequireOrdinaryFile(ignore);
+        if (File.Exists(ignore))
+        {
+            await ValidateIgnoreAsync(ignore, cancellationToken).ConfigureAwait(false);
+            return directory;
+        }
+
         var temporary = ignore + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -48,10 +60,7 @@ public static class ProjectStoragePaths
         catch (IOException) when (File.Exists(ignore))
         {
             RequireOrdinaryFile(ignore);
-            if ((await File.ReadAllTextAsync(ignore, cancellationToken).ConfigureAwait(false)).Trim() != "*")
-            {
-                throw new InvalidDataException("The existing .devagents/.gitignore must ignore all managed content.");
-            }
+            await ValidateIgnoreAsync(ignore, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -59,6 +68,16 @@ public static class ProjectStoragePaths
         }
 
         return directory;
+    }
+
+    private static async Task ValidateIgnoreAsync(string ignore, CancellationToken cancellationToken)
+    {
+        if ((await File.ReadAllTextAsync(ignore, cancellationToken).ConfigureAwait(false)).Trim() == "*")
+        {
+            return;
+        }
+
+        throw new InvalidDataException("The existing .devagents/.gitignore must ignore all managed content.");
     }
 
     public static void RequireOrdinaryFile(string path)

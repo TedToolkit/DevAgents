@@ -55,8 +55,9 @@ internal static class RepositoryLocalProjectStore
         return ReadValidatedConfigurationAsync(Path.Combine(ProjectStoragePaths.DirectoryFor(checkout), "project.json"), cancellationToken);
     }
 
-    internal static async Task WriteAsync(string checkout, ProjectRegistration project, CancellationToken cancellationToken)
+    internal static async Task PrepareAsync(string checkout, ProjectRegistration project, CancellationToken cancellationToken)
     {
+        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
         var configuration = await ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
         if (configuration is not null && (configuration.Identity != project.Identity
             || configuration.ProjectStateId != project.ProjectStateId))
@@ -65,9 +66,23 @@ internal static class RepositoryLocalProjectStore
         }
 
         var directory = await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
+        ProjectStoragePaths.RequireOrdinaryFile(Path.Combine(directory, "project.json"));
         Directory.CreateDirectory(ProjectStoragePaths.SubdirectoryFor(checkout, "issues"));
         Directory.CreateDirectory(ProjectStoragePaths.SubdirectoryFor(checkout, "tasks"));
         Directory.CreateDirectory(ProjectStoragePaths.SubdirectoryFor(checkout, "worktrees"));
+        var snapshot = await ReadAsync<RepositorySnapshot>(SnapshotPath(checkout), cancellationToken).ConfigureAwait(false);
+        if (snapshot is null || snapshot.Identity == project.Identity)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("The managed directory contains metadata for a different Git repository.");
+    }
+
+    internal static async Task WriteAsync(string checkout, ProjectRegistration project, CancellationToken cancellationToken)
+    {
+        await PrepareAsync(checkout, project, cancellationToken).ConfigureAwait(false);
+        var directory = ProjectStoragePaths.DirectoryFor(checkout);
         var snapshot = new RepositorySnapshot(project.Identity, project.LastKnownOwnerId, project.LastKnownFullName,
             project.LastKnownDefaultBranch);
         await WriteAsync(SnapshotPath(checkout), snapshot, cancellationToken).ConfigureAwait(false);
@@ -90,6 +105,76 @@ internal static class RepositoryLocalProjectStore
 
         await WriteAsync(Path.Combine(ProjectStoragePaths.DirectoryFor(checkout), "project.json"),
             configuration with { Removed = true, }, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task CopyHistoryForRelinkAsync(string source, string destination, CancellationToken cancellationToken)
+    {
+        foreach (var name in new[] { "worktrees", "conversations", "runs", })
+        {
+            var directory = ProjectStoragePaths.SubdirectoryFor(source, name);
+            if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
+            {
+                throw new InvalidOperationException("Resolve the previous checkout's managed execution artifacts before relinking.");
+            }
+        }
+
+        var sourceTasks = ProjectStoragePaths.SubdirectoryFor(source, "tasks");
+        if (Directory.Exists(sourceTasks))
+        {
+            var destinationTasks = ProjectStoragePaths.SubdirectoryFor(destination, "tasks");
+            var sourceState = Path.Combine(sourceTasks, "state.json");
+            var destinationState = Path.Combine(destinationTasks, "state.json");
+            ProjectStoragePaths.RequireOrdinaryFile(sourceState + ".lock");
+            ProjectStoragePaths.RequireOrdinaryFile(destinationState + ".lock");
+            var sourceClaim = new FileStream(sourceState + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            await using var sourceLifetime = sourceClaim.ConfigureAwait(false);
+            var destinationClaim = new FileStream(destinationState + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            await using var destinationLifetime = destinationClaim.ConfigureAwait(false);
+            await CopyFileAsync(sourceState, destinationState, cancellationToken).ConfigureAwait(false);
+        }
+
+        var destinationObservation = Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "issues"), "observation.json");
+        if (File.Exists(destinationObservation))
+        {
+            return;
+        }
+
+        await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "issues"), "observation.json"),
+            destinationObservation, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task CopyFileAsync(string source, string destination, CancellationToken cancellationToken)
+    {
+        ProjectStoragePaths.RequireOrdinaryFile(source);
+        ProjectStoragePaths.RequireOrdinaryFile(destination);
+        if (!File.Exists(source))
+        {
+            return;
+        }
+
+        var bytes = await File.ReadAllBytesAsync(source, cancellationToken).ConfigureAwait(false);
+        if (File.Exists(destination))
+        {
+            var existing = await File.ReadAllBytesAsync(destination, cancellationToken).ConfigureAwait(false);
+            if (!existing.AsSpan().SequenceEqual(bytes))
+            {
+                throw new InvalidDataException("The destination checkout contains different DevAgents history. Both copies are preserved.");
+            }
+
+            return;
+        }
+
+        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporary, destination);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 
     internal static async Task<T?> ReadAsync<T>(string path, CancellationToken cancellationToken)

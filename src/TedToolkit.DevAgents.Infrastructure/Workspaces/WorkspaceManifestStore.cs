@@ -95,14 +95,31 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
             });
         }
 
-        await MergeConnectionsAsync(claim, manifest.Connections, cancellationToken).ConfigureAwait(false);
-        foreach (var project in desired)
+        var changed = desired.Where(project => !previous.TryGetValue(project.CheckoutPath, out var old)
+            || !SameRegistration(old, project)).ToArray();
+        foreach (var project in changed)
         {
-            if (!previous.TryGetValue(project.CheckoutPath, out var old) || !SameRegistration(old, project))
+            var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
+            await RepositoryLocalProjectStore.PrepareAsync(checkout, project, cancellationToken).ConfigureAwait(false);
+            var prior = previous.Values.FirstOrDefault(item =>
+                item.Identity == project.Identity && item.CheckoutPath != project.CheckoutPath);
+            if (prior is not null)
             {
-                await RepositoryLocalProjectStore.WriteAsync(WorkspacePaths.Resolve(root, project.CheckoutPath), project, cancellationToken)
-                    .ConfigureAwait(false);
+                if (prior.ProjectStateId != project.ProjectStateId)
+                {
+                    throw new InvalidOperationException("The replacement checkout has a different local project history.");
+                }
+
+                await RepositoryLocalProjectStore.CopyHistoryForRelinkAsync(WorkspacePaths.Resolve(root, prior.CheckoutPath), checkout,
+                    cancellationToken).ConfigureAwait(false);
             }
+        }
+
+        await MergeConnectionsAsync(claim, manifest.Connections, cancellationToken).ConfigureAwait(false);
+        foreach (var project in changed)
+        {
+            await RepositoryLocalProjectStore.WriteAsync(WorkspacePaths.Resolve(root, project.CheckoutPath), project, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         foreach (var removed in previous.Values.Where(item => desired.All(project => project.CheckoutPath != item.CheckoutPath)))
@@ -130,7 +147,7 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
 
         var bindings = catalog.Connections.OrderBy(item => item.Id)
             .Select(item => new GitHubConnection(item.Id, item.Provider, item.ApiBaseUri, item.AccountId, item.LastKnownLogin)
-                { CredentialId = item.CredentialId, }).ToArray();
+            { CredentialId = item.CredentialId, }).ToArray();
         var workspaceId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(WorkspacePaths.Resolve(root, "."))).AsSpan(0, 16));
         var manifest = new WorkspaceManifest(1, workspaceId, bindings, projects);
         Validate(root, manifest);
@@ -207,18 +224,25 @@ public sealed class WorkspaceManifestStore(IConnectionCatalogStore connections, 
             }
         }
 
-        await MergeConnectionsAsync(claim, legacyConnections.Values, cancellationToken, preserveExisting: true).ConfigureAwait(false);
+        var pending = new List<KeyValuePair<string, ProjectRegistration>>();
         foreach (var migration in migrations)
         {
             var existing = await RepositoryLocalProjectStore.ReadConfigurationAsync(migration.Key, cancellationToken).ConfigureAwait(false);
             if (existing is null)
             {
-                await RepositoryLocalProjectStore.WriteAsync(migration.Key, migration.Value, cancellationToken).ConfigureAwait(false);
+                await RepositoryLocalProjectStore.PrepareAsync(migration.Key, migration.Value, cancellationToken).ConfigureAwait(false);
+                pending.Add(migration);
             }
             else if (existing.Identity != migration.Value.Identity || existing.ProjectStateId != migration.Value.ProjectStateId)
             {
                 throw new InvalidDataException("The repository-local registration conflicts with legacy Workspace history.");
             }
+        }
+
+        await MergeConnectionsAsync(claim, legacyConnections.Values, cancellationToken, preserveExisting: true).ConfigureAwait(false);
+        foreach (var migration in pending)
+        {
+            await RepositoryLocalProjectStore.WriteAsync(migration.Key, migration.Value, cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -182,6 +182,28 @@ internal sealed class ProjectGuidanceTests
         await Assert.That(service.State.DiscoveredCheckouts.Single().RelativePath).IsEqualTo(".");
     }
 
+    /// <summary>Registration preserves existing tracked repository files and refuses to write local coordination data among them.</summary>
+    [Test]
+    public async Task RegistrationRejectsTrackedDevAgentsStorageAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        var storage = Path.Combine(fixture.Checkout, ".devagents");
+        Directory.CreateDirectory(storage);
+        var existing = Path.Combine(storage, "owned.txt");
+        await File.WriteAllTextAsync(existing, "Repository-owned content").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "add", "-f", ".devagents/owned.txt").ConfigureAwait(false);
+
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("fixture-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var connectionId = fixture.Service.State.Connections.Single().Connection.Id;
+        await Assert.That(() => fixture.Service.RegisterAsync(fixture.Checkout, "origin", connectionId, false, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(await File.ReadAllTextAsync(existing).ConfigureAwait(false)).IsEqualTo("Repository-owned content");
+        await Assert.That(File.Exists(Path.Combine(storage, ".gitignore"))).IsFalse();
+        await Assert.That(File.Exists(Path.Combine(storage, "project.json"))).IsFalse();
+    }
+
     [Test]
     public async Task BatchedGuidanceInspectionReportsPresentAndMissingFilesAsync()
     {

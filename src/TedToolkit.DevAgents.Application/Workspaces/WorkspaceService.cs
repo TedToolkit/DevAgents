@@ -257,7 +257,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 : await credentials.ReadAsync(credentialId, cancellationToken).ConfigureAwait(false);
             var sessionOnly = await credentials.SaveAsync(credentialId, token, allowSessionOnly, cancellationToken).ConfigureAwait(false);
             var connection = new GitHubConnection(connectionId, RepositoryPlatform.GitHub, _githubEndpoint, account.Id, account.Login)
-                { CredentialId = credentialId, };
+            { CredentialId = credentialId, };
             try
             {
                 var updated = manifest with
@@ -961,8 +961,9 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private static ProjectRegistration CreateRegistration(RepositoryIdentity identity, in Guid connectionId, NativeRepository repository,
         string checkoutPath, string remoteName)
     {
-        return new(identity, connectionId, repository.OwnerId, repository.FullName, repository.DefaultBranch, checkoutPath, remoteName,
-            null, IssueIntakeRule.Default, 60) { ProjectStateId = Guid.NewGuid(), };
+        var registration = new ProjectRegistration(identity, connectionId, repository.OwnerId, repository.FullName,
+            repository.DefaultBranch, checkoutPath, remoteName, null, IssueIntakeRule.Default, 60);
+        return registration with { ProjectStateId = Guid.NewGuid(), };
     }
 
     private async Task AttachDiscoveredProjectsAsync(GitHubConnection connection, CancellationToken cancellationToken)
@@ -1042,6 +1043,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 or UnauthorizedAccessException)
             {
                 UpdateDiscovered(checkout with { Diagnostic = "The checkout changed or is unavailable. Refresh Git projects.", });
+            }
+            catch (InvalidOperationException exception)
+            {
+                UpdateDiscovered(checkout with { Diagnostic = exception.Message, });
             }
         }
     }

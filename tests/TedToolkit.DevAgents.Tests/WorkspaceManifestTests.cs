@@ -8,8 +8,10 @@
 using System.Text.Json;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Tasks;
 using TedToolkit.DevAgents.Application.Workspaces;
 using TedToolkit.DevAgents.Infrastructure.Connections;
+using TedToolkit.DevAgents.Infrastructure.Tasks;
 using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
@@ -143,5 +145,38 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(parent.Manifest.Projects.Single().ProjectStateId).IsEqualTo(legacy.WorkspaceId);
         await Assert.That(parent.Manifest.Connections.Single().Id).IsEqualTo(connection.Id);
         await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(false)).IsEqualTo(previous);
+    }
+
+    /// <summary>Explicitly relinking the same verified repository keeps its local task state and recoverable source.</summary>
+    [Test]
+    public async Task RelinkRetainsTaskHistoryAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var registered = fixture.Service.State.Projects.Single();
+        var registration = registered.Registration;
+        var source = registered.Issues.Issues.Single();
+        var taskStore = new TaskProjectStore(Path.Combine(fixture.Root, "legacy"));
+        var claim = await taskStore.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        var request = new TaskPreparation(Guid.NewGuid(), [source.Reference,], "main", false, PreparationStatus.NeedsInput,
+            [], [], [], null, "Clarify");
+        await using (claim.ConfigureAwait(false))
+        {
+            await claim.WriteAsync(claim.Data with { Preparations = [request,], IssueSnapshots = [source,], }, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        var replacement = Path.Combine(fixture.Root, "replacement");
+        Directory.CreateDirectory(replacement);
+        await fixture.Service.RegisterAsync(replacement, "origin", registration.ConnectionId, true, CancellationToken.None)
+            .ConfigureAwait(false);
+        var current = fixture.Service.State.Projects.Single().Registration;
+        await Assert.That(current.ProjectStateId).IsEqualTo(registration.ProjectStateId);
+        await Assert.That(current.CheckoutPath).IsEqualTo("replacement");
+        var restored = await taskStore.ReadAsync(current.ProjectStateId, identity, replacement, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(restored.Preparations.Single().Id).IsEqualTo(request.Id);
+        await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json"))).IsTrue();
     }
 }

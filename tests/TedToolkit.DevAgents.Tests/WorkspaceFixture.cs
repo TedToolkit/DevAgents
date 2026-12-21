@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Diagnostics;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -225,10 +227,26 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IGitHubProjectPro
         var marker = Path.Combine(checkout, ".git");
         if (!Directory.Exists(marker) && !File.Exists(marker))
         {
-            Directory.CreateDirectory(marker);
-            await File.WriteAllTextAsync(Path.Combine(marker, "HEAD"), "ref: refs/heads/main\n", cancellationToken).ConfigureAwait(false);
-            await File.WriteAllTextAsync(Path.Combine(marker, "config"), "[core]\n repositoryformatversion = 0\n", cancellationToken)
-                .ConfigureAwait(false);
+            Directory.CreateDirectory(checkout);
+            var start = new ProcessStartInfo("git")
+            {
+                WorkingDirectory = checkout,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            start.ArgumentList.Add("init");
+            using var git = Process.Start(start) ?? throw new InvalidOperationException("Git unavailable.");
+            var output = git.StandardOutput.ReadToEndAsync(cancellationToken);
+            var error = git.StandardError.ReadToEndAsync(cancellationToken);
+            await git.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await output.ConfigureAwait(false);
+            if (git.ExitCode != 0)
+            {
+                throw new InvalidOperationException(await error.ConfigureAwait(false));
+            }
+
+            await error.ConfigureAwait(false);
         }
 
         return new(WorkspacePaths.GetRelative(root, checkout), Remotes());

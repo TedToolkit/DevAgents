@@ -40,8 +40,11 @@ internal sealed class RoundTripTests
             var claim = await store.ClaimAsync(CancellationToken.None).ConfigureAwait(false);
             await using (claim.ConfigureAwait(false))
             {
-                await claim.WriteAsync(claim.Catalog with { Connections = [github, otherScope, gitlab,],
-                    RemovedConnectionIds = [removedId,], }, CancellationToken.None).ConfigureAwait(false);
+                await claim.WriteAsync(claim.Catalog with
+                {
+                    Connections = [github, otherScope, gitlab,],
+                    RemovedConnectionIds = [removedId,],
+                }, CancellationToken.None).ConfigureAwait(false);
             }
 
             var reopened = await new ConnectionCatalogStore(path).ReadAsync(CancellationToken.None).ConfigureAwait(false);
