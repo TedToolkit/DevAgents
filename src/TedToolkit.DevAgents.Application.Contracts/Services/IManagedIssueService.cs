@@ -13,6 +13,12 @@ public interface IManagedIssueService
 {
     Task<IReadOnlyList<ManagedIssue>> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken);
 
+    async Task<ManagedIssue> ReadDetailAsync(RepositoryIdentity project, int issueId, CancellationToken cancellationToken)
+    {
+        var issues = await ReadAsync(project, cancellationToken).ConfigureAwait(false);
+        return issues.Single(item => item.Id == issueId);
+    }
+
     Task<ManagedIssue> AnalyzeAsync(RepositoryIdentity project, int issueId, string? guidance, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ManagedReview>> ReadReviewsAsync(RepositoryIdentity project, CancellationToken cancellationToken);
