@@ -72,10 +72,21 @@
         <Style Selector="TreeView.navigationTree:pointerover">
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
         </Style>
+        <Style Selector="Thumb.splitter">
+            <Setter Property="Width" Value="5" />
+            <Setter Property="Cursor" Value="SizeWestEast" />
+            <Setter Property="Background" Value="{DynamicResource PrototypeGraphOutlineBrush}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" />
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Thumb.splitter:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeAccentTextBrush}" />
+        </Style>
         <Style Selector="SplitView#NavigationSplitView /template/ Panel#PART_PaneRoot">
             <Setter Property="ClipToBounds" Value="True" />
-        </Style>
-        <Style Selector="SplitView#NavigationSplitView:not(.resizing) /template/ Panel#PART_PaneRoot">
             <Setter Property="Transitions">
                 <Transitions>
                     <DoubleTransition Property="Width" Duration="0:0:0.2" Easing="CubicEaseOut" />

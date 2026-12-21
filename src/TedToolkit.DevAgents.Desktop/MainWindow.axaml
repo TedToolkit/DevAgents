@@ -99,56 +99,54 @@
                           HorizontalAlignment="Right">
                         <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
                                 BorderThickness="0,0,1,0" Padding="11,16">
-                <Grid RowDefinitions="Auto,*" RowSpacing="10">
-                    <StackPanel Spacing="9">
-                        <Button Classes="nav" Classes.active="{Binding ShowTasks}" Command="{Binding OpenTasksCommand}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="16" Height="16" />
-                                <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" />
-                            </StackPanel>
-                        </Button>
-                        <Button Classes="nav" Classes.active="{Binding ShowReviews}" Command="{Binding OpenReviewsCommand}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <icons:MaterialIcon Kind="SourcePull" Width="16" Height="16" />
-                                <TextBlock Text="{DynamicResource Loc.Nav.Reviews}" />
-                            </StackPanel>
-                        </Button>
-                        <TextBox x:Name="NavigationSearchBox" Text="{Binding Browser.NavigationSearch}"
-                                 PlaceholderText="{DynamicResource Loc.Nav.SearchProjectsPlaceholder}"
-                                 AutomationProperties.Name="{DynamicResource Loc.Nav.SearchProjectsPlaceholder}">
-                            <TextBox.InnerLeftContent>
-                                <icons:MaterialIcon Kind="Magnify" Width="15" Height="15"
-                                                    Foreground="{DynamicResource PrototypeMutedTextBrush}"
-                                                    Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </TextBox.InnerLeftContent>
-                        </TextBox>
-                    </StackPanel>
-                    <TreeView Grid.Row="1" x:Name="NavigationTree" Classes="navigationTree"
-                              ItemsSource="{Binding Browser.NavigationRoots}" SelectedItem="{Binding Browser.SelectedNavigation}"
-                              Background="Transparent" BorderThickness="0"
-                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                              ScrollViewer.AllowAutoHide="False"
-                              Tapped="NavigationTreeTapped">
-                        <TreeView.DataTemplates>
-                            <TreeDataTemplate DataType="{x:Type vm:WorkspaceProjectGroup}" ItemsSource="{Binding Children}" x:DataType="vm:WorkspaceProjectGroup">
-                                <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Tooltip}">
-                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="15" Height="15" />
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+                                <StackPanel Spacing="9">
+                                    <Button Classes="nav" Classes.active="{Binding ShowTasks}" Command="{Binding OpenTasksCommand}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="16" Height="16" />
+                                            <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="nav" Classes.active="{Binding ShowReviews}" Command="{Binding OpenReviewsCommand}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <icons:MaterialIcon Kind="SourcePull" Width="16" Height="16" />
+                                            <TextBlock Text="{DynamicResource Loc.Nav.Reviews}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBox x:Name="NavigationSearchBox" Text="{Binding Browser.NavigationSearch}"
+                                             PlaceholderText="{DynamicResource Loc.Nav.SearchProjectsPlaceholder}"
+                                             AutomationProperties.Name="{DynamicResource Loc.Nav.SearchProjectsPlaceholder}">
+                                        <TextBox.InnerLeftContent>
+                                            <icons:MaterialIcon Kind="Magnify" Width="15" Height="15"
+                                                                Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                                                Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </TextBox.InnerLeftContent>
+                                    </TextBox>
                                 </StackPanel>
-                            </TreeDataTemplate>
-                            <DataTemplate DataType="{x:Type vm:WorkspaceProjectEntry}" x:DataType="vm:WorkspaceProjectEntry">
-                                <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Tooltip}">
-                                    <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" />
-                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </TreeView.DataTemplates>
-                    </TreeView>
-                </Grid>
-            </Border>
-                        <Thumb x:Name="NavigationSplitter" Grid.Column="1" Width="5"
-                               Cursor="SizeWestEast"
-                               Background="{DynamicResource PrototypeGraphOutlineBrush}"
+                                <TreeView Grid.Row="1" x:Name="NavigationTree" Classes="navigationTree"
+                                          ItemsSource="{Binding Browser.NavigationRoots}" SelectedItem="{Binding Browser.SelectedNavigation}"
+                                          Background="Transparent" BorderThickness="0"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          ScrollViewer.AllowAutoHide="False"
+                                          Tapped="NavigationTreeTapped">
+                                    <TreeView.DataTemplates>
+                                        <TreeDataTemplate DataType="{x:Type vm:WorkspaceProjectGroup}" ItemsSource="{Binding Children}" x:DataType="vm:WorkspaceProjectGroup">
+                                            <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Tooltip}">
+                                                <icons:MaterialIcon Kind="{Binding Icon}" Width="15" Height="15" />
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </TreeDataTemplate>
+                                        <DataTemplate DataType="{x:Type vm:WorkspaceProjectEntry}" x:DataType="vm:WorkspaceProjectEntry">
+                                            <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Tooltip}">
+                                                <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" />
+                                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </TreeView.DataTemplates>
+                                </TreeView>
+                            </Grid>
+                        </Border>
+                        <Thumb x:Name="NavigationSplitter" Grid.Column="1" Classes="splitter"
                                DragStarted="NavigationSplitterDragStarted"
                                DragDelta="NavigationSplitterDragDelta"
                                DragCompleted="NavigationSplitterDragCompleted" />

@@ -295,7 +295,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
             if (!HasSelection && HasProjects)
             {
-                return FormatProjectCount(Groups.SelectMany(group => group.AllProjects).Count());
+                return FormatProjectCount(AllEntries.Count());
             }
 
             return "";
@@ -356,7 +356,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 return SelectedGroup.AllProjects.Any(entry => entry.Project is not null);
             }
 
-            return Groups.SelectMany(group => group.AllProjects).Any(entry => entry.Project is not null);
+            return AllEntries.Any(entry => entry.Project is not null);
         }
     }
 
@@ -365,9 +365,17 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         get
         {
             return SelectedRemote is { } remote && Connections.Any(item => item.Connected)
-                && Groups.SelectMany(group => group.AllProjects)
+                && AllEntries
                     .Any(entry => entry.Project?.Registration.LastKnownFullName == remote.FullName
                         && entry.RelativePath != SelectedEntry?.RelativePath);
+        }
+    }
+
+    private IEnumerable<WorkspaceProjectEntry> AllEntries
+    {
+        get
+        {
+            return Groups.SelectMany(group => group.AllProjects);
         }
     }
 
@@ -572,24 +580,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             await _settingsSave.ConfigureAwait(true);
             _workspaceGeneration++;
-            _synchronizingNavigation = true;
-            try
-            {
-                NavigationSearch = "";
-                SelectedGroup = null;
-                SelectedEntry = null;
-                SelectedNavigation = null;
-            }
-            finally
-            {
-                _synchronizingNavigation = false;
-            }
-
-            ShowManagement = true;
-            ShowConnectionSettings = false;
+            ResetNavigation(true);
             await RunAsync(() => _workspace.OpenAsync(path, CancellationToken.None)).ConfigureAwait(true);
             await ReadRecentsAsync(CancellationToken.None).ConfigureAwait(true);
-            var entries = Groups.SelectMany(group => group.AllProjects).ToArray();
+            var entries = AllEntries.ToArray();
             if (entries.Length == 1)
             {
                 SelectEntry(entries[0]);
@@ -616,21 +610,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             await _settingsSave.ConfigureAwait(true);
             _workspaceGeneration++;
             await RunAsync(() => _workspace.CloseAsync(cancellationToken)).ConfigureAwait(true);
-            _synchronizingNavigation = true;
-            try
-            {
-                NavigationSearch = "";
-                SelectedGroup = null;
-                SelectedEntry = null;
-                SelectedNavigation = null;
-            }
-            finally
-            {
-                _synchronizingNavigation = false;
-            }
-
-            ShowManagement = true;
-            ShowConnectionSettings = false;
+            ResetNavigation(true);
         }
         finally
         {
@@ -654,20 +634,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [RelayCommand]
     private void ManageWorkspace()
     {
-        _synchronizingNavigation = true;
-        try
-        {
-            SelectedGroup = null;
-            SelectedEntry = null;
-            SelectedNavigation = null;
-        }
-        finally
-        {
-            _synchronizingNavigation = false;
-        }
-
-        ShowManagement = true;
-        ShowConnectionSettings = false;
+        ResetNavigation(false);
     }
 
     [RelayCommand]
@@ -838,8 +805,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [RelayCommand]
     private void SelectProject(ProjectObservation project)
     {
-        var entry = Groups.SelectMany(group => group.AllProjects).FirstOrDefault(item => item.Project?.Registration.Identity
-            == project.Registration.Identity) ?? WorkspaceNavigationBuilder.CreateEntry(null, project);
+        var entry = AllEntries.FirstOrDefault(item => item.Project?.Registration.Identity == project.Registration.Identity)
+            ?? WorkspaceNavigationBuilder.CreateEntry(null, project);
         SelectEntryCore(entry);
         NavigationActivated?.Invoke(this, EventArgs.Empty);
     }
@@ -873,36 +840,24 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void SelectGroupCore(WorkspaceProjectGroup group)
     {
-        _synchronizingNavigation = true;
-        try
+        WithNavigationSync(() =>
         {
             SelectedEntry = null;
             SelectedGroup = group;
             SelectedNavigation = group;
-        }
-        finally
-        {
-            _synchronizingNavigation = false;
-        }
-
+        });
         ShowManagement = true;
         ShowConnectionSettings = false;
     }
 
     private void SelectEntryCore(WorkspaceProjectEntry entry)
     {
-        _synchronizingNavigation = true;
-        try
+        WithNavigationSync(() =>
         {
             SelectedGroup = WorkspaceNavigationBuilder.FindOwnerGroup(Groups, entry);
             SelectedEntry = entry;
             SelectedNavigation = entry;
-        }
-        finally
-        {
-            _synchronizingNavigation = false;
-        }
-
+        });
         RemoteAddress = "";
         RemoteProvider = RepositoryPlatform.GitHub;
         ShowManagement = false;
@@ -1050,7 +1005,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             ApplyState();
-            var selected = Groups.SelectMany(group => group.AllProjects)
+            var selected = AllEntries
                 .FirstOrDefault(item => item.Project?.Registration.Identity == identity);
             if (selected is null)
             {
@@ -1167,10 +1122,32 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void RebuildNavigationRoots()
     {
+        WithNavigationSync(RebuildNavigationRootsCore);
+    }
+
+    private void ResetNavigation(bool clearSearch)
+    {
+        WithNavigationSync(() =>
+        {
+            if (clearSearch)
+            {
+                NavigationSearch = "";
+            }
+
+            SelectedGroup = null;
+            SelectedEntry = null;
+            SelectedNavigation = null;
+        });
+        ShowManagement = true;
+        ShowConnectionSettings = false;
+    }
+
+    private void WithNavigationSync(Action update)
+    {
         _synchronizingNavigation = true;
         try
         {
-            RebuildNavigationRootsCore();
+            update();
         }
         finally
         {

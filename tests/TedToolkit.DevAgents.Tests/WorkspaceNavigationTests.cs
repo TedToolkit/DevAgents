@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Threading;
@@ -458,12 +459,17 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(navSplitter).IsNotNull();
                 await Assert.That(chatSplitter).IsNotNull();
                 await Assert.That(tree).IsNotNull();
-                await Assert.That(splitView!.DisplayMode).IsEqualTo(SplitViewDisplayMode.Inline);
+                var paneRoot = splitView!.GetVisualDescendants().OfType<Panel>()
+                    .FirstOrDefault(panel => panel.Name == "PART_PaneRoot");
+                await Assert.That(paneRoot).IsNotNull();
+                await Assert.That(navSplitter!.GetVisualChildren().Any()).IsTrue();
+                await Assert.That(splitView.DisplayMode).IsEqualTo(SplitViewDisplayMode.Inline);
                 await Assert.That(splitView.IsPaneOpen).IsTrue();
                 await Assert.That(splitView.CompactPaneLength).IsEqualTo(0);
                 await Assert.That(splitView.OpenPaneLength).IsEqualTo(270);
                 await Assert.That(paneContent!.Width).IsEqualTo(270);
                 await Assert.That(paneContent.HorizontalAlignment).IsEqualTo(HorizontalAlignment.Right);
+                await Assert.That(Math.Abs(paneRoot!.Bounds.Width - 270)).IsLessThan(1);
                 await Assert.That(ScrollViewer.GetVerticalScrollBarVisibility(tree!))
                     .IsEqualTo(ScrollBarVisibility.Hidden);
                 await Assert.That(ScrollViewer.GetHorizontalScrollBarVisibility(tree!))
@@ -503,11 +509,37 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(verticalScrollBar.IsVisible).IsFalse();
                 await Assert.That(Math.Abs(presenter.Bounds.Width - scrollViewer.Bounds.Width)).IsLessThan(1);
 
-                model.ResizeNavigation(70);
+                var splitterCenter = navSplitter.TranslatePoint(
+                    new Point(navSplitter.Bounds.Width / 2, navSplitter.Bounds.Height / 2), window);
+                await Assert.That(splitterCenter.HasValue).IsTrue();
+                window.MouseDown(splitterCenter!.Value, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.NavigationPaneLength).IsEqualTo(340);
-                await Assert.That(splitView.OpenPaneLength).IsEqualTo(340);
-                await Assert.That(paneContent.Width).IsEqualTo(340);
+                await Assert.That(splitView.Classes.Contains("resizing")).IsTrue();
+                window.MouseMove(new Point(splitterCenter.Value.X + 70, splitterCenter.Value.Y),
+                    RawInputModifiers.LeftMouseButton);
+                Dispatcher.UIThread.RunJobs();
+                window.MouseUp(new Point(splitterCenter.Value.X + 70, splitterCenter.Value.Y), MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(splitView.Classes.Contains("resizing")).IsFalse();
+                await Assert.That(Math.Abs(model.NavigationPaneLength - 340)).IsLessThan(1);
+                await Assert.That(Math.Abs(splitView.OpenPaneLength - 340)).IsLessThan(1);
+                await Assert.That(Math.Abs(paneContent.Width - 340)).IsLessThan(1);
+                await Assert.That(Math.Abs(paneRoot.Bounds.Width - 340)).IsLessThan(1);
+
+                var updatedCenter = navSplitter.TranslatePoint(
+                    new Point(navSplitter.Bounds.Width / 2, navSplitter.Bounds.Height / 2), window);
+                await Assert.That(updatedCenter.HasValue).IsTrue();
+                window.MouseDown(updatedCenter!.Value, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                window.MouseMove(new Point(updatedCenter.Value.X - 80, updatedCenter.Value.Y),
+                    RawInputModifiers.LeftMouseButton);
+                Dispatcher.UIThread.RunJobs();
+                window.MouseUp(new Point(updatedCenter.Value.X - 80, updatedCenter.Value.Y), MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(Math.Abs(model.NavigationPaneLength - 260)).IsLessThan(1);
+                await Assert.That(Math.Abs(splitView.OpenPaneLength - 260)).IsLessThan(1);
+                await Assert.That(Math.Abs(paneContent.Width - 260)).IsLessThan(1);
+                await Assert.That(Math.Abs(paneRoot.Bounds.Width - 260)).IsLessThan(1);
 
                 model.ToggleNavigationCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
@@ -518,7 +550,7 @@ internal sealed class WorkspaceNavigationTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.ShowNavigation).IsTrue();
                 await Assert.That(splitView.IsPaneOpen).IsTrue();
-                await Assert.That(splitView.OpenPaneLength).IsEqualTo(340);
+                await Assert.That(Math.Abs(splitView.OpenPaneLength - 260)).IsLessThan(1);
 
                 await model.StopAsync().ConfigureAwait(true);
             }

@@ -62,15 +62,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         Browser = new(workspace);
         Browser.ContextChanging += (_, _) =>
         {
-            ShowRepository = false;
-            ShowReviews = false;
+            ClearSecondaryViews();
             ResetChatScope();
         };
-        Browser.NavigationActivated += (_, _) =>
-        {
-            ShowRepository = false;
-            ShowReviews = false;
-        };
+        Browser.NavigationActivated += (_, _) => ClearSecondaryViews();
         Browser.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
@@ -329,8 +324,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 {
                     crumbs.Add((ancestor.Name, () =>
                     {
-                        ShowRepository = false;
-                        ShowReviews = false;
+                        ClearSecondaryViews();
                         Browser.SelectGroupCommand.Execute(ancestor);
                     }));
                 }
@@ -340,8 +334,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             {
                 crumbs.Add((entry.DisplayName, () =>
                 {
-                    ShowRepository = false;
-                    ShowReviews = false;
+                    ClearSecondaryViews();
                     Browser.SelectEntryCommand.Execute(entry);
                 }));
             }
@@ -374,13 +367,17 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private void OpenWorkspaceHome()
     {
-        ShowRepository = false;
-        ShowReviews = false;
+        ClearSecondaryViews();
         Browser.ManageWorkspaceCommand.Execute(null);
     }
 
     [RelayCommand]
     private void OpenTasks()
+    {
+        ClearSecondaryViews();
+    }
+
+    private void ClearSecondaryViews()
     {
         ShowRepository = false;
         ShowReviews = false;

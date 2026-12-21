@@ -18,8 +18,7 @@ internal static partial class WorkspaceNavigationBuilder
         var provider = project?.Registration.Identity.Provider ?? remote?.Platform;
         var server = ResolveServer(project, remote, provider);
 
-        var segments = fullName?.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            ?? Array.Empty<string>();
+        var segments = SplitSegments(fullName);
         if (segments.Length >= 2)
         {
             var group = string.Join('/', segments[..^1]);
@@ -40,14 +39,7 @@ internal static partial class WorkspaceNavigationBuilder
 
         foreach (var entry in entries)
         {
-            if (string.IsNullOrWhiteSpace(entry.FullName))
-            {
-                localGroup ??= new("local", Localization.Workspace.LocalGitGroup, null, "", "", true);
-                localGroup.Projects.Add(entry);
-                continue;
-            }
-
-            var segments = entry.FullName.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var segments = SplitSegments(entry.FullName);
             if (segments.Length < 2)
             {
                 localGroup ??= new("local", Localization.Workspace.LocalGitGroup, null, "", "", true);
@@ -116,20 +108,8 @@ internal static partial class WorkspaceNavigationBuilder
     public static bool HasSameStructure(IReadOnlyList<WorkspaceProjectGroup> existing,
         IReadOnlyList<WorkspaceProjectGroup> candidate)
     {
-        if (existing.Count != candidate.Count)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < existing.Count; i++)
-        {
-            if (!existing[i].HasSameStructure(candidate[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return existing.Count == candidate.Count
+            && existing.Zip(candidate).All(pair => pair.First.HasSameStructure(pair.Second));
     }
 
     public static void UpdateObservations(IReadOnlyList<WorkspaceProjectGroup> existing,
@@ -154,50 +134,38 @@ internal static partial class WorkspaceNavigationBuilder
         }
 
         var trimmed = query.Trim();
-        var filtered = new List<WorkspaceProjectGroup>();
-        foreach (var root in roots)
-        {
-            if (FilterGroup(root, trimmed) is { } match)
-            {
-                filtered.Add(match);
-            }
-        }
-
-        return filtered;
+        return roots.Select(root => FilterGroup(root, trimmed)).OfType<WorkspaceProjectGroup>().ToArray();
     }
 
     private static WorkspaceProjectGroup? FilterGroup(WorkspaceProjectGroup group, string query)
     {
-        if (group.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || group.NamespacePath.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || group.DisplayPath.Contains(query, StringComparison.OrdinalIgnoreCase))
+        if (ContainsQuery(group.Name, query) || ContainsQuery(group.NamespacePath, query)
+            || ContainsQuery(group.DisplayPath, query))
         {
             return group;
         }
 
-        var subgroups = new List<WorkspaceProjectGroup>();
-        foreach (var subgroup in group.Subgroups)
-        {
-            if (FilterGroup(subgroup, query) is { } match)
-            {
-                subgroups.Add(match);
-            }
-        }
-
+        var subgroups = group.Subgroups.Select(subgroup => FilterGroup(subgroup, query))
+            .OfType<WorkspaceProjectGroup>().ToArray();
         var projects = group.Projects
-            .Where(project => project.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || project.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || project.RelativePath.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || (project.FullName?.Contains(query, StringComparison.OrdinalIgnoreCase) == true))
+            .Where(project => ContainsQuery(project.DisplayName, query) || ContainsQuery(project.Name, query)
+                || ContainsQuery(project.RelativePath, query) || ContainsQuery(project.FullName, query))
             .ToArray();
+        return subgroups.Length == 0 && projects.Length == 0
+            ? null
+            : new(group.Key, group.Name, group.Provider, group.Server, group.NamespacePath, group.IsLocal, subgroups, projects);
+    }
 
-        if (subgroups.Count == 0 && projects.Length == 0)
-        {
-            return null;
-        }
+    private static bool ContainsQuery(string? value, string query)
+    {
+        return value?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
+    }
 
-        return new(group.Key, group.Name, group.Provider, group.Server, group.NamespacePath, group.IsLocal,
-            subgroups, projects);
+    private static string[] SplitSegments(string? fullName)
+    {
+        return string.IsNullOrWhiteSpace(fullName)
+            ? []
+            : fullName.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     private static bool TryFindPath(WorkspaceProjectGroup current, WorkspaceProjectGroup target,
