@@ -12,9 +12,7 @@ using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.Input;
 
-using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
-using TedToolkit.DevAgents.Application.Runtimes;
 using TedToolkit.DevAgents.Application.Tasks;
 using TedToolkit.DevAgents.Desktop;
 using TedToolkit.DevAgents.Desktop.ViewModels;
@@ -52,9 +50,9 @@ internal sealed class PreparationControlsTests
         {
             FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
         };
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = runtimeFixture.CreateService();
         var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
-            new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+            runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var model = new WorkspaceBrowserViewModel(fixture.Service, tasks: service);
@@ -130,9 +128,9 @@ internal sealed class PreparationControlsTests
         {
             FinalResponse = JsonSerializer.Serialize(plan, PlannerJsonContext.Default.PlannerProposal),
         };
-        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = runtimeFixture.CreateService();
         var path = Path.Combine(fixture.Root, "task-state");
-        var agents = new AgentWorkflow(runtimeFixture, runtime);
+        var agents = runtimeFixture.CreateWorkflow(runtime);
         var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
         var initial = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None)
             .ConfigureAwait(false);

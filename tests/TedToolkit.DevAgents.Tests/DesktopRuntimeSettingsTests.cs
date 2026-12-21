@@ -8,11 +8,12 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 
-using TedToolkit.DevAgents.Application.Agents;
+using Microsoft.Extensions.Logging.Abstractions;
+
 using TedToolkit.DevAgents.Application.EngineeringTools;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
-using TedToolkit.DevAgents.Application.Runtimes;
+using TedToolkit.DevAgents.Application.Workspaces;
 using TedToolkit.DevAgents.Desktop.ViewModels;
 using TedToolkit.DevAgents.Desktop.Views;
 
@@ -28,17 +29,17 @@ internal sealed class DesktopRuntimeSettingsTests
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var fixture = new RuntimeFixture() { InspectionGate = gate, };
-            using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+            using var runtime = fixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var agents = new AgentWorkflow(fixture, runtime);
+            var agents = fixture.CreateWorkflow(runtime);
             var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new InstalledPassenger());
-            using var workspace = new TedToolkit.DevAgents.Application.Workspaces.WorkspaceService(
+            using var workspace = new WorkspaceService(
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.HostCredentialStore(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),
                 new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
-                new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore());
+                new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore(), NullLogger<WorkspaceService>.Instance);
             var model = new WorkspaceViewModel(agents, repository, new IssueWorkflow(agents, repository),
                 runtime, tools, workspace, appearance);
             var settings = new RuntimeSettingsView() { DataContext = model, };

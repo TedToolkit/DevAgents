@@ -5,11 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
-using TedToolkit.DevAgents.Application.Runtimes;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -32,9 +30,9 @@ internal sealed class IssuePlanningContractTests
             FinalResponse = response,
             ToolCalls = inspected ? runtime.Result.ToolCalls : [],
         };
-        using var settings = new RuntimeService(runtime, runtime, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var settings = runtime.CreateService();
         var provider = new ControlledProvider();
-        var workflow = new IssueWorkflow(new AgentWorkflow(runtime, settings), new RepositoryCatalog([provider,]));
+        var workflow = new IssueWorkflow(runtime.CreateWorkflow(settings), new RepositoryCatalog([provider,]));
         var reference = new RepositoryReference(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), "owner/repo", "TOKEN");
         await Assert.That(() => workflow.CreateAsync(reference, Environment.CurrentDirectory, "Plan feature", CancellationToken.None))
             .ThrowsException();
@@ -50,9 +48,9 @@ internal sealed class IssuePlanningContractTests
         {
             FinalResponse = "{\"title\":\"New issue\",\"body\":\"Details\",\"existingIssueNumber\":null}",
         };
-        using var settings = new RuntimeService(runtime, runtime, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var settings = runtime.CreateService();
         var provider = new ControlledProvider();
-        var workflow = new IssueWorkflow(new AgentWorkflow(runtime, settings), new RepositoryCatalog([provider,]));
+        var workflow = new IssueWorkflow(runtime.CreateWorkflow(settings), new RepositoryCatalog([provider,]));
         var reference = new RepositoryReference(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), "owner/repo", "TOKEN");
         var result = await workflow.CreateAsync(reference, Environment.CurrentDirectory, "Plan feature", CancellationToken.None)
             .ConfigureAwait(false);

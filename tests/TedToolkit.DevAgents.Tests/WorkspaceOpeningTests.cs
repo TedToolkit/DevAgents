@@ -5,7 +5,10 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Workspaces;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -215,9 +218,9 @@ internal sealed class WorkspaceOpeningTests
         using var fixture = new WorkspaceFixture();
         var cacheDir = Path.Combine(fixture.Root, "cache");
         using var cache = new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceCacheStore(cacheDir);
-        using var service = new TedToolkit.DevAgents.Application.Workspaces.WorkspaceService(
+        using var service = new WorkspaceService(
             new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
-            fixture, fixture, fixture, fixture, cache);
+            fixture, fixture, fixture, fixture, NullLogger<WorkspaceService>.Instance, cache);
 
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
