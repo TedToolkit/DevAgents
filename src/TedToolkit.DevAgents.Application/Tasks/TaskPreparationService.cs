@@ -75,7 +75,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
                 Diagnostic = targetDiagnostic,
                 Questions = preparation.Sources.Select(source => new PreparationQuestion(source.IssueId, "", targetDiagnostic)).ToArray(),
             };
-            await claim.WriteAsync(WithPreparation(snapshots, unresolved), cancellationToken).ConfigureAwait(false);
+            await claim.WriteAsync(snapshots.WithPreparation(unresolved), cancellationToken).ConfigureAwait(false);
             return unresolved;
         }
 
@@ -85,7 +85,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         var targets = new Dictionary<string, TaskBranchContext>(StringComparer.Ordinal) { [context.Target.Branch] = context.Target, };
         try
         {
-            await claim.WriteAsync(WithPreparation(snapshots, preparation), cancellationToken).ConfigureAwait(false);
+            await claim.WriteAsync(snapshots.WithPreparation(preparation), cancellationToken).ConfigureAwait(false);
             var data = await PrepareCoreAsync(context, claim, scoped, targets, cancellationToken).ConfigureAwait(false);
             var stored = data.Preparations.Single(item => item.Id == preparation.Id);
             var questions = stored.Questions.Concat(changed.Select(id =>
@@ -98,13 +98,13 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
                 Status = questions.Length == 0 ? PreparationStatus.Prepared : PreparationStatus.NeedsInput,
                 Questions = questions,
             };
-            data = WithPreparation(data, result);
+            data = data.WithPreparation(result);
             var targetRevisions = Revisions(targets);
             await workspace.CommitTaskContextAsync(context, targetRevisions, cancellation =>
             {
                 var plannerResult = result.Attempts.Count > preparation.Attempts.Count;
                 if (!plannerResult && !data.Tasks.Any(task => result.TaskIds.Contains(task.Id)
-                    && targetRevisions.TryGetValue(task.Current.TargetBranch, out var target) && target == task.Current.PlanningRevision))
+                    && TaskProjectData.MatchesTarget(task.Current, targetRevisions)))
                 {
                     return claim.WriteAsync(data, cancellation);
                 }
@@ -172,9 +172,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         if (TaskProjectData.CoversRequirements(preparation.Sources, data.Tasks.Select(task => task.Current),
                 data.Inventories.ToDictionary(item => item.Source)))
         {
-            var tasks = data.Tasks.ToList();
-            var linked = TaskAdmission.LinkedTasks(tasks, preparation.Sources);
-            foreach (var task in tasks.Where(item => linked.Contains(item.Id)))
+            var linked = TaskAdmission.LinkedTasks(data.Tasks, preparation.Sources);
+            foreach (var task in data.Tasks.Where(item => linked.Contains(item.Id)))
             {
                 if (!targets.ContainsKey(task.Current.TargetBranch))
                 {
@@ -189,31 +188,12 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
                 }
             }
 
-            var revisions = Revisions(targets);
-            if (preparation.Queue)
-            {
-                TaskAdmission.QueueCompleteSelection(tasks, preparation.Sources, revisions);
-            }
-
-            var questions = TaskAdmission.PlanningContextQuestions(tasks, preparation.Sources, revisions);
-
-            return WithPreparation(data with { Tasks = tasks.ToArray(), }, preparation with
-            {
-                Status = questions.Length == 0 ? PreparationStatus.Prepared : PreparationStatus.NeedsInput,
-                TaskIds = linked,
-                Questions = questions,
-                Diagnostic = null,
-            });
+            return TaskAdmission.CompleteSelection(data, preparation with { Questions = [], }, Revisions(targets));
         }
 
         var unavailable = new List<string>();
-        var started = time.GetUtcNow();
-        var result = await RunPlannerAsync(context, data, preparation, targets, unavailable, cancellationToken).ConfigureAwait(false);
-        preparation = WithAttempt(preparation, result, started, targets);
-        await PersistAttemptAsync(claim, preparation, cancellationToken).ConfigureAwait(false);
-        var proposal = Parse(result);
-        preparation = WithStructuredProposal(preparation, proposal);
-        await PersistAttemptAsync(claim, preparation, cancellationToken).ConfigureAwait(false);
+        (preparation, var proposal) = await RequestProposalAsync(context, claim, preparation, targets, unavailable, cancellationToken)
+            .ConfigureAwait(false);
         var previouslyLinked = TaskAdmission.LinkedTasks(data.Tasks, preparation.Sources);
         var branches = Branches(proposal, data).Concat(data.Tasks.Where(task => previouslyLinked.Contains(task.Id))
                 .Select(task => task.Current.TargetBranch)).Distinct(StringComparer.Ordinal).ToArray();
@@ -239,13 +219,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
 
         if (branches.Any(branch => branch != context.Target.Branch))
         {
-            started = time.GetUtcNow();
-            result = await RunPlannerAsync(context, data, preparation, targets, unavailable, cancellationToken).ConfigureAwait(false);
-            preparation = WithAttempt(preparation, result, started, targets);
-            await PersistAttemptAsync(claim, preparation, cancellationToken).ConfigureAwait(false);
-            proposal = Parse(result);
-            preparation = WithStructuredProposal(preparation, proposal);
-            await PersistAttemptAsync(claim, preparation, cancellationToken).ConfigureAwait(false);
+            (preparation, proposal) = await RequestProposalAsync(context, claim, preparation, targets, unavailable, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         return TaskAdmission.Apply(claim.Data, preparation, proposal, Revisions(targets));
@@ -319,25 +294,25 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         return proposal;
     }
 
-    private static TaskPreparation WithAttempt(TaskPreparation preparation, AgentRunResult result, in DateTimeOffset started,
-        Dictionary<string, TaskBranchContext> targets)
+    private async Task<(TaskPreparation Preparation, PlannerProposal Proposal)> RequestProposalAsync(TaskWorkspaceContext context,
+        ITaskProjectClaim claim, TaskPreparation preparation, Dictionary<string, TaskBranchContext> targets,
+        List<string> unavailable, CancellationToken cancellationToken)
     {
-        return preparation with
-        {
-            Attempts = [.. preparation.Attempts, new(started, result.Runtime, result.ModelId, result.SessionId, result.RunId,
-                result.Status == AgentRunStatus.Completed ? null : result.Status.ToString(), result.ReasoningEffort,
-                result.ToolCalls, targets.Values.Select(target => new PreparationTarget(target.Branch, target.Revision)).ToArray()),],
-        };
-    }
-
-    private static TaskPreparation WithStructuredProposal(TaskPreparation preparation, PlannerProposal proposal)
-    {
-        var attempts = preparation.Attempts.ToArray();
-        attempts[^1] = attempts[^1] with
+        var started = time.GetUtcNow();
+        var result = await RunPlannerAsync(context, claim.Data, preparation, targets, unavailable, cancellationToken).ConfigureAwait(false);
+        var attempt = new PreparationAttempt(started, result.Runtime, result.ModelId, result.SessionId, result.RunId,
+            result.Status == AgentRunStatus.Completed ? null : result.Status.ToString(), result.ReasoningEffort,
+            result.ToolCalls, targets.Values.Select(target => new PreparationTarget(target.Branch, target.Revision)).ToArray());
+        await PersistAttemptAsync(claim, preparation with { Attempts = [.. preparation.Attempts, attempt,], }, cancellationToken)
+            .ConfigureAwait(false);
+        var proposal = Parse(result);
+        var accepted = attempt with
         {
             StructuredProposal = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
         };
-        return preparation with { Attempts = attempts, };
+        preparation = preparation with { Attempts = [.. preparation.Attempts, accepted,], };
+        await PersistAttemptAsync(claim, preparation, cancellationToken).ConfigureAwait(false);
+        return (preparation, proposal);
     }
 
     private static string[] Branches(PlannerProposal proposal, TaskProjectData data)
@@ -415,15 +390,10 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         throw new InvalidOperationException("The Task's target planning revision changed. Reconcile the existing definition.");
     }
 
-    private static TaskProjectData WithPreparation(TaskProjectData data, TaskPreparation preparation)
-    {
-        return data with { Preparations = [.. data.Preparations.Where(item => item.Id != preparation.Id), preparation,], };
-    }
-
     private static Task PersistAttemptAsync(ITaskProjectClaim claim, TaskPreparation preparation, in CancellationToken cancellationToken)
     {
         var current = claim.Data.Preparations.Single(item => item.Id == preparation.Id);
-        return claim.WriteAsync(WithPreparation(claim.Data, current with { Attempts = preparation.Attempts, }), cancellationToken);
+        return claim.WriteAsync(claim.Data.WithPreparation(current with { Attempts = preparation.Attempts, }), cancellationToken);
     }
 
     private static async Task<TaskPreparation> RecordFailureAsync(ITaskProjectClaim claim, TaskPreparation preparation,
@@ -431,7 +401,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     {
         var current = claim.Data.Preparations.FirstOrDefault(item => item.Id == preparation.Id) ?? preparation;
         var failed = current with { Status = status, Diagnostic = diagnostic, };
-        await claim.WriteAsync(WithPreparation(claim.Data.WithIssueSnapshots(observed), failed), cancellationToken).ConfigureAwait(false);
+        await claim.WriteAsync(claim.Data.WithIssueSnapshots(observed).WithPreparation(failed), cancellationToken).ConfigureAwait(false);
         return failed;
     }
 }

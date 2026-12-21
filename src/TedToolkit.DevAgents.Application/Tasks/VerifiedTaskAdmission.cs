@@ -43,14 +43,15 @@ public sealed class VerifiedTaskAdmission
         }
 
         ValidateNewRevisions(previous, candidate, preparation, targets);
-        if (!PreservesInventories(previous, candidate) || candidate.IssueSnapshots.Count != previous.IssueSnapshots.Count
-            || !PreservesSnapshots(previous, candidate))
+        if (!PreservesPrefix(previous.Inventories, candidate.Inventories, InventoryDigest)
+            || candidate.IssueSnapshots.Count != previous.IssueSnapshots.Count
+            || !PreservesPrefix(previous.IssueSnapshots, candidate.IssueSnapshots, SnapshotDigest))
         {
             throw new InvalidDataException("Preparation changed an immutable Issue snapshot or frozen source requirement inventory.");
         }
 
         var references = candidate.Tasks.Where(task => preparation.TaskIds.Contains(task.Id)
-                && targets.TryGetValue(task.Current.TargetBranch, out var target) && target == task.Current.PlanningRevision)
+                && TaskProjectData.MatchesTarget(task.Current, targets))
             .Select(task => new PreparationTaskRevision(task.Id, task.Current.Revision, DefinitionDigest(task.Current))).ToArray();
         var attempt = plannerResult && preparation.Attempts.Count > 0 ? preparation.Attempts[^1] : null;
         if ((plannerResult && attempt?.StructuredProposal is null) || (!plannerResult && references.Length == 0))
@@ -69,11 +70,7 @@ public sealed class VerifiedTaskAdmission
             targets.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => new PreparationTarget(item.Key, item.Value)).ToArray(),
             attempt is null ? null : AttemptDigest(attempt), references);
         var existing = previous.Preparations.SingleOrDefault(item => item.Id == preparation.Id)?.Receipts ?? [];
-        var accepted = preparation with { Receipts = [.. existing, proof,], };
-        var data = candidate with
-        {
-            Preparations = [.. candidate.Preparations.Where(item => item.Id != preparation.Id), accepted,],
-        };
+        var data = candidate.WithPreparation(preparation with { Receipts = [.. existing, proof,], });
         TaskProjectData.Validate(data, context.WorkspaceId, context.Registration.Identity);
         return new(data, StateDigest(previous));
     }
@@ -93,13 +90,14 @@ public sealed class VerifiedTaskAdmission
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(updated);
-        if (current.Tasks.Count == updated.Tasks.Count && !current.Tasks.Any(task =>
-                updated.Tasks.All(next => !SameRevisions(task, next)))
-            && current.Inventories.Count == updated.Inventories.Count && PreservesInventories(current, updated)
-            && PreservesSnapshots(current, updated)
-            && !current.Preparations.Any(request => updated.Preparations.All(next => !PreservesRequest(request, next)))
-            && !updated.Preparations.Any(request => current.Preparations.All(previous => previous.Id != request.Id)
-                && (request.Receipts is { Count: > 0, } || request.Status == PreparationStatus.Prepared)))
+        if (current.Tasks.Count == updated.Tasks.Count && current.Tasks.All(task =>
+                updated.Tasks.Any(next => SameRevisions(task, next)))
+            && current.Inventories.Count == updated.Inventories.Count
+            && PreservesPrefix(current.Inventories, updated.Inventories, InventoryDigest)
+            && PreservesPrefix(current.IssueSnapshots, updated.IssueSnapshots, SnapshotDigest)
+            && current.Preparations.All(request => updated.Preparations.Any(next => PreservesRequest(request, next)))
+            && updated.Preparations.All(request => current.Preparations.Any(previous => previous.Id == request.Id)
+                || (request.Receipts is not { Count: > 0, } && request.Status != PreparationStatus.Prepared)))
         {
             return;
         }
@@ -156,7 +154,7 @@ public sealed class VerifiedTaskAdmission
             }
 
             if (task.Revisions.Count != count + 1 || !preparation.TaskIds.Contains(task.Id)
-                || !targets.TryGetValue(task.Current.TargetBranch, out var target) || target != task.Current.PlanningRevision)
+                || !TaskProjectData.MatchesTarget(task.Current, targets))
             {
                 throw new InvalidDataException("The new Task revision has no current verified target or preparation reference.");
             }
@@ -173,9 +171,8 @@ public sealed class VerifiedTaskAdmission
 
     private static bool PreservesRevisionPrefix(PreparedTask previous, PreparedTask next)
     {
-        return previous.Id == next.Id && previous.Number == next.Number && previous.Revisions.Count <= next.Revisions.Count
-            && previous.Revisions.Select(DefinitionDigest)
-                .SequenceEqual(next.Revisions.Take(previous.Revisions.Count).Select(DefinitionDigest));
+        return previous.Id == next.Id && previous.Number == next.Number
+            && PreservesPrefix(previous.Revisions, next.Revisions, DefinitionDigest);
     }
 
     private static bool SameRevisions(PreparedTask previous, PreparedTask next)
@@ -183,16 +180,9 @@ public sealed class VerifiedTaskAdmission
         return previous.Revisions.Count == next.Revisions.Count && PreservesRevisionPrefix(previous, next);
     }
 
-    private static bool PreservesInventories(TaskProjectData previous, TaskProjectData next)
+    private static bool PreservesPrefix<T>(IReadOnlyList<T> previous, IReadOnlyList<T> next, Func<T, string> digest)
     {
-        return previous.Inventories.Select(InventoryDigest)
-            .SequenceEqual(next.Inventories.Take(previous.Inventories.Count).Select(InventoryDigest));
-    }
-
-    private static bool PreservesSnapshots(TaskProjectData previous, TaskProjectData next)
-    {
-        return previous.IssueSnapshots.Select(SnapshotDigest)
-            .SequenceEqual(next.IssueSnapshots.Take(previous.IssueSnapshots.Count).Select(SnapshotDigest));
+        return previous.Count <= next.Count && previous.Select(digest).SequenceEqual(next.Take(previous.Count).Select(digest));
     }
 
     private static bool PreservesRequest(TaskPreparation previous, TaskPreparation next)

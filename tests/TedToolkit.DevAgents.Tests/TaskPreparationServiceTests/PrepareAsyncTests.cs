@@ -120,6 +120,37 @@ internal sealed class PrepareAsyncTests
     }
 
     /// <summary>
+    /// An unparseable Planner result retains its attempt and can be retried without duplicating work or evidence.
+    /// </summary>
+    [Test]
+    public async Task RetainsFailedAttemptAcrossSuccessfulRetryAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(source);
+        var valid = runtimeFixture.Result;
+        runtimeFixture.Result = valid with { FinalResponse = "invalid JSON", };
+        using var runtime = new RuntimeService(runtimeFixture, runtimeFixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
+        var service = new TaskPreparationService(fixture.Service, store, new AgentWorkflow(runtimeFixture, runtime), TimeProvider.System);
+        var failed = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(failed.Status).IsEqualTo(PreparationStatus.Failed);
+        await Assert.That(failed.Attempts.Single().StructuredProposal).IsNull();
+        await Assert.That(failed.TaskIds.Count).IsEqualTo(0);
+
+        runtimeFixture.Result = valid;
+        var retried = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(retried.Id).IsEqualTo(failed.Id);
+        await Assert.That(retried.Status).IsEqualTo(PreparationStatus.Prepared);
+        await Assert.That(retried.Attempts.Count).IsEqualTo(2);
+        await Assert.That(VerifiedTaskAdmission.AttemptDigest(retried.Attempts[0]))
+            .IsEqualTo(VerifiedTaskAdmission.AttemptDigest(failed.Attempts[0]));
+        await Assert.That(retried.Receipts!.Single().AttemptDigest).IsEqualTo(VerifiedTaskAdmission.AttemptDigest(retried.Attempts[1]));
+        await Assert.That(retried.TaskIds.Count).IsEqualTo(1);
+    }
+
+    /// <summary>
     /// A partial admission cannot be promoted to Prepared without allocating the remaining frozen requirement.
     /// </summary>
     [Test]

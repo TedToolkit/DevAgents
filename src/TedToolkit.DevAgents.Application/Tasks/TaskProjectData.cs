@@ -29,6 +29,11 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         return this with { IssueSnapshots = [.. IssueSnapshots, .. observed.Where(item => known.Add(item.Reference)),], };
     }
 
+    internal TaskProjectData WithPreparation(TaskPreparation preparation)
+    {
+        return this with { Preparations = [.. Preparations.Where(item => item.Id != preparation.Id), preparation,], };
+    }
+
     public static void Validate(TaskProjectData data, in Guid workspaceId, RepositoryIdentity project)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -80,20 +85,30 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         foreach (var inventory in source)
         {
             if (inventory is null || inventory.Source is null || !snapshots.ContainsKey(inventory.Source)
-                || inventory.Requirements is not { Count: > 0, }
-                || inventory.Requirements.Any(requirement => requirement is null || string.IsNullOrWhiteSpace(requirement.Id)
-                    || string.IsNullOrWhiteSpace(requirement.Text) || string.IsNullOrWhiteSpace(requirement.TargetBranch)
-                    || !Enum.IsDefined(requirement.Kind))
-                || inventory.Requirements.Select(item => item.Id).Distinct().Count() != inventory.Requirements.Count
-                || inventory.Requirements.Select(item => (TaskAdmission.Normalize(item.Text), item.TargetBranch)).Distinct().Count()
-                    != inventory.Requirements.Count
                 || !inventories.TryAdd(inventory.Source, inventory))
             {
-                throw new InvalidDataException("Persisted source requirements are malformed or duplicated.");
+                throw new InvalidDataException("A source inventory has an unknown or repeated Issue revision.");
             }
+
+            ValidateRequirements(inventory.Requirements);
         }
 
         return inventories;
+    }
+
+    internal static void ValidateRequirements(IReadOnlyList<SourceRequirement> requirements)
+    {
+        if (requirements is { Count: > 0, }
+            && requirements.All(item => item is not null && !string.IsNullOrWhiteSpace(item.Id)
+                && !string.IsNullOrWhiteSpace(item.Text) && !string.IsNullOrWhiteSpace(item.TargetBranch) && Enum.IsDefined(item.Kind))
+            && requirements.Select(item => item.Id).Distinct().Count() == requirements.Count
+            && requirements.Select(item => (TaskAdmission.Normalize(item.Text), item.TargetBranch)).Distinct().Count()
+                == requirements.Count)
+        {
+            return;
+        }
+
+        throw new InvalidDataException("Source requirements are malformed or duplicated.");
     }
 
     private static void ValidateRevisions(PreparedTask task,
@@ -144,7 +159,6 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     private static void ValidateSources(TaskDefinition definition, Dictionary<TaskIssueSelection, RequirementInventory> inventories)
     {
         var criteria = definition.AcceptanceCriteria.ToDictionary(item => item.Id, StringComparer.Ordinal);
-        var criterionIds = criteria.Keys.ToHashSet(StringComparer.Ordinal);
         var issueIds = new HashSet<long>();
         var mappedCriteria = new HashSet<string>(StringComparer.Ordinal);
         foreach (var source in definition.Sources)
@@ -159,27 +173,38 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
             foreach (var coverage in source.Coverage)
             {
-                var requirement = inventory.Requirements.SingleOrDefault(item => item.Id == coverage.RequirementId
-                    && item.TargetBranch == definition.TargetBranch);
-                if (requirement is null
-                    || coverage.CriterionIds is not { Count: > 0, }
-                    || coverage.CriterionIds.Distinct().Count() != coverage.CriterionIds.Count
-                    || !coverage.CriterionIds.All(criterionIds.Contains)
-                    || !TaskAdmission.ValidCriterionKinds(requirement.Kind, coverage.CriterionIds.Select(id => criteria[id]).ToArray()))
-                {
-                    throw new InvalidDataException("A persisted source requirement or criterion mapping is invalid.");
-                }
-
-                mappedCriteria.UnionWith(coverage.CriterionIds);
+                var requirement = inventory.Requirements.SingleOrDefault(item => item.Id == coverage.RequirementId);
+                mappedCriteria.UnionWith(ResolveCoverage(requirement, definition.TargetBranch, coverage.CriterionIds, criteria));
             }
         }
 
-        if (criterionIds.SetEquals(mappedCriteria))
+        if (mappedCriteria.SetEquals(criteria.Keys))
         {
             return;
         }
 
         throw new InvalidDataException("A persisted acceptance criterion has no source coverage.");
+    }
+
+    internal static string[] ResolveCoverage(SourceRequirement? requirement, string targetBranch, IReadOnlyList<string> keys,
+        Dictionary<string, TaskCriterion> criteria)
+    {
+        if (requirement is null || requirement.TargetBranch != targetBranch || keys is not { Count: > 0, }
+            || keys.Distinct(StringComparer.Ordinal).Count() != keys.Count
+            || keys.Any(key => key is null || !criteria.ContainsKey(key)))
+        {
+            throw new InvalidDataException("A source requirement references invalid acceptance criteria or target.");
+        }
+
+        var mapped = keys.Select(key => criteria[key]).ToArray();
+        var compatible = requirement.Kind == TaskCriterionKind.Frame ? mapped.All(item => item.Kind == TaskCriterionKind.Frame)
+            : mapped.Any(item => item.Kind == TaskCriterionKind.Outcome);
+        if (!compatible)
+        {
+            throw new InvalidDataException("An Outcome or Frame requirement has incompatible acceptance coverage.");
+        }
+
+        return mapped.Select(item => item.Id).ToArray();
     }
 
     private static bool ValidSource(RepositoryIdentity project, ObservedIssue? source)
@@ -215,11 +240,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
     private static bool PreservesIntent(TaskDefinition prior, TaskDefinition current)
     {
-        return prior.Kind == current.Kind && prior.Title == current.Title && prior.Objective == current.Objective
-            && prior.Context == current.Context && prior.Scope.SequenceEqual(current.Scope)
-            && prior.Constraints.SequenceEqual(current.Constraints) && prior.AcceptanceCriteria.SequenceEqual(current.AcceptanceCriteria)
-            && prior.TargetBranch == current.TargetBranch && prior.PlanningRevision == current.PlanningRevision
-            && prior.Prerequisites.SequenceEqual(current.Prerequisites) && prior.Deliverable == current.Deliverable
+        return VerifiedTaskAdmission.DefinitionDigest(prior)
+            == VerifiedTaskAdmission.DefinitionDigest(current with { Revision = prior.Revision, Sources = prior.Sources, })
             && prior.Sources.All(source => current.Sources.Any(next => PreservesCoverage(source, next)));
     }
 
@@ -425,6 +447,11 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     {
         return definitions.SelectMany(definition => definition.Sources)
             .SelectMany(source => source.Coverage.Select(item => (source.Source, item.RequirementId))).ToHashSet();
+    }
+
+    internal static bool MatchesTarget(TaskDefinition definition, IReadOnlyDictionary<string, string> targets)
+    {
+        return targets.TryGetValue(definition.TargetBranch, out var revision) && revision == definition.PlanningRevision;
     }
 
     private static void ValidateSourceEvidence(PreparationReceipt receipt, Dictionary<TaskIssueSelection, ObservedIssue> snapshots,

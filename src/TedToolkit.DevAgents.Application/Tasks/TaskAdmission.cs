@@ -24,7 +24,7 @@ internal sealed class TaskAdmission
 
     private readonly List<PreparedTask> _tasks;
 
-    private readonly Dictionary<string, string> _proposedBranches = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Guid Id, string Branch)> _proposed = new(StringComparer.Ordinal);
 
     private readonly HashSet<(TaskIssueSelection Source, string Key)> _unresolved = [];
 
@@ -74,11 +74,10 @@ internal sealed class TaskAdmission
             }
         }
 
-        var newIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
         foreach (var delivery in proposal.Tasks)
         {
             RequireText(delivery.Key);
-            if (!newIds.TryAdd(delivery.Key, Guid.NewGuid()) || !_proposedBranches.TryAdd(delivery.Key, delivery.TargetBranch))
+            if (!_proposed.TryAdd(delivery.Key, (Guid.NewGuid(), delivery.TargetBranch)))
             {
                 throw new InvalidDataException("The proposal repeats a Task key.");
             }
@@ -86,7 +85,7 @@ internal sealed class TaskAdmission
 
         foreach (var delivery in proposal.Tasks)
         {
-            AddDelivery(delivery, newIds);
+            AddDelivery(delivery);
         }
 
         var reused = new HashSet<Guid>();
@@ -103,29 +102,28 @@ internal sealed class TaskAdmission
         var questions = ResolveQuestions(proposal.UnresolvedRequirements);
         questions.AddRange(_withheldReuse);
         ValidateGraph(_tasks);
-        RemoveUnresolvedDeliveries(proposal.Tasks, newIds, questions);
-        var linked = LinkedTasks(_tasks, _preparation.Sources);
-        if (_preparation.Queue)
+        RemoveUnresolvedDeliveries(proposal.Tasks, questions);
+        var admitted = data with { Tasks = _tasks.ToArray(), Inventories = _inventories.ToArray(), };
+        return CompleteSelection(admitted, _preparation with { Questions = questions, Rationale = proposal.Rationale, }, _targets);
+    }
+
+    internal static TaskProjectData CompleteSelection(TaskProjectData data, TaskPreparation preparation,
+        IReadOnlyDictionary<string, string> targets)
+    {
+        var tasks = data.Tasks.ToList();
+        if (preparation.Queue)
         {
-            QueueCompleteSelection(_tasks, _preparation.Sources, _targets);
+            QueueCompleteSelection(tasks, preparation.Sources, targets);
         }
 
-        questions.AddRange(PlanningContextQuestions(_tasks, _preparation.Sources, _targets));
-
-        var result = _preparation with
+        var questions = preparation.Questions.Concat(PlanningContextQuestions(tasks, preparation.Sources, targets)).ToArray();
+        return (data with { Tasks = tasks.ToArray(), }).WithPreparation(preparation with
         {
-            Status = questions.Count == 0 ? PreparationStatus.Prepared : PreparationStatus.NeedsInput,
-            TaskIds = linked,
+            Status = questions.Length == 0 ? PreparationStatus.Prepared : PreparationStatus.NeedsInput,
+            TaskIds = LinkedTasks(tasks, preparation.Sources),
             Questions = questions,
-            Rationale = proposal.Rationale,
             Diagnostic = null,
-        };
-        return data with
-        {
-            Tasks = _tasks.ToArray(),
-            Inventories = _inventories.ToArray(),
-            Preparations = [.. data.Preparations.Where(item => item.Id != result.Id), result,],
-        };
+        });
     }
 
     public static Guid[] LinkedTasks(IEnumerable<PreparedTask> tasks, IReadOnlyList<TaskIssueSelection> sources)
@@ -136,7 +134,7 @@ internal sealed class TaskAdmission
             .Select(task => task.Id).ToArray();
     }
 
-    public static void QueueCompleteSelection(List<PreparedTask> tasks, IReadOnlyList<TaskIssueSelection> sources,
+    private static void QueueCompleteSelection(List<PreparedTask> tasks, IReadOnlyList<TaskIssueSelection> sources,
         IReadOnlyDictionary<string, string> targets)
     {
         var selected = sources.ToHashSet();
@@ -144,21 +142,19 @@ internal sealed class TaskAdmission
         for (var index = 0; index < tasks.Count; index++)
         {
             var task = tasks[index];
-            if (task.QueueOrder is null && targets.TryGetValue(task.Current.TargetBranch, out var revision)
-                && revision == task.Current.PlanningRevision && task.Current.Sources.All(source =>
-                    selected.Contains(source.Source)))
+            if (task.QueueOrder is null && TaskProjectData.MatchesTarget(task.Current, targets)
+                && task.Current.Sources.All(source => selected.Contains(source.Source)))
             {
                 tasks[index] = task with { QueueOrder = ++order, };
             }
         }
     }
 
-    internal static PreparationQuestion[] PlanningContextQuestions(IReadOnlyList<PreparedTask> tasks,
+    private static PreparationQuestion[] PlanningContextQuestions(IReadOnlyList<PreparedTask> tasks,
         IReadOnlyList<TaskIssueSelection> sources, IReadOnlyDictionary<string, string> targets)
     {
         var selected = sources.ToHashSet();
-        return tasks.Where(task => !targets.TryGetValue(task.Current.TargetBranch, out var revision)
-                || revision != task.Current.PlanningRevision)
+        return tasks.Where(task => !TaskProjectData.MatchesTarget(task.Current, targets))
             .SelectMany(task => task.Current.Sources.Where(source =>
                     selected.Contains(source.Source))
                 .Select(source => new PreparationQuestion(source.Source.IssueId, "",
@@ -203,22 +199,14 @@ internal sealed class TaskAdmission
         }
 
         var items = new List<SourceRequirement>();
-        var uniqueText = new HashSet<(string Text, string Target)>();
         foreach (var item in proposed)
         {
             RequireText(item.Id);
-            RequireText(item.Text);
-            if (!Enum.IsDefined(item.Kind))
-            {
-                throw new InvalidDataException("A source requirement has an invalid Outcome/Frame classification.");
-            }
-
             var requirement = existing is null
                 ? new SourceRequirement(Guid.NewGuid().ToString("N"), item.Text, item.TargetBranch ?? _preparation.EffectiveTarget,
                     item.Kind)
                 : item;
-            if (!_requirements.TryAdd((source.Reference, item.Id), requirement)
-                || !uniqueText.Add((Normalize(item.Text), requirement.TargetBranch ?? _preparation.EffectiveTarget)))
+            if (!_requirements.TryAdd((source.Reference, item.Id), requirement))
             {
                 throw new InvalidDataException("The proposal repeats a source requirement.");
             }
@@ -226,6 +214,7 @@ internal sealed class TaskAdmission
             items.Add(requirement);
         }
 
+        TaskProjectData.ValidateRequirements(items);
         if (existing is not null)
         {
             return;
@@ -234,7 +223,7 @@ internal sealed class TaskAdmission
         _inventories.Add(new(source.Reference, items.ToArray()));
     }
 
-    private void AddDelivery(PlannerProposal.Delivery delivery, Dictionary<string, Guid> newIds)
+    private void AddDelivery(PlannerProposal.Delivery delivery)
     {
         if (!_targets.TryGetValue(delivery.TargetBranch, out var revision) || string.IsNullOrWhiteSpace(revision))
         {
@@ -249,7 +238,7 @@ internal sealed class TaskAdmission
             throw new InvalidDataException("Each new acceptance criterion must trace to a source requirement.");
         }
 
-        var prerequisites = ReadPrerequisites(delivery.Prerequisites, newIds, sources);
+        var prerequisites = ReadPrerequisites(delivery.Prerequisites, sources);
         var definition = new TaskDefinition(1, delivery.Kind, delivery.Title, delivery.Objective, delivery.Context,
             delivery.Scope, delivery.Constraints, criteria.Values.ToArray(), delivery.TargetBranch, revision, sources,
             prerequisites, delivery.Deliverable);
@@ -261,7 +250,7 @@ internal sealed class TaskAdmission
         }
 
         var number = _tasks.Select(task => task.Number).DefaultIfEmpty().Max() + 1;
-        _tasks.Add(new(newIds[delivery.Key], number, [definition,], null));
+        _tasks.Add(new(_proposed[delivery.Key].Id, number, [definition,], null));
     }
 
     private static Dictionary<string, TaskCriterion> CreateCriteria(IReadOnlyList<PlannerProposal.Criterion> proposed)
@@ -297,23 +286,7 @@ internal sealed class TaskAdmission
         {
             var sourceKey = new TaskIssueSelection(allocation.IssueId, allocation.Revision);
             var requirement = ClaimRequirement(sourceKey, allocation.RequirementKey);
-            if ((requirement.TargetBranch ?? _preparation.EffectiveTarget) != targetBranch)
-            {
-                throw new InvalidDataException("Source requirements with incompatible targets cannot share a Task.");
-            }
-
-            if (allocation.CriterionKeys is not { Count: > 0, }
-                || allocation.CriterionKeys.Distinct(StringComparer.Ordinal).Count() != allocation.CriterionKeys.Count
-                || allocation.CriterionKeys.Any(key => !criteria.ContainsKey(key)))
-            {
-                throw new InvalidDataException("A source requirement references invalid acceptance criteria.");
-            }
-
-            var mapped = allocation.CriterionKeys.Select(key => criteria[key]).ToArray();
-            if (!ValidCriterionKinds(requirement.Kind, mapped))
-            {
-                throw new InvalidDataException("An Outcome or Frame requirement has incompatible acceptance coverage.");
-            }
+            var mapped = TaskProjectData.ResolveCoverage(requirement, targetBranch, allocation.CriterionKeys, criteria);
 
             if (!sources.TryGetValue(sourceKey, out var coverage))
             {
@@ -321,16 +294,10 @@ internal sealed class TaskAdmission
                 sources.Add(sourceKey, coverage);
             }
 
-            coverage.Add(new(requirement.Id, mapped.Select(criterion => criterion.Id).ToArray()));
+            coverage.Add(new(requirement.Id, mapped));
         }
 
         return sources.Select(pair => new TaskSource(pair.Key, pair.Value.ToArray())).ToArray();
-    }
-
-    internal static bool ValidCriterionKinds(TaskCriterionKind kind, IReadOnlyList<TaskCriterion> criteria)
-    {
-        return kind == TaskCriterionKind.Frame ? criteria.All(item => item.Kind == TaskCriterionKind.Frame)
-            : criteria.Any(item => item.Kind == TaskCriterionKind.Outcome);
     }
 
     private SourceRequirement ClaimRequirement(TaskIssueSelection source, string key)
@@ -344,8 +311,7 @@ internal sealed class TaskAdmission
         return requirement;
     }
 
-    private TaskPrerequisite[] ReadPrerequisites(IReadOnlyList<PlannerProposal.Dependency> dependencies,
-        Dictionary<string, Guid> newIds, IReadOnlyList<TaskSource> sources)
+    private TaskPrerequisite[] ReadPrerequisites(IReadOnlyList<PlannerProposal.Dependency> dependencies, IReadOnlyList<TaskSource> sources)
     {
         if (dependencies?.Any(item => item is null) != false)
         {
@@ -381,7 +347,7 @@ internal sealed class TaskAdmission
                 throw new InvalidDataException("An unresolved prerequisite reference is incomplete.");
             }
 
-            var prerequisite = ResolvePrerequisite(dependency, newIds, sources);
+            var prerequisite = ResolvePrerequisite(dependency, sources);
             if (result.Any(item => item.TaskId == prerequisite.TaskId && item.ExternalIssue == prerequisite.ExternalIssue))
             {
                 throw new InvalidDataException("The Task repeats a prerequisite.");
@@ -393,20 +359,19 @@ internal sealed class TaskAdmission
         return result.ToArray();
     }
 
-    private TaskPrerequisite ResolvePrerequisite(PlannerProposal.Dependency dependency, Dictionary<string, Guid> newIds,
-        IReadOnlyList<TaskSource> sources)
+    private TaskPrerequisite ResolvePrerequisite(PlannerProposal.Dependency dependency, IReadOnlyList<TaskSource> sources)
     {
         Guid? taskId = dependency.ExistingTaskId;
         string? target = dependency.TargetBranch;
         if (dependency.ProposedTaskKey is { } key)
         {
-            if (!newIds.TryGetValue(key, out var id))
+            if (!_proposed.TryGetValue(key, out var proposed))
             {
                 throw new InvalidDataException("The prerequisite refers to an unknown proposal.");
             }
 
-            taskId = id;
-            target = RequireCompatibleTarget(target, _proposedBranches[key]);
+            taskId = proposed.Id;
+            target = RequireCompatibleTarget(target, proposed.Branch);
         }
         else if (taskId is { } existingId)
         {
@@ -456,8 +421,7 @@ internal sealed class TaskAdmission
             _sources[source.Source].Issue.Body?.Contains(external, StringComparison.Ordinal) is true);
     }
 
-    private void RemoveUnresolvedDeliveries(IReadOnlyList<PlannerProposal.Delivery> proposals, Dictionary<string, Guid> newIds,
-        List<PreparationQuestion> questions)
+    private void RemoveUnresolvedDeliveries(IReadOnlyList<PlannerProposal.Delivery> proposals, List<PreparationQuestion> questions)
     {
         var blocked = proposals.Where(item => item.Prerequisites.Any(dependency => dependency.UnresolvedIssueId.HasValue))
             .Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
@@ -474,7 +438,7 @@ internal sealed class TaskAdmission
 
         foreach (var key in blocked)
         {
-            var taskId = newIds[key];
+            var taskId = _proposed[key].Id;
             var task = _tasks.Single(item => item.Id == taskId);
             foreach (var source in task.Current.Sources)
             {
