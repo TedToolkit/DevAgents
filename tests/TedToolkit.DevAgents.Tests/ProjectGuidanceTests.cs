@@ -41,6 +41,19 @@ internal sealed class ProjectGuidanceTests
     }
 
     [Test]
+    public async Task ExplicitInspectionUsesEffectiveGitRemoteAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "remote", "add", "origin", "https://github.com/owner/repo.git").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "config", "--local", "url.https://github.com/other/.insteadOf", "https://github.com/owner/")
+            .ConfigureAwait(false);
+        var inspector = new GitCheckoutInspector();
+        var checkout = await inspector.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(checkout.Remotes.Single().FullName).IsEqualTo("other/repo");
+    }
+
+    [Test]
     public async Task DiscoveryFindsNestedGitRootsAndRootManifestStaysInGitMetadataAsync()
     {
         using var fixture = new WorkspaceFixture();

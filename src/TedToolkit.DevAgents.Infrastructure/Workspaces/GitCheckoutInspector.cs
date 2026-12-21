@@ -70,7 +70,10 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
                     return;
                 }
 
-                discovered.Add(await InspectAsync(checkoutRoot, directory, token).ConfigureAwait(false));
+                var relative = WorkspacePaths.GetRelative(checkoutRoot, directory);
+                var path = WorkspacePaths.Resolve(checkoutRoot, relative);
+                discovered.Add(TryInspectFast(relative, path)
+                    ?? await InspectAsync(checkoutRoot, path, token).ConfigureAwait(false));
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
             {
@@ -154,11 +157,6 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
     {
         var relative = WorkspacePaths.GetRelative(root, checkout);
         var path = WorkspacePaths.Resolve(root, relative);
-        if (TryInspectFast(relative, path) is { } fastCheckout)
-        {
-            return fastCheckout;
-        }
-
         var top = await RunAsync(path, ["rev-parse", "--show-toplevel",], cancellationToken).ConfigureAwait(false);
         if (top is null || Path.GetRelativePath(path, Path.GetFullPath(top.Trim())) != ".")
         {
