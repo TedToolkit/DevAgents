@@ -11,6 +11,7 @@ using System.Text.Json;
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Chat;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Chat;
 
@@ -29,6 +30,27 @@ public sealed class ChatProjectStore : IChatProjectStore
         _root = Path.GetFullPath(root);
     }
 
+    public async Task<ChatProjectData> ReadProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        CancellationToken cancellationToken)
+    {
+        var path = LocalPath(checkout);
+        if (!File.Exists(path) && File.Exists(PathFor(projectStateId, project)))
+        {
+            var migration = await ClaimProjectAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+            await migration.DisposeAsync().ConfigureAwait(false);
+        }
+
+        return await ReadDocumentAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IChatProjectClaim> ClaimProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        CancellationToken cancellationToken)
+    {
+        await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
+        return await ClaimCoreAsync(LocalPath(checkout), projectStateId, project, PathFor(projectStateId, project), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public Task<ChatProjectData> ReadAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken)
     {
         return ReadDocumentAsync(PathFor(workspaceId, project), workspaceId, project, cancellationToken);
@@ -38,12 +60,26 @@ public sealed class ChatProjectStore : IChatProjectStore
         Justification = "The returned claim owns the stream; the failure path disposes it.")]
     public async Task<IChatProjectClaim> ClaimAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken)
     {
-        var path = PathFor(workspaceId, project);
+        return await ClaimCoreAsync(PathFor(workspaceId, project), workspaceId, project, null, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The returned claim owns the stream; the failure path disposes it.")]
+    private static async Task<IChatProjectClaim> ClaimCoreAsync(string path, Guid workspaceId, RepositoryIdentity project,
+        string? legacyPath, CancellationToken cancellationToken)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        CheckFile(path);
         CheckFile(path + ".lock");
         var claim = await AcquireAsync(path + ".lock", cancellationToken).ConfigureAwait(false);
         try
         {
+            if (legacyPath is not null && !File.Exists(path) && File.Exists(legacyPath))
+            {
+                await MigrateAsync(legacyPath, path, workspaceId, project, cancellationToken).ConfigureAwait(false);
+            }
+
             var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
             return new ProjectClaim(path, claim, data);
         }
@@ -51,6 +87,32 @@ public sealed class ChatProjectStore : IChatProjectStore
         {
             await claim.DisposeAsync().ConfigureAwait(false);
             throw;
+        }
+    }
+
+    private static string LocalPath(string checkout)
+    {
+        return Path.Combine(ProjectStoragePaths.SubdirectoryFor(checkout, "conversations"), "project.json");
+    }
+
+    private static async Task MigrateAsync(string source, string destination, Guid projectStateId, RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        CheckFile(source);
+        CheckFile(source + ".lock");
+        var claim = await AcquireAsync(source + ".lock", cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.Copy(source, temporary);
+            await ReadDocumentAsync(temporary, projectStateId, project, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporary, destination);
+        }
+        finally
+        {
+            File.Delete(temporary);
         }
     }
 
@@ -67,6 +129,11 @@ public sealed class ChatProjectStore : IChatProjectStore
         string currentOperation, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
+        if (!Directory.Exists(_root))
+        {
+            return null;
+        }
+
         foreach (var directory in Directory.EnumerateDirectories(_root))
         {
             if (!Guid.TryParseExact(Path.GetFileName(directory), "N", out var workspaceId))
