@@ -223,7 +223,12 @@
     "OpenWorkspaceFolder": "Abrir carpeta del espacio de trabajo"
   },
   "Connection": {
-    "Title": "Acceso al repositorio",
+    "Title": "Conexiones",
+    "Manage": "Administrar conexiones",
+    "New": "Nueva conexión",
+    "NamePlaceholder": "Nombre de la conexión",
+    "Rename": "Cambiar nombre",
+    "Remove": "Eliminar",
     "Subtitle": "Conéctate una vez para sincronizar Issues en proyectos accesibles de GitHub o GitLab.",
     "AccountsPlaceholder": "Cuentas",
     "ReconnectRequired": "Reconexión requerida",

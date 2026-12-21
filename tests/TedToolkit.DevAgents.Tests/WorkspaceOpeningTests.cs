@@ -151,7 +151,9 @@ internal sealed class WorkspaceOpeningTests
         var selection = new WorkspaceRemoteSelection(fixture.Service.State.Root!, "repo", "origin", fixture.RemoteFullName);
         await Assert.That(() => fixture.Service.ConnectAsync("wrong-token", true, connection, CancellationToken.None, selection))
             .Throws<TedToolkit.DevAgents.Application.Projects.ProviderReadException>();
-        var credential = await fixture.ReadAsync(connection, CancellationToken.None).ConfigureAwait(false);
+        var catalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
+        var credential = await fixture.ReadAsync(catalog.Connections.Single(item => item.Id == connection).CredentialId,
+            CancellationToken.None).ConfigureAwait(false);
         await Assert.That(credential!.Token).IsEqualTo("existing-token");
         await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(0);
     }
@@ -220,7 +222,8 @@ internal sealed class WorkspaceOpeningTests
         using var cache = new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceCacheStore(cacheDir);
         using var service = new WorkspaceService(
             fixture.Store,
-            fixture, [fixture, fixture.GitLabProvider,], fixture, fixture, NullLogger<WorkspaceService>.Instance, cache);
+            fixture, [fixture, fixture.GitLabProvider,], fixture, fixture,
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache);
 
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);

@@ -13,7 +13,6 @@ using System.Text.Json;
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Tasks;
-using TedToolkit.DevAgents.Application.Workspaces;
 using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Tasks;

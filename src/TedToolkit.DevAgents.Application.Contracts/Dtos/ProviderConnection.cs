@@ -8,7 +8,4 @@
 namespace TedToolkit.DevAgents.Application.Contracts.Dtos;
 
 public sealed record ProviderConnection(Guid Id, RepositoryPlatform Provider, Uri ApiBaseUri, long AccountId,
-    string LastKnownLogin)
-{
-    public Guid? CredentialId { get; init; }
-}
+    string LastKnownLogin);

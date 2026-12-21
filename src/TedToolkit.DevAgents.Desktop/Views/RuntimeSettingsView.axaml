@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TedToolkit.DevAgents.Desktop.ViewModels"
              xmlns:models="using:TedToolkit.DevAgents.Desktop.Models"
+             xmlns:views="using:TedToolkit.DevAgents.Desktop.Views"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="TedToolkit.DevAgents.Desktop.Views.RuntimeSettingsView"
              x:DataType="vm:WorkspaceViewModel"
@@ -247,6 +248,11 @@
                             </StackPanel>
                         </Border>
                     </StackPanel>
+                </TabItem>
+                <TabItem x:Name="ConnectionsTab" Header="{DynamicResource Loc.Connection.Title}">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <views:WorkspaceConnectionView Margin="15,12,15,22" DataContext="{Binding Browser}" />
+                    </ScrollViewer>
                 </TabItem>
             </TabControl>
         </Grid>

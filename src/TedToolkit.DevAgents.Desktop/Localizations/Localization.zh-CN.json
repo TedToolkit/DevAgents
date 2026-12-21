@@ -223,7 +223,12 @@
     "OpenWorkspaceFolder": "打开工作区文件夹"
   },
   "Connection": {
-    "Title": "仓库访问",
+    "Title": "连接",
+    "Manage": "管理连接",
+    "New": "新建连接",
+    "NamePlaceholder": "连接名称",
+    "Rename": "重命名",
+    "Remove": "移除",
     "Subtitle": "连接一次即可同步有权限访问的 GitHub 或 GitLab 项目议题。",
     "AccountsPlaceholder": "账号",
     "ReconnectRequired": "需要重新连接",

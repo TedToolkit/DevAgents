@@ -5,13 +5,15 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-namespace TedToolkit.DevAgents.Application.Workspaces;
+using TedToolkit.DevAgents.Application.Workspaces;
 
-public static class ProjectStoragePaths
+namespace TedToolkit.DevAgents.Infrastructure.Workspaces;
+
+internal static class ProjectStoragePaths
 {
-    public const string DIRECTORY_NAME = ".devagents";
+    internal const string DIRECTORY_NAME = ".devagents";
 
-    public static string DirectoryFor(string checkout)
+    internal static string DirectoryFor(string checkout)
     {
         var root = WorkspacePaths.Resolve(checkout, ".");
         if (!Directory.Exists(root))
@@ -24,7 +26,7 @@ public static class ProjectStoragePaths
         return directory;
     }
 
-    public static string SubdirectoryFor(string checkout, string name)
+    internal static string SubdirectoryFor(string checkout, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (Path.GetFileName(name) != name || name is "." or "..")
@@ -37,17 +39,17 @@ public static class ProjectStoragePaths
         return directory;
     }
 
-    public static string TaskStateFile(string checkout)
+    internal static string TaskStateFile(string checkout)
     {
         return Path.Combine(SubdirectoryFor(checkout, "tasks"), "state.json");
     }
 
-    public static string IssueObservationFile(string checkout)
+    internal static string IssueObservationFile(string checkout)
     {
         return Path.Combine(SubdirectoryFor(checkout, "issues"), "observation.json");
     }
 
-    public static async Task<string> InitializeAsync(string checkout, CancellationToken cancellationToken)
+    internal static async Task<string> InitializeAsync(string checkout, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var directory = DirectoryFor(checkout);
@@ -76,13 +78,13 @@ public static class ProjectStoragePaths
         throw new InvalidDataException("The existing .devagents/.gitignore must ignore all managed content.");
     }
 
-    public static Task WriteAtomicAsync(string path, ReadOnlyMemory<byte> content, bool overwrite,
+    internal static Task WriteAtomicAsync(string path, ReadOnlyMemory<byte> content, bool overwrite,
         in CancellationToken cancellationToken)
     {
         return WriteAtomicAsync(path, (stream, token) => stream.WriteAsync(content, token).AsTask(), overwrite, cancellationToken);
     }
 
-    public static async Task WriteAtomicAsync(string path, Func<Stream, CancellationToken, Task> write, bool overwrite,
+    internal static async Task WriteAtomicAsync(string path, Func<Stream, CancellationToken, Task> write, bool overwrite,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(write);
@@ -107,7 +109,7 @@ public static class ProjectStoragePaths
         }
     }
 
-    public static void RequireOrdinaryFile(string path)
+    internal static void RequireOrdinaryFile(string path)
     {
         if (new FileInfo(path).LinkTarget is null && !Directory.Exists(path))
         {

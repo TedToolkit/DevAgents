@@ -163,7 +163,7 @@ internal sealed class ProjectGuidanceTests
         var manifests = fixture.Store;
         using var service = new WorkspaceService(manifests, fixture, [fixture, fixture.GitLabProvider,],
             new GitCheckoutInspector(), fixture,
-            NullLogger<WorkspaceService>.Instance);
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
 
         await service.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         await service.ConnectAsync("fixture-token", true, null, CancellationToken.None).ConfigureAwait(false);
@@ -254,7 +254,7 @@ internal sealed class ProjectGuidanceTests
         var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, connection.ApiBaseUri, 42);
         var project = new ProjectRegistration(identity, connection.Id, 3, "owner/repo", "main", ".", "origin", null,
             IssueIntakeRule.Default, 60);
-        var legacy = new WorkspaceManifest(1, Guid.NewGuid(), [connection,], [project,]);
+        var legacy = new WorkspaceManifest(1, Guid.NewGuid(), [project,], [connection,]);
         var path = Path.Combine(metadata, "devagents.workspace.json");
         var original = JsonSerializer.Serialize(legacy, RepositoryLocalProjectStore.Json);
         await File.WriteAllTextAsync(path, original).ConfigureAwait(false);

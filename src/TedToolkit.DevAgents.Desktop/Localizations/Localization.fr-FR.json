@@ -223,7 +223,12 @@
     "OpenWorkspaceFolder": "Ouvrir le dossier de l'espace de travail"
   },
   "Connection": {
-    "Title": "Accès au dépôt",
+    "Title": "Connexions",
+    "Manage": "Gérer les connexions",
+    "New": "Nouvelle connexion",
+    "NamePlaceholder": "Nom de la connexion",
+    "Rename": "Renommer",
+    "Remove": "Supprimer",
     "Subtitle": "Connectez-vous une fois pour synchroniser les Issues des projets GitHub ou GitLab accessibles.",
     "AccountsPlaceholder": "Comptes",
     "ReconnectRequired": "Reconnexion requise",

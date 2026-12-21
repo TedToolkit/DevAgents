@@ -28,7 +28,7 @@ internal sealed class ManagedIssueTests
         using var fixture = new WorkspaceFixture();
         var store = new ManagedProjectStore();
         using var service = new WorkspaceService(fixture.Store, fixture, [fixture, fixture.GitLabProvider,], fixture, fixture,
-            NullLogger<WorkspaceService>.Instance, managedObjects: store);
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, managedObjects: store);
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
         var project = await service.RegisterAsync(fixture.Checkout, "origin", service.State.Connections[0].Connection.Id, false,

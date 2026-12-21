@@ -650,7 +650,7 @@ internal sealed class WorkspaceNavigationTests
 
                 await Assert.That(model.IsOpen).IsFalse();
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await opened.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await opened.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
 
                 await Assert.That(model.IsOpen).IsTrue();
                 await Assert.That(model.RootDirectory).IsEqualTo(

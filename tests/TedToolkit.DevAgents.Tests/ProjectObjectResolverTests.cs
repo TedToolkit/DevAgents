@@ -23,7 +23,7 @@ internal sealed class ProjectObjectResolverTests
         var first = Registration(RepositoryPlatform.GitHub, "https://api.github.com/", "TedToolkit/Geometry", 42);
         var second = Registration(RepositoryPlatform.GitLab, "https://gitlab.example:8443/instance/api/v4/", "TedToolkit/Geometry", 42);
         var third = Registration(RepositoryPlatform.GitLab, "https://gitlab.example:8443/instance/api/v4/", "Other/Geometry", 43);
-        var manifest = new WorkspaceManifest(1, Guid.NewGuid(), [], [first, second, third,]);
+        var manifest = new WorkspaceManifest(2, Guid.NewGuid(), [first, second, third,]);
 
         await Assert.That(() => ProjectObjectResolver.SelectProject(manifest, "Geometry")).Throws<InvalidOperationException>();
         await Assert.That(() => ProjectObjectResolver.SelectProject(manifest, "TedToolkit/Geometry"))

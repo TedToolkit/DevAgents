@@ -34,7 +34,7 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(project.CheckoutPath).IsEqualTo("repo");
         await Assert.That(direct.Manifest.Projects.Single().CheckoutPath).IsEqualTo(".");
         await Assert.That(direct.Manifest.Projects.Single().ProjectStateId).IsEqualTo(project.ProjectStateId);
-        await Assert.That(direct.Manifest.Connections.Single().Id).IsEqualTo(project.ConnectionId);
+        await Assert.That(direct.Manifest.Projects.Single().ConnectionId).IsEqualTo(project.ConnectionId);
         await Assert.That(project.ProjectStateId).IsNotEqualTo(Guid.Empty);
 
         var directory = Path.Combine(fixture.Checkout, ".devagents");
@@ -60,7 +60,7 @@ internal sealed class WorkspaceManifestTests
 
     /// <summary>GitHub and a self-managed GitLab checkout can share a folder view while retaining independent compatible bindings.</summary>
     [Test]
-    public async Task SelfManagedGitLabRegistrationRejectsProviderMismatchAsync()
+    public async Task SelfManagedGitLabRegistrationRejectsInvalidEndpointAsync()
     {
         using var fixture = new WorkspaceFixture();
         await fixture.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
@@ -71,24 +71,23 @@ internal sealed class WorkspaceManifestTests
         var gitlab = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitLab,
             new("http://192.168.1.10:8080/gitlab/api/v4/"), 25, "intranet-user");
         var githubProject = new ProjectRegistration(new(RepositoryPlatform.GitHub, github.ApiBaseUri, 42),
-            github.Id, 34, "owner/repo", "development", "repo", "origin", null, IssueIntakeRule.Default, 60);
+            github.Id, 34, "owner/repo", "development", "repo", "origin", null, IssueIntakeRule.Default, 60, github.AccountId);
         var gitlabProject = new ProjectRegistration(new(RepositoryPlatform.GitLab, gitlab.ApiBaseUri, 77),
-            gitlab.Id, 99, "group/sub/repo", "main", "gitlab", "origin", null, IssueIntakeRule.Default, 60);
+            gitlab.Id, 99, "group/sub/repo", "main", "gitlab", "origin", null, IssueIntakeRule.Default, 60, gitlab.AccountId);
         var initial = await fixture.Store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         var written = await fixture.Store.WriteAsync(fixture.Root,
-            initial.Manifest with { Connections = [github, gitlab,], Projects = [githubProject, gitlabProject,], },
+            initial.Manifest with { Projects = [githubProject, gitlabProject,], },
             initial.Revision, CancellationToken.None).ConfigureAwait(false);
         var direct = await fixture.Store.OpenAsync(gitlabCheckout, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(direct.Manifest.Projects.Single().Identity).IsEqualTo(gitlabProject.Identity);
         await Assert.That(File.Exists(Path.Combine(gitlabCheckout, ".devagents", "project.json"))).IsTrue();
         await Assert.That(File.Exists(Path.Combine(fixture.Root, "devagents.workspace.json"))).IsFalse();
-        var mismatch = gitlabProject with { ConnectionId = github.Id, };
+        var invalidEndpoint = gitlabProject with
+        {
+            Identity = gitlabProject.Identity with { ApiBaseUri = new("http://192.168.1.10:8080/gitlab/"), },
+        };
         await Assert.That(() => fixture.Store.WriteAsync(fixture.Root,
-            written.Manifest with { Projects = [githubProject, mismatch,], }, written.Revision, CancellationToken.None))
-            .Throws<InvalidOperationException>();
-        var invalid = gitlab with { ApiBaseUri = new("http://192.168.1.10:8080/gitlab/"), };
-        await Assert.That(() => fixture.Store.WriteAsync(fixture.Root,
-            written.Manifest with { Connections = [github, invalid,], }, written.Revision, CancellationToken.None))
+            written.Manifest with { Projects = [githubProject, invalidEndpoint,], }, written.Revision, CancellationToken.None))
             .Throws<InvalidDataException>();
     }
 
@@ -118,7 +117,7 @@ internal sealed class WorkspaceManifestTests
         var project = before.Manifest.Projects[0];
         await Assert.That(() => fixture.Store.WriteAsync(fixture.Root, before.Manifest with { Projects = [project, project,], },
             before.Revision, CancellationToken.None)).Throws<InvalidDataException>();
-        await Assert.That(() => fixture.Store.WriteAsync(fixture.Root, before.Manifest with { SchemaVersion = 2, },
+        await Assert.That(() => fixture.Store.WriteAsync(fixture.Root, before.Manifest with { SchemaVersion = 3, },
             before.Revision, CancellationToken.None)).Throws<InvalidDataException>();
         var after = await fixture.Store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(after!.Revision).IsEqualTo(before.Revision);
@@ -144,7 +143,7 @@ internal sealed class WorkspaceManifestTests
         await Assert.That(relocated.Manifest.Projects.Single().ProjectStateId).IsEqualTo(original.ProjectStateId);
         await Assert.That(relocated.Manifest.Projects.Single().Identity).IsEqualTo(original.Identity);
         await Assert.That(relocated.Manifest.Projects.Single().ConnectionId).IsEqualTo(original.ConnectionId);
-        await Assert.That(relocated.Manifest.Connections.Count).IsEqualTo(0);
+        await Assert.That(relocated.Manifest.Connections).IsNull();
 
         var catalog = new ConnectionCatalogStore(copy.CatalogPath);
         var claim = await catalog.ClaimAsync(CancellationToken.None).ConfigureAwait(false);
@@ -156,7 +155,7 @@ internal sealed class WorkspaceManifestTests
         }
 
         await copy.Service.OpenAsync(copy.Root, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(copy.Service.State.Projects.Single().Registration.ExpectedAccountId).IsEqualTo(original.ExpectedAccountId);
+        await Assert.That(copy.Service.State.Projects.Single().Registration.ConnectionAccountId).IsEqualTo(original.ConnectionAccountId);
         await Assert.That(copy.Service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Disconnected);
         await Assert.That(copy.Reads).IsEqualTo(0);
         await copy.Service.ConnectAsync("replacement-token", true, null, CancellationToken.None).ConfigureAwait(false);
@@ -183,29 +182,28 @@ internal sealed class WorkspaceManifestTests
         var gitlabProject = new ProjectRegistration(new(RepositoryPlatform.GitLab, gitlabConnection.ApiBaseUri, 77),
             gitlabConnection.Id, 99, "group/sub/repo", "main", "gl-repo", "origin", null, IssueIntakeRule.Default, 60);
 
-        var initial = await store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
-        var manifest = initial.Manifest with
-        {
-            Connections = [githubConnection, gitlabConnection,],
-            Projects = [githubProject, gitlabProject,],
-        };
-        var written = await store.WriteAsync(fixture.Root, manifest, initial.Revision, CancellationToken.None).ConfigureAwait(false);
-        var reopened = await store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(reopened!.Revision).IsEqualTo(written.Revision);
-        await Assert.That(reopened.Manifest.Projects.Count).IsEqualTo(2);
-        var reopenedGitLab = reopened.Manifest.Projects.Single(item => item.Identity.Provider == RepositoryPlatform.GitLab);
-        await Assert.That(reopenedGitLab.LastKnownFullName).IsEqualTo("group/sub/repo");
-
+        var manifest = new WorkspaceManifest(1, Guid.NewGuid(), [githubProject, gitlabProject,], [githubConnection, gitlabConnection,]);
         var mismatched = manifest with
         {
             Projects = [githubProject, gitlabProject with { ConnectionId = githubConnection.Id, },],
         };
-        await Assert.That(() => store.WriteAsync(fixture.Root, mismatched, written.Revision, CancellationToken.None))
-            .Throws<InvalidOperationException>();
+        var path = Path.Combine(fixture.Root, "devagents.workspace.json");
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(mismatched, RepositoryLocalProjectStore.Json)).ConfigureAwait(false);
+        await Assert.That(() => store.OpenAsync(fixture.Root, CancellationToken.None)).Throws<InvalidDataException>();
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(manifest, RepositoryLocalProjectStore.Json)).ConfigureAwait(false);
+        var reopened = await store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened.Manifest.Projects.Count).IsEqualTo(2);
+        var reopenedGitLab = reopened.Manifest.Projects.Single(item => item.Identity.Provider == RepositoryPlatform.GitLab);
+        await Assert.That(reopenedGitLab.LastKnownFullName).IsEqualTo("group/sub/repo");
+        await Assert.That(reopenedGitLab.ConnectionAccountId).IsEqualTo(25);
 
-        var invalid = gitlabConnection with { ApiBaseUri = new("http://192.168.1.10:8080/gitlab/"), };
-        await Assert.That(() => store.WriteAsync(fixture.Root, manifest with { Connections = [invalid,], Projects = [], },
-            written.Revision, CancellationToken.None)).Throws<InvalidDataException>();
+        var invalidIdentity = reopenedGitLab.Identity with { ApiBaseUri = new("http://192.168.1.10:8080/gitlab/"), };
+        var invalid = reopened.Manifest with
+        {
+            Projects = [reopenedGitLab with { Identity = invalidIdentity, },],
+        };
+        await Assert.That(() => store.WriteAsync(fixture.Root, invalid, reopened.Revision, CancellationToken.None))
+            .Throws<InvalidDataException>();
     }
 
     /// <summary>Legacy workspace migrations retain the original history key and converge on repeated openings.</summary>
@@ -214,13 +212,12 @@ internal sealed class WorkspaceManifestTests
     {
         using var fixture = new WorkspaceFixture();
         await fixture.InspectAsync(fixture.Root, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
-        var connection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 12, "owner")
-        { CredentialId = Guid.NewGuid(), };
+        var connection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 12, "owner");
         var unrelated = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, connection.ApiBaseUri, 88, "unrelated");
         var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, connection.ApiBaseUri, 42);
         var project = new ProjectRegistration(identity, connection.Id, 34, "owner/repo", "development", "repo", "origin", null,
             IssueIntakeRule.Default, 60);
-        var legacy = new WorkspaceManifest(1, Guid.NewGuid(), [connection, unrelated,], [project,]);
+        var legacy = new WorkspaceManifest(1, Guid.NewGuid(), [project,], [connection, unrelated,]);
         var path = Path.Combine(fixture.Root, "devagents.workspace.json");
         var previous = JsonSerializer.Serialize(legacy, RepositoryLocalProjectStore.Json);
         await File.WriteAllTextAsync(path, previous).ConfigureAwait(false);
@@ -228,11 +225,41 @@ internal sealed class WorkspaceManifestTests
         var direct = await fixture.Store.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var parent = await fixture.Store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(direct.Manifest.Projects.Single().ProjectStateId).IsEqualTo(legacy.WorkspaceId);
-        await Assert.That(direct.Manifest.Connections.Single().Id).IsEqualTo(connection.Id);
-        await Assert.That(direct.Manifest.Connections.Single().CredentialId).IsEqualTo(connection.Id);
+        await Assert.That(direct.Manifest.Projects.Single().ConnectionId).IsEqualTo(connection.Id);
+        await Assert.That(direct.Manifest.Projects.Single().ConnectionAccountId).IsEqualTo(connection.AccountId);
         await Assert.That(parent.Manifest.Projects.Single().ProjectStateId).IsEqualTo(legacy.WorkspaceId);
-        await Assert.That(parent.Manifest.Connections.Count).IsEqualTo(2);
+        await Assert.That(parent.Manifest.Connections).IsNull();
         await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(false)).IsEqualTo(previous);
+    }
+
+    /// <summary>Opening an ancestor first migrates intermediate workspace registrations before automatic attachment.</summary>
+    [Test]
+    [Arguments(1)]
+    [Arguments(2)]
+    public async Task OpeningAncestorMigratesNestedWorkspaceAsync(int schemaVersion)
+    {
+        using var fixture = new WorkspaceFixture();
+        var group = Path.Combine(fixture.Root, "group");
+        var checkout = Path.Combine(group, "repo");
+        await fixture.InspectAsync(group, checkout, CancellationToken.None).ConfigureAwait(false);
+        var connection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 7, "owner");
+        var identity = new RepositoryIdentity(connection.Provider, connection.ApiBaseUri, 42);
+        var project = new ProjectRegistration(identity, connection.Id, 3, "owner/repo", "main", "repo", "origin", null,
+            IssueIntakeRule.Default, 60, schemaVersion == 2 ? connection.AccountId : null);
+        var legacy = new WorkspaceManifest(schemaVersion, Guid.NewGuid(), [project,], schemaVersion == 1 ? [connection,] : null);
+        var path = Path.Combine(group, "devagents.workspace.json");
+        var original = JsonSerializer.Serialize(legacy, RepositoryLocalProjectStore.Json);
+        await File.WriteAllTextAsync(path, original).ConfigureAwait(false);
+
+        var parent = await fixture.Store.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var registration = parent.Manifest.Projects.Single();
+        await Assert.That(registration.Identity).IsEqualTo(identity);
+        await Assert.That(registration.ProjectStateId).IsEqualTo(legacy.WorkspaceId);
+        await Assert.That(registration.ConnectionAccountId).IsEqualTo(connection.AccountId);
+        await Assert.That(registration.CheckoutPath).IsEqualTo(WorkspacePaths.GetRelative(fixture.Root, checkout));
+        var reopened = await fixture.Store.OpenAsync(group, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened.Manifest.Projects.Single().ProjectStateId).IsEqualTo(legacy.WorkspaceId);
+        await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(false)).IsEqualTo(original);
     }
 
     /// <summary>Explicitly relinking the same verified repository keeps its local object and conversation history.</summary>

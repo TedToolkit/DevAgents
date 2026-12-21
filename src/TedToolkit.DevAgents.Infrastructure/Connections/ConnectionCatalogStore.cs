@@ -10,6 +10,7 @@ using System.Text.Json;
 
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Connections;
+using TedToolkit.DevAgents.Infrastructure.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Connections;
 
@@ -41,8 +42,8 @@ public sealed class ConnectionCatalogStore : IConnectionCatalogStore
         cancellationToken.ThrowIfCancellationRequested();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         var lockPath = _path + ".lock";
-        EnsureOrdinaryFile(_path);
-        EnsureOrdinaryFile(lockPath);
+        ProjectStoragePaths.RequireOrdinaryFile(_path);
+        ProjectStoragePaths.RequireOrdinaryFile(lockPath);
         var claim = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         try
         {
@@ -59,7 +60,7 @@ public sealed class ConnectionCatalogStore : IConnectionCatalogStore
     private static async Task<ConnectionCatalog> ReadDocumentAsync(string path, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        EnsureOrdinaryFile(path);
+        ProjectStoragePaths.RequireOrdinaryFile(path);
         try
         {
             var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -81,16 +82,6 @@ public sealed class ConnectionCatalogStore : IConnectionCatalogStore
         {
             throw new InvalidDataException("Connection catalog is malformed or unsupported.", exception);
         }
-    }
-
-    private static void EnsureOrdinaryFile(string path)
-    {
-        if (new FileInfo(path).LinkTarget is null && !Directory.Exists(path))
-        {
-            return;
-        }
-
-        throw new InvalidDataException("Connection catalog and claims must be ordinary files.");
     }
 
     private sealed class CatalogClaim(string path, FileStream claim, ConnectionCatalog catalog) : IConnectionCatalogClaim
@@ -136,26 +127,10 @@ public sealed class ConnectionCatalogStore : IConnectionCatalogStore
 
             var replacement = ConnectionCatalog.PrepareReplacement(current, catalog);
 
-            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
-                    FileOptions.Asynchronous | FileOptions.WriteThrough);
-                await using (stream.ConfigureAwait(false))
-                {
-                    await JsonSerializer.SerializeAsync(stream, replacement, ConnectionCatalogJsonContext.Default.ConnectionCatalog,
-                        cancellationToken).ConfigureAwait(false);
-                    await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                cancellationToken.ThrowIfCancellationRequested();
-                File.Move(temporary, path, true);
-                Catalog = replacement;
-            }
-            finally
-            {
-                File.Delete(temporary);
-            }
+            await ProjectStoragePaths.WriteAtomicAsync(path, (stream, token) =>
+                JsonSerializer.SerializeAsync(stream, replacement, ConnectionCatalogJsonContext.Default.ConnectionCatalog, token),
+                true, cancellationToken).ConfigureAwait(false);
+            Catalog = replacement;
         }
 
         public ValueTask DisposeAsync()
