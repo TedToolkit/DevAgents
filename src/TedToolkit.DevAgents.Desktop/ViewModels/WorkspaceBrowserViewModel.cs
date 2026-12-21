@@ -25,6 +25,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private readonly ITaskService? _taskService;
 
+    private readonly IManagedIssueService? _managedIssueService;
+
     private bool _applying;
 
     private bool _running;
@@ -37,10 +39,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private Task _settingsSave = Task.CompletedTask;
 
-    public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null)
+    public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null,
+        IManagedIssueService? managedIssues = null)
     {
         _workspace = workspace;
         _taskService = tasks;
+        _managedIssueService = managedIssues;
         RefreshLocalization();
     }
 
@@ -439,6 +443,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial IReadOnlyList<ObservedIssue> VisibleIssues { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanOpenIssueDetail))]
     public partial ObservedIssue? SelectedIssue { get; set; }
 
     [ObservableProperty]
@@ -524,6 +529,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             OnPropertyChanged(nameof(HasScopeSubgroups));
             OnPropertyChanged(nameof(VisibleProjectGroups));
             RefreshTaskLocalization();
+            RefreshIssueLocalization();
         }
         finally
         {
@@ -927,10 +933,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             ApplySettings(value);
         }
 
-        if (oldValue?.Registration.Identity != value?.Registration.Identity)
+        if (oldValue?.Registration.Identity != value?.Registration.Identity
+            || oldValue?.Registration.ProjectStateId != value?.Registration.ProjectStateId)
         {
             PreparationSelection = [];
             ClearTaskData();
+            ClearManagedIssueData();
             PreparationMessage = "";
         }
 
@@ -939,6 +947,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         OnPropertyChanged(nameof(CanQueueTask));
         OnPropertyChanged(nameof(CanRetryPreparation));
         _ = LoadTaskDataAsync();
+        _ = LoadManagedIssueDataAsync();
     }
 
     partial void OnSelectedIssueStateFilterChanged(LocalizedOption<string?>? value)
@@ -1292,7 +1301,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         var issues = (SelectedProject?.Issues.Issues ?? []).Where(item => (!candidatesOnly || item.IsCandidate)
             && (stateFilter is null || item.Issue.State == stateFilter)
             && (item.Issue.Title.Contains(Search, StringComparison.OrdinalIgnoreCase)
-                || item.Issue.Number.ToString(CultureInfo.InvariantCulture).Contains(Search, StringComparison.Ordinal)));
+                || item.Issue.Number.ToString(CultureInfo.InvariantCulture).Contains(Search, StringComparison.Ordinal)
+                || ManagedIssues.Any(issue => issue.Source.Issue.Id == item.Issue.Id
+                    && issue.Reference.Contains(Search, StringComparison.OrdinalIgnoreCase))));
         VisibleIssues = newestFirst ? issues.OrderByDescending(item => item.Issue.Number).ToArray()
             : issues.OrderBy(item => item.Issue.Number).ToArray();
         SelectedIssue = VisibleIssues.FirstOrDefault(item => item.Issue.Id == id);

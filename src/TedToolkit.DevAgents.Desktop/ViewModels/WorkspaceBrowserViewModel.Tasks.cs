@@ -32,8 +32,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _workspace.State.Manifest is { } manifest
-                && SelectedProject?.Registration.Identity is { } project && manifest.Projects.Any(item => item.Identity == project)
-                    ? new(manifest.WorkspaceId, project) : null;
+                && SelectedProject?.Registration.Identity is { } project
+                && manifest.Projects.FirstOrDefault(item => item.Identity == project) is { } registration
+                    ? new(registration.ProjectStateId, project) : null;
         }
     }
 
@@ -42,26 +43,32 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _workspace.State.Manifest is { Projects.Count: > 0, } manifest
-                ? new(manifest.WorkspaceId, manifest.Projects[0].Identity) : null;
+                ? new(manifest.Projects[0].ProjectStateId, manifest.Projects[0].Identity) : null;
         }
     }
 
     internal async Task<bool> NavigateToChatContextAsync(ChatContext context)
     {
-        if (_workspace.State.Manifest?.WorkspaceId != context.WorkspaceId
-            || _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == context.Project) is not { } project)
+        if (_workspace.State.Manifest is not { } manifest
+            || _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == context.Project) is not { } project
+            || (manifest.WorkspaceId != context.WorkspaceId && project.Registration.ProjectStateId != context.WorkspaceId))
         {
             return false;
         }
 
         SelectProject(project);
+        if (context.IssueId is { } issue)
+        {
+            return await NavigateToManagedIssueAsync(issue).ConfigureAwait(true);
+        }
+
         if (context.TaskId is null && context.PreparationId is null)
         {
             return true;
         }
 
         await LoadTaskDataAsync().ConfigureAwait(true);
-        if (ProjectChatContext?.Project != context.Project || ProjectChatContext?.WorkspaceId != context.WorkspaceId)
+        if (ProjectChatContext?.Project != context.Project)
         {
             return false;
         }
@@ -91,6 +98,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
     [NotifyPropertyChangedFor(nameof(CanQueueTask))]
     [NotifyPropertyChangedFor(nameof(CanRetryPreparation))]
+    [NotifyPropertyChangedFor(nameof(CanPrepareDetailIssue))]
+    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssue))]
     public partial bool TaskBusy { get; set; }
 
     [ObservableProperty]
@@ -98,6 +107,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LinkedTasks))]
+    [NotifyPropertyChangedFor(nameof(IssueLinkedTasks))]
+    [NotifyPropertyChangedFor(nameof(IssueLinkedTaskText))]
     public partial IReadOnlyList<TaskOverview> ProjectTasks { get; set; } = [];
 
     [ObservableProperty]
@@ -352,6 +363,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             TaskBusy = false;
             await LoadTaskDataAsync().ConfigureAwait(true);
+            await LoadManagedIssueDataAsync().ConfigureAwait(true);
         }
     }
 
@@ -378,6 +390,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             PreparationMessage = $"{PreparationStatusText(result.Status)} · {result.TaskIds.Count} {Localization.Tasks.CountLabel}";
             await LoadTaskDataAsync().ConfigureAwait(true);
+            await LoadManagedIssueDataAsync().ConfigureAwait(true);
             if (SamePresentationScope(root, project.Registration.Identity))
             {
                 SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == result.Id);
@@ -395,6 +408,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             TaskBusy = false;
             await LoadTaskDataAsync().ConfigureAwait(true);
+            await LoadManagedIssueDataAsync().ConfigureAwait(true);
         }
     }
 

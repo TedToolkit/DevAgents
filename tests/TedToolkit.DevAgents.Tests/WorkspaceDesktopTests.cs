@@ -176,7 +176,7 @@ internal sealed class WorkspaceDesktopTests
     {
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
-        var context = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, project);
+        var context = new ChatContext(fixture.Service.State.Projects.Single().Registration.ProjectStateId, project);
         var decision = new ChatDecision(Guid.NewGuid(), 2, context, ChatDecisionKind.PublishIssue, ChatDecisionState.Pending,
             "Issue for review", "Exact preview\n\n- Acceptance criterion", Destination: "https://github.com/owner/repo");
         var chat = new DesktopChatFixture()
@@ -252,7 +252,7 @@ internal sealed class WorkspaceDesktopTests
             [new(1, "development", "Implement result", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),], null);
         var preparation = new TaskPreparation(Guid.NewGuid(), [source,], "main", false, PreparationStatus.NeedsInput, [], [],
             [new(source.IssueId, "requirement", "Which outcome should be used?"),], null, null);
-        var taskContext = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, project, TaskId: task.Id);
+        var taskContext = new ChatContext(fixture.Service.State.Projects.Single().Registration.ProjectStateId, project, TaskId: task.Id);
         var decision = new ChatDecision(Guid.NewGuid(), 1, taskContext, ChatDecisionKind.ReviseTask, ChatDecisionState.Pending,
             "Revise Task", "New scope");
         var chat = new DesktopChatFixture() { Decision = decision, };

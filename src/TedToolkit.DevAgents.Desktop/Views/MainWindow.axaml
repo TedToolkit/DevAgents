@@ -226,6 +226,8 @@
                         <TextBlock Text="{Binding ChatScopeTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <WrapPanel IsVisible="{Binding Browser.HasProject}">
                             <Button Classes="breadcrumb" Content="{DynamicResource Loc.Chat.ProjectScope}" Command="{Binding OpenProjectChatCommand}" />
+                            <Button x:Name="OpenIssueChatButton" Classes="breadcrumb" Content="{DynamicResource Loc.Chat.IssueScope}"
+                                    Command="{Binding OpenIssueChatCommand}" IsEnabled="{Binding CanOpenIssueChat}" />
                             <Button Classes="breadcrumb" Content="{DynamicResource Loc.Chat.TaskScope}" Command="{Binding OpenTaskChatCommand}"
                                     IsEnabled="{Binding CanOpenTaskChat}" />
                             <Button Classes="breadcrumb" Content="{DynamicResource Loc.Chat.PreparationScope}" Command="{Binding OpenPreparationChatCommand}"
@@ -340,6 +342,9 @@
                                     <TextBlock Text="{DynamicResource Loc.Chat.Issue}" />
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="AnalyzeIssueFromChatButton" Classes="breadcrumb" Command="{Binding AnalyzeIssueFromChatCommand}"
+                                    IsEnabled="{Binding CanAnalyzeIssueFromChat}" IsVisible="{Binding CanOpenIssueChat}"
+                                    Content="{DynamicResource Loc.Issues.AnalyzeDefinition}" />
                             <Button x:Name="ReviseTaskButton" Classes="breadcrumb" Command="{Binding ReviseTaskCommand}" IsEnabled="{Binding CanReviseTask}"
                                     Content="{DynamicResource Loc.Chat.ReviseTask}" />
                             <Button x:Name="ClarifyPreparationButton" Classes="breadcrumb" Command="{Binding ClarifyPreparationCommand}" IsEnabled="{Binding CanClarifyPreparation}"
