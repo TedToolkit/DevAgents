@@ -37,6 +37,17 @@ internal sealed class ApplyTests
         await Assert.That(applied.Inventories[0].Requirements.Count).IsEqualTo(2);
     }
 
+    [Test]
+    public async Task TaskAllocationRetainsHighWaterAfterUnavailableIdentifiersAsync()
+    {
+        var source = Source(10);
+        var result = Apply(Empty() with { TaskHighWater = 7, }, Prepare([source,]),
+            Plan([source,], [Delivery("first", source, "r1", "One"),]), _targets);
+        await Assert.That(result.Tasks.Single().Id).IsEqualTo(8);
+        await Assert.That(result.TaskHighWater).IsEqualTo(8);
+        await Assert.That(result.Tasks.Single().LegacyId).IsNull();
+    }
+
     /// <summary>
     /// Two allocations of the same source requirement cannot create separate Tasks.
     /// </summary>

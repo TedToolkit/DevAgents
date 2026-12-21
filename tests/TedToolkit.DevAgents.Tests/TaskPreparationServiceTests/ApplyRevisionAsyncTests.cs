@@ -30,8 +30,10 @@ internal sealed class ApplyRevisionAsyncTests
         var store = new TaskProjectStore(path);
         var service = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System);
         var initial = await service.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
         var scope = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, project, initial.TaskIds.Single());
-        var original = (await store.ReadAsync(scope.WorkspaceId, project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        var original = (await store.ReadAsync(projectStateId, project, fixture.Checkout,
+            CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
         var revision = original.Current with { Revision = 2, Objective = "Implement the result with explicit validation", };
         runtimeFixture.Result = runtimeFixture.Result with
         {
@@ -58,13 +60,15 @@ internal sealed class ApplyRevisionAsyncTests
             draft.ContextDigest, DateTimeOffset.UtcNow);
         fixture.TargetRevisionOverride = new('c', 40);
         await Assert.That(() => service.ApplyRevisionAsync(draft, receipt, CancellationToken.None)).Throws<InvalidOperationException>();
-        var unchanged = await store.ReadAsync(scope.WorkspaceId, project, CancellationToken.None).ConfigureAwait(false);
+        var unchanged = await store.ReadAsync(projectStateId, project, fixture.Checkout,
+            CancellationToken.None).ConfigureAwait(false);
         await Assert.That(unchanged.Tasks.Single().Revisions.Count).IsEqualTo(1);
         fixture.TargetRevisionOverride = null;
         await service.ApplyRevisionAsync(draft, receipt, CancellationToken.None).ConfigureAwait(false);
         var reopened = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
         await reopened.ApplyRevisionAsync(draft, receipt, CancellationToken.None).ConfigureAwait(false);
-        var updated = await store.ReadAsync(scope.WorkspaceId, project, CancellationToken.None).ConfigureAwait(false);
+        var updated = await store.ReadAsync(projectStateId, project, fixture.Checkout,
+            CancellationToken.None).ConfigureAwait(false);
         var task = updated.Tasks.Single();
         await Assert.That(task.Id).IsEqualTo(original.Id);
         await Assert.That(task.QueueOrder).IsEqualTo(original.QueueOrder);
@@ -74,10 +78,11 @@ internal sealed class ApplyRevisionAsyncTests
         await Assert.That(task.Current.Objective).IsEqualTo(revision.Objective);
         await Assert.That(updated.Preparations.Single().Receipts!.Single().Id).IsEqualTo(initial.Receipts!.Single().Id);
         await Assert.That(updated.RevisionReceipts!.Single().ProposalId).IsEqualTo(proposalId);
-        var file = Directory.EnumerateFiles(path, "*.json", SearchOption.AllDirectories).Single();
+        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
         var node = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false))!;
         node["revisionReceipts"]![0]!["definitionDigest"] = "changed";
         await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(() => store.ReadAsync(scope.WorkspaceId, project, CancellationToken.None)).Throws<InvalidDataException>();
+        await Assert.That(() => store.ReadAsync(projectStateId, project, fixture.Checkout,
+            CancellationToken.None)).Throws<InvalidDataException>();
     }
 }
