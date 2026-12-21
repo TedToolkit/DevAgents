@@ -139,7 +139,9 @@ public sealed class ChatProjectStore : IChatProjectStore
         if (prior.Proposals.Concat(legacy.Proposals).Where(IsUnresolved).All(item => current.Proposals.Any(next =>
             next.OperationMarker == item.OperationMarker && next.PayloadDigest == item.PayloadDigest
             && next.ContextDigest == item.ContextDigest && next.ApprovedAt == item.ApprovedAt
-            && next.Decision.State is ChatDecisionState.Reconcile or ChatDecisionState.Completed or ChatDecisionState.Failed)))
+            && (next.Decision.State == ChatDecisionState.Reconcile
+                || (next.Decision is { State: ChatDecisionState.Completed, Issue: { } issue, }
+                    && issue.Title == item.IssueTitle && issue.Body == item.IssueBody)))))
         {
             return;
         }

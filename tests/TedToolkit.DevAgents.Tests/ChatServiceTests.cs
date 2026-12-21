@@ -382,11 +382,32 @@ internal sealed class ChatServiceTests
         await Assert.That(uncertain.Decisions.Single().State).IsEqualTo(ChatDecisionState.Reconcile);
         var source = Path.Combine(workspace.Checkout, ".devagents", "conversations", "state.json");
         var original = await File.ReadAllTextAsync(source, CancellationToken.None).ConfigureAwait(false);
+        var chatRoot = Path.Combine(workspace.Root, "chatstate");
+        using var copy = new Fixture(chatRoot);
+        var copiedContext = await copy.CopyFromAsync(fixture).ConfigureAwait(false);
+        await Assert.That(copiedContext).IsEqualTo(context);
+        var copiedClaim = await new ChatProjectStore(chatRoot).ClaimAsync(context.WorkspaceId, context.Project,
+            copy.Workspace.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await using (copiedClaim.ConfigureAwait(false))
+        {
+            var previous = copiedClaim.Data.Proposals.Single();
+            var failed = previous with { Decision = previous.Decision with { State = ChatDecisionState.Failed, }, };
+            await copiedClaim.WriteAsync(copiedClaim.Data with { Proposals = [failed,], }, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
         var replacement = Path.Combine(workspace.Root, "replacement");
         Directory.CreateDirectory(replacement);
         var connection = workspace.Service.State.Connections.Single().Connection.Id;
         await workspace.Service.RegisterAsync(replacement, "origin", connection, true, CancellationToken.None).ConfigureAwait(false);
         fixture.Publisher.Ambiguous = false;
+        var fresh = await copy.PrepareIssueAsync(copiedContext).ConfigureAwait(false);
+        var blocked = await copy.Chat.DecideAsync(copiedContext, fresh.Id, fresh.Revision, true, CancellationToken.None)
+            .ConfigureAwait(false);
+        var decision = blocked.Decisions.Single(item => item.Id == fresh.Id);
+        await Assert.That(decision.State).IsEqualTo(ChatDecisionState.Stale);
+        await Assert.That(decision.Diagnostic).Contains("The replacement checkout is missing unresolved publication history.");
+        await Assert.That(copy.Publisher.Writes).IsEqualTo(0);
         var delayedIssue = new NativeIssue(92, 2, fixture.Publisher.Title!, fixture.Publisher.Body,
             new Uri("https://github.com/owner/repo/issues/2"), "open", null, [], [], null, RuntimeFixture.ObservedAt);
         workspace.Issues = [.. workspace.Issues, delayedIssue,];

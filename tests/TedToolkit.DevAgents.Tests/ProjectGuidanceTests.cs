@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -221,22 +222,26 @@ internal sealed class ProjectGuidanceTests
 
     /// <summary>Managed data cannot be registered when the existing ignore pattern does not ignore every file.</summary>
     [Test]
-    [Arguments("!project.json\n")]
-    [Arguments(" *\n")]
-    public async Task RegistrationRejectsIncompleteGitIgnoreAsync(string pattern)
+    [Arguments("!project.json\n", false)]
+    [Arguments(" *\n", false)]
+    [Arguments("*", true)]
+    public async Task RegistrationRejectsIncompleteGitIgnoreAsync(string pattern, bool utf16)
     {
         using var fixture = new WorkspaceFixture();
         await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
         var storage = Path.Combine(fixture.Checkout, ".devagents");
         Directory.CreateDirectory(storage);
         var ignore = Path.Combine(storage, ".gitignore");
-        await File.WriteAllTextAsync(ignore, pattern).ConfigureAwait(false);
+        var encoding = utf16 ? Encoding.Unicode : new UTF8Encoding(false);
+        await File.WriteAllTextAsync(ignore, pattern, encoding).ConfigureAwait(false);
+        var original = await File.ReadAllBytesAsync(ignore).ConfigureAwait(false);
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.ConnectAsync("fixture-token", true, null, CancellationToken.None).ConfigureAwait(false);
         var connection = fixture.Service.State.Connections.Single().Connection.Id;
         await Assert.That(() => fixture.Service.RegisterAsync(fixture.Checkout, "origin", connection, false, CancellationToken.None))
             .Throws<InvalidDataException>();
-        await Assert.That(await File.ReadAllTextAsync(ignore).ConfigureAwait(false)).IsEqualTo(pattern);
+        var retained = await File.ReadAllBytesAsync(ignore).ConfigureAwait(false);
+        await Assert.That(retained.SequenceEqual(original)).IsTrue();
         await Assert.That(File.Exists(Path.Combine(storage, "project.json"))).IsFalse();
     }
 
