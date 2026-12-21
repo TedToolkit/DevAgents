@@ -92,7 +92,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
     }
 
     internal async Task<IReadOnlyList<IssueDefinition>> EnsureCurrentAsync(TaskWorkspaceContext context,
-        IReadOnlyList<RequirementInventory> existingInventories, CancellationToken cancellationToken)
+        IReadOnlyList<RequirementInventory> existingInventories, CancellationToken cancellationToken,
+        IReadOnlyList<PreparationClarification>? clarifications = null)
     {
         var project = context.Registration.Identity;
         var claim = await store.ClaimAsync(context.Registration.ProjectStateId, project, context.WorkingDirectory, cancellationToken)
@@ -105,7 +106,9 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         foreach (var source in context.Sources)
         {
             var issue = claim.Data.Issues.Single(item => item.Source.Issue.Id == source.Issue.Id);
+            var ownerGuidance = RelevantGuidance(clarifications, source.Issue.Id);
             if (issue.Current is { } current && current.Source == source.Reference && issue.Diagnostic is null
+                && (current.OpenQuestions.Count == 0 || ownerGuidance is null || current.Provenance.Guidance == ownerGuidance)
                 && (current.Provenance.Imported || (current.Provenance.Branch == context.Target.Branch
                     && current.Provenance.TargetRevision == context.Target.Revision)))
             {
@@ -119,7 +122,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
                     : existingInventories.SingleOrDefault(item => item.Source == source.Reference);
                 var definition = inventory is null
                     ? await AnalyzeDefinitionAsync(scope, issue, source, context.WorkingDirectory, context.Target.Branch,
-                        context.Target.Revision, context.Target.Guidance, null, cancellationToken, usesInteractiveSlot: false)
+                        context.Target.Revision, context.Target.Guidance, ownerGuidance, cancellationToken, usesInteractiveSlot: false)
                         .ConfigureAwait(false)
                     : IssueDefinitionAnalysis.Import(issue, source, inventory, time.GetUtcNow());
                 await workspace.CommitTaskContextAsync(context,
@@ -134,6 +137,13 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         }
 
         return definitions;
+    }
+
+    private static string? RelevantGuidance(IReadOnlyList<PreparationClarification>? clarifications, long nativeIssueId)
+    {
+        var guidance = string.Join("\n", clarifications?.Where(item => item.Questions.Any(question => question.IssueId == nativeIssueId))
+            .Select(item => item.Guidance) ?? []);
+        return string.IsNullOrWhiteSpace(guidance) ? null : guidance;
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
