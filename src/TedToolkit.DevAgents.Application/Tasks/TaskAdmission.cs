@@ -34,7 +34,10 @@ internal sealed class TaskAdmission
 
     private readonly IReadOnlyDictionary<string, string> _targets;
 
-    private TaskAdmission(TaskProjectData data, TaskPreparation preparation, IReadOnlyDictionary<string, string> targets)
+    private readonly Dictionary<TaskIssueSelection, IssueDefinitionReference> _definitions;
+
+    private TaskAdmission(TaskProjectData data, TaskPreparation preparation, IReadOnlyDictionary<string, string> targets,
+        IReadOnlyList<IssueDefinition>? definitions)
     {
         _sources = data.IssueSnapshots.Where(source => preparation.Sources.Contains(source.Reference))
             .ToDictionary(source => source.Reference);
@@ -43,12 +46,36 @@ internal sealed class TaskAdmission
         _tasks = [.. data.Tasks,];
         _preparation = preparation;
         _targets = targets;
+        _definitions = definitions?.ToDictionary(item => item.Source, IssueDefinitionPlanning.Reference) ?? [];
+        if (definitions is null)
+        {
+            return;
+        }
+
+        if (!_definitions.Keys.ToHashSet().SetEquals(_sources.Keys))
+        {
+            throw new InvalidDataException("Task planning requires the validated definitions of the selected Issues.");
+        }
+
+        foreach (var definition in definitions)
+        {
+            var existing = _inventories.FirstOrDefault(item => item.Source == definition.Source);
+            if (existing is null)
+            {
+                TaskProjectData.ValidateRequirements(definition.Requirements);
+                _inventories.Add(definition.Inventory);
+            }
+            else if (!IssueDefinitionPlanning.SameRequirements(existing, definition))
+            {
+                throw new InvalidDataException("The current Issue Definition requires reconciliation with existing coverage.");
+            }
+        }
     }
 
     public static TaskProjectData Apply(TaskProjectData data, TaskPreparation preparation, PlannerProposal proposal,
-        IReadOnlyDictionary<string, string> targets)
+        IReadOnlyDictionary<string, string> targets, IReadOnlyList<IssueDefinition>? definitions = null)
     {
-        var admission = new TaskAdmission(data, preparation, targets);
+        var admission = new TaskAdmission(data, preparation, targets, definitions);
         return admission.Build(data, proposal);
     }
 
@@ -302,7 +329,8 @@ internal sealed class TaskAdmission
             coverage.Add(new(requirement.Id, mapped));
         }
 
-        return sources.Select(pair => new TaskSource(pair.Key, pair.Value.ToArray())).ToArray();
+        return sources.Select(pair => new TaskSource(pair.Key, pair.Value.ToArray(), _definitions.GetValueOrDefault(pair.Key)))
+            .ToArray();
     }
 
     private SourceRequirement ClaimRequirement(TaskIssueSelection source, string key)
@@ -495,7 +523,16 @@ internal sealed class TaskAdmission
                 throw new InvalidDataException("The existing Task has a different source revision.");
             }
 
-            sources[previous] = existing with { Coverage = [.. existing.Coverage, .. addition.Coverage,], };
+            if (existing.Definition is not null && addition.Definition is not null && existing.Definition != addition.Definition)
+            {
+                throw new InvalidDataException("The existing Task refers to a different Issue Definition revision.");
+            }
+
+            sources[previous] = existing with
+            {
+                Coverage = [.. existing.Coverage, .. addition.Coverage,],
+                Definition = existing.Definition ?? addition.Definition,
+            };
         }
 
         var revision = current with { Revision = current.Revision + 1, Sources = sources.ToArray(), };
