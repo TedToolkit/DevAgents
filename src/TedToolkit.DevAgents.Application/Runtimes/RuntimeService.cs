@@ -8,6 +8,8 @@
 using System.Text.Json;
 using System.Threading.Channels;
 
+using Microsoft.Extensions.Logging;
+
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
@@ -15,7 +17,7 @@ using TedToolkit.DevAgents.Application.Contracts.Services;
 namespace TedToolkit.DevAgents.Application.Runtimes;
 
 [Singleton]
-public sealed class RuntimeService : IRuntimeService, IDisposable
+public sealed partial class RuntimeService : IRuntimeService, IDisposable
 {
     private static readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(60);
 
@@ -27,6 +29,8 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
 
     private readonly TimeProvider _time;
 
+    private readonly ILogger<RuntimeService> _logger;
+
     private readonly SemaphoreSlim _gate = new(1);
 
     private readonly Channel<bool> _refreshRequests = Channel.CreateBounded<bool>(1);
@@ -37,14 +41,16 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
 
     private int _disposed;
 
-    public RuntimeService(IAgentRuntime runtime, IRuntimePreferenceStore store, TimeProvider time)
+    public RuntimeService(IAgentRuntime runtime, IRuntimePreferenceStore store, TimeProvider time, ILogger<RuntimeService> logger)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(logger);
         _runtime = runtime;
         _store = store;
         _time = time;
+        _logger = logger;
         var preference = new RuntimePreference();
         string? error = null;
         try
@@ -53,6 +59,7 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
         }
         catch (Exception exception) when (IsSettingsFailure(exception))
         {
+            LogPreferenceReadFailed(exception.GetType().Name);
             error = "Could not read runtime settings. Select and save a runtime preference to recover.";
         }
 
@@ -82,7 +89,13 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
         try
         {
             var snapshot = await _runtime.SignInAsync(browser, cancellationToken).ConfigureAwait(false);
+            LogObservation("Sign-in", snapshot);
             return Publish(CreateState(ApplyExhaustion(snapshot), _state.Preference, _state.PreferenceError));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogRuntimeOperationFailed("Sign-in", exception.GetType().Name);
+            throw;
         }
         finally
         {
@@ -108,6 +121,7 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
             }
             catch (Exception exception) when (IsSettingsFailure(exception))
             {
+                LogPreferenceWriteFailed(exception.GetType().Name);
                 return Publish(CreateState(_state.Snapshot, _state.Preference, "Could not save runtime settings. Retry the selection."));
             }
         }
@@ -156,7 +170,13 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
         {
             var snapshot = await _runtime.InspectAsync(directory, credentialVariable, cancellationToken).ConfigureAwait(false);
             var merged = MergeObservations(_state.Snapshot, ApplyExhaustion(snapshot));
+            LogObservation("Refresh", merged);
             return Publish(CreateState(merged, _state.Preference, _state.PreferenceError));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogRuntimeOperationFailed("Refresh", exception.GetType().Name);
+            throw;
         }
         finally
         {
@@ -175,6 +195,32 @@ public sealed class RuntimeService : IRuntimeService, IDisposable
         Changed?.Invoke(this, new RuntimeStateChangedEventArgs(state));
         return state;
     }
+
+    private void LogObservation(string operation, RuntimeSnapshot snapshot)
+    {
+        var previous = _state.Snapshot;
+        var healthy = snapshot.Connection == RuntimeConnection.Connected && snapshot.PassengerAvailable
+            && snapshot.CatalogState == ObservationState.Current && snapshot.Usage.State == ObservationState.Current;
+        var changed = previous.Connection != snapshot.Connection || previous.PassengerAvailable != snapshot.PassengerAvailable
+            || previous.CatalogState != snapshot.CatalogState || previous.Usage.State != snapshot.Usage.State;
+        var level = changed ? LogLevel.Information : LogLevel.Debug;
+        LogRuntimeObservation(healthy ? level : LogLevel.Warning,
+            operation, snapshot.Runtime, snapshot.Connection, snapshot.PassengerAvailable, snapshot.CatalogState, snapshot.Usage.State);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read runtime preferences ({ExceptionType}).")]
+    private partial void LogPreferenceReadFailed(string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not save runtime preferences ({ExceptionType}).")]
+    private partial void LogPreferenceWriteFailed(string exceptionType);
+
+    [LoggerMessage(Message = "Runtime {Runtime} {Operation}: {Connection}. Passenger available: {PassengerAvailable}, "
+        + "catalog: {CatalogState}, usage: {UsageState}.")]
+    private partial void LogRuntimeObservation(LogLevel level, string operation, RuntimeKind runtime, RuntimeConnection connection,
+        bool passengerAvailable, ObservationState catalogState, ObservationState usageState);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Runtime {Operation} could not complete ({ExceptionType}).")]
+    private partial void LogRuntimeOperationFailed(string operation, string exceptionType);
 
     private RuntimeSettingsState CreateState(RuntimeSnapshot snapshot, RuntimePreference preference, string? error)
     {

@@ -5,11 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Application.EntryPoints;
-using TedToolkit.DevAgents.Application.Runtimes;
 
 namespace TedToolkit.DevAgents.Tests;
 
@@ -35,8 +33,8 @@ internal sealed class CommandLineApplicationTests
         {
             Usage = fixture.Snapshot.Usage with { PaidFallbackExcluded = false, },
         };
-        using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
-        var application = new CommandLineApplication(runtime, new AgentWorkflow(fixture, runtime), new CapturedIssues(false));
+        using var runtime = fixture.CreateService();
+        var application = new CommandLineApplication(runtime, fixture.CreateWorkflow(runtime), new CapturedIssues(false));
         var output = new StringWriter();
         await using var outputLifetime = output.ConfigureAwait(false);
         var error = new StringWriter();
@@ -56,8 +54,8 @@ internal sealed class CommandLineApplicationTests
     {
         var fixture = new RuntimeFixture();
         fixture.Result = fixture.Result with { IsPartial = partial, };
-        using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
-        var application = new CommandLineApplication(runtime, new AgentWorkflow(fixture, runtime), new CapturedIssues(false));
+        using var runtime = fixture.CreateService();
+        var application = new CommandLineApplication(runtime, fixture.CreateWorkflow(runtime), new CapturedIssues(false));
         var output = new StringWriter();
         await using var outputLifetime = output.ConfigureAwait(false);
         var error = new StringWriter();
@@ -77,9 +75,9 @@ internal sealed class CommandLineApplicationTests
     public async Task IssueCommandDelegatesToApplicationServiceAsync(bool created, string action)
     {
         var fixture = new RuntimeFixture();
-        using var runtime = new RuntimeService(fixture, fixture, new RuntimeTestClock(RuntimeFixture.ObservedAt));
+        using var runtime = fixture.CreateService();
         var issues = new CapturedIssues(created);
-        var application = new CommandLineApplication(runtime, new AgentWorkflow(fixture, runtime), issues);
+        var application = new CommandLineApplication(runtime, fixture.CreateWorkflow(runtime), issues);
         string[] args = ["--create-issue", "gitlab", "https://gitlab.example/api/v4/", "group/project", "TOKEN", "workspace", "goal",];
         var output = new StringWriter();
         await using var outputLifetime = output.ConfigureAwait(false);

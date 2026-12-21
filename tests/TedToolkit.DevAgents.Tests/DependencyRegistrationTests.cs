@@ -6,13 +6,16 @@
 // -----------------------------------------------------------------------
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
+using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Appearance;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Application.EntryPoints;
 using TedToolkit.DevAgents.Application.Repositories;
 using TedToolkit.DevAgents.Application.Runtimes;
+using TedToolkit.DevAgents.Application.Workspaces;
 using TedToolkit.DevAgents.Infrastructure.Agents;
 
 namespace TedToolkit.DevAgents.Tests;
@@ -26,6 +29,12 @@ internal sealed class DependencyRegistrationTests
         var path = Path.Combine(Path.GetTempPath(), $"devagents-{Guid.NewGuid():N}", "runtime.json");
         var provider = DevAgentsComposition.Create(new CodexRuntimeOptions("codex"), new RuntimePreferenceStoreOptions(path));
         await using var providerLifetime = provider.ConfigureAwait(false);
+        await Assert.That(provider.GetRequiredService<ILogger<AgentWorkflow>>().IsEnabled(LogLevel.Information)).IsTrue();
+        await Assert.That(provider.GetRequiredService<ILogger<RuntimeService>>().IsEnabled(LogLevel.Information)).IsTrue();
+        await Assert.That(provider.GetRequiredService<ILogger<WorkspaceService>>().IsEnabled(LogLevel.Information)).IsTrue();
+        await Assert.That(provider.GetRequiredService<ILogger<CodexAgentRuntime>>().IsEnabled(LogLevel.Information)).IsTrue();
+        await Assert.That(provider.GetRequiredService<ILogger<Desktop.ViewModels.WorkspaceViewModel>>().IsEnabled(LogLevel.Information))
+            .IsTrue();
         var platforms = provider.GetServices<IRepositoryProvider>().Select(repository => repository.Platform).ToArray();
 
         await Assert.That(platforms).Contains(RepositoryPlatform.GitHub);

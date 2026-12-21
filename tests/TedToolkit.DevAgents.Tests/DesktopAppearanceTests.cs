@@ -14,15 +14,16 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using SukiUI;
 
-using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Appearance;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.EngineeringTools;
 using TedToolkit.DevAgents.Application.Issues;
 using TedToolkit.DevAgents.Application.Repositories;
-using TedToolkit.DevAgents.Application.Runtimes;
+using TedToolkit.DevAgents.Application.Workspaces;
 using TedToolkit.DevAgents.Desktop;
 using TedToolkit.DevAgents.Desktop.Models;
 using TedToolkit.DevAgents.Desktop.Services;
@@ -48,17 +49,16 @@ internal sealed class DesktopAppearanceTests
                 var cultureProvider = new AppearanceFixture();
                 using var appearance = new AppearanceService(store, cultureProvider);
                 var runtimeFixture = new RuntimeFixture();
-                using var runtime = new RuntimeService(runtimeFixture, runtimeFixture,
-                    new RuntimeTestClock(RuntimeFixture.ObservedAt));
-                var agents = new AgentWorkflow(runtimeFixture, runtime);
+                using var runtime = runtimeFixture.CreateService();
+                var agents = runtimeFixture.CreateWorkflow(runtime);
                 var repositories = new RepositoryCatalog([]);
                 var tools = new EngineeringToolsService(new StubPassenger());
-                using var workspace = new TedToolkit.DevAgents.Application.Workspaces.WorkspaceService(
+                using var workspace = new WorkspaceService(
                     new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
                     new TedToolkit.DevAgents.Infrastructure.Workspaces.HostCredentialStore(),
                     new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),
                     new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
-                    new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore());
+                    new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore(), NullLogger<WorkspaceService>.Instance);
 
                 var model = new WorkspaceViewModel(agents, repositories, new IssueWorkflow(agents, repositories),
                     runtime, tools, workspace, appearance);
