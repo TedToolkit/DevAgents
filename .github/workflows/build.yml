@@ -28,13 +28,27 @@ jobs:
         run: dotnet format style TedToolkit.DevAgents.slnx --verify-no-changes --no-restore
 
   verify:
+    name: verify (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+          - os: macos-latest
+            rid: osx-arm64
+          - os: macos-15-intel
+            rid: osx-x64
     runs-on: ${{ matrix.os }}
+    # Every matrix job resolves the same version from the same full Git revision.
+    outputs:
+      version: ${{ steps.version.outputs.value }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -54,19 +68,6 @@ jobs:
           name: verification-${{ matrix.os }}
           path: artifacts/verification/
           if-no-files-found: warn
-
-  package-windows:
-    needs: [format, verify]
-    runs-on: windows-latest
-    outputs:
-      version: ${{ steps.version.outputs.value }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
       - name: Resolve version from the verified commit
         id: version
         shell: pwsh
@@ -77,23 +78,25 @@ jobs:
           $day = $date.ToString('yyyy.M.d', [Globalization.CultureInfo]::InvariantCulture)
           $revision = git rev-list --count HEAD
           "value=$day.$revision" >> $env:GITHUB_OUTPUT
-      - name: Publish and smoke-test standalone executable
+      - name: Publish and smoke-test native release archive
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.value }}
+          RUNTIME_IDENTIFIER: ${{ matrix.rid }}
         run: >
-          pwsh -NoProfile -NonInteractive -File ./build/publish-windows.ps1
-          -Version $env:RELEASE_VERSION -OutputDirectory artifacts/release/windows
+          pwsh -NoProfile -NonInteractive -File ./build/publish.ps1
+          -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -Version $env:RELEASE_VERSION
+          -OutputDirectory artifacts/release/package
       - name: Upload verified release files
         uses: actions/upload-artifact@v7
         with:
-          name: release-windows-${{ steps.version.outputs.value }}
-          path: artifacts/release/windows/
+          name: release-${{ matrix.rid }}-${{ steps.version.outputs.value }}
+          path: artifacts/release/package/
           if-no-files-found: error
           overwrite: true
 
   release-pr:
-    needs: [run-build-project, format, verify, package-windows]
+    needs: [run-build-project, format, verify]
     if: github.ref == 'refs/heads/development' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -123,7 +126,7 @@ jobs:
         uses: TedToolkit/TedToolkit/.github/actions/maintain-release-pr@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
 
   release:
-    needs: package-windows
+    needs: [format, verify]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -134,19 +137,23 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: release-windows-${{ needs.package-windows.outputs.version }}
+          pattern: release-*-${{ needs.verify.outputs.version }}
           path: release
+          merge-multiple: true
       - name: Publish verified release assets
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ needs.package-windows.outputs.version }}
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
         run: |
           set -euo pipefail
-          exe="DevAgents-$RELEASE_VERSION-win-x64.exe"
-          assets=("release/$exe" release/COPYING release/COPYING.LESSER)
-          for asset in "${assets[@]}"; do
-            test -s "$asset"
+          prefix="DevAgents-$RELEASE_VERSION"
+          required=("$prefix-win-x64.exe" "$prefix-win-x64.zip" "$prefix-linux-x64.tar.gz"
+                    "$prefix-osx-arm64.tar.gz" "$prefix-osx-x64.tar.gz" COPYING COPYING.LESSER)
+          assets=()
+          for asset in "${required[@]}"; do
+            test -s "release/$asset"
+            assets+=("release/$asset")
           done
 
           tag_ref="refs/tags/$RELEASE_VERSION"
@@ -165,7 +172,7 @@ jobs:
             existing="$(jq '.[0]' <<< "$releases")"
             if [[ "$(jq -r '.draft' <<< "$existing")" == 'false' ]]; then
               test "$tagged_sha" = "$GITHUB_SHA"
-              jq -e --arg exe "$exe" '[.assets[] | select(.state == "uploaded" and .size > 0) | .name] | contains([$exe, "COPYING", "COPYING.LESSER"])' <<< "$existing" > /dev/null
+              jq -e --args '[.assets[] | select(.state == "uploaded" and .size > 0) | .name] | contains($ARGS.positional)' "${required[@]}" <<< "$existing" > /dev/null
               exit 0
             fi
             if [[ -z "$tagged_sha" && "$(jq -r '.target_commitish' <<< "$existing")" != "$GITHUB_SHA" ]]; then
