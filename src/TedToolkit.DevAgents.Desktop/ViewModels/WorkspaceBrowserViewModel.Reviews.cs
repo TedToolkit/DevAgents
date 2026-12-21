@@ -105,8 +105,12 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private async Task<bool> NavigateToReviewAsync(int id)
     {
+        var registration = SelectedProject?.Registration;
+        var root = RootDirectory;
         await LoadReviewDataAsync().ConfigureAwait(true);
-        if (Reviews.FirstOrDefault(review => review.Id == id) is not { } review)
+        if (registration is null || !SamePresentationScope(root, registration.Identity)
+            || SelectedProject?.Registration.ProjectStateId != registration.ProjectStateId
+            || Reviews.FirstOrDefault(review => review.Id == id) is not { } review)
         {
             return false;
         }
@@ -115,6 +119,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         SelectedTask = null;
         SelectedPreparation = null;
         SelectedProjectTab = 2;
+        SelectedReview = null;
         SelectedReview = review;
         return true;
     }

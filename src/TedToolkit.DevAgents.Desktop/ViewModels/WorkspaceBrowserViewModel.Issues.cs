@@ -349,8 +349,12 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     internal async Task<bool> NavigateToManagedIssueAsync(int id)
     {
+        var registration = SelectedProject?.Registration;
+        var root = RootDirectory;
         await LoadManagedIssueDataAsync().ConfigureAwait(true);
-        if (ManagedIssues.FirstOrDefault(issue => issue.Id == id) is not { } issue)
+        if (registration is null || !SamePresentationScope(root, registration.Identity)
+            || SelectedProject?.Registration.ProjectStateId != registration.ProjectStateId
+            || ManagedIssues.FirstOrDefault(issue => issue.Id == id) is not { } issue)
         {
             return false;
         }
