@@ -1,0 +1,37 @@
+// -----------------------------------------------------------------------
+// <copyright file="IProjectProvider.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using TedToolkit.DevAgents.Application.Contracts.Dtos;
+
+namespace TedToolkit.DevAgents.Application.Projects;
+
+public interface IProjectProvider
+{
+    RepositoryPlatform Platform { get; }
+
+    Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken);
+
+    Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken);
+
+    Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken);
+
+    Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken);
+
+    async IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamIssuesAsync(Uri apiBaseUri, long id, string token,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var issues = await ListIssuesAsync(apiBaseUri, id, token, cancellationToken).ConfigureAwait(false);
+        if (issues.Count > 0)
+        {
+            yield return issues;
+        }
+    }
+
+    Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken);
+}

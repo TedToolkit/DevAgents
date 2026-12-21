@@ -13,12 +13,17 @@
                 </Button>
             </Grid>
             <TextBlock Text="{DynamicResource Loc.Connection.Subtitle}" Classes="muted" TextWrapping="Wrap" />
+            <ComboBox ItemsSource="{Binding RemoteProviders}" SelectedItem="{Binding ConnectionProvider}" HorizontalAlignment="Stretch" />
+            <TextBox Text="{Binding ConnectionServerAddress}" IsVisible="{Binding IsConnectionGitLab}"
+                     PlaceholderText="{DynamicResource Loc.Connection.ServerPlaceholder}" />
             <ComboBox ItemsSource="{Binding Connections}" SelectedItem="{Binding SelectedConnection}"
                       PlaceholderText="{DynamicResource Loc.Connection.AccountsPlaceholder}" HorizontalAlignment="Stretch">
                 <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="dto:ConnectionObservation">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{Binding Connection.LastKnownLogin}" />
+                            <TextBlock Text="{Binding Connection.LastKnownLogin}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Connection.Provider}" Classes="muted" />
+                            <TextBlock Text="{Binding Connection.ApiBaseUri.Host}" Classes="muted" />
                             <icons:MaterialIcon Kind="CheckCircleOutline" IsVisible="{Binding Connected}" ToolTip.Tip="{DynamicResource Loc.Common.Connected}" Width="16" Height="16" />
                             <TextBlock Text="{DynamicResource Loc.Connection.ReconnectRequired}" IsVisible="{Binding !Connected}" Classes="muted" />
                             <TextBlock Text="{DynamicResource Loc.Connection.SessionOnly}" IsVisible="{Binding SessionOnly}" Classes="muted" />
@@ -26,10 +31,10 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <TextBox Text="{Binding Token}" PasswordChar="●" PlaceholderText="{DynamicResource Loc.Connection.TokenPlaceholder}" />
+            <TextBox Text="{Binding Token}" PasswordChar="●" PlaceholderText="{Binding ConnectionTokenPlaceholder}" />
             <CheckBox Content="{DynamicResource Loc.Connection.AllowSessionOnly}" IsChecked="{Binding AllowSessionOnly}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Content="{DynamicResource Loc.Connection.ConnectGitHub}" Command="{Binding ConnectCommand}" Classes="primary" />
+                <Button Content="{Binding ConnectButtonText}" Command="{Binding ConnectCommand}" Classes="primary" />
                 <Button Content="{DynamicResource Loc.Common.Reconnect}" Command="{Binding ReconnectCommand}" />
             </StackPanel>
         </StackPanel>

@@ -56,7 +56,7 @@ internal sealed class DesktopAppearanceTests
                 using var workspace = new WorkspaceService(
                     new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(),
                     new TedToolkit.DevAgents.Infrastructure.Workspaces.HostCredentialStore(),
-                    new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),
+                    [new TedToolkit.DevAgents.Infrastructure.Workspaces.GitHubProjectProvider(),],
                     new TedToolkit.DevAgents.Infrastructure.Workspaces.GitCheckoutInspector(),
                     new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceHistoryStore(), NullLogger<WorkspaceService>.Instance);
 
