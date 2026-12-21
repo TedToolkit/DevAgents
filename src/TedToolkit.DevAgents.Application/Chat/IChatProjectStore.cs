@@ -12,10 +12,10 @@ namespace TedToolkit.DevAgents.Application.Chat;
 public interface IChatProjectStore
 {
     Task<ChatProjectData> ReadProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null);
 
     Task<IChatProjectClaim> ClaimProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null);
 
     Task<ChatProjectData> ReadAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken);
 

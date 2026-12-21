@@ -580,16 +580,20 @@ internal sealed class ChatService(WorkspaceService workspace, IChatProjectStore 
         return context with { WorkspaceId = project.ProjectStateId, };
     }
 
-    private Task<ChatProjectData> ReadProjectAsync(RepositoryIdentity project, in CancellationToken cancellationToken)
+    private async Task<ChatProjectData> ReadProjectAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
-        return store.ReadProjectAsync(location.ProjectStateId, project, location.Checkout, cancellationToken);
+        var data = await taskStore.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        return await store.ReadProjectAsync(location.ProjectStateId, project, location.Checkout, cancellationToken,
+            LegacyTaskState.LegacyIds(data)).ConfigureAwait(false);
     }
 
-    private Task<IChatProjectClaim> ClaimProjectAsync(RepositoryIdentity project, in CancellationToken cancellationToken)
+    private async Task<IChatProjectClaim> ClaimProjectAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
-        return store.ClaimProjectAsync(location.ProjectStateId, project, location.Checkout, cancellationToken);
+        var data = await taskStore.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        return await store.ClaimProjectAsync(location.ProjectStateId, project, location.Checkout, cancellationToken,
+            LegacyTaskState.LegacyIds(data)).ConfigureAwait(false);
     }
 
     private ChatMessage Message(string author, string text, string? runId = null)

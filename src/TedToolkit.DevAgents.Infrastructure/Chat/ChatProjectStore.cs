@@ -11,6 +11,7 @@ using System.Text.Json;
 using TedToolkit.DependencyInjection;
 using TedToolkit.DevAgents.Application.Chat;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
+using TedToolkit.DevAgents.Application.Tasks;
 using TedToolkit.DevAgents.Application.Workspaces;
 
 namespace TedToolkit.DevAgents.Infrastructure.Chat;
@@ -31,23 +32,25 @@ public sealed class ChatProjectStore : IChatProjectStore
     }
 
     public async Task<ChatProjectData> ReadProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {
         var path = LocalPath(checkout);
         if (!File.Exists(path) && File.Exists(PathFor(projectStateId, project)))
         {
-            var migration = await ClaimProjectAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+            var migration = await ClaimProjectAsync(projectStateId, project, checkout, cancellationToken, legacyTaskIds)
+                .ConfigureAwait(false);
             await migration.DisposeAsync().ConfigureAwait(false);
         }
 
-        return await ReadDocumentAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false);
+        return await ReadDocumentAsync(path, projectStateId, project, cancellationToken, legacyTaskIds).ConfigureAwait(false);
     }
 
     public async Task<IChatProjectClaim> ClaimProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {
         await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
-        return await ClaimCoreAsync(LocalPath(checkout), projectStateId, project, PathFor(projectStateId, project), cancellationToken)
+        return await ClaimCoreAsync(LocalPath(checkout), projectStateId, project, PathFor(projectStateId, project), cancellationToken,
+                legacyTaskIds)
             .ConfigureAwait(false);
     }
 
@@ -56,18 +59,15 @@ public sealed class ChatProjectStore : IChatProjectStore
         return ReadDocumentAsync(PathFor(workspaceId, project), workspaceId, project, cancellationToken);
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "The returned claim owns the stream; the failure path disposes it.")]
-    public async Task<IChatProjectClaim> ClaimAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken)
+    public Task<IChatProjectClaim> ClaimAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken)
     {
-        return await ClaimCoreAsync(PathFor(workspaceId, project), workspaceId, project, null, cancellationToken)
-            .ConfigureAwait(false);
+        return ClaimCoreAsync(PathFor(workspaceId, project), workspaceId, project, null, cancellationToken);
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The returned claim owns the stream; the failure path disposes it.")]
     private static async Task<IChatProjectClaim> ClaimCoreAsync(string path, Guid workspaceId, RepositoryIdentity project,
-        string? legacyPath, CancellationToken cancellationToken)
+        string? legacyPath, CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         CheckFile(path);
@@ -77,10 +77,10 @@ public sealed class ChatProjectStore : IChatProjectStore
         {
             if (legacyPath is not null && !File.Exists(path) && File.Exists(legacyPath))
             {
-                await MigrateAsync(legacyPath, path, workspaceId, project, cancellationToken).ConfigureAwait(false);
+                await MigrateAsync(legacyPath, path, workspaceId, project, cancellationToken, legacyTaskIds).ConfigureAwait(false);
             }
 
-            var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
+            var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken, legacyTaskIds).ConfigureAwait(false);
             return new ProjectClaim(path, claim, data);
         }
         catch
@@ -96,7 +96,7 @@ public sealed class ChatProjectStore : IChatProjectStore
     }
 
     private static async Task MigrateAsync(string source, string destination, Guid projectStateId, RepositoryIdentity project,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds)
     {
         CheckFile(source);
         CheckFile(source + ".lock");
@@ -105,8 +105,17 @@ public sealed class ChatProjectStore : IChatProjectStore
         var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.Copy(source, temporary);
-            await ReadDocumentAsync(temporary, projectStateId, project, cancellationToken).ConfigureAwait(false);
+            var migrated = await ReadDocumentAsync(source, projectStateId, project, cancellationToken, legacyTaskIds)
+                .ConfigureAwait(false);
+            var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
+                FileOptions.Asynchronous | FileOptions.WriteThrough);
+            await using (stream.ConfigureAwait(false))
+            {
+                await JsonSerializer.SerializeAsync(stream, migrated, ChatProjectJsonContext.Default.ChatProjectData, cancellationToken)
+                    .ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporary, destination);
         }
@@ -189,7 +198,7 @@ public sealed class ChatProjectStore : IChatProjectStore
     }
 
     private static async Task<ChatProjectData> ReadDocumentAsync(string path, Guid workspaceId, RepositoryIdentity project,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {
         CheckFile(path);
         if (!File.Exists(path))
@@ -199,8 +208,11 @@ public sealed class ChatProjectStore : IChatProjectStore
 
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         await using var lifetime = stream.ConfigureAwait(false);
-        var data = await JsonSerializer.DeserializeAsync(stream, ChatProjectJsonContext.Default.ChatProjectData, cancellationToken)
-            .ConfigureAwait(false) ?? throw new InvalidDataException("Chat state is empty.");
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var data = (legacyTaskIds is null ? document.RootElement.Deserialize(ChatProjectJsonContext.Default.ChatProjectData)
+            : LegacyTaskState.UpgradeChatState(document.RootElement, legacyTaskIds)
+                .Deserialize(ChatProjectJsonContext.Default.ChatProjectData))
+            ?? throw new InvalidDataException("Chat state is empty.");
         data.Validate(workspaceId, project);
         return data;
     }
