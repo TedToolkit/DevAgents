@@ -81,6 +81,7 @@
     <Application.Styles>
         <suki:SukiTheme ThemeColor="Blue" Locale="en-US" />
         <icons:MaterialIconStyles />
+        <StyleInclude Source="avares://MarkView.Avalonia/Themes/MarkdownTheme.axaml" />
         <Style Selector="FlyoutPresenter, MenuFlyoutPresenter">
             <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
         </Style>

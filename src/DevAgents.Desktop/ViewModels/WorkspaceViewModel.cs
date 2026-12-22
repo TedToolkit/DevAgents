@@ -73,7 +73,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         Browser.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
-                or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen))
+                or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen)
+                or nameof(Browser.IsIssueDetailOpen) or nameof(Browser.IssueDetailReference) or nameof(Browser.IssueDetailNativeReference))
             {
                 OnPropertyChanged(nameof(HeaderBreadcrumbs));
             }
@@ -319,6 +320,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             else if (ShowRepository)
             {
                 crumbs.Add((Localization.Menu.Repository, null));
+            }
+            else if (Browser.IsIssueDetailOpen)
+            {
+                crumbs.Add((Browser.DetailIssue?.Reference ?? Browser.IssueDetailNativeReference, null));
             }
 
             if (crumbs.Count == 0)

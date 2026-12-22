@@ -1285,6 +1285,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void SelectEntryCore(WorkspaceProjectEntry entry)
     {
+        if (IsIssueDetailOpen)
+        {
+            CloseIssueDetail();
+        }
+
         WithNavigationSync(() =>
         {
             SelectedGroup = WorkspaceNavigationBuilder.FindOwnerGroup(Groups, entry);
@@ -1513,7 +1518,17 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void EnsureConnectedProjectTab()
     {
-        if (SelectedProject is null || HasConnectedProject || SelectedProjectTab is < 0 or >= 3)
+        if (SelectedProject is null || HasConnectedProject)
+        {
+            return;
+        }
+
+        if (IsIssueDetailOpen)
+        {
+            CloseIssueDetail();
+        }
+
+        if (SelectedProjectTab is < 0 or >= 3)
         {
             return;
         }

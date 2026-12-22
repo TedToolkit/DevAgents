@@ -144,9 +144,10 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             return;
         }
 
+        model.CloseIssueDetailCommand.Execute(null);
         model.TaskSearch = "";
         model.SelectedTask = task;
-        ProjectTabs.SelectedIndex = 1;
+        model.SelectedProjectTab = 1;
     }
 
     private async void OpenIssue(object? sender, RoutedEventArgs args)

@@ -298,7 +298,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private void OpenIssueDetail()
     {
-        if (SelectedIssue is not { } source)
+        if (!HasConnectedProject || SelectedIssue is not { } source)
         {
             return;
         }
@@ -384,7 +384,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var registration = SelectedProject?.Registration;
         var root = RootDirectory;
         await LoadManagedIssueDataAsync().ConfigureAwait(true);
-        if (registration is null || !SamePresentationScope(root, registration.Identity)
+        if (!HasConnectedProject || registration is null || !SamePresentationScope(root, registration.Identity)
             || SelectedProject?.Registration.ProjectStateId != registration.ProjectStateId
             || ManagedIssues.FirstOrDefault(issue => issue.Id == id) is not { } issue)
         {

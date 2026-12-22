@@ -7,9 +7,11 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -73,9 +75,15 @@ internal sealed class IssueDesktopTests
         var avatarUrl = new Uri("https://avatars.githubusercontent.com/u/45?v=4");
         fixture.AccountAvatar = Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVxkAAAAASUVORK5CYII=");
+        const string markdownTitle = "Repair **bold requirement** and `code` while preserving the current workspace navigation, "
+            + "maintaining preparation choices, correcting the detail page layout "
+            + "and retaining all related project context and selected account information";
+        const string markdownBody = "# Requirement\n\nKeep **existing behavior**.\n\n- [ ] Verify the result\n\n```cs\nvar value = 1;\n```";
         var native = fixture.Issues.Single() with
         {
             Number = 83,
+            Title = markdownTitle,
+            Body = markdownBody,
             Author = new(45, "issue-author") { AvatarUrl = avatarUrl, DisplayName = "Issue Author", },
         };
         fixture.Issues = [native,];
@@ -169,17 +177,34 @@ internal sealed class IssueDesktopTests
                 model.Browser.Search = "";
                 Dispatcher.UIThread.RunJobs();
                 var title = list.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueTitleButton");
+                window.UpdateLayout();
+                var listTitle = (MarkdownTitle)title.Content!;
+                await Assert.That(listTitle.Inlines!.OfType<Span>().Any(span => span.FontWeight == FontWeight.Bold)).IsTrue();
+                await Assert.That(listTitle.TextLayout.TextLines.Count).IsEqualTo(1);
+                await Assert.That(listTitle.TextLayout.TextLines[0].HasCollapsed).IsTrue();
                 title.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
 
-                await Assert.That(view.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsTrue();
+                var detailPage = view.FindControl<Grid>("IssueDetailPage")!;
+                await Assert.That(detailPage.IsVisible).IsTrue();
+                await Assert.That(view.FindControl<Grid>("ProjectOverview")!.IsVisible).IsFalse();
                 await Assert.That(model.Browser.IssueDetailReference).IsEqualTo("#1");
+                await Assert.That(model.HeaderBreadcrumbs[^1].Label).IsEqualTo("#1");
+                await Assert.That(model.HeaderBreadcrumbs[^2].IsLink).IsTrue();
+                window.UpdateLayout();
+                var detailTitle = view.FindControl<MarkdownTitle>("IssueDetailTitle")!;
+                await Assert.That(detailTitle.Inlines!.OfType<Span>().Any(span => span.FontWeight == FontWeight.Bold)).IsTrue();
+                await Assert.That(detailTitle.TextLayout.TextLines.Count > 1).IsTrue();
+                var body = view.FindControl<MarkdownDocumentView>("IssueBodyMarkdown")!;
+                await Assert.That(body.Markdown).IsEqualTo(markdownBody);
+                await Assert.That(body.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(text => text.Classes.Contains("markdown-h1"))).IsTrue();
                 await Assert.That(view.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "issue-author"))
                     .IsTrue();
-                await Assert.That(view.GetVisualDescendants().OfType<SelectableTextBlock>()
-                    .Any(text => text.Text == "Native discussion evidence")).IsTrue();
+                await Assert.That(detailPage.GetVisualDescendants().OfType<MarkdownDocumentView>()
+                    .Any(document => document.Markdown == "Native discussion evidence")).IsTrue();
                 await Assert.That(model.Browser.IssueDetailNativeReference).IsEqualTo("#83");
-                await Assert.That(model.Browser.IssueDetailSource!.Issue.Body).IsEqualTo("Description");
+                await Assert.That(model.Browser.IssueDetailSource!.Issue.Body).IsEqualTo(markdownBody);
                 await Assert.That(model.Browser.IssueLinkedTasks.Single().Task.Reference).IsEqualTo("&1");
                 await Assert.That(model.Browser.IssueLinkedTaskText.Contains("r1 → criterion", StringComparison.Ordinal)).IsTrue();
                 await Assert.That(model.Browser.IssueLinkedTaskText.Contains("Verify linked outcome", StringComparison.Ordinal)).IsTrue();
@@ -214,10 +239,11 @@ internal sealed class IssueDesktopTests
                 await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.AnalyzeIssueDefinition);
                 await Assert.That(chat.SentContext).IsEqualTo(expected);
 
-                var back = view.FindControl<Button>("BackToIssuesButton")!;
-                back.Command!.Execute(null);
+                model.HeaderBreadcrumbs[^2].Navigate!.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(view.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsFalse();
+                await Assert.That(view.FindControl<Grid>("ProjectOverview")!.IsVisible).IsTrue();
+                await Assert.That(model.HeaderBreadcrumbs[^1].Label == "#1").IsFalse();
                 PopupCoordinator.CloseActive();
                 var check = list.GetVisualDescendants().OfType<CheckBox>().Single();
                 check.Focus();
