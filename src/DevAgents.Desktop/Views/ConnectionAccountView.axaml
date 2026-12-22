@@ -16,9 +16,14 @@
             <TextBlock Text="{Binding ServerLabel}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
         </StackPanel>
         <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
-            <icons:MaterialIcon Kind="CheckCircleOutline" Width="18" Height="18" IsVisible="{Binding Connected}"
-                                ToolTip.Tip="{DynamicResource Loc.Common.Connected}" />
-            <TextBlock Text="{DynamicResource Loc.Connection.ReconnectRequired}" IsVisible="{Binding !Connected}" Classes="muted" FontSize="11" />
+            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding Connected}">
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeSuccessTextBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{DynamicResource Loc.Common.Connected}" Foreground="{DynamicResource PrototypeSuccessTextBrush}" FontSize="11" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding !Connected}">
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeDangerTextBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{DynamicResource Loc.Connection.ReconnectRequired}" Foreground="{DynamicResource PrototypeDangerTextBrush}" FontSize="11" />
+            </StackPanel>
             <TextBlock Text="{DynamicResource Loc.Connection.SessionOnly}" IsVisible="{Binding SessionOnly}" Classes="muted" FontSize="11" />
         </StackPanel>
     </Grid>

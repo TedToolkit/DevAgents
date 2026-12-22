@@ -52,7 +52,7 @@
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <Button Classes="primary" Content="{DynamicResource Loc.Agents.SignIn}" Command="{Binding SignInCommand}"
                                                 IsVisible="{Binding CanSignIn}" IsEnabled="{Binding !IsRuntimeBusy}" />
-                                                <Button Content="{DynamicResource Loc.Agents.CancelSignIn}" Command="{Binding SignInCancelCommand}"
+                                                <Button Classes="danger" Content="{DynamicResource Loc.Agents.CancelSignIn}" Command="{Binding SignInCancelCommand}"
                                                 IsVisible="{Binding SignInCommand.IsRunning}" />
                                                 <Button Command="{Binding CheckConnectionCommand}" IsEnabled="{Binding CanRefreshRuntime}"
                                                 ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}" AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">

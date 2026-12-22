@@ -111,6 +111,20 @@ internal sealed class GitLabDesktopTests
                 }
 
                 await Assert.That(fixture.Service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(second.Connection.Id);
+                await fixture.Service.RemoveConnectionAsync(second.Connection.Id, CancellationToken.None).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.HasConnectedProject).IsFalse();
+                var tabs = browser.FindControl<TabControl>("ProjectTabs")!;
+                await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => !item.IsEnabled)).IsTrue();
+                model.ProjectConnectionSearch = "no-matching-account";
+                await Assert.That(model.FilteredProjectConnections).IsEmpty();
+                model.ProjectConnectionSearch = fixture.GitLabProvider.AccountLogin;
+                var remaining = model.FilteredProjectConnections.Single();
+                await model.ChooseProjectConnectionCommand.ExecuteAsync(remaining).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.HasConnectedProject).IsTrue();
+                await Assert.That(model.HeaderConnection!.Connection.Id).IsEqualTo(original);
+                await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => item.IsEnabled)).IsTrue();
             }
             finally
             {
@@ -251,6 +265,8 @@ internal sealed class GitLabDesktopTests
 
                 await Assert.That(model.SelectedProject!.Presentation!.Avatar!.Value.ToArray())
                     .IsEquivalentTo(fixture.GitLabProvider.Avatar!);
+                await Assert.That(browser.FindControl<TextBlock>("ProjectDescriptionText")!.Text).IsEqualTo("Robotic welding software");
+                await Assert.That(browser.FindControl<Image>("ProjectAvatarImage")!.Source).IsNotNull();
                 await Assert.That(model.SelectedRepositoryUrl).IsEqualTo(new Uri("http://gitlab.roboticplus.com:2022/robimweld/lilith"));
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
                 await Assert.That(model.VisibleIssues[0].IsCandidate).IsFalse();

@@ -56,6 +56,28 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         model.SelectEntryCommand.Execute(entry);
     }
 
+    private void ChooseHeaderConnection(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: ConnectionObservation connection, })
+        {
+            return;
+        }
+
+        ProjectConnectionPicker.Flyout?.Hide();
+        model.ChooseProjectConnectionCommand.Execute(connection);
+    }
+
+    private void AddHeaderConnection(object? sender, RoutedEventArgs args)
+    {
+        ProjectConnectionPicker.Flyout?.Hide();
+        if (DataContext is not WorkspaceBrowserViewModel model)
+        {
+            return;
+        }
+
+        model.AddProjectConnectionCommand.Execute(null);
+    }
+
     private async void OpenProjectRepository(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceBrowserViewModel { SelectedRepositoryUrl: { } url, }

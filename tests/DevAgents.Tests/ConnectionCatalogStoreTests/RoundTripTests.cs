@@ -25,7 +25,11 @@ internal sealed class RoundTripTests
         var path = Path.Combine(root, "connections.json");
         var github = new CatalogConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 42,
             "owner", "GitHub personal", Guid.NewGuid());
-        var otherScope = github with { Id = Guid.NewGuid(), DisplayName = "GitHub organization", CredentialId = Guid.NewGuid(), };
+        var otherScope = github with
+        {
+            Id = Guid.NewGuid(), DisplayName = "GitHub organization", CredentialId = Guid.NewGuid(),
+            Profile = new("Owner", "AQID"),
+        };
         var gitlab = new CatalogConnection(Guid.NewGuid(), RepositoryPlatform.GitLab, new Uri("https://git.example.com/gitlab/api/v4/"),
             42, "owner", "Work GitLab", Guid.NewGuid());
         var removedId = Guid.NewGuid();
@@ -57,6 +61,8 @@ internal sealed class RoundTripTests
             await Assert.That(persisted[0]!["credentialId"]!.GetValue<Guid>()).IsEqualTo(github.CredentialId);
             await Assert.That(persisted[0]!.AsObject().Count).IsEqualTo(7);
             await Assert.That(persisted[0]!["token"]).IsNull();
+            await Assert.That(persisted[1]!["profile"]!["nickname"]!.GetValue<string>()).IsEqualTo("Owner");
+            await Assert.That(persisted[1]!["profile"]!["avatarBase64"]!.GetValue<string>()).IsEqualTo("AQID");
         }
         finally
         {

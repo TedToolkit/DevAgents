@@ -456,6 +456,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             OpenPendingDecisionCommand, Browser.AnalyzeIssueDefinitionCommand, Browser.OpenObjectReferenceCommand,
             Browser.DiscoverCommand, Browser.RefreshCommand, Browser.ConfigureRemoteCommand, Browser.LinkRepositoryCommand,
             Browser.ConnectCommand, Browser.ReconnectCommand, Browser.RenameConnectionCommand, Browser.RemoveConnectionCommand,
+            Browser.ChooseProjectConnectionCommand,
             Browser.RelinkCommand, Browser.RemoveCommand, Browser.PrepareOnlyCommand, Browser.PrepareAndQueueCommand,
             Browser.RetryPreparationCommand, Browser.QueueTaskCommand, Browser.PrepareDetailIssueCommand,
             Browser.PrepareAndQueueDetailIssueCommand,

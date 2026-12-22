@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Application.Connections;
@@ -12,5 +14,6 @@ namespace DevAgents.Application.Connections;
 public sealed record CatalogConnection(Guid Id, RepositoryPlatform Provider, Uri ApiBaseUri, long AccountId,
     string LastKnownLogin, string DisplayName, Guid CredentialId)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ConnectionAccountProfile? Profile { get; init; }
 }

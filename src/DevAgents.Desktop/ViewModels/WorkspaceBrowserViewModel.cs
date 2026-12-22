@@ -104,6 +104,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
+    [NotifyPropertyChangedFor(nameof(IsConnectionEditorLoading))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -138,14 +139,21 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial ConnectionObservation? SettingsConnection { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowConnectionList))]
     public partial bool ShowConnectionEditor { get; set; }
 
     [ObservableProperty]
-    public partial bool AllowSessionOnly { get; set; }
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDeviceChallenge))]
+    [NotifyPropertyChangedFor(nameof(IsConnectionEditorLoading))]
     public partial GitHubDeviceSignInChallenge? DeviceChallenge { get; set; }
+
+    public bool IsConnectionEditorLoading
+    {
+        get
+        {
+            return IsBusy && !HasDeviceChallenge;
+        }
+    }
 
     public bool HasDeviceChallenge
     {
@@ -195,7 +203,19 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ProjectConnections))]
     [NotifyPropertyChangedFor(nameof(CanRelink))]
     [NotifyPropertyChangedFor(nameof(HasConnections))]
+    [NotifyPropertyChangedFor(nameof(ShowConnectionList))]
+    [NotifyPropertyChangedFor(nameof(FilteredProjectConnections))]
+    [NotifyPropertyChangedFor(nameof(HasConnectedProject))]
+    [NotifyPropertyChangedFor(nameof(HeaderConnection))]
     public partial IReadOnlyList<ConnectionObservation> Connections { get; set; } = [];
+
+    public bool ShowConnectionList
+    {
+        get
+        {
+            return HasConnections || !ShowConnectionEditor;
+        }
+    }
 
     public bool HasConnections
     {
@@ -279,6 +299,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     [NotifyPropertyChangedFor(nameof(NeedsReconnect))]
     [NotifyPropertyChangedFor(nameof(ProjectConnections))]
+    [NotifyPropertyChangedFor(nameof(FilteredProjectConnections))]
+    [NotifyPropertyChangedFor(nameof(HasConnectedProject))]
+    [NotifyPropertyChangedFor(nameof(HeaderConnection))]
     [NotifyPropertyChangedFor(nameof(ReconnectButtonText))]
     [NotifyPropertyChangedFor(nameof(OpenIssueButtonText))]
     [NotifyPropertyChangedFor(nameof(SelectedRepositoryUrl))]
@@ -373,6 +396,86 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 .Where(item => item.Connection.Provider == identity.Provider && item.Connection.ApiBaseUri == identity.ApiBaseUri)
                 .ToArray();
         }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FilteredProjectConnections))]
+    public partial string ProjectConnectionSearch { get; set; } = "";
+
+    public IReadOnlyList<ConnectionObservation> FilteredProjectConnections
+    {
+        get
+        {
+            return ProjectConnections.Where(item => item.DisplayName.Contains(ProjectConnectionSearch, StringComparison.OrdinalIgnoreCase)
+                || item.Connection.LastKnownLogin.Contains(ProjectConnectionSearch, StringComparison.OrdinalIgnoreCase)
+                || item.ServerLabel.Contains(ProjectConnectionSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+    }
+
+    public ConnectionObservation? HeaderConnection
+    {
+        get
+        {
+            return SelectedProject is { } project ? ProjectConnections.FirstOrDefault(item =>
+                item.Connection.Id == project.Registration.ConnectionId
+                && item.Connection.AccountId == project.Registration.ConnectionAccountId) : null;
+        }
+    }
+
+    public bool HasConnectedProject
+    {
+        get
+        {
+            return HeaderConnection?.Connected == true && SelectedProject?.Issues.State != IssueSyncState.Disconnected;
+        }
+    }
+
+    [RelayCommand]
+    private void AddProjectConnection()
+    {
+        NewConnection();
+        if (SelectedProject is { } project)
+        {
+            ConnectionProvider = project.Registration.Identity.Provider;
+            ConnectionServerAddress = project.Registration.Identity.ApiBaseUri.AbsoluteUri;
+        }
+
+        ConnectionsRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private async Task ChooseProjectConnectionAsync(ConnectionObservation? connection, CancellationToken cancellationToken)
+    {
+        if (connection is null || SelectedProject is not { } project || _switching || !ProjectConnections.Contains(connection))
+        {
+            return;
+        }
+
+        if (!connection.Connected)
+        {
+            EditConnection(connection);
+            ConnectionsRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        await _settingsSave.ConfigureAwait(true);
+        if (SelectedProject is not { } current || current.Registration.Identity != project.Registration.Identity)
+        {
+            return;
+        }
+
+        var registration = current.Registration with
+        {
+            ConnectionId = connection.Connection.Id,
+            ConnectionAccountId = connection.Connection.AccountId,
+        };
+        await RunAsync(() => _workspace.UpdateSettingsAsync(registration, cancellationToken)).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(Status) || !HasConnectedProject || SelectedProjectTab < 3)
+        {
+            return;
+        }
+
+        SelectedProjectTab = 0;
     }
 
     public string ConnectButtonText
@@ -918,25 +1021,33 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         Token = "";
         ConnectionProvider = RepositoryPlatform.GitHub;
         ConnectionServerAddress = "https://gitlab.com";
-        AllowSessionOnly = false;
         ShowConnectionEditor = true;
     }
 
     [RelayCommand]
-    private void EditConnection()
+    private void EditConnection(ConnectionObservation? connection)
     {
-        if (SettingsConnection is null)
+        if (connection is null)
         {
             return;
         }
 
+        SettingsConnection = connection;
         Token = "";
         ShowConnectionEditor = true;
     }
 
     [RelayCommand]
+    private void ChooseConnectionProvider(RepositoryPlatform provider)
+    {
+        ConnectionProvider = provider;
+        Token = "";
+    }
+
+    [RelayCommand]
     private void CancelConnectionEditor()
     {
+        CancelGitHubSignIn();
         Token = "";
         ShowConnectionEditor = false;
     }
@@ -992,7 +1103,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             });
             try
             {
-                await RunAsync(() => _workspace.SignInWithGitHubAsync(progress, AllowSessionOnly, reconnect,
+                await RunAsync(() => _workspace.SignInWithGitHubAsync(progress, false, reconnect,
                     reconnect is null ? ConnectionName : null, cancellationToken), accountProgress).ConfigureAwait(true);
             }
             finally
@@ -1003,7 +1114,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         else
         {
             await RunAsync(() => _workspace.ConnectAsync(
-                token, AllowSessionOnly, reconnect, cancellationToken, null, provider, serverAddress,
+                token, false, reconnect, cancellationToken, null, provider, serverAddress,
                 reconnect is null ? ConnectionName : null), accountProgress)
                 .ConfigureAwait(true);
         }
@@ -1054,15 +1165,16 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task RemoveConnectionAsync(CancellationToken cancellationToken)
+    private async Task RemoveConnectionAsync(ConnectionObservation? connection, CancellationToken cancellationToken)
     {
-        if (SettingsConnection is not { } connection)
+        connection ??= SettingsConnection;
+        if (connection is null)
         {
             return;
         }
 
         await RunAsync(() => _workspace.RemoveConnectionAsync(connection.Connection.Id, cancellationToken)).ConfigureAwait(true);
-        if (!string.IsNullOrEmpty(Status))
+        if (!string.IsNullOrEmpty(Status) || SettingsConnection is not null)
         {
             return;
         }
@@ -1252,6 +1364,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         if (oldValue?.Registration.Identity != value?.Registration.Identity
             || oldValue?.Registration.ProjectStateId != value?.Registration.ProjectStateId)
         {
+            ProjectConnectionSearch = "";
             PreparationSelection = [];
             ClearTaskData();
             ClearManagedIssueData();
@@ -1259,6 +1372,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             PreparationMessage = "";
         }
 
+        EnsureConnectedProjectTab();
         FilterIssues();
         OnPropertyChanged(nameof(CanPrepareIssues));
         OnPropertyChanged(nameof(CanQueueTask));
@@ -1298,6 +1412,26 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     partial void OnProjectConnectionChanged(ConnectionObservation? value)
     {
         SaveSettings();
+    }
+
+    partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> value)
+    {
+        EnsureConnectedProjectTab();
+    }
+
+    partial void OnSelectedProjectTabChanged(int value)
+    {
+        EnsureConnectedProjectTab();
+    }
+
+    private void EnsureConnectedProjectTab()
+    {
+        if (SelectedProject is null || HasConnectedProject || SelectedProjectTab is < 0 or >= 3)
+        {
+            return;
+        }
+
+        SelectedProjectTab = 3;
     }
 
     partial void OnAssigneeModeChanged(AssigneeMode value)

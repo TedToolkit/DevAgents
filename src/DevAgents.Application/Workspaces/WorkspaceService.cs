@@ -605,13 +605,14 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             };
             var projectProvider = Provider(old.Identity.Provider);
             var bindingChanged = old.ConnectionId != changed.ConnectionId || old.ConnectionAccountId != changed.ConnectionAccountId;
+            NativeRepository? verifiedRepository = null;
             if (bindingChanged)
             {
                 var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
-                var repository = await projectProvider
+                verifiedRepository = await projectProvider
                     .GetRepositoryAsync(old.Identity.ApiBaseUri, old.Identity.RepositoryId, token, cancellationToken)
                     .ConfigureAwait(false);
-                if (repository.Id != old.Identity.RepositoryId)
+                if (verifiedRepository.Id != old.Identity.RepositoryId)
                 {
                     throw new InvalidOperationException("The new connection cannot verify the registered repository.");
                 }
@@ -634,7 +635,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 cancellationToken).ConfigureAwait(false);
             if (bindingChanged || old.TargetBranchOverride != changed.TargetBranchOverride)
             {
+                var previousPresentation = _slots[old.Identity].Observation.Presentation;
                 ReplaceSlot(changed);
+                var slot = _slots[old.Identity];
+                var presentation = verifiedRepository is null ? previousPresentation
+                    : new ProjectPresentation(verifiedRepository.Description, verifiedRepository.AvatarUrl, null);
+                slot.Observation = slot.Observation with { Presentation = presentation, };
             }
             else
             {

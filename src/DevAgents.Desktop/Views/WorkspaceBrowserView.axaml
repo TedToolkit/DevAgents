@@ -14,26 +14,68 @@
     </UserControl.Resources>
     <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="20">
         <StackPanel Spacing="4">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Image Width="32" Height="32" Source="{Binding SelectedEntry.Avatar}" Stretch="Uniform"
-                           IsVisible="{Binding SelectedEntry.Avatar, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <TextBlock Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Border Width="38" Height="38" CornerRadius="7" ClipToBounds="True" IsVisible="{Binding HasSelection}">
+                        <Panel>
+                            <icons:MaterialIcon Kind="{Binding SelectedEntry.Icon}" Width="27" Height="27"
+                                                IsVisible="{Binding SelectedEntry.Avatar, Converter={x:Static ObjectConverters.IsNull}}"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Image x:Name="ProjectAvatarImage" Source="{Binding SelectedEntry.Avatar}" Stretch="UniformToFill"
+                                   IsVisible="{Binding SelectedEntry.Avatar, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </Panel>
+                    </Border>
+                    <TextBlock Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <suki:CircleProgressBar x:Name="ProjectLoadingIndicator" Width="18" Height="18" StrokeWidth="2.5"
                                             IsIndeterminate="{Binding IsLoading}" IsVisible="{Binding IsLoading}" VerticalAlignment="Center" />
                 </StackPanel>
-                <Button Grid.Column="1" x:Name="OpenProjectRepositoryButton" Click="OpenProjectRepository" IsVisible="{Binding HasSelection}"
+                <Button Grid.Column="1" x:Name="ProjectConnectionPicker" IsVisible="{Binding HasProject}" IsEnabled="{Binding !IsBusy}"
+                        Padding="8,5" ToolTip.Tip="{DynamicResource Loc.ProjectSettings.Connection}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="8" Height="8" Fill="{DynamicResource PrototypeSuccessTextBrush}" IsVisible="{Binding HasConnectedProject}" VerticalAlignment="Center" />
+                        <Ellipse Width="8" Height="8" Fill="{DynamicResource PrototypeDangerTextBrush}" IsVisible="{Binding !HasConnectedProject}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding HeaderConnection.DisplayName}" MaxWidth="140" TextTrimming="CharacterEllipsis"
+                                   IsVisible="{Binding HeaderConnection, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Loc.Workspace.SelectConnection}" IsVisible="{Binding HeaderConnection, Converter={x:Static ObjectConverters.IsNull}}" VerticalAlignment="Center" />
+                        <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom">
+                            <StackPanel Width="330" Spacing="10">
+                                <TextBox Text="{Binding ProjectConnectionSearch}" PlaceholderText="{DynamicResource Loc.Connection.Search}" />
+                                <ScrollViewer MaxHeight="280" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding FilteredProjectConnections}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="dto:ConnectionObservation">
+                                                <Button Classes="nav" Click="ChooseHeaderConnection" HorizontalContentAlignment="Stretch" Padding="5">
+                                                    <views:ConnectionAccountView />
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <Button Classes="breadcrumb" Click="AddHeaderConnection" HorizontalAlignment="Left">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <icons:MaterialIcon Kind="Plus" Width="18" Height="18" />
+                                        <TextBlock Text="{DynamicResource Loc.Connection.New}" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button Grid.Column="2" x:Name="OpenProjectRepositoryButton" Click="OpenProjectRepository" IsVisible="{Binding HasSelection}"
                         IsEnabled="{Binding SelectedRepositoryUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
                         ToolTip.Tip="{DynamicResource Loc.Menu.Repository}" AutomationProperties.Name="{DynamicResource Loc.Menu.Repository}" Padding="8">
                     <icons:MaterialIcon Kind="{Binding SelectedEntry.Icon}" Width="18" Height="18" />
                 </Button>
-                <Button Grid.Column="2" x:Name="OpenProjectFolderButton" Click="OpenProjectFolder" IsVisible="{Binding HasSelection}"
+                <Button Grid.Column="3" x:Name="OpenProjectFolderButton" Click="OpenProjectFolder" IsVisible="{Binding HasSelection}"
                         ToolTip.Tip="{DynamicResource Loc.Menu.OpenFolder}" AutomationProperties.Name="{DynamicResource Loc.Menu.OpenFolder}" Padding="8">
                     <icons:MaterialIcon Kind="FolderOpenOutline" Width="18" Height="18" />
                 </Button>
             </Grid>
             <TextBlock Text="{Binding ScopeSubtitle}" Classes="muted" IsVisible="{Binding ScopeSubtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Text="{Binding SelectedEntry.Description}" Classes="muted" TextWrapping="Wrap"
+            <TextBlock x:Name="ProjectDescriptionText" Text="{Binding SelectedEntry.Description}" Classes="muted" TextWrapping="Wrap"
                        IsVisible="{Binding SelectedEntry.Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap"
                        IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -152,7 +194,7 @@
             </Border>
             <TabControl x:Name="ProjectTabs" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding HasProject}"
                         SelectedIndex="{Binding SelectedProjectTab}">
-                <TabItem Header="{DynamicResource Loc.Issues.Tab}">
+                <TabItem Header="{DynamicResource Loc.Issues.Tab}" IsEnabled="{Binding HasConnectedProject}">
                     <Grid>
                     <Grid IsVisible="{Binding !IsIssueDetailOpen}" RowDefinitions="Auto,Auto,Auto,*,Auto,*" RowSpacing="9" Margin="0,9">
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
@@ -359,7 +401,7 @@
                         </Grid>
                     </Grid>
                 </TabItem>
-                <TabItem Header="{DynamicResource Loc.Nav.Tasks}">
+                <TabItem Header="{DynamicResource Loc.Nav.Tasks}" IsEnabled="{Binding HasConnectedProject}">
                     <Grid IsVisible="{Binding HasProject}" RowDefinitions="Auto,*,Auto,Auto,*" RowSpacing="8" Margin="0,9">
                         <TextBlock Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap" />
                         <ListBox Grid.Row="1" x:Name="TaskList" ItemsSource="{Binding ProjectTasks}" SelectedItem="{Binding SelectedTask}">
@@ -396,7 +438,7 @@
                         </ScrollViewer>
                     </Grid>
                 </TabItem>
-                <TabItem Header="{DynamicResource Loc.Nav.Reviews}">
+                <TabItem Header="{DynamicResource Loc.Nav.Reviews}" IsEnabled="{Binding HasConnectedProject}">
                     <views:ProjectReviewsView />
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.ProjectSettings.Tab}">

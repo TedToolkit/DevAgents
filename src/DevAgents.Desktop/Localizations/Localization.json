@@ -227,6 +227,7 @@
     "Manage": "Manage connections",
     "New": "Add connection",
     "Empty": "Add a GitHub or GitLab account to get started.",
+    "Search": "Search accounts",
     "CancelEditor": "Cancel",
     "NamePlaceholder": "Connection name",
     "Rename": "Rename",

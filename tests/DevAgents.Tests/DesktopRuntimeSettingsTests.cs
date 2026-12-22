@@ -72,7 +72,7 @@ internal sealed class DesktopRuntimeSettingsTests
                 settings.SelectConnections();
                 Dispatcher.UIThread.RunJobs();
                 var connections = settings.GetVisualDescendants().OfType<WorkspaceConnectionView>().Single();
-                await Assert.That(connections.FindControl<ListBox>("ConnectionSelector")).IsNotNull();
+                await Assert.That(connections.FindControl<ItemsControl>("ConnectionSelector")).IsNotNull();
                 await Assert.That(model.Browser.ShowConnectionEditor).IsFalse();
                 model.Browser.NewConnectionCommand.Execute(null);
                 await Assert.That(model.Browser.ShowConnectionEditor).IsTrue();

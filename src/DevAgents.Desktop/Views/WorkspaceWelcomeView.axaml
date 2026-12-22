@@ -39,7 +39,7 @@
                                     <Button.ContextMenu>
                                         <ContextMenu>
                                             <MenuItem Header="{DynamicResource Loc.Welcome.ShowInFolder}" Click="RevealRecent" />
-                                            <MenuItem Header="{DynamicResource Loc.Welcome.RemoveFromList}" Click="ForgetRecent" />
+                                            <MenuItem Foreground="{DynamicResource PrototypeDangerTextBrush}" Header="{DynamicResource Loc.Welcome.RemoveFromList}" Click="ForgetRecent" />
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                     <Grid ColumnDefinitions="30,*" ColumnSpacing="9">

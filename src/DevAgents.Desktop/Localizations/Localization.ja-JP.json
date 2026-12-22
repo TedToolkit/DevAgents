@@ -227,6 +227,7 @@
     "Manage": "接続を管理",
     "New": "接続を追加",
     "Empty": "GitHub または GitLab アカウントを追加してください。",
+    "Search": "アカウントを検索",
     "CancelEditor": "キャンセル",
     "NamePlaceholder": "接続名",
     "Rename": "名前を変更",
