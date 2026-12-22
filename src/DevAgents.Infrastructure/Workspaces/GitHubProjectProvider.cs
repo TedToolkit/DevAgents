@@ -82,8 +82,20 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         return ReadAsync(apiBaseUri, token, "read the signed-in account", async client =>
         {
             var user = await client.User.Current().ConfigureAwait(false);
-            return new NativeAccount(user.Id, user.Login);
+            return new NativeAccount(user.Id, user.Login)
+            {
+                DisplayName = user.Name,
+                AvatarUrl = Uri.TryCreate(user.AvatarUrl, UriKind.Absolute, out var avatar) ? avatar : null,
+            };
         }, cancellationToken);
+    }
+
+    public Task<byte[]?> ReadAccountAvatarAsync(Uri apiBaseUri, NativeAccount account, string token, in CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentNullException.ThrowIfNull(account);
+        return apiBaseUri == (_endpoint ?? ProviderEndpoints.GitHubApiBaseUri)
+            ? ProjectAvatarReader.ReadGitHubAccountAsync(account.AvatarUrl, cancellationToken) : Task.FromResult<byte[]?>(null);
     }
 
     public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)

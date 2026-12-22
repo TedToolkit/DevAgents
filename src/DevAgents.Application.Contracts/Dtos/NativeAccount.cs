@@ -7,4 +7,9 @@
 
 namespace DevAgents.Application.Contracts.Dtos;
 
-public sealed record NativeAccount(long Id, string Login);
+public sealed record NativeAccount(long Id, string Login)
+{
+    public string? DisplayName { get; init; }
+
+    public Uri? AvatarUrl { get; init; }
+}

@@ -36,8 +36,19 @@ public sealed class GitLabProjectProvider : IProjectProvider
         return ReadAsync(apiBaseUri, token, "read the signed-in account", async client =>
         {
             var user = await client.Users.GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
-            return new NativeAccount(user.Id, user.Username);
+            return new NativeAccount(user.Id, user.Username)
+            {
+                DisplayName = user.Name,
+                AvatarUrl = Uri.TryCreate(user.AvatarURL, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null,
+            };
         }, cancellationToken);
+    }
+
+    public Task<byte[]?> ReadAccountAvatarAsync(Uri apiBaseUri, NativeAccount account, string token, in CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentNullException.ThrowIfNull(account);
+        return ProjectAvatarReader.ReadGitLabAccountAsync(apiBaseUri, account.AvatarUrl, token, cancellationToken);
     }
 
     public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)

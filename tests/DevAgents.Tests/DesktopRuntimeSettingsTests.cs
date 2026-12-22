@@ -72,10 +72,13 @@ internal sealed class DesktopRuntimeSettingsTests
                 settings.SelectConnections();
                 Dispatcher.UIThread.RunJobs();
                 var connections = settings.GetVisualDescendants().OfType<WorkspaceConnectionView>().Single();
-                await Assert.That(connections.FindControl<ComboBox>("ConnectionSelector")).IsNotNull();
-                await Assert.That(connections.FindControl<Button>("CreateConnectionButton")!.IsVisible).IsTrue();
+                await Assert.That(connections.FindControl<ListBox>("ConnectionSelector")).IsNotNull();
+                await Assert.That(model.Browser.ShowConnectionEditor).IsFalse();
+                model.Browser.NewConnectionCommand.Execute(null);
+                await Assert.That(model.Browser.ShowConnectionEditor).IsTrue();
                 await Assert.That(connections.FindControl<TextBox>("ConnectionToken")!.IsVisible).IsFalse();
-                model.Browser.ConnectionName = "Personal";
+                workspaceFixture.AccountNickname = "Personal";
+                workspaceFixture.AccountAvatar = new byte[] { 1, 2, 3, };
                 workspaceFixture.DeviceSignInToken = "fixture-token";
                 await model.Browser.ConnectCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(workspaceFixture.DeviceSignInCalls).IsEqualTo(1);
@@ -83,6 +86,9 @@ internal sealed class DesktopRuntimeSettingsTests
                 await Assert.That(workspace.State.Connections.Single().DisplayName).IsEqualTo("Personal");
                 var before = (await workspaceFixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(true))
                     .Connections.Single();
+                await Assert.That(before.Profile?.Nickname).IsEqualTo("Personal");
+                await Assert.That(before.Profile?.AvatarBase64).IsEqualTo("AQID");
+                await Assert.That(model.Browser.ShowConnectionEditor).IsFalse();
                 workspaceFixture.DeviceSignInToken = "replacement-token";
                 await model.Browser.ReconnectCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(workspaceFixture.DeviceSignInCalls).IsEqualTo(2);

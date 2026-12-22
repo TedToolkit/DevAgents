@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.ConnectionAccountView" x:DataType="dto:ConnectionObservation">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="2,4">
+        <Border Width="36" Height="36" CornerRadius="18" ClipToBounds="True" VerticalAlignment="Center">
+            <Panel>
+                <icons:MaterialIcon x:Name="ProviderIcon" Kind="Github" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image x:Name="AccountAvatar" Stretch="UniformToFill" />
+            </Panel>
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding AccountHandle}" Classes="muted" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding ServerLabel}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
+            <icons:MaterialIcon Kind="CheckCircleOutline" Width="18" Height="18" IsVisible="{Binding Connected}"
+                                ToolTip.Tip="{DynamicResource Loc.Common.Connected}" />
+            <TextBlock Text="{DynamicResource Loc.Connection.ReconnectRequired}" IsVisible="{Binding !Connected}" Classes="muted" FontSize="11" />
+            <TextBlock Text="{DynamicResource Loc.Connection.SessionOnly}" IsVisible="{Binding SessionOnly}" Classes="muted" FontSize="11" />
+        </StackPanel>
+    </Grid>
+</UserControl>

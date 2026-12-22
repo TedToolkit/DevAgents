@@ -225,7 +225,9 @@
   "Connection": {
     "Title": "Ligações",
     "Manage": "Gerir ligações",
-    "New": "Nova ligação",
+    "New": "Adicionar ligação",
+    "Empty": "Adicione uma conta GitHub ou GitLab para começar.",
+    "CancelEditor": "Cancelar",
     "NamePlaceholder": "Nome da ligação",
     "Rename": "Mudar nome",
     "Remove": "Remover",

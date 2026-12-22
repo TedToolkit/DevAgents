@@ -102,6 +102,10 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public long AccountId { get; set; } = 7;
 
+    public string? AccountNickname { get; set; }
+
+    public byte[]? AccountAvatar { get; set; }
+
     public bool IsConfigured { get; } = true;
 
     public string DeviceSignInToken { get; set; } = "fixture-token";
@@ -237,6 +241,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.CompletedTask;
     }
 
+    public Task<byte[]?> ReadAccountAvatarAsync(Uri apiBaseUri, NativeAccount account, string token, in CancellationToken cancellationToken)
+    {
+        return Task.FromResult(AccountAvatar);
+    }
+
     public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
     {
         if (AccountVerificationFailure is { } failure)
@@ -244,7 +253,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             throw failure;
         }
 
-        return Task.FromResult(new NativeAccount(AccountId, "owner"));
+        return Task.FromResult(new NativeAccount(AccountId, "owner") { DisplayName = AccountNickname, });
     }
 
     public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)

@@ -39,6 +39,29 @@ internal static class ProjectAvatarReader
             ? await ReadAsync(repository.AvatarUrl!, null, cancellationToken).ConfigureAwait(false) : null;
     }
 
+    internal static Task<byte[]?> ReadGitHubAccountAsync(Uri? avatarUrl, in CancellationToken cancellationToken)
+    {
+        return CanReadGitHubImage(avatarUrl) ? ReadAsync(avatarUrl!, null, cancellationToken) : Task.FromResult<byte[]?>(null);
+    }
+
+    internal static Task<byte[]?> ReadGitLabAccountAsync(Uri apiBaseUri, Uri? avatarUrl, string token,
+        in CancellationToken cancellationToken)
+    {
+        if (avatarUrl is null || !Uri.TryCreate(apiBaseUri, avatarUrl, out var imageUri) || !string.IsNullOrEmpty(imageUri.UserInfo))
+        {
+            return Task.FromResult<byte[]?>(null);
+        }
+
+        if (imageUri.Scheme == apiBaseUri.Scheme && imageUri.Host == apiBaseUri.Host && imageUri.Port == apiBaseUri.Port)
+        {
+            return ReadAsync(imageUri, token, cancellationToken);
+        }
+
+        return imageUri.Scheme == Uri.UriSchemeHttps && imageUri.IsDefaultPort
+            && imageUri.Host is "www.gravatar.com" or "secure.gravatar.com" or "gravatar.com"
+            ? ReadAsync(imageUri, null, cancellationToken) : Task.FromResult<byte[]?>(null);
+    }
+
     private static bool CanReadGitHubImage(Uri? uri)
     {
         return uri is { IsAbsoluteUri: true, } && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort

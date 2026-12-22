@@ -138,6 +138,7 @@ internal sealed class GitLabDesktopTests
             try
             {
                 Dispatcher.UIThread.RunJobs();
+                model.NewConnectionCommand.Execute(null);
                 model.ConnectionProvider = RepositoryPlatform.GitLab;
                 await Assert.That(model.IsConnectionGitLab).IsTrue();
                 model.ConnectionServerAddress = "http://192.168.1.10:8080/gitlab";

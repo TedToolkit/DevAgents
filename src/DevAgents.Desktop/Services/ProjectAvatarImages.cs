@@ -16,6 +16,25 @@ internal static class ProjectAvatarImages
 {
     private static readonly ConditionalWeakTable<byte[], DecodedAvatar> _images = [];
 
+    private static readonly ConditionalWeakTable<string, DecodedAvatar> _accountImages = [];
+
+    public static Bitmap? GetBase64(string? data)
+    {
+        return string.IsNullOrEmpty(data) ? null : _accountImages.GetValue(data, DecodeBase64).Bitmap;
+    }
+
+    private static DecodedAvatar DecodeBase64(string data)
+    {
+        try
+        {
+            return Decode(Convert.FromBase64String(data));
+        }
+        catch (FormatException)
+        {
+            return new(null);
+        }
+    }
+
     public static Bitmap? Get(ReadOnlyMemory<byte>? data)
     {
         if (data is not { Length: > 0, } bytes)

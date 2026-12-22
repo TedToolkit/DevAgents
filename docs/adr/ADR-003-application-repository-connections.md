@@ -12,7 +12,7 @@ The [engineering principles](../principles/README.md) keep machine-specific conf
 
 ## Decision
 
-Application Settings owns an installation-local versioned catalog of repository Connections. Each Connection identifies one stable logical ID, provider, canonical API endpoint and verified native account. Multiple Connections for the same provider account and endpoint may use distinct credentials and scopes. The maintainer can give each Connection a recognizable name.
+Application Settings owns an installation-local versioned catalog of repository Connections. Each Connection identifies one stable logical ID, provider, canonical API endpoint and verified native account. Multiple Connections for the same provider account and endpoint may use distinct credentials and scopes. The account list defaults each Connection to its verified provider display name or username. The application caches optional nickname and avatar metadata and retains existing custom names.
 
 Each project's portable `.devagents/project.json` retains its chosen Connection ID and expected native account ID alongside its provider-native repository identity ([#35](https://github.com/TedToolkit/DevAgents/issues/35) supersedes the Workspace manifest). Each Project resolves its binding against the application catalog. Provider, endpoint and expected account must match. Establishing or changing the binding requires verified access to the exact repository. A missing or conflicting binding leaves the registration available for explicit repair.
 

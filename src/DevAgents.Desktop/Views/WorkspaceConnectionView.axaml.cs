@@ -25,6 +25,7 @@ internal sealed partial class WorkspaceConnectionView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        AttachedToVisualTree += OnAttached;
         DetachedFromVisualTree += OnDetached;
     }
 
@@ -38,6 +39,11 @@ internal sealed partial class WorkspaceConnectionView : UserControl
         }
 
         _viewModel.PropertyChanged += OnViewModelChanged;
+    }
+
+    private void OnAttached(object? sender, VisualTreeAttachmentEventArgs args)
+    {
+        OnDataContextChanged(sender, args);
     }
 
     private void OnDetached(object? sender, VisualTreeAttachmentEventArgs args)

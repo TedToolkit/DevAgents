@@ -128,11 +128,7 @@
                                       PlaceholderText="{DynamicResource Loc.Workspace.SelectConnection}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="dto:ConnectionObservation">
-                                        <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <TextBlock Text="{Binding DisplayName}" />
-                                            <TextBlock Text="{Binding Connection.ApiBaseUri.AbsoluteUri}" Classes="muted" />
-                                            <TextBlock Text="{DynamicResource Loc.Common.Connected}" IsVisible="{Binding Connected}" Classes="muted" />
-                                        </StackPanel>
+                                        <views:ConnectionAccountView />
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
@@ -411,7 +407,7 @@
                                       PlaceholderText="{DynamicResource Loc.Workspace.SelectConnection}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="dto:ConnectionObservation">
-                                        <TextBlock Text="{Binding DisplayName}" />
+                                        <views:ConnectionAccountView />
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>

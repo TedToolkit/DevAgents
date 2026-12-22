@@ -193,6 +193,8 @@ internal static class DesktopLocalizationResources
             ["Loc.Connection.Title"] = Localization.Connection.Title,
             ["Loc.Connection.Manage"] = Localization.Connection.Manage,
             ["Loc.Connection.New"] = Localization.Connection.New,
+            ["Loc.Connection.Empty"] = Localization.Connection.Empty,
+            ["Loc.Connection.CancelEditor"] = Localization.Connection.CancelEditor,
             ["Loc.Connection.NamePlaceholder"] = Localization.Connection.NamePlaceholder,
             ["Loc.Connection.Rename"] = Localization.Connection.Rename,
             ["Loc.Connection.Remove"] = Localization.Connection.Remove,

@@ -225,7 +225,9 @@
   "Connection": {
     "Title": "连接",
     "Manage": "管理连接",
-    "New": "新建连接",
+    "New": "添加连接",
+    "Empty": "添加 GitHub 或 GitLab 账号即可开始使用。",
+    "CancelEditor": "取消",
     "NamePlaceholder": "连接名称",
     "Rename": "重命名",
     "Remove": "移除",

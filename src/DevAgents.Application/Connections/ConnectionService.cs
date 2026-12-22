@@ -50,8 +50,9 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
             throw new InvalidOperationException("Reconnect using the original account, or create a new connection.");
         }
 
+        var profile = await ReadProfileAsync(provider, endpoint, account, token, cancellationToken).ConfigureAwait(false);
         var connection = new CatalogConnection(previous?.Id ?? Guid.NewGuid(), provider, endpoint, account.Id, account.Login,
-            Name(displayName, previous?.DisplayName ?? account.Login), Guid.NewGuid());
+            Name(displayName, DefaultName(previous, account)), Guid.NewGuid()) { Profile = profile, };
         var project = verifySelection is null ? null : await verifySelection(connection).ConfigureAwait(false);
 
         await PublishCredentialAsync(claim, connection, previous, token, allowSessionOnly, cancellationToken).ConfigureAwait(false);
@@ -92,7 +93,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
         }
 
         var connection = new CatalogConnection(legacy.Id, legacy.Provider, legacy.ApiBaseUri, account.Id, account.Login,
-            account.Login, Guid.NewGuid());
+            DefaultName(null, account), Guid.NewGuid());
         try
         {
             await PublishCredentialAsync(claim, connection, null, credential.Token, credential.SessionOnly, cancellationToken)
@@ -102,6 +103,61 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
         {
             // The portable Project can still open and explicitly reconnect when its vault is unavailable.
         }
+    }
+
+    public async Task<bool> HydrateProfileAsync(CatalogConnection connection, CancellationToken cancellationToken)
+    {
+        var credential = await ReadCredentialAsync(connection, cancellationToken).ConfigureAwait(false);
+        if (credential is null)
+        {
+            return false;
+        }
+
+        var account = await Provider(connection.Provider).VerifyAccountAsync(connection.ApiBaseUri, credential.Token, cancellationToken)
+            .ConfigureAwait(false);
+        if (account.Id != connection.AccountId)
+        {
+            return false;
+        }
+
+        var profile = await ReadProfileAsync(connection.Provider, connection.ApiBaseUri, account, credential.Token, cancellationToken)
+            .ConfigureAwait(false);
+        var claim = await TryClaimCurrentAsync(connection, cancellationToken).ConfigureAwait(false);
+        if (claim is null)
+        {
+            return false;
+        }
+
+        await using var lifetime = claim.ConfigureAwait(false);
+        var current = Find(claim.Catalog, connection.Id);
+        if (current.Profile is not null)
+        {
+            return false;
+        }
+
+        var updated = current with { Profile = profile, LastKnownLogin = account.Login, DisplayName = DefaultName(current, account), };
+        await claim.WriteAsync(claim.Catalog with
+        {
+            Connections = [.. claim.Catalog.Connections.Select(item => item.Id == updated.Id ? updated : item),],
+        }, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task<ConnectionAccountProfile> ReadProfileAsync(RepositoryPlatform provider, Uri endpoint, NativeAccount account,
+        string token, CancellationToken cancellationToken)
+    {
+        var image = await Provider(provider).ReadAccountAvatarAsync(endpoint, account, token, cancellationToken).ConfigureAwait(false);
+        return new(account.DisplayName, image is null ? null : Convert.ToBase64String(image));
+    }
+
+    private static string DefaultName(CatalogConnection? previous, NativeAccount account)
+    {
+        if (previous is not null && previous.DisplayName != previous.LastKnownLogin && previous.DisplayName != previous.Profile?.Nickname)
+        {
+            return previous.DisplayName;
+        }
+
+        return Name(account.DisplayName, account.Login);
     }
 
     public async Task RenameAsync(Guid id, string displayName, CancellationToken cancellationToken)

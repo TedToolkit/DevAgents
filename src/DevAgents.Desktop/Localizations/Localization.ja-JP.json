@@ -225,7 +225,9 @@
   "Connection": {
     "Title": "接続",
     "Manage": "接続を管理",
-    "New": "新しい接続",
+    "New": "接続を追加",
+    "Empty": "GitHub または GitLab アカウントを追加してください。",
+    "CancelEditor": "キャンセル",
     "NamePlaceholder": "接続名",
     "Rename": "名前を変更",
     "Remove": "削除",

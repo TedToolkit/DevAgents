@@ -138,6 +138,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial ConnectionObservation? SettingsConnection { get; set; }
 
     [ObservableProperty]
+    public partial bool ShowConnectionEditor { get; set; }
+
+    [ObservableProperty]
     public partial bool AllowSessionOnly { get; set; }
 
     [ObservableProperty]
@@ -191,7 +194,16 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasLinkConnections))]
     [NotifyPropertyChangedFor(nameof(ProjectConnections))]
     [NotifyPropertyChangedFor(nameof(CanRelink))]
+    [NotifyPropertyChangedFor(nameof(HasConnections))]
     public partial IReadOnlyList<ConnectionObservation> Connections { get; set; } = [];
+
+    public bool HasConnections
+    {
+        get
+        {
+            return Connections.Count > 0;
+        }
+    }
 
     [ObservableProperty]
     public partial ConnectionObservation? SelectedConnection { get; set; }
@@ -824,6 +836,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [RelayCommand]
     private void ManageConnections()
     {
+        ShowConnectionEditor = false;
         if (SelectedProject is { } project)
         {
             SettingsConnection = ProjectConnections.FirstOrDefault(item => item.Connection.Id == project.Registration.ConnectionId
@@ -842,6 +855,13 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 ConnectionProvider = LinkProvider;
                 ConnectionServerAddress = LinkServerAddress;
             }
+        }
+
+        if (SettingsConnection is null)
+        {
+            ConnectionName = "";
+            Token = "";
+            ShowConnectionEditor = true;
         }
 
         ConnectionsRequested?.Invoke(this, EventArgs.Empty);
@@ -896,6 +916,29 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         SettingsConnection = null;
         ConnectionName = "";
         Token = "";
+        ConnectionProvider = RepositoryPlatform.GitHub;
+        ConnectionServerAddress = "https://gitlab.com";
+        AllowSessionOnly = false;
+        ShowConnectionEditor = true;
+    }
+
+    [RelayCommand]
+    private void EditConnection()
+    {
+        if (SettingsConnection is null)
+        {
+            return;
+        }
+
+        Token = "";
+        ShowConnectionEditor = true;
+    }
+
+    [RelayCommand]
+    private void CancelConnectionEditor()
+    {
+        Token = "";
+        ShowConnectionEditor = false;
     }
 
     [RelayCommand]
@@ -949,8 +992,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             });
             try
             {
-                await RunAsync(() => _workspace.SignInWithGitHubAsync(progress, AllowSessionOnly, reconnect, ConnectionName,
-                    cancellationToken), accountProgress).ConfigureAwait(true);
+                await RunAsync(() => _workspace.SignInWithGitHubAsync(progress, AllowSessionOnly, reconnect,
+                    reconnect is null ? ConnectionName : null, cancellationToken), accountProgress).ConfigureAwait(true);
             }
             finally
             {
@@ -960,7 +1003,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         else
         {
             await RunAsync(() => _workspace.ConnectAsync(
-                token, AllowSessionOnly, reconnect, cancellationToken, null, provider, serverAddress, ConnectionName), accountProgress)
+                token, AllowSessionOnly, reconnect, cancellationToken, null, provider, serverAddress,
+                reconnect is null ? ConnectionName : null), accountProgress)
                 .ConfigureAwait(true);
         }
 
@@ -968,6 +1012,13 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             SettingsConnection = added;
         }
+
+        if (!string.IsNullOrEmpty(Status))
+        {
+            return;
+        }
+
+        ShowConnectionEditor = false;
     }
 
     [RelayCommand]
@@ -1011,16 +1062,30 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         await RunAsync(() => _workspace.RemoveConnectionAsync(connection.Connection.Id, cancellationToken)).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(Status))
+        {
+            return;
+        }
+
+        ShowConnectionEditor = false;
     }
 
     partial void OnSettingsConnectionChanged(ConnectionObservation? value)
     {
-        if (value is not null)
+        if (!_applying)
         {
-            ConnectionName = value.DisplayName;
-            ConnectionProvider = value.Connection.Provider;
-            ConnectionServerAddress = value.Connection.ApiBaseUri.AbsoluteUri;
+            ShowConnectionEditor = false;
+            Token = "";
         }
+
+        if (value is null)
+        {
+            return;
+        }
+
+        ConnectionName = value.DisplayName;
+        ConnectionProvider = value.Connection.Provider;
+        ConnectionServerAddress = value.Connection.ApiBaseUri.AbsoluteUri;
     }
 
 #pragma warning disable RCS1231 // AsyncRelayCommand requires CancellationToken by value.

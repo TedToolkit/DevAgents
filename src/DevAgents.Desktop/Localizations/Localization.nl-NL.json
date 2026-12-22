@@ -225,7 +225,9 @@
   "Connection": {
     "Title": "Verbindingen",
     "Manage": "Verbindingen beheren",
-    "New": "Nieuwe verbinding",
+    "New": "Verbinding toevoegen",
+    "Empty": "Voeg een GitHub- of GitLab-account toe.",
+    "CancelEditor": "Annuleren",
     "NamePlaceholder": "Verbindingsnaam",
     "Rename": "Naam wijzigen",
     "Remove": "Verwijderen",

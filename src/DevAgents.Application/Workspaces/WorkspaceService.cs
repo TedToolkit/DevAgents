@@ -290,10 +290,51 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         try
         {
             await ReloadCatalogAsync(cancellationToken, true).ConfigureAwait(false);
+            var missing = _catalog.Connections.Where(item => item.Profile is null && _connected.Contains(item.Id)).ToArray();
+            if (missing.Length > 0)
+            {
+                TrackFlight(HydrateProfilesAsync(missing, cancellationToken));
+            }
         }
         finally
         {
             ReleaseGate();
+        }
+    }
+
+    private async Task HydrateProfilesAsync(CatalogConnection[] connections, CancellationToken cancellationToken)
+    {
+        try
+        {
+            foreach (var connection in connections)
+            {
+                try
+                {
+                    if (!await _connections.HydrateProfileAsync(connection, cancellationToken).ConfigureAwait(false))
+                    {
+                        continue;
+                    }
+
+                    await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        await ReloadCatalogAsync(cancellationToken, tolerateUnavailable: true).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        ReleaseGate();
+                    }
+                }
+                catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
+                    or InvalidOperationException)
+                {
+                    // A saved connection remains available even when its optional profile cannot be refreshed.
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The application is shutting down.
         }
     }
 
@@ -1820,7 +1861,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     {
         var connections = _catalog.Connections.Select(item => new ConnectionObservation(
                 new(item.Id, item.Provider, item.ApiBaseUri, item.AccountId, item.LastKnownLogin),
-                _connected.Contains(item.Id), _sessionOnly.Contains(item.Id), item.DisplayName)).ToArray();
+                _connected.Contains(item.Id), _sessionOnly.Contains(item.Id), item.DisplayName) { Profile = item.Profile, }).ToArray();
         Volatile.Write(ref _state, new(_root, _document?.Manifest, connections,
             _slots.Values.Select(item => item.Observation).ToArray(), _discovered)
         { IsDiscovering = _isDiscovering, });

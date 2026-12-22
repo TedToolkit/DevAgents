@@ -10,4 +10,7 @@ using DevAgents.Application.Contracts.Dtos;
 namespace DevAgents.Application.Connections;
 
 public sealed record CatalogConnection(Guid Id, RepositoryPlatform Provider, Uri ApiBaseUri, long AccountId,
-    string LastKnownLogin, string DisplayName, Guid CredentialId);
+    string LastKnownLogin, string DisplayName, Guid CredentialId)
+{
+    public ConnectionAccountProfile? Profile { get; init; }
+}
