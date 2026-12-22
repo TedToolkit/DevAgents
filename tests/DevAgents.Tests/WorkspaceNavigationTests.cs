@@ -622,6 +622,12 @@ internal sealed class WorkspaceNavigationTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(Math.Abs(chatPanel.Bounds.Width - 380)).IsLessThan(1);
                 var chatToggle = window.FindControl<Button>("ToggleChatButton")!;
+                var settingsButton = window.FindControl<Button>("ApplicationSettingsButton")!;
+                var titleGroup = window.FindControl<StackPanel>("TitleBarActions")!;
+                await Assert.That(titleGroup.Children.IndexOf(settingsButton)).IsLessThan(titleGroup.Children.IndexOf(chatToggle));
+                await Assert.That(titleGroup.FlowDirection).IsEqualTo(FlowDirection.LeftToRight);
+                await Assert.That(settingsButton.VerticalAlignment).IsEqualTo(chatToggle.VerticalAlignment);
+                await Assert.That(settingsButton.VerticalContentAlignment).IsEqualTo(chatToggle.VerticalContentAlignment);
                 chatToggle.Command!.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.ShowChat).IsFalse();

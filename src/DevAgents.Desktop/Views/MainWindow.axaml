@@ -83,14 +83,24 @@
         </StackPanel>
     </suki:SukiWindow.LogoContent>
     <suki:SukiWindow.RightWindowTitleBarControls>
-        <Button Classes="WindowControlsButton" Click="OpenSettings" ToolTip.Tip="{DynamicResource Loc.Menu.ApplicationSettings}">
-            <icons:MaterialIcon Kind="CogOutline" Width="17" Height="17" />
-        </Button>
-        <Button x:Name="ToggleChatButton" Classes="WindowControlsButton" Command="{Binding ToggleChatCommand}"
-                IsVisible="{Binding Browser.IsOpen}" ToolTip.Tip="{DynamicResource Loc.Menu.ToggleChat}"
-                AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleChat}">
-            <icons:MaterialIcon Kind="MessageTextOutline" Width="17" Height="17" />
-        </Button>
+        <StackPanel x:Name="TitleBarActions" Orientation="Horizontal" FlowDirection="LeftToRight" VerticalAlignment="Center">
+            <StackPanel.Styles>
+                <Style Selector="Button.WindowControlsButton">
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="VerticalContentAlignment" Value="Center" />
+                    <Setter Property="HorizontalContentAlignment" Value="Center" />
+                </Style>
+            </StackPanel.Styles>
+            <Button x:Name="ApplicationSettingsButton" Classes="WindowControlsButton" Click="OpenSettings"
+                    ToolTip.Tip="{DynamicResource Loc.Menu.ApplicationSettings}">
+                <icons:MaterialIcon Kind="CogOutline" Width="17" Height="17" VerticalAlignment="Center" />
+            </Button>
+            <Button x:Name="ToggleChatButton" Classes="WindowControlsButton" Command="{Binding ToggleChatCommand}"
+                    IsVisible="{Binding Browser.IsOpen}" ToolTip.Tip="{DynamicResource Loc.Menu.ToggleChat}"
+                    AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleChat}">
+                <icons:MaterialIcon Kind="MessageTextOutline" Width="17" Height="17" VerticalAlignment="Center" />
+            </Button>
+        </StackPanel>
     </suki:SukiWindow.RightWindowTitleBarControls>
     <Grid RowDefinitions="*,Auto" Background="{DynamicResource PrototypeCanvasBrush}">
         <Grid x:Name="OpenWorkspaceSurface" IsVisible="{Binding Browser.IsOpen}" SizeChanged="WorkspaceSurfaceSizeChanged">
