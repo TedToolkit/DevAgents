@@ -139,6 +139,8 @@ internal sealed class IssueDesktopTests
         using var fixture = new WorkspaceFixture();
         var first = await fixture.RegisterAsync().ConfigureAwait(false);
         var firstSource = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var firstRepository = fixture.Repository;
+        fixture.RepositoryById = id => id == firstRepository.Id ? firstRepository : fixture.Repository;
         fixture.RemoteFullName = "owner/other";
         fixture.Repository = fixture.Repository with { Id = 43, FullName = fixture.RemoteFullName, };
         var checkout = Path.Combine(fixture.Root, "other");
@@ -166,6 +168,8 @@ internal sealed class IssueDesktopTests
             try
             {
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
                 model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single(item
                     => item.Registration.Identity == first));
                 Dispatcher.UIThread.RunJobs();

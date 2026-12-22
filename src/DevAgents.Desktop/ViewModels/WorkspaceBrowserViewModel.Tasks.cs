@@ -57,6 +57,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         SelectProject(project);
+        if (!HasConnectedProject && (context.IssueId is not null || context.TaskId is not null || context.PreparationId is not null))
+        {
+            return false;
+        }
+
         if (context.IssueId is { } issue)
         {
             return await NavigateToManagedIssueAsync(issue).ConfigureAwait(true);
