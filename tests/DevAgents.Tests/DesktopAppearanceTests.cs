@@ -71,8 +71,6 @@ internal sealed class DesktopAppearanceTests
                     await Assert.That(languageSelector.ItemCount).IsEqualTo(11);
                     await Assert.That(themeSelector.ItemCount).IsEqualTo(3);
                     await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("Search issues");
-                    await Assert.That(model.Browser.SelectedAssigneeMode).IsNotNull();
-                    await Assert.That(model.Browser.SelectedAssigneeMode!.Label).IsEqualTo("Connected account");
 
                     var appearanceTab = (TabItem)tabs.Items[2]!;
                     var appearanceTexts = ((Control)appearanceTab.Content!).GetVisualDescendants()

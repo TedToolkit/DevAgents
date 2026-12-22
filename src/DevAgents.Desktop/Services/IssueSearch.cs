@@ -16,6 +16,11 @@ internal static class IssueSearch
     public static IReadOnlyList<ObservedIssue> Apply(IReadOnlyList<ObservedIssue> observed, IReadOnlyList<ManagedIssue> managed,
         string query, string? currentLogin)
     {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return observed.OrderByDescending(item => item.Issue.Number).ToArray();
+        }
+
         var references = managed.ToDictionary(item => item.Source.Issue.Id, item => item.Reference);
         var terms = new List<SearchTerm>();
         var sort = SortOrder.Newest;

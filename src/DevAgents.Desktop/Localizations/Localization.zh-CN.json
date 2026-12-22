@@ -303,6 +303,10 @@
     "ClearSearch": "清空搜索",
     "SelectionCount": "已选择 {{count}} 项",
     "SyncStale": "缓存的 Issues · 等待刷新",
+    "SearchAction": "搜索",
+    "SyncPending": "正在同步开放的 Issues…",
+    "NoOpenIssues": "此仓库没有开放的 Issues",
+    "NoMatchingIssues": "没有符合搜索条件的开放 Issues",
     "SelectForPreparation": "选择以准备任务",
     "SearchHelp": "支持 is:open、state:open、label:\"bug fix\"、author:octocat、assignee:@me、type:Bug, milestone:v1、sort:updated-desc，可组合查询或使用 - 排除。",
     "OpenDetailHint": "双击或按 Enter 打开选中的 Issue",
@@ -351,20 +355,10 @@
   "ProjectSettings": {
     "Tab": "设置",
     "Connection": "连接",
-    "TargetBranchOverride": "目标分支覆盖",
-    "DefaultBranchPlaceholder": "仓库默认分支",
+    "RepositoryDefaultBranch": "仓库默认分支",
     "IssueRefreshInterval": "Issue 刷新间隔（秒）",
-    "IssueIntake": "Issue 纳入规则",
-    "IssueIntakeHint": "满足所有启用条件的开放 Issue",
     "Assignee": "指派人",
-    "AssigneeConnectedAccount": "已连接账号",
-    "AssigneeAny": "任意指派人",
-    "SpecificAccountPlaceholder": "指定账号",
-    "RequiredLabels": "必需标签",
-    "Milestone": "里程碑",
-    "AnyMilestone": "任意里程碑",
-    "MissingLabel": "缺失标签 #{{id}}",
-    "UnavailableId": "不可用 #{{id}}"
+    "Milestone": "里程碑"
   },
   "Setup": {
     "Tab": "配置",

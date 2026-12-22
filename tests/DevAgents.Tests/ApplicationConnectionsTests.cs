@@ -48,13 +48,12 @@ internal sealed class ApplicationConnectionsTests
         await Assert.That(second.State.Projects.Single().Registration.ConnectionAccountId).IsEqualTo(fixture.AccountId);
 
         await service.RemoveConnectionAsync(first, CancellationToken.None).ConfigureAwait(false);
-        await second.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(second.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Disconnected);
-        var before = second.State.Projects.Single().Registration;
-        await second.UpdateSettingsAsync(before with { ConnectionId = other, }, CancellationToken.None).ConfigureAwait(false);
+        await Task.WhenAll(second.DiscoverAsync(CancellationToken.None), service.DiscoverAsync(CancellationToken.None))
+            .ConfigureAwait(false);
+        await Assert.That(second.State.Projects.Single().Registration.Identity).IsEqualTo(identity);
         await Assert.That(second.State.Projects.Single().Registration.ConnectionId).IsEqualTo(other);
         await Assert.That(second.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Fresh);
-        await Assert.That(service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(first);
+        await Assert.That(service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(other);
 
         var manifest = await File.ReadAllTextAsync(Path.Combine(secondCheckout, ".devagents", "project.json")).ConfigureAwait(false);
         await Assert.That(manifest.Contains("\"connections\"", StringComparison.Ordinal)).IsFalse();
@@ -93,10 +92,10 @@ internal sealed class ApplicationConnectionsTests
         {
             ConnectionAccountId = fixture.AccountId,
             ProjectStateId = workspaceId,
-            Intake = retained.Intake,
+            Intake = IssueIntakeRule.Default,
+            TargetBranchOverride = null,
         });
-        await Assert.That(retained.Intake.AssigneeMode).IsEqualTo(project.Intake.AssigneeMode);
-        await Assert.That(retained.Intake.RequiredLabelIds.SequenceEqual(project.Intake.RequiredLabelIds)).IsTrue();
+        await Assert.That(retained.Intake).IsEqualTo(IssueIntakeRule.Default);
         var catalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(catalog.Connections.Single().Id).IsEqualTo(connection.Id);
         await Assert.That(catalog.Connections.Single().CredentialId).IsNotEqualTo(connection.Id);

@@ -49,7 +49,7 @@ internal sealed class IssueSynchronizationTests
     }
 
     [Test]
-    public async Task SettingsPersistAndRecalculateWithoutProviderReadAsync()
+    public async Task SettingsPersistIntervalAndIgnoreLegacyIntakeWithoutProviderReadAsync()
     {
         using var fixture = new WorkspaceFixture();
         await fixture.RegisterAsync().ConfigureAwait(false);
@@ -59,7 +59,7 @@ internal sealed class IssueSynchronizationTests
             Intake = new(AssigneeMode.SpecificAccount, 99, [3,], null),
             IssueSyncIntervalSeconds = 120,
         }, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(fixture.Service.State.Projects[0].Issues.Issues[0].IsCandidate).IsFalse();
+        await Assert.That(fixture.Service.State.Projects[0].Issues.Issues[0].IsCandidate).IsTrue();
         await Assert.That(fixture.Reads).IsEqualTo(1);
         var issueObservation = fixture.Service.State.Projects[0].Issues;
         await fixture.Service.DiscoverAsync(CancellationToken.None).ConfigureAwait(false);

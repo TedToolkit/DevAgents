@@ -29,8 +29,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private readonly IProjectObjectResolver? _projectObjectResolver;
 
-    private readonly HashSet<Guid> _defaultConnectionAttempts = [];
-
     private readonly Dictionary<Guid, DateTimeOffset> _projectRefreshTimes = [];
 
     private bool _applying;
@@ -119,6 +117,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
+    public partial bool IsInitializing { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLoading))]
     public partial bool IsProjectRefreshing { get; set; }
 
     public string ProjectRefreshTooltip
@@ -142,7 +144,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         get
         {
             return IsBusy || IsProjectRefreshing || IsDiscovering || SelectedProject?.IsRefreshing == true
-                || SelectedProject?.Issues.State == IssueSyncState.Pending;
+                || SelectedProject?.Issues.State == IssueSyncState.Pending || (IsInitializing && !HasConnectedProject);
         }
     }
 
@@ -506,70 +508,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         SelectedProjectTab = 0;
     }
 
-    private void QueueDefaultConnectionSelection()
-    {
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (!_running || _switching || _applying || IsBusy || ChooseDefaultConnectionCommand.IsRunning
-                || SelectedProject is null || HeaderConnection?.Connected == true
-                || !ProjectConnections.Any(item => item.Connected && !_defaultConnectionAttempts.Contains(item.Connection.Id)))
-            {
-                return;
-            }
-
-            ChooseDefaultConnectionCommand.Execute(null);
-        });
-    }
-
-    [RelayCommand]
-    private async Task ChooseDefaultConnectionAsync(CancellationToken cancellationToken)
-    {
-        if (SelectedProject is not { } project || HeaderConnection?.Connected == true)
-        {
-            return;
-        }
-
-        var stateId = project.Registration.ProjectStateId;
-        var generation = _workspaceGeneration;
-        var candidates = ProjectConnections.Where(item => item.Connected
-            && !_defaultConnectionAttempts.Contains(item.Connection.Id)).ToArray();
-        await RunAsync(async () =>
-        {
-            foreach (var candidate in candidates)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (generation != _workspaceGeneration || SelectedProject?.Registration.ProjectStateId != stateId)
-                {
-                    return;
-                }
-
-                _defaultConnectionAttempts.Add(candidate.Connection.Id);
-                var registration = project.Registration with
-                {
-                    ConnectionId = candidate.Connection.Id,
-                    ConnectionAccountId = candidate.Connection.AccountId,
-                };
-                try
-                {
-                    await _workspace.UpdateSettingsAsync(registration, cancellationToken).ConfigureAwait(true);
-                    return;
-                }
-                catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
-                    or UnauthorizedAccessException or InvalidDataException or HttpRequestException)
-                {
-                    // Continue with the next compatible account if this account cannot access the repository.
-                }
-            }
-        }).ConfigureAwait(true);
-        if (generation != _workspaceGeneration || SelectedProject?.Registration.ProjectStateId != stateId
-            || !HasConnectedProject || SelectedProjectTab != 3)
-        {
-            return;
-        }
-
-        SelectedProjectTab = 0;
-    }
-
     public string ConnectButtonText
     {
         get
@@ -788,38 +726,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial string GuidanceStatus { get; set; } = Localization.Setup.NeedsVerification;
 
     [ObservableProperty]
-    public partial string TargetBranch { get; set; } = "";
-
-    [ObservableProperty]
     public partial string Interval { get; set; } =
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS.ToString(CultureInfo.InvariantCulture);
-
-    [ObservableProperty]
-    public partial ConnectionObservation? ProjectConnection { get; set; }
-
-    [ObservableProperty]
-    public partial AssigneeMode AssigneeMode { get; set; }
-
-    [ObservableProperty]
-    public partial IReadOnlyList<LocalizedOption<AssigneeMode>> AssigneeModeOptions { get; set; } = CreateAssigneeModeOptions();
-
-    [ObservableProperty]
-    public partial LocalizedOption<AssigneeMode>? SelectedAssigneeMode { get; set; }
-
-    [ObservableProperty]
-    public partial IReadOnlyList<WorkspaceChoice> Assignees { get; set; } = [];
-
-    [ObservableProperty]
-    public partial WorkspaceChoice? SelectedAssignee { get; set; }
-
-    [ObservableProperty]
-    public partial IReadOnlyList<WorkspaceLabelOption> Labels { get; set; } = [];
-
-    [ObservableProperty]
-    public partial IReadOnlyList<WorkspaceChoice> Milestones { get; set; } = [];
-
-    [ObservableProperty]
-    public partial WorkspaceChoice? SelectedMilestone { get; set; }
 
     public void RefreshLocalization()
     {
@@ -827,10 +735,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         _applying = true;
         try
         {
-            var modes = CreateAssigneeModeOptions();
-            AssigneeModeOptions = modes;
-            SelectedAssigneeMode = modes.FirstOrDefault(item => item.Value == AssigneeMode) ?? modes[0];
-
             if (!IsOpen)
             {
                 Title = Localization.Workspace.DefaultTitle;
@@ -870,16 +774,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    private static LocalizedOption<AssigneeMode>[] CreateAssigneeModeOptions()
-    {
-        return
-        [
-            new(AssigneeMode.ConnectedAccount, Localization.ProjectSettings.AssigneeConnectedAccount),
-            new(AssigneeMode.SpecificAccount, Localization.ProjectSettings.SpecificAccountPlaceholder),
-            new(AssigneeMode.Any, Localization.ProjectSettings.AssigneeAny),
-        ];
-    }
-
     public string ResolveActiveDirectory()
     {
         if (_switching)
@@ -915,8 +809,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             _workspace.StateChanged -= OnWorkspaceChanged;
             _running = false;
-            ChooseDefaultConnectionCommand.Cancel();
-            await (ChooseDefaultConnectionCommand.ExecutionTask ?? Task.CompletedTask).ConfigureAwait(true);
             await _settingsSave.ConfigureAwait(true);
             await _workspace.CloseAsync(CancellationToken.None).ConfigureAwait(true);
         }
@@ -930,7 +822,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         _switching = true;
-        ChooseDefaultConnectionCommand.Cancel();
         ContextChanging?.Invoke(this, EventArgs.Empty);
         try
         {
@@ -964,7 +855,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         finally
         {
             _switching = false;
-            QueueDefaultConnectionSelection();
         }
     }
 
@@ -977,7 +867,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         _switching = true;
-        ChooseDefaultConnectionCommand.Cancel();
         ContextChanging?.Invoke(this, EventArgs.Empty);
         try
         {
@@ -989,7 +878,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         finally
         {
             _switching = false;
-            QueueDefaultConnectionSelection();
         }
     }
 
@@ -1484,10 +1372,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             || oldValue?.Registration.ProjectStateId != value?.Registration.ProjectStateId;
         if (scopeChanged)
         {
-            ChooseDefaultConnectionCommand.Cancel();
             RefreshCommand.Cancel();
-            _defaultConnectionAttempts.Clear();
             ProjectConnectionSearch = "";
+            Search = "";
             TaskSearch = "";
             ReviewSearch = "";
             PreparationSelection = [];
@@ -1498,7 +1385,16 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         EnsureConnectedProjectTab();
-        QueueDefaultConnectionSelection();
+        if (oldValue?.Issues.State == IssueSyncState.Disconnected && value is not null && HasConnectedProject)
+        {
+            if (SelectedProjectTab == 3)
+            {
+                SelectedProjectTab = 0;
+            }
+
+            _ = RefreshSelectedIfDueAsync(value.Registration.Identity);
+        }
+
         if (scopeChanged || !ReferenceEquals(oldValue?.Issues.Issues, value?.Issues.Issues)
             || !ReferenceEquals(oldValue?.Issues.Choices, value?.Issues.Choices))
         {
@@ -1542,9 +1438,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         FilterIssues();
     }
 
-    partial void OnTargetBranchChanged(string value)
+    [RelayCommand]
+    private void ApplyIssueSearch()
     {
-        SaveSettings();
+        FilterIssues();
     }
 
     partial void OnIntervalChanged(string value)
@@ -1552,26 +1449,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         SaveSettings();
     }
 
-    partial void OnProjectConnectionChanged(ConnectionObservation? value)
-    {
-        SaveSettings();
-    }
-
     partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> value)
     {
-        _defaultConnectionAttempts.Clear();
         EnsureConnectedProjectTab();
-        QueueDefaultConnectionSelection();
-    }
-
-    partial void OnIsBusyChanged(bool value)
-    {
-        if (value)
-        {
-            return;
-        }
-
-        QueueDefaultConnectionSelection();
     }
 
     partial void OnSelectedProjectTabChanged(int value)
@@ -1587,34 +1467,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         SelectedProjectTab = 3;
-    }
-
-    partial void OnAssigneeModeChanged(AssigneeMode value)
-    {
-        if (!_applying)
-        {
-            SelectedAssigneeMode = AssigneeModeOptions.FirstOrDefault(item => item.Value == value);
-        }
-
-        SaveSettings();
-    }
-
-    partial void OnSelectedAssigneeModeChanged(LocalizedOption<AssigneeMode>? value)
-    {
-        if (!_applying && value is not null && AssigneeMode != value.Value)
-        {
-            AssigneeMode = value.Value;
-        }
-    }
-
-    partial void OnSelectedAssigneeChanged(WorkspaceChoice? value)
-    {
-        SaveSettings();
-    }
-
-    partial void OnSelectedMilestoneChanged(WorkspaceChoice? value)
-    {
-        SaveSettings();
     }
 
     private Task RegisterCoreAsync(bool relink, CancellationToken cancellationToken)
@@ -1703,6 +1555,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             RootDirectory = state.Root;
             IsOpen = state.Root is not null;
             IsDiscovering = state.IsDiscovering;
+            IsInitializing = state.IsInitializing;
             Title = state.Root is { } root
                 ? Path.GetFileName(Path.TrimEndingDirectorySeparator(root))
                 : Localization.Workspace.DefaultTitle;
@@ -1855,25 +1708,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         try
         {
             var registration = project.Registration;
-            var intake = registration.Intake;
-            TargetBranch = registration.TargetBranchOverride ?? "";
             Interval = registration.IssueSyncIntervalSeconds.ToString(CultureInfo.InvariantCulture);
-            ProjectConnection = ProjectConnections.FirstOrDefault(item => item.Connection.Id == registration.ConnectionId
-                && item.Connection.AccountId == registration.ConnectionAccountId);
-            AssigneeMode = intake.AssigneeMode;
-            SelectedAssigneeMode = AssigneeModeOptions.FirstOrDefault(item => item.Value == intake.AssigneeMode) ?? AssigneeModeOptions[0];
-            Assignees = IncludeMissing(project.Issues.Choices.Assignees.Select(item => new WorkspaceChoice(item.Id, item.Login)),
-                intake.AssigneeId);
-            SelectedAssignee = Assignees.FirstOrDefault(item => item.Id == intake.AssigneeId);
-            var labels = project.Issues.Choices.Labels.Select(item => new WorkspaceChoice(item.Id, item.Name)).ToList();
-            labels.AddRange(intake.RequiredLabelIds.Where(id => labels.All(item => item.Id != id))
-                .Select(id => new WorkspaceChoice(id,
-                    Localization.ProjectSettings.MissingLabel(id.ToString(CultureInfo.InvariantCulture)))));
-            Labels = labels.Select(item => new WorkspaceLabelOption(item.Id!.Value, item.Title,
-                intake.RequiredLabelIds.Contains(item.Id.Value), SaveSettings)).ToArray();
-            Milestones = [new(null, Localization.ProjectSettings.AnyMilestone), .. IncludeMissing(
-                project.Issues.Choices.Milestones.Select(item => new WorkspaceChoice(item.Id, item.Title)), intake.MilestoneId),];
-            SelectedMilestone = Milestones.FirstOrDefault(item => item.Id == intake.MilestoneId);
             GuidanceStatus = project.Guidance is { RevisionAvailable: true, } guidance
                 ? $"{guidance.Branch} · {guidance.Revision}"
                 : Localization.Setup.NeedsVerificationDetail(
@@ -1885,17 +1720,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         FilterIssues();
-    }
-
-    private static List<WorkspaceChoice> IncludeMissing(IEnumerable<WorkspaceChoice> values, long? id)
-    {
-        var list = values.ToList();
-        if (id is not null && list.All(item => item.Id != id))
-        {
-            list.Add(new(id, Localization.ProjectSettings.UnavailableId(id.Value.ToString(CultureInfo.InvariantCulture))));
-        }
-
-        return list;
     }
 
     private void FilterIssues()
@@ -1922,27 +1746,25 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void UpdateIssueStatus(ProjectObservation project)
     {
-        IssueStatus = project.Issues.Diagnostic ?? (project.Issues.State == IssueSyncState.Stale ? Localization.Issues.SyncStale : "");
+        IssueStatus = project.Issues.Diagnostic ?? project.Issues.State switch
+        {
+            IssueSyncState.Stale => Localization.Issues.SyncStale,
+            IssueSyncState.Pending when VisibleIssues.Count == 0 => Localization.Issues.SyncPending,
+            IssueSyncState.Fresh when project.Issues.Issues.Count == 0 => Localization.Issues.NoOpenIssues,
+            IssueSyncState.Fresh when VisibleIssues.Count == 0 => Localization.Issues.NoMatchingIssues,
+            _ => "",
+        };
     }
 
     private void SaveSettings()
     {
-        if (_switching || _applying || SelectedProject is not { } project || ProjectConnection is not { } connection
-            || !int.TryParse(Interval, CultureInfo.InvariantCulture, out var interval) || interval <= 0
-            || (AssigneeMode == AssigneeMode.SpecificAccount && SelectedAssignee?.Id is null))
+        if (_switching || _applying || SelectedProject is not { } project || !HasConnectedProject
+            || !int.TryParse(Interval, CultureInfo.InvariantCulture, out var interval) || interval <= 0)
         {
             return;
         }
 
-        var registration = project.Registration with
-        {
-            ConnectionId = connection.Connection.Id,
-            ConnectionAccountId = connection.Connection.AccountId,
-            TargetBranchOverride = TargetBranch,
-            IssueSyncIntervalSeconds = interval,
-            Intake = new(AssigneeMode, SelectedAssignee?.Id, Labels.Where(item => item.Selected).Select(item => item.Id).ToArray(),
-                SelectedMilestone?.Id),
-        };
+        var registration = project.Registration with { IssueSyncIntervalSeconds = interval, };
         _settingsSave = SaveAfterAsync(_settingsSave, registration, _workspaceGeneration);
     }
 

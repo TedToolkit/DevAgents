@@ -58,7 +58,7 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                <WrapPanel ItemSpacing="7" LineSpacing="3">
+                <WrapPanel ItemSpacing="7" LineSpacing="3" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Classes="breadcrumb" Tag="author" Click="OpenFilter">
                         <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="{DynamicResource Loc.Issues.FilterAuthors}" /><icons:MaterialIcon Kind="ChevronDown" Width="14" Height="14" /></StackPanel>
                     </Button>
@@ -75,10 +75,16 @@
                         <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="{DynamicResource Loc.Issues.FilterTypes}" /><icons:MaterialIcon Kind="ChevronDown" Width="14" Height="14" /></StackPanel>
                     </Button>
                 </WrapPanel>
-                <Button Grid.Column="1" Classes="breadcrumb" Click="ClearQuery" IsVisible="{Binding Search, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                        ToolTip.Tip="{DynamicResource Loc.Issues.ClearSearch}" AutomationProperties.Name="{DynamicResource Loc.Issues.ClearSearch}" VerticalAlignment="Top">
-                    <icons:MaterialIcon Kind="Close" Width="17" Height="17" />
-                </Button>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <Button Classes="breadcrumb" Click="ClearQuery" IsVisible="{Binding Search, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                            ToolTip.Tip="{DynamicResource Loc.Issues.ClearSearch}" AutomationProperties.Name="{DynamicResource Loc.Issues.ClearSearch}">
+                        <icons:MaterialIcon Kind="Close" Width="17" Height="17" />
+                    </Button>
+                    <Button x:Name="IssueSearchButton" Classes="primary" Padding="10,7" CornerRadius="16" Click="SearchClicked"
+                            ToolTip.Tip="{DynamicResource Loc.Issues.SearchAction}" AutomationProperties.Name="{DynamicResource Loc.Issues.SearchAction}">
+                        <icons:MaterialIcon Kind="Magnify" Width="17" Height="17" />
+                    </Button>
+                </StackPanel>
             </Grid>
         </StackPanel>
     </Border>

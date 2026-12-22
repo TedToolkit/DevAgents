@@ -38,6 +38,8 @@ internal sealed partial class MainWindow : SukiWindow
     public MainWindow()
     {
         InitializeComponent();
+        PopupCoordinator.Register(MainMenuButton.Flyout);
+        PopupCoordinator.Register(WorkspaceMenuButton.Flyout);
         SettingsDialogHost.Manager = _settingsDialogs;
         Opened += OnOpened;
         Closing += OnClosing;

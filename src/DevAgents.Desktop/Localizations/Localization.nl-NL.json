@@ -303,6 +303,10 @@
     "ClearSearch": "Zoekopdracht wissen",
     "SelectionCount": "{{count}} geselecteerd",
     "SyncStale": "Gecachte issues · wacht op vernieuwing",
+    "SearchAction": "Zoeken",
+    "SyncPending": "Open issues synchroniseren…",
+    "NoOpenIssues": "Geen open issues in deze repository",
+    "NoMatchingIssues": "Geen open issues komen overeen met de zoekopdracht",
     "SelectForPreparation": "Selecteren voor voorbereiding",
     "SearchHelp": "Probeer is:open, state:open, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 of sort:updated-desc. Combineer termen of sluit ze uit met -.",
     "OpenDetailHint": "Dubbelklik of druk op Enter om de geselecteerde issue te openen",
@@ -351,20 +355,10 @@
   "ProjectSettings": {
     "Tab": "Instellingen",
     "Connection": "Verbinding",
-    "TargetBranchOverride": "Doelbranch overschrijven",
-    "DefaultBranchPlaceholder": "Standaardbranch van repository",
+    "RepositoryDefaultBranch": "Standaardbranch van repository",
     "IssueRefreshInterval": "Vernieuwingsinterval voor Issues (seconden)",
-    "IssueIntake": "Issue-opname",
-    "IssueIntakeHint": "Open Issues die aan alle ingeschakelde voorwaarden voldoen",
     "Assignee": "Toegewezen persoon",
-    "AssigneeConnectedAccount": "Verbonden account",
-    "AssigneeAny": "Elke toegewezen persoon",
-    "SpecificAccountPlaceholder": "Specifiek account",
-    "RequiredLabels": "Vereiste labels",
-    "Milestone": "Mijlpaal",
-    "AnyMilestone": "Elke mijlpaal",
-    "MissingLabel": "Ontbrekend label #{{id}}",
-    "UnavailableId": "Niet beschikbaar #{{id}}"
+    "Milestone": "Mijlpaal"
   },
   "Setup": {
     "Tab": "Configuratie",

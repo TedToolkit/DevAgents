@@ -27,13 +27,25 @@ public sealed class ProjectRelinkReceiptStore
         _directory = Path.GetFullPath(directory);
     }
 
-    internal Task<IAsyncDisposable> ClaimAsync(in CancellationToken cancellationToken)
+    internal async Task<IAsyncDisposable> ClaimAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Directory.CreateDirectory(_directory);
         var path = Path.Combine(_directory, "projects.lock");
         ProjectStoragePaths.RequireOrdinaryFile(path);
-        return Task.FromResult<IAsyncDisposable>(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (DateTimeOffset.UtcNow < deadline)
+            {
+                await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     internal async Task<RelinkReceipt> BeginAsync(string source, string destination, ProjectRegistration registration,

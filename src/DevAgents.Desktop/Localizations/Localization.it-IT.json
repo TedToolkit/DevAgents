@@ -303,6 +303,10 @@
     "ClearSearch": "Cancella ricerca",
     "SelectionCount": "{{count}} selezionati",
     "SyncStale": "Issue in cache · aggiornamento in attesa",
+    "SearchAction": "Cerca",
+    "SyncPending": "Sincronizzazione delle issue aperte…",
+    "NoOpenIssues": "Nessuna issue aperta in questo repository",
+    "NoMatchingIssues": "Nessuna issue aperta corrispondente",
     "SelectForPreparation": "Seleziona per preparare",
     "SearchHelp": "Prova is:open, state:open, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 o sort:updated-desc. Combina i termini o escludili con -.",
     "OpenDetailHint": "Doppio clic o Invio per aprire la issue selezionata",
@@ -351,20 +355,10 @@
   "ProjectSettings": {
     "Tab": "Impostazioni",
     "Connection": "Connessione",
-    "TargetBranchOverride": "Sostituzione branch di destinazione",
-    "DefaultBranchPlaceholder": "Branch predefinito del repository",
+    "RepositoryDefaultBranch": "Branch predefinito del repository",
     "IssueRefreshInterval": "Intervallo aggiornamento Issue (secondi)",
-    "IssueIntake": "Acquisizione Issue",
-    "IssueIntakeHint": "Issue aperte che soddisfano tutte le condizioni abilitate",
     "Assignee": "Assegnatario",
-    "AssigneeConnectedAccount": "Account connesso",
-    "AssigneeAny": "Qualsiasi assegnatario",
-    "SpecificAccountPlaceholder": "Account specifico",
-    "RequiredLabels": "Etichette richieste",
-    "Milestone": "Milestone",
-    "AnyMilestone": "Qualsiasi milestone",
-    "MissingLabel": "Etichetta mancante #{{id}}",
-    "UnavailableId": "Non disponibile #{{id}}"
+    "Milestone": "Milestone"
   },
   "Setup": {
     "Tab": "Configurazione",

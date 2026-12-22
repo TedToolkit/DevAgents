@@ -81,5 +81,8 @@
     <Application.Styles>
         <suki:SukiTheme ThemeColor="Blue" Locale="en-US" />
         <icons:MaterialIconStyles />
+        <Style Selector="FlyoutPresenter, MenuFlyoutPresenter">
+            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
+        </Style>
     </Application.Styles>
 </Application>

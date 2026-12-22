@@ -303,6 +303,10 @@
     "ClearSearch": "Clear search",
     "SelectionCount": "{{count}} selected",
     "SyncStale": "Cached issues · waiting for refresh",
+    "SearchAction": "Search",
+    "SyncPending": "Synchronizing open Issues…",
+    "NoOpenIssues": "No open Issues in this repository",
+    "NoMatchingIssues": "No open Issues match the search",
     "SelectForPreparation": "Select for preparation",
     "SearchHelp": "Try is:open, state:open, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1, or sort:updated-desc. Combine terms or prefix a qualifier with -.",
     "OpenDetailHint": "Double-click or press Enter to open the selected issue",
@@ -351,20 +355,10 @@
   "ProjectSettings": {
     "Tab": "Settings",
     "Connection": "Connection",
-    "TargetBranchOverride": "Target branch override",
-    "DefaultBranchPlaceholder": "Repository default branch",
+    "RepositoryDefaultBranch": "Repository default branch",
     "IssueRefreshInterval": "Issue refresh interval (seconds)",
-    "IssueIntake": "Issue intake",
-    "IssueIntakeHint": "Open Issues matching all enabled conditions",
     "Assignee": "Assignee",
-    "AssigneeConnectedAccount": "Connected account",
-    "AssigneeAny": "Any assignee",
-    "SpecificAccountPlaceholder": "Specific account",
-    "RequiredLabels": "Required labels",
-    "Milestone": "Milestone",
-    "AnyMilestone": "Any milestone",
-    "MissingLabel": "Missing label #{{id}}",
-    "UnavailableId": "Unavailable #{{id}}"
+    "Milestone": "Milestone"
   },
   "Setup": {
     "Tab": "Setup",

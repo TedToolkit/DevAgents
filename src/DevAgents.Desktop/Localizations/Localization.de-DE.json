@@ -303,6 +303,10 @@
     "ClearSearch": "Suche leeren",
     "SelectionCount": "{{count}} ausgewählt",
     "SyncStale": "Zwischengespeicherte Issues · Aktualisierung ausstehend",
+    "SearchAction": "Suchen",
+    "SyncPending": "Offene Issues werden synchronisiert…",
+    "NoOpenIssues": "Keine offenen Issues im Repository",
+    "NoMatchingIssues": "Keine passenden offenen Issues",
     "SelectForPreparation": "Zur Vorbereitung auswählen",
     "SearchHelp": "is:open, state:open, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 oder sort:updated-desc. Begriffe kombinieren oder mit - ausschließen.",
     "OpenDetailHint": "Doppelklick oder Eingabetaste öffnet das ausgewählte Issue",
@@ -351,20 +355,10 @@
   "ProjectSettings": {
     "Tab": "Einstellungen",
     "Connection": "Verbindung",
-    "TargetBranchOverride": "Ziel-Branch überschreiben",
-    "DefaultBranchPlaceholder": "Standard-Branch des Repositorys",
+    "RepositoryDefaultBranch": "Standardbranch des Repositorys",
     "IssueRefreshInterval": "Issue-Aktualisierungsintervall (Sekunden)",
-    "IssueIntake": "Issue-Aufnahme",
-    "IssueIntakeHint": "Offene Issues, die alle aktivierten Bedingungen erfüllen",
     "Assignee": "Zugewiesene Person",
-    "AssigneeConnectedAccount": "Verbundenes Konto",
-    "AssigneeAny": "Beliebige Person",
-    "SpecificAccountPlaceholder": "Bestimmtes Konto",
-    "RequiredLabels": "Erforderliche Labels",
-    "Milestone": "Meilenstein",
-    "AnyMilestone": "Beliebiger Meilenstein",
-    "MissingLabel": "Fehlendes Label #{{id}}",
-    "UnavailableId": "Nicht verfügbar #{{id}}"
+    "Milestone": "Meilenstein"
   },
   "Setup": {
     "Tab": "Einrichtung",

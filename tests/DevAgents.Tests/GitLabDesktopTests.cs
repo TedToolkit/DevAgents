@@ -103,7 +103,8 @@ internal sealed class GitLabDesktopTests
                 fixture.Service.StateChanged += changed;
                 try
                 {
-                    browser.FindControl<ComboBox>("ProjectConnectionSelector")!.SelectedItem = second;
+                    await Assert.That(browser.FindControl<ComboBox>("ProjectConnectionSelector")).IsNull();
+                    await model.ChooseProjectConnectionCommand.ExecuteAsync(second).ConfigureAwait(true);
                     await rebound.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
                 }
                 finally
@@ -145,13 +146,11 @@ internal sealed class GitLabDesktopTests
                     RepositoryPlatform.GitLab, "http://192.168.1.10:8080").ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await fixture.GitLabProvider.DeniedRepositoryRead.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
-                await model.ChooseDefaultConnectionCommand.ExecutionTask!.ConfigureAwait(true);
                 await Assert.That(model.HasConnectedProject).IsFalse();
 
                 await fixture.Service.ConnectAsync("accessible-scope", true, null, CancellationToken.None, null,
                     RepositoryPlatform.GitLab, "http://192.168.1.10:8080").ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
-                await model.ChooseDefaultConnectionCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.HasConnectedProject).IsTrue();
                 await Assert.That(model.HeaderConnection!.Connection.Id)
@@ -303,7 +302,7 @@ internal sealed class GitLabDesktopTests
                 await Assert.That(browser.FindControl<Image>("ProjectAvatarImage")!.Source).IsNotNull();
                 await Assert.That(model.SelectedRepositoryUrl).IsEqualTo(new Uri("http://gitlab.roboticplus.com:2022/robimweld/lilith"));
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
-                await Assert.That(model.VisibleIssues[0].IsCandidate).IsFalse();
+                await Assert.That(model.VisibleIssues[0].IsCandidate).IsTrue();
                 await Assert.That(model.SelectedIssue).IsSameReferenceAs(model.VisibleIssues[0]);
                 await Assert.That(model.IssueStatus).IsEmpty();
 

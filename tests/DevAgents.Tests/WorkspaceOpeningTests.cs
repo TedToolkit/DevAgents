@@ -192,6 +192,43 @@ internal sealed class WorkspaceOpeningTests
     }
 
     [Test]
+    public async Task OpeningRecoversEveryProjectBoundToRemovedConnectionWithoutSelectingProjectsAsync()
+    {
+        using var fixture = new WorkspaceFixture()
+        {
+            DiscoveredCheckouts =
+            [
+                new("repo", [new("origin", "owner/repo"),]),
+                new("other", [new("origin", "owner/other"),]),
+            ],
+        };
+        fixture.RepositoryByName = (name, _) => fixture.Repository with
+        {
+            Id = name == "owner/repo" ? 42 : 43,
+            FullName = name,
+            Description = name,
+        };
+        fixture.RepositoryById = id => fixture.RepositoryByName(id == 42 ? "owner/repo" : "owner/other", "");
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("old-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var prior = fixture.Service.State.Projects.Select(project => project.Registration).ToArray();
+        await Assert.That(prior.Length).IsEqualTo(2);
+        var removed = prior[0].ConnectionId;
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RemoveConnectionAsync(removed, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("new-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var replacement = fixture.Service.State.Connections.Single().Connection.Id;
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.DiscoverAsync(CancellationToken.None).ConfigureAwait(false);
+        var recovered = fixture.Service.State.Projects;
+        await Assert.That(recovered.Select(project => project.Registration.ProjectStateId))
+            .IsEquivalentTo(prior.Select(project => project.ProjectStateId));
+        await Assert.That(recovered.All(project => project.Registration.ConnectionId == replacement
+            && project.Issues.State == IssueSyncState.Fresh && project.Issues.Issues.Count > 0
+            && project.Presentation?.Description == project.Registration.LastKnownFullName)).IsTrue();
+    }
+
+    [Test]
     public async Task BackgroundAttachmentPublishesAllRepositoryDescriptionsBeforeInitialIssueReadsAsync()
     {
         using var fixture = new WorkspaceFixture()

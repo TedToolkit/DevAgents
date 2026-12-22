@@ -102,6 +102,8 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
             var registration = project with
             {
                 ProjectStateId = local?.ProjectStateId ?? (project.ProjectStateId == Guid.Empty ? Guid.NewGuid() : project.ProjectStateId),
+                TargetBranchOverride = null,
+                Intake = IssueIntakeRule.Default,
             };
             desired.Add(registration);
             if (relinking && prior!.ProjectStateId != registration.ProjectStateId)
@@ -358,11 +360,7 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
                 || (manifest.SchemaVersion == 2 && project.ConnectionAccountId is not > 0)
                 || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
                 || string.IsNullOrWhiteSpace(project.LastKnownFullName) || string.IsNullOrWhiteSpace(project.LastKnownDefaultBranch)
-                || string.IsNullOrWhiteSpace(project.RemoteName) || project.Intake?.RequiredLabelIds is null
-                || project.Intake.RequiredLabelIds.Any(id => id <= 0)
-                || project.Intake.MilestoneId is <= 0 || project.Intake.AssigneeId is <= 0
-                || !Enum.IsDefined(project.Intake.AssigneeMode)
-                || (project.Intake.AssigneeMode == AssigneeMode.SpecificAccount && project.Intake.AssigneeId is null)
+                || string.IsNullOrWhiteSpace(project.RemoteName)
                 || !paths.Add(WorkspacePaths.Resolve(root, project.CheckoutPath)))
             {
                 throw new InvalidDataException("Invalid or duplicate project registration.");

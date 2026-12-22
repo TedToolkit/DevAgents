@@ -303,6 +303,10 @@
     "ClearSearch": "Borrar búsqueda",
     "SelectionCount": "{{count}} seleccionados",
     "SyncStale": "Issues en caché · actualización pendiente",
+    "SearchAction": "Buscar",
+    "SyncPending": "Sincronizando issues abiertos…",
+    "NoOpenIssues": "No hay issues abiertos en este repositorio",
+    "NoMatchingIssues": "No hay issues abiertos que coincidan",
     "SelectForPreparation": "Seleccionar para preparar",
     "SearchHelp": "Prueba is:open, state:open, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 o sort:updated-desc. Combina términos o usa - para excluir.",
     "OpenDetailHint": "Doble clic o Intro para abrir la incidencia seleccionada",
@@ -351,20 +355,10 @@
   "ProjectSettings": {
     "Tab": "Configuración",
     "Connection": "Conexión",
-    "TargetBranchOverride": "Anulación de rama destino",
-    "DefaultBranchPlaceholder": "Rama predeterminada del repositorio",
+    "RepositoryDefaultBranch": "Rama predeterminada del repositorio",
     "IssueRefreshInterval": "Intervalo de actualización de Issues (segundos)",
-    "IssueIntake": "Admisión de Issues",
-    "IssueIntakeHint": "Issues abiertos que cumplen todas las condiciones habilitadas",
     "Assignee": "Responsable",
-    "AssigneeConnectedAccount": "Cuenta conectada",
-    "AssigneeAny": "Cualquier responsable",
-    "SpecificAccountPlaceholder": "Cuenta específica",
-    "RequiredLabels": "Etiquetas requeridas",
-    "Milestone": "Hito",
-    "AnyMilestone": "Cualquier hito",
-    "MissingLabel": "Etiqueta faltante #{{id}}",
-    "UnavailableId": "No disponible #{{id}}"
+    "Milestone": "Hito"
   },
   "Setup": {
     "Tab": "Configuración inicial",

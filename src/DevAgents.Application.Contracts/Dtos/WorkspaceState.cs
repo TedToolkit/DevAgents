@@ -11,4 +11,6 @@ public sealed record WorkspaceState(string? Root, WorkspaceManifest? Manifest, I
     IReadOnlyList<ProjectObservation> Projects, IReadOnlyList<GitCheckout> DiscoveredCheckouts)
 {
     public bool IsDiscovering { get; init; }
+
+    public bool IsInitializing { get; init; }
 }

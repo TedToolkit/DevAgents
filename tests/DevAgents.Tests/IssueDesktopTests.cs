@@ -29,6 +29,44 @@ namespace DevAgents.Tests;
 internal sealed class IssueDesktopTests
 {
     [Test]
+    public async Task OpeningAnotherFlyoutDismissesTheCurrentOneAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var first = new Flyout() { Content = new TextBlock() { Text = "First filter", }, };
+            var second = new MenuFlyout();
+            second.Items.Add(new MenuItem() { Header = "Second filter", });
+            PopupCoordinator.Register(first);
+            PopupCoordinator.Register(second);
+            var firstButton = new Button() { Content = "First", Flyout = first, };
+            var secondButton = new Button() { Content = "Second", Flyout = second, };
+            var panel = new StackPanel();
+            panel.Children.Add(firstButton);
+            panel.Children.Add(secondButton);
+            var window = new Window() { Content = panel, };
+            window.Show();
+            try
+            {
+                first.ShowAt(firstButton);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(first.IsOpen).IsTrue();
+                second.ShowAt(secondButton);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(first.IsOpen).IsFalse();
+                await Assert.That(second.IsOpen).IsTrue();
+                await Assert.That(second.OverlayDismissEventPassThrough).IsTrue();
+            }
+            finally
+            {
+                PopupCoordinator.CloseActive();
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task IssueDetailUsesLocalIdentityAndRoutesGuidanceThroughScopedChatAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -85,8 +123,15 @@ internal sealed class IssueDesktopTests
                 completion.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(model.Browser.Search).IsEqualTo("author:issue-author ");
                 await Assert.That(suggestions.IsVisible).IsFalse();
-                model.Browser.Search = "";
+                model.Browser.Search = "nonexistent-query";
                 Dispatcher.UIThread.RunJobs();
+                var searchButton = view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueSearchButton");
+                searchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(model.Browser.VisibleIssues).IsEmpty();
+                model.Browser.Search = "";
+                searchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.VisibleIssues.Count).IsEqualTo(1);
                 var reads = fixture.Reads;
                 var author = list.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Tag, "author"));
                 author.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -143,6 +188,10 @@ internal sealed class IssueDesktopTests
                 back.Command!.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(view.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsFalse();
+                PopupCoordinator.CloseActive();
+                list.Focus();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
                 var check = list.GetVisualDescendants().OfType<CheckBox>().Single();
                 var center = check.TranslatePoint(new Point(check.Bounds.Width / 2, check.Bounds.Height / 2), window);
                 await Assert.That(center).IsNotNull();

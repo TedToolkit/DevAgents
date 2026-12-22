@@ -499,50 +499,16 @@
                 <TabItem Header="{DynamicResource Loc.ProjectSettings.Tab}">
                     <ScrollViewer IsVisible="{Binding HasProject}">
                         <StackPanel Spacing="10" Margin="0,12">
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.Connection}" Classes="section" />
-                            <ComboBox x:Name="ProjectConnectionSelector" ItemsSource="{Binding ProjectConnections}" SelectedItem="{Binding ProjectConnection}"
-                                      PlaceholderText="{DynamicResource Loc.Workspace.SelectConnection}" HorizontalAlignment="Stretch">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="dto:ConnectionObservation">
-                                        <views:ConnectionAccountView ShowProviderDetails="False" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <Button Content="{DynamicResource Loc.Connection.Manage}" Command="{Binding ManageConnectionsCommand}" HorizontalAlignment="Left" />
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.TargetBranchOverride}" />
-                            <TextBox Text="{Binding TargetBranch, UpdateSourceTrigger=LostFocus}" PlaceholderText="{DynamicResource Loc.ProjectSettings.DefaultBranchPlaceholder}" />
                             <TextBlock Text="{DynamicResource Loc.ProjectSettings.IssueRefreshInterval}" />
-                            <TextBox Text="{Binding Interval, UpdateSourceTrigger=LostFocus}" />
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.IssueIntake}" Classes="section" Margin="0,10,0,0" />
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.IssueIntakeHint}" Classes="muted" />
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.Assignee}" />
-                            <ComboBox ItemsSource="{Binding AssigneeModeOptions}" SelectedItem="{Binding SelectedAssigneeMode}" HorizontalAlignment="Stretch" />
-                            <ComboBox ItemsSource="{Binding Assignees}" SelectedItem="{Binding SelectedAssignee}"
-                                      PlaceholderText="{DynamicResource Loc.ProjectSettings.SpecificAccountPlaceholder}" HorizontalAlignment="Stretch">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="models:WorkspaceChoice"><TextBlock Text="{Binding Title}" /></DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.RequiredLabels}" />
-                            <ItemsControl ItemsSource="{Binding Labels}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:WorkspaceLabelOption">
-                                        <CheckBox Content="{Binding Title}" IsChecked="{Binding Selected}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.Milestone}" />
-                            <ComboBox ItemsSource="{Binding Milestones}" SelectedItem="{Binding SelectedMilestone}" HorizontalAlignment="Stretch">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="models:WorkspaceChoice"><TextBlock Text="{Binding Title}" /></DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-
+                            <TextBox Text="{Binding Interval, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding HasConnectedProject}" />
+                            <TextBlock Text="{Binding IssueStatus}" IsVisible="{Binding !HasConnectedProject}" Classes="muted" TextWrapping="Wrap" />
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.Setup.Tab}">
                     <StackPanel Spacing="10" Margin="0,12">
+                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.RepositoryDefaultBranch}" Classes="section" />
+                        <TextBlock Text="{Binding SelectedProject.Registration.LastKnownDefaultBranch}" />
                         <TextBlock Text="{DynamicResource Loc.Setup.EngineeringGuidance}" Classes="section" />
                         <TextBlock Text="{Binding GuidanceStatus}" Classes="muted" TextWrapping="Wrap" />
                         <ItemsControl ItemsSource="{Binding SelectedProject.Guidance.Files}">

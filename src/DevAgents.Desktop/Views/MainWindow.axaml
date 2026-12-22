@@ -24,7 +24,7 @@
             <Button Classes="WindowControlsButton" Command="{Binding ToggleNavigationCommand}" IsVisible="{Binding Browser.IsOpen}" ToolTip.Tip="{DynamicResource Loc.Menu.ToggleProjectNavigation}">
                 <icons:MaterialIcon Kind="Menu" Width="17" Height="17" />
             </Button>
-            <Button Classes="WindowControlsButton" ToolTip.Tip="{DynamicResource Loc.Menu.MainMenu}" AutomationProperties.Name="{DynamicResource Loc.Menu.MainMenuName}" Padding="0">
+            <Button x:Name="MainMenuButton" Classes="WindowControlsButton" ToolTip.Tip="{DynamicResource Loc.Menu.MainMenu}" AutomationProperties.Name="{DynamicResource Loc.Menu.MainMenuName}" Padding="0">
                 <controls:DevAgentsLogo x:Name="TitleBarLogo" Width="22" Height="22" VerticalAlignment="Center" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedLeft">
@@ -44,7 +44,7 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
-            <Button Classes="breadcrumb" ToolTip.Tip="{Binding Browser.RootDirectory}" AutomationProperties.Name="{DynamicResource Loc.Menu.WorkspaceMenuName}" IsVisible="{Binding Browser.IsOpen}">
+            <Button x:Name="WorkspaceMenuButton" Classes="breadcrumb" ToolTip.Tip="{Binding Browser.RootDirectory}" AutomationProperties.Name="{DynamicResource Loc.Menu.WorkspaceMenuName}" IsVisible="{Binding Browser.IsOpen}">
                 <TextBlock Text="{Binding Browser.Title}" FontFamily="Segoe UI" FontSize="14"
                            Foreground="{DynamicResource PrototypeDetailTextBrush}" />
                 <Button.Flyout>

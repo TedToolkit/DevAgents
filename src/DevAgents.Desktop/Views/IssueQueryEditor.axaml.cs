@@ -5,11 +5,13 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 
 using DevAgents.Desktop.Services;
@@ -43,6 +45,7 @@ internal sealed partial class IssueQueryEditor : UserControl
 
     private void QueryFocused(object? sender, RoutedEventArgs args)
     {
+        PopupCoordinator.CloseActive();
         if (_appliedQuery == IssueSearchBox.Text)
         {
             return;
@@ -72,7 +75,15 @@ internal sealed partial class IssueQueryEditor : UserControl
             return;
         }
 
-        var suggestions = IssueQuery.Suggest(IssueSearchBox.Text ?? "", IssueSearchBox.CaretIndex, model.IssueQueryOptions);
+        var query = IssueSearchBox.Text ?? "";
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            QuerySuggestions.ItemsSource = Array.Empty<IssueQuerySuggestion>();
+            QuerySuggestions.IsVisible = false;
+            return;
+        }
+
+        var suggestions = IssueQuery.Suggest(query, IssueSearchBox.CaretIndex, model.IssueQueryOptions);
         QuerySuggestions.ItemsSource = suggestions;
         QuerySuggestions.SelectedIndex = -1;
         QuerySuggestions.IsVisible = suggestions.Count > 0;
@@ -80,6 +91,13 @@ internal sealed partial class IssueQueryEditor : UserControl
 
     private void QueryKeyDown(object? sender, KeyEventArgs args)
     {
+        if (args.Key == Key.Enter && (!QuerySuggestions.IsVisible || QuerySuggestions.SelectedItem is not IssueQuerySuggestion))
+        {
+            ApplySearch();
+            args.Handled = true;
+            return;
+        }
+
         if (!QuerySuggestions.IsVisible)
         {
             return;
@@ -169,7 +187,11 @@ internal sealed partial class IssueQueryEditor : UserControl
         panel.Children.Add(input);
         panel.Children.Add(list);
         panel.Children.Add(empty);
-        var flyout = new Flyout() { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft, };
+        var background = Avalonia.Application.Current?.TryGetResource("PrototypePanelBrush", ActualThemeVariant, out var value) == true
+            && value is IBrush brush ? brush : Brushes.White;
+        var border = new Border() { Background = background, Padding = new(10), CornerRadius = new(8), Child = panel, };
+        var flyout = new Flyout() { Content = border, Placement = PlacementMode.BottomEdgeAlignedRight, };
+        PopupCoordinator.Register(flyout);
         input.TextChanged += (_, _) =>
         {
             var matches = options.Where(option => option.Value.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -198,6 +220,24 @@ internal sealed partial class IssueQueryEditor : UserControl
         }
 
         model.Search = IssueQuery.Remove(model.Search, chip.Token);
+    }
+
+    private void SearchClicked(object? sender, RoutedEventArgs args)
+    {
+        ApplySearch();
+    }
+
+    private void ApplySearch()
+    {
+        PopupCoordinator.CloseActive();
+        QuerySuggestions.IsVisible = false;
+        if (DataContext is not WorkspaceBrowserViewModel model)
+        {
+            return;
+        }
+
+        _appliedQuery = model.Search;
+        model.ApplyIssueSearchCommand.Execute(null);
     }
 
     private void ClearQuery(object? sender, RoutedEventArgs args)

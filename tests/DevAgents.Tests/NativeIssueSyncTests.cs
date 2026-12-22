@@ -27,7 +27,7 @@ internal sealed class NativeIssueSyncTests
         var identity = await fixture.RegisterAsync().ConfigureAwait(false);
         var project = fixture.Service.State.Projects[0].Registration;
         var issue = fixture.Issues[0];
-        var same = IssueIntake.Observe([issue, issue,], project, 7);
+        var same = IssueIntake.Observe([issue, issue,], project);
         await Assert.That(same.Count).IsEqualTo(1);
         await Assert.That(IssueIntake.Revision(issue, 42))
             .IsEqualTo("v1:1970-01-01T00:00:00.0000000Z:00e53e711bfb6247b006099cd5da3bbe4555bd3fb67637774a67eb233a913778");

@@ -175,7 +175,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                     ? entry.Issues with { State = IssueSyncState.Stale, }
                     : entry.Issues;
                 staleIssues = staleIssues with { Issues = staleIssues.Issues.Where(issue => issue.Issue.IsOpen).ToArray(), };
-                slot.Observation = new(project, entry.Guidance, Reevaluate(staleIssues, project, connection.AccountId),
+                slot.Observation = new(project, entry.Guidance, Reevaluate(staleIssues),
                     entry.Diagnostic)
                 { Presentation = entry.Presentation, };
                 slot.CredentialId = connection.CredentialId;
@@ -386,6 +386,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         {
             await change().ConfigureAwait(false);
             await ReloadCatalogAsync(cancellationToken, true).ConfigureAwait(false);
+            if (_document is { } document)
+            {
+                _ = ScheduleAttachmentAsync(document.Manifest);
+            }
         }
         finally
         {
@@ -610,9 +614,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             {
                 ConnectionId = registration.ConnectionId,
                 ConnectionAccountId = registration.ConnectionAccountId,
-                TargetBranchOverride = string.IsNullOrWhiteSpace(registration.TargetBranchOverride)
-                    ? null : registration.TargetBranchOverride,
-                Intake = registration.Intake,
+                TargetBranchOverride = null,
+                Intake = IssueIntakeRule.Default,
                 IssueSyncIntervalSeconds = registration.IssueSyncIntervalSeconds,
             };
             var projectProvider = Provider(old.Identity.Provider);
@@ -628,14 +631,6 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 {
                     throw new InvalidOperationException("The new connection cannot verify the registered repository.");
                 }
-            }
-
-            if (old.TargetBranchOverride != changed.TargetBranchOverride && changed.TargetBranchOverride is { } target)
-            {
-                var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
-                await projectProvider
-                    .GetTargetRevisionAsync(old.Identity.ApiBaseUri, old.Identity.RepositoryId, target, token, cancellationToken)
-                    .ConfigureAwait(false);
             }
 
             var authority = await RequireCurrentConnectionAsync(connection, cancellationToken).ConfigureAwait(false);
@@ -661,7 +656,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 slot.Observation = slot.Observation with
                 {
                     Registration = changed,
-                    Issues = Reevaluate(issues, changed, connection.AccountId),
+                    Issues = Reevaluate(issues),
                 };
                 slot.Due = (issues.FinishedAt ?? DateTimeOffset.UtcNow).AddSeconds(changed.IssueSyncIntervalSeconds);
             }
@@ -797,7 +792,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         var issues = slot.Observation.Issues;
         if (issues.State == IssueSyncState.Fresh && slot.Due <= now)
         {
-            issues = Reevaluate(issues with { State = IssueSyncState.Stale, }, project, connection.AccountId);
+            issues = Reevaluate(issues with { State = IssueSyncState.Stale, });
         }
 
         slot.Observation = slot.Observation with { IsRefreshing = true, Issues = issues, };
@@ -970,7 +965,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                     }
 
                     accumulated.AddRange(batch.Where(issue => issue.IsOpen));
-                    observed = IssueIntake.Observe(accumulated, project, connection.AccountId);
+                    observed = IssueIntake.Observe(accumulated, project);
                     if (prior.FinishedAt is null)
                     {
                         await PublishObservationAsync(slot, project, connection, current => current with
@@ -1138,7 +1133,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
             }
 
-            var currentObservation = Reevaluate(observation, registration, connection.AccountId);
+            var currentObservation = Reevaluate(observation);
             if (objectClaim is not null && registration.ProjectStateId == project.ProjectStateId
                 && registration.CheckoutPath == project.CheckoutPath)
             {
@@ -1244,7 +1239,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 throw new InvalidOperationException("The selected Git remote no longer identifies this repository.");
             }
 
-            var branch = project.TargetBranchOverride ?? repository.DefaultBranch;
+            var branch = repository.DefaultBranch;
             var revision = await projectProvider
                 .GetTargetRevisionAsync(project.Identity.ApiBaseUri, repository.Id, branch, token, cancellationToken)
                 .ConfigureAwait(false);
@@ -1331,7 +1326,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 return;
             }
 
-            var authority = await _connections.TryClaimCurrentAsync(connection, cancellationToken).ConfigureAwait(false);
+            var authority = await WaitForCurrentConnectionAsync(connection, cancellationToken).ConfigureAwait(false);
             if (authority is null)
             {
                 await ReloadCatalogAsync(cancellationToken, tolerateUnavailable: true).ConfigureAwait(false);
@@ -1480,15 +1475,21 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
 
         Publish();
+        if (_document is not { } document)
+        {
+            return;
+        }
+
+        _ = ScheduleAttachmentAsync(document.Manifest);
     }
 
-    private static IssueObservation Reevaluate(IssueObservation issues, ProjectRegistration registration, long accountId)
+    private static IssueObservation Reevaluate(IssueObservation issues)
     {
         return issues with
         {
             Issues = issues.Issues.Select(item => item with
             {
-                IsCandidate = issues.State == IssueSyncState.Fresh && IssueIntake.Matches(item.Issue, registration.Intake, accountId),
+                IsCandidate = issues.State == IssueSyncState.Fresh && item.Issue.IsOpen,
             }).ToArray(),
         };
     }
@@ -1552,30 +1553,45 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         _document = null;
     }
 
-    private bool HasUnlinkedMatchingCheckouts(WorkspaceManifest manifest, CatalogConnection? specificConnection = null)
+    private bool HasPendingConnections(WorkspaceManifest manifest, CatalogConnection? specificConnection)
     {
         var linked = manifest.Projects.Select(project => project.CheckoutPath).ToHashSet(StringComparer.Ordinal);
-        return _discovered.Any(item => !linked.Contains(item.RelativePath)
-            && (specificConnection is null ? _catalog.Connections.Any(connection => MatchesCheckout(item, connection))
-                : MatchesCheckout(item, specificConnection)));
+        var connections = specificConnection is null ? _catalog.Connections : [specificConnection,];
+        return connections.Any(connection => manifest.Projects.Any(project => NeedsConnection(project, connection))
+            || _discovered.Any(item => !linked.Contains(item.RelativePath) && MatchesCheckout(item, connection)));
+    }
+
+    private bool NeedsConnection(ProjectRegistration project, CatalogConnection connection)
+    {
+        return _connected.Contains(connection.Id) && connection.Provider == project.Identity.Provider
+            && connection.ApiBaseUri == project.Identity.ApiBaseUri
+            && (connection.Id != project.ConnectionId || connection.AccountId == project.ConnectionAccountId)
+            && (BoundConnection(project) is null || !_connected.Contains(project.ConnectionId));
     }
 
     private Task ScheduleAttachmentAsync(WorkspaceManifest manifest, CatalogConnection? connection = null)
     {
         _nextAttachmentAttempt = DateTimeOffset.UtcNow.AddMinutes(5);
-        if (_workspaceCancellation is not { } cancellation || !HasUnlinkedMatchingCheckouts(manifest, connection))
+        if (_workspaceCancellation is not { } cancellation)
         {
             return Task.CompletedTask;
         }
 
+        var pending = HasPendingConnections(manifest, connection);
         if (_attachmentFlight is { IsCompleted: false, } active)
         {
-            _attachmentRequested = true;
+            _attachmentRequested |= pending;
             return active;
+        }
+
+        if (!pending)
+        {
+            return Task.CompletedTask;
         }
 
         _attachmentFlight = AttachInBackgroundAsync(cancellation.Token);
         TrackFlight(_attachmentFlight);
+        Publish();
         return _attachmentFlight;
     }
 
@@ -1603,6 +1619,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         {
             string root;
             GitCheckout[] matchingCheckouts;
+            ProjectRegistration[] disconnectedProjects;
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -1616,13 +1633,14 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 matchingCheckouts = _discovered
                     .Where(item => !linked.Contains(item.RelativePath) && MatchesCheckout(item, connection))
                     .ToArray();
+                disconnectedProjects = _document.Manifest.Projects.Where(project => NeedsConnection(project, connection)).ToArray();
             }
             finally
             {
                 _gate.Release();
             }
 
-            if (matchingCheckouts.Length == 0)
+            if (matchingCheckouts.Length == 0 && disconnectedProjects.Length == 0)
             {
                 return;
             }
@@ -1640,6 +1658,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             var projectProvider = Provider(connection.Provider);
+            if (!await RecoverProjectConnectionsAsync(root, disconnectedProjects, connection, projectProvider, token, cancellationToken)
+                .ConfigureAwait(false))
+            {
+                return;
+            }
+
             foreach (var checkout in matchingCheckouts)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -1674,7 +1698,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                         UpdateDiscovered(inspected);
                         var manifest = RequireManifest();
                         await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
-                        var authority = await _connections.TryClaimCurrentAsync(connection, cancellationToken).ConfigureAwait(false);
+                        var authority = await WaitForCurrentConnectionAsync(connection, cancellationToken).ConfigureAwait(false);
                         if (authority is null)
                         {
                             return;
@@ -1742,6 +1766,94 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             or InvalidDataException or HttpRequestException)
         {
             LogConnectionFailed(exception.GetType().Name);
+        }
+    }
+
+    private async Task<bool> RecoverProjectConnectionsAsync(string root, ProjectRegistration[] projects, CatalogConnection connection,
+        IProjectProvider provider, string token, CancellationToken cancellationToken)
+    {
+        var verified = new List<(ProjectRegistration Project, NativeRepository Repository)>();
+        foreach (var project in projects)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var repository = await provider.GetRepositoryAsync(project.Identity.ApiBaseUri, project.Identity.RepositoryId, token,
+                    cancellationToken).ConfigureAwait(false);
+                if (repository.Id == project.Identity.RepositoryId)
+                {
+                    verified.Add((project, repository));
+                }
+            }
+            catch (ProviderReadException exception)
+            {
+                LogSynchronizationRejected(project.Identity.RepositoryId, exception.AuthorityInvalid, exception.Transient);
+                if (exception.AuthorityInvalid)
+                {
+                    await MarkCheckoutsDiagnosticAsync(root, [], exception.Message, true, connection, cancellationToken)
+                        .ConfigureAwait(false);
+                    return false;
+                }
+
+                if (exception.Transient)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (verified.Count == 0)
+        {
+            return true;
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_root != root || _document is null || cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            var authority = await WaitForCurrentConnectionAsync(connection, cancellationToken).ConfigureAwait(false);
+            if (authority is null)
+            {
+                return false;
+            }
+
+            await using var lifetime = authority.ConfigureAwait(false);
+            var manifest = RequireManifest();
+            var replacements = verified.Where(item => manifest.Projects.Any(current => current == item.Project
+                && NeedsConnection(current, connection))).ToDictionary(item => item.Project.Identity, item => item);
+            if (replacements.Count == 0)
+            {
+                return true;
+            }
+
+            var registrations = manifest.Projects.Select(project => replacements.TryGetValue(project.Identity, out var item)
+                ? project with
+                {
+                    ConnectionId = connection.Id,
+                    ConnectionAccountId = connection.AccountId,
+                    LastKnownOwnerId = item.Repository.OwnerId,
+                    LastKnownFullName = item.Repository.FullName,
+                    LastKnownDefaultBranch = item.Repository.DefaultBranch,
+                } : project).ToArray();
+            await SaveAsync(manifest with { Projects = registrations, }, cancellationToken).ConfigureAwait(false);
+            foreach (var project in registrations.Where(project => replacements.ContainsKey(project.Identity)))
+            {
+                ReplaceSlot(project);
+                var slot = _slots[project.Identity];
+                slot.DeferContent = true;
+                SeedPresentation(slot, connection, replacements[project.Identity].Repository, token);
+            }
+
+            Publish();
+            return true;
+        }
+        finally
+        {
+            ReleaseGate();
         }
     }
 
@@ -1835,6 +1947,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                     }
 
                     _attachmentFlight = null;
+                    Publish();
                     break;
                 }
                 finally
@@ -1845,7 +1958,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
             await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested
+            && exception is OperationCanceledException or ObjectDisposedException)
         {
             // Workspace closed or reopened before background attachment finished.
         }
@@ -1934,8 +2048,30 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private async Task<IConnectionCatalogClaim> RequireCurrentConnectionAsync(CatalogConnection connection,
         CancellationToken cancellationToken)
     {
-        return await _connections.TryClaimCurrentAsync(connection, cancellationToken).ConfigureAwait(false)
+        return await WaitForCurrentConnectionAsync(connection, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("The repository Connection changed or is busy. Select it again.");
+    }
+
+    private async Task<IConnectionCatalogClaim?> WaitForCurrentConnectionAsync(CatalogConnection connection,
+        CancellationToken cancellationToken)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            var claim = await _connections.TryClaimCurrentAsync(connection, cancellationToken).ConfigureAwait(false);
+            if (claim is not null)
+            {
+                return claim;
+            }
+
+            if (DateTimeOffset.UtcNow >= deadline
+                || !await _connections.IsCurrentAsync(connection, cancellationToken).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task ReloadCatalogAsync(CancellationToken cancellationToken, bool force = false, bool tolerateUnavailable = false)
@@ -2076,7 +2212,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         { Profile = item.Profile, }).ToArray();
         Volatile.Write(ref _state, new(_root, _document?.Manifest, connections,
             _slots.Values.Select(item => item.Observation).ToArray(), _discovered)
-        { IsDiscovering = _isDiscovering, });
+        {
+            IsDiscovering = _isDiscovering,
+            IsInitializing = _attachmentFlight is { IsCompleted: false, } || _slots.Values.Any(slot => slot.Observation.IsRefreshing),
+        });
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -2122,10 +2261,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
             var issues = await Provider(identity.Provider)
                 .ListIssuesAsync(identity.ApiBaseUri, identity.RepositoryId, token, cancellationToken).ConfigureAwait(false);
-            var fresh = IssueIntake.Observe(issues, registration, connection.AccountId);
+            var fresh = IssueIntake.Observe(issues, registration);
             var sources = SelectSources(fresh, selection);
             var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
-            var target = await ReadBranchAsync(directory, identity, registration.TargetBranchOverride ?? repository.DefaultBranch,
+            var target = await ReadBranchAsync(directory, identity, repository.DefaultBranch,
                 token, cancellationToken).ConfigureAwait(false);
             return new(manifest.WorkspaceId, root, registration, document.Revision, slot, Fingerprint(token), connection.CredentialId,
                 directory, sources, target);
@@ -2168,7 +2307,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
             var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
             var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
-            var branch = targetBranch ?? registration.TargetBranchOverride ?? repository.DefaultBranch;
+            var branch = targetBranch ?? repository.DefaultBranch;
             IReadOnlyDictionary<string, string> guidance = new Dictionary<string, string>();
             string? targetRevision = null;
             if (includeGuidance)
@@ -2355,7 +2494,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             var repository = await VerifyRepositoryAsync(context.Root, registration, token, cancellationToken).ConfigureAwait(false);
-            if ((registration.TargetBranchOverride ?? repository.DefaultBranch) != context.Target.Branch)
+            if (repository.DefaultBranch != context.Target.Branch)
             {
                 throw new InvalidOperationException("The default target changed during preparation.");
             }
@@ -2363,7 +2502,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var issues = await Provider(registration.Identity.Provider)
                 .ListIssuesAsync(registration.Identity.ApiBaseUri, registration.Identity.RepositoryId, token, cancellationToken)
                 .ConfigureAwait(false);
-            var fresh = IssueIntake.Observe(issues, registration, connection.AccountId);
+            var fresh = IssueIntake.Observe(issues, registration);
             var sources = SelectSources(fresh, context.Sources.Select(item => item.Reference).ToArray());
             return await action(token, sources, cancellationToken).ConfigureAwait(false);
         }

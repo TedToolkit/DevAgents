@@ -303,6 +303,10 @@
     "ClearSearch": "Effacer la recherche",
     "SelectionCount": "{{count}} sélectionnés",
     "SyncStale": "Issues en cache · actualisation en attente",
+    "SearchAction": "Rechercher",
+    "SyncPending": "Synchronisation des issues ouvertes…",
+    "NoOpenIssues": "Aucune issue ouverte dans ce dépôt",
+    "NoMatchingIssues": "Aucune issue ouverte correspondante",
     "SelectForPreparation": "Sélectionner pour préparer",
     "SearchHelp": "Essayez is:open, state:open, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 ou sort:updated-desc. Combinez les termes ou inversez un critère avec -.",
     "OpenDetailHint": "Double-cliquez ou appuyez sur Entrée pour ouvrir l’Issue",
@@ -351,20 +355,10 @@
   "ProjectSettings": {
     "Tab": "Paramètres",
     "Connection": "Connexion",
-    "TargetBranchOverride": "Remplacement de la branche cible",
-    "DefaultBranchPlaceholder": "Branche par défaut du dépôt",
+    "RepositoryDefaultBranch": "Branche par défaut du dépôt",
     "IssueRefreshInterval": "Intervalle d'actualisation des Issues (secondes)",
-    "IssueIntake": "Admission des Issues",
-    "IssueIntakeHint": "Issues ouvertes satisfaisant toutes les conditions activées",
     "Assignee": "Responsable",
-    "AssigneeConnectedAccount": "Compte connecté",
-    "AssigneeAny": "N'importe quel responsable",
-    "SpecificAccountPlaceholder": "Compte spécifique",
-    "RequiredLabels": "Étiquettes requises",
-    "Milestone": "Jalon",
-    "AnyMilestone": "N'importe quel jalon",
-    "MissingLabel": "Étiquette manquante #{{id}}",
-    "UnavailableId": "Indisponible #{{id}}"
+    "Milestone": "Jalon"
   },
   "Setup": {
     "Tab": "Configuration",

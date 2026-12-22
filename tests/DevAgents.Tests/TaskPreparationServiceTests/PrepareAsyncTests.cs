@@ -25,7 +25,7 @@ internal sealed class PrepareAsyncTests
         fixture.Issues = fixture.Issues.Select(issue => issue with { Assignees = [], }).ToArray();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
-        await Assert.That(source.IsCandidate).IsFalse();
+        await Assert.That(source.IsCandidate).IsTrue();
         var runtimeFixture = CreateRuntime(source);
         using var runtime = runtimeFixture.CreateService();
         var agents = runtimeFixture.CreateWorkflow(runtime);
@@ -242,7 +242,7 @@ internal sealed class PrepareAsyncTests
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         try
         {
-            var registration = fixture.Service.State.Projects.Single().Registration with { TargetBranchOverride = "release", };
+            var registration = fixture.Service.State.Projects.Single().Registration with { IssueSyncIntervalSeconds = 120, };
             await fixture.Service.UpdateSettingsAsync(registration, CancellationToken.None).ConfigureAwait(false);
         }
         finally

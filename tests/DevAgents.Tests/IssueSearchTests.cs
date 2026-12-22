@@ -25,6 +25,8 @@ internal sealed class IssueSearchTests
         var closed = issue with { Id = 92, Number = 9, State = "closed", IssueType = "Task", Assignees = [], };
         ObservedIssue[] issues = [new(issue, "first", false), new(closed, "second", false),];
 
+        await Assert.That(IssueSearch.Apply(issues, [], "", "owner").Count).IsEqualTo(2);
+        await Assert.That(IssueSearch.Apply(issues, [], "   ", "owner").Count).IsEqualTo(2);
         var matching = IssueSearch.Apply(issues, [], "is:open label:\"help wanted\" type:Bug assignee:@me \"shared pipeline\"", "owner");
         await Assert.That(matching.Single().Issue.Number).IsEqualTo(8);
         await Assert.That(IssueSearch.Apply(issues, [], "state:closed no:assignee -type:Bug", "owner").Single().Issue.Number)

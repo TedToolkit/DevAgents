@@ -303,6 +303,10 @@
     "ClearSearch": "検索をクリア",
     "SelectionCount": "{{count}} 件選択中",
     "SyncStale": "キャッシュ済み Issue · 更新待ち",
+    "SearchAction": "検索",
+    "SyncPending": "未解決の Issue を同期中…",
+    "NoOpenIssues": "このリポジトリに未解決の Issue はありません",
+    "NoMatchingIssues": "検索条件に一致する未解決の Issue はありません",
     "SelectForPreparation": "準備する項目を選択",
     "SearchHelp": "is:open、state:open、label:\"bug fix\"、author:octocat、assignee:@me、type:Bug, milestone:v1、sort:updated-desc を組み合わせ、- で除外できます。",
     "OpenDetailHint": "ダブルクリックまたは Enter で選択した Issue を開く",
@@ -351,20 +355,10 @@
   "ProjectSettings": {
     "Tab": "設定",
     "Connection": "接続",
-    "TargetBranchOverride": "ターゲットブランチの上書き",
-    "DefaultBranchPlaceholder": "リポジトリの既定ブランチ",
+    "RepositoryDefaultBranch": "リポジトリの既定ブランチ",
     "IssueRefreshInterval": "Issue 更新間隔（秒）",
-    "IssueIntake": "Issue 取り込み",
-    "IssueIntakeHint": "有効なすべての条件を満たすオープン Issue",
     "Assignee": "担当者",
-    "AssigneeConnectedAccount": "接続済みアカウント",
-    "AssigneeAny": "すべての担当者",
-    "SpecificAccountPlaceholder": "特定のアカウント",
-    "RequiredLabels": "必須ラベル",
-    "Milestone": "マイルストーン",
-    "AnyMilestone": "すべてのマイルストーン",
-    "MissingLabel": "不足ラベル #{{id}}",
-    "UnavailableId": "利用不可 #{{id}}"
+    "Milestone": "マイルストーン"
   },
   "Setup": {
     "Tab": "セットアップ",

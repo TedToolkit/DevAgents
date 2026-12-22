@@ -303,6 +303,10 @@
     "ClearSearch": "Очистить поиск",
     "SelectionCount": "Выбрано {{count}}",
     "SyncStale": "Задачи из кеша · ожидается обновление",
+    "SearchAction": "Поиск",
+    "SyncPending": "Синхронизация открытых задач…",
+    "NoOpenIssues": "В репозитории нет открытых задач",
+    "NoMatchingIssues": "Нет открытых задач, соответствующих поиску",
     "SelectForPreparation": "Выбрать для подготовки",
     "SearchHelp": "Используйте is:open, state:open, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 или sort:updated-desc. Объединяйте условия или исключайте их через -.",
     "OpenDetailHint": "Двойной щелчок или Enter открывает выбранный Issue",
@@ -351,20 +355,10 @@
   "ProjectSettings": {
     "Tab": "Настройки",
     "Connection": "Подключение",
-    "TargetBranchOverride": "Переопределение целевой ветки",
-    "DefaultBranchPlaceholder": "Ветка репозитория по умолчанию",
+    "RepositoryDefaultBranch": "Ветка репозитория по умолчанию",
     "IssueRefreshInterval": "Интервал обновления Issue (секунды)",
-    "IssueIntake": "Отбор Issue",
-    "IssueIntakeHint": "Открытые Issue, соответствующие всем включенным условиям",
     "Assignee": "Исполнитель",
-    "AssigneeConnectedAccount": "Подключенный аккаунт",
-    "AssigneeAny": "Любой исполнитель",
-    "SpecificAccountPlaceholder": "Указанный аккаунт",
-    "RequiredLabels": "Обязательные метки",
-    "Milestone": "Этап",
-    "AnyMilestone": "Любой этап",
-    "MissingLabel": "Отсутствующая метка #{{id}}",
-    "UnavailableId": "Недоступно #{{id}}"
+    "Milestone": "Этап"
   },
   "Setup": {
     "Tab": "Настройка",
