@@ -42,8 +42,8 @@
             <Setter Property="Foreground" Value="{DynamicResource PrototypeAccentTextBrush}" />
         </Style>
         <Style Selector="Button.primary">
-            <Setter Property="Background" Value="#2563D5" />
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource PrototypePrimaryActionBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeActionForegroundBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="15,9" />
         </Style>
@@ -54,9 +54,7 @@
             <Setter Property="Padding" Value="3,2" />
             <Setter Property="MinHeight" Value="0" />
         </Style>
-        <Style Selector="Button.nav, Button.primary, Button.breadcrumb, Button.issueTitle, Button.issueMetadata, Button.issueLabel, Button.queryChip, CheckBox.issueCheck">
-            <Setter Property="Cursor" Value="Hand" />
-        </Style>
+
         <Style Selector="Button.breadcrumb:pointerover, Button.issueMetadata:pointerover, Button.queryChip:pointerover">
             <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
         </Style>
@@ -88,8 +86,8 @@
             <Setter Property="BorderBrush" Value="{DynamicResource PrototypeDangerTextBrush}" />
         </Style>
         <Style Selector="Button.dangerAction">
-            <Setter Property="Background" Value="#B63838" />
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource PrototypeDangerActionBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeActionForegroundBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="15,9" />
         </Style>
@@ -109,8 +107,24 @@
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
         </Style>
-        <Style Selector="TreeViewItem:selected">
-            <Setter Property="Foreground" Value="White" />
+        <Style Selector="TreeView.navigationTree TreeViewItem /template/ Border#SelectionBorder">
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem /template/ Border#SelectionBorder:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem:selected /template/ Border#SelectionBorder, TreeView.navigationTree TreeViewItem:selected /template/ Border#SelectionBorder:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem:selected">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem:disabled /template/ Border#SelectionBorder">
+            <Setter Property="Cursor" Value="Arrow" />
         </Style>
         <Style Selector="TreeView.navigationTree">
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />

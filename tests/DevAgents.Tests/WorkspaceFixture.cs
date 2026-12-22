@@ -136,11 +136,17 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public string? GuidanceTextOverride { get; set; }
 
+    public TaskCompletionSource? DiscoveryGate { get; set; }
+
+    public TaskCompletionSource DiscoveryStarted { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public TaskCompletionSource? IssueGate { get; set; }
 
     public TaskCompletionSource IssueStarted { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public int Reads { get; private set; }
+
+    public int ChoiceReads { get; private set; }
 
     public int AccountVerificationReads
     {
@@ -338,6 +344,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
+        ChoiceReads++;
         return Task.FromResult(new IssueChoices([new(7, "owner"),], [new(3, "bug", "123456"),], []));
     }
 
@@ -354,8 +361,19 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.FromResult(WorkspacePaths.Resolve(root, "."));
     }
 
+    public Task<IReadOnlyList<GitCheckout>> PreviewAsync(string root, CancellationToken cancellationToken)
+    {
+        return new GitCheckoutInspector().PreviewAsync(root, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
     {
+        DiscoveryStarted.TrySetResult();
+        if (DiscoveryGate is { } gate)
+        {
+            await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         var simulated = WorkspacePaths.Resolve(root, ".") == WorkspacePaths.Resolve(Root, ".")
             ? DiscoveredCheckouts ?? (DiscoverCheckout ? [new("repo", Remotes()),] : []) : [];
         foreach (var checkout in simulated)

@@ -153,14 +153,20 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
     private async void OpenIssue(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel model
-            || (model.IsIssueDetailOpen ? model.IssueDetailSource : model.SelectedIssue)?.Issue.Url is not { } url
-            || !CanOpenIssueUrl(url, model.SelectedProject)
+        if (DataContext is not WorkspaceBrowserViewModel model)
+        {
+            return;
+        }
+
+        var issue = (sender as Button)?.DataContext as ObservedIssue
+            ?? (model.IsIssueDetailOpen ? model.IssueDetailSource : model.SelectedIssue);
+        if (issue?.Issue.Url is not { } url || !CanOpenIssueUrl(url, model.SelectedProject)
             || TopLevel.GetTopLevel(this) is not { } top)
         {
             return;
         }
 
+        args.Handled = true;
         await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
     }
 }

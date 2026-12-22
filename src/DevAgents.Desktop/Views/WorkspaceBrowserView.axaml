@@ -257,11 +257,15 @@
                                                         </MultiBinding>
                                                     </TextBlock.Text>
                                                 </TextBlock>
-                                                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" ToolTip.Tip="{Binding Issue.Url}">
-                                                    <icons:MaterialIcon Kind="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).SelectedEntry.Icon}"
-                                                                        Width="14" Height="14" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
-                                                    <TextBlock Text="{Binding Issue.Number, StringFormat='\#{0}'}" Classes="muted" VerticalAlignment="Center" />
-                                                </StackPanel>
+                                                <Button x:Name="IssueProviderLink" Classes="breadcrumb issueMetadata" Padding="3,1"
+                                                        Click="OpenIssue" VerticalAlignment="Center" ToolTip.Tip="{Binding Issue.Url}"
+                                                        AutomationProperties.Name="{Binding Issue.Url}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                                        <icons:MaterialIcon Kind="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).SelectedEntry.Icon}"
+                                                                            Width="14" Height="14" />
+                                                        <TextBlock Text="{Binding Issue.Number, StringFormat='\#{0}'}" FontSize="12" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
                                                 <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="author" CommandParameter="{Binding Issue.Author.Login}"
                                                         Click="FilterIssueMetadata" IsVisible="{Binding Issue.Author, Converter={x:Static ObjectConverters.IsNotNull}}">
                                                     <ToolTip.Tip>

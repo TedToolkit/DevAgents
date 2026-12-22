@@ -493,6 +493,12 @@ internal sealed class GitLabWorkspaceTests
 
         public int DiscoveryCalls { get; private set; }
 
+        public Task<IReadOnlyList<GitCheckout>> PreviewAsync(string root, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult<IReadOnlyList<GitCheckout>>([]);
+        }
+
         public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
         {
             return Task.FromResult(DevAgents.Application.Workspaces.WorkspacePaths.Resolve(root, "."));

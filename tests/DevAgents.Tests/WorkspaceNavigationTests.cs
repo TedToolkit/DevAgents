@@ -15,6 +15,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -234,6 +235,15 @@ internal sealed class WorkspaceNavigationTests
                 var ownerProject = model.Browser.Groups.Single(group => group.Name == "owner").Projects.Single();
                 tree.SelectedItem = ownerProject;
                 Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var selectedRow = tree.GetVisualDescendants().OfType<TreeViewItem>()
+                    .Single(item => ReferenceEquals(item.DataContext, ownerProject));
+                var selectionBorder = selectedRow.GetVisualDescendants().OfType<Border>()
+                    .First(border => border.Name == "SelectionBorder");
+                await Assert.That(selectionBorder.BorderThickness.Left).IsEqualTo(3);
+                await Assert.That(((ISolidColorBrush)selectionBorder.Background!).Color).IsEqualTo(Color.Parse("#DCE8FC"));
+                await Assert.That(((ISolidColorBrush)selectionBorder.BorderBrush!).Color).IsEqualTo(Color.Parse("#3769B9"));
+                await Assert.That(((ISolidColorBrush)selectedRow.Foreground!).Color).IsEqualTo(Color.Parse("#334762"));
 
                 model.OpenReviewsCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();

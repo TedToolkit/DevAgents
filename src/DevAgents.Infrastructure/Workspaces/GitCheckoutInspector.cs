@@ -84,6 +84,16 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         return owner;
     }
 
+    public Task<IReadOnlyList<GitCheckout>> PreviewAsync(string root, CancellationToken cancellationToken)
+    {
+        return Task.Run<IReadOnlyList<GitCheckout>>(() =>
+        {
+            var checkoutRoot = WorkspacePaths.Resolve(root, ".");
+            return FindCheckouts(checkoutRoot, cancellationToken).Select(directory => TryPreviewCheckout(checkoutRoot, directory))
+                .OfType<GitCheckout>().ToArray();
+        }, cancellationToken);
+    }
+
     public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
     {
         return DiscoverAsync(root, null, cancellationToken);
@@ -119,8 +129,7 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
 
                     var inspected = await InspectAsync(checkoutRoot, candidate.Directory, token).ConfigureAwait(false);
                     discovered.Add(inspected);
-                    if (candidate.Preview is not { } preview || preview.HasOtherRemotes != inspected.HasOtherRemotes
-                        || !preview.Remotes.SequenceEqual(inspected.Remotes) || preview.Diagnostic != inspected.Diagnostic)
+                    if (candidate.Preview != inspected)
                     {
                         progress?.Report(inspected);
                     }
@@ -142,15 +151,20 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             return null;
         }
 
+        var checkout = TryPreviewCheckout(root, directory);
+        if (checkout is not null)
+        {
+            progress.Report(checkout);
+        }
+
+        return checkout;
+    }
+
+    private static GitCheckout? TryPreviewCheckout(string root, string directory)
+    {
         try
         {
-            var checkout = TryInspectFast(WorkspacePaths.GetRelative(root, directory), directory);
-            if (checkout is not null)
-            {
-                progress.Report(checkout);
-            }
-
-            return checkout;
+            return TryInspectFast(WorkspacePaths.GetRelative(root, directory), directory);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {

@@ -1427,13 +1427,15 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         OnPropertyChanged(nameof(CanPrepareIssues));
         OnPropertyChanged(nameof(CanQueueTask));
         OnPropertyChanged(nameof(CanRetryPreparation));
-        if (scopeChanged)
+        var becameAuthoritative = oldValue?.IsStartupPreview == true && value?.IsStartupPreview == false;
+        if ((scopeChanged || becameAuthoritative) && value?.IsStartupPreview != true)
         {
             _ = LoadTaskDataAsync();
             _ = LoadManagedIssueDataAsync();
             _ = LoadReviewDataAsync();
         }
-        else if (!IsProjectRefreshing && ((value?.Issues.FinishedAt is { } finishedAt && oldValue?.Issues.FinishedAt != finishedAt)
+        else if (value?.IsStartupPreview != true && !IsProjectRefreshing
+            && ((value?.Issues.FinishedAt is { } finishedAt && oldValue?.Issues.FinishedAt != finishedAt)
             || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId))
         {
             _ = LoadTaskDataAsync();

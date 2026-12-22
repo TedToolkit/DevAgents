@@ -14,7 +14,6 @@
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="10,9" />
             <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.recentItem:pointerover">
             <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />

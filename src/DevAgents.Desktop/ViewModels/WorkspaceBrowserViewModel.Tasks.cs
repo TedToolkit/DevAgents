@@ -32,7 +32,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _workspace.State.Manifest is { } manifest
-                && SelectedProject?.Registration.Identity is { } project
+                && SelectedProject is { IsStartupPreview: false, Registration.Identity: { } project, }
                 && manifest.Projects.FirstOrDefault(item => item.Identity == project) is { } registration
                     ? new(registration.ProjectStateId, project) : null;
         }
@@ -180,7 +180,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && HasConnectedProject && PreparationSelection.Count > 0;
+            return _taskService is not null && !TaskBusy && HasConnectedProject
+                && SelectedProject?.IsStartupPreview == false && PreparationSelection.Count > 0;
         }
     }
 

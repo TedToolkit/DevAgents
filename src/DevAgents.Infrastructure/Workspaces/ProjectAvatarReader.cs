@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
@@ -19,6 +20,10 @@ namespace DevAgents.Infrastructure.Workspaces;
 internal static class ProjectAvatarReader
 {
     private const int MAX_IMAGE_SIZE = 512 * 1024;
+
+    private const int MAX_SHARED_AVATARS = 128;
+
+    private static readonly ConcurrentDictionary<Uri, SharedAvatar> _githubAccountImages = [];
 
     private static readonly HttpClient _client = new(new HttpClientHandler()
     {
@@ -58,8 +63,39 @@ internal static class ProjectAvatarReader
             uri = thumbnail.Uri;
         }
 
-        return ReadAsync(uri, null, cancellationToken);
+        return ReadSharedGitHubAccountAsync(uri, cancellationToken);
     }
+
+    private static async Task<byte[]?> ReadSharedGitHubAccountAsync(Uri uri, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var now = DateTimeOffset.UtcNow;
+        if (_githubAccountImages.Count >= MAX_SHARED_AVATARS)
+        {
+            foreach (var expired in _githubAccountImages.Where(item => item.Value.ExpiresAt <= now))
+            {
+                _githubAccountImages.TryRemove(expired);
+            }
+
+            if (_githubAccountImages.Count >= MAX_SHARED_AVATARS && !_githubAccountImages.ContainsKey(uri))
+            {
+                return await ReadAsync(uri, null, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        var candidate = new SharedAvatar(now.AddMinutes(5), new(() => ReadAsync(uri, null, CancellationToken.None)));
+        var shared = _githubAccountImages.AddOrUpdate(uri, candidate,
+            (_, existing) => existing.ExpiresAt > now ? existing : candidate);
+        var bytes = await shared.Read.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (bytes is null)
+        {
+            _githubAccountImages.TryRemove(new KeyValuePair<Uri, SharedAvatar>(uri, shared));
+        }
+
+        return bytes;
+    }
+
+    private sealed record SharedAvatar(DateTimeOffset ExpiresAt, Lazy<Task<byte[]?>> Read);
 
     internal static Task<byte[]?> ReadGitLabAccountAsync(Uri apiBaseUri, Uri? avatarUrl, string token,
         in CancellationToken cancellationToken)

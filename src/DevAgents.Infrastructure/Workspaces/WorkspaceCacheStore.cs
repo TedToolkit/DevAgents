@@ -32,6 +32,22 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         _directory = directory;
     }
 
+    public async Task<CachedProjectObservation?> ReadStartupPreviewAsync(string checkout, ProjectRegistration project, Guid credentialId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var configuration = await RepositoryLocalProjectStore.ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
+        if (configuration?.IsActive() != true || !configuration.Matches(project)
+            || configuration.ConnectionId != project.ConnectionId || configuration.ExpectedAccountId != project.ConnectionAccountId)
+        {
+            return null;
+        }
+
+        var current = await RepositoryLocalProjectStore.ReadAsync<ProjectObservationCache>(
+            ProjectStoragePaths.IssueObservationFile(checkout), cancellationToken).ConfigureAwait(false);
+        return current is not null && Matches(current, project, credentialId) ? current.Observation : null;
+    }
+
     public async Task<CachedProjectObservation?> ReadAsync(string checkout, ProjectRegistration project, Guid credentialId,
         CancellationToken cancellationToken)
     {

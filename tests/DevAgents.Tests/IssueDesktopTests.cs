@@ -144,7 +144,10 @@ internal sealed class IssueDesktopTests
                 await Assert.That(((ISolidColorBrush)labelBadge.Background!).Color).IsEqualTo(Color.Parse("#123456"));
                 await Assert.That(typeBadge.BorderThickness.Left).IsEqualTo(1);
                 await Assert.That(labelBadge.BorderThickness.Left).IsEqualTo(1);
-                await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#83")).IsTrue();
+                var providerLink = list.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueProviderLink");
+                await Assert.That(providerLink.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#83")).IsTrue();
+                await Assert.That(providerLink.Cursor?.ToString()).IsEqualTo("Hand");
+                await Assert.That(((ObservedIssue)providerLink.DataContext!).Issue.Url).IsEqualTo(native.Url);
                 await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(0);
                 var avatarDeadline = DateTimeOffset.UtcNow.AddSeconds(5);
                 while (model.Browser.SelectedProject?.Issues.AccountAvatars?.ContainsKey(avatarUrl.OriginalString) != true

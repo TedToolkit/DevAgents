@@ -308,6 +308,11 @@ internal sealed class ConnectionAuthorityTests
 
         public TaskCompletionSource WriteStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public Task<WorkspaceDocument?> PreviewAsync(string root, CancellationToken cancellationToken)
+        {
+            return inner.PreviewAsync(root, cancellationToken);
+        }
+
         public Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken)
         {
             return inner.OpenAsync(root, cancellationToken);

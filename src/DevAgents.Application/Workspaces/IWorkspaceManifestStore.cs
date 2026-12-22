@@ -13,6 +13,8 @@ public interface IWorkspaceManifestStore
 {
     Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken);
 
+    Task<WorkspaceDocument?> PreviewAsync(string root, CancellationToken cancellationToken);
+
     async Task<WorkspaceDocument> OpenAsync(string root, IProgress<GitCheckout> progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(progress);

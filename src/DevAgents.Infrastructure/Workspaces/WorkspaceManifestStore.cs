@@ -27,6 +27,18 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
         return relinks.ClaimAsync(cancellationToken);
     }
 
+    public async Task<WorkspaceDocument?> PreviewAsync(string root, CancellationToken cancellationToken)
+    {
+        var checkouts = await git.PreviewAsync(root, cancellationToken).ConfigureAwait(false);
+        if (checkouts.Count == 0)
+        {
+            return null;
+        }
+
+        var document = await ReadProjectionAsync(root, checkouts, cancellationToken, true).ConfigureAwait(false);
+        return document with { Checkouts = checkouts, };
+    }
+
     public Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken)
     {
         return OpenAsync(root, null, cancellationToken);
@@ -191,7 +203,7 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
     }
 
     private static async Task<WorkspaceDocument> ReadProjectionAsync(string root, IReadOnlyList<GitCheckout> checkouts,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool preview = false)
     {
         var ordered = checkouts.OrderBy(item => item.RelativePath, StringComparer.Ordinal).ToArray();
         var projects = new ProjectRegistration?[ordered.Length];
@@ -203,8 +215,18 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
         await Parallel.ForEachAsync(Enumerable.Range(0, ordered.Length), options, async (index, token) =>
         {
             var checkout = ordered[index];
-            projects[index] = await RepositoryLocalProjectStore.ReadAsync(WorkspacePaths.Resolve(root, checkout.RelativePath),
-                checkout.RelativePath, token).ConfigureAwait(false);
+            var directory = WorkspacePaths.Resolve(root, checkout.RelativePath);
+            try
+            {
+                projects[index] = preview
+                    ? await RepositoryLocalProjectStore.ReadPreviewAsync(directory, checkout.RelativePath, token).ConfigureAwait(false)
+                    : await RepositoryLocalProjectStore.ReadAsync(directory, checkout.RelativePath, token).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (preview && exception is IOException or InvalidDataException
+                or InvalidOperationException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                // The authoritative scan validates registration and reports any real storage errors.
+            }
         }).ConfigureAwait(false);
 
         return CreateProjection(root, projects.OfType<ProjectRegistration>().ToArray());

@@ -146,7 +146,7 @@ public sealed class GitLabProjectProvider : IProjectProvider
             .GroupBy(label => label.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var batch = new List<NativeIssue>(ISSUE_STREAM_BATCH_SIZE);
-        var enumerator = client.Issues.ForProjectAsync(id, new IssueQuery() { PerPage = 50, State = state, })
+        var enumerator = client.Issues.ForProjectAsync(id, new IssueQuery() { PerPage = 100, State = state, })
             .GetAsyncEnumerator(cancellationToken);
         await using var enumeratorLifetime = enumerator.ConfigureAwait(false);
         while (true)

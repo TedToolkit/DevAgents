@@ -103,9 +103,15 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 _workspaceCancellation.Token);
             _isDiscovering = true;
             Publish();
+            await LoadStartupPreviewAsync(root, openingCancellation.Token).ConfigureAwait(false);
 
             var progress = new DiscoveryProgress(checkout =>
             {
+                if (_discovered.Contains(checkout))
+                {
+                    return;
+                }
+
                 _discovered = [.. _discovered.Where(item => item.RelativePath != checkout.RelativePath), checkout,];
                 Publish();
             });
@@ -162,11 +168,40 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         return document;
     }
 
-    private async Task InitializeSlotsAsync(WorkspaceDocument document, CancellationToken cancellationToken)
+    private async Task LoadStartupPreviewAsync(string root, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await manifests.PreviewAsync(root, cancellationToken).ConfigureAwait(false) is not { } preview)
+            {
+                return;
+            }
+
+            _discovered = preview.Checkouts;
+            Publish();
+            await InitializeSlotsAsync(preview, cancellationToken, true).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
+            or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // The authoritative discovery pass still runs if a local preview cannot be read.
+        }
+    }
+
+    private async Task InitializeSlotsAsync(WorkspaceDocument document, CancellationToken cancellationToken, bool startupPreview = false)
     {
         var authority = await _connections.TryClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var authorityLifetime = ((IAsyncDisposable?)authority ?? Stream.Null).ConfigureAwait(false);
         await ReloadCatalogAsync(cancellationToken, true, tolerateUnavailable: true).ConfigureAwait(false);
+        var previews = _slots.Values.Where(slot => slot.Observation.IsStartupPreview && slot.CredentialId is not null)
+            .ToDictionary(slot => slot.Observation.Registration.Identity,
+                slot => (slot.Observation, slot.CredentialId));
+        foreach (var slot in _slots.Values)
+        {
+            slot.Dispose();
+        }
+
+        _slots.Clear();
         var cacheReads = new List<(RefreshSlot Slot, Guid CredentialId)>();
         foreach (var project in document.Manifest.Projects)
         {
@@ -179,7 +214,21 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
             else if (authority is not null && ConnectionService.Matches(authority.Catalog, connection))
             {
-                cacheReads.Add((slot, connection.CredentialId));
+                if (!startupPreview && previews.TryGetValue(project.Identity, out var preview)
+                    && preview.Observation.Registration == project && preview.CredentialId == connection.CredentialId)
+                {
+                    slot.Observation = preview.Observation with { IsStartupPreview = false, };
+                    slot.CredentialId = connection.CredentialId;
+                }
+                else
+                {
+                    cacheReads.Add((slot, connection.CredentialId));
+                }
+            }
+
+            if (startupPreview)
+            {
+                slot.Observation = slot.Observation with { IsStartupPreview = true, };
             }
         }
 
@@ -193,7 +242,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         await Parallel.ForEachAsync(cacheReads, options, async (read, token) =>
         {
             var project = read.Slot.Observation.Registration;
-            var entry = await ReadCacheSafeAsync(_root!, project, read.CredentialId, token).ConfigureAwait(false);
+            var entry = await ReadCacheSafeAsync(_root!, project, read.CredentialId, token, startupPreview).ConfigureAwait(false);
             if (entry is null)
             {
                 return;
@@ -206,7 +255,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             lock (publicationGate)
             {
                 read.Slot.Observation = new(project, entry.Guidance, Reevaluate(staleIssues), entry.Diagnostic)
-                { Presentation = entry.Presentation, };
+                { Presentation = entry.Presentation, IsStartupPreview = startupPreview, };
                 read.Slot.CredentialId = read.CredentialId;
                 Publish();
             }
@@ -1006,7 +1055,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             acquired = true;
 
             var guidanceTask = InspectProjectGuidanceAsync(
-                projectProvider, root, project, repository, token, cancellationToken);
+                projectProvider, root, project, repository, cachedRepository is null, token, cancellationToken);
 
             if (!repository.HasIssues)
             {
@@ -1015,7 +1064,6 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
             else
             {
-                var choicesTask = projectProvider.ListChoicesAsync(project.Identity.ApiBaseUri, repository.Id, token, cancellationToken);
                 var accumulated = new List<NativeIssue>();
                 IReadOnlyList<ObservedIssue> observed = Array.Empty<ObservedIssue>();
                 await foreach (var batch in projectProvider
@@ -1039,8 +1087,14 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                     }
                 }
 
-                await Task.WhenAll(choicesTask, guidanceTask).ConfigureAwait(false);
-                var choices = await choicesTask.ConfigureAwait(false);
+                // Filters operate on the open Issue snapshot. Its metadata already contains the available filter values.
+                var choices = new IssueChoices(
+                    accumulated.SelectMany(issue => issue.Assignees)
+                        .DistinctBy(account => account.Login, StringComparer.OrdinalIgnoreCase).ToArray(),
+                    accumulated.SelectMany(issue => issue.Labels)
+                        .DistinctBy(label => label.Name, StringComparer.OrdinalIgnoreCase).ToArray(),
+                    accumulated.Select(issue => issue.Milestone).OfType<NativeMilestone>()
+                        .DistinctBy(milestone => milestone.Title, StringComparer.OrdinalIgnoreCase).ToArray());
                 (guidance, localDiagnostic) = await guidanceTask.ConfigureAwait(false);
                 observation = new(IssueSyncState.Fresh, observed, choices, startedAt, DateTimeOffset.UtcNow, null, null)
                 { AccountAvatars = prior.AccountAvatars, };
@@ -1286,8 +1340,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private partial void LogSynchronizationFailed(long repositoryId, string exceptionType);
 
     private async Task<(GuidanceObservation? Guidance, string? LocalDiagnostic)> InspectProjectGuidanceAsync(
-        IProjectProvider projectProvider, string root, ProjectRegistration project, NativeRepository repository, string token,
-        CancellationToken cancellationToken)
+        IProjectProvider projectProvider, string root, ProjectRegistration project, NativeRepository repository,
+        bool repositoryReadThisRefresh, string token, CancellationToken cancellationToken)
     {
         try
         {
@@ -1302,11 +1356,17 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
             var projectPath = ProviderEndpoints.ResolveRemoteProjectPath(
                 remote, project.Identity.Provider, project.Identity.ApiBaseUri);
-            var matched = await projectProvider.FindRepositoryAsync(project.Identity.ApiBaseUri, projectPath, token, cancellationToken)
-                .ConfigureAwait(false);
-            if (matched.Id != repository.Id)
+            var nameComparison = project.Identity.Provider == RepositoryPlatform.GitHub
+                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (!repositoryReadThisRefresh || !string.Equals(projectPath, repository.FullName, nameComparison))
             {
-                throw new InvalidOperationException("The selected Git remote no longer identifies this repository.");
+                // A renamed remote or older metadata still requires an authoritative path lookup.
+                var matched = await projectProvider.FindRepositoryAsync(project.Identity.ApiBaseUri, projectPath, token, cancellationToken)
+                    .ConfigureAwait(false);
+                if (matched.Id != repository.Id)
+                {
+                    throw new InvalidOperationException("The selected Git remote no longer identifies this repository.");
+                }
             }
 
             var branch = repository.DefaultBranch;
@@ -2139,7 +2199,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     }
 
     private async Task<CachedProjectObservation?> ReadCacheSafeAsync(string root, ProjectRegistration project, Guid credentialId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool startupPreview = false)
     {
         if (cache is null)
         {
@@ -2148,8 +2208,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         try
         {
-            return await cache.ReadAsync(WorkspacePaths.Resolve(root, project.CheckoutPath), project, credentialId, cancellationToken)
-                .ConfigureAwait(false);
+            var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
+            return startupPreview
+                ? await cache.ReadStartupPreviewAsync(checkout, project, credentialId, cancellationToken).ConfigureAwait(false)
+                : await cache.ReadAsync(checkout, project, credentialId, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
             or InvalidDataException or InvalidOperationException)

@@ -38,6 +38,9 @@ internal sealed class WorkspaceOpeningTests
         await fixture.Service.ConnectAsync("fixture-token", true, null, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(1);
         await Assert.That(fixture.Service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        await Assert.That(fixture.ChoiceReads).IsEqualTo(0);
+        await Assert.That(fixture.Service.State.Projects[0].Issues.Choices.Labels.Single().Name).IsEqualTo("bug");
+        await Assert.That(fixture.Service.State.Projects[0].Issues.Choices.Assignees.Single().Login).IsEqualTo("owner");
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(1);
@@ -294,6 +297,9 @@ internal sealed class WorkspaceOpeningTests
         gate.TrySetResult();
         await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        await Assert.That(fixture.ChoiceReads).IsEqualTo(0);
+        await Assert.That(fixture.Service.State.Projects[0].Issues.Choices.Labels.Single().Name).IsEqualTo("bug");
+        await Assert.That(fixture.Service.State.Projects[0].Issues.Choices.Assignees.Single().Login).IsEqualTo("owner");
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -334,9 +340,27 @@ internal sealed class WorkspaceOpeningTests
         fixture.IssueStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.RepositoryAvatar = new byte[] { 4, 5, 6, };
         fixture.RepositoryAvatarGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.DiscoveryStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.DiscoveryGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var reopening = service.OpenAsync(fixture.Root, CancellationToken.None);
+        try
+        {
+            await fixture.DiscoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            var preview = service.State.Projects.Single();
+            await Assert.That(preview.IsStartupPreview).IsTrue();
+            await Assert.That(service.State.Manifest).IsNull();
+            await Assert.That(preview.Presentation?.Avatar?.ToArray()).IsEquivalentTo(originalAvatar);
+            await Assert.That(preview.Issues.Issues.Count).IsEqualTo(1);
+        }
+        finally
+        {
+            fixture.DiscoveryGate.TrySetResult();
+        }
+
+        await reopening.ConfigureAwait(false);
         var hydrated = service.State.Projects[0];
+        await Assert.That(hydrated.IsStartupPreview).IsFalse();
         await Assert.That(hydrated.Guidance).IsNotNull();
         await Assert.That(hydrated.Guidance!.RevisionAvailable).IsTrue();
         await Assert.That(hydrated.Issues.State).IsEqualTo(IssueSyncState.Stale);

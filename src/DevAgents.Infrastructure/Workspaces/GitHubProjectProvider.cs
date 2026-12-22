@@ -151,7 +151,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         {
             var request = new RepositoryIssueRequest() { State = state, };
             var issues = await new ApiConnection(client.Connection)
-                .GetAll<GitHubIssue>(ApiUrls.Issues(id), request.ToParametersDictionary())
+                .GetAll<GitHubIssue>(ApiUrls.Issues(id), request.ToParametersDictionary(), new ApiOptions() { PageSize = 100, })
                 .ConfigureAwait(false);
             return issues.Where(item => item.PullRequest is null && (state != ItemStateFilter.Open || item.State == "open"))
                 .Select(Map).ToArray();

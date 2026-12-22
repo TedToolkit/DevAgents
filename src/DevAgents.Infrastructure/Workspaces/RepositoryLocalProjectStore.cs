@@ -27,13 +27,23 @@ internal static class RepositoryLocalProjectStore
 
     internal static async Task<ProjectRegistration?> ReadAsync(string checkout, string relative, CancellationToken cancellationToken)
     {
+        var registration = await ReadPreviewAsync(checkout, relative, cancellationToken).ConfigureAwait(false);
+        if (registration is not null)
+        {
+            await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+        }
+
+        return registration;
+    }
+
+    internal static async Task<ProjectRegistration?> ReadPreviewAsync(string checkout, string relative, CancellationToken cancellationToken)
+    {
         var configuration = await ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
         if (configuration?.IsActive() != true)
         {
             return null;
         }
 
-        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
         var snapshot = await ReadAsync<RepositorySnapshot>(SnapshotPath(checkout), cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException("The repository's DevAgents metadata snapshot is missing.");
         if (snapshot.Identity != configuration.Identity || snapshot.OwnerId <= 0 || string.IsNullOrWhiteSpace(snapshot.FullName)
