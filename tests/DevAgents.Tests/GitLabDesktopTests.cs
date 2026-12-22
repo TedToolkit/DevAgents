@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -313,17 +314,19 @@ internal sealed class GitLabDesktopTests
 
                 await Assert.That(model.VisibleIssues[0]).IsSameReferenceAs(originalRow);
                 var issueList = browser.FindControl<ItemsControl>("IssueList")!;
-                var titleText = issueList.GetVisualDescendants().OfType<TextBlock>()
-                    .FirstOrDefault(block => string.Equals(block.Text, "Fix weld seam", StringComparison.Ordinal));
-                await Assert.That(titleText).IsNotNull();
+                var titleText = issueList.GetVisualDescendants().OfType<MarkdownTitle>().Single();
+                await Assert.That(titleText.Markdown).IsEqualTo("Fix weld seam");
+                await Assert.That(titleText.Inlines!.OfType<Run>().Any(run => run.Text == "Fix weld seam")).IsTrue();
                 await Assert.That(model.ProjectRefreshTooltip).DoesNotContain("no previous refresh");
                 var issueTitle = issueList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueTitleButton");
                 issueTitle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsTrue();
-                var detailBody = browser.GetVisualDescendants().OfType<SelectableTextBlock>()
-                    .FirstOrDefault(block => string.Equals(block.Text, "Body detail", StringComparison.Ordinal));
-                await Assert.That(detailBody).IsNotNull();
+                window.UpdateLayout();
+                var detailBody = browser.FindControl<MarkdownDocumentView>("IssueBodyMarkdown")!;
+                await Assert.That(detailBody.Markdown).IsEqualTo("Body detail");
+                await Assert.That(detailBody.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(block => block.Classes.Contains("markdown-paragraph"))).IsTrue();
             }
             finally
             {
