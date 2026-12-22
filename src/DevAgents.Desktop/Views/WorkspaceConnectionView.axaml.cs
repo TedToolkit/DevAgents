@@ -13,6 +13,8 @@ using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
@@ -72,6 +74,26 @@ internal sealed partial class WorkspaceConnectionView : UserControl
 
         await CopyCodeAsync().ConfigureAwait(true);
         await OpenBrowserAsync().ConfigureAwait(true);
+    }
+
+    private async void RemoveConnectionClicked(object? sender, RoutedEventArgs args)
+    {
+        if (_viewModel is not { } model || sender is not Button { DataContext: ConnectionObservation account, }
+            || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var request = new ConfirmationRequest(Localization.Connection.RemoveConfirmationTitle,
+            Localization.Connection.RemoveConfirmationMessage(account.DisplayName, account.AccountHandle),
+            Localization.Connection.Remove, Localization.Connection.CancelEditor, true);
+        if (!await ConfirmationDialog.ConfirmAsync(owner, request).ConfigureAwait(true)
+            || model.Connections.FirstOrDefault(item => item.Connection.Id == account.Connection.Id) is not { } current)
+        {
+            return;
+        }
+
+        await model.RemoveConnectionCommand.ExecuteAsync(current).ConfigureAwait(true);
     }
 
     private async void CopyDeviceCode(object? sender, RoutedEventArgs args)

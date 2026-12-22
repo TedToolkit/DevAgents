@@ -228,6 +228,8 @@
     "New": "Добавить подключение",
     "Empty": "Добавьте аккаунт GitHub или GitLab.",
     "Search": "Поиск аккаунтов",
+    "RemoveConfirmationTitle": "Удалить подключение?",
+    "RemoveConfirmationMessage": "Удалить {{name}} ({{handle}}) из DevAgents? Сохранённые учётные данные будут удалены, а связанные проекты могут отключиться.",
     "CancelEditor": "Отмена",
     "NamePlaceholder": "Имя подключения",
     "Rename": "Переименовать",

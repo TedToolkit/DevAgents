@@ -228,6 +228,8 @@
     "New": "添加连接",
     "Empty": "添加 GitHub 或 GitLab 账号即可开始使用。",
     "Search": "搜索账号",
+    "RemoveConfirmationTitle": "删除连接？",
+    "RemoveConfirmationMessage": "从 DevAgents 删除 {{name}}（{{handle}}）？已保存的凭据将被删除，关联项目可能会断开连接。",
     "CancelEditor": "取消",
     "NamePlaceholder": "连接名称",
     "Rename": "重命名",

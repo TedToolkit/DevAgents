@@ -5,29 +5,31 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
-
-using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Desktop.Services;
-
-using Material.Icons;
 
 namespace DevAgents.Desktop.Views;
 
 internal sealed partial class ConnectionAccountView : UserControl
 {
+    public static readonly StyledProperty<bool> ShowProviderDetailsProperty =
+        AvaloniaProperty.Register<ConnectionAccountView, bool>(nameof(ShowProviderDetails), true);
+
     public ConnectionAccountView()
     {
         InitializeComponent();
-        DataContextChanged += OnAccountChanged;
     }
 
-    private void OnAccountChanged(object? sender, EventArgs args)
+    public bool ShowProviderDetails
     {
-        var account = DataContext as ConnectionObservation;
-        AccountAvatar.Source = ProjectAvatarImages.GetBase64(account?.Profile?.AvatarBase64);
-        ProviderIcon.IsVisible = AccountAvatar.Source is null;
-        ProviderIcon.Kind = account?.Connection.Provider == RepositoryPlatform.GitLab
-            ? MaterialIconKind.Gitlab : MaterialIconKind.Github;
+        get
+        {
+            return GetValue(ShowProviderDetailsProperty);
+        }
+
+        set
+        {
+            SetValue(ShowProviderDetailsProperty, value);
+        }
     }
 }

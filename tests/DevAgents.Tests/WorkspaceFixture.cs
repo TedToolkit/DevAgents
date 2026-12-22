@@ -443,6 +443,10 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
         public byte[]? Avatar { get; set; }
 
+        public string? DeniedRepositoryToken { get; set; }
+
+        public TaskCompletionSource DeniedRepositoryRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public IReadOnlyList<NativeIssue> Issues { get; set; } =
         [
             new(901, 1, "GitLab Work", "Details", new Uri("https://gitlab.com/group/sub/repo/-/issues/1"), "open", null,
@@ -483,6 +487,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         public Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
         {
             LastApiBaseUri = apiBaseUri;
+            if (token == DeniedRepositoryToken)
+            {
+                DeniedRepositoryRead.TrySetResult();
+                throw new ProviderReadException("Repository is not accessible through this scope.", false, false);
+            }
+
             return Task.FromResult(Repository);
         }
 

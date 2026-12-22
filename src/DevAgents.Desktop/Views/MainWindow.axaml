@@ -140,16 +140,12 @@
                                         </TreeDataTemplate>
                                         <DataTemplate DataType="{x:Type vm:WorkspaceProjectEntry}" x:DataType="vm:WorkspaceProjectEntry">
                                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" ToolTip.Tip="{Binding PresentationTooltip}">
-                                                <Grid Width="16" Height="16" VerticalAlignment="Top">
+                                                <Grid Width="16" Height="16" VerticalAlignment="Center">
                                                     <icons:MaterialIcon Kind="{Binding Icon}" Width="14" Height="14"
                                                                         IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" />
                                                     <Image Source="{Binding Avatar}" Stretch="Uniform" />
                                                 </Grid>
-                                                <StackPanel Grid.Column="1" Spacing="1">
-                                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding Description}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis"
-                                                               IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                             </Grid>
                                         </DataTemplate>
                                     </TreeView.DataTemplates>

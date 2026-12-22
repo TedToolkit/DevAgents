@@ -111,16 +111,12 @@ internal sealed class GitLabDesktopTests
                 }
 
                 await Assert.That(fixture.Service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(second.Connection.Id);
-                await fixture.Service.RemoveConnectionAsync(second.Connection.Id, CancellationToken.None).ConfigureAwait(true);
-                Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.HasConnectedProject).IsFalse();
                 var tabs = browser.FindControl<TabControl>("ProjectTabs")!;
-                await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => !item.IsEnabled)).IsTrue();
                 var picker = browser.FindControl<Button>("ProjectConnectionPicker")!;
                 var flyout = (Flyout)picker.Flyout!;
                 flyout.ShowAt(picker);
                 Dispatcher.UIThread.RunJobs();
-                var popup = (StackPanel)flyout.Content!;
+                var popup = (StackPanel)((Border)flyout.Content!).Child!;
                 var search = popup.Children.OfType<TextBox>().Single();
                 var choices = (ItemsControl)popup.Children.OfType<ScrollViewer>().Single().Content!;
                 search.Text = "no-matching-account";
@@ -128,13 +124,37 @@ internal sealed class GitLabDesktopTests
                 await Assert.That(choices.ItemCount).IsEqualTo(0);
                 search.Text = fixture.GitLabProvider.AccountLogin;
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(choices.ItemCount).IsEqualTo(1);
-                var remaining = model.FilteredProjectConnections.Single();
+                await Assert.That(choices.ItemCount).IsEqualTo(2);
+                var remaining = model.FilteredProjectConnections.Single(item => item.Connection.Id == original);
                 flyout.Hide();
                 await model.ChooseProjectConnectionCommand.ExecuteAsync(remaining).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.HasConnectedProject).IsTrue();
                 await Assert.That(model.HeaderConnection!.Connection.Id).IsEqualTo(original);
+                await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => item.IsEnabled)).IsTrue();
+
+                await fixture.Service.RemoveConnectionAsync(second.Connection.Id, CancellationToken.None).ConfigureAwait(true);
+                await fixture.Service.RemoveConnectionAsync(original, CancellationToken.None).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.HasConnectedProject).IsFalse();
+                await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => !item.IsEnabled)).IsTrue();
+
+                fixture.GitLabProvider.DeniedRepositoryToken = "blocked-scope";
+                await fixture.Service.ConnectAsync("blocked-scope", true, null, CancellationToken.None, null,
+                    RepositoryPlatform.GitLab, "http://192.168.1.10:8080").ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await fixture.GitLabProvider.DeniedRepositoryRead.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await model.ChooseDefaultConnectionCommand.ExecutionTask!.ConfigureAwait(true);
+                await Assert.That(model.HasConnectedProject).IsFalse();
+
+                await fixture.Service.ConnectAsync("accessible-scope", true, null, CancellationToken.None, null,
+                    RepositoryPlatform.GitLab, "http://192.168.1.10:8080").ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await model.ChooseDefaultConnectionCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.HasConnectedProject).IsTrue();
+                await Assert.That(model.HeaderConnection!.Connection.Id)
+                    .IsEqualTo(model.ProjectConnections[^1].Connection.Id);
                 await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => item.IsEnabled)).IsTrue();
             }
             finally

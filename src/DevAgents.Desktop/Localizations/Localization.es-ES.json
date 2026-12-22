@@ -228,6 +228,8 @@
     "New": "Añadir conexión",
     "Empty": "Añade una cuenta de GitHub o GitLab para empezar.",
     "Search": "Buscar cuentas",
+    "RemoveConfirmationTitle": "¿Eliminar conexión?",
+    "RemoveConfirmationMessage": "¿Eliminar {{name}} ({{handle}}) de DevAgents? Se eliminará la credencial guardada y los proyectos vinculados pueden quedar desconectados.",
     "CancelEditor": "Cancelar",
     "NamePlaceholder": "Nombre de la conexión",
     "Rename": "Cambiar nombre",

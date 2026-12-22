@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -99,7 +100,23 @@ internal sealed class DesktopRuntimeSettingsTests
                 model.Browser.ConnectionName = "Renamed";
                 await model.Browser.RenameConnectionCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(workspace.State.Connections.Single().DisplayName).IsEqualTo("Renamed");
-                await model.Browser.RemoveConnectionCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                var remove = connections.GetVisualDescendants().OfType<Button>()
+                    .Single(button => Equals(button.Content, "Remove") && button.IsEffectivelyVisible);
+                remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                var confirmation = window.OwnedWindows.OfType<ConfirmationDialog>().Single();
+                await Assert.That(confirmation.FindControl<TextBlock>("ConfirmationMessage")!.Text).Contains("Renamed");
+                confirmation.FindControl<Button>("CancelConfirmationButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(workspace.State.Connections.Count).IsEqualTo(1);
+
+                remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                confirmation = window.OwnedWindows.OfType<ConfirmationDialog>().Single();
+                confirmation.FindControl<Button>("ConfirmActionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                await model.Browser.RemoveConnectionCommand.ExecutionTask!.WaitAsync(timeout.Token).ConfigureAwait(true);
                 await Assert.That(workspace.State.Connections).IsEmpty();
             }
             finally

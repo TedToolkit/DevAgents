@@ -29,6 +29,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private readonly IProjectObjectResolver? _projectObjectResolver;
 
+    private readonly HashSet<Guid> _defaultConnectionAttempts = [];
+
     private bool _applying;
 
     private bool _running;
@@ -478,6 +480,70 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         SelectedProjectTab = 0;
     }
 
+    private void QueueDefaultConnectionSelection()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_running || _switching || _applying || IsBusy || ChooseDefaultConnectionCommand.IsRunning
+                || SelectedProject is null || HeaderConnection?.Connected == true
+                || !ProjectConnections.Any(item => item.Connected && !_defaultConnectionAttempts.Contains(item.Connection.Id)))
+            {
+                return;
+            }
+
+            ChooseDefaultConnectionCommand.Execute(null);
+        });
+    }
+
+    [RelayCommand]
+    private async Task ChooseDefaultConnectionAsync(CancellationToken cancellationToken)
+    {
+        if (SelectedProject is not { } project || HeaderConnection?.Connected == true)
+        {
+            return;
+        }
+
+        var stateId = project.Registration.ProjectStateId;
+        var generation = _workspaceGeneration;
+        var candidates = ProjectConnections.Where(item => item.Connected
+            && !_defaultConnectionAttempts.Contains(item.Connection.Id)).ToArray();
+        await RunAsync(async () =>
+        {
+            foreach (var candidate in candidates)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (generation != _workspaceGeneration || SelectedProject?.Registration.ProjectStateId != stateId)
+                {
+                    return;
+                }
+
+                _defaultConnectionAttempts.Add(candidate.Connection.Id);
+                var registration = project.Registration with
+                {
+                    ConnectionId = candidate.Connection.Id,
+                    ConnectionAccountId = candidate.Connection.AccountId,
+                };
+                try
+                {
+                    await _workspace.UpdateSettingsAsync(registration, cancellationToken).ConfigureAwait(true);
+                    return;
+                }
+                catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
+                    or UnauthorizedAccessException or InvalidDataException or HttpRequestException)
+                {
+                    // Continue with the next compatible account if this account cannot access the repository.
+                }
+            }
+        }).ConfigureAwait(true);
+        if (generation != _workspaceGeneration || SelectedProject?.Registration.ProjectStateId != stateId
+            || !HasConnectedProject || SelectedProjectTab != 3)
+        {
+            return;
+        }
+
+        SelectedProjectTab = 0;
+    }
+
     public string ConnectButtonText
     {
         get
@@ -845,6 +911,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             _workspace.StateChanged -= OnWorkspaceChanged;
             _running = false;
+            ChooseDefaultConnectionCommand.Cancel();
+            await (ChooseDefaultConnectionCommand.ExecutionTask ?? Task.CompletedTask).ConfigureAwait(true);
             await _settingsSave.ConfigureAwait(true);
             await _workspace.CloseAsync(CancellationToken.None).ConfigureAwait(true);
         }
@@ -858,6 +926,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         _switching = true;
+        ChooseDefaultConnectionCommand.Cancel();
         ContextChanging?.Invoke(this, EventArgs.Empty);
         try
         {
@@ -891,6 +960,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         finally
         {
             _switching = false;
+            QueueDefaultConnectionSelection();
         }
     }
 
@@ -903,6 +973,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         _switching = true;
+        ChooseDefaultConnectionCommand.Cancel();
         ContextChanging?.Invoke(this, EventArgs.Empty);
         try
         {
@@ -914,6 +985,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         finally
         {
             _switching = false;
+            QueueDefaultConnectionSelection();
         }
     }
 
@@ -1364,6 +1436,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         if (oldValue?.Registration.Identity != value?.Registration.Identity
             || oldValue?.Registration.ProjectStateId != value?.Registration.ProjectStateId)
         {
+            ChooseDefaultConnectionCommand.Cancel();
+            _defaultConnectionAttempts.Clear();
             ProjectConnectionSearch = "";
             PreparationSelection = [];
             ClearTaskData();
@@ -1373,6 +1447,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         EnsureConnectedProjectTab();
+        QueueDefaultConnectionSelection();
         FilterIssues();
         OnPropertyChanged(nameof(CanPrepareIssues));
         OnPropertyChanged(nameof(CanQueueTask));
@@ -1416,7 +1491,19 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> value)
     {
+        _defaultConnectionAttempts.Clear();
         EnsureConnectedProjectTab();
+        QueueDefaultConnectionSelection();
+    }
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        if (value)
+        {
+            return;
+        }
+
+        QueueDefaultConnectionSelection();
     }
 
     partial void OnSelectedProjectTabChanged(int value)

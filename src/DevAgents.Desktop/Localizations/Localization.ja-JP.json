@@ -228,6 +228,8 @@
     "New": "接続を追加",
     "Empty": "GitHub または GitLab アカウントを追加してください。",
     "Search": "アカウントを検索",
+    "RemoveConfirmationTitle": "接続を削除しますか？",
+    "RemoveConfirmationMessage": "DevAgents から {{name}} ({{handle}}) を削除しますか？保存された資格情報が削除され、関連プロジェクトが切断される可能性があります。",
     "CancelEditor": "キャンセル",
     "NamePlaceholder": "接続名",
     "Rename": "名前を変更",

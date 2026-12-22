@@ -46,6 +46,12 @@
             <Setter Property="Foreground" Value="{DynamicResource PrototypeDangerTextBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PrototypeDangerTextBrush}" />
         </Style>
+        <Style Selector="Button.dangerAction">
+            <Setter Property="Background" Value="#B63838" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="15,9" />
+        </Style>
         <Style Selector="Button.viewOption">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />

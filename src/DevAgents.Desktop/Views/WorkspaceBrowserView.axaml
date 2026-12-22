@@ -32,8 +32,7 @@
                 <Button Grid.Column="1" x:Name="ProjectConnectionPicker" IsVisible="{Binding HasProject}" IsEnabled="{Binding !IsBusy}"
                         Padding="8,5" ToolTip.Tip="{DynamicResource Loc.ProjectSettings.Connection}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Ellipse Width="8" Height="8" Fill="{DynamicResource PrototypeSuccessTextBrush}" IsVisible="{Binding HasConnectedProject}" VerticalAlignment="Center" />
-                        <Ellipse Width="8" Height="8" Fill="{DynamicResource PrototypeDangerTextBrush}" IsVisible="{Binding !HasConnectedProject}" VerticalAlignment="Center" />
+                        <views:ConnectionAvatarView Width="22" Height="22" DataContext="{Binding HeaderConnection}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding HeaderConnection.DisplayName}" MaxWidth="140" TextTrimming="CharacterEllipsis"
                                    IsVisible="{Binding HeaderConnection, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center" />
                         <TextBlock Text="{DynamicResource Loc.Workspace.SelectConnection}" IsVisible="{Binding HeaderConnection, Converter={x:Static ObjectConverters.IsNull}}" VerticalAlignment="Center" />
@@ -41,26 +40,28 @@
                     </StackPanel>
                     <Button.Flyout>
                         <Flyout Placement="Bottom">
-                            <StackPanel Width="330" Spacing="10">
-                                <TextBox Text="{Binding ProjectConnectionSearch}" PlaceholderText="{DynamicResource Loc.Connection.Search}" />
-                                <ScrollViewer MaxHeight="280" HorizontalScrollBarVisibility="Disabled">
-                                    <ItemsControl ItemsSource="{Binding FilteredProjectConnections}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="dto:ConnectionObservation">
-                                                <Button Classes="nav" Click="ChooseHeaderConnection" HorizontalContentAlignment="Stretch" Padding="5">
-                                                    <views:ConnectionAccountView />
-                                                </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                                <Button Classes="breadcrumb" Click="AddHeaderConnection" HorizontalAlignment="Left">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <icons:MaterialIcon Kind="Plus" Width="18" Height="18" />
-                                        <TextBlock Text="{DynamicResource Loc.Connection.New}" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
+                            <Border Classes="panel" Padding="12">
+                                <StackPanel Width="330" Spacing="10">
+                                    <TextBox Text="{Binding ProjectConnectionSearch}" PlaceholderText="{DynamicResource Loc.Connection.Search}" />
+                                    <ScrollViewer MaxHeight="280" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding FilteredProjectConnections}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="dto:ConnectionObservation">
+                                                    <Button Classes="nav" Click="ChooseHeaderConnection" HorizontalContentAlignment="Stretch" Padding="5">
+                                                        <views:ConnectionAccountView ShowProviderDetails="False" />
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <Button Classes="breadcrumb" Click="AddHeaderConnection" HorizontalAlignment="Left">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <icons:MaterialIcon Kind="Plus" Width="18" Height="18" />
+                                            <TextBlock Text="{DynamicResource Loc.Connection.New}" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
                         </Flyout>
                     </Button.Flyout>
                 </Button>
@@ -170,7 +171,7 @@
                                       PlaceholderText="{DynamicResource Loc.Workspace.SelectConnection}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="dto:ConnectionObservation">
-                                        <views:ConnectionAccountView />
+                                        <views:ConnectionAccountView ShowProviderDetails="False" />
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
@@ -449,7 +450,7 @@
                                       PlaceholderText="{DynamicResource Loc.Workspace.SelectConnection}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="dto:ConnectionObservation">
-                                        <views:ConnectionAccountView />
+                                        <views:ConnectionAccountView ShowProviderDetails="False" />
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>

@@ -228,6 +228,8 @@
     "New": "Verbinding toevoegen",
     "Empty": "Voeg een GitHub- of GitLab-account toe.",
     "Search": "Accounts zoeken",
+    "RemoveConfirmationTitle": "Verbinding verwijderen?",
+    "RemoveConfirmationMessage": "{{name}} ({{handle}}) uit DevAgents verwijderen? De opgeslagen referenties worden verwijderd en gekoppelde projecten kunnen worden losgekoppeld.",
     "CancelEditor": "Annuleren",
     "NamePlaceholder": "Verbindingsnaam",
     "Rename": "Naam wijzigen",
