@@ -168,7 +168,7 @@ internal sealed class GitLabWorkspaceTests
 
         var openTask = service.OpenAsync(fixture.Root, CancellationToken.None);
         await WaitUntilAsync(() => delayed.DiscoveryCalls == 1).ConfigureAwait(false);
-        await Assert.That(service.State.Root).IsEqualTo(fixture.Root);
+        await Assert.That(service.State.Root).IsEqualTo(WorkspacePaths.Resolve(fixture.Root, "."));
         await Assert.That(service.State.IsDiscovering).IsTrue();
         await Assert.That(service.State.DiscoveredCheckouts).IsEmpty();
         delayed.Report(new("first", []));
