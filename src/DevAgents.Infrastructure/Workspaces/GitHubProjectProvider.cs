@@ -316,7 +316,8 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             issue.State.Value == ItemState.Open ? "open" : "closed",
             issue.StateReason?.StringValue, issue.Assignees.Select(Map).ToArray(), issue.Labels.Select(Map).ToArray(),
             issue.Milestone is { } milestone ? Map(milestone) : null, issue.UpdatedAt ?? issue.CreatedAt,
-            issue.User is { } user ? Map(user) : null);
+            issue.User is { } user ? Map(user) : null)
+        { CreatedAt = issue.CreatedAt != default ? issue.CreatedAt : null, };
     }
 
     private static NativeIssue Map(GitHubIssue issue)
@@ -326,7 +327,51 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             (issue.Assignees ?? Array.Empty<User>()).Select(Map).ToArray(), (issue.Labels ?? Array.Empty<Label>()).Select(Map).ToArray(),
             issue.Milestone is { } milestone ? Map(milestone) : null, issue.UpdatedAt ?? issue.CreatedAt,
             issue.User is { } user ? Map(user) : null)
-        { IssueType = issue.Type?.Name, IssueTypeColor = issue.Type?.Color, };
+        {
+            IssueType = issue.Type?.Name,
+            IssueTypeColor = issue.Type?.Color,
+            Fields = MapFields(issue.IssueFieldValues),
+            CreatedAt = issue.CreatedAt != default ? issue.CreatedAt : null,
+        };
+    }
+
+    private static List<NativeIssueField> MapFields(GitHubIssueField[]? fields)
+    {
+        var result = new List<NativeIssueField>();
+        foreach (var field in fields ?? Array.Empty<GitHubIssueField>())
+        {
+            if (field.IssueFieldId <= 0 || string.IsNullOrWhiteSpace(field.IssueFieldName))
+            {
+                continue;
+            }
+
+            GitHubIssueFieldOption[]? options = field.DataType switch
+            {
+                "single_select" => field.SingleSelectOption is { } option ? [option,] : [],
+                "multi_select" => field.MultiSelectOptions ?? Array.Empty<GitHubIssueFieldOption>(),
+                _ => null,
+            };
+            if (options is not null)
+            {
+                result.AddRange(options.Where(option => !string.IsNullOrWhiteSpace(option.Name))
+                    .Select(option => new NativeIssueField(field.IssueFieldId, field.IssueFieldName,
+                        field.DataType, option.Name, option.Color)));
+                continue;
+            }
+
+            var value = field.Value switch
+            {
+                string text => text,
+                IFormattable number when field.DataType == "number" => number.ToString(null, CultureInfo.InvariantCulture),
+                _ => null,
+            };
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                result.Add(new(field.IssueFieldId, field.IssueFieldName, field.DataType, value));
+            }
+        }
+
+        return result;
     }
 
     internal sealed class GitHubIssue
@@ -360,6 +405,30 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         public PullRequest? PullRequest { get; set; }
 
         public GitHubIssueType? Type { get; set; }
+
+        public GitHubIssueField[]? IssueFieldValues { get; set; }
+    }
+
+    internal sealed class GitHubIssueField
+    {
+        public long IssueFieldId { get; set; }
+
+        public string IssueFieldName { get; set; } = "";
+
+        public string DataType { get; set; } = "";
+
+        public object? Value { get; set; }
+
+        public GitHubIssueFieldOption? SingleSelectOption { get; set; }
+
+        public GitHubIssueFieldOption[]? MultiSelectOptions { get; set; }
+    }
+
+    internal sealed class GitHubIssueFieldOption
+    {
+        public string Name { get; set; } = "";
+
+        public string? Color { get; set; }
     }
 
     internal sealed class GitHubIssueType

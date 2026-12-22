@@ -86,6 +86,8 @@ internal sealed class IssueDesktopTests
             Body = markdownBody,
             IssueType = "Feature",
             IssueTypeColor = "blue",
+            Fields = [new(21, "Priority", "single_select", "Medium", "yellow"),],
+            CreatedAt = DateTimeOffset.UnixEpoch,
             Author = new(45, "issue-author") { AvatarUrl = avatarUrl, DisplayName = "Issue Author", },
         };
         fixture.Issues = [native,];
@@ -140,6 +142,11 @@ internal sealed class IssueDesktopTests
                 await Assert.That(localReference.IsVisible).IsTrue();
                 var typeBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueTypeBadge");
                 var labelBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueLabelBadge");
+                var fieldBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueFieldBadge");
+                await Assert.That(((ISolidColorBrush)fieldBadge.Background!).Color).IsEqualTo(Color.Parse("#FFDA70"));
+                var filterButtons = view.GetVisualDescendants().OfType<Button>().ToArray();
+                await Assert.That(filterButtons.Single(button => button.Name == "IssueFieldsFilter").IsVisible).IsTrue();
+                await Assert.That(filterButtons.Single(button => button.Name == "IssueTimesFilter").IsVisible).IsTrue();
                 await Assert.That(((ISolidColorBrush)typeBadge.Background!).Color).IsEqualTo(Color.Parse("#0969DA"));
                 await Assert.That(((ISolidColorBrush)labelBadge.Background!).Color).IsEqualTo(Color.Parse("#123456"));
                 await Assert.That(typeBadge.BorderThickness.Left).IsEqualTo(1);
@@ -183,6 +190,19 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.VisibleIssues.Count).IsEqualTo(1);
                 var reads = fixture.Reads;
+                var fieldButton = list.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Tag, "field.Priority"));
+                fieldButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(model.Browser.Search).IsEqualTo("field.Priority:Medium ");
+                await Assert.That(model.Browser.IssueQueryChips.Single().Color).IsEqualTo("yellow");
+                await Assert.That(model.Browser.VisibleIssues.Count).IsEqualTo(1);
+                model.Browser.Search = "";
+                Dispatcher.UIThread.RunJobs();
+                var timeButton = list.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Tag, "updated"));
+                timeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(model.Browser.Search).StartsWith("updated:");
+                await Assert.That(model.Browser.VisibleIssues.Count).IsEqualTo(1);
+                model.Browser.Search = "";
+                Dispatcher.UIThread.RunJobs();
                 var author = list.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Tag, "author"));
                 author.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(model.Browser.Search).IsEqualTo("author:issue-author ");

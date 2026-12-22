@@ -141,6 +141,7 @@ internal sealed class GitLabProjectProviderTests
                         "assignees": [{"id": 55, "username": "alice"}],
                         "labels": ["bug"],
                         "milestone": {"id": 301, "iid": 5, "title": "v1.0", "state": "active"},
+                        "created_at": "2025-12-01T00:00:00Z",
                         "updated_at": "2026-01-01T00:00:00Z"
                       }
                     ]
@@ -176,6 +177,7 @@ internal sealed class GitLabProjectProviderTests
         await Assert.That(issues[0].Number).IsEqualTo(1);
         await Assert.That(issues[0].State).IsEqualTo("open");
         await Assert.That(issues[0].Body).IsNull();
+        await Assert.That(issues[0].CreatedAt).IsEqualTo(new DateTimeOffset(2025, 12, 1, 0, 0, 0, TimeSpan.Zero));
         await Assert.That(issues[0].Assignees.Single()).IsEqualTo(new NativeAccount(55, "alice"));
         await Assert.That(issues[0].Labels.Single()).IsEqualTo(new NativeLabel(10, "bug", "ff0000"));
         await Assert.That(issues[0].Milestone).IsEqualTo(new NativeMilestone(301, 5, "v1.0", "open"));

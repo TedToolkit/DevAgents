@@ -11,7 +11,8 @@
                 <Border Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center"
                         IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                         Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
-                <TextBlock Text="{Binding Value}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding DisplayValue}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding DisplayValue}" />
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
@@ -75,6 +76,12 @@
                     </Button>
                     <Button Classes="breadcrumb" Tag="type" Click="OpenFilter">
                         <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="{DynamicResource Loc.Issues.FilterTypes}" /><icons:MaterialIcon Kind="ChevronDown" Width="14" Height="14" /></StackPanel>
+                    </Button>
+                    <Button x:Name="IssueFieldsFilter" Classes="breadcrumb" Tag="field" Click="OpenFilter" IsVisible="{Binding HasIssueFields}">
+                        <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="{DynamicResource Loc.Issues.FilterFields}" /><icons:MaterialIcon Kind="ChevronDown" Width="14" Height="14" /></StackPanel>
+                    </Button>
+                    <Button x:Name="IssueTimesFilter" Classes="breadcrumb" Tag="time" Click="OpenFilter">
+                        <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="{DynamicResource Loc.Issues.FilterTime}" /><icons:MaterialIcon Kind="ChevronDown" Width="14" Height="14" /></StackPanel>
                     </Button>
                 </WrapPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">

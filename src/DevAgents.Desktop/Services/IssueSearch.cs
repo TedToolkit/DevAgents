@@ -23,7 +23,7 @@ internal static class IssueSearch
 
         var references = managed.ToDictionary(item => item.Source.Issue.Id, item => item.Reference);
         var terms = new List<SearchTerm>();
-        var sort = SortOrder.Newest;
+        var sort = SortOrder.Unspecified;
         foreach (var queryToken in IssueQuery.Tokenize(query))
         {
             if (IssueQuery.IsObsoleteQualifier(queryToken.Qualifier)
@@ -32,27 +32,28 @@ internal static class IssueSearch
                 continue;
             }
 
-            var token = queryToken.Text;
-            var separator = token.IndexOf(':', StringComparison.Ordinal);
-            var qualifier = separator > 0 ? token[..separator].ToUpperInvariant() : "";
-            var value = separator > 0 ? token[(separator + 1)..] : token;
+            var qualifier = queryToken.Qualifier.ToUpperInvariant();
+            var value = queryToken.Value;
             if (qualifier == "SORT" && TryReadSort(value, out var order))
             {
                 sort = order;
                 continue;
             }
 
-            terms.Add(new(token));
+            terms.Add(new(queryToken));
         }
 
         var matches = observed.Where(item => terms.All(term => term.Matches(item.Issue,
             references.GetValueOrDefault(item.Issue.Id), currentLogin)));
         return sort switch
         {
-            SortOrder.Oldest => matches.OrderBy(item => item.Issue.Number).ToArray(),
+            SortOrder.Oldest => matches.OrderBy(item => item.Issue.CreatedAt ?? DateTimeOffset.MinValue)
+                .ThenBy(item => item.Issue.Number).ToArray(),
             SortOrder.RecentlyUpdated => matches.OrderByDescending(item => item.Issue.UpdatedAt)
                 .ThenByDescending(item => item.Issue.Number).ToArray(),
             SortOrder.LeastRecentlyUpdated => matches.OrderBy(item => item.Issue.UpdatedAt).ThenBy(item => item.Issue.Number).ToArray(),
+            SortOrder.Newest => matches.OrderByDescending(item => item.Issue.CreatedAt ?? DateTimeOffset.MinValue)
+                .ThenByDescending(item => item.Issue.Number).ToArray(),
             _ => matches.OrderByDescending(item => item.Issue.Number).ToArray(),
         };
     }
@@ -91,45 +92,123 @@ internal static class IssueSearch
 
         private readonly bool _negated;
 
-        public SearchTerm(string token)
+        private readonly bool _quotedValue;
+
+        private readonly string? _fieldName;
+
+        public SearchTerm(IssueQueryToken token)
         {
-            _negated = token.Length > 1 && token[0] == '-';
-            var text = _negated ? token[1..] : token;
-            var separator = text.IndexOf(':', StringComparison.Ordinal);
-            var qualifier = separator > 0 ? text[..separator].ToUpperInvariant() : "";
-            if (qualifier is "TYPE" or "LABEL" or "AUTHOR" or "ASSIGNEE" or "MILESTONE" or "NO"
-                && separator + 1 < text.Length)
+            _negated = token.Raw.Length > 1 && token.Raw[0] == '-';
+            _quotedValue = token.IsQuotedValue;
+            var qualifier = token.Qualifier.TrimStart('-').ToUpperInvariant();
+            _fieldName = IssueQuery.GetFieldName(qualifier);
+            if ((_fieldName is not null || qualifier is "TYPE" or "LABEL" or "AUTHOR" or "ASSIGNEE" or "MILESTONE"
+                or "NO" or "CREATED" or "UPDATED") && token.Value.Length > 0)
             {
                 _qualifier = qualifier;
-                _value = text[(separator + 1)..];
+                _value = token.Value;
             }
             else
             {
                 _qualifier = "";
-                _value = text;
+                _value = _negated ? token.Text[1..] : token.Text;
             }
         }
 
         public bool Matches(NativeIssue issue, string? reference, string? currentLogin)
         {
-            var match = _qualifier switch
+            var match = _fieldName is not null ? MatchesField(issue) : _qualifier switch
             {
                 "TYPE" => Equal(issue.IssueType, _value),
                 "LABEL" => _value.Split(',').Any(label => issue.Labels.Any(item => Equal(item.Name, label))),
                 "AUTHOR" => MatchesLogin(issue.Author?.Login, currentLogin),
                 "ASSIGNEE" => issue.Assignees.Any(item => MatchesLogin(item.Login, currentLogin)),
                 "MILESTONE" => Equal(issue.Milestone?.Title, _value),
-                "NO" => _value.ToUpperInvariant() switch
-                {
-                    "ASSIGNEE" => issue.Assignees.Count == 0,
-                    "LABEL" => issue.Labels.Count == 0,
-                    "MILESTONE" => issue.Milestone is null,
-                    "TYPE" => string.IsNullOrWhiteSpace(issue.IssueType),
-                    _ => false,
-                },
+                "CREATED" => MatchesTimestamp(issue.CreatedAt),
+                "UPDATED" => MatchesTimestamp(issue.UpdatedAt),
+                "NO" => MatchesMissingField(issue),
                 _ => MatchesText(issue, reference),
             };
             return _negated ? !match : match;
+        }
+
+        private bool MatchesMissingField(NativeIssue issue)
+        {
+            return _value.ToUpperInvariant() switch
+            {
+                "ASSIGNEE" => issue.Assignees.Count == 0,
+                "LABEL" => issue.Labels.Count == 0,
+                "MILESTONE" => issue.Milestone is null,
+                "TYPE" => string.IsNullOrWhiteSpace(issue.IssueType),
+                _ => IssueQuery.GetFieldName(_value) is { } name && !issue.Fields.Any(field => Equal(field.Name, name)),
+            };
+        }
+
+        private bool MatchesField(NativeIssue issue)
+        {
+            var alternatives = _quotedValue ? [_value,] : _value.Split(',', StringSplitOptions.TrimEntries);
+            return issue.Fields.Any(field => Equal(field.Name, _fieldName) && alternatives.Any(value =>
+                (!_quotedValue && value == "*") || MatchesFieldValue(field, value)));
+        }
+
+        private static bool MatchesFieldValue(NativeIssueField field, string value)
+        {
+            if (Equal(field.Value, value))
+            {
+                return true;
+            }
+
+            return field.DataType switch
+            {
+                "number" => TryReadNumber(field.Value, out var number) && MatchesComparable(number, value, TryReadNumber),
+                "date" => TryReadDate(field.Value, out var date) && MatchesComparable(date, value, TryReadDate),
+                _ => false,
+            };
+        }
+
+        private bool MatchesTimestamp(DateTimeOffset? timestamp)
+        {
+            return timestamp is { } time && MatchesComparable(DateOnly.FromDateTime(time.LocalDateTime), _value, TryReadDate);
+        }
+
+        private delegate bool TryReadValueHandler<T>(string text, out T value);
+
+        private static bool MatchesComparable<T>(T actual, string filter, TryReadValueHandler<T> parse)
+            where T : IComparable<T>
+        {
+            var range = filter.IndexOf("..", StringComparison.Ordinal);
+            if (range >= 0)
+            {
+                return parse(filter[..range], out var first) && parse(filter[(range + 2)..], out var last)
+                    && actual.CompareTo(first) >= 0 && actual.CompareTo(last) <= 0;
+            }
+
+            var operand = filter.TrimStart('>', '<', '=');
+            if (!parse(operand, out var expected))
+            {
+                return false;
+            }
+
+            var result = actual.CompareTo(expected);
+            return filter[..(filter.Length - operand.Length)] switch
+            {
+                ">" => result > 0,
+                ">=" => result >= 0,
+                "<" => result < 0,
+                "<=" => result <= 0,
+                "" or "=" => result == 0,
+                _ => false,
+            };
+        }
+
+        private static bool TryReadDate(string text, out DateOnly value)
+        {
+            return DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
+        }
+
+        private static bool TryReadNumber(string text, out decimal value)
+        {
+            return decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
         }
 
         private bool MatchesText(NativeIssue issue, string? reference)
@@ -141,7 +220,8 @@ internal static class IssueSearch
             }
 
             return Contains(issue.Title) || Contains(issue.Body) || Contains(number) || Contains(reference)
-                || Contains(issue.Author?.Login) || Contains(issue.IssueType) || issue.Labels.Any(item => Contains(item.Name));
+                || Contains(issue.Author?.Login) || Contains(issue.IssueType) || issue.Labels.Any(item => Contains(item.Name))
+                || issue.Fields.Any(field => Contains(field.Name) || Contains(field.Value));
         }
 
         private bool MatchesLogin(string? login, string? currentLogin)

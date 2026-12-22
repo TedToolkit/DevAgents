@@ -13,7 +13,28 @@ internal sealed record IssueQueryOption(string Qualifier, string Value, string? 
     {
         get
         {
+            var fieldName = IssueQuery.GetFieldName(Qualifier);
+            if (fieldName is not null && Qualifier.TrimStart('-').StartsWith("field.", StringComparison.OrdinalIgnoreCase))
+            {
+                var negation = Qualifier.StartsWith('-', StringComparison.Ordinal) ? "-" : "";
+                return negation + "field." + IssueQueryToken.Quote(fieldName) + ":";
+            }
+
             return Qualifier + ":";
+        }
+    }
+
+    public string DisplayValue
+    {
+        get
+        {
+            var name = IssueQuery.GetFieldName(Qualifier) ?? Qualifier switch
+            {
+                "created" => Localization.Issues.Created,
+                "updated" => Localization.Issues.Updated,
+                _ => null,
+            };
+            return name is null ? Value : name + ": " + Value;
         }
     }
 
@@ -21,7 +42,7 @@ internal sealed record IssueQueryOption(string Qualifier, string Value, string? 
     {
         get
         {
-            return Prefix + (Value.Any(char.IsWhiteSpace) ? "\"" + Value + "\"" : Value);
+            return Prefix + IssueQueryToken.Quote(Value, IssueQuery.IsFieldQualifier(Qualifier));
         }
     }
 }

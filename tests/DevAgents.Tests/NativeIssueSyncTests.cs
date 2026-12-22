@@ -73,7 +73,18 @@ internal sealed class NativeIssueSyncTests
         first.Response.Headers.Add("Link", $"<{address}repositories/42/issues?page=2>; rel=\"next\"");
         await RespondAsync(first, """
             [{"id":91,"number":1,"title":"Open","body":null,"state":"open","user":{"id":8,"login":"reporter"},"assignees":[{"id":7,"login":"owner"}],
-              "labels":[{"id":3,"name":"bug","color":"123456"}],"type":{"name":"Bug","color":"red"},"html_url":"https://github.com/owner/repo/issues/1","updated_at":"2026-01-01T00:00:00Z"},
+              "labels":[{"id":3,"name":"bug","color":"123456"}],"type":{"name":"Bug","color":"red"},
+              "issue_field_values":[
+                {"issue_field_id":21,"issue_field_name":"Priority","data_type":"single_select","value":3,
+                 "single_select_option":{"id":3,"name":"Medium","color":"yellow"}},
+                {"issue_field_id":22,"issue_field_name":"Effort","data_type":"single_select","value":4,
+                 "single_select_option":{"id":4,"name":"Large","color":"blue"}},
+                {"issue_field_id":23,"issue_field_name":"Target date","data_type":"date","value":"2026-03-01"},
+                {"issue_field_id":24,"issue_field_name":"Points","data_type":"number","value":5.5},
+                {"issue_field_id":25,"issue_field_name":"Notes","data_type":"text","value":"Review required"},
+                {"issue_field_id":26,"issue_field_name":"Areas","data_type":"multi_select","value":"1,2",
+                 "multi_select_options":[{"id":1,"name":"UI","color":"pink"},{"id":2,"name":"API","color":"green"}]}],
+              "html_url":"https://github.com/owner/repo/issues/1","created_at":"2025-12-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},
              {"id":92,"number":2,"pull_request":{}}]
             """).ConfigureAwait(false);
         var second = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
@@ -89,6 +100,17 @@ internal sealed class NativeIssueSyncTests
         await Assert.That(issues[0].Labels[0].Color).IsEqualTo("123456");
         await Assert.That(issues[0].IssueType).IsEqualTo("Bug");
         await Assert.That(issues[0].IssueTypeColor).IsEqualTo("red");
+        await Assert.That(issues[0].CreatedAt).IsEqualTo(new DateTimeOffset(2025, 12, 1, 0, 0, 0, TimeSpan.Zero));
+        await Assert.That(issues[0].Fields).IsEquivalentTo(new NativeIssueField[]
+        {
+            new(21, "Priority", "single_select", "Medium", "yellow"),
+            new(22, "Effort", "single_select", "Large", "blue"),
+            new(23, "Target date", "date", "2026-03-01"),
+            new(24, "Points", "number", "5.5"),
+            new(25, "Notes", "text", "Review required"),
+            new(26, "Areas", "multi_select", "UI", "pink"),
+            new(26, "Areas", "multi_select", "API", "green"),
+        });
         if (openOnly)
         {
             return;
@@ -96,6 +118,8 @@ internal sealed class NativeIssueSyncTests
 
         await Assert.That(issues[1].State).IsEqualTo("closed");
         await Assert.That(issues[1].IssueType).IsNull();
+        await Assert.That(issues[1].Fields).IsEmpty();
+        await Assert.That(issues[1].CreatedAt).IsNull();
     }
 
     [Test]

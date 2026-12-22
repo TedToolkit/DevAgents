@@ -313,6 +313,12 @@ internal sealed class WorkspaceOpeningTests
             AvatarUrl = new("https://example.com/avatar.png"),
         };
         fixture.RepositoryAvatar = new byte[] { 1, 2, 3, };
+        var native = fixture.Issues.Single() with
+        {
+            CreatedAt = DateTimeOffset.UnixEpoch,
+            Fields = [new(21, "Priority", "single_select", "Medium", "yellow"),],
+        };
+        fixture.Issues = [native,];
         var originalAvatar = fixture.RepositoryAvatar;
         var cacheDir = Path.Combine(fixture.Root, "cache");
         using var cache = new DevAgents.Infrastructure.Workspaces.WorkspaceCacheStore(cacheDir);
@@ -352,6 +358,8 @@ internal sealed class WorkspaceOpeningTests
             await Assert.That(service.State.Manifest).IsNull();
             await Assert.That(preview.Presentation?.Avatar?.ToArray()).IsEquivalentTo(originalAvatar);
             await Assert.That(preview.Issues.Issues.Count).IsEqualTo(1);
+            await Assert.That(preview.Issues.Issues[0].Issue.Fields).IsEquivalentTo(native.Fields);
+            await Assert.That(preview.Issues.Issues[0].Issue.CreatedAt).IsEqualTo(native.CreatedAt);
         }
         finally
         {

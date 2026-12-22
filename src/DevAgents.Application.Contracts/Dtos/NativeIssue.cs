@@ -19,6 +19,29 @@ public sealed record NativeIssue(long Id, int Number, string Title, string? Body
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? IssueTypeColor { get; init; }
 
+    public IReadOnlyList<NativeIssueField> Fields { get; init; } = [];
+
+    [JsonIgnore]
+    public bool HasFields
+    {
+        get
+        {
+            return Fields.Count > 0;
+        }
+    }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? CreatedAt { get; init; }
+
+    [JsonIgnore]
+    public DateTime? CreatedAtLocal
+    {
+        get
+        {
+            return CreatedAt?.LocalDateTime;
+        }
+    }
+
     [JsonIgnore]
     public bool IsOpen
     {

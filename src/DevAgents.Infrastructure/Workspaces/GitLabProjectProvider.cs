@@ -419,7 +419,8 @@ public sealed class GitLabProjectProvider : IProjectProvider
             }
             : null;
         return new(issue.Id, checked((int)issue.IssueId), issue.Title, issue.Description, new Uri(issue.WebUrl), state, null,
-            assignees, labels, issue.Milestone is { } milestone ? Map(milestone) : null, utc, author);
+            assignees, labels, issue.Milestone is { } milestone ? Map(milestone) : null, utc, author)
+        { CreatedAt = issue.CreatedAt != default ? ToUtc(issue.CreatedAt) : null, };
     }
 
     private static DateTimeOffset ToUtc(in DateTime timestamp)

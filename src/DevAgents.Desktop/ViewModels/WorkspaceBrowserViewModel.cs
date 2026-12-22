@@ -1445,7 +1445,16 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIssueFields))]
     public partial IReadOnlyList<IssueQueryOption> IssueQueryOptions { get; set; } = IssueQuery.Options(null);
+
+    public bool HasIssueFields
+    {
+        get
+        {
+            return IssueQueryOptions.Any(option => IssueQuery.IsFieldQualifier(option.Qualifier));
+        }
+    }
 
     [ObservableProperty]
     public partial IReadOnlyList<IssueQueryChip> IssueQueryChips { get; set; } = [];
@@ -1860,6 +1869,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             if (previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
                 && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
                 && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
+                && previous.Issue.Fields.SequenceEqual(issue.Issue.Fields)
+                && previous.Issue.CreatedAt == issue.Issue.CreatedAt
                 && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees))
             {
                 continue;

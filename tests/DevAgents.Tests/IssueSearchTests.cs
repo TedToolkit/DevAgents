@@ -61,6 +61,49 @@ internal sealed class IssueSearchTests
     }
 
     [Test]
+    public async Task SearchesNativeFieldsAndLocalCalendarDatesWithNoProviderRequestsAsync()
+    {
+        var created = new DateTimeOffset(new DateTime(2026, 1, 10, 12, 0, 0, DateTimeKind.Local));
+        var updated = created.AddDays(4);
+        var native = new NativeIssue(91, 1, "First", null, new("https://github.com/owner/repo/issues/1"),
+            "open", null, [], [], null, updated)
+        {
+            CreatedAt = created,
+            Fields =
+            [
+                new(21, "Priority", "single_select", "Medium", "yellow"),
+                new(22, "Effort", "single_select", "High", "red"),
+                new(23, "Target date", "date", "2026-02-10"),
+                new(24, "Points", "number", "5.5"),
+                new(25, "Note", "text", "Review \"API\", please"),
+            ],
+        };
+        var second = native with { Id = 92, Number = 2, CreatedAt = null, Fields = [], };
+        ObservedIssue[] issues = [new(native, "first", true), new(second, "second", true),];
+        var options = IssueQuery.Options(new(IssueSyncState.Fresh, issues, new([], [], []), null, null, null, null));
+
+        await Assert.That(IssueSearch.Apply(issues, [], "priority:medium field.effort:high", null).Single().Issue.Id).IsEqualTo(91);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.priority:high,medium", null).Single().Issue.Id).IsEqualTo(91);
+        await Assert.That(IssueSearch.Apply(issues, [], "no:priority", null).Single().Issue.Id).IsEqualTo(92);
+        await Assert.That(IssueSearch.Apply(issues, [], "created:2026-01-10 updated:>=2026-01-14", null).Single().Issue.Id)
+            .IsEqualTo(91);
+        await Assert.That(IssueSearch.Apply(issues, [], "created:2026-01-01..2026-01-31", null).Count).IsEqualTo(1);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.\"Target date\":>=2026-02-01 field.points:>5", null).Single().Issue.Id)
+            .IsEqualTo(91);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.points:<=5", null)).IsEmpty();
+        var priority = options.Single(option => option.Qualifier == "field.Priority");
+        await Assert.That(IssueQuery.Chips("priority:medium", options).Single().Color).IsEqualTo("yellow");
+        await Assert.That(IssueQuery.Toggle("priority:medium", priority)).IsEqualTo("");
+        const string prefix = "field.Tar";
+        await Assert.That(IssueQuery.Suggest(prefix, prefix.Length, options).Single().Query).IsEqualTo("field.\"Target date\":");
+        var note = options.Single(option => option.Qualifier == "field.Note");
+        await Assert.That(IssueSearch.Apply(issues, [], note.Term, null).Single().Issue.Id).IsEqualTo(91);
+        await Assert.That(IssueQuery.Chips(note.Term, options).Single().Value).IsEqualTo(note.Value);
+        await Assert.That(options.Any(option => option.Qualifier == "created" && option.Value == "2026-01-10")).IsTrue();
+        await Assert.That(options.Any(option => option.Qualifier == "updated" && option.Value == "2026-01-14")).IsTrue();
+    }
+
+    [Test]
     public async Task UsesNativeLabelColorAndReadableForegroundAsync()
     {
         var converter = new IssueLabelBrushConverter();

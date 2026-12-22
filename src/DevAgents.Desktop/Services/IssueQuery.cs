@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
 using System.Text;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -13,7 +14,8 @@ namespace DevAgents.Desktop.Services;
 
 internal static class IssueQuery
 {
-    private static readonly string[] _qualifiers = ["author", "label", "milestone", "assignee", "type", "no", "sort",];
+    private static readonly string[] _qualifiers =
+        ["author", "label", "milestone", "assignee", "type", "no", "sort", "priority", "effort", "created", "updated",];
 
     private static readonly IssueQueryOption[] _commonOptions =
     [
@@ -45,7 +47,11 @@ internal static class IssueQuery
                 start = index;
             }
 
-            if (character == '"')
+            if (quoted && IssueQueryToken.IsEscape(query, index))
+            {
+                index++;
+            }
+            else if (character == '"')
             {
                 quoted = !quoted;
             }
@@ -61,7 +67,38 @@ internal static class IssueQuery
 
     public static bool IsQualifier(string qualifier)
     {
-        return _qualifiers.Contains(qualifier.TrimStart('-'), StringComparer.OrdinalIgnoreCase);
+        return _qualifiers.Contains(qualifier.TrimStart('-'), StringComparer.OrdinalIgnoreCase) || IsFieldQualifier(qualifier);
+    }
+
+    public static bool IsFieldQualifier(string qualifier)
+    {
+        return GetFieldName(qualifier) is not null;
+    }
+
+    public static string? GetFieldName(string qualifier)
+    {
+        var name = qualifier.TrimStart('-');
+        if (name.Equals("priority", StringComparison.OrdinalIgnoreCase) || name.Equals("effort", StringComparison.OrdinalIgnoreCase))
+        {
+            return name;
+        }
+
+        return name.StartsWith("field.", StringComparison.OrdinalIgnoreCase) && name.Length > 6 ? name[6..] : null;
+    }
+
+    public static string FieldQualifier(string name)
+    {
+        return "field." + name;
+    }
+
+    private static string NormalizeQualifier(string qualifier)
+    {
+        return GetFieldName(qualifier) is { } field ? FieldQualifier(field) : qualifier.TrimStart('-');
+    }
+
+    private static bool SameQualifier(string left, string right)
+    {
+        return string.Equals(NormalizeQualifier(left), NormalizeQualifier(right), StringComparison.OrdinalIgnoreCase);
     }
 
     public static IReadOnlyList<IssueQueryOption> Options(IssueObservation? observation)
@@ -79,8 +116,27 @@ internal static class IssueQuery
             .Select(milestone => new IssueQueryOption("milestone", milestone.Title)));
         options.AddRange(issues.Where(issue => !string.IsNullOrEmpty(issue.IssueType))
             .Select(issue => new IssueQueryOption("type", issue.IssueType!, IssueLabelBrushConverter.TypeColor(issue))));
+        var fields = issues.SelectMany(issue => issue.Fields).ToArray();
+        options.AddRange(fields.Select(field => new IssueQueryOption(FieldQualifier(field.Name), field.Value, field.Color)));
+        options.AddRange(fields.Select(field => new IssueQueryOption("no", FieldQualifier(field.Name))));
+        AddDateOptions(options, "created", issues.Select(issue => issue.CreatedAt).OfType<DateTimeOffset>());
+        AddDateOptions(options, "updated", issues.Select(issue => issue.UpdatedAt));
         return options.DistinctBy(option => option.Term, StringComparer.OrdinalIgnoreCase)
             .OrderBy(option => option.Value, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private static void AddDateOptions(List<IssueQueryOption> options, string qualifier, IEnumerable<DateTimeOffset> timestamps)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var dates = timestamps.Select(time => DateOnly.FromDateTime(time.LocalDateTime)).Distinct();
+        options.AddRange(dates.Select(date => new IssueQueryOption(qualifier, FormatDate(date))));
+        options.Add(new(qualifier, ">=" + FormatDate(today.AddDays(-6))));
+        options.Add(new(qualifier, ">=" + FormatDate(today.AddDays(-29))));
+    }
+
+    private static string FormatDate(in DateOnly date)
+    {
+        return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     public static IReadOnlyList<IssueQuerySuggestion> Suggest(string query, int caret, IReadOnlyList<IssueQueryOption> options)
@@ -90,20 +146,21 @@ internal static class IssueQuery
             ?? new("", caret);
         var negation = token.Raw.StartsWith('-', StringComparison.Ordinal) ? "-" : "";
         var text = token.Text.TrimStart('-');
-        var separator = text.IndexOf(':', StringComparison.Ordinal);
         IEnumerable<IssueQueryOption> candidates;
-        if (separator < 0)
+        if (token.Qualifier.Length == 0)
         {
-            candidates = _qualifiers.Where(qualifier => qualifier.StartsWith(text, StringComparison.OrdinalIgnoreCase))
+            candidates = _qualifiers.Concat(options.Select(option => option.Qualifier))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(qualifier => qualifier.StartsWith(text, StringComparison.OrdinalIgnoreCase))
                 .Select(qualifier => new IssueQueryOption(negation + qualifier, ""));
         }
         else
         {
-            var qualifier = text[..separator];
-            var value = text[(separator + 1)..];
-            candidates = options.Where(option => string.Equals(option.Qualifier, qualifier, StringComparison.OrdinalIgnoreCase)
+            var qualifier = token.Qualifier.TrimStart('-');
+            var value = token.Value;
+            candidates = options.Where(option => SameQualifier(option.Qualifier, qualifier)
                     && option.Value.Contains(value, StringComparison.OrdinalIgnoreCase))
-                .Select(option => option with { Qualifier = negation + option.Qualifier, });
+                .Select(option => option with { Qualifier = negation + qualifier, });
         }
 
         return candidates.Take(20).Select(option =>
@@ -120,7 +177,7 @@ internal static class IssueQuery
     {
         return Tokenize(query).Where(token => IsQualifier(token.Qualifier) && IsComplete(token, query, commitTrailing))
             .Select(token => new IssueQueryChip(token, options.FirstOrDefault(option =>
-                string.Equals(option.Qualifier, token.Qualifier.TrimStart('-'), StringComparison.OrdinalIgnoreCase)
+                SameQualifier(option.Qualifier, token.Qualifier)
                 && string.Equals(option.Value, token.Value, StringComparison.OrdinalIgnoreCase))?.Color)).ToArray();
     }
 
@@ -149,7 +206,7 @@ internal static class IssueQuery
 
     private static bool IsComplete(IssueQueryToken token, string query, bool commitTrailing)
     {
-        return token.Value.Length > 0 && token.Raw.Count(character => character == '"') % 2 == 0
+        return token.Value.Length > 0 && token.HasClosedQuotes
             && (commitTrailing || token.Start + token.Raw.Length < query.Length);
     }
 
@@ -180,15 +237,18 @@ internal static class IssueQuery
     {
         var tokens = Tokenize(query).ToArray();
         var matching = tokens.FirstOrDefault(token =>
-            string.Equals(token.Text, option.Prefix + option.Value, StringComparison.OrdinalIgnoreCase));
+            SameQualifier(token.Qualifier, option.Qualifier)
+            && token.Qualifier.StartsWith('-', StringComparison.Ordinal) == option.Qualifier.StartsWith('-', StringComparison.Ordinal)
+            && string.Equals(token.Value, option.Value, StringComparison.OrdinalIgnoreCase));
         if (matching is not null)
         {
             return Remove(query, matching);
         }
 
-        var singleValue = option.Qualifier is "author" or "milestone" or "type";
+        var singleValue = option.Qualifier is "author" or "milestone" or "type" or "created" or "updated"
+            || IsFieldQualifier(option.Qualifier);
         query = string.Join(' ', tokens.Where(token =>
-            !string.Equals(token.Qualifier, option.Qualifier, StringComparison.OrdinalIgnoreCase)
+            !SameQualifier(token.Qualifier, option.Qualifier)
             || (!singleValue && token.Value.Length > 0)).Select(token => token.Raw));
 
         return query.Length == 0 ? option.Term + " " : query.TrimEnd() + " " + option.Term + " ";

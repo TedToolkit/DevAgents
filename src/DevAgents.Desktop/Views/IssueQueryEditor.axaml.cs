@@ -174,7 +174,12 @@ internal sealed partial class IssueQueryEditor : UserControl
         }
 
         QuerySuggestions.IsVisible = false;
-        var options = model.IssueQueryOptions.Where(option => option.Qualifier == qualifier).ToArray();
+        var options = model.IssueQueryOptions.Where(option => qualifier switch
+        {
+            "field" => IssueQuery.IsFieldQualifier(option.Qualifier),
+            "time" => option.Qualifier is "created" or "updated",
+            _ => option.Qualifier == qualifier,
+        }).OrderBy(option => option.DisplayValue, StringComparer.OrdinalIgnoreCase).ToArray();
         var input = new TextBox() { PlaceholderText = Localization.Issues.FilterSearch, };
         var list = new ListBox()
         {
@@ -194,7 +199,8 @@ internal sealed partial class IssueQueryEditor : UserControl
         PopupCoordinator.Register(flyout);
         input.TextChanged += (_, _) =>
         {
-            var matches = options.Where(option => option.Value.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase)).ToArray();
+            var matches = options.Where(option => option.DisplayValue.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
             list.ItemsSource = matches;
             empty.IsVisible = matches.Length == 0;
         };
