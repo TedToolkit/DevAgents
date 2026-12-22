@@ -69,7 +69,7 @@ pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win
 
 The script fails if publishing does not succeed, the output needs runtime sidecar files, the archive cannot be extracted, or the extracted executable cannot report the expected version. Windows also verifies the direct EXE, and macOS checks the extracted app bundle signature. The portable packages use self-contained managed publishing; Native AOT qualification is covered separately below.
 
-For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. The prototype launches with `--prototype` and uses illustrative data. Open `TedToolkit.DevAgents.slnx` in Passenger for semantic inspection and UI verification.
+For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. The prototype launches with `--prototype` and uses illustrative data. Open `DevAgents.slnx` in Passenger for semantic inspection and UI verification.
 
 ## Native AOT release verification
 

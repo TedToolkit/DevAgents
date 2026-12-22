@@ -1,0 +1,85 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:suki="clr-namespace:SukiUI;assembly=SukiUI"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.App"
+             RequestedThemeVariant="Default">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="PrototypePanelBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="PrototypeCanvasBrush" Color="#F4F6FA" />
+                    <SolidColorBrush x:Key="PrototypeRaisedSurfaceBrush" Color="#F8FAFD" />
+                    <SolidColorBrush x:Key="PrototypeAltSurfaceBrush" Color="#F9FBFD" />
+                    <SolidColorBrush x:Key="PrototypeInsetBrush" Color="#F0F4FA" />
+                    <SolidColorBrush x:Key="PrototypeSubtleSurfaceBrush" Color="#F1F5FA" />
+                    <SolidColorBrush x:Key="PrototypeDetailSurfaceBrush" Color="#EFF4FB" />
+                    <SolidColorBrush x:Key="PrototypeBadgeSurfaceBrush" Color="#EDF3F9" />
+                    <SolidColorBrush x:Key="PrototypeTableHeaderBrush" Color="#EDF2F9" />
+                    <SolidColorBrush x:Key="PrototypeListHoverBrush" Color="#E8EFF8" />
+                    <SolidColorBrush x:Key="PrototypeFooterBrush" Color="#E9EFF8" />
+                    <SolidColorBrush x:Key="PrototypeSelectedSurfaceBrush" Color="#EAF0FD" />
+                    <SolidColorBrush x:Key="PrototypeSelectionBorderBrush" Color="#DCE8FC" />
+                    <SolidColorBrush x:Key="PrototypeOutlineBrush" Color="#DAE2EE" />
+                    <SolidColorBrush x:Key="PrototypeSubtleOutlineBrush" Color="#DCE4EF" />
+                    <SolidColorBrush x:Key="PrototypeDividerBrush" Color="#E6EBF3" />
+                    <SolidColorBrush x:Key="PrototypeEdgeBrush" Color="#DFE8F4" />
+                    <SolidColorBrush x:Key="PrototypeGraphOutlineBrush" Color="#DCE3EE" />
+                    <SolidColorBrush x:Key="PrototypeMutedTextBrush" Color="#65758B" />
+                    <SolidColorBrush x:Key="PrototypeSecondaryTextBrush" Color="#53677F" />
+                    <SolidColorBrush x:Key="PrototypeDetailTextBrush" Color="#334762" />
+                    <SolidColorBrush x:Key="PrototypeHeadingBrush" Color="#26364D" />
+                    <SolidColorBrush x:Key="PrototypeLinkBrush" Color="#3769B9" />
+                    <SolidColorBrush x:Key="PrototypeIssueLinkBrush" Color="#3264B8" />
+                    <SolidColorBrush x:Key="PrototypeNoticeBrush" Color="#315DA9" />
+                    <SolidColorBrush x:Key="PrototypeAccentTextBrush" Color="#2458B8" />
+                    <SolidColorBrush x:Key="PrototypeAccentDeepBrush" Color="#2857A1" />
+                    <SolidColorBrush x:Key="PrototypeDangerTextBrush" Color="#AD4141" />
+                    <SolidColorBrush x:Key="PrototypeSuccessTextBrush" Color="#375D4C" />
+                    <SolidColorBrush x:Key="PrototypeSuccessDeepBrush" Color="#30684B" />
+                    <SolidColorBrush x:Key="PrototypeSuccessSurfaceBrush" Color="#E3EDE8" />
+                    <SolidColorBrush x:Key="PrototypeSuccessBadgeBrush" Color="#E5F1EA" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="PrototypePanelBrush" Color="#222936" />
+                    <SolidColorBrush x:Key="PrototypeCanvasBrush" Color="#191F29" />
+                    <SolidColorBrush x:Key="PrototypeRaisedSurfaceBrush" Color="#212A38" />
+                    <SolidColorBrush x:Key="PrototypeAltSurfaceBrush" Color="#222936" />
+                    <SolidColorBrush x:Key="PrototypeInsetBrush" Color="#293444" />
+                    <SolidColorBrush x:Key="PrototypeSubtleSurfaceBrush" Color="#263141" />
+                    <SolidColorBrush x:Key="PrototypeDetailSurfaceBrush" Color="#29384D" />
+                    <SolidColorBrush x:Key="PrototypeBadgeSurfaceBrush" Color="#29384D" />
+                    <SolidColorBrush x:Key="PrototypeTableHeaderBrush" Color="#2B3647" />
+                    <SolidColorBrush x:Key="PrototypeListHoverBrush" Color="#29384D" />
+                    <SolidColorBrush x:Key="PrototypeFooterBrush" Color="#263141" />
+                    <SolidColorBrush x:Key="PrototypeSelectedSurfaceBrush" Color="#293E5A" />
+                    <SolidColorBrush x:Key="PrototypeSelectionBorderBrush" Color="#324D75" />
+                    <SolidColorBrush x:Key="PrototypeOutlineBrush" Color="#3D4B5E" />
+                    <SolidColorBrush x:Key="PrototypeSubtleOutlineBrush" Color="#3E4C5E" />
+                    <SolidColorBrush x:Key="PrototypeDividerBrush" Color="#344153" />
+                    <SolidColorBrush x:Key="PrototypeEdgeBrush" Color="#3D4B5E" />
+                    <SolidColorBrush x:Key="PrototypeGraphOutlineBrush" Color="#3D4B5E" />
+                    <SolidColorBrush x:Key="PrototypeMutedTextBrush" Color="#AEBBD0" />
+                    <SolidColorBrush x:Key="PrototypeSecondaryTextBrush" Color="#B4C3D8" />
+                    <SolidColorBrush x:Key="PrototypeDetailTextBrush" Color="#D0DBEE" />
+                    <SolidColorBrush x:Key="PrototypeHeadingBrush" Color="#E3EBFA" />
+                    <SolidColorBrush x:Key="PrototypeLinkBrush" Color="#8AB8FF" />
+                    <SolidColorBrush x:Key="PrototypeIssueLinkBrush" Color="#8AB8FF" />
+                    <SolidColorBrush x:Key="PrototypeNoticeBrush" Color="#94BFFF" />
+                    <SolidColorBrush x:Key="PrototypeAccentTextBrush" Color="#94BFFF" />
+                    <SolidColorBrush x:Key="PrototypeAccentDeepBrush" Color="#A5C7FF" />
+                    <SolidColorBrush x:Key="PrototypeDangerTextBrush" Color="#FF9898" />
+                    <SolidColorBrush x:Key="PrototypeSuccessTextBrush" Color="#9DDCB7" />
+                    <SolidColorBrush x:Key="PrototypeSuccessDeepBrush" Color="#9DDCB7" />
+                    <SolidColorBrush x:Key="PrototypeSuccessSurfaceBrush" Color="#2D493D" />
+                    <SolidColorBrush x:Key="PrototypeSuccessBadgeBrush" Color="#2D493D" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.Styles>
+        <suki:SukiTheme ThemeColor="Blue" Locale="en-US" />
+        <icons:MaterialIconStyles />
+    </Application.Styles>
+</Application>

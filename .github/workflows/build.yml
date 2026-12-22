@@ -16,7 +16,7 @@ concurrency:
 jobs:
   run-build-project:
     if: github.ref != 'refs/heads/main'
-    uses: TedToolkit/TedToolkit/.github/workflows/build.yml@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+    uses: ./.github/workflows/build-project.yml
 
   format:
     runs-on: ubuntu-latest
@@ -29,11 +29,11 @@ jobs:
         with:
           global-json-file: global.json
       - name: Restore solution
-        run: dotnet restore TedToolkit.DevAgents.slnx
+        run: dotnet restore DevAgents.slnx
       - name: Verify whitespace formatting
-        run: dotnet format whitespace TedToolkit.DevAgents.slnx --verify-no-changes --no-restore
+        run: dotnet format whitespace DevAgents.slnx --verify-no-changes --no-restore
       - name: Verify code style formatting
-        run: dotnet format style TedToolkit.DevAgents.slnx --verify-no-changes --no-restore
+        run: dotnet format style DevAgents.slnx --verify-no-changes --no-restore
 
   release-version:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

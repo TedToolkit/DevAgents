@@ -1,0 +1,45 @@
+name: Build DevAgents project
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  BUILD_SOLUTION: DevAgents.slnx
+  BUILD_TEST_PROJECTS: tests/DevAgents.Tests/DevAgents.Tests.csproj
+  BUILD_CONFIGURATION: Release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build solution
+        uses: TedToolkit/TedToolkit/.github/actions/run-build@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+        env:
+          BUILD_STAGE: build
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Run tests
+        uses: TedToolkit/TedToolkit/.github/actions/run-build@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+        env:
+          BUILD_STAGE: test
+      - name: Upload test reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: output/test/
+          if-no-files-found: warn

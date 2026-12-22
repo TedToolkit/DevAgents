@@ -26,7 +26,7 @@ if (@([IO.Directory]::EnumerateFileSystemEntries($output)).Count -ne 0) {
     throw "Publish output directory is not empty: $output"
 }
 
-$project = Join-Path $repository 'src/TedToolkit.DevAgents/TedToolkit.DevAgents.csproj'
+$project = Join-Path $repository 'src/DevAgents/DevAgents.csproj'
 $stage = Join-Path $output '.stage'
 $publish = Join-Path $stage 'publish'
 $package = Join-Path $stage 'package'
@@ -65,7 +65,7 @@ try {
         Pop-Location
     }
 
-    $publishedFile = if ($IsWindows) { 'TedToolkit.DevAgents.exe' } else { 'TedToolkit.DevAgents' }
+    $publishedFile = if ($IsWindows) { 'DevAgents.exe' } else { 'DevAgents' }
     $executable = Join-Path $publish $publishedFile
     $files = @(Get-ChildItem -LiteralPath $publish -Force)
     $runtimeFiles = @($files | Where-Object { $_.PSIsContainer -or $_.Extension -ne '.pdb' })
