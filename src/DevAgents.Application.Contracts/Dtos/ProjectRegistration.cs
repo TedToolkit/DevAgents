@@ -11,5 +11,7 @@ public sealed record ProjectRegistration(RepositoryIdentity Identity, Guid Conne
     string LastKnownFullName, string LastKnownDefaultBranch, string CheckoutPath, string RemoteName, string? TargetBranchOverride,
     IssueIntakeRule Intake, int IssueSyncIntervalSeconds, long? ConnectionAccountId = null)
 {
+    public const int DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS = 300;
+
     public Guid ProjectStateId { get; init; }
 }

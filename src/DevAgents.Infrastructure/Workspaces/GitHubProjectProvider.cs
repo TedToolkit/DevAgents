@@ -131,13 +131,30 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
 
     public Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
+        return ListIssuesCoreAsync(apiBaseUri, id, token, ItemStateFilter.All, cancellationToken);
+    }
+
+    public async IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamOpenIssuesAsync(Uri apiBaseUri, long id, string token,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var issues = await ListIssuesCoreAsync(apiBaseUri, id, token, ItemStateFilter.Open, cancellationToken).ConfigureAwait(false);
+        if (issues.Count > 0)
+        {
+            yield return issues;
+        }
+    }
+
+    private Task<IReadOnlyList<NativeIssue>> ListIssuesCoreAsync(Uri apiBaseUri, long id, string token, ItemStateFilter state,
+        in CancellationToken cancellationToken)
+    {
         return ReadAsync<IReadOnlyList<NativeIssue>>(apiBaseUri, token, "list Issues", async client =>
         {
-            var request = new RepositoryIssueRequest() { State = ItemStateFilter.All, };
+            var request = new RepositoryIssueRequest() { State = state, };
             var issues = await new ApiConnection(client.Connection)
                 .GetAll<GitHubIssue>(ApiUrls.Issues(id), request.ToParametersDictionary())
                 .ConfigureAwait(false);
-            return issues.Where(item => item.PullRequest is null).Select(Map).ToArray();
+            return issues.Where(item => item.PullRequest is null && (state != ItemStateFilter.Open || item.State == "open"))
+                .Select(Map).ToArray();
         }, cancellationToken);
     }
 
@@ -304,7 +321,8 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             issue.State == "open" ? "open" : "closed", issue.StateReason,
             (issue.Assignees ?? Array.Empty<User>()).Select(Map).ToArray(), (issue.Labels ?? Array.Empty<Label>()).Select(Map).ToArray(),
             issue.Milestone is { } milestone ? Map(milestone) : null, issue.UpdatedAt ?? issue.CreatedAt,
-            issue.User is { } user ? Map(user) : null) { IssueType = issue.Type?.Name, };
+            issue.User is { } user ? Map(user) : null)
+        { IssueType = issue.Type?.Name, };
     }
 
     internal sealed class GitHubIssue

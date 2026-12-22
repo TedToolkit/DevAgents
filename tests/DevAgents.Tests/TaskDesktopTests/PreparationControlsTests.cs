@@ -8,7 +8,9 @@
 using System.Text.Json;
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using CommunityToolkit.Mvvm.Input;
 
@@ -66,7 +68,14 @@ internal sealed class PreparationControlsTests
                 model.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
                 Dispatcher.UIThread.RunJobs();
                 var issueList = browser.FindControl<ListBox>("IssueList")!;
-                issueList.SelectAll();
+                var checks = issueList.GetVisualDescendants().OfType<CheckBox>().ToArray();
+                await Assert.That(checks.Length).IsEqualTo(2);
+                foreach (var check in checks)
+                {
+                    check.IsChecked = true;
+                    check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.PreparationSelection.Count).IsEqualTo(2);
                 var prepareButton = browser.FindControl<Button>("PrepareMenuButton")!;
@@ -88,7 +97,8 @@ internal sealed class PreparationControlsTests
                 await Assert.That(task.Current.Sources.Count).IsEqualTo(2);
                 await Assert.That(task.QueueOrder).IsNull();
 
-                issueList.SelectedItems!.Clear();
+                checks[1].IsChecked = false;
+                checks[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 issueList.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
                 prepareMenu.ShowAt(prepareButton);
@@ -141,20 +151,17 @@ internal sealed class PreparationControlsTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.FindControl<Button>("ProjectRefreshButton")!.IsEffectivelyVisible).IsTrue();
                 await Assert.That(browser.FindControl<Control>("ProjectLoadingIndicator")!.IsEffectivelyVisible).IsFalse();
-                issueList.SelectAll();
-                Dispatcher.UIThread.RunJobs();
-                await Assert.That(prepareButton.IsEnabled).IsTrue();
+                await Assert.That(model.PreparationSelection).IsEmpty();
+                await Assert.That(prepareButton.IsEnabled).IsFalse();
                 await model.PrepareOnlyCommand.ExecuteAsync(null).ConfigureAwait(true);
-                await Assert.That(model.PreparationMessage).IsEqualTo(Localization.Tasks.PrepareOpenIssues);
                 await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
                 model.Search = "is:open";
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(issueList.ItemCount).IsEqualTo(0);
-                await Assert.That(prepareButton.IsEnabled).IsFalse();
                 model.Search = "is:closed";
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(issueList.ItemCount).IsEqualTo(1);
-                await Assert.That(prepareButton.IsEnabled).IsTrue();
+                await Assert.That(issueList.ItemCount).IsEqualTo(0);
+                await Assert.That(prepareButton.IsEnabled).IsFalse();
             }
             finally
             {

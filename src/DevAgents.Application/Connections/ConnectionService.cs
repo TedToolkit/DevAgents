@@ -52,7 +52,8 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
 
         var profile = await ReadProfileAsync(provider, endpoint, account, token, cancellationToken).ConfigureAwait(false);
         var connection = new CatalogConnection(previous?.Id ?? Guid.NewGuid(), provider, endpoint, account.Id, account.Login,
-            Name(displayName, DefaultName(previous, account)), Guid.NewGuid()) { Profile = profile, };
+            Name(displayName, DefaultName(previous, account)), Guid.NewGuid())
+        { Profile = profile, };
         var project = verifySelection is null ? null : await verifySelection(connection).ConfigureAwait(false);
 
         await PublishCredentialAsync(claim, connection, previous, token, allowSessionOnly, cancellationToken).ConfigureAwait(false);

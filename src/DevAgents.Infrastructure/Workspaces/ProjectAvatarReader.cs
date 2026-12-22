@@ -21,7 +21,9 @@ internal static class ProjectAvatarReader
 
     private static readonly HttpClient _client = new(new HttpClientHandler()
     {
-        AllowAutoRedirect = false, UseCookies = false, CheckCertificateRevocationList = true,
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        CheckCertificateRevocationList = true,
     })
     { Timeout = TimeSpan.FromSeconds(3), };
 

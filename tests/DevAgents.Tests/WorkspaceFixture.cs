@@ -118,6 +118,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public Func<long, NativeRepository>? RepositoryById { get; set; }
 
+    public Func<string, string, NativeRepository>? RepositoryByName { get; set; }
+
     public IReadOnlyList<NativeIssue> Issues { get; set; } =
         [new(91, 1, "Work", "Description", new Uri("https://github.com/owner/repo/issues/1"), "open", null, [new(7, "owner"),],
             [new(3, "bug", "123456"),], null, DateTimeOffset.UnixEpoch),];
@@ -268,7 +270,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             throw failure;
         }
 
-        return Task.FromResult(Repository);
+        return Task.FromResult(RepositoryByName?.Invoke(fullName, token) ?? Repository);
     }
 
     public Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)

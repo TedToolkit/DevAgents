@@ -57,5 +57,7 @@ public interface IWorkspaceService
 
     Task RefreshAsync(RepositoryIdentity identity, CancellationToken cancellationToken);
 
+    Task RefreshIfDueAsync(RepositoryIdentity identity, CancellationToken cancellationToken);
+
     Task MonitorAsync(CancellationToken cancellationToken);
 }

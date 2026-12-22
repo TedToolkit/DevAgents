@@ -34,6 +34,23 @@ internal sealed class IssueSearchTests
     }
 
     [Test]
+    public async Task QueryEditorCompletesAndTogglesLocalFiltersAsync()
+    {
+        IssueQueryOption[] options = [new("label", "help wanted", "123456"), new("author", "reporter"),];
+        const string incomplete = "is:open lab";
+        var qualifier = IssueQuery.Suggest(incomplete, incomplete.Length, options).Single();
+        await Assert.That(qualifier.Query).IsEqualTo("is:open label:");
+        const string query = "label:he sort:updated-desc";
+        var suggestion = IssueQuery.Suggest(query, 8, options).Single();
+        await Assert.That(suggestion.Query).IsEqualTo("label:\"help wanted\" sort:updated-desc");
+        var withAuthor = IssueQuery.Toggle(suggestion.Query, options[1]);
+        var chips = IssueQuery.Chips(withAuthor, options);
+        await Assert.That(chips[0].Color).IsEqualTo("123456");
+        await Assert.That(IssueQuery.Remove(withAuthor, chips[0].Token)).IsEqualTo("sort:updated-desc author:reporter");
+        await Assert.That(IssueQuery.Toggle(withAuthor, options[1])).IsEqualTo(suggestion.Query);
+    }
+
+    [Test]
     public async Task UsesNativeLabelColorAndReadableForegroundAsync()
     {
         var converter = new IssueLabelBrushConverter();

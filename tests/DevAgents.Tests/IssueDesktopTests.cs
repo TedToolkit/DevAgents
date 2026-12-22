@@ -5,8 +5,11 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -17,6 +20,7 @@ using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Repositories;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -66,8 +70,30 @@ internal sealed class IssueDesktopTests
                 list.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
 
-                await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#1")).IsTrue();
+                await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#1")).IsFalse();
                 await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#83")).IsTrue();
+                await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(0);
+                var queryInput = view.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "IssueSearchBox");
+                var suggestions = view.GetVisualDescendants().OfType<ListBox>().Single(box => box.Name == "QuerySuggestions");
+                queryInput.Focus();
+                window.KeyTextInput("author:");
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(suggestions.ItemsSource!.OfType<IssueQuerySuggestion>()
+                    .Any(item => item.Option.Value == "issue-author")).IsTrue();
+                var completion = suggestions.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.DataContext is IssueQuerySuggestion { Option.Value: "issue-author", });
+                completion.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(model.Browser.Search).IsEqualTo("author:issue-author ");
+                await Assert.That(suggestions.IsVisible).IsFalse();
+                model.Browser.Search = "";
+                Dispatcher.UIThread.RunJobs();
+                var reads = fixture.Reads;
+                var author = list.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Tag, "author"));
+                author.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(model.Browser.Search).IsEqualTo("author:issue-author ");
+                await Assert.That(fixture.Reads).IsEqualTo(reads);
+                model.Browser.Search = "";
+                Dispatcher.UIThread.RunJobs();
                 list.RaiseEvent(new KeyEventArgs() { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, });
                 Dispatcher.UIThread.RunJobs();
 
@@ -117,7 +143,12 @@ internal sealed class IssueDesktopTests
                 back.Command!.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(view.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsFalse();
-                list.SelectAll();
+                var check = list.GetVisualDescendants().OfType<CheckBox>().Single();
+                var center = check.TranslatePoint(new Point(check.Bounds.Width / 2, check.Bounds.Height / 2), window);
+                await Assert.That(center).IsNotNull();
+                window.MouseDown(center!.Value, MouseButton.Left);
+                window.MouseUp(center.Value, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(1);
                 await Assert.That(await model.Browser.NavigateToChatContextAsync(expected).ConfigureAwait(true)).IsTrue();
                 await Assert.That(model.Browser.IsIssueDetailOpen).IsTrue();

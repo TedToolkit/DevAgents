@@ -33,7 +33,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private readonly SemaphoreSlim _gate = new(1);
 
-    private readonly SemaphoreSlim _refreshConcurrency = new(4, 4);
+    private readonly SemaphoreSlim _refreshConcurrency = new(2, 2);
 
     private readonly SemaphoreSlim _metadataConcurrency = new(4, 4);
 
@@ -50,6 +50,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private ConnectionCatalog _catalog = ConnectionCatalog.Empty();
 
     private CancellationTokenSource? _workspaceCancellation;
+
+    private Task? _attachmentFlight;
+
+    private bool _attachmentRequested;
+
+    private DateTimeOffset _nextAttachmentAttempt;
 
     private WorkspaceDocument? _document;
 
@@ -168,6 +174,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 var staleIssues = entry.Issues.State == IssueSyncState.Fresh
                     ? entry.Issues with { State = IssueSyncState.Stale, }
                     : entry.Issues;
+                staleIssues = staleIssues with { Issues = staleIssues.Issues.Where(issue => issue.Issue.IsOpen).ToArray(), };
                 slot.Observation = new(project, entry.Guidance, Reevaluate(staleIssues, project, connection.AccountId),
                     entry.Diagnostic)
                 { Presentation = entry.Presentation, };
@@ -534,7 +541,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             await SaveAsync(manifest with { Projects = [.. manifest.Projects.Where(item => item.Identity != identity), project,], },
                 cancellationToken).ConfigureAwait(false);
             ReplaceSlot(project);
-            SeedPresentation(_slots[identity], connection, repository);
+            SeedPresentation(_slots[identity], connection, repository, token);
             Publish();
             LogProjectRegistered(identity.RepositoryId);
             _ = ScheduleAttachmentAsync(RequireManifest(), connection);
@@ -691,6 +698,28 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         await refresh.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task RefreshIfDueAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
+    {
+        Task refresh;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!_slots.TryGetValue(identity, out var slot) || !_connected.Contains(slot.Observation.Registration.ConnectionId)
+                || slot.Due > DateTimeOffset.UtcNow)
+            {
+                return;
+            }
+
+            refresh = StartRefreshAsync(slot, DateTimeOffset.UtcNow);
+        }
+        finally
+        {
+            ReleaseGate();
+        }
+
+        await refresh.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task RefreshDueAsync(CancellationToken cancellationToken)
     {
         var refreshes = await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
@@ -704,7 +733,14 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         {
             await ReloadCatalogAsync(cancellationToken, tolerateUnavailable: true).ConfigureAwait(false);
             var now = DateTimeOffset.UtcNow;
-            return _slots.Values.Where(slot => slot.Due <= now).Select(slot => StartRefreshAsync(slot, now)).ToArray();
+            if (_document is { } document && _attachmentFlight is not { IsCompleted: false, } && _nextAttachmentAttempt <= now)
+            {
+                _ = ScheduleAttachmentAsync(document.Manifest);
+            }
+
+            return _slots.Values.Where(slot => slot.Due <= now && !slot.DeferContent
+                && _connected.Contains(slot.Observation.Registration.ConnectionId))
+                .Select(slot => StartRefreshAsync(slot, now)).ToArray();
         }
         finally
         {
@@ -758,7 +794,13 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             return Task.CompletedTask;
         }
 
-        slot.Observation = slot.Observation with { IsRefreshing = true, };
+        var issues = slot.Observation.Issues;
+        if (issues.State == IssueSyncState.Fresh && slot.Due <= now)
+        {
+            issues = Reevaluate(issues with { State = IssueSyncState.Stale, }, project, connection.AccountId);
+        }
+
+        slot.Observation = slot.Observation with { IsRefreshing = true, Issues = issues, };
         Publish();
         slot.InFlight = RefreshWithIndicatorAsync(slot, _root!, project, connection, now, refreshPresentation);
         TrackFlight(slot.InFlight);
@@ -853,20 +895,32 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             var projectProvider = Provider(project.Identity.Provider);
-            var account = await projectProvider.VerifyAccountAsync(connection.ApiBaseUri, token, cancellationToken)
-                .ConfigureAwait(false);
-            if (account.Id != connection.AccountId)
+            var cachedRepository = !refreshPresentation && slot.MetadataAt.AddMinutes(30) > startedAt
+                && slot.MetadataFingerprint == fingerprint ? slot.Repository : null;
+            if (cachedRepository is null || slot.MetadataAt.AddMinutes(5) <= startedAt)
             {
-                throw new ProviderReadException("The credential belongs to another account. Reconnect.", true, false);
+                var account = await projectProvider.VerifyAccountAsync(connection.ApiBaseUri, token, cancellationToken)
+                    .ConfigureAwait(false);
+                if (account.Id != connection.AccountId)
+                {
+                    throw new ProviderReadException("The credential belongs to another account. Reconnect.", true, false);
+                }
             }
 
             verified = true;
-            repository = await projectProvider
+            repository = cachedRepository ?? await projectProvider
                 .GetRepositoryAsync(project.Identity.ApiBaseUri, project.Identity.RepositoryId, token, cancellationToken)
                 .ConfigureAwait(false);
             if (repository.Id != project.Identity.RepositoryId)
             {
                 throw new ProviderReadException($"{providerName} returned a different repository identity.", true, false);
+            }
+
+            if (cachedRepository is null)
+            {
+                slot.Repository = repository;
+                slot.MetadataAt = DateTimeOffset.UtcNow;
+                slot.MetadataFingerprint = fingerprint;
             }
 
             var previousPresentation = slot.Observation.Presentation;
@@ -907,7 +961,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 var accumulated = new List<NativeIssue>();
                 IReadOnlyList<ObservedIssue> observed = Array.Empty<ObservedIssue>();
                 await foreach (var batch in projectProvider
-                    .StreamIssuesAsync(project.Identity.ApiBaseUri, repository.Id, token, cancellationToken)
+                    .StreamOpenIssuesAsync(project.Identity.ApiBaseUri, repository.Id, token, cancellationToken)
                     .ConfigureAwait(false))
                 {
                     if (batch.Count == 0)
@@ -915,7 +969,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                         continue;
                     }
 
-                    accumulated.AddRange(batch);
+                    accumulated.AddRange(batch.Where(issue => issue.IsOpen));
                     observed = IssueIntake.Observe(accumulated, project, connection.AccountId);
                     if (prior.FinishedAt is null)
                     {
@@ -1374,7 +1428,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         NativeRepository repository, string checkoutPath, string remoteName)
     {
         return new(identity, connection.Id, repository.OwnerId, repository.FullName, repository.DefaultBranch, checkoutPath, remoteName,
-            null, IssueIntakeRule.Default, 60, connection.AccountId);
+            null, IssueIntakeRule.Default, ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS, connection.AccountId);
     }
 
     private void UpdateDiscovered(GitCheckout updated)
@@ -1455,15 +1509,27 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         _slots.Add(project.Identity, new(project, _workspaceCancellation?.Token ?? CancellationToken.None));
     }
 
-    private void SeedPresentation(RefreshSlot slot, CatalogConnection connection, NativeRepository repository)
+    private void SeedPresentation(RefreshSlot slot, CatalogConnection connection, NativeRepository repository, string token)
     {
+        slot.Repository = repository;
+        slot.MetadataAt = DateTimeOffset.UtcNow;
+        slot.MetadataFingerprint = Fingerprint(token);
         if (string.IsNullOrWhiteSpace(repository.Description) && repository.AvatarUrl is null)
         {
             return;
         }
 
-        slot.Observation = slot.Observation with { Presentation = new(repository.Description, repository.AvatarUrl, null), };
+        var presentation = new ProjectPresentation(repository.Description, repository.AvatarUrl, null);
+        slot.Observation = slot.Observation with { Presentation = presentation, };
         ScheduleCacheWrite(slot, connection.CredentialId);
+        if (presentation.AvatarUrl is null)
+        {
+            return;
+        }
+
+        slot.AvatarInFlight = ReadAndPublishAvatarAsync(Provider(connection.Provider), repository, token, slot,
+            slot.Observation.Registration, connection, presentation, slot.Token);
+        TrackFlight(slot.AvatarInFlight);
     }
 
     private void Reset()
@@ -1471,6 +1537,9 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         _workspaceCancellation?.Cancel();
         _workspaceCancellation?.Dispose();
         _workspaceCancellation = null;
+        _attachmentFlight = null;
+        _attachmentRequested = false;
+        _nextAttachmentAttempt = DateTimeOffset.MinValue;
         foreach (var slot in _slots.Values)
         {
             slot.Dispose();
@@ -1487,28 +1556,35 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     {
         var linked = manifest.Projects.Select(project => project.CheckoutPath).ToHashSet(StringComparer.Ordinal);
         return _discovered.Any(item => !linked.Contains(item.RelativePath)
-            && (specificConnection is null ? _catalog.Connections.Any(connection => IsOnlyMatchingConnection(item, connection))
-                : IsOnlyMatchingConnection(item, specificConnection)));
+            && (specificConnection is null ? _catalog.Connections.Any(connection => MatchesCheckout(item, connection))
+                : MatchesCheckout(item, specificConnection)));
     }
 
     private Task ScheduleAttachmentAsync(WorkspaceManifest manifest, CatalogConnection? connection = null)
     {
+        _nextAttachmentAttempt = DateTimeOffset.UtcNow.AddMinutes(5);
         if (_workspaceCancellation is not { } cancellation || !HasUnlinkedMatchingCheckouts(manifest, connection))
         {
             return Task.CompletedTask;
         }
 
-        var task = connection is null ? AttachInBackgroundAsync(cancellation.Token)
-            : AttachConnectionInBackgroundAsync(connection, cancellation.Token);
-        TrackFlight(task);
-        return task;
+        if (_attachmentFlight is { IsCompleted: false, } active)
+        {
+            _attachmentRequested = true;
+            return active;
+        }
+
+        _attachmentFlight = AttachInBackgroundAsync(cancellation.Token);
+        TrackFlight(_attachmentFlight);
+        return _attachmentFlight;
     }
 
-    private bool IsOnlyMatchingConnection(GitCheckout checkout, CatalogConnection connection, ConnectionCatalog? catalog = null)
+    private bool MatchesCheckout(GitCheckout checkout, CatalogConnection connection)
     {
-        var matching = (catalog ?? _catalog).Connections.Where(item => checkout.Remotes.Any(remote
-            => ProviderEndpoints.MatchesRemoteHost(remote, item.Provider, item.ApiBaseUri))).Take(2).ToArray();
-        return matching.Length == 1 && matching[0].Id == connection.Id;
+        var origin = checkout.Remotes.FirstOrDefault(remote => remote.Name == "origin");
+        return _connected.Contains(connection.Id) && (origin is null
+            ? checkout.Remotes.Any(remote => ProviderEndpoints.MatchesRemoteHost(remote, connection.Provider, connection.ApiBaseUri))
+            : ProviderEndpoints.MatchesRemoteHost(origin, connection.Provider, connection.ApiBaseUri));
     }
 
     private static string ProviderDisplayName(RepositoryPlatform provider)
@@ -1538,7 +1614,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 root = _root;
                 var linked = _document.Manifest.Projects.Select(project => project.CheckoutPath).ToHashSet(StringComparer.Ordinal);
                 matchingCheckouts = _discovered
-                    .Where(item => !linked.Contains(item.RelativePath) && IsOnlyMatchingConnection(item, connection))
+                    .Where(item => !linked.Contains(item.RelativePath) && MatchesCheckout(item, connection))
                     .ToArray();
             }
             finally
@@ -1605,7 +1681,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                         }
 
                         await using var authorityLifetime = authority.ConfigureAwait(false);
-                        if (!IsOnlyMatchingConnection(inspected, connection, authority.Catalog))
+                        if (!ConnectionService.Matches(authority.Catalog, connection) || !MatchesCheckout(inspected, connection))
                         {
                             return;
                         }
@@ -1625,9 +1701,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                         await SaveAsync(manifest with { Projects = [.. manifest.Projects, project,], }, cancellationToken)
                             .ConfigureAwait(false);
                         ReplaceSlot(project);
-                        SeedPresentation(_slots[identity], connection, repository);
+                        var slot = _slots[identity];
+                        slot.DeferContent = true;
+                        SeedPresentation(slot, connection, repository, token);
                         Publish();
-                        _ = StartRefreshAsync(_slots[identity], DateTimeOffset.UtcNow);
                     }
                     finally
                     {
@@ -1660,6 +1737,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // Workspace closed or reopened before background attachment finished.
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException
+            or InvalidDataException or HttpRequestException)
+        {
+            LogConnectionFailed(exception.GetType().Name);
         }
     }
 
@@ -1720,27 +1802,48 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     {
         try
         {
-            CatalogConnection[] connections;
-            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
-                var manifest = _document?.Manifest;
-                if (manifest is null || !HasUnlinkedMatchingCheckouts(manifest))
+                CatalogConnection[] connections;
+                await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
                 {
-                    return;
+                    _attachmentRequested = false;
+                    connections = _catalog.Connections.Where(connection => _connected.Contains(connection.Id)).ToArray();
+                }
+                finally
+                {
+                    ReleaseGate();
                 }
 
-                connections = [.. _catalog.Connections,];
-            }
-            finally
-            {
-                _gate.Release();
+                foreach (var connection in connections)
+                {
+                    await AttachConnectionInBackgroundAsync(connection, cancellationToken).ConfigureAwait(false);
+                }
+
+                await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (_attachmentRequested)
+                    {
+                        continue;
+                    }
+
+                    foreach (var slot in _slots.Values)
+                    {
+                        slot.DeferContent = false;
+                    }
+
+                    _attachmentFlight = null;
+                    break;
+                }
+                finally
+                {
+                    ReleaseGate();
+                }
             }
 
-            foreach (var connection in connections)
-            {
-                await AttachConnectionInBackgroundAsync(connection, cancellationToken).ConfigureAwait(false);
-            }
+            await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1969,7 +2072,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     {
         var connections = _catalog.Connections.Select(item => new ConnectionObservation(
                 new(item.Id, item.Provider, item.ApiBaseUri, item.AccountId, item.LastKnownLogin),
-                _connected.Contains(item.Id), _sessionOnly.Contains(item.Id), item.DisplayName) { Profile = item.Profile, }).ToArray();
+                _connected.Contains(item.Id), _sessionOnly.Contains(item.Id), item.DisplayName)
+        { Profile = item.Profile, }).ToArray();
         Volatile.Write(ref _state, new(_root, _document?.Manifest, connections,
             _slots.Values.Select(item => item.Observation).ToArray(), _discovered)
         { IsDiscovering = _isDiscovering, });
@@ -2380,6 +2484,14 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         public CancellationToken Token { get; }
 
         public Task? AvatarInFlight { get; set; }
+
+        public NativeRepository? Repository { get; set; }
+
+        public DateTimeOffset MetadataAt { get; set; }
+
+        public string? MetadataFingerprint { get; set; }
+
+        public bool DeferContent { get; set; }
 
         public ProjectObservation Observation { get; set; }
 

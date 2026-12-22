@@ -122,11 +122,20 @@ public sealed class GitLabProjectProvider : IProjectProvider
         ArgumentNullException.ThrowIfNull(apiBaseUri);
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
-        return StreamIssuesCoreAsync(apiBaseUri, id, token, cancellationToken);
+        return StreamIssuesCoreAsync(apiBaseUri, id, token, null, cancellationToken);
+    }
+
+    public IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamOpenIssuesAsync(Uri apiBaseUri, long id, string token,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+        return StreamIssuesCoreAsync(apiBaseUri, id, token, IssueState.opened, cancellationToken);
     }
 
     private static async IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamIssuesCoreAsync(Uri apiBaseUri, long id, string token,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        IssueState? state, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var client = CreateClient(apiBaseUri, token);
         var server = ResolveServerUrl(apiBaseUri);
@@ -137,7 +146,7 @@ public sealed class GitLabProjectProvider : IProjectProvider
             .GroupBy(label => label.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var batch = new List<NativeIssue>(ISSUE_STREAM_BATCH_SIZE);
-        var enumerator = client.Issues.ForProjectAsync(id, new IssueQuery() { PerPage = 50, })
+        var enumerator = client.Issues.ForProjectAsync(id, new IssueQuery() { PerPage = 50, State = state, })
             .GetAsyncEnumerator(cancellationToken);
         await using var enumeratorLifetime = enumerator.ConfigureAwait(false);
         while (true)
@@ -157,7 +166,13 @@ public sealed class GitLabProjectProvider : IProjectProvider
                 break;
             }
 
-            batch.Add(Map(enumerator.Current, labelMap));
+            var issue = Map(enumerator.Current, labelMap);
+            if (state == IssueState.opened && !issue.IsOpen)
+            {
+                continue;
+            }
+
+            batch.Add(issue);
             if (batch.Count >= ISSUE_STREAM_BATCH_SIZE)
             {
                 yield return batch.ToArray();

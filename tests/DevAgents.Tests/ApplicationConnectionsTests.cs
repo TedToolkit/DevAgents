@@ -146,29 +146,36 @@ internal sealed class ApplicationConnectionsTests
     }
 
     /// <summary>
-    /// More than one compatible catalog entry leaves an unregistered checkout for deliberate owner selection.
+    /// Background registration chooses the first accessible compatible account and preserves explicit account changes.
     /// </summary>
     [Test]
-    public async Task MultipleCompatibleConnectionsRequireSelectionAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task MultipleCompatibleConnectionsChooseFirstAccessibleAsync(bool denyFirst)
     {
         using var fixture = new WorkspaceFixture() { DiscoverCheckout = true, };
         await fixture.Service.ConnectAsync("personal", true, null, CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.ConnectAsync("organization", true, null, CancellationToken.None).ConfigureAwait(false);
-        var selected = fixture.Service.State.Connections[1].Connection;
+        var connections = fixture.Service.State.Connections;
+        var first = connections[0].Connection;
+        var credential = (await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+            .Connections.Single(item => item.Id == first.Id);
+        var firstToken = (await fixture.ReadAsync(credential.CredentialId, CancellationToken.None).ConfigureAwait(false))!.Token;
+        fixture.RepositoryByName = (_, token) => denyFirst && token == firstToken
+            ? throw new ProviderReadException("Controlled access denied.", false, false) : fixture.Repository;
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.DiscoverAsync(CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(fixture.Service.State.Projects).IsEmpty();
-        await fixture.Service.RegisterAsync(fixture.Checkout, "origin", selected.Id, false, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(fixture.Service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(selected.Id);
         var original = fixture.Service.State.Projects.Single().Registration;
-        var alternative = fixture.Service.State.Connections[0].Connection;
+        var expected = connections[denyFirst ? 1 : 0].Connection;
+        await Assert.That(original.ConnectionId).IsEqualTo(expected.Id);
+        var alternative = connections[denyFirst ? 0 : 1].Connection;
         fixture.RepositoryReadFailure = new("Controlled access denied.", false, false);
         await Assert.That(() => fixture.Service.UpdateSettingsAsync(original with
         {
             ConnectionId = alternative.Id,
             ConnectionAccountId = alternative.AccountId,
         }, CancellationToken.None)).Throws<ProviderReadException>();
-        await Assert.That(fixture.Service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(selected.Id);
+        await Assert.That(fixture.Service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(expected.Id);
     }
 
     /// <summary>

@@ -49,5 +49,18 @@ public interface IProjectProvider
         }
     }
 
+    async IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamOpenIssuesAsync(Uri apiBaseUri, long id, string token,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var batch in StreamIssuesAsync(apiBaseUri, id, token, cancellationToken).ConfigureAwait(false))
+        {
+            var open = batch.Where(issue => issue.IsOpen).ToArray();
+            if (open.Length > 0)
+            {
+                yield return open;
+            }
+        }
+    }
+
     Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken);
 }

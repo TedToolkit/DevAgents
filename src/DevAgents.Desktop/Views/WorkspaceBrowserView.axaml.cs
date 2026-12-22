@@ -9,9 +9,11 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
@@ -101,20 +103,37 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         await top.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(directory)).ConfigureAwait(true);
     }
 
-    private void IssueSelectionChanged(object? sender, SelectionChangedEventArgs args)
+    private void ToggleIssueSelection(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel model || sender is not ListBox list)
+        if (DataContext is not WorkspaceBrowserViewModel model
+            || sender is not CheckBox { DataContext: ObservedIssue issue, IsChecked: bool isChecked, })
         {
             return;
         }
 
-        var selected = list.SelectedItems?.OfType<ObservedIssue>().ToArray() ?? Array.Empty<ObservedIssue>();
-        model.PreparationSelection = selected.Length == 0 && list.SelectedItem is ObservedIssue issue ? [issue,] : selected;
+        model.SetIssueChecked(issue, isChecked);
+    }
+
+    private void FilterIssueMetadata(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model
+            || sender is not Button { Tag: string qualifier, CommandParameter: string value, })
+        {
+            return;
+        }
+
+        model.Search = IssueQuery.Toggle(model.Search, new(qualifier, value));
     }
 
     private void OpenIssueRow(object? sender, TappedEventArgs args)
     {
         if (DataContext is not WorkspaceBrowserViewModel model || sender is not Control { DataContext: ObservedIssue issue, })
+        {
+            return;
+        }
+
+        if (args.Source is Avalonia.Visual visual
+            && (visual is Button || visual.GetVisualAncestors().OfType<Button>().Any()))
         {
             return;
         }
@@ -126,7 +145,8 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
     private void IssueListKeyDown(object? sender, KeyEventArgs args)
     {
-        if (args.Key != Key.Enter || DataContext is not WorkspaceBrowserViewModel { SelectedIssue: not null, } model)
+        if (args.Key != Key.Enter || DataContext is not WorkspaceBrowserViewModel { SelectedIssue: not null, } model
+            || (args.Source is Avalonia.Visual visual && (visual is Button || visual.GetVisualAncestors().OfType<Button>().Any())))
         {
             return;
         }

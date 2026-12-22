@@ -791,7 +791,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial string TargetBranch { get; set; } = "";
 
     [ObservableProperty]
-    public partial string Interval { get; set; } = "60";
+    public partial string Interval { get; set; } =
+        ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS.ToString(CultureInfo.InvariantCulture);
 
     [ObservableProperty]
     public partial ConnectionObservation? ProjectConnection { get; set; }
@@ -1403,6 +1404,28 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         RemoteAddress = "";
         RemoteProvider = RepositoryPlatform.GitHub;
         ShowManagement = false;
+        if (SelectedProject is not { } project || !HasConnectedProject)
+        {
+            return;
+        }
+
+        _ = RefreshSelectedIfDueAsync(project.Registration.Identity);
+    }
+
+    private async Task RefreshSelectedIfDueAsync(RepositoryIdentity identity)
+    {
+        try
+        {
+            await _workspace.RefreshIfDueAsync(identity, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or OperationCanceledException
+            or UnauthorizedAccessException or HttpRequestException)
+        {
+            if (SelectedProject?.Registration.Identity == identity)
+            {
+                Status = exception.Message;
+            }
+        }
     }
 
     partial void OnNavigationSearchChanged(string value)
@@ -1476,7 +1499,19 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
         EnsureConnectedProjectTab();
         QueueDefaultConnectionSelection();
-        FilterIssues();
+        if (scopeChanged || !ReferenceEquals(oldValue?.Issues.Issues, value?.Issues.Issues)
+            || !ReferenceEquals(oldValue?.Issues.Choices, value?.Issues.Choices))
+        {
+            IssueQueryOptions = IssueQuery.Options(value?.Issues);
+            IssueQueryChips = IssueQuery.Chips(Search, IssueQueryOptions);
+        }
+
+        if (scopeChanged || !ReferenceEquals(oldValue?.Issues, value?.Issues)
+            || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId)
+        {
+            FilterIssues();
+        }
+
         OnPropertyChanged(nameof(CanPrepareIssues));
         OnPropertyChanged(nameof(CanQueueTask));
         OnPropertyChanged(nameof(CanRetryPreparation));
@@ -1495,8 +1530,15 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
+    [ObservableProperty]
+    public partial IReadOnlyList<IssueQueryOption> IssueQueryOptions { get; set; } = IssueQuery.Options(null);
+
+    [ObservableProperty]
+    public partial IReadOnlyList<IssueQueryChip> IssueQueryChips { get; set; } = [];
+
     partial void OnSearchChanged(string value)
     {
+        IssueQueryChips = IssueQuery.Chips(value, IssueQueryOptions);
         FilterIssues();
     }
 
@@ -1859,8 +1901,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private void FilterIssues()
     {
         var id = SelectedIssue?.Issue.Id;
-        var issues = IssueSearch.Apply(SelectedProject?.Issues.Issues ?? [], ManagedIssues, Search,
-            HeaderConnection?.Connection.LastKnownLogin);
+        var openIssues = SelectedProject?.Issues.Issues.Where(item => item.Issue.IsOpen).ToArray() ?? Array.Empty<ObservedIssue>();
+        var issues = IssueSearch.Apply(openIssues, ManagedIssues, Search, HeaderConnection?.Connection.LastKnownLogin);
         if (!VisibleIssues.SequenceEqual(issues))
         {
             VisibleIssues = issues;
@@ -1870,11 +1912,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
         SelectedIssue = VisibleIssues.FirstOrDefault(item => item.Issue.Id == id)
             ?? (VisibleIssues.Count > 0 ? VisibleIssues[0] : null);
-        if (PreparationSelection.Count == 0 && SelectedIssue is { } selected)
-        {
-            PreparationSelection = [selected,];
-        }
-
         if (SelectedProject is not { } project)
         {
             return;
@@ -1885,7 +1922,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void UpdateIssueStatus(ProjectObservation project)
     {
-        IssueStatus = project.Issues.Diagnostic ?? "";
+        IssueStatus = project.Issues.Diagnostic ?? (project.Issues.State == IssueSyncState.Stale ? Localization.Issues.SyncStale : "");
     }
 
     private void SaveSettings()

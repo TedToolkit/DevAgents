@@ -39,7 +39,9 @@ internal sealed class NativeIssueSyncTests
 
     [Test]
     [NotInParallel]
-    public async Task NativeProviderReadsAllPagesByRepositoryIdAndExcludesPullRequestsAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task NativeProviderReadsAllPagesByRepositoryIdAndExcludesPullRequestsAsync(bool openOnly)
     {
         using var socket = new TcpListener(IPAddress.Loopback, 0);
         socket.Start();
@@ -51,10 +53,23 @@ internal sealed class NativeIssueSyncTests
         listener.Start();
 
         var provider = new GitHubProjectProvider(address);
-        var operation = provider.ListIssuesAsync(address, 42, "fixture", CancellationToken.None);
+        var operation = openOnly ? ReadOpenAsync() : provider.ListIssuesAsync(address, 42, "fixture", CancellationToken.None);
+
+        async Task<IReadOnlyList<NativeIssue>> ReadOpenAsync()
+        {
+            var result = new List<NativeIssue>();
+            await foreach (var batch in provider.StreamOpenIssuesAsync(address, 42, "fixture", CancellationToken.None)
+                .ConfigureAwait(false))
+            {
+                result.AddRange(batch);
+            }
+
+            return result;
+        }
+
         var first = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         await Assert.That(first.Request.Url!.AbsolutePath).IsEqualTo("/repositories/42/issues");
-        await Assert.That(first.Request.Url.Query).Contains("state=all");
+        await Assert.That(first.Request.Url.Query).Contains(openOnly ? "state=open" : "state=all");
         first.Response.Headers.Add("Link", $"<{address}repositories/42/issues?page=2>; rel=\"next\"");
         await RespondAsync(first, """
             [{"id":91,"number":1,"title":"Open","body":null,"state":"open","user":{"id":8,"login":"reporter"},"assignees":[{"id":7,"login":"owner"}],
@@ -67,12 +82,17 @@ internal sealed class NativeIssueSyncTests
               "labels":[],"html_url":"https://github.com/owner/repo/issues/3","updated_at":"2026-01-02T00:00:00Z"}]
             """).ConfigureAwait(false);
         var issues = await operation.ConfigureAwait(false);
-        await Assert.That(issues.Count).IsEqualTo(2);
+        await Assert.That(issues.Count).IsEqualTo(openOnly ? 1 : 2);
         await Assert.That(issues[0].Assignees[0].Id).IsEqualTo(7);
         await Assert.That(issues[0].Author!.Login).IsEqualTo("reporter");
         await Assert.That(issues[0].Body).IsNull();
         await Assert.That(issues[0].Labels[0].Color).IsEqualTo("123456");
         await Assert.That(issues[0].IssueType).IsEqualTo("Bug");
+        if (openOnly)
+        {
+            return;
+        }
+
         await Assert.That(issues[1].State).IsEqualTo("closed");
         await Assert.That(issues[1].IssueType).IsNull();
     }

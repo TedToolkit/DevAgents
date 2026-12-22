@@ -37,7 +37,7 @@ public sealed class GitHubDeviceAuthClient : IGitHubDeviceAuthClient, IDisposabl
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(time);
         _clientId = string.IsNullOrWhiteSpace(options.ClientId) ? null : options.ClientId.Trim();
-        _scope = string.IsNullOrWhiteSpace(options.Scope) ? GitHubDeviceAuthOptions.DefaultScope : options.Scope.Trim();
+        _scope = string.IsNullOrWhiteSpace(options.Scope) ? GitHubDeviceAuthOptions.DEFAULT_SCOPE : options.Scope.Trim();
         var baseAddress = options.OAuthBaseUri.AbsoluteUri;
         _oauthBaseUri = baseAddress.EndsWith('/', StringComparison.Ordinal)
             ? options.OAuthBaseUri
@@ -45,7 +45,9 @@ public sealed class GitHubDeviceAuthClient : IGitHubDeviceAuthClient, IDisposabl
         _time = time;
         _httpHandler = new()
         {
-            CheckCertificateRevocationList = true, AllowAutoRedirect = false, UseCookies = false,
+            CheckCertificateRevocationList = true,
+            AllowAutoRedirect = false,
+            UseCookies = false,
         };
         _httpClient = new(_httpHandler, false) { Timeout = TimeSpan.FromSeconds(15), };
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));

@@ -235,7 +235,9 @@ internal sealed class GitLabProjectProviderTests
 
     [Test]
     [NotInParallel]
-    public async Task StreamsIssuesIncrementallyInBatchesAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task StreamsIssuesIncrementallyInBatchesAsync(bool openOnly)
     {
         using var server = new LoopbackServer();
         var endpoint = new Uri(server.Address, "api/v4/");
@@ -244,8 +246,9 @@ internal sealed class GitLabProjectProviderTests
 
         var streamTask = Task.Run(async () =>
         {
-            await foreach (var batch in provider.StreamIssuesAsync(endpoint, 77, "glpat-secret", CancellationToken.None)
-                .ConfigureAwait(false))
+            var stream = openOnly ? provider.StreamOpenIssuesAsync(endpoint, 77, "glpat-secret", CancellationToken.None)
+                : provider.StreamIssuesAsync(endpoint, 77, "glpat-secret", CancellationToken.None);
+            await foreach (var batch in stream.ConfigureAwait(false))
             {
                 batches.Add(batch);
             }
@@ -262,6 +265,11 @@ internal sealed class GitLabProjectProviderTests
 
             if (path == "/api/v4/projects/77/issues" && !query.Contains("page=2", StringComparison.Ordinal))
             {
+                if (openOnly && !query.Contains("state=opened", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException("Open Issue synchronization did not apply the provider state filter.");
+                }
+
                 var headers = new Dictionary<string, string>()
                 {
                     ["Link"] = $"<{server.Address}api/v4/projects/77/issues?page=2>; rel=\"next\"",
@@ -288,8 +296,13 @@ internal sealed class GitLabProjectProviderTests
         }, 3).ConfigureAwait(false);
 
         await streamTask.ConfigureAwait(false);
-        await Assert.That(batches.Count).IsEqualTo(2);
+        await Assert.That(batches.Count).IsEqualTo(openOnly ? 1 : 2);
         await Assert.That(batches[0].Count).IsEqualTo(20);
+        if (openOnly)
+        {
+            return;
+        }
+
         await Assert.That(batches[1].Count).IsEqualTo(1);
     }
 

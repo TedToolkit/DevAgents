@@ -100,7 +100,23 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    [NotifyPropertyChangedFor(nameof(PreparationSelectionText))]
     public partial IReadOnlyList<ObservedIssue> PreparationSelection { get; set; } = [];
+
+    public string PreparationSelectionText
+    {
+        get
+        {
+            return Localization.Issues.SelectionCount(PreparationSelection.Count.ToString(CultureInfo.CurrentCulture));
+        }
+    }
+
+    public void SetIssueChecked(ObservedIssue issue, bool isChecked)
+    {
+        var remaining = PreparationSelection.Where(item => item.Reference != issue.Reference);
+        PreparationSelection = isChecked && VisibleIssues.Any(item => item.Reference == issue.Reference)
+            ? remaining.Append(issue).ToArray() : remaining.ToArray();
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
@@ -164,7 +180,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && HasConnectedProject && SelectedPreparationIssues().Count > 0;
+            return _taskService is not null && !TaskBusy && HasConnectedProject && PreparationSelection.Count > 0;
         }
     }
 
@@ -344,13 +360,13 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private Task PrepareOnlyAsync(CancellationToken cancellationToken)
     {
-        return PrepareSelectedAsync(false, SelectedPreparationIssues(), cancellationToken);
+        return PrepareSelectedAsync(false, PreparationSelection, cancellationToken);
     }
 
     [RelayCommand]
     private Task PrepareAndQueueAsync(CancellationToken cancellationToken)
     {
-        return PrepareSelectedAsync(true, SelectedPreparationIssues(), cancellationToken);
+        return PrepareSelectedAsync(true, PreparationSelection, cancellationToken);
     }
 
     [RelayCommand]
@@ -399,16 +415,6 @@ internal sealed partial class WorkspaceBrowserViewModel
             await LoadTaskDataAsync().ConfigureAwait(true);
             await LoadManagedIssueDataAsync().ConfigureAwait(true);
         }
-    }
-
-    private IReadOnlyList<ObservedIssue> SelectedPreparationIssues()
-    {
-        if (PreparationSelection.Count > 0)
-        {
-            return PreparationSelection;
-        }
-
-        return SelectedIssue is { } issue ? [issue,] : [];
     }
 
     private async Task PrepareSelectedAsync(bool queue, IReadOnlyList<ObservedIssue> selected, CancellationToken cancellationToken)
@@ -519,14 +525,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     partial void OnSelectedIssueChanged(ObservedIssue? value)
     {
         OnPropertyChanged(nameof(LinkedTasks));
-        if (PreparationSelection.Count == 0 && value is not null)
-        {
-            PreparationSelection = [value,];
-        }
     }
 
     private void RefreshTaskLocalization()
     {
+        OnPropertyChanged(nameof(PreparationSelectionText));
         RestoreTaskSelection(ProjectTasks.ToArray(), PreparationRequests.ToArray());
         OnPropertyChanged(nameof(TaskDetail));
         OnPropertyChanged(nameof(PreparationDetail));

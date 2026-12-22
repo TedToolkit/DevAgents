@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using System.Globalization;
-using System.Text;
 
 using DevAgents.Application.Contracts.Dtos;
 
@@ -20,8 +19,14 @@ internal static class IssueSearch
         var references = managed.ToDictionary(item => item.Source.Issue.Id, item => item.Reference);
         var terms = new List<SearchTerm>();
         var sort = SortOrder.Newest;
-        foreach (var token in Tokenize(query))
+        foreach (var queryToken in IssueQuery.Tokenize(query))
         {
+            if (IssueQuery.IsQualifier(queryToken.Qualifier) && queryToken.Value.Length == 0)
+            {
+                continue;
+            }
+
+            var token = queryToken.Text;
             var separator = token.IndexOf(':', StringComparison.Ordinal);
             var qualifier = separator > 0 ? token[..separator].ToUpperInvariant() : "";
             var value = separator > 0 ? token[(separator + 1)..] : token;
@@ -44,38 +49,6 @@ internal static class IssueSearch
             SortOrder.LeastRecentlyUpdated => matches.OrderBy(item => item.Issue.UpdatedAt).ThenBy(item => item.Issue.Number).ToArray(),
             _ => matches.OrderByDescending(item => item.Issue.Number).ToArray(),
         };
-    }
-
-    private static IEnumerable<string> Tokenize(string query)
-    {
-        var token = new StringBuilder();
-        var quoted = false;
-        foreach (var character in query)
-        {
-            if (character == '"')
-            {
-                quoted = !quoted;
-            }
-            else if (!quoted && char.IsWhiteSpace(character))
-            {
-                if (token.Length > 0)
-                {
-                    yield return token.ToString();
-                    token.Clear();
-                }
-            }
-            else
-            {
-                token.Append(character);
-            }
-        }
-
-        if (token.Length == 0)
-        {
-            yield break;
-        }
-
-        yield return token.ToString();
     }
 
     private static bool TryReadSort(string value, out SortOrder sort)

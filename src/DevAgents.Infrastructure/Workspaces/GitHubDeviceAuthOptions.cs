@@ -7,12 +7,12 @@
 
 namespace DevAgents.Infrastructure.Workspaces;
 
-public sealed record GitHubDeviceAuthOptions(string? ClientId = null, string Scope = GitHubDeviceAuthOptions.DefaultScope)
+public sealed record GitHubDeviceAuthOptions(string? ClientId = null, string Scope = GitHubDeviceAuthOptions.DEFAULT_SCOPE)
 {
     /// <summary>Set to the registered GitHub OAuth App client ID when enabling built-in browser sign-in.</summary>
-    public const string DefaultClientId = "Ov23liIdMOvaowpPxz11";
+    public const string DEFAULT_CLIENT_ID = "Ov23liIdMOvaowpPxz11";
 
-    public const string DefaultScope = "repo read:org";
+    public const string DEFAULT_SCOPE = "repo read:org";
 
     internal Uri OAuthBaseUri { get; init; } = new("https://github.com/");
 }

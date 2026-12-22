@@ -28,7 +28,7 @@ internal static class DevAgentsComposition
             new CodexRuntimeOptions(executable),
             new RuntimePreferenceStoreOptions(Path.Combine(root, "runtime.json")),
             appearance: new AppearancePreferenceStoreOptions(Path.Combine(root, "appearance.json")),
-            githubAuth: new(string.IsNullOrWhiteSpace(clientId) ? GitHubDeviceAuthOptions.DefaultClientId : clientId.Trim()));
+            githubAuth: new(string.IsNullOrWhiteSpace(clientId) ? GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID : clientId.Trim()));
     }
 
     public static ServiceProvider Create(
@@ -43,7 +43,7 @@ internal static class DevAgentsComposition
         services.AddSingleton(runtime);
         services.AddSingleton(preferences);
         services.AddSingleton(appearanceOptions);
-        services.AddSingleton(githubAuth ?? new(GitHubDeviceAuthOptions.DefaultClientId));
+        services.AddSingleton(githubAuth ?? new(GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID));
         services.AddSingleton(time ?? TimeProvider.System);
         services.AddLogging(ConfigureLogging);
         services.AddDevAgentsModule();

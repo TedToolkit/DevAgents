@@ -333,9 +333,12 @@
                         <TextBlock Text="{Binding ChatDiagnostic}" IsVisible="{Binding HasChatDiagnostic}" TextWrapping="Wrap" />
                         <TextBlock Text="{DynamicResource Loc.Chat.InteractiveRequest}" IsVisible="{Binding IsSendingChat}"
                                    Classes="muted" TextWrapping="Wrap" />
-                        <TextBox Text="{Binding Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88"
+                        <Border Classes="composer">
+                        <StackPanel Spacing="5">
+                        <TextBox Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"
                                  IsEnabled="{Binding !IsChatBusy}" PlaceholderText="{DynamicResource Loc.Chat.PromptPlaceholder}" />
-                        <WrapPanel>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                        <WrapPanel ItemSpacing="3" LineSpacing="3">
                             <Button x:Name="PrepareIssueButton" Classes="breadcrumb" Command="{Binding PrepareIssueCommand}" IsEnabled="{Binding CanPrepareIssue}"
                                     ToolTip.Tip="{DynamicResource Loc.Chat.PrepareIssue}">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
@@ -350,15 +353,20 @@
                                     Content="{DynamicResource Loc.Chat.ReviseTask}" />
                             <Button x:Name="ClarifyPreparationButton" Classes="breadcrumb" Command="{Binding ClarifyPreparationCommand}" IsEnabled="{Binding CanClarifyPreparation}"
                                     Content="{DynamicResource Loc.Chat.Clarify}" />
-                            <Button Classes="breadcrumb danger" Command="{Binding CancelInteractiveChatCommand}" IsEnabled="{Binding IsSendingChat}"
+                        </WrapPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Bottom">
+                            <Button Classes="breadcrumb danger" Command="{Binding CancelInteractiveChatCommand}" IsVisible="{Binding IsSendingChat}"
                                     ToolTip.Tip="{DynamicResource Loc.Chat.CancelAnalysis}">
                                 <icons:MaterialIcon Kind="Stop" Width="15" Height="15" />
                             </Button>
-                            <Button x:Name="SendChatButton" Classes="primary" Command="{Binding SendChatCommand}" IsEnabled="{Binding CanSendChat}"
+                            <Button x:Name="SendChatButton" Classes="primary" Command="{Binding SendChatCommand}" IsEnabled="{Binding CanSendChat}" Padding="10,7" CornerRadius="16"
                                     ToolTip.Tip="{DynamicResource Loc.Chat.SendMessage}" AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
                                 <icons:MaterialIcon Kind="Send" Width="17" Height="17" />
                             </Button>
-                        </WrapPanel>
+                        </StackPanel>
+                        </Grid>
+                        </StackPanel>
+                        </Border>
                     </StackPanel>
                 </Grid>
             </Border>

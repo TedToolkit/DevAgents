@@ -73,6 +73,40 @@ internal sealed class IssueSynchronizationTests
     }
 
     [Test]
+    public async Task SelectionRefreshReusesFreshDataAndCoalescesDueReadsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var registration = fixture.Service.State.Projects.Single().Registration;
+        await Assert.That(registration.IssueSyncIntervalSeconds).IsEqualTo(300);
+        await fixture.Service.RefreshIfDueAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.Reads).IsEqualTo(1);
+        await fixture.Service.UpdateSettingsAsync(registration with { IssueSyncIntervalSeconds = 1, }, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Task.Delay(TimeSpan.FromMilliseconds(1100)).ConfigureAwait(false);
+        fixture.IssueGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.IssueStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var open = fixture.Issues.Single();
+        fixture.Issues = [open, open with { Id = 92, Number = 2, State = "closed", },];
+        var first = fixture.Service.RefreshIfDueAsync(identity, CancellationToken.None);
+        try
+        {
+            await fixture.IssueStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Assert.That(fixture.Service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Stale);
+            var second = fixture.Service.RefreshIfDueAsync(identity, CancellationToken.None);
+            fixture.IssueGate.TrySetResult();
+            await Task.WhenAll(first, second).ConfigureAwait(false);
+            await Assert.That(fixture.Reads).IsEqualTo(2);
+            await Assert.That(fixture.Service.State.Projects.Single().Issues.Issues.Single().Issue.IsOpen).IsTrue();
+        }
+        finally
+        {
+            fixture.IssueGate.TrySetResult();
+            await first.ConfigureAwait(false);
+        }
+    }
+
+    [Test]
     public async Task CredentialRotationDiscardsAnObsoleteRefreshAsync()
     {
         using var fixture = new WorkspaceFixture();

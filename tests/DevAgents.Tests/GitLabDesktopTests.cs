@@ -249,7 +249,9 @@ internal sealed class GitLabDesktopTests
         ];
         fixture.GitLabProvider.Repository = fixture.GitLabProvider.Repository with
         {
-            FullName = "robimweld/lilith", Description = "Robotic welding software", AvatarUrl = new("https://example.com/avatar.png"),
+            FullName = "robimweld/lilith",
+            Description = "Robotic welding software",
+            AvatarUrl = new("https://example.com/avatar.png"),
         };
         fixture.GitLabProvider.Avatar = Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVxkAAAAASUVORK5CYII=");

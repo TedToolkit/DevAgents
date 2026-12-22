@@ -45,7 +45,7 @@ internal static class RepositoryLocalProjectStore
         return new(configuration.Identity, configuration.ConnectionId, snapshot.OwnerId, snapshot.FullName, snapshot.DefaultBranch,
             relative, configuration.RemoteName ?? "origin", configuration.TargetBranchOverride,
             configuration.Intake ?? IssueIntakeRule.Default,
-            configuration.IssueSyncIntervalSeconds ?? 60)
+            configuration.IssueSyncIntervalSeconds ?? ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS)
         {
             ProjectStateId = configuration.ProjectStateId,
             ConnectionAccountId = configuration.ExpectedAccountId,
@@ -121,7 +121,8 @@ internal static class RepositoryLocalProjectStore
             project.ConnectionAccountId,
             project.RemoteName == "origin" ? null : project.RemoteName, project.TargetBranchOverride,
             IsDefaultIntake(project.Intake) ? null : project.Intake,
-            project.IssueSyncIntervalSeconds == 60 ? null : project.IssueSyncIntervalSeconds,
+            project.IssueSyncIntervalSeconds == ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS
+                ? null : project.IssueSyncIntervalSeconds,
             relinkSource is null ? null : true, relinkSource, null);
         await WriteAsync(ConfigurationPath(checkout), replacement, cancellationToken).ConfigureAwait(false);
         return replacement;

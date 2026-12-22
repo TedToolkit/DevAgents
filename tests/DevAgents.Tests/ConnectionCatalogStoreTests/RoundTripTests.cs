@@ -27,7 +27,9 @@ internal sealed class RoundTripTests
             "owner", "GitHub personal", Guid.NewGuid());
         var otherScope = github with
         {
-            Id = Guid.NewGuid(), DisplayName = "GitHub organization", CredentialId = Guid.NewGuid(),
+            Id = Guid.NewGuid(),
+            DisplayName = "GitHub organization",
+            CredentialId = Guid.NewGuid(),
             Profile = new("Owner", "AQID"),
         };
         var gitlab = new CatalogConnection(Guid.NewGuid(), RepositoryPlatform.GitLab, new Uri("https://git.example.com/gitlab/api/v4/"),
