@@ -133,7 +133,9 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
     {
         return ReadAsync<IReadOnlyList<NativeIssue>>(apiBaseUri, token, "list Issues", async client =>
         {
-            var issues = await client.Issue.GetAllForRepository(id, new RepositoryIssueRequest() { State = ItemStateFilter.All, })
+            var request = new RepositoryIssueRequest() { State = ItemStateFilter.All, };
+            var issues = await new ApiConnection(client.Connection)
+                .GetAll<GitHubIssue>(ApiUrls.Issues(id), request.ToParametersDictionary())
                 .ConfigureAwait(false);
             return issues.Where(item => item.PullRequest is null).Select(Map).ToArray();
         }, cancellationToken);
@@ -294,5 +296,52 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             issue.StateReason?.StringValue, issue.Assignees.Select(Map).ToArray(), issue.Labels.Select(Map).ToArray(),
             issue.Milestone is { } milestone ? Map(milestone) : null, issue.UpdatedAt ?? issue.CreatedAt,
             issue.User is { } user ? Map(user) : null);
+    }
+
+    private static NativeIssue Map(GitHubIssue issue)
+    {
+        return new(issue.Id, issue.Number, issue.Title, issue.Body, new Uri(issue.HtmlUrl),
+            issue.State == "open" ? "open" : "closed", issue.StateReason,
+            (issue.Assignees ?? Array.Empty<User>()).Select(Map).ToArray(), (issue.Labels ?? Array.Empty<Label>()).Select(Map).ToArray(),
+            issue.Milestone is { } milestone ? Map(milestone) : null, issue.UpdatedAt ?? issue.CreatedAt,
+            issue.User is { } user ? Map(user) : null) { IssueType = issue.Type?.Name, };
+    }
+
+    internal sealed class GitHubIssue
+    {
+        public long Id { get; set; }
+
+        public int Number { get; set; }
+
+        public string Title { get; set; } = "";
+
+        public string? Body { get; set; }
+
+        public string HtmlUrl { get; set; } = "";
+
+        public string State { get; set; } = "";
+
+        public string? StateReason { get; set; }
+
+        public User[]? Assignees { get; set; }
+
+        public Label[]? Labels { get; set; }
+
+        public Milestone? Milestone { get; set; }
+
+        public DateTimeOffset? UpdatedAt { get; set; }
+
+        public DateTimeOffset CreatedAt { get; set; }
+
+        public User? User { get; set; }
+
+        public PullRequest? PullRequest { get; set; }
+
+        public GitHubIssueType? Type { get; set; }
+    }
+
+    internal sealed class GitHubIssueType
+    {
+        public string? Name { get; set; }
     }
 }

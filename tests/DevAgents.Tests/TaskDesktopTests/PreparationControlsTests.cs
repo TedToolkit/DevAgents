@@ -118,6 +118,43 @@ internal sealed class PreparationControlsTests
                 await Assert.That(view.Tasks.Single().Task.Id).IsEqualTo(task.Id);
                 await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNotNull();
                 await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+
+                model.SelectedProjectTab = 0;
+                fixture.Issues = [original with { State = "closed", },];
+                var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                fixture.IssueGate = gate;
+                fixture.IssueStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                var refresh = model.RefreshCommand.ExecuteAsync(null);
+                try
+                {
+                    await fixture.IssueStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(browser.FindControl<Button>("ProjectRefreshButton")!.IsEffectivelyVisible).IsFalse();
+                    await Assert.That(browser.FindControl<Control>("ProjectLoadingIndicator")!.IsEffectivelyVisible).IsTrue();
+                }
+                finally
+                {
+                    gate.TrySetResult();
+                    await refresh.ConfigureAwait(true);
+                }
+
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.FindControl<Button>("ProjectRefreshButton")!.IsEffectivelyVisible).IsTrue();
+                await Assert.That(browser.FindControl<Control>("ProjectLoadingIndicator")!.IsEffectivelyVisible).IsFalse();
+                issueList.SelectAll();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(prepareButton.IsEnabled).IsTrue();
+                await model.PrepareOnlyCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.PreparationMessage).IsEqualTo(Localization.Tasks.PrepareOpenIssues);
+                await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+                model.Search = "is:open";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(issueList.ItemCount).IsEqualTo(0);
+                await Assert.That(prepareButton.IsEnabled).IsFalse();
+                model.Search = "is:closed";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(issueList.ItemCount).IsEqualTo(1);
+                await Assert.That(prepareButton.IsEnabled).IsTrue();
             }
             finally
             {

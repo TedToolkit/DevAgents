@@ -18,7 +18,7 @@ internal sealed class IssueReferenceConverter : IMultiValueConverter
     public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
         return values is [ObservedIssue source, IReadOnlyList<ManagedIssue> issues]
-            ? issues.FirstOrDefault(issue => issue.Source.Issue.Id == source.Issue.Id)?.Reference ?? "—"
-            : "—";
+            ? issues.FirstOrDefault(issue => issue.Source.Issue.Id == source.Issue.Id)?.Reference ?? ""
+            : "";
     }
 }

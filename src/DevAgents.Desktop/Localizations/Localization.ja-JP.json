@@ -291,6 +291,10 @@
     "ConnectProviderToSync": "接続して Issue を同期します。"
   },
   "Issues": {
+    "SearchQueryPlaceholder": "Issues を検索 · is:open、label:bug、キーワード",
+    "SearchHelp": "is:open、state:closed、label:\"bug fix\"、author:octocat、assignee:@me、type:Bug, milestone:v1、sort:updated-desc を組み合わせ、- で除外できます。",
+    "OpenDetailHint": "ダブルクリックまたは Enter で選択した Issue を開く",
+    "Updated": "更新",
     "OpenDetail": "Issue を開く",
     "BackToList": "Issue 一覧に戻る",
     "NativeReference": "ネイティブ",
@@ -359,6 +363,8 @@
     "NeedsVerificationDetail": "確認が必要 · {{detail}}"
   },
   "Tasks": {
+    "PrepareOpenIssues": "準備するには未解決の Issue を選択してください。",
+    "PrepareRefreshIssues": "プロジェクトを更新し、現在の Issue リビジョンを選択してください。",
     "SearchPlaceholder": "タスクを検索",
     "PrepareMenu": "準備",
     "OutcomeCriteria": "成果の基準",

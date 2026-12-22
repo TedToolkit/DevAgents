@@ -291,6 +291,10 @@
     "ConnectProviderToSync": "Verbind om Issues te synchroniseren."
   },
   "Issues": {
+    "SearchQueryPlaceholder": "Issues zoeken · is:open, label:bug of trefwoorden",
+    "SearchHelp": "Probeer is:open, state:closed, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 of sort:updated-desc. Combineer termen of sluit ze uit met -.",
+    "OpenDetailHint": "Dubbelklik of druk op Enter om de geselecteerde issue te openen",
+    "Updated": "Bijgewerkt",
     "OpenDetail": "Issue openen",
     "BackToList": "Terug naar Issues",
     "NativeReference": "Native",
@@ -359,6 +363,8 @@
     "NeedsVerificationDetail": "Verificatie vereist · {{detail}}"
   },
   "Tasks": {
+    "PrepareOpenIssues": "Selecteer open Issues om werk voor te bereiden.",
+    "PrepareRefreshIssues": "Vernieuw het project en selecteer de huidige issueversies voordat u voorbereidt.",
     "SearchPlaceholder": "Taken zoeken",
     "PrepareMenu": "Voorbereiden",
     "OutcomeCriteria": "Resultaatcriteria",

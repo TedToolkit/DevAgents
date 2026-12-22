@@ -11,4 +11,6 @@ public sealed record ProjectObservation(ProjectRegistration Registration, Guidan
     string? Diagnostic)
 {
     public ProjectPresentation? Presentation { get; init; }
+
+    public bool IsRefreshing { get; init; }
 }

@@ -164,9 +164,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && SelectedProject?.Issues.State == IssueSyncState.Fresh
-                && PreparationSelection.Count > 0 && PreparationSelection.All(item => SelectedProject.Issues.Issues.Any(source =>
-                    source.Issue.State == "open" && source.Issue.Id == item.Issue.Id && source.Revision == item.Revision));
+            return _taskService is not null && !TaskBusy && HasConnectedProject && SelectedPreparationIssues().Count > 0;
         }
     }
 
@@ -346,13 +344,13 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private Task PrepareOnlyAsync(CancellationToken cancellationToken)
     {
-        return PrepareSelectedAsync(false, PreparationSelection, cancellationToken);
+        return PrepareSelectedAsync(false, SelectedPreparationIssues(), cancellationToken);
     }
 
     [RelayCommand]
     private Task PrepareAndQueueAsync(CancellationToken cancellationToken)
     {
-        return PrepareSelectedAsync(true, PreparationSelection, cancellationToken);
+        return PrepareSelectedAsync(true, SelectedPreparationIssues(), cancellationToken);
     }
 
     [RelayCommand]
@@ -403,11 +401,33 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    private IReadOnlyList<ObservedIssue> SelectedPreparationIssues()
+    {
+        if (PreparationSelection.Count > 0)
+        {
+            return PreparationSelection;
+        }
+
+        return SelectedIssue is { } issue ? [issue,] : [];
+    }
+
     private async Task PrepareSelectedAsync(bool queue, IReadOnlyList<ObservedIssue> selected, CancellationToken cancellationToken)
     {
-        if (_taskService is null || SelectedProject is not { } project || TaskBusy || selected.Count == 0
-            || project.Issues.State != IssueSyncState.Fresh || selected.Any(item => item.Issue.State != "open"))
+        if (_taskService is null || SelectedProject is not { } project || TaskBusy || selected.Count == 0)
         {
+            return;
+        }
+
+        if (selected.Any(item => !item.Issue.IsOpen))
+        {
+            PreparationMessage = Localization.Tasks.PrepareOpenIssues;
+            return;
+        }
+
+        if (project.Issues.State != IssueSyncState.Fresh || selected.Any(item => !project.Issues.Issues.Any(source =>
+                source.Issue.Id == item.Issue.Id && source.Revision == item.Revision && source.Issue.IsOpen)))
+        {
+            PreparationMessage = Localization.Tasks.PrepareRefreshIssues;
             return;
         }
 
@@ -499,6 +519,10 @@ internal sealed partial class WorkspaceBrowserViewModel
     partial void OnSelectedIssueChanged(ObservedIssue? value)
     {
         OnPropertyChanged(nameof(LinkedTasks));
+        if (PreparationSelection.Count == 0 && value is not null)
+        {
+            PreparationSelection = [value,];
+        }
     }
 
     private void RefreshTaskLocalization()

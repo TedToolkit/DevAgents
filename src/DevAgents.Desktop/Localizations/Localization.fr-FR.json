@@ -291,6 +291,10 @@
     "ConnectProviderToSync": "Connectez-vous pour synchroniser les Issues."
   },
   "Issues": {
+    "SearchQueryPlaceholder": "Rechercher des Issues · is:open, label:bug ou mots-clés",
+    "SearchHelp": "Essayez is:open, state:closed, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 ou sort:updated-desc. Combinez les termes ou inversez un critère avec -.",
+    "OpenDetailHint": "Double-cliquez ou appuyez sur Entrée pour ouvrir l’Issue",
+    "Updated": "Actualisé",
     "OpenDetail": "Ouvrir le ticket",
     "BackToList": "Retour aux tickets",
     "NativeReference": "Natif",
@@ -359,6 +363,8 @@
     "NeedsVerificationDetail": "Vérification requise · {{detail}}"
   },
   "Tasks": {
+    "PrepareOpenIssues": "Sélectionnez des Issues ouvertes pour préparer le travail.",
+    "PrepareRefreshIssues": "Actualisez le projet et sélectionnez les révisions actuelles avant la préparation.",
     "SearchPlaceholder": "Rechercher des tâches",
     "PrepareMenu": "Préparer",
     "OutcomeCriteria": "Critères de résultat",

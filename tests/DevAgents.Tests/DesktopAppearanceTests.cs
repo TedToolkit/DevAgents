@@ -70,8 +70,7 @@ internal sealed class DesktopAppearanceTests
                     var themeSelector = settings.FindControl<ComboBox>("ThemeSelector")!;
                     await Assert.That(languageSelector.ItemCount).IsEqualTo(11);
                     await Assert.That(themeSelector.ItemCount).IsEqualTo(3);
-                    await Assert.That(model.Browser.SelectedIssueStateFilter).IsNotNull();
-                    await Assert.That(model.Browser.SelectedIssueStateFilter!.Label).IsEqualTo("All states");
+                    await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("Search issues");
                     await Assert.That(model.Browser.SelectedAssigneeMode).IsNotNull();
                     await Assert.That(model.Browser.SelectedAssigneeMode!.Label).IsEqualTo("Connected account");
 
@@ -123,8 +122,7 @@ internal sealed class DesktopAppearanceTests
                     await Assert.That(settings.FindControl<TextBlock>("PassengerAvailability")!.Text).IsEqualTo("可用");
                     await Assert.That(model.RunStatus).IsEqualTo("空闲");
                     await Assert.That(model.RepositoryStatus).IsEqualTo("尚未检查仓库。");
-                    await Assert.That(model.Browser.IssueStateFilters[0].Label).IsEqualTo("全部状态");
-                    await Assert.That(model.Browser.SelectedIssueStateFilter!.Label).IsEqualTo("全部状态");
+                    await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("搜索 Issues");
                     await Assert.That(model.LanguageOptions[systemIndex].Label).IsEqualTo("跟随系统");
                     await Assert.That(model.LanguageOptions[englishIndex].Label).IsEqualTo("English");
                     await Assert.That(model.LanguageOptions[chineseIndex].Label).IsEqualTo("简体中文");
@@ -146,7 +144,7 @@ internal sealed class DesktopAppearanceTests
                         await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
                         await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("en-US");
                         await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
-                        await Assert.That(model.Browser.SelectedIssueStateFilter!.Label).IsEqualTo("All states");
+                        await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("Search issues");
                         welcomeTexts = welcomeView.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
                         await Assert.That(welcomeTexts).Contains("Open Folder");
                     }

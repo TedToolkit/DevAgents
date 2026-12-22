@@ -58,7 +58,7 @@ internal sealed class NativeIssueSyncTests
         first.Response.Headers.Add("Link", $"<{address}repositories/42/issues?page=2>; rel=\"next\"");
         await RespondAsync(first, """
             [{"id":91,"number":1,"title":"Open","body":null,"state":"open","user":{"id":8,"login":"reporter"},"assignees":[{"id":7,"login":"owner"}],
-              "labels":[{"id":3,"name":"bug","color":"123456"}],"html_url":"https://github.com/owner/repo/issues/1","updated_at":"2026-01-01T00:00:00Z"},
+              "labels":[{"id":3,"name":"bug","color":"123456"}],"type":{"name":"Bug","color":"red"},"html_url":"https://github.com/owner/repo/issues/1","updated_at":"2026-01-01T00:00:00Z"},
              {"id":92,"number":2,"pull_request":{}}]
             """).ConfigureAwait(false);
         var second = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
@@ -71,7 +71,10 @@ internal sealed class NativeIssueSyncTests
         await Assert.That(issues[0].Assignees[0].Id).IsEqualTo(7);
         await Assert.That(issues[0].Author!.Login).IsEqualTo("reporter");
         await Assert.That(issues[0].Body).IsNull();
+        await Assert.That(issues[0].Labels[0].Color).IsEqualTo("123456");
+        await Assert.That(issues[0].IssueType).IsEqualTo("Bug");
         await Assert.That(issues[1].State).IsEqualTo("closed");
+        await Assert.That(issues[1].IssueType).IsNull();
     }
 
     [Test]

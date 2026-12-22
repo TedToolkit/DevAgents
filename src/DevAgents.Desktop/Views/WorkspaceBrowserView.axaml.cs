@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 
@@ -107,18 +108,31 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             return;
         }
 
-        model.PreparationSelection = list.SelectedItems?.OfType<ObservedIssue>().ToArray() ?? Array.Empty<ObservedIssue>();
+        var selected = list.SelectedItems?.OfType<ObservedIssue>().ToArray() ?? Array.Empty<ObservedIssue>();
+        model.PreparationSelection = selected.Length == 0 && list.SelectedItem is ObservedIssue issue ? [issue,] : selected;
     }
 
-    private void OpenIssueRow(object? sender, RoutedEventArgs args)
+    private void OpenIssueRow(object? sender, TappedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: ObservedIssue issue, })
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Control { DataContext: ObservedIssue issue, })
         {
             return;
         }
 
         model.SelectedIssue = issue;
         model.OpenIssueDetailCommand.Execute(null);
+        args.Handled = true;
+    }
+
+    private void IssueListKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || DataContext is not WorkspaceBrowserViewModel { SelectedIssue: not null, } model)
+        {
+            return;
+        }
+
+        model.OpenIssueDetailCommand.Execute(null);
+        args.Handled = true;
     }
 
     private void OpenTask(object? sender, RoutedEventArgs args)

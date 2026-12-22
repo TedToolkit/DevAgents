@@ -141,7 +141,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         get
         {
-            return IsBusy || IsProjectRefreshing || IsDiscovering || SelectedProject?.Issues.State == IssueSyncState.Pending;
+            return IsBusy || IsProjectRefreshing || IsDiscovering || SelectedProject?.IsRefreshing == true
+                || SelectedProject?.Issues.State == IssueSyncState.Pending;
         }
     }
 
@@ -230,6 +231,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowConnectionList))]
     [NotifyPropertyChangedFor(nameof(FilteredProjectConnections))]
     [NotifyPropertyChangedFor(nameof(HasConnectedProject))]
+    [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
     [NotifyPropertyChangedFor(nameof(HeaderConnection))]
     public partial IReadOnlyList<ConnectionObservation> Connections { get; set; } = [];
 
@@ -325,6 +327,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ProjectConnections))]
     [NotifyPropertyChangedFor(nameof(FilteredProjectConnections))]
     [NotifyPropertyChangedFor(nameof(HasConnectedProject))]
+    [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
     [NotifyPropertyChangedFor(nameof(HeaderConnection))]
     [NotifyPropertyChangedFor(nameof(ReconnectButtonText))]
     [NotifyPropertyChangedFor(nameof(OpenIssueButtonText))]
@@ -771,19 +774,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial string Search { get; set; } = "";
 
     [ObservableProperty]
-    public partial IReadOnlyList<LocalizedOption<string?>> IssueStateFilters { get; set; } = [];
-
-    [ObservableProperty]
-    public partial LocalizedOption<string?>? SelectedIssueStateFilter { get; set; }
-
-    [ObservableProperty]
-    public partial bool NewestFirst { get; set; } = true;
-
-    [ObservableProperty]
     public partial IReadOnlyList<ObservedIssue> VisibleIssues { get; set; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanOpenIssueDetail))]
+    [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
     public partial ObservedIssue? SelectedIssue { get; set; }
 
     [ObservableProperty]
@@ -831,12 +826,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         _applying = true;
         try
         {
-            var selectedStateValue = SelectedIssueStateFilter?.Value;
-            var filters = CreateIssueStateFilters();
-            IssueStateFilters = filters;
-            SelectedIssueStateFilter = filters.FirstOrDefault(
-                item => string.Equals(item.Value, selectedStateValue, StringComparison.Ordinal)) ?? filters[0];
-
             var modes = CreateAssigneeModeOptions();
             AssigneeModeOptions = modes;
             SelectedAssigneeMode = modes.FirstOrDefault(item => item.Value == AssigneeMode) ?? modes[0];
@@ -878,16 +867,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             _applying = previousApplying;
         }
-    }
-
-    private static LocalizedOption<string?>[] CreateIssueStateFilters()
-    {
-        return
-        [
-            new(null, Localization.Issues.StateAll),
-            new("open", Localization.Issues.StateOpen),
-            new("closed", Localization.Issues.StateClosed),
-        ];
     }
 
     private static LocalizedOption<AssigneeMode>[] CreateAssigneeModeOptions()
@@ -1516,23 +1495,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    partial void OnSelectedIssueStateFilterChanged(LocalizedOption<string?>? value)
-    {
-        FilterIssues();
-    }
-
     partial void OnSearchChanged(string value)
     {
         FilterIssues();
     }
 
-#pragma warning disable RCS1231 // Source-generated MVVM callback signatures require value parameters.
-    partial void OnNewestFirstChanged(bool value)
-    {
-        FilterIssues();
-    }
-
-#pragma warning restore RCS1231
     partial void OnTargetBranchChanged(string value)
     {
         SaveSettings();
@@ -1892,16 +1859,22 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private void FilterIssues()
     {
         var id = SelectedIssue?.Issue.Id;
-        var stateFilter = SelectedIssueStateFilter?.Value;
-        var issues = (SelectedProject?.Issues.Issues ?? []).Where(item => (stateFilter is null || item.Issue.State == stateFilter)
-            && (item.Issue.Title.Contains(Search, StringComparison.OrdinalIgnoreCase)
-                || item.Issue.Number.ToString(CultureInfo.InvariantCulture).Contains(Search, StringComparison.Ordinal)
-                || ManagedIssues.Any(issue => issue.Source.Issue.Id == item.Issue.Id
-                    && issue.Reference.Contains(Search, StringComparison.OrdinalIgnoreCase))));
-        VisibleIssues = NewestFirst ? issues.OrderByDescending(item => item.Issue.Number).ToArray()
-            : issues.OrderBy(item => item.Issue.Number).ToArray();
+        var issues = IssueSearch.Apply(SelectedProject?.Issues.Issues ?? [], ManagedIssues, Search,
+            HeaderConnection?.Connection.LastKnownLogin);
+        if (!VisibleIssues.SequenceEqual(issues))
+        {
+            VisibleIssues = issues;
+            var visibleReferences = issues.Select(item => item.Reference).ToHashSet();
+            PreparationSelection = PreparationSelection.Where(item => visibleReferences.Contains(item.Reference)).ToArray();
+        }
+
         SelectedIssue = VisibleIssues.FirstOrDefault(item => item.Issue.Id == id)
             ?? (VisibleIssues.Count > 0 ? VisibleIssues[0] : null);
+        if (PreparationSelection.Count == 0 && SelectedIssue is { } selected)
+        {
+            PreparationSelection = [selected,];
+        }
+
         if (SelectedProject is not { } project)
         {
             return;
@@ -1912,18 +1885,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void UpdateIssueStatus(ProjectObservation project)
     {
-        var issues = project.Issues;
-        var state = $"{issues.State} · {VisibleIssues.Count}/{issues.Issues.Count}";
-        var finishedAt = issues.FinishedAt?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? "";
-        if (issues.Diagnostic is { } message)
-        {
-            IssueStatus = Localization.Issues.StatusWithTimeAndDiagnostic(state, finishedAt, message);
-            return;
-        }
-
-        IssueStatus = string.IsNullOrEmpty(finishedAt)
-            ? state
-            : Localization.Issues.StatusWithTime(state, finishedAt);
+        IssueStatus = project.Issues.Diagnostic ?? "";
     }
 
     private void SaveSettings()

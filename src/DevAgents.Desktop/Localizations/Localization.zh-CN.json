@@ -291,6 +291,10 @@
     "ConnectProviderToSync": "连接仓库提供方以同步议题。"
   },
   "Issues": {
+    "SearchQueryPlaceholder": "搜索 Issues · is:open、label:bug 或关键字",
+    "SearchHelp": "支持 is:open、state:closed、label:\"bug fix\"、author:octocat、assignee:@me、type:Bug, milestone:v1、sort:updated-desc，可组合查询或使用 - 排除。",
+    "OpenDetailHint": "双击或按 Enter 打开选中的 Issue",
+    "Updated": "更新于",
     "OpenDetail": "打开议题",
     "BackToList": "返回议题列表",
     "NativeReference": "原生编号",
@@ -359,6 +363,8 @@
     "NeedsVerificationDetail": "需要验证 · {{detail}}"
   },
   "Tasks": {
+    "PrepareOpenIssues": "请选择未关闭的 Issues 来准备任务。",
+    "PrepareRefreshIssues": "请刷新项目并选择当前的 Issue 版本，再准备任务。",
     "SearchPlaceholder": "搜索任务",
     "PrepareMenu": "准备任务",
     "OutcomeCriteria": "结果验收标准",

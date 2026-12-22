@@ -464,7 +464,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             ManagedIssues = issues;
             UpdateIssueDetail(false);
-            if (Search.Length > 0 && Search[0] == '#')
+            if (!string.IsNullOrWhiteSpace(Search))
             {
                 FilterIssues();
             }

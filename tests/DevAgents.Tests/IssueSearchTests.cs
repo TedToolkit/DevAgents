@@ -1,0 +1,47 @@
+// -----------------------------------------------------------------------
+// <copyright file="IssueSearchTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Globalization;
+
+using Avalonia.Media;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
+
+namespace DevAgents.Tests;
+
+internal sealed class IssueSearchTests
+{
+    [Test]
+    public async Task CombinesTextStateLabelsTypesAndAccountQualifiersAsync()
+    {
+        var issue = new NativeIssue(91, 8, "Fix shared pipeline", "Build details", new("https://github.com/owner/repo/issues/8"),
+            "open", null, [new(7, "owner"),], [new(1, "help wanted", "123456"),], null, DateTimeOffset.UnixEpoch, new(8, "reporter"))
+        { IssueType = "Bug", };
+        var closed = issue with { Id = 92, Number = 9, State = "closed", IssueType = "Task", Assignees = [], };
+        ObservedIssue[] issues = [new(issue, "first", false), new(closed, "second", false),];
+
+        var matching = IssueSearch.Apply(issues, [], "is:open label:\"help wanted\" type:Bug assignee:@me \"shared pipeline\"", "owner");
+        await Assert.That(matching.Single().Issue.Number).IsEqualTo(8);
+        await Assert.That(IssueSearch.Apply(issues, [], "state:closed no:assignee -type:Bug", "owner").Single().Issue.Number)
+            .IsEqualTo(9);
+        await Assert.That(IssueSearch.Apply(issues, [], "#8", "owner").Single().Issue.Number).IsEqualTo(8);
+        await Assert.That(IssueSearch.Apply(issues, [], "sort:created-asc", "owner")[0].Issue.Number).IsEqualTo(8);
+    }
+
+    [Test]
+    public async Task UsesNativeLabelColorAndReadableForegroundAsync()
+    {
+        var converter = new IssueLabelBrushConverter();
+        var background = (ISolidColorBrush)converter.Convert("123456", typeof(IBrush), null, CultureInfo.InvariantCulture);
+        var darkForeground = (ISolidColorBrush)converter.Convert("#123456", typeof(IBrush), "Foreground", CultureInfo.InvariantCulture);
+        var lightForeground = (ISolidColorBrush)converter.Convert("ffffff", typeof(IBrush), "Foreground", CultureInfo.InvariantCulture);
+        await Assert.That(background.Color).IsEqualTo(Color.Parse("#123456"));
+        await Assert.That(darkForeground.Color).IsEqualTo(Colors.White);
+        await Assert.That(lightForeground.Color).IsEqualTo(Colors.Black);
+    }
+}

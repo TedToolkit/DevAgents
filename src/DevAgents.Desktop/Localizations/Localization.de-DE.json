@@ -291,6 +291,10 @@
     "ConnectProviderToSync": "Verbinden, um Issues zu synchronisieren."
   },
   "Issues": {
+    "SearchQueryPlaceholder": "Issues suchen · is:open, label:bug oder Stichwörter",
+    "SearchHelp": "is:open, state:closed, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 oder sort:updated-desc. Begriffe kombinieren oder mit - ausschließen.",
+    "OpenDetailHint": "Doppelklick oder Eingabetaste öffnet das ausgewählte Issue",
+    "Updated": "Aktualisiert",
     "OpenDetail": "Issue öffnen",
     "BackToList": "Zurück zu Issues",
     "NativeReference": "Nativ",
@@ -359,6 +363,8 @@
     "NeedsVerificationDetail": "Überprüfung erforderlich · {{detail}}"
   },
   "Tasks": {
+    "PrepareOpenIssues": "Offene Issues auswählen, um Aufgaben vorzubereiten.",
+    "PrepareRefreshIssues": "Projekt aktualisieren und die aktuellen Issue-Versionen auswählen.",
     "SearchPlaceholder": "Aufgaben suchen",
     "PrepareMenu": "Vorbereiten",
     "OutcomeCriteria": "Ergebniskriterien",

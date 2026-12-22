@@ -6,7 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
-using Avalonia.Interactivity;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -68,9 +68,7 @@ internal sealed class IssueDesktopTests
 
                 await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#1")).IsTrue();
                 await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#83")).IsTrue();
-                var open = list.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "OpenIssueDetailButton");
-                await Assert.That(open.IsEnabled).IsTrue();
-                open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                list.RaiseEvent(new KeyEventArgs() { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, });
                 Dispatcher.UIThread.RunJobs();
 
                 await Assert.That(view.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsTrue();

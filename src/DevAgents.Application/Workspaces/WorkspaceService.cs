@@ -758,7 +758,9 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             return Task.CompletedTask;
         }
 
-        slot.InFlight = RefreshCoreAsync(slot, _root!, project, connection, now, refreshPresentation);
+        slot.Observation = slot.Observation with { IsRefreshing = true, };
+        Publish();
+        slot.InFlight = RefreshWithIndicatorAsync(slot, _root!, project, connection, now, refreshPresentation);
         TrackFlight(slot.InFlight);
         return slot.InFlight;
     }
@@ -769,6 +771,49 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         {
             _flights.RemoveWhere(item => item.IsCompleted);
             _flights.Add(task);
+        }
+    }
+
+    private async Task RefreshWithIndicatorAsync(RefreshSlot slot, string root, ProjectRegistration project, CatalogConnection connection,
+        DateTimeOffset startedAt, bool refreshPresentation)
+    {
+        try
+        {
+            await RefreshCoreAsync(slot, root, project, connection, startedAt, refreshPresentation).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (slot.Observation.IsRefreshing)
+            {
+                await ClearRefreshIndicatorAsync(slot, project.Identity).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task ClearRefreshIndicatorAsync(RefreshSlot slot, RepositoryIdentity identity)
+    {
+        try
+        {
+            await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!_slots.TryGetValue(identity, out var current) || !ReferenceEquals(current, slot) || !slot.Observation.IsRefreshing)
+            {
+                return;
+            }
+
+            slot.Observation = slot.Observation with { IsRefreshing = false, };
+            Publish();
+        }
+        finally
+        {
+            ReleaseGate();
         }
     }
 
