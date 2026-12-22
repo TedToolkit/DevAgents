@@ -41,6 +41,44 @@ internal static partial class WorkspaceNavigationBuilder
         return new(fallbackName, Localization.Workspace.LocalGitGroup, path, checkout, project, provider, server);
     }
 
+    public static Uri? GetRepositoryUrl(WorkspaceProjectEntry? entry)
+    {
+        if (entry?.FullName is not { } fullName)
+        {
+            return null;
+        }
+
+        var path = string.Join('/', SplitSegments(fullName).Select(Uri.EscapeDataString));
+        if (entry.Provider == RepositoryPlatform.GitHub)
+        {
+            return new($"https://github.com/{path}");
+        }
+
+        if (entry.Project?.Registration.Identity is { Provider: RepositoryPlatform.GitLab, } identity)
+        {
+            var api = identity.ApiBaseUri;
+            const string apiSuffix = "/api/v4/";
+            var prefix = api.AbsolutePath.EndsWith(apiSuffix, StringComparison.OrdinalIgnoreCase)
+                ? api.AbsolutePath[..^apiSuffix.Length] : "";
+            return new UriBuilder(api) { Path = $"{prefix}/{path}", }.Uri;
+        }
+
+        var remotes = entry.Checkout?.Remotes;
+        var remote = remotes?.FirstOrDefault(item => item.Name == "origin")
+            ?? (remotes?.Count == 1 ? remotes[0] : null);
+        if (remote is null || string.IsNullOrWhiteSpace(entry.Server))
+        {
+            return null;
+        }
+
+        if (Uri.TryCreate(remote.Address, UriKind.Absolute, out var cloneUrl) && cloneUrl.Scheme is "http" or "https")
+        {
+            return new UriBuilder(cloneUrl.Scheme, cloneUrl.Host, cloneUrl.Port, path).Uri;
+        }
+
+        return Uri.TryCreate($"https://{entry.Server}/{path}", UriKind.Absolute, out var url) ? url : null;
+    }
+
     public static IReadOnlyList<WorkspaceProjectGroup> BuildGroups(IReadOnlyList<WorkspaceProjectEntry> entries)
     {
         var roots = new Dictionary<string, GroupBuilder>(StringComparer.OrdinalIgnoreCase);

@@ -4,11 +4,12 @@
              xmlns:dto="using:TedToolkit.DevAgents.Application.Contracts.Dtos"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="TedToolkit.DevAgents.Desktop.Views.WorkspaceConnectionView" x:DataType="vm:WorkspaceBrowserViewModel">
-    <StackPanel Spacing="12" IsEnabled="{Binding !IsBusy}">
+    <StackPanel Spacing="12">
         <TextBlock Text="{DynamicResource Loc.Connection.Title}" FontSize="24" FontWeight="SemiBold" />
         <TextBlock Text="{DynamicResource Loc.Connection.Subtitle}" Classes="muted" TextWrapping="Wrap" />
         <Border Classes="panel">
             <StackPanel Spacing="12">
+                <StackPanel Spacing="12" IsEnabled="{Binding !IsBusy}">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <ComboBox x:Name="ConnectionSelector" ItemsSource="{Binding Connections}" SelectedItem="{Binding SettingsConnection}"
                               PlaceholderText="{DynamicResource Loc.Connection.AccountsPlaceholder}" HorizontalAlignment="Stretch">
@@ -36,7 +37,10 @@
                     <TextBox Text="{Binding ConnectionServerAddress}" IsVisible="{Binding IsConnectionGitLab}"
                              PlaceholderText="{DynamicResource Loc.Connection.ServerPlaceholder}" />
                 </StackPanel>
-                <TextBox x:Name="ConnectionToken" Text="{Binding Token}" PasswordChar="●" PlaceholderText="{Binding ConnectionTokenPlaceholder}" />
+                <TextBox x:Name="ConnectionToken" Text="{Binding Token}" PasswordChar="●" PlaceholderText="{DynamicResource Loc.Connection.GitLabTokenPlaceholder}"
+                         IsVisible="{Binding IsConnectionGitLab}" />
+                <TextBlock Text="{DynamicResource Loc.Connection.GitHubBrowserSignIn}" Classes="muted" TextWrapping="Wrap"
+                           IsVisible="{Binding !IsConnectionGitLab}" />
                 <CheckBox Content="{DynamicResource Loc.Connection.AllowSessionOnly}" IsChecked="{Binding AllowSessionOnly}" />
                 <Button x:Name="CreateConnectionButton" Content="{Binding ConnectButtonText}" Command="{Binding ConnectCommand}" Classes="primary"
                         IsVisible="{Binding SettingsConnection, Converter={x:Static ObjectConverters.IsNull}}" HorizontalAlignment="Left" />
@@ -45,6 +49,19 @@
                     <Button Content="{DynamicResource Loc.Connection.Rename}" Command="{Binding RenameConnectionCommand}" />
                     <Button Content="{DynamicResource Loc.Connection.Remove}" Command="{Binding RemoveConnectionCommand}" />
                 </StackPanel>
+                </StackPanel>
+                <Border Classes="panel" Padding="12" IsVisible="{Binding HasDeviceChallenge}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{DynamicResource Loc.Connection.GitHubDeviceCode}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <SelectableTextBlock x:Name="DeviceUserCode" Text="{Binding DeviceChallenge.UserCode}" FontSize="20" FontWeight="Bold" />
+                        <TextBlock Text="{Binding DeviceChallenge.VerificationUri}" Classes="muted" />
+                        <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
+                            <Button Content="{DynamicResource Loc.Connection.CopyCode}" Click="CopyDeviceCode" />
+                            <Button Content="{DynamicResource Loc.Connection.OpenBrowser}" Click="OpenDeviceBrowser" />
+                            <Button Content="{DynamicResource Loc.Connection.CancelSignIn}" Command="{Binding CancelGitHubSignInCommand}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
                 <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
         </Border>

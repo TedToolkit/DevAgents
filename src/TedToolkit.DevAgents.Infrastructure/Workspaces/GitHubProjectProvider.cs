@@ -99,6 +99,14 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             async client => Map(await client.Repository.Get(id).ConfigureAwait(false)), cancellationToken);
     }
 
+    public Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token, in CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentNullException.ThrowIfNull(repository);
+        return apiBaseUri == (_endpoint ?? ProviderEndpoints.GitHubApiBaseUri)
+            ? ProjectAvatarReader.ReadGitHubAsync(apiBaseUri, repository, token, cancellationToken) : Task.FromResult<byte[]?>(null);
+    }
+
     public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
     {
         return ReadAsync(apiBaseUri, token, "read the target branch", async client =>
@@ -247,7 +255,8 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
 
     private static NativeRepository Map(Repository repository)
     {
-        return new(repository.Id, repository.Owner.Id, repository.FullName, repository.DefaultBranch, repository.HasIssues);
+        return new(repository.Id, repository.Owner.Id, repository.FullName, repository.DefaultBranch, repository.HasIssues,
+            repository.Description, Uri.TryCreate(repository.Owner.AvatarUrl, UriKind.Absolute, out var avatar) ? avatar : null);
     }
 
     private static NativeAccount Map(User user)

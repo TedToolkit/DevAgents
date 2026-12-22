@@ -40,6 +40,9 @@ public interface IWorkspaceService
         RepositoryPlatform provider = RepositoryPlatform.GitHub,
         string? serverAddress = null, string? displayName = null);
 
+    Task SignInWithGitHubAsync(IProgress<GitHubDeviceSignInChallenge> challenge, bool allowSessionOnly, Guid? reconnect,
+        string? displayName, CancellationToken cancellationToken);
+
     Task ConfigureRemoteAsync(string root, string relativePath, RepositoryPlatform provider, string address,
         CancellationToken cancellationToken);
 

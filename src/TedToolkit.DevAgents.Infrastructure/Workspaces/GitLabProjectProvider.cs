@@ -60,6 +60,13 @@ public sealed class GitLabProjectProvider : IProjectProvider
         }, cancellationToken);
     }
 
+    public Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token, in CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentNullException.ThrowIfNull(repository);
+        return ProjectAvatarReader.ReadGitLabAsync(apiBaseUri, repository, token, cancellationToken);
+    }
+
     public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(branch);
@@ -335,7 +342,8 @@ public sealed class GitLabProjectProvider : IProjectProvider
     {
         var ownerId = project.Owner?.Id ?? project.Namespace?.Id ?? 0;
         var hasIssues = !string.Equals(project.IssuesAccessLevel, "disabled", StringComparison.OrdinalIgnoreCase);
-        return new(project.Id, ownerId, project.PathWithNamespace, project.DefaultBranch ?? "", hasIssues);
+        return new(project.Id, ownerId, project.PathWithNamespace, project.DefaultBranch ?? "", hasIssues,
+            project.Description, Uri.TryCreate(project.AvatarUrl, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null);
     }
 
     private static NativeLabel Map(Label label)

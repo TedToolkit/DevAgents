@@ -74,15 +74,18 @@ internal sealed class DesktopRuntimeSettingsTests
                 var connections = settings.GetVisualDescendants().OfType<WorkspaceConnectionView>().Single();
                 await Assert.That(connections.FindControl<ComboBox>("ConnectionSelector")).IsNotNull();
                 await Assert.That(connections.FindControl<Button>("CreateConnectionButton")!.IsVisible).IsTrue();
+                await Assert.That(connections.FindControl<TextBox>("ConnectionToken")!.IsVisible).IsFalse();
                 model.Browser.ConnectionName = "Personal";
-                model.Browser.Token = "fixture-token";
+                workspaceFixture.DeviceSignInToken = "fixture-token";
                 await model.Browser.ConnectCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(workspaceFixture.DeviceSignInCalls).IsEqualTo(1);
                 await Assert.That(workspace.State.Root).IsNull();
                 await Assert.That(workspace.State.Connections.Single().DisplayName).IsEqualTo("Personal");
                 var before = (await workspaceFixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(true))
                     .Connections.Single();
-                model.Browser.Token = "replacement-token";
+                workspaceFixture.DeviceSignInToken = "replacement-token";
                 await model.Browser.ReconnectCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(workspaceFixture.DeviceSignInCalls).IsEqualTo(2);
                 var after = (await workspaceFixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(true))
                     .Connections.Single();
                 await Assert.That(after.Id).IsEqualTo(before.Id);

@@ -92,54 +92,13 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         return Task.Run<IReadOnlyList<GitCheckout>>(async () =>
         {
             var checkoutRoot = WorkspacePaths.Resolve(root, ".");
-            var directories = new Stack<string>();
-            directories.Push(checkoutRoot);
-            var candidates = new List<string>();
-            var options = new EnumerationOptions()
-            {
-                IgnoreInaccessible = true,
-                AttributesToSkip = FileAttributes.ReparsePoint,
-            };
-            while (directories.TryPop(out var directory))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (string.Equals(Path.GetFileName(directory), ProjectStoragePaths.DIRECTORY_NAME, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                if (HasGitMarker(directory))
-                {
-                    candidates.Add(directory);
-                    continue;
-                }
-
-                try
-                {
-                    foreach (var child in Directory.EnumerateDirectories(directory, "*", options))
-                    {
-                        var name = Path.GetFileName(child);
-                        if (_skippedDirectories.Contains(name))
-                        {
-                            continue;
-                        }
-
-                        directories.Push(child);
-                    }
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    // A directory may disappear while scanning.
-                }
-            }
-
             var discovered = new ConcurrentBag<GitCheckout>();
             var parallelOptions = new ParallelOptions()
             {
                 CancellationToken = cancellationToken,
                 MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
             };
-            await Parallel.ForEachAsync(candidates, parallelOptions, async (directory, token) =>
+            await Parallel.ForEachAsync(FindCheckouts(checkoutRoot, cancellationToken), parallelOptions, async (directory, token) =>
             {
                 try
                 {
@@ -160,6 +119,46 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
 
             return discovered.OrderBy(item => item.RelativePath, StringComparer.OrdinalIgnoreCase).ToArray();
         }, cancellationToken);
+    }
+
+    private static IEnumerable<string> FindCheckouts(string root, CancellationToken cancellationToken)
+    {
+        var directories = new Stack<string>();
+        directories.Push(root);
+        var options = new EnumerationOptions()
+        {
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+        while (directories.TryPop(out var directory))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.Equals(Path.GetFileName(directory), ProjectStoragePaths.DIRECTORY_NAME, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (HasGitMarker(directory))
+            {
+                yield return directory;
+                continue;
+            }
+
+            try
+            {
+                foreach (var child in Directory.EnumerateDirectories(directory, "*", options))
+                {
+                    if (!_skippedDirectories.Contains(Path.GetFileName(child)))
+                    {
+                        directories.Push(child);
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // A directory may disappear while scanning.
+            }
+        }
     }
 
     internal static async Task<string> WorkspaceMetadataDirectoryAsync(string root, CancellationToken cancellationToken)

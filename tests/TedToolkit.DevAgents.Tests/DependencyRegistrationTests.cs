@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 
 using TedToolkit.DevAgents.Application.Agents;
 using TedToolkit.DevAgents.Application.Appearance;
+using TedToolkit.DevAgents.Application.Connections;
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Application.Contracts.Services;
 using TedToolkit.DevAgents.Application.EntryPoints;
@@ -50,6 +51,7 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(provider.GetRequiredService<IChatService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<ITaskService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IProjectObjectResolver>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<IGitHubDeviceAuthClient>().IsConfigured).IsTrue();
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var workspace = provider.GetRequiredService<Desktop.ViewModels.WorkspaceViewModel>();

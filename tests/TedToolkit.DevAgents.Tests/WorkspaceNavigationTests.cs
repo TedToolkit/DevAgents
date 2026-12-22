@@ -88,6 +88,10 @@ internal sealed class WorkspaceNavigationTests
         await Assert.That(groups[^1].Key).IsEqualTo("local");
         await Assert.That(groups[^1].Icon).IsEqualTo(MaterialIconKind.SourceRepository);
         await Assert.That(groups[^1].Projects.Single().RelativePath).IsEqualTo("scratch");
+        await Assert.That(WorkspaceNavigationBuilder.GetRepositoryUrl(entries[2])).IsEqualTo(new Uri("https://github.com/acme/web"));
+        await Assert.That(WorkspaceNavigationBuilder.GetRepositoryUrl(entries[0]))
+            .IsEqualTo(new Uri("https://gitlab.example.com/engineering/manufacturing/automation/factory"));
+        await Assert.That(WorkspaceNavigationBuilder.GetRepositoryUrl(entries[^1])).IsNull();
 
         // Cross-server separation for same-named "acme"
         var acmeGroups = groups.Where(group => group.Name == "acme").ToArray();
@@ -213,6 +217,7 @@ internal sealed class WorkspaceNavigationTests
 
                 await Assert.That(model.Browser.SelectedEntry).IsSameReferenceAs(factory);
                 await Assert.That(model.Browser.ShowManagement).IsFalse();
+                await Assert.That(model.Browser.ScopeTitle).IsEqualTo("factory");
                 await Assert.That(model.HeaderBreadcrumbs.Select(crumb => crumb.Label).ToArray())
                     .IsEquivalentTo(["engineering", "manufacturing", "automation", "factory",]);
 
@@ -254,7 +259,7 @@ internal sealed class WorkspaceNavigationTests
                 var engAfterZh = model.Browser.Groups.Single(group => group.Name == "engineering");
                 model.Browser.SelectGroupCommand.Execute(engAfterZh);
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.Browser.ScopeSubgroups[0].Detail).IsEqualTo("1 个项目");
+                await Assert.That(model.Browser.ScopeSubgroups[0].Tooltip).Contains("1 个项目", StringComparison.Ordinal);
 
                 // Switch back to English and Workspace Home
                 model.SelectedLanguage = model.LanguageOptions.Single(option => option.Value == AppearanceLanguage.English);

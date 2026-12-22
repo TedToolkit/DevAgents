@@ -37,6 +37,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private bool _synchronizingNavigation;
 
+    private CancellationToken _windowCancellation;
+
     private long _workspaceGeneration;
 
     private Task _settingsSave = Task.CompletedTask;
@@ -101,7 +103,22 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial string Status { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLoading))]
     public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoDiscoveredProjects))]
+    [NotifyPropertyChangedFor(nameof(HasUnlinkedProject))]
+    [NotifyPropertyChangedFor(nameof(IsLoading))]
+    public partial bool IsDiscovering { get; set; }
+
+    public bool IsLoading
+    {
+        get
+        {
+            return IsBusy || IsDiscovering || SelectedProject?.Issues.State == IssueSyncState.Pending;
+        }
+    }
 
     [ObservableProperty]
     public partial RepositoryPlatform RemoteProvider { get; set; } = RepositoryPlatform.GitHub;
@@ -124,9 +141,20 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial bool AllowSessionOnly { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDeviceChallenge))]
+    public partial GitHubDeviceSignInChallenge? DeviceChallenge { get; set; }
+
+    public bool HasDeviceChallenge
+    {
+        get
+        {
+            return DeviceChallenge is not null;
+        }
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsConnectionGitLab))]
     [NotifyPropertyChangedFor(nameof(ConnectButtonText))]
-    [NotifyPropertyChangedFor(nameof(ConnectionTokenPlaceholder))]
     public partial RepositoryPlatform ConnectionProvider { get; set; } = RepositoryPlatform.GitHub;
 
     [ObservableProperty]
@@ -170,6 +198,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasProjects))]
+    [NotifyPropertyChangedFor(nameof(HasNoDiscoveredProjects))]
     [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     [NotifyPropertyChangedFor(nameof(CanRelink))]
     [NotifyPropertyChangedFor(nameof(ScopeTitle))]
@@ -206,6 +235,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
+    public bool HasNoDiscoveredProjects
+    {
+        get
+        {
+            return !IsDiscovering && !HasProjects;
+        }
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
     [NotifyPropertyChangedFor(nameof(HasSelectedGroup))]
@@ -215,6 +252,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasUnmanagedRemote))]
     [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     [NotifyPropertyChangedFor(nameof(ActiveDirectory))]
+    [NotifyPropertyChangedFor(nameof(SelectedRepositoryUrl))]
     [NotifyPropertyChangedFor(nameof(UnmanagedRemoteMessage))]
     [NotifyPropertyChangedFor(nameof(ScopeTitle))]
     [NotifyPropertyChangedFor(nameof(ScopeSubtitle))]
@@ -231,6 +269,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ProjectConnections))]
     [NotifyPropertyChangedFor(nameof(ReconnectButtonText))]
     [NotifyPropertyChangedFor(nameof(OpenIssueButtonText))]
+    [NotifyPropertyChangedFor(nameof(SelectedRepositoryUrl))]
+    [NotifyPropertyChangedFor(nameof(IsLoading))]
     public partial ProjectObservation? SelectedProject { get; set; }
 
     public bool HasProject
@@ -253,7 +293,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         get
         {
-            return HasSelection && !HasProject;
+            return HasSelection && !HasProject && !IsDiscovering;
         }
     }
 
@@ -331,14 +371,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    public string ConnectionTokenPlaceholder
-    {
-        get
-        {
-            return IsConnectionGitLab ? Localization.Connection.GitLabTokenPlaceholder : Localization.Connection.TokenPlaceholder;
-        }
-    }
-
     public string ReconnectButtonText
     {
         get
@@ -394,7 +426,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         get
         {
-            return HasSelectedGroup ? SelectedGroup!.Name : Title;
+            return SelectedEntry is { RelativePath: ".", FullName: null, } ? Title
+                : SelectedEntry?.Name ?? (HasSelectedGroup ? SelectedGroup!.Name : Title);
         }
     }
 
@@ -426,8 +459,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             var children = SelectedGroup?.Subgroups ?? Groups;
-            return children.Select(group => new WorkspaceScopeChild(group.Name,
-                FormatProjectCount(group.ProjectCount), group.Icon, group.Tooltip,
+            return children.Select(group => new WorkspaceScopeChild(group.Name, group.Icon,
+                $"{group.Tooltip} · {FormatProjectCount(group.ProjectCount)}",
                 new RelayCommand(() => SelectGroup(group)))).ToArray();
         }
     }
@@ -519,14 +552,19 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
+    public Uri? SelectedRepositoryUrl
+    {
+        get
+        {
+            return WorkspaceNavigationBuilder.GetRepositoryUrl(SelectedEntry);
+        }
+    }
+
     [ObservableProperty]
     public partial bool ShowManagement { get; set; } = true;
 
     [ObservableProperty]
     public partial string Search { get; set; } = "";
-
-    [ObservableProperty]
-    public partial bool CandidatesOnly { get; set; } = true;
 
     [ObservableProperty]
     public partial IReadOnlyList<LocalizedOption<string?>> IssueStateFilters { get; set; } = [];
@@ -616,7 +654,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
             OnPropertyChanged(nameof(UnmanagedRemoteMessage));
             OnPropertyChanged(nameof(ConnectButtonText));
-            OnPropertyChanged(nameof(ConnectionTokenPlaceholder));
             OnPropertyChanged(nameof(ReconnectButtonText));
             OnPropertyChanged(nameof(OpenIssueButtonText));
             if (IsOpen)
@@ -670,6 +707,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     public async Task MonitorAsync(CancellationToken cancellationToken)
     {
+        _windowCancellation = cancellationToken;
         _running = true;
         _workspace.StateChanged += OnWorkspaceChanged;
         try
@@ -714,7 +752,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             Status = "";
             try
             {
-                await _workspace.OpenAsync(path, CancellationToken.None).ConfigureAwait(true);
+                await _workspace.OpenAsync(path, _windowCancellation).ConfigureAwait(true);
                 ApplyState();
             }
             catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
@@ -723,9 +761,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 Status = exception.Message;
             }
 
-            await ReadRecentsAsync(CancellationToken.None).ConfigureAwait(true);
+            if (_windowCancellation.IsCancellationRequested)
+            {
+                return;
+            }
+
+            await ReadRecentsAsync(_windowCancellation).ConfigureAwait(true);
             var entries = AllEntries.ToArray();
-            if (entries.Length == 1)
+            if (entries.Length == 1 && SelectedEntry is null && SelectedGroup is null)
             {
                 SelectEntry(entries[0]);
             }
@@ -892,14 +935,47 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         var previousConnections = Connections.Select(item => item.Connection.Id).ToHashSet();
         var accountProgress = provider == RepositoryPlatform.GitLab
             ? Localization.Workspace.VerifyingGitLabAccount
-            : Localization.Workspace.VerifyingAccount;
-        await RunAsync(() => _workspace.ConnectAsync(
-            token, AllowSessionOnly, reconnect, cancellationToken, null, provider, serverAddress, ConnectionName), accountProgress)
-            .ConfigureAwait(true);
+            : Localization.Connection.GitHubBrowserSignIn;
+        if (provider == RepositoryPlatform.GitHub)
+        {
+            var progress = new Progress<GitHubDeviceSignInChallenge>(challenge =>
+            {
+                if (cancellationToken.IsCancellationRequested || !IsBusy)
+                {
+                    return;
+                }
+
+                DeviceChallenge = challenge;
+            });
+            try
+            {
+                await RunAsync(() => _workspace.SignInWithGitHubAsync(progress, AllowSessionOnly, reconnect, ConnectionName,
+                    cancellationToken), accountProgress).ConfigureAwait(true);
+            }
+            finally
+            {
+                DeviceChallenge = null;
+            }
+        }
+        else
+        {
+            await RunAsync(() => _workspace.ConnectAsync(
+                token, AllowSessionOnly, reconnect, cancellationToken, null, provider, serverAddress, ConnectionName), accountProgress)
+                .ConfigureAwait(true);
+        }
+
         if (Connections.FirstOrDefault(item => !previousConnections.Contains(item.Connection.Id)) is { } added)
         {
             SettingsConnection = added;
         }
+    }
+
+    [RelayCommand]
+    private void CancelGitHubSignIn()
+    {
+        ConnectCommand.Cancel();
+        ReconnectCommand.Cancel();
+        DeviceChallenge = null;
     }
 
     [RelayCommand]
@@ -1138,14 +1214,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
 #pragma warning disable RCS1231 // Source-generated MVVM callback signatures require value parameters.
-    partial void OnCandidatesOnlyChanged(bool value)
-    {
-        FilterIssues(value, NewestFirst);
-    }
-
     partial void OnNewestFirstChanged(bool value)
     {
-        FilterIssues(CandidatesOnly, value);
+        FilterIssues();
     }
 
 #pragma warning restore RCS1231
@@ -1277,6 +1348,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             RootDirectory = state.Root;
             IsOpen = state.Root is not null;
+            IsDiscovering = state.IsDiscovering;
             Title = state.Root is { } root
                 ? Path.GetFileName(Path.TrimEndingDirectorySeparator(root))
                 : Localization.Workspace.DefaultTitle;
@@ -1311,6 +1383,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 {
                     RefreshSelectedEntryState(SelectedEntry, true);
                     ApplySettings(SelectedProject);
+                    OnPropertyChanged(nameof(SelectedRepositoryUrl));
                 }
 
                 return;
@@ -1321,13 +1394,15 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             var nextEntry = selectedPath is not null
                 ? allEntries.FirstOrDefault(item => string.Equals(item.RelativePath, selectedPath, StringComparison.Ordinal))
                 : null;
+            if (selectedPath is null && IsDiscovering && selectedGroupKey is null)
+            {
+                nextEntry = allEntries.FirstOrDefault(item => item.RelativePath == ".");
+            }
+
             SelectedGroup = ResolveSelectedGroup(rootGroups, nextEntry, selectedGroupKey);
             SelectedEntry = nextEntry;
             RebuildNavigationRootsCore();
-            if (SelectedEntry is null)
-            {
-                ShowManagement = true;
-            }
+            ShowManagement = SelectedEntry is null;
 
             ApplySettings(SelectedProject);
         }
@@ -1471,20 +1546,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void FilterIssues()
     {
-        FilterIssues(CandidatesOnly, NewestFirst);
-    }
-
-    private void FilterIssues(bool candidatesOnly, bool newestFirst)
-    {
         var id = SelectedIssue?.Issue.Id;
         var stateFilter = SelectedIssueStateFilter?.Value;
-        var issues = (SelectedProject?.Issues.Issues ?? []).Where(item => (!candidatesOnly || item.IsCandidate)
-            && (stateFilter is null || item.Issue.State == stateFilter)
+        var issues = (SelectedProject?.Issues.Issues ?? []).Where(item => (stateFilter is null || item.Issue.State == stateFilter)
             && (item.Issue.Title.Contains(Search, StringComparison.OrdinalIgnoreCase)
                 || item.Issue.Number.ToString(CultureInfo.InvariantCulture).Contains(Search, StringComparison.Ordinal)
                 || ManagedIssues.Any(issue => issue.Source.Issue.Id == item.Issue.Id
                     && issue.Reference.Contains(Search, StringComparison.OrdinalIgnoreCase))));
-        VisibleIssues = newestFirst ? issues.OrderByDescending(item => item.Issue.Number).ToArray()
+        VisibleIssues = NewestFirst ? issues.OrderByDescending(item => item.Issue.Number).ToArray()
             : issues.OrderBy(item => item.Issue.Number).ToArray();
         SelectedIssue = VisibleIssues.FirstOrDefault(item => item.Issue.Id == id)
             ?? (VisibleIssues.Count > 0 ? VisibleIssues[0] : null);

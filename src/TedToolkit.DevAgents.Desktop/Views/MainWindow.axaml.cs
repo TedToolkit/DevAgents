@@ -107,6 +107,7 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         _closing = true;
+        Hide();
         try
         {
             await _monitorCancellation.CancelAsync().ConfigureAwait(true);
@@ -121,6 +122,10 @@ internal sealed partial class MainWindow : SukiWindow
             {
                 await _monitor.ConfigureAwait(true);
             }
+        }
+        catch (OperationCanceledException) when (_monitorCancellation.IsCancellationRequested)
+        {
+            // Closing cancels window-owned discovery, monitoring and commands.
         }
         finally
         {

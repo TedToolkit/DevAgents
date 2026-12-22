@@ -18,7 +18,7 @@ using TedToolkit.DevAgents.Infrastructure.Workspaces;
 namespace TedToolkit.DevAgents.Tests;
 
 internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider, IGitCheckoutInspector,
-    IWorkspaceHistoryStore, IDisposable
+    IWorkspaceHistoryStore, IGitHubDeviceAuthClient, IDisposable
 {
     private readonly Dictionary<Guid, HostCredential> _tokens = [];
 
@@ -40,7 +40,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         CatalogStore = new(CatalogPath);
         Store = new(this, Relinks);
         GitLabProvider = new(RepositoryPlatform.GitLab, this);
-        Service = new(Store, this, [this, GitLabProvider,], this, this, logger ?? NullLogger<WorkspaceService>.Instance, CatalogStore);
+        Service = new(Store, this, [this, GitLabProvider,], this, this, logger ?? NullLogger<WorkspaceService>.Instance, CatalogStore,
+            githubDeviceAuth: this);
     }
 
     public RepositoryPlatform Platform
@@ -101,6 +102,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public long AccountId { get; set; } = 7;
 
+    public bool IsConfigured { get; } = true;
+
+    public string DeviceSignInToken { get; set; } = "fixture-token";
+
+    public int DeviceSignInCalls { get; private set; }
+
     public NativeRepository Repository { get; set; } = new(42, 3, "owner/repo", "main", true);
 
     public IReadOnlyList<NativeIssue> Issues { get; set; } =
@@ -148,6 +155,13 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     public void StoreLegacyGitHubToken(in Guid id, string token)
     {
         _legacyGitHubTokens[id] = token;
+    }
+
+    public Task<string> SignInAsync(IProgress<GitHubDeviceSignInChallenge> challenge, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        DeviceSignInCalls++;
+        return Task.FromResult(DeviceSignInToken);
     }
 
     public async Task<RepositoryIdentity> RegisterAsync()
@@ -416,6 +430,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
         public NativeRepository Repository { get; set; } = new(142, 103, "group/sub/repo", "main", true);
 
+        public byte[]? Avatar { get; set; }
+
         public IReadOnlyList<NativeIssue> Issues { get; set; } =
         [
             new(901, 1, "GitLab Work", "Details", new Uri("https://gitlab.com/group/sub/repo/-/issues/1"), "open", null,
@@ -457,6 +473,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         {
             LastApiBaseUri = apiBaseUri;
             return Task.FromResult(Repository);
+        }
+
+        public Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token,
+            in CancellationToken cancellationToken)
+        {
+            return Task.FromResult(Avatar);
         }
 
         public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token,

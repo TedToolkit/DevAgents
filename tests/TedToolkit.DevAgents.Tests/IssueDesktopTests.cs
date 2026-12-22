@@ -170,12 +170,9 @@ internal sealed class IssueDesktopTests
                     => item.Registration.Identity == first));
                 Dispatcher.UIThread.RunJobs();
                 var view = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
-                var input = view.FindControl<TextBox>("ObjectReferenceInput")!;
-                var open = view.FindControl<Button>("OpenObjectReferenceButton")!;
-                input.Text = "owner/other/!1";
-                Dispatcher.UIThread.RunJobs();
-                await Assert.That(open.IsEnabled).IsTrue();
-                await ((IAsyncRelayCommand)open.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(view.FindControl<TextBox>("ObjectReferenceInput")).IsNull();
+                model.Browser.ObjectReferenceText = "owner/other/!1";
+                await model.Browser.OpenObjectReferenceCommand.ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
 
                 await Assert.That(model.Browser.SelectedProject?.Registration.Identity).IsEqualTo(second);
@@ -190,20 +187,20 @@ internal sealed class IssueDesktopTests
                 await Assert.That(reviewView.FindControl<ItemsControl>("ReviewCandidateHistory")!.ItemCount).IsEqualTo(2);
                 await Assert.That(reviewView.FindControl<Button>("OpenNativeReviewButton")!.IsVisible).IsTrue();
 
-                input.Text = "#1";
-                await ((IAsyncRelayCommand)open.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                model.Browser.ObjectReferenceText = "#1";
+                await model.Browser.OpenObjectReferenceCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(0);
                 await Assert.That(model.Browser.IssueDetailReference).IsEqualTo("#1");
                 await Assert.That(model.ChatScope?.IssueId).IsEqualTo(1);
 
-                input.Text = "&1";
-                await ((IAsyncRelayCommand)open.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                model.Browser.ObjectReferenceText = "&1";
+                await model.Browser.OpenObjectReferenceCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(1);
                 await Assert.That(model.Browser.SelectedTask?.Task.Reference).IsEqualTo("&1");
                 await Assert.That(model.ChatScope?.TaskId).IsEqualTo(1);
 
-                input.Text = "!99";
-                await ((IAsyncRelayCommand)open.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                model.Browser.ObjectReferenceText = "!99";
+                await model.Browser.OpenObjectReferenceCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.Browser.ObjectReferenceDiagnostic.Length > 0).IsTrue();
                 await Assert.That(model.Browser.SelectedTask?.Task.Id).IsEqualTo(1);
             }

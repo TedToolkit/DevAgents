@@ -7,6 +7,7 @@
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 
 using TedToolkit.DevAgents.Application.Contracts.Dtos;
 using TedToolkit.DevAgents.Desktop.Models;
@@ -53,6 +54,28 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         }
 
         model.SelectEntryCommand.Execute(entry);
+    }
+
+    private async void OpenProjectRepository(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel { SelectedRepositoryUrl: { } url, }
+            || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
+    }
+
+    private async void OpenProjectFolder(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel { ActiveDirectory: { } directory, }
+            || !Directory.Exists(directory) || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        await top.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(directory)).ConfigureAwait(true);
     }
 
     private void IssueSelectionChanged(object? sender, SelectionChangedEventArgs args)

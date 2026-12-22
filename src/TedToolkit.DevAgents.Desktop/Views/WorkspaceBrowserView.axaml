@@ -5,6 +5,7 @@
              xmlns:models="using:TedToolkit.DevAgents.Desktop.Models"
              xmlns:services="using:TedToolkit.DevAgents.Desktop.Services"
              xmlns:dto="using:TedToolkit.DevAgents.Application.Contracts.Dtos"
+             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="TedToolkit.DevAgents.Desktop.Views.WorkspaceBrowserView" x:DataType="vm:WorkspaceBrowserViewModel">
     <UserControl.Resources>
@@ -12,50 +13,53 @@
         <services:IssueReferenceConverter x:Key="IssueReference" />
     </UserControl.Resources>
     <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="20">
-        <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="4">
-                <TextBlock Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding ScopeSubtitle}" Classes="muted" IsVisible="{Binding ScopeSubtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap"
-                           IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" />
-                <StackPanel IsVisible="{Binding HasObjectReferenceNavigation}" Spacing="4">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                        <TextBox x:Name="ObjectReferenceInput" Text="{Binding ObjectReferenceText}"
-                                 PlaceholderText="{DynamicResource Loc.References.Placeholder}" />
-                        <Button Grid.Column="1" x:Name="OpenObjectReferenceButton" Command="{Binding OpenObjectReferenceCommand}"
-                                IsEnabled="{Binding CanOpenObjectReference}" Content="{DynamicResource Loc.References.Open}" />
-                    </Grid>
-                    <TextBlock Text="{Binding ObjectReferenceDiagnostic}" Classes="muted" TextWrapping="Wrap" />
+        <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Image Width="32" Height="32" Source="{Binding SelectedEntry.Avatar}" Stretch="Uniform"
+                           IsVisible="{Binding SelectedEntry.Avatar, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <suki:CircleProgressBar x:Name="ProjectLoadingIndicator" Width="18" Height="18" StrokeWidth="2.5"
+                                            IsIndeterminate="{Binding IsLoading}" IsVisible="{Binding IsLoading}" VerticalAlignment="Center" />
                 </StackPanel>
-            </StackPanel>
-            <Button Grid.Column="1" Command="{Binding ManageConnectionsCommand}" ToolTip.Tip="{DynamicResource Loc.Workspace.RepositoryAccessTooltip}" IsVisible="{Binding !HasUnlinkedProject}">
-                <icons:MaterialIcon Kind="CogOutline" Width="18" Height="18" />
-            </Button>
-        </Grid>
+                <Button Grid.Column="1" x:Name="OpenProjectRepositoryButton" Click="OpenProjectRepository" IsVisible="{Binding HasSelection}"
+                        IsEnabled="{Binding SelectedRepositoryUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        ToolTip.Tip="{DynamicResource Loc.Menu.Repository}" AutomationProperties.Name="{DynamicResource Loc.Menu.Repository}" Padding="8">
+                    <icons:MaterialIcon Kind="{Binding SelectedEntry.Icon}" Width="18" Height="18" />
+                </Button>
+                <Button Grid.Column="2" x:Name="OpenProjectFolderButton" Click="OpenProjectFolder" IsVisible="{Binding HasSelection}"
+                        ToolTip.Tip="{DynamicResource Loc.Menu.OpenFolder}" AutomationProperties.Name="{DynamicResource Loc.Menu.OpenFolder}" Padding="8">
+                    <icons:MaterialIcon Kind="FolderOpenOutline" Width="18" Height="18" />
+                </Button>
+            </Grid>
+            <TextBlock Text="{Binding ScopeSubtitle}" Classes="muted" IsVisible="{Binding ScopeSubtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding SelectedEntry.Description}" Classes="muted" TextWrapping="Wrap"
+                       IsVisible="{Binding SelectedEntry.Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap"
+                       IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding SelectedProject.Diagnostic}" Classes="muted" TextWrapping="Wrap"
+                       IsVisible="{Binding SelectedProject.Diagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
         <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowManagement}">
             <StackPanel Spacing="12">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="{DynamicResource Loc.Nav.Projects}" FontSize="20" FontWeight="SemiBold" />
-                    <Button Grid.Column="1" Command="{Binding DiscoverCommand}" ToolTip.Tip="{DynamicResource Loc.Nav.DiscoverRepositories}">
+                    <Button Grid.Column="1" Command="{Binding DiscoverCommand}" IsEnabled="{Binding !IsDiscovering}" ToolTip.Tip="{DynamicResource Loc.Nav.DiscoverRepositories}">
                         <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
                     </Button>
                 </Grid>
-                <TextBlock Text="{DynamicResource Loc.Workspace.NoRepositoriesFound}" Classes="muted" IsVisible="{Binding !HasProjects}" />
+                <TextBlock Text="{DynamicResource Loc.Workspace.NoRepositoriesFound}" Classes="muted" IsVisible="{Binding HasNoDiscoveredProjects}" />
                 <ItemsControl ItemsSource="{Binding ScopeSubgroups}" IsVisible="{Binding HasScopeSubgroups}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="7" /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="models:WorkspaceScopeChild">
-                            <Button Command="{Binding Open}" Width="190" Padding="10,8" HorizontalContentAlignment="Stretch" ToolTip.Tip="{Binding Tooltip}">
-                                <Grid ColumnDefinitions="22,*" ColumnSpacing="8">
-                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="18" Height="18" Foreground="{DynamicResource PrototypeLinkBrush}" />
-                                    <StackPanel Grid.Column="1" Spacing="3">
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding Detail}" Classes="muted" />
-                                    </StackPanel>
-                                </Grid>
+                            <Button Command="{Binding Open}" Padding="8,5" ToolTip.Tip="{Binding Tooltip}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="16" Height="16" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                </StackPanel>
                             </Button>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -69,16 +73,23 @@
                                     <TextBlock Text="{Binding DisplayPath}" FontWeight="SemiBold" Classes="muted" />
                                 </StackPanel>
                                 <ItemsControl ItemsSource="{Binding Projects}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="7" /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:WorkspaceProjectEntry">
-                                            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="SelectEntry" Padding="12,10" ToolTip.Tip="{Binding Tooltip}">
-                                                <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="10">
-                                                    <icons:MaterialIcon Kind="SourceBranch" Width="18" Height="18" VerticalAlignment="Center" />
-                                                    <StackPanel Grid.Column="1" Spacing="3">
-                                                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
-                                                        <TextBlock Text="{Binding RelativePath}" Classes="muted" />
+                                            <Button Click="SelectEntry" Padding="8,5" ToolTip.Tip="{Binding PresentationTooltip}">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" MaxWidth="250">
+                                                    <Grid Width="22" Height="22" VerticalAlignment="Center">
+                                                        <icons:MaterialIcon Kind="{Binding Icon}" Width="16" Height="16"
+                                                                            IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" />
+                                                        <Image Source="{Binding Avatar}" Stretch="Uniform" />
+                                                    </Grid>
+                                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Description}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis"
+                                                                   IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                                     </StackPanel>
-                                                    <icons:MaterialIcon Grid.Column="2" Kind="ChevronRight" Width="17" Height="17" VerticalAlignment="Center" />
                                                 </Grid>
                                             </Button>
                                         </DataTemplate>
@@ -90,13 +101,8 @@
                 </ItemsControl>
             </StackPanel>
         </ScrollViewer>
-        <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="8" IsVisible="{Binding !ShowManagement}">
-            <StackPanel Spacing="3" IsVisible="{Binding HasSelection}">
-                <TextBlock Text="{Binding SelectedEntry.Name}" FontSize="20" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding SelectedEntry.RelativePath}" Classes="muted" />
-                <TextBlock Text="{Binding SelectedProject.Diagnostic}" Classes="muted" TextWrapping="Wrap" />
-            </StackPanel>
-            <Border Grid.Row="1" x:Name="ProjectLinkPanel" Classes="panel" MaxWidth="490" Padding="24"
+        <Grid Grid.Row="1" IsVisible="{Binding !ShowManagement}">
+            <Border x:Name="ProjectLinkPanel" Classes="panel" MaxWidth="490" Padding="24"
                     HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasUnlinkedProject}"
                     IsEnabled="{Binding !IsBusy}">
                 <StackPanel Spacing="14">
@@ -148,16 +154,15 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-            <TabControl Grid.Row="1" x:Name="ProjectTabs" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding HasProject}"
+            <TabControl x:Name="ProjectTabs" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding HasProject}"
                         SelectedIndex="{Binding SelectedProjectTab}">
                 <TabItem Header="{DynamicResource Loc.Issues.Tab}">
                     <Grid>
                     <Grid IsVisible="{Binding !IsIssueDetailOpen}" RowDefinitions="Auto,Auto,Auto,*,Auto,*" RowSpacing="9" Margin="0,9">
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                             <TextBox Text="{Binding Search}" PlaceholderText="{DynamicResource Loc.Issues.SearchPlaceholder}" />
-                            <ToggleButton Grid.Column="1" IsChecked="{Binding CandidatesOnly}" Content="{DynamicResource Loc.Issues.Candidates}" ToolTip.Tip="{DynamicResource Loc.Issues.CandidatesTooltip}" />
-                            <ComboBox Grid.Column="2" ItemsSource="{Binding IssueStateFilters}" SelectedItem="{Binding SelectedIssueStateFilter}" />
-                            <Button Grid.Column="3" Command="{Binding RefreshCommand}" ToolTip.Tip="{DynamicResource Loc.Issues.RefreshTooltip}">
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding IssueStateFilters}" SelectedItem="{Binding SelectedIssueStateFilter}" />
+                            <Button Grid.Column="2" Command="{Binding RefreshCommand}" ToolTip.Tip="{DynamicResource Loc.Issues.RefreshTooltip}">
                                 <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
                             </Button>
                         </Grid>
@@ -211,8 +216,6 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Spacing="4">
                                             <TextBlock Text="{Binding Issue.State}" Classes="muted" />
-                                            <icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" IsVisible="{Binding IsCandidate}"
-                                                                ToolTip.Tip="{DynamicResource Loc.Issues.MatchesIntakeTooltip}" />
                                         </StackPanel>
                                     </Grid>
                                 </DataTemplate>

@@ -25,7 +25,7 @@ namespace TedToolkit.DevAgents.Application.Workspaces;
 public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
     IEnumerable<IProjectProvider> providers, IGitCheckoutInspector git, IWorkspaceHistoryStore history,
     ILogger<WorkspaceService> logger, IConnectionCatalogStore catalogStore, IWorkspaceCacheStore? cache = null,
-    IManagedProjectStore? managedObjects = null)
+    IManagedProjectStore? managedObjects = null, IGitHubDeviceAuthClient? githubDeviceAuth = null)
     : IWorkspaceService, IDisposable
 {
     private readonly ConnectionService _connections = new(catalogStore, credentials, providers);
@@ -51,6 +51,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private string? _root;
 
     private IReadOnlyList<GitCheckout> _discovered = [];
+
+    private bool _isDiscovering;
 
     private WorkspaceState _state = new(null, null, [], [], []);
 
@@ -78,21 +80,38 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var document = await OpenProjectionAsync(root, cancellationToken).ConfigureAwait(false);
-
             Reset();
             _root = root;
-            _document = document;
             _workspaceCancellation = new();
+            using var openingCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,
+                _workspaceCancellation.Token);
+            _isDiscovering = true;
+            Publish();
+
+            var progress = new DiscoveryProgress(checkout =>
+            {
+                _discovered = [.. _discovered.Where(item => item.RelativePath != checkout.RelativePath), checkout,];
+                Publish();
+            });
+            var document = await OpenProjectionAsync(root, openingCancellation.Token, progress).ConfigureAwait(false);
+            _document = document;
             _discovered = document.Checkouts;
-            await InitializeSlotsAsync(document, cancellationToken).ConfigureAwait(false);
+            await InitializeSlotsAsync(document, openingCancellation.Token).ConfigureAwait(false);
+            _isDiscovering = false;
+            Publish();
             _ = ScheduleAttachmentAsync(document.Manifest);
 
             LogWorkspaceOpened(document.Manifest.Projects.Count, _discovered.Count);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception)
         {
-            LogWorkspaceOpenFailed(exception.GetType().Name);
+            Reset();
+            Publish();
+            if (exception is not OperationCanceledException)
+            {
+                LogWorkspaceOpenFailed(exception.GetType().Name);
+            }
+
             throw;
         }
         finally
@@ -113,9 +132,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<WorkspaceDocument> OpenProjectionAsync(string root, CancellationToken cancellationToken)
+    private async Task<WorkspaceDocument> OpenProjectionAsync(string root, CancellationToken cancellationToken,
+        IProgress<GitCheckout>? progress = null)
     {
-        var document = await manifests.OpenAsync(root, cancellationToken).ConfigureAwait(false);
+        var document = progress is null
+            ? await manifests.OpenAsync(root, cancellationToken).ConfigureAwait(false)
+            : await manifests.OpenAsync(root, progress, cancellationToken).ConfigureAwait(false);
         foreach (var connection in document.LegacyConnections)
         {
             await _connections.ImportLegacyAsync(connection, cancellationToken).ConfigureAwait(false);
@@ -132,7 +154,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         foreach (var project in document.Manifest.Projects)
         {
             var connection = BoundConnection(project);
-            var slot = new RefreshSlot(project);
+            var slot = new RefreshSlot(project, _workspaceCancellation?.Token ?? CancellationToken.None);
             _slots.Add(project.Identity, slot);
             if (authority is not null && connection is not null && ConnectionService.Matches(authority.Catalog, connection)
                 && _connected.Contains(connection.Id)
@@ -142,7 +164,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                     ? entry.Issues with { State = IssueSyncState.Stale, }
                     : entry.Issues;
                 slot.Observation = new(project, entry.Guidance, Reevaluate(staleIssues, project, connection.AccountId),
-                    entry.Diagnostic);
+                    entry.Diagnostic)
+                { Presentation = entry.Presentation, };
                 slot.CredentialId = connection.CredentialId;
             }
 
@@ -150,6 +173,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             {
                 Disconnect(slot);
             }
+
+            Publish();
         }
 
         Publish();
@@ -224,8 +249,21 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     public async Task CloseAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            if (_workspaceCancellation is { } lifetime)
+            {
+                await lifetime.CancelAsync().ConfigureAwait(false);
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // A concurrent workspace replacement already canceled its lifetime.
+        }
+
         Task[] pending;
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
             lock (_flights)
@@ -272,6 +310,20 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     {
         ArgumentNullException.ThrowIfNull(connection);
         return ProviderEndpoints.MatchesRemoteHost(remote, connection.Provider, connection.ApiBaseUri);
+    }
+
+    public async Task SignInWithGitHubAsync(IProgress<GitHubDeviceSignInChallenge> challenge, bool allowSessionOnly, Guid? reconnect,
+        string? displayName, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(challenge);
+        if (githubDeviceAuth?.IsConfigured != true)
+        {
+            throw new InvalidOperationException("GitHub browser sign-in is not configured.");
+        }
+
+        var token = await githubDeviceAuth.SignInAsync(challenge, cancellationToken).ConfigureAwait(false);
+        await ConnectAsync(token, allowSessionOnly, reconnect, cancellationToken, provider: RepositoryPlatform.GitHub,
+            displayName: displayName).ConfigureAwait(false);
     }
 
     private async Task ChangeConnectionsAsync(Func<Task> change, CancellationToken cancellationToken)
@@ -716,6 +768,24 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 throw new ProviderReadException($"{providerName} returned a different repository identity.", true, false);
             }
 
+            var previousPresentation = slot.Observation.Presentation;
+            var avatar = previousPresentation?.AvatarUrl == repository.AvatarUrl ? previousPresentation?.Avatar : null;
+            var presentation = string.IsNullOrWhiteSpace(repository.Description) && repository.AvatarUrl is null
+                ? null : new ProjectPresentation(repository.Description, repository.AvatarUrl, avatar);
+            if (presentation != previousPresentation)
+            {
+                await PublishObservationAsync(slot, project, connection, current => current with { Presentation = presentation, },
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            if (presentation is { Avatar: null, AvatarUrl: not null, } && slot.AvatarInFlight is not { IsCompleted: false, })
+            {
+                var avatarFlight = ReadAndPublishAvatarAsync(projectProvider, repository, token, slot, project, connection,
+                    presentation, cancellationToken);
+                slot.AvatarInFlight = avatarFlight;
+                TrackFlight(avatarFlight);
+            }
+
             var guidanceTask = InspectProjectGuidanceAsync(
                 projectProvider, root, project, repository, token, cancellationToken);
 
@@ -742,7 +812,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                     observed = IssueIntake.Observe(accumulated, project, connection.AccountId);
                     if (prior.FinishedAt is null)
                     {
-                        await PublishPartialIssuesAsync(slot, project, connection, observed, startedAt, cancellationToken)
+                        await PublishObservationAsync(slot, project, connection, current => current with
+                        {
+                            Issues = new(IssueSyncState.Pending, observed, current.Issues.Choices, startedAt, null, null, null),
+                        }, cancellationToken)
                             .ConfigureAwait(false);
                     }
                 }
@@ -916,7 +989,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
             }
 
-            slot.Observation = new(registration, guidance, currentObservation, localDiagnostic);
+            slot.Observation = new(registration, guidance, currentObservation, localDiagnostic)
+            { Presentation = slot.Observation.Presentation, };
             if (observation.State == IssueSyncState.Fresh)
             {
                 LogSynchronizationCompleted(project.Identity.RepositoryId);
@@ -1024,9 +1098,32 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
     }
 
-    private async Task PublishPartialIssuesAsync(RefreshSlot slot, ProjectRegistration project, CatalogConnection connection,
-        IReadOnlyList<ObservedIssue> observed,
-        DateTimeOffset startedAt, CancellationToken cancellationToken)
+    private async Task ReadAndPublishAvatarAsync(IProjectProvider provider, NativeRepository repository, string token,
+        RefreshSlot slot, ProjectRegistration project, CatalogConnection connection, ProjectPresentation presentation,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var avatar = await provider.ReadAvatarAsync(project.Identity.ApiBaseUri, repository, token, cancellationToken)
+                .ConfigureAwait(false);
+            if (avatar is null)
+            {
+                return;
+            }
+
+            await PublishObservationAsync(slot, project, connection,
+                current => current.Presentation is { } latest && latest.AvatarUrl == presentation.AvatarUrl
+                    ? current with { Presentation = latest with { Avatar = avatar, }, } : current,
+                cancellationToken, cacheAfterUpdate: true).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The Web image request is independent of Issue synchronization and ends with the Project lifetime.
+        }
+    }
+
+    private async Task PublishObservationAsync(RefreshSlot slot, ProjectRegistration project, CatalogConnection connection,
+        Func<ProjectObservation, ProjectObservation> update, CancellationToken cancellationToken, bool cacheAfterUpdate = false)
     {
         if (cancellationToken.IsCancellationRequested)
         {
@@ -1058,12 +1155,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             await using var authorityLifetime = authority.ConfigureAwait(false);
-            var existingChoices = slot.Observation.Issues.Choices;
-            slot.Observation = slot.Observation with
-            {
-                Issues = new(IssueSyncState.Pending, observed, existingChoices, startedAt, null, null, null),
-            };
+            slot.Observation = update(slot.Observation);
             Publish();
+            if (cacheAfterUpdate)
+            {
+                ScheduleCacheWrite(slot);
+            }
         }
         finally
         {
@@ -1219,7 +1316,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             previous.Dispose();
         }
 
-        _slots.Add(project.Identity, new(project));
+        _slots.Add(project.Identity, new(project, _workspaceCancellation?.Token ?? CancellationToken.None));
     }
 
     private void Reset()
@@ -1234,6 +1331,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         _slots.Clear();
         _discovered = [];
+        _isDiscovering = false;
         _root = null;
         _document = null;
     }
@@ -1533,7 +1631,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
 
         var snapshot = new CachedProjectObservation(project.Identity, observation.Guidance, observation.Issues, observation.Diagnostic,
-            credentialId);
+            credentialId)
+        { Presentation = observation.Presentation, };
         TrackFlight(WriteCacheSafeAsync(WorkspacePaths.Resolve(_root, project.CheckoutPath), project, credentialId, snapshot));
     }
 
@@ -1722,7 +1821,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 new(item.Id, item.Provider, item.ApiBaseUri, item.AccountId, item.LastKnownLogin),
                 _connected.Contains(item.Id), _sessionOnly.Contains(item.Id), item.DisplayName)).ToArray();
         Volatile.Write(ref _state, new(_root, _document?.Manifest, connections,
-            _slots.Values.Select(item => item.Observation).ToArray(), _discovered));
+            _slots.Values.Select(item => item.Observation).ToArray(), _discovered)
+        { IsDiscovering = _isDiscovering, });
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -2093,7 +2193,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private static ObservedIssue[] SelectSources(IReadOnlyList<ObservedIssue> issues, IReadOnlyList<TaskIssueSelection> selection)
     {
         return selection.OrderBy(item => item.IssueId).Select(item => issues.SingleOrDefault(source =>
-                source.Issue.Id == item.IssueId && source.Revision == item.Revision && source.IsCandidate)
+                source.Issue.Id == item.IssueId && source.Revision == item.Revision && source.Issue.State == "open")
             ?? throw new InvalidOperationException("A selected Issue is stale, unknown or no longer eligible. Refresh and select again."))
             .ToArray();
     }
@@ -2103,17 +2203,33 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     }
 
+    private sealed class DiscoveryProgress(Action<GitCheckout> report) : IProgress<GitCheckout>
+    {
+        private readonly object _sync = new();
+
+        public void Report(GitCheckout value)
+        {
+            lock (_sync)
+            {
+                report(value);
+            }
+        }
+    }
+
     private sealed class RefreshSlot : IDisposable
     {
-        private readonly CancellationTokenSource _cancellation = new();
+        private readonly CancellationTokenSource _cancellation;
 
-        public RefreshSlot(ProjectRegistration project)
+        public RefreshSlot(ProjectRegistration project, in CancellationToken workspaceCancellation)
         {
+            _cancellation = CancellationTokenSource.CreateLinkedTokenSource(workspaceCancellation);
             Token = _cancellation.Token;
             Observation = new(project, null, Empty(IssueSyncState.Pending), null);
         }
 
         public CancellationToken Token { get; }
+
+        public Task? AvatarInFlight { get; set; }
 
         public ProjectObservation Observation { get; set; }
 

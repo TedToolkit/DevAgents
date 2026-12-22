@@ -200,6 +200,12 @@ internal sealed class GitLabDesktopTests
         [
             new("Lilith", [new("origin", "robimweld/lilith", null, "http://gitlab.roboticplus.com:2022/robimweld/lilith.git"),]),
         ];
+        fixture.GitLabProvider.Repository = fixture.GitLabProvider.Repository with
+        {
+            FullName = "robimweld/lilith", Description = "Robotic welding software", AvatarUrl = new("https://example.com/avatar.png"),
+        };
+        fixture.GitLabProvider.Avatar = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVxkAAAAASUVORK5CYII=");
         fixture.GitLabProvider.Issues =
         [
             new(6501, 49, "Fix weld seam", "Body detail",
@@ -234,12 +240,19 @@ internal sealed class GitLabDesktopTests
                 await Assert.That(model.IsBusy).IsFalse();
 
                 await Assert.That(model.SelectedProject).IsNotNull();
-                await Assert.That(model.VisibleIssues.Count).IsEqualTo(0);
-                await Assert.That(model.IssueStatus).Contains("0/1", StringComparison.Ordinal);
+                await Assert.That(model.ScopeTitle).IsEqualTo("lilith");
+                await Assert.That(model.SelectedEntry!.Description).IsEqualTo("Robotic welding software");
+                var avatarDeadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (model.SelectedProject?.Presentation?.Avatar is null && DateTimeOffset.UtcNow < avatarDeadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
 
-                model.CandidatesOnly = false;
-                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.SelectedProject!.Presentation!.Avatar!.Value.ToArray())
+                    .IsEquivalentTo(fixture.GitLabProvider.Avatar!);
+                await Assert.That(model.SelectedRepositoryUrl).IsEqualTo(new Uri("http://gitlab.roboticplus.com:2022/robimweld/lilith"));
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
+                await Assert.That(model.VisibleIssues[0].IsCandidate).IsFalse();
                 await Assert.That(model.SelectedIssue).IsSameReferenceAs(model.VisibleIssues[0]);
                 await Assert.That(model.IssueStatus).Contains("1/1", StringComparison.Ordinal);
 

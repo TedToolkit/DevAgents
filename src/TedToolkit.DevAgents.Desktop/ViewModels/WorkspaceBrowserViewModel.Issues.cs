@@ -145,8 +145,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _taskService is not null && !TaskBusy && !IssueAnalysisBusy
-                && IssueDetailSource is { IsCandidate: true, } source && SelectedProject?.Issues.State == IssueSyncState.Fresh
-                && SelectedProject.Issues.Issues.Any(issue => issue.Reference == source.Reference && issue.IsCandidate);
+                && IssueDetailSource is { Issue.State: "open", } source && SelectedProject?.Issues.State == IssueSyncState.Fresh
+                && SelectedProject.Issues.Issues.Any(issue => issue.Reference == source.Reference && issue.Issue.State == "open");
         }
     }
 
@@ -363,19 +363,21 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+#pragma warning disable RCS1231 // Generated command signatures require value parameters.
     [RelayCommand]
-    private Task PrepareDetailIssueAsync()
+    private Task PrepareDetailIssueAsync(CancellationToken cancellationToken)
     {
         return CanPrepareDetailIssue && IssueDetailSource is { } source
-            ? PrepareSelectedAsync(false, [source,], CancellationToken.None) : Task.CompletedTask;
+            ? PrepareSelectedAsync(false, [source,], cancellationToken) : Task.CompletedTask;
     }
 
     [RelayCommand]
-    private Task PrepareAndQueueDetailIssueAsync()
+    private Task PrepareAndQueueDetailIssueAsync(CancellationToken cancellationToken)
     {
         return CanPrepareDetailIssue && IssueDetailSource is { } source
-            ? PrepareSelectedAsync(true, [source,], CancellationToken.None) : Task.CompletedTask;
+            ? PrepareSelectedAsync(true, [source,], cancellationToken) : Task.CompletedTask;
     }
+#pragma warning restore RCS1231
 
     internal async Task<bool> NavigateToManagedIssueAsync(int id)
     {

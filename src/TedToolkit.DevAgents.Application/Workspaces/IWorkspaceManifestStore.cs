@@ -13,6 +13,18 @@ public interface IWorkspaceManifestStore
 {
     Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken);
 
+    async Task<WorkspaceDocument> OpenAsync(string root, IProgress<GitCheckout> progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        var document = await OpenAsync(root, cancellationToken).ConfigureAwait(false);
+        foreach (var checkout in document.Checkouts)
+        {
+            progress.Report(checkout);
+        }
+
+        return document;
+    }
+
     Task<IAsyncDisposable> ClaimAsync(string root, CancellationToken cancellationToken);
 
     Task<WorkspaceDocument?> ReadAsync(string root, CancellationToken cancellationToken);

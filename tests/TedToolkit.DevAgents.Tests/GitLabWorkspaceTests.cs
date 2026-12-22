@@ -154,7 +154,7 @@ internal sealed class GitLabWorkspaceTests
     }
 
     [Test]
-    public async Task OpeningWorkspaceUsesOneCompleteDiscoverySnapshotAsync()
+    public async Task OpeningWorkspacePublishesEachCheckoutBeforeDiscoveryCompletesAsync()
     {
         using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);
         var delayed = new DelayedDiscoveryInspector();
@@ -168,15 +168,39 @@ internal sealed class GitLabWorkspaceTests
 
         var openTask = service.OpenAsync(fixture.Root, CancellationToken.None);
         await WaitUntilAsync(() => delayed.DiscoveryCalls == 1).ConfigureAwait(false);
+        await Assert.That(service.State.Root).IsEqualTo(fixture.Root);
+        await Assert.That(service.State.IsDiscovering).IsTrue();
+        await Assert.That(service.State.DiscoveredCheckouts).IsEmpty();
         delayed.Report(new("first", []));
+        await Assert.That(service.State.DiscoveredCheckouts.Single().RelativePath).IsEqualTo("first");
+        await Assert.That(service.State.Manifest).IsNull();
         await Assert.That(openTask.IsCompleted).IsFalse();
         delayed.Report(new("second", []));
+        await Assert.That(service.State.DiscoveredCheckouts.Count).IsEqualTo(2);
         delayed.Complete();
         await openTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         await Assert.That(service.State.Root).IsNotNull();
+        await Assert.That(service.State.IsDiscovering).IsFalse();
         await Assert.That(service.State.DiscoveredCheckouts.Count).IsEqualTo(2);
         await Assert.That(delayed.DiscoveryCalls).IsEqualTo(1);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task CloseCancelsInProgressWorkspaceDiscoveryAsync()
+    {
+        using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);
+        var delayed = new DelayedDiscoveryInspector();
+        using var service = new WorkspaceService(
+            new TedToolkit.DevAgents.Infrastructure.Workspaces.WorkspaceManifestStore(delayed, fixture.Relinks),
+            fixture, [fixture, fixture.GitLabProvider,], delayed, fixture, NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
+
+        var opening = service.OpenAsync(fixture.Root, CancellationToken.None);
+        await WaitUntilAsync(() => delayed.DiscoveryCalls == 1).ConfigureAwait(false);
+        await service.CloseAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(() => opening).Throws<OperationCanceledException>();
+        await Assert.That(service.State.Root).IsNull();
+        await Assert.That(service.State.IsDiscovering).IsFalse();
     }
 
     [Test]
@@ -465,6 +489,8 @@ internal sealed class GitLabWorkspaceTests
         private readonly TaskCompletionSource<IReadOnlyList<GitCheckout>> _gate =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        private IProgress<GitCheckout>? _progress;
+
         public int DiscoveryCalls { get; private set; }
 
         public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
@@ -478,9 +504,17 @@ internal sealed class GitLabWorkspaceTests
             return _gate.Task.WaitAsync(cancellationToken);
         }
 
+        public Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, IProgress<GitCheckout>? progress,
+            CancellationToken cancellationToken)
+        {
+            _progress = progress;
+            return DiscoverAsync(root, cancellationToken);
+        }
+
         public void Report(GitCheckout checkout)
         {
             _items.Add(checkout);
+            _progress?.Report(checkout);
         }
 
         public void Complete()

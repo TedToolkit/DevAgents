@@ -132,7 +132,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             return _taskService is not null && !TaskBusy && SelectedProject?.Issues.State == IssueSyncState.Fresh
                 && PreparationSelection.Count > 0 && PreparationSelection.All(item => SelectedProject.Issues.Issues.Any(source =>
-                    source.IsCandidate && source.Issue.Id == item.Issue.Id && source.Revision == item.Revision));
+                    source.Issue.State == "open" && source.Issue.Id == item.Issue.Id && source.Revision == item.Revision));
         }
     }
 
@@ -153,7 +153,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 && SelectedPreparation?.Request is { } request
                 && request.Status is PreparationStatus.NeedsInput or PreparationStatus.Failed or PreparationStatus.Interrupted
                 && request.Sources.All(previous => project.Issues.Issues.Any(source =>
-                    source.IsCandidate && source.Issue.Id == previous.IssueId));
+                    source.Issue.State == "open" && source.Issue.Id == previous.IssueId));
         }
     }
 
@@ -329,7 +329,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return Task.CompletedTask;
         }
 
-        var selected = project.Issues.Issues.Where(source => source.IsCandidate
+        var selected = project.Issues.Issues.Where(source => source.Issue.State == "open"
             && request.Sources.Any(previous => previous.IssueId == source.Issue.Id)).ToArray();
         return PrepareSelectedAsync(request.Queue, selected, cancellationToken);
     }
@@ -372,7 +372,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private async Task PrepareSelectedAsync(bool queue, IReadOnlyList<ObservedIssue> selected, CancellationToken cancellationToken)
     {
         if (_taskService is null || SelectedProject is not { } project || TaskBusy || selected.Count == 0
-            || project.Issues.State != IssueSyncState.Fresh || selected.Any(item => !item.IsCandidate))
+            || project.Issues.State != IssueSyncState.Fresh || selected.Any(item => item.Issue.State != "open"))
         {
             return;
         }

@@ -26,9 +26,14 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
         return relinks.ClaimAsync(cancellationToken);
     }
 
-    public async Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken)
+    public Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken)
     {
-        var checkouts = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
+        return OpenAsync(root, null, cancellationToken);
+    }
+
+    public async Task<WorkspaceDocument> OpenAsync(string root, IProgress<GitCheckout>? progress, CancellationToken cancellationToken)
+    {
+        var checkouts = await git.DiscoverAsync(root, progress, cancellationToken).ConfigureAwait(false);
         var claim = await relinks.ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         await RecoverRelinksAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
