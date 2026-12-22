@@ -40,7 +40,7 @@ An available native report has `kind: "test-results"`, `format: "trx"`, `path: "
 
 For a Red TDD step, assess the native nonzero result and the identity of the expected failed assertion in the TRX. The script preserves that failure so the later Harness can make this determination from evidence.
 
-GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via `BUILD_SOLUTION` and `BUILD_TEST_PROJECTS` repository variables), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`, and `macos-15-intel`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each target uploads its available evidence even when verification fails; failed required invocations fail the job. After verification succeeds on a runner, that runner builds, extracts and verifies its release archive.
+GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via the `solution` and `test-projects` workflow inputs), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`, and `macos-15-intel`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each target uploads its available evidence even when verification fails; failed required invocations fail the job. After verification succeeds on a runner, that runner builds, extracts and verifies its release archive.
 
 ## GitHub Releases
 
@@ -69,7 +69,7 @@ pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win
 
 The script fails if publishing does not succeed, the output needs runtime sidecar files, the archive cannot be extracted, or the extracted executable cannot report the expected version. Windows also verifies the direct EXE, and macOS checks the extracted app bundle signature. The portable packages use self-contained managed publishing; Native AOT qualification is covered separately below.
 
-For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. The prototype launches with `--prototype` and uses illustrative data. Open `TedToolkit.DevAgents.slnx` in Passenger for semantic inspection and UI verification.
+For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. The prototype launches with `--prototype` and uses illustrative data. Open `DevAgents.slnx` in Passenger for semantic inspection and UI verification.
 
 ## Native AOT release verification
 

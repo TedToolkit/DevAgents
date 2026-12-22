@@ -1,0 +1,148 @@
+// -----------------------------------------------------------------------
+// <copyright file="WorkspaceProjectEntry.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia.Media.Imaging;
+
+using CommunityToolkit.Mvvm.ComponentModel;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
+
+using Material.Icons;
+
+namespace DevAgents.Desktop.ViewModels;
+
+internal sealed partial class WorkspaceProjectEntry : ObservableObject
+{
+    public WorkspaceProjectEntry(string name, string group, string relativePath, GitCheckout? checkout,
+        ProjectObservation? project, RepositoryPlatform? provider = null, string? server = null, string? fullName = null,
+        string? displayNameOverride = null)
+    {
+        Name = name;
+        Group = group;
+        RelativePath = relativePath;
+        Provider = provider;
+        Server = server;
+        FullName = fullName;
+        DisplayNameOverride = displayNameOverride;
+        Checkout = checkout;
+        Project = project;
+    }
+
+    public string Name { get; }
+
+    public string Group { get; }
+
+    public string RelativePath { get; }
+
+    public RepositoryPlatform? Provider { get; }
+
+    public string? Server { get; }
+
+    public string? FullName { get; }
+
+    public string? DisplayNameOverride { get; }
+
+    public MaterialIconKind Icon
+    {
+        get
+        {
+            return Provider switch
+            {
+                RepositoryPlatform.GitHub => MaterialIconKind.Github,
+                RepositoryPlatform.GitLab => MaterialIconKind.Gitlab,
+                _ => MaterialIconKind.SourceRepository,
+            };
+        }
+    }
+
+    [ObservableProperty]
+    public partial GitCheckout? Checkout { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Description))]
+    [NotifyPropertyChangedFor(nameof(Avatar))]
+    [NotifyPropertyChangedFor(nameof(PresentationTooltip))]
+    public partial ProjectObservation? Project { get; set; }
+
+    public string? Description
+    {
+        get
+        {
+            return Project?.Presentation?.Description;
+        }
+    }
+
+    public Bitmap? Avatar
+    {
+        get
+        {
+            return ProjectAvatarImages.Get(Project?.Presentation?.Avatar);
+        }
+    }
+
+    public string PresentationTooltip
+    {
+        get
+        {
+            return string.IsNullOrWhiteSpace(Description) ? Tooltip : $"{Tooltip}\n{Description}";
+        }
+    }
+
+    public string DisplayName
+    {
+        get
+        {
+            return DisplayNameOverride ?? Name;
+        }
+    }
+
+    public string Tooltip
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(FullName))
+            {
+                return RelativePath;
+            }
+
+            var baseLabel = Provider == RepositoryPlatform.GitHub || string.IsNullOrWhiteSpace(Server)
+                ? FullName
+                : $"{Server}/{FullName}";
+            if (RelativePath != "." && (DisplayNameOverride is not null
+                    || !string.Equals(Path.GetFileName(RelativePath), Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                return $"{baseLabel} · {RelativePath}";
+            }
+
+            return baseLabel;
+        }
+    }
+
+    public WorkspaceProjectEntry WithDisplayNameOverride(string displayNameOverride)
+    {
+        return new(Name, Group, RelativePath, Checkout, Project, Provider, Server, FullName, displayNameOverride);
+    }
+
+    public void UpdateObservation(GitCheckout? checkout, ProjectObservation? project)
+    {
+        Checkout = checkout;
+        Project = project;
+    }
+
+    public bool HasSameStructure(WorkspaceProjectEntry other)
+    {
+        return string.Equals(RelativePath, other.RelativePath, StringComparison.Ordinal)
+            && string.Equals(Name, other.Name, StringComparison.Ordinal)
+            && string.Equals(DisplayName, other.DisplayName, StringComparison.Ordinal)
+            && string.Equals(Tooltip, other.Tooltip, StringComparison.Ordinal)
+            && string.Equals(Group, other.Group, StringComparison.Ordinal)
+            && Provider == other.Provider
+            && string.Equals(Server, other.Server, StringComparison.Ordinal)
+            && string.Equals(FullName, other.FullName, StringComparison.Ordinal);
+    }
+}

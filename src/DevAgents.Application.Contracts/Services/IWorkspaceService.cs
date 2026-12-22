@@ -1,0 +1,61 @@
+// -----------------------------------------------------------------------
+// <copyright file="IWorkspaceService.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using DevAgents.Application.Contracts.Dtos;
+
+namespace DevAgents.Application.Contracts.Services;
+
+public interface IWorkspaceService
+{
+    WorkspaceState State { get; }
+
+    event EventHandler? StateChanged;
+
+    Task OpenAsync(string root, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<RecentWorkspace>> ReadRecentWorkspacesAsync(CancellationToken cancellationToken);
+
+    Task ForgetRecentWorkspaceAsync(string path, CancellationToken cancellationToken);
+
+    Task DiscoverAsync(CancellationToken cancellationToken);
+
+    string ResolveExecutionDirectory(string? relativePath);
+
+    Task CloseAsync(CancellationToken cancellationToken);
+
+    Task LoadConnectionsAsync(CancellationToken cancellationToken);
+
+    Task RenameConnectionAsync(Guid id, string displayName, CancellationToken cancellationToken);
+
+    Task RemoveConnectionAsync(Guid id, CancellationToken cancellationToken);
+
+    bool IsCompatibleConnection(GitRemote remote, ProviderConnection connection);
+
+    Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken,
+        WorkspaceRemoteSelection? selection = null,
+        RepositoryPlatform provider = RepositoryPlatform.GitHub,
+        string? serverAddress = null, string? displayName = null);
+
+    Task SignInWithGitHubAsync(IProgress<GitHubDeviceSignInChallenge> challenge, bool allowSessionOnly, Guid? reconnect,
+        string? displayName, CancellationToken cancellationToken);
+
+    Task ConfigureRemoteAsync(string root, string relativePath, RepositoryPlatform provider, string address,
+        CancellationToken cancellationToken);
+
+    Task<GitCheckout> InspectCheckoutAsync(string checkout, CancellationToken cancellationToken);
+
+    Task<RepositoryIdentity> RegisterAsync(string checkout, string remoteName, Guid connectionId, bool relink,
+        CancellationToken cancellationToken, WorkspaceRemoteSelection? selection = null);
+
+    Task RemoveAsync(RepositoryIdentity identity, CancellationToken cancellationToken);
+
+    Task UpdateSettingsAsync(ProjectRegistration registration, CancellationToken cancellationToken);
+
+    Task RefreshAsync(RepositoryIdentity identity, CancellationToken cancellationToken);
+
+    Task MonitorAsync(CancellationToken cancellationToken);
+}

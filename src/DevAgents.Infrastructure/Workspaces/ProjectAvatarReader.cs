@@ -1,0 +1,152 @@
+// -----------------------------------------------------------------------
+// <copyright file="ProjectAvatarReader.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+using DevAgents.Application.Contracts.Dtos;
+
+namespace DevAgents.Infrastructure.Workspaces;
+
+internal static class ProjectAvatarReader
+{
+    private const int MAX_IMAGE_SIZE = 512 * 1024;
+
+    private static readonly HttpClient _client = new(new HttpClientHandler()
+    {
+        AllowAutoRedirect = false, UseCookies = false, CheckCertificateRevocationList = true,
+    })
+    { Timeout = TimeSpan.FromSeconds(3), };
+
+    internal static async Task<byte[]?> ReadGitHubAsync(Uri apiBaseUri, NativeRepository repository, string token,
+        CancellationToken cancellationToken)
+    {
+        var customImage = await ReadGitHubCustomImageAsync(apiBaseUri, repository, token, cancellationToken).ConfigureAwait(false);
+        if (CanReadGitHubImage(customImage)
+            && await ReadAsync(customImage!, null, cancellationToken).ConfigureAwait(false) is { } image)
+        {
+            return image;
+        }
+
+        return CanReadGitHubImage(repository.AvatarUrl)
+            ? await ReadAsync(repository.AvatarUrl!, null, cancellationToken).ConfigureAwait(false) : null;
+    }
+
+    private static bool CanReadGitHubImage(Uri? uri)
+    {
+        return uri is { IsAbsoluteUri: true, } && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort
+            && string.IsNullOrEmpty(uri.UserInfo)
+            && uri.Host is "avatars.githubusercontent.com" or "repository-images.githubusercontent.com" or "opengraph.githubassets.com";
+    }
+
+    private static async Task<Uri?> ReadGitHubCustomImageAsync(Uri apiBaseUri, NativeRepository repository, string token,
+        CancellationToken cancellationToken)
+    {
+        var segments = repository.FullName.Split('/');
+        if (segments.Length != 2)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(TimeSpan.FromSeconds(3));
+            var query = new JsonObject()
+            {
+                ["query"] = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) "
+                    + "{ databaseId usesCustomOpenGraphImage openGraphImageUrl } }",
+                ["variables"] = new JsonObject() { ["owner"] = segments[0], ["name"] = segments[1], },
+            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(apiBaseUri, "graphql"))
+            { Content = new StringContent(query.ToJsonString(), Encoding.UTF8, "application/json"), };
+            request.Headers.Authorization = new("Bearer", token);
+            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("DevAgents", "0.1"));
+            using var response = await _client.SendAsync(request, deadline.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var content = await response.Content.ReadAsStringAsync(deadline.Token).ConfigureAwait(false);
+            using var document = JsonDocument.Parse(content);
+            return document.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty("repository", out var result) && result.ValueKind == JsonValueKind.Object
+                && result.TryGetProperty("databaseId", out var id) && id.ValueKind == JsonValueKind.Number
+                && id.TryGetInt64(out var repositoryId) && repositoryId == repository.Id
+                && result.TryGetProperty("usesCustomOpenGraphImage", out var custom) && custom.ValueKind == JsonValueKind.True
+                && result.TryGetProperty("openGraphImageUrl", out var url) && url.ValueKind == JsonValueKind.String
+                && Uri.TryCreate(url.GetString(), UriKind.Absolute, out var imageUri) ? imageUri : null;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException or JsonException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            return null;
+        }
+    }
+
+    internal static async Task<byte[]?> ReadGitLabAsync(Uri apiBaseUri, NativeRepository repository, string token,
+        CancellationToken cancellationToken)
+    {
+        if (repository.AvatarUrl is null)
+        {
+            return null;
+        }
+
+        var id = repository.Id.ToString(CultureInfo.InvariantCulture);
+        var bytes = await ReadAsync(new(apiBaseUri, $"projects/{id}/avatar"), token, cancellationToken).ConfigureAwait(false);
+        if (bytes is not null)
+        {
+            return bytes;
+        }
+
+        if (!Uri.TryCreate(apiBaseUri, repository.AvatarUrl, out var imageUri) || imageUri.Scheme != apiBaseUri.Scheme
+            || !string.Equals(imageUri.Host, apiBaseUri.Host, StringComparison.OrdinalIgnoreCase) || imageUri.Port != apiBaseUri.Port
+            || !string.IsNullOrEmpty(imageUri.UserInfo))
+        {
+            return null;
+        }
+
+        return await ReadAsync(imageUri, token, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<byte[]?> ReadAsync(Uri uri, string? token, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(TimeSpan.FromSeconds(3));
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            if (token is not null)
+            {
+                request.Headers.Add("PRIVATE-TOKEN", token);
+            }
+
+            using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+                .ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MAX_IMAGE_SIZE
+                || response.Content.Headers.ContentType?.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) != true)
+            {
+                return null;
+            }
+
+            var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+            await using var streamLifetime = stream.ConfigureAwait(false);
+            var buffer = new byte[MAX_IMAGE_SIZE + 1];
+            var count = await stream.ReadAtLeastAsync(buffer, buffer.Length, false, deadline.Token).ConfigureAwait(false);
+            return count is > 0 and <= MAX_IMAGE_SIZE ? buffer[..count] : null;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            return null;
+        }
+    }
+}

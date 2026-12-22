@@ -1,0 +1,114 @@
+// -----------------------------------------------------------------------
+// <copyright file="WorkspaceConnectionView.axaml.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+
+using DevAgents.Desktop.ViewModels;
+
+namespace DevAgents.Desktop.Views;
+
+internal sealed partial class WorkspaceConnectionView : UserControl
+{
+    private WorkspaceBrowserViewModel? _viewModel;
+
+    public WorkspaceConnectionView()
+    {
+        InitializeComponent();
+        DataContextChanged += OnDataContextChanged;
+        DetachedFromVisualTree += OnDetached;
+    }
+
+    private void OnDataContextChanged(object? sender, EventArgs args)
+    {
+        Unsubscribe();
+        _viewModel = DataContext as WorkspaceBrowserViewModel;
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _viewModel.PropertyChanged += OnViewModelChanged;
+    }
+
+    private void OnDetached(object? sender, VisualTreeAttachmentEventArgs args)
+    {
+        Unsubscribe();
+    }
+
+    private void Unsubscribe()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _viewModel.PropertyChanged -= OnViewModelChanged;
+        _viewModel = null;
+    }
+
+    private async void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(WorkspaceBrowserViewModel.DeviceChallenge) || !IsEffectivelyVisible
+            || _viewModel?.DeviceChallenge is null)
+        {
+            return;
+        }
+
+        await CopyCodeAsync().ConfigureAwait(true);
+        await OpenBrowserAsync().ConfigureAwait(true);
+    }
+
+    private async void CopyDeviceCode(object? sender, RoutedEventArgs args)
+    {
+        await CopyCodeAsync().ConfigureAwait(true);
+    }
+
+    private async void OpenDeviceBrowser(object? sender, RoutedEventArgs args)
+    {
+        await OpenBrowserAsync().ConfigureAwait(true);
+    }
+
+    private async Task CopyCodeAsync()
+    {
+        if (_viewModel?.DeviceChallenge is not { } challenge || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        try
+        {
+            await clipboard.SetTextAsync(challenge.UserCode).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is ExternalException or InvalidOperationException or NotSupportedException)
+        {
+            // The visible device code can still be selected and copied manually.
+        }
+    }
+
+    private async Task OpenBrowserAsync()
+    {
+        if (_viewModel?.DeviceChallenge is not { } challenge || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        try
+        {
+            await top.Launcher.LaunchUriAsync(challenge.VerificationUri).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is ExternalException or InvalidOperationException or NotSupportedException)
+        {
+            // The official verification URL remains visible when the launcher is unavailable.
+        }
+    }
+}

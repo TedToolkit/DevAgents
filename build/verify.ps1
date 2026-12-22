@@ -97,8 +97,8 @@ function Read-TestEvidence {
     return $evidence
 }
 
-$testProject = 'tests/TedToolkit.DevAgents.Tests/TedToolkit.DevAgents.Tests.csproj'
-$buildTarget = if ($Mode -eq 'Full') { 'TedToolkit.DevAgents.slnx' } else { $testProject }
+$testProject = 'tests/DevAgents.Tests/DevAgents.Tests.csproj'
+$buildTarget = if ($Mode -eq 'Full') { 'DevAgents.slnx' } else { $testProject }
 $testCommand = @('dotnet', 'run', '--project', $testProject, '-c', 'Release', '--no-build', '--',
     '--minimum-expected-tests', '1', '--zero-tests-policy', 'strict',
     '--report-trx', '--report-trx-filename', 'tests.trx', '--results-directory', $runDirectory)
