@@ -70,7 +70,14 @@ internal sealed class IssueDesktopTests
     public async Task IssueDetailUsesLocalIdentityAndRoutesGuidanceThroughScopedChatAsync()
     {
         using var fixture = new WorkspaceFixture();
-        var native = fixture.Issues.Single() with { Number = 83, Author = new(45, "issue-author"), };
+        var avatarUrl = new Uri("https://avatars.githubusercontent.com/u/45?v=4");
+        fixture.AccountAvatar = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVxkAAAAASUVORK5CYII=");
+        var native = fixture.Issues.Single() with
+        {
+            Number = 83,
+            Author = new(45, "issue-author") { AvatarUrl = avatarUrl, DisplayName = "Issue Author", },
+        };
         fixture.Issues = [native,];
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var observation = fixture.Service.State.Projects.Single().Issues.Issues.Single();
@@ -104,13 +111,33 @@ internal sealed class IssueDesktopTests
                 await model.Browser.RefreshManagedIssueDataAsync().ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 var view = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
-                var list = view.FindControl<ListBox>("IssueList")!;
-                list.SelectedIndex = 0;
+                var list = view.FindControl<ItemsControl>("IssueList")!;
+                await Assert.That(list is ListBox).IsFalse();
+                await Assert.That(model.Browser.SelectedIssue).IsNull();
                 Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var prepare = view.FindControl<Button>("PrepareMenuButton")!;
+                var chatComposer = window.FindControl<Border>("ChatPanel")!.GetVisualDescendants()
+                    .OfType<Border>().Single(border => border.Classes.Contains("composer"));
+                var prepareBottom = prepare.TranslatePoint(new Point(0, prepare.Bounds.Height), window);
+                var chatBottom = chatComposer.TranslatePoint(new Point(0, chatComposer.Bounds.Height), window);
+                await Assert.That(prepareBottom).IsNotNull();
+                await Assert.That(chatBottom).IsNotNull();
+                await Assert.That(Math.Abs(prepareBottom!.Value.Y - chatBottom!.Value.Y) <= 1).IsTrue();
 
                 await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#1")).IsFalse();
                 await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#83")).IsTrue();
                 await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(0);
+                var avatarDeadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (model.Browser.SelectedProject?.Issues.AccountAvatars?.ContainsKey(avatarUrl.OriginalString) != true
+                    && DateTimeOffset.UtcNow < avatarDeadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+
+                Dispatcher.UIThread.RunJobs();
+                var authorAvatar = list.GetVisualDescendants().OfType<Image>().Single(image => image.Name == "IssueAuthorAvatar");
+                await Assert.That(authorAvatar.Source).IsNotNull();
                 var queryInput = view.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "IssueSearchBox");
                 var suggestions = view.GetVisualDescendants().OfType<ListBox>().Single(box => box.Name == "QuerySuggestions");
                 queryInput.Focus();
@@ -122,6 +149,8 @@ internal sealed class IssueDesktopTests
                     .Single(button => button.DataContext is IssueQuerySuggestion { Option.Value: "issue-author", });
                 completion.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(model.Browser.Search).IsEqualTo("author:issue-author ");
+                await Assert.That(model.Browser.IssueQueryChips.Count).IsEqualTo(1);
+                await Assert.That(queryInput.Text).IsNullOrEmpty();
                 await Assert.That(suggestions.IsVisible).IsFalse();
                 model.Browser.Search = "nonexistent-query";
                 Dispatcher.UIThread.RunJobs();
@@ -139,7 +168,8 @@ internal sealed class IssueDesktopTests
                 await Assert.That(fixture.Reads).IsEqualTo(reads);
                 model.Browser.Search = "";
                 Dispatcher.UIThread.RunJobs();
-                list.RaiseEvent(new KeyEventArgs() { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, });
+                var title = list.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueTitleButton");
+                title.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
 
                 await Assert.That(view.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsTrue();
@@ -189,10 +219,10 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(view.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsFalse();
                 PopupCoordinator.CloseActive();
-                list.Focus();
+                var check = list.GetVisualDescendants().OfType<CheckBox>().Single();
+                check.Focus();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var check = list.GetVisualDescendants().OfType<CheckBox>().Single();
                 var center = check.TranslatePoint(new Point(check.Bounds.Width / 2, check.Bounds.Height / 2), window);
                 await Assert.That(center).IsNotNull();
                 window.MouseDown(center!.Value, MouseButton.Left);

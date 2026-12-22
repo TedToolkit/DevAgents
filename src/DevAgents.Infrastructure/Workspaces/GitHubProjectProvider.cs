@@ -293,7 +293,11 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
 
     private static NativeAccount Map(User user)
     {
-        return new(user.Id, user.Login);
+        return new(user.Id, user.Login)
+        {
+            DisplayName = user.Name,
+            AvatarUrl = Uri.TryCreate(user.AvatarUrl, UriKind.Absolute, out var avatar) ? avatar : null,
+        };
     }
 
     private static NativeLabel Map(Label label)

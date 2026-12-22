@@ -308,7 +308,7 @@
     "NoOpenIssues": "此仓库没有开放的 Issues",
     "NoMatchingIssues": "没有符合搜索条件的开放 Issues",
     "SelectForPreparation": "选择以准备任务",
-    "SearchHelp": "支持 is:open、state:open、label:\"bug fix\"、author:octocat、assignee:@me、type:Bug, milestone:v1、sort:updated-desc，可组合查询或使用 - 排除。",
+    "SearchHelp": "支持 label:\"bug fix\"、author:octocat、assignee:@me、type:Bug, milestone:v1、sort:updated-desc，可组合查询或使用 - 排除。",
     "OpenDetailHint": "双击或按 Enter 打开选中的 Issue",
     "Updated": "更新于",
     "OpenDetail": "打开议题",

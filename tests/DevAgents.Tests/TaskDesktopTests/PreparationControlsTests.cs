@@ -67,9 +67,13 @@ internal sealed class PreparationControlsTests
             {
                 model.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
                 Dispatcher.UIThread.RunJobs();
-                var issueList = browser.FindControl<ListBox>("IssueList")!;
+                var issueList = browser.FindControl<ItemsControl>("IssueList")!;
                 var checks = issueList.GetVisualDescendants().OfType<CheckBox>().ToArray();
                 await Assert.That(checks.Length).IsEqualTo(2);
+                var rows = issueList.GetVisualDescendants().OfType<Border>().Where(border => border.Name == "IssueRowBorder").ToArray();
+                await Assert.That(rows.Length).IsEqualTo(2);
+                await Assert.That(rows[0].BorderThickness.Bottom).IsEqualTo(1);
+                await Assert.That(rows[1].BorderThickness.Bottom).IsEqualTo(0);
                 foreach (var check in checks)
                 {
                     check.IsChecked = true;
@@ -99,7 +103,6 @@ internal sealed class PreparationControlsTests
 
                 checks[1].IsChecked = false;
                 checks[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                issueList.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
                 prepareMenu.ShowAt(prepareButton);
                 Dispatcher.UIThread.RunJobs();

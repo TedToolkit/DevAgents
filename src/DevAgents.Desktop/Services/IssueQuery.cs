@@ -5,17 +5,18 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text;
+
 using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Desktop.Services;
 
 internal static class IssueQuery
 {
-    private static readonly string[] _qualifiers = ["is", "state", "author", "label", "milestone", "assignee", "type", "no", "sort",];
+    private static readonly string[] _qualifiers = ["author", "label", "milestone", "assignee", "type", "no", "sort",];
 
     private static readonly IssueQueryOption[] _commonOptions =
     [
-        new("is", "issue"), new("is", "open"), new("state", "open"),
         new("author", "@me"), new("assignee", "@me"), new("assignee", "*"), new("no", "assignee"), new("no", "label"),
         new("no", "milestone"), new("no", "type"), new("sort", "created-desc"), new("sort", "created-asc"),
         new("sort", "updated-desc"), new("sort", "updated-asc"),
@@ -115,12 +116,64 @@ internal static class IssueQuery
         }).ToArray();
     }
 
-    public static IReadOnlyList<IssueQueryChip> Chips(string query, IReadOnlyList<IssueQueryOption> options)
+    public static IReadOnlyList<IssueQueryChip> Chips(string query, IReadOnlyList<IssueQueryOption> options, bool commitTrailing = true)
     {
-        return Tokenize(query).Where(token => IsQualifier(token.Qualifier) && token.Value.Length > 0)
+        return Tokenize(query).Where(token => IsQualifier(token.Qualifier) && IsComplete(token, query, commitTrailing))
             .Select(token => new IssueQueryChip(token, options.FirstOrDefault(option =>
                 string.Equals(option.Qualifier, token.Qualifier.TrimStart('-'), StringComparison.OrdinalIgnoreCase)
                 && string.Equals(option.Value, token.Value, StringComparison.OrdinalIgnoreCase))?.Color)).ToArray();
+    }
+
+    public static bool IsObsoleteQualifier(string qualifier)
+    {
+        return qualifier.TrimStart('-').Equals("is", StringComparison.OrdinalIgnoreCase)
+            || qualifier.TrimStart('-').Equals("state", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string RemoveObsoleteTerms(string query, bool commitTrailing)
+    {
+        return RemoveTerms(query, Tokenize(query).Where(token => IsObsoleteQualifier(token.Qualifier)
+            && IsComplete(token, query, commitTrailing)));
+    }
+
+    public static string Compose(IEnumerable<IssueQueryChip> chips, string text)
+    {
+        var prefix = string.Join(' ', chips.Select(chip => chip.Token.Raw));
+        return prefix.Length == 0 ? text : prefix + " " + text;
+    }
+
+    public static string Draft(string query, IReadOnlyList<IssueQueryChip> chips)
+    {
+        return RemoveTerms(query, chips.Select(chip => chip.Token));
+    }
+
+    private static bool IsComplete(IssueQueryToken token, string query, bool commitTrailing)
+    {
+        return token.Value.Length > 0 && token.Raw.Count(character => character == '"') % 2 == 0
+            && (commitTrailing || token.Start + token.Raw.Length < query.Length);
+    }
+
+    private static string RemoveTerms(string query, IEnumerable<IssueQueryToken> terms)
+    {
+        var builder = new StringBuilder();
+        var start = 0;
+        foreach (var token in terms)
+        {
+            builder.Append(query.AsSpan(start, token.Start - start));
+            start = token.Start + token.Raw.Length;
+            while (start < query.Length && char.IsWhiteSpace(query[start]))
+            {
+                start++;
+            }
+        }
+
+        if (start == 0)
+        {
+            return query;
+        }
+
+        builder.Append(query.AsSpan(start));
+        return builder.ToString().TrimStart();
     }
 
     public static string Toggle(string query, IssueQueryOption option)

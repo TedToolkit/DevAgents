@@ -6,10 +6,8 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
@@ -127,32 +125,14 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         model.Search = IssueQuery.Toggle(model.Search, new(qualifier, value));
     }
 
-    private void OpenIssueRow(object? sender, TappedEventArgs args)
+    private void OpenIssueTitle(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Control { DataContext: ObservedIssue issue, })
-        {
-            return;
-        }
-
-        if (args.Source is Avalonia.Visual visual
-            && (visual is Button || visual.GetVisualAncestors().OfType<Button>().Any()))
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: ObservedIssue issue, })
         {
             return;
         }
 
         model.SelectedIssue = issue;
-        model.OpenIssueDetailCommand.Execute(null);
-        args.Handled = true;
-    }
-
-    private void IssueListKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (args.Key != Key.Enter || DataContext is not WorkspaceBrowserViewModel { SelectedIssue: not null, } model
-            || (args.Source is Avalonia.Visual visual && (visual is Button || visual.GetVisualAncestors().OfType<Button>().Any())))
-        {
-            return;
-        }
-
         model.OpenIssueDetailCommand.Execute(null);
         args.Handled = true;
     }

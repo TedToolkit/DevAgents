@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -46,6 +47,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private readonly HashSet<Guid> _sessionOnly = [];
 
     private readonly HashSet<Task> _flights = [];
+
+    private ConcurrentDictionary<(Guid CredentialId, string Url), Lazy<Task<string?>>> _issueAvatarReads = [];
 
     private ConnectionCatalog _catalog = ConnectionCatalog.Empty();
 
@@ -979,7 +982,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 await Task.WhenAll(choicesTask, guidanceTask).ConfigureAwait(false);
                 var choices = await choicesTask.ConfigureAwait(false);
                 (guidance, localDiagnostic) = await guidanceTask.ConfigureAwait(false);
-                observation = new(IssueSyncState.Fresh, observed, choices, startedAt, DateTimeOffset.UtcNow, null, null);
+                observation = new(IssueSyncState.Fresh, observed, choices, startedAt, DateTimeOffset.UtcNow, null, null)
+                { AccountAvatars = prior.AccountAvatars, };
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -1165,6 +1169,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
             Publish();
             ScheduleCacheWrite(slot);
+            if (currentObservation.State == IssueSyncState.Fresh && token is not null && _workspaceCancellation is { } workspaceLifetime)
+            {
+                var avatars = LoadIssueAccountAvatarsAsync(slot, registration, connection, token, currentObservation,
+                    _issueAvatarReads, workspaceLifetime.Token);
+                TrackFlight(avatars);
+            }
         }
         finally
         {
@@ -1284,6 +1294,107 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // The Web image request is independent of Issue synchronization and ends with the Project lifetime.
+        }
+        finally
+        {
+            if (acquired)
+            {
+                try
+                {
+                    _avatarConcurrency.Release();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Service disposed while the avatar request was unwinding.
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<NativeAccount> IssueAccounts(IssueObservation observation)
+    {
+        return observation.Issues.SelectMany(item => item.Issue.Assignees.Append(item.Issue.Author).OfType<NativeAccount>())
+            .Where(account => account.AvatarUrl is not null).DistinctBy(account => account.AvatarUrl!.OriginalString);
+    }
+
+    private async Task LoadIssueAccountAvatarsAsync(RefreshSlot slot, ProjectRegistration project, CatalogConnection connection,
+        string token, IssueObservation observation, ConcurrentDictionary<(Guid CredentialId, string Url), Lazy<Task<string?>>> reads,
+        CancellationToken workspaceToken)
+    {
+        try
+        {
+            var accounts = IssueAccounts(observation).ToArray();
+            if (accounts.Length == 0 && observation.AccountAvatars is null)
+            {
+                return;
+            }
+
+            var downloaded = await Task.WhenAll(accounts.Select(async account =>
+            {
+                var url = account.AvatarUrl!.OriginalString;
+                var key = (connection.CredentialId, url);
+                if (observation.AccountAvatars?.TryGetValue(url, out var cached) == true)
+                {
+                    reads.TryAdd(key, new(() => Task.FromResult<string?>(cached)));
+                    return (Url: url, Data: (string?)cached);
+                }
+
+                var read = reads.GetOrAdd(key, _ => new(() => ReadIssueAccountAvatarAsync(connection, account, token, workspaceToken)));
+                var flight = read.Value;
+                TrackFlight(flight);
+                var data = await flight.WaitAsync(slot.Token).ConfigureAwait(false);
+                if (data is null)
+                {
+                    reads.TryRemove(new KeyValuePair<(Guid CredentialId, string Url), Lazy<Task<string?>>>(key, read));
+                }
+
+                return (Url: url, Data: data);
+            })).ConfigureAwait(false);
+            await PublishObservationAsync(slot, project, connection, current =>
+            {
+                var urls = IssueAccounts(current.Issues).Select(account => account.AvatarUrl!.OriginalString).ToHashSet();
+                var previous = current.Issues.AccountAvatars;
+                var avatars = previous?.Where(pair => urls.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value)
+                    ?? [];
+                foreach (var item in downloaded)
+                {
+                    if (item.Data is not null && urls.Contains(item.Url))
+                    {
+                        avatars[item.Url] = item.Data;
+                    }
+                }
+
+                if (avatars.Count == (previous?.Count ?? 0)
+                    && avatars.All(pair => previous?.TryGetValue(pair.Key, out var old) == true && old == pair.Value))
+                {
+                    return current;
+                }
+
+                return current with { Issues = current.Issues with { AccountAvatars = avatars, }, };
+            }, slot.Token, cacheAfterUpdate: true).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+        {
+            // Avatar hydration follows the project and workspace lifetime.
+        }
+    }
+
+    private async Task<string?> ReadIssueAccountAvatarAsync(CatalogConnection connection, NativeAccount account, string token,
+        CancellationToken cancellationToken)
+    {
+        var acquired = false;
+        try
+        {
+            await _avatarConcurrency.WaitAsync(cancellationToken).ConfigureAwait(false);
+            acquired = true;
+            var image = await Provider(connection.Provider).ReadAccountAvatarAsync(connection.ApiBaseUri, account, token,
+                cancellationToken).ConfigureAwait(false);
+            return image is { Length: > 0, } ? Convert.ToBase64String(image) : null;
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or IOException or InvalidOperationException
+            or HttpRequestException or ArgumentException)
+        {
+            return null;
         }
         finally
         {
@@ -1538,6 +1649,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         _workspaceCancellation?.Cancel();
         _workspaceCancellation?.Dispose();
         _workspaceCancellation = null;
+        _issueAvatarReads = [];
         _attachmentFlight = null;
         _attachmentRequested = false;
         _nextAttachmentAttempt = DateTimeOffset.MinValue;

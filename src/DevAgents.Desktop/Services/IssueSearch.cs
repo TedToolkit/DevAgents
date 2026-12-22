@@ -26,7 +26,8 @@ internal static class IssueSearch
         var sort = SortOrder.Newest;
         foreach (var queryToken in IssueQuery.Tokenize(query))
         {
-            if (IssueQuery.IsQualifier(queryToken.Qualifier) && queryToken.Value.Length == 0)
+            if (IssueQuery.IsObsoleteQualifier(queryToken.Qualifier)
+                || (IssueQuery.IsQualifier(queryToken.Qualifier) && queryToken.Value.Length == 0))
             {
                 continue;
             }
@@ -96,7 +97,7 @@ internal static class IssueSearch
             var text = _negated ? token[1..] : token;
             var separator = text.IndexOf(':', StringComparison.Ordinal);
             var qualifier = separator > 0 ? text[..separator].ToUpperInvariant() : "";
-            if (qualifier is "IS" or "STATE" or "TYPE" or "LABEL" or "AUTHOR" or "ASSIGNEE" or "MILESTONE" or "NO"
+            if (qualifier is "TYPE" or "LABEL" or "AUTHOR" or "ASSIGNEE" or "MILESTONE" or "NO"
                 && separator + 1 < text.Length)
             {
                 _qualifier = qualifier;
@@ -113,9 +114,7 @@ internal static class IssueSearch
         {
             var match = _qualifier switch
             {
-                "IS" => Equal(_value, "issue") || Equal(issue.State, _value),
-                "TYPE" => Equal(_value, "issue") || Equal(issue.IssueType, _value),
-                "STATE" => Equal(issue.State, _value),
+                "TYPE" => Equal(issue.IssueType, _value),
                 "LABEL" => _value.Split(',').Any(label => issue.Labels.Any(item => Equal(item.Name, label))),
                 "AUTHOR" => MatchesLogin(issue.Author?.Login, currentLogin),
                 "ASSIGNEE" => issue.Assignees.Any(item => MatchesLogin(item.Login, currentLogin)),

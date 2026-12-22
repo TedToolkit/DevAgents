@@ -308,7 +308,7 @@
     "NoOpenIssues": "В репозитории нет открытых задач",
     "NoMatchingIssues": "Нет открытых задач, соответствующих поиску",
     "SelectForPreparation": "Выбрать для подготовки",
-    "SearchHelp": "Используйте is:open, state:open, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 или sort:updated-desc. Объединяйте условия или исключайте их через -.",
+    "SearchHelp": "Используйте label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 или sort:updated-desc. Объединяйте условия или исключайте их через -.",
     "OpenDetailHint": "Двойной щелчок или Enter открывает выбранный Issue",
     "Updated": "Обновлено",
     "OpenDetail": "Открыть Issue",

@@ -308,7 +308,7 @@
     "NoOpenIssues": "このリポジトリに未解決の Issue はありません",
     "NoMatchingIssues": "検索条件に一致する未解決の Issue はありません",
     "SelectForPreparation": "準備する項目を選択",
-    "SearchHelp": "is:open、state:open、label:\"bug fix\"、author:octocat、assignee:@me、type:Bug, milestone:v1、sort:updated-desc を組み合わせ、- で除外できます。",
+    "SearchHelp": "label:\"bug fix\"、author:octocat、assignee:@me、type:Bug, milestone:v1、sort:updated-desc を組み合わせ、- で除外できます。",
     "OpenDetailHint": "ダブルクリックまたは Enter で選択した Issue を開く",
     "Updated": "更新",
     "OpenDetail": "Issue を開く",

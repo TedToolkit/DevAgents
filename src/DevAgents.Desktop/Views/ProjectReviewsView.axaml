@@ -4,7 +4,7 @@
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ProjectReviewsView" x:DataType="vm:WorkspaceBrowserViewModel">
-    <Grid RowDefinitions="Auto,*,Auto,*" RowSpacing="10" Margin="0,9">
+    <Grid RowDefinitions="Auto,*,Auto,*" RowSpacing="10" Margin="0,9,0,0">
         <StackPanel Spacing="4">
             <TextBox Text="{Binding ReviewSearch}" PlaceholderText="{DynamicResource Loc.Reviews.SearchPlaceholder}" />
             <TextBlock Text="{Binding ReviewDiagnostic}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ReviewDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

@@ -308,7 +308,7 @@
     "NoOpenIssues": "Nessuna issue aperta in questo repository",
     "NoMatchingIssues": "Nessuna issue aperta corrispondente",
     "SelectForPreparation": "Seleziona per preparare",
-    "SearchHelp": "Prova is:open, state:open, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 o sort:updated-desc. Combina i termini o escludili con -.",
+    "SearchHelp": "Prova label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 o sort:updated-desc. Combina i termini o escludili con -.",
     "OpenDetailHint": "Doppio clic o Invio per aprire la issue selezionata",
     "Updated": "Aggiornato",
     "OpenDetail": "Apri Issue",

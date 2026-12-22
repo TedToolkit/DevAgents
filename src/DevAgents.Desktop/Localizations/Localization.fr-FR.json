@@ -308,7 +308,7 @@
     "NoOpenIssues": "Aucune issue ouverte dans ce dépôt",
     "NoMatchingIssues": "Aucune issue ouverte correspondante",
     "SelectForPreparation": "Sélectionner pour préparer",
-    "SearchHelp": "Essayez is:open, state:open, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 ou sort:updated-desc. Combinez les termes ou inversez un critère avec -.",
+    "SearchHelp": "Essayez label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 ou sort:updated-desc. Combinez les termes ou inversez un critère avec -.",
     "OpenDetailHint": "Double-cliquez ou appuyez sur Entrée pour ouvrir l’Issue",
     "Updated": "Actualisé",
     "OpenDetail": "Ouvrir le ticket",

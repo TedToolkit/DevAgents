@@ -308,7 +308,7 @@
     "NoOpenIssues": "Geen open issues in deze repository",
     "NoMatchingIssues": "Geen open issues komen overeen met de zoekopdracht",
     "SelectForPreparation": "Selecteren voor voorbereiding",
-    "SearchHelp": "Probeer is:open, state:open, label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 of sort:updated-desc. Combineer termen of sluit ze uit met -.",
+    "SearchHelp": "Probeer label:\"bug fix\", author:octocat, assignee:@me, type:Bug, milestone:v1 of sort:updated-desc. Combineer termen of sluit ze uit met -.",
     "OpenDetailHint": "Dubbelklik of druk op Enter om de geselecteerde issue te openen",
     "Updated": "Bijgewerkt",
     "OpenDetail": "Issue openen",

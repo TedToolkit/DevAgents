@@ -54,6 +54,35 @@
             <Setter Property="Padding" Value="3,2" />
             <Setter Property="MinHeight" Value="0" />
         </Style>
+        <Style Selector="Button.nav, Button.primary, Button.breadcrumb, Button.issueTitle, Button.issueMetadata, Button.issueLabel, Button.queryChip, CheckBox.issueCheck">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.breadcrumb:pointerover, Button.issueMetadata:pointerover, Button.queryChip:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+        </Style>
+        <Style Selector="Button.issueTitle">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeHeadingBrush}" />
+        </Style>
+        <Style Selector="Button.issueTitle:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeLinkBrush}" />
+            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+        </Style>
+        <Style Selector="Button.issueLabel:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
+        </Style>
+        <Style Selector="Button.queryChip">
+            <Setter Property="Background" Value="{DynamicResource PrototypeBadgeSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="7,4" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
         <Style Selector="Button.danger">
             <Setter Property="Foreground" Value="{DynamicResource PrototypeDangerTextBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PrototypeDangerTextBrush}" />

@@ -17,10 +17,32 @@
     </UserControl.Resources>
     <Border Classes="composer">
         <StackPanel Spacing="5">
-            <TextBox x:Name="IssueSearchBox" Classes="composerInput" Text="{Binding Search, Mode=TwoWay}"
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" MinHeight="38">
+            <ItemsControl ItemsSource="{Binding IssueQueryChips}" MaxWidth="350" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel ItemSpacing="4" LineSpacing="4" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="services:IssueQueryChip">
+                        <Button Classes="queryChip"
+                                Click="RemoveFilter" ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}">
+                            <StackPanel Orientation="Horizontal" Spacing="3">
+                                <TextBlock Text="{Binding Prefix}" Foreground="{DynamicResource PrototypeLinkBrush}" FontSize="12" />
+                                <Border Width="9" Height="9" CornerRadius="3" VerticalAlignment="Center"
+                                        IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
+                                <TextBlock Text="{Binding Value}" FontSize="12" Foreground="{DynamicResource PrototypeDetailTextBrush}" />
+                                <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBox x:Name="IssueSearchBox" Classes="composerInput" Text="{Binding IssueQueryText, Mode=TwoWay}" Grid.Column="1" MinWidth="105" VerticalAlignment="Center"
                      PlaceholderText="{DynamicResource Loc.Issues.SearchQueryPlaceholder}"
                      ToolTip.Tip="{DynamicResource Loc.Issues.SearchHelp}"
                      TextChanged="QueryTextChanged" GotFocus="QueryFocused" LostFocus="QueryLostFocus" />
+            </Grid>
             <ListBox x:Name="QuerySuggestions" IsVisible="False" MaxHeight="165"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" LostFocus="QueryLostFocus">
                 <ListBox.ItemTemplate>
@@ -37,26 +59,6 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-            <ItemsControl ItemsSource="{Binding IssueQueryChips}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><WrapPanel ItemSpacing="4" LineSpacing="4" /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="services:IssueQueryChip">
-                        <Button Classes="breadcrumb" Background="{DynamicResource PrototypeBadgeSurfaceBrush}" Padding="6,3"
-                                Click="RemoveFilter" ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}">
-                            <StackPanel Orientation="Horizontal" Spacing="3">
-                                <TextBlock Text="{Binding Prefix}" Foreground="{DynamicResource PrototypeLinkBrush}" FontSize="12" />
-                                <Border Width="9" Height="9" CornerRadius="3" VerticalAlignment="Center"
-                                        IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                        Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
-                                <TextBlock Text="{Binding Value}" FontSize="12" Foreground="{DynamicResource PrototypeDetailTextBrush}" />
-                                <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
-                            </StackPanel>
-                        </Button>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                 <WrapPanel ItemSpacing="7" LineSpacing="3" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Classes="breadcrumb" Tag="author" Click="OpenFilter">

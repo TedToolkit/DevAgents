@@ -153,10 +153,10 @@ internal sealed partial class IssueQueryEditor : UserControl
             return;
         }
 
-        _appliedQuery = suggestion.Query;
-        model.Search = suggestion.Query;
+        model.IssueQueryText = suggestion.Query;
+        _appliedQuery = model.IssueQueryText;
         IssueSearchBox.Focus();
-        IssueSearchBox.CaretIndex = suggestion.Caret;
+        IssueSearchBox.CaretIndex = Math.Min(suggestion.Caret, model.IssueQueryText.Length);
         if (suggestion.Option.Value.Length == 0)
         {
             PopulateSuggestions();
@@ -219,7 +219,7 @@ internal sealed partial class IssueQueryEditor : UserControl
             return;
         }
 
-        model.Search = IssueQuery.Remove(model.Search, chip.Token);
+        model.RemoveIssueQueryChip(chip);
     }
 
     private void SearchClicked(object? sender, RoutedEventArgs args)
@@ -236,8 +236,8 @@ internal sealed partial class IssueQueryEditor : UserControl
             return;
         }
 
-        _appliedQuery = model.Search;
         model.ApplyIssueSearchCommand.Execute(null);
+        _appliedQuery = model.IssueQueryText;
     }
 
     private void ClearQuery(object? sender, RoutedEventArgs args)

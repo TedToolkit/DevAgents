@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.ObjectModel;
 using System.Globalization;
 
 using Avalonia.Threading;
@@ -30,6 +31,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private readonly IProjectObjectResolver? _projectObjectResolver;
 
     private readonly Dictionary<Guid, DateTimeOffset> _projectRefreshTimes = [];
+
+    private bool _updatingIssueQuery;
 
     private bool _applying;
 
@@ -711,8 +714,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [ObservableProperty]
     public partial string Search { get; set; } = "";
 
-    [ObservableProperty]
-    public partial IReadOnlyList<ObservedIssue> VisibleIssues { get; set; } = [];
+    public ObservableCollection<ObservedIssue> VisibleIssues { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanOpenIssueDetail))]
@@ -1374,6 +1376,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             RefreshCommand.Cancel();
             ProjectConnectionSearch = "";
+            SelectedIssue = null;
+            VisibleIssues.Clear();
             Search = "";
             TaskSearch = "";
             ReviewSearch = "";
@@ -1399,7 +1403,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             || !ReferenceEquals(oldValue?.Issues.Choices, value?.Issues.Choices))
         {
             IssueQueryOptions = IssueQuery.Options(value?.Issues);
-            IssueQueryChips = IssueQuery.Chips(Search, IssueQueryOptions);
+            var updated = IssueQuery.Chips(Search, IssueQueryOptions).Where(chip =>
+                IssueQueryChips.Any(previous => previous.Token == chip.Token)).ToArray();
+            if (!IssueQueryChips.SequenceEqual(updated))
+            {
+                IssueQueryChips = updated;
+            }
         }
 
         if (scopeChanged || !ReferenceEquals(oldValue?.Issues, value?.Issues)
@@ -1432,15 +1441,58 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<IssueQueryChip> IssueQueryChips { get; set; } = [];
 
+    [ObservableProperty]
+    public partial string IssueQueryText { get; set; } = "";
+
     partial void OnSearchChanged(string value)
     {
-        IssueQueryChips = IssueQuery.Chips(value, IssueQueryOptions);
+        if (!_updatingIssueQuery)
+        {
+            SetIssueQuery(value, true);
+        }
+
         FilterIssues();
+    }
+
+    partial void OnIssueQueryTextChanged(string value)
+    {
+        if (_updatingIssueQuery)
+        {
+            return;
+        }
+
+        SetIssueQuery(IssueQuery.Compose(IssueQueryChips, value), false);
+    }
+
+    public void RemoveIssueQueryChip(IssueQueryChip chip)
+    {
+        SetIssueQuery(IssueQuery.Compose(IssueQueryChips.Where(item => item != chip), IssueQueryText), false);
+    }
+
+    private void SetIssueQuery(string query, bool commitTrailing)
+    {
+        _updatingIssueQuery = true;
+        try
+        {
+            Search = IssueQuery.RemoveObsoleteTerms(query, commitTrailing);
+            var chips = IssueQuery.Chips(Search, IssueQueryOptions, commitTrailing);
+            if (!IssueQueryChips.SequenceEqual(chips))
+            {
+                IssueQueryChips = chips;
+            }
+
+            IssueQueryText = IssueQuery.Draft(Search, chips);
+        }
+        finally
+        {
+            _updatingIssueQuery = false;
+        }
     }
 
     [RelayCommand]
     private void ApplyIssueSearch()
     {
+        SetIssueQuery(Search, true);
         FilterIssues();
     }
 
@@ -1727,21 +1779,71 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         var id = SelectedIssue?.Issue.Id;
         var openIssues = SelectedProject?.Issues.Issues.Where(item => item.Issue.IsOpen).ToArray() ?? Array.Empty<ObservedIssue>();
         var issues = IssueSearch.Apply(openIssues, ManagedIssues, Search, HeaderConnection?.Connection.LastKnownLogin);
-        if (!VisibleIssues.SequenceEqual(issues))
+        if (ReconcileIssueRows(issues))
         {
-            VisibleIssues = issues;
             var visibleReferences = issues.Select(item => item.Reference).ToHashSet();
-            PreparationSelection = PreparationSelection.Where(item => visibleReferences.Contains(item.Reference)).ToArray();
+            var selection = PreparationSelection.Where(item => visibleReferences.Contains(item.Reference)).ToArray();
+            if (selection.Length != PreparationSelection.Count)
+            {
+                PreparationSelection = selection;
+            }
+
+            OnPropertyChanged(nameof(VisibleIssues));
         }
 
-        SelectedIssue = VisibleIssues.FirstOrDefault(item => item.Issue.Id == id)
-            ?? (VisibleIssues.Count > 0 ? VisibleIssues[0] : null);
+        SelectedIssue = VisibleIssues.FirstOrDefault(item => item.Issue.Id == id);
         if (SelectedProject is not { } project)
         {
             return;
         }
 
         UpdateIssueStatus(project);
+    }
+
+    private bool ReconcileIssueRows(IReadOnlyList<ObservedIssue> issues)
+    {
+        var wanted = issues.Select(item => item.Issue.Id).ToHashSet();
+        var changed = false;
+        for (var index = VisibleIssues.Count - 1; index >= 0; index--)
+        {
+            if (!wanted.Contains(VisibleIssues[index].Issue.Id))
+            {
+                VisibleIssues.RemoveAt(index);
+                changed = true;
+            }
+        }
+
+        for (var index = 0; index < issues.Count; index++)
+        {
+            var issue = issues[index];
+            if (index >= VisibleIssues.Count || VisibleIssues[index].Issue.Id != issue.Issue.Id)
+            {
+                var existing = VisibleIssues.FirstOrDefault(item => item.Issue.Id == issue.Issue.Id);
+                if (existing is not null)
+                {
+                    VisibleIssues.Move(VisibleIssues.IndexOf(existing), index);
+                }
+                else
+                {
+                    VisibleIssues.Insert(index, issue);
+                }
+
+                changed = true;
+            }
+
+            var previous = VisibleIssues[index];
+            if (previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
+                && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
+                && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees))
+            {
+                continue;
+            }
+
+            VisibleIssues[index] = issue;
+            changed = true;
+        }
+
+        return changed;
     }
 
     private void UpdateIssueStatus(ProjectObservation project)

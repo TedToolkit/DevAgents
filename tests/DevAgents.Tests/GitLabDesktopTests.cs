@@ -303,19 +303,22 @@ internal sealed class GitLabDesktopTests
                 await Assert.That(model.SelectedRepositoryUrl).IsEqualTo(new Uri("http://gitlab.roboticplus.com:2022/robimweld/lilith"));
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
                 await Assert.That(model.VisibleIssues[0].IsCandidate).IsTrue();
-                await Assert.That(model.SelectedIssue).IsSameReferenceAs(model.VisibleIssues[0]);
+                await Assert.That(model.SelectedIssue).IsNull();
+                var originalRow = model.VisibleIssues[0];
                 await Assert.That(model.IssueStatus).IsEmpty();
 
                 await model.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(busyObserved).IsFalse();
 
-                var issueList = browser.FindControl<ListBox>("IssueList")!;
+                await Assert.That(model.VisibleIssues[0]).IsSameReferenceAs(originalRow);
+                var issueList = browser.FindControl<ItemsControl>("IssueList")!;
                 var titleText = issueList.GetVisualDescendants().OfType<TextBlock>()
                     .FirstOrDefault(block => string.Equals(block.Text, "Fix weld seam", StringComparison.Ordinal));
                 await Assert.That(titleText).IsNotNull();
                 await Assert.That(model.ProjectRefreshTooltip).DoesNotContain("no previous refresh");
-                issueList.RaiseEvent(new KeyEventArgs() { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, });
+                var issueTitle = issueList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueTitleButton");
+                issueTitle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsTrue();
                 var detailBody = browser.GetVisualDescendants().OfType<SelectableTextBlock>()

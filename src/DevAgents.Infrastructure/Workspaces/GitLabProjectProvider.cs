@@ -399,16 +399,27 @@ public sealed class GitLabProjectProvider : IProjectProvider
 
         var assignees = rawAssignees
             .GroupBy(item => item.Id)
-            .Select(group => new NativeAccount(group.Key, group.First().Username))
+            .Select(group => group.First())
+            .Select(account => new NativeAccount(account.Id, account.Username)
+            {
+                DisplayName = account.Name,
+                AvatarUrl = Uri.TryCreate(account.AvatarURL, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null,
+            })
             .ToArray();
         var labels = (issue.Labels ?? Array.Empty<string>())
             .Select(name => labelMap.TryGetValue(name, out var matched) ? Map(matched) : null)
             .OfType<NativeLabel>()
             .ToArray();
         var utc = ToUtc(issue.UpdatedAt != default ? issue.UpdatedAt : issue.CreatedAt);
+        var author = issue.Author is { } nativeAuthor
+            ? new NativeAccount(nativeAuthor.Id, nativeAuthor.Username)
+            {
+                DisplayName = nativeAuthor.Name,
+                AvatarUrl = Uri.TryCreate(nativeAuthor.AvatarUrl, UriKind.RelativeOrAbsolute, out var authorAvatar) ? authorAvatar : null,
+            }
+            : null;
         return new(issue.Id, checked((int)issue.IssueId), issue.Title, issue.Description, new Uri(issue.WebUrl), state, null,
-            assignees, labels, issue.Milestone is { } milestone ? Map(milestone) : null, utc,
-            issue.Author is { } author ? new NativeAccount(author.Id, author.Username) : null);
+            assignees, labels, issue.Milestone is { } milestone ? Map(milestone) : null, utc, author);
     }
 
     private static DateTimeOffset ToUtc(in DateTime timestamp)

@@ -17,7 +17,7 @@ namespace DevAgents.Tests;
 internal sealed class IssueSearchTests
 {
     [Test]
-    public async Task CombinesTextStateLabelsTypesAndAccountQualifiersAsync()
+    public async Task CombinesTextLabelsTypesAndAccountQualifiersAsync()
     {
         var issue = new NativeIssue(91, 8, "Fix shared pipeline", "Build details", new("https://github.com/owner/repo/issues/8"),
             "open", null, [new(7, "owner"),], [new(1, "help wanted", "123456"),], null, DateTimeOffset.UnixEpoch, new(8, "reporter"))
@@ -27,9 +27,9 @@ internal sealed class IssueSearchTests
 
         await Assert.That(IssueSearch.Apply(issues, [], "", "owner").Count).IsEqualTo(2);
         await Assert.That(IssueSearch.Apply(issues, [], "   ", "owner").Count).IsEqualTo(2);
-        var matching = IssueSearch.Apply(issues, [], "is:open label:\"help wanted\" type:Bug assignee:@me \"shared pipeline\"", "owner");
+        var matching = IssueSearch.Apply(issues, [], "label:\"help wanted\" type:Bug assignee:@me \"shared pipeline\"", "owner");
         await Assert.That(matching.Single().Issue.Number).IsEqualTo(8);
-        await Assert.That(IssueSearch.Apply(issues, [], "state:closed no:assignee -type:Bug", "owner").Single().Issue.Number)
+        await Assert.That(IssueSearch.Apply(issues, [], "no:assignee -type:Bug", "owner").Single().Issue.Number)
             .IsEqualTo(9);
         await Assert.That(IssueSearch.Apply(issues, [], "#8", "owner").Single().Issue.Number).IsEqualTo(8);
         await Assert.That(IssueSearch.Apply(issues, [], "sort:created-asc", "owner")[0].Issue.Number).IsEqualTo(8);
@@ -39,9 +39,17 @@ internal sealed class IssueSearchTests
     public async Task QueryEditorCompletesAndTogglesLocalFiltersAsync()
     {
         IssueQueryOption[] options = [new("label", "help wanted", "123456"), new("author", "reporter"),];
-        const string incomplete = "is:open lab";
+        const string incomplete = "author:reporter lab";
         var qualifier = IssueQuery.Suggest(incomplete, incomplete.Length, options).Single();
-        await Assert.That(qualifier.Query).IsEqualTo("is:open label:");
+        await Assert.That(qualifier.Query).IsEqualTo("author:reporter label:");
+        await Assert.That(IssueQuery.Suggest("is:", 3, options)).IsEmpty();
+        await Assert.That(IssueQuery.Suggest("state:", 6, options)).IsEmpty();
+        const string draft = "label:\"help wanted\" search words ";
+        var committed = IssueQuery.Chips(draft, options, false);
+        await Assert.That(committed.Count).IsEqualTo(1);
+        await Assert.That(IssueQuery.Draft(draft, committed)).IsEqualTo("search words ");
+        await Assert.That(IssueQuery.Compose(committed, IssueQuery.Draft(draft, committed))).IsEqualTo(draft);
+        await Assert.That(IssueQuery.RemoveObsoleteTerms("label:bug state:open is:issue", true)).IsEqualTo("label:bug ");
         const string query = "label:he sort:updated-desc";
         var suggestion = IssueQuery.Suggest(query, 8, options).Single();
         await Assert.That(suggestion.Query).IsEqualTo("label:\"help wanted\" sort:updated-desc");
