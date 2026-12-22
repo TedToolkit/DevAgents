@@ -164,7 +164,7 @@
         <Style Selector=":is(Thumb).splitter:pointerover /template/ Border#PART_GripLine">
             <Setter Property="Opacity" Value="0.55" />
         </Style>
-        <Style Selector="SplitView#NavigationSplitView /template/ Panel#PART_PaneRoot">
+        <Style Selector="SplitView.workspacePane /template/ Panel#PART_PaneRoot">
             <Setter Property="ClipToBounds" Value="True" />
             <Setter Property="Transitions">
                 <Transitions>
@@ -172,7 +172,7 @@
                 </Transitions>
             </Setter>
         </Style>
-        <Style Selector="SplitView#NavigationSplitView.resizing /template/ Panel#PART_PaneRoot">
+        <Style Selector="SplitView.workspacePane.resizing /template/ Panel#PART_PaneRoot">
             <Setter Property="Transitions">
                 <Transitions />
             </Setter>

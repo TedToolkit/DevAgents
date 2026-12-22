@@ -1479,7 +1479,26 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
-        SetIssueQuery(IssueQuery.Compose(IssueQueryChips, value), false);
+        // Keep the draft under the editor's ownership while its two-way TextBox binding is updating.
+        _updatingIssueQuery = true;
+        try
+        {
+            Search = IssueQuery.Compose(IssueQueryChips, value);
+        }
+        finally
+        {
+            _updatingIssueQuery = false;
+        }
+    }
+
+    internal void CommitCompletedIssueQuery()
+    {
+        SetIssueQuery(Search, false);
+    }
+
+    internal void ClearIssueQuery()
+    {
+        SetIssueQuery("", true);
     }
 
     public void RemoveIssueQueryChip(IssueQueryChip chip)
@@ -1492,7 +1511,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         _updatingIssueQuery = true;
         try
         {
-            Search = IssueQuery.RemoveObsoleteTerms(query, commitTrailing);
+            Search = IssueQuery.RemoveDuplicateFilters(IssueQuery.RemoveObsoleteTerms(query, commitTrailing));
             var chips = IssueQuery.Chips(Search, IssueQueryOptions, commitTrailing);
             if (!IssueQueryChips.SequenceEqual(chips))
             {
@@ -1869,7 +1888,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             if (previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
                 && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
                 && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
-                && previous.Issue.Fields.SequenceEqual(issue.Issue.Fields)
+                && (previous.Issue.Fields ?? []).SequenceEqual(issue.Issue.Fields ?? [])
                 && previous.Issue.CreatedAt == issue.Issue.CreatedAt
                 && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees))
             {

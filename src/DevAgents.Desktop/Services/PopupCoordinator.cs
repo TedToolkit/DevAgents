@@ -13,6 +13,14 @@ internal static class PopupCoordinator
 {
     private static WeakReference<PopupFlyoutBase>? _active;
 
+    internal static PopupFlyoutBase? Active
+    {
+        get
+        {
+            return _active?.TryGetTarget(out var popup) == true ? popup : null;
+        }
+    }
+
     public static void Register(FlyoutBase? flyout)
     {
         if (flyout is not PopupFlyoutBase popup)
@@ -27,11 +35,7 @@ internal static class PopupCoordinator
 
     public static void CloseActive()
     {
-        if (_active?.TryGetTarget(out var popup) == true)
-        {
-            popup.Hide();
-        }
-
+        Active?.Hide();
         _active = null;
     }
 
@@ -42,7 +46,7 @@ internal static class PopupCoordinator
             return;
         }
 
-        if (_active?.TryGetTarget(out var previous) == true && !ReferenceEquals(previous, popup))
+        if (Active is { } previous && !ReferenceEquals(previous, popup))
         {
             previous.Hide();
         }
@@ -52,7 +56,7 @@ internal static class PopupCoordinator
 
     private static void OnClosed(object? sender, EventArgs args)
     {
-        if (_active?.TryGetTarget(out var popup) != true || !ReferenceEquals(popup, sender))
+        if (!ReferenceEquals(Active, sender))
         {
             return;
         }

@@ -27,7 +27,8 @@ internal static class IssueSearch
         foreach (var queryToken in IssueQuery.Tokenize(query))
         {
             if (IssueQuery.IsObsoleteQualifier(queryToken.Qualifier)
-                || (IssueQuery.IsQualifier(queryToken.Qualifier) && queryToken.Value.Length == 0))
+                || (IssueQuery.IsQualifier(queryToken.Qualifier) && queryToken.Value.Length == 0)
+                || (IssueQuery.IsTimeQualifier(queryToken.Qualifier) && !IssueDateFilter.TryParse(queryToken.Value, out _)))
             {
                 continue;
             }
@@ -92,16 +93,16 @@ internal static class IssueSearch
 
         private readonly bool _negated;
 
-        private readonly bool _quotedValue;
+        private readonly IReadOnlyList<(string Value, bool Quoted)> _fieldValues;
 
         private readonly string? _fieldName;
 
         public SearchTerm(IssueQueryToken token)
         {
             _negated = token.Raw.Length > 1 && token.Raw[0] == '-';
-            _quotedValue = token.IsQuotedValue;
             var qualifier = token.Qualifier.TrimStart('-').ToUpperInvariant();
             _fieldName = IssueQuery.GetFieldName(qualifier);
+            _fieldValues = _fieldName is not null ? token.FieldValues() : [];
             if ((_fieldName is not null || qualifier is "TYPE" or "LABEL" or "AUTHOR" or "ASSIGNEE" or "MILESTONE"
                 or "NO" or "CREATED" or "UPDATED") && token.Value.Length > 0)
             {
@@ -140,15 +141,14 @@ internal static class IssueSearch
                 "LABEL" => issue.Labels.Count == 0,
                 "MILESTONE" => issue.Milestone is null,
                 "TYPE" => string.IsNullOrWhiteSpace(issue.IssueType),
-                _ => IssueQuery.GetFieldName(_value) is { } name && !issue.Fields.Any(field => Equal(field.Name, name)),
+                _ => IssueQuery.GetFieldName(_value) is { } name && issue.Fields?.Any(field => Equal(field.Name, name)) != true,
             };
         }
 
         private bool MatchesField(NativeIssue issue)
         {
-            var alternatives = _quotedValue ? [_value,] : _value.Split(',', StringSplitOptions.TrimEntries);
-            return issue.Fields.Any(field => Equal(field.Name, _fieldName) && alternatives.Any(value =>
-                (!_quotedValue && value == "*") || MatchesFieldValue(field, value)));
+            return issue.Fields?.Any(field => Equal(field.Name, _fieldName) && _fieldValues.Any(value =>
+                (!value.Quoted && value.Value == "*") || MatchesFieldValue(field, value.Value))) == true;
         }
 
         private static bool MatchesFieldValue(NativeIssueField field, string value)
@@ -160,31 +160,30 @@ internal static class IssueSearch
 
             return field.DataType switch
             {
-                "number" => TryReadNumber(field.Value, out var number) && MatchesComparable(number, value, TryReadNumber),
-                "date" => TryReadDate(field.Value, out var date) && MatchesComparable(date, value, TryReadDate),
+                "number" => TryReadNumber(field.Value, out var number) && MatchesNumber(number, value),
+                "date" => IssueDateFilter.TryParse(field.Value, out var date) && IssueDateFilter.TryParse(value, out var filter)
+                    && filter.Matches(date.First),
                 _ => false,
             };
         }
 
         private bool MatchesTimestamp(DateTimeOffset? timestamp)
         {
-            return timestamp is { } time && MatchesComparable(DateOnly.FromDateTime(time.LocalDateTime), _value, TryReadDate);
+            return timestamp is { } time && IssueDateFilter.TryParse(_value, out var filter)
+                && filter.Matches(DateOnly.FromDateTime(time.LocalDateTime));
         }
 
-        private delegate bool TryReadValueHandler<T>(string text, out T value);
-
-        private static bool MatchesComparable<T>(T actual, string filter, TryReadValueHandler<T> parse)
-            where T : IComparable<T>
+        private static bool MatchesNumber(decimal actual, string filter)
         {
             var range = filter.IndexOf("..", StringComparison.Ordinal);
             if (range >= 0)
             {
-                return parse(filter[..range], out var first) && parse(filter[(range + 2)..], out var last)
-                    && actual.CompareTo(first) >= 0 && actual.CompareTo(last) <= 0;
+                return TryReadNumber(filter[..range], out var first) && TryReadNumber(filter[(range + 2)..], out var last)
+                    && actual >= first && actual <= last;
             }
 
             var operand = filter.TrimStart('>', '<', '=');
-            if (!parse(operand, out var expected))
+            if (!TryReadNumber(operand, out var expected))
             {
                 return false;
             }
@@ -199,11 +198,6 @@ internal static class IssueSearch
                 "" or "=" => result == 0,
                 _ => false,
             };
-        }
-
-        private static bool TryReadDate(string text, out DateOnly value)
-        {
-            return DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
         }
 
         private static bool TryReadNumber(string text, out decimal value)
@@ -221,7 +215,7 @@ internal static class IssueSearch
 
             return Contains(issue.Title) || Contains(issue.Body) || Contains(number) || Contains(reference)
                 || Contains(issue.Author?.Login) || Contains(issue.IssueType) || issue.Labels.Any(item => Contains(item.Name))
-                || issue.Fields.Any(field => Contains(field.Name) || Contains(field.Value));
+                || issue.Fields?.Any(field => Contains(field.Name) || Contains(field.Value)) == true;
         }
 
         private bool MatchesLogin(string? login, string? currentLogin)

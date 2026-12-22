@@ -78,7 +78,7 @@ internal sealed class IssueSearchTests
                 new(25, "Note", "text", "Review \"API\", please"),
             ],
         };
-        var second = native with { Id = 92, Number = 2, CreatedAt = null, Fields = [], };
+        var second = native with { Id = 92, Number = 2, CreatedAt = null, Fields = null, };
         ObservedIssue[] issues = [new(native, "first", true), new(second, "second", true),];
         var options = IssueQuery.Options(new(IssueSyncState.Fresh, issues, new([], [], []), null, null, null, null));
 
@@ -101,6 +101,70 @@ internal sealed class IssueSearchTests
         await Assert.That(IssueQuery.Chips(note.Term, options).Single().Value).IsEqualTo(note.Value);
         await Assert.That(options.Any(option => option.Qualifier == "created" && option.Value == "2026-01-10")).IsTrue();
         await Assert.That(options.Any(option => option.Qualifier == "updated" && option.Value == "2026-01-14")).IsTrue();
+    }
+
+    [Test]
+    public async Task QuotedFieldAlternativesAndLiteralWildcardStayDistinctAsync()
+    {
+        var first = new NativeIssue(91, 1, "First", null, new("https://github.com/owner/repo/issues/1"),
+            "open", null, [], [], null, DateTimeOffset.UnixEpoch)
+        {
+            Fields =
+            [
+                new(21, "Priority", "single_select", "High", "red"),
+                new(22, "Areas", "multi_select", "UI, design", "blue"),
+                new(23, "Pattern", "text", "*"),
+            ],
+        };
+        var second = first with
+        {
+            Id = 92,
+            Number = 2,
+            Fields =
+            [
+                new(21, "Priority", "single_select", "Medium", "yellow"),
+                new(22, "Areas", "multi_select", "API", "green"),
+                new(23, "Pattern", "text", "other"),
+            ],
+        };
+        ObservedIssue[] issues = [new(first, "first", true), new(second, "second", true),];
+        await Assert.That(IssueSearch.Apply(issues, [], "field.priority:\"High\",\"Medium\"", null).Count).IsEqualTo(2);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.Areas:\"UI, design\",API", null).Count).IsEqualTo(2);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.Areas:\"UI, design\"", null).Single().Issue.Id).IsEqualTo(91);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.Pattern:*", null).Count).IsEqualTo(2);
+        var option = new IssueQueryOption("field.Pattern", "*");
+        await Assert.That(option.Term).IsEqualTo("field.Pattern:\"*\"");
+        await Assert.That(IssueSearch.Apply(issues, [], option.Term, null).Single().Issue.Id).IsEqualTo(91);
+        await Assert.That(IssueQuery.Toggle("field.Pattern:*", option)).IsEqualTo("field.Pattern:\"*\" ");
+    }
+
+    [Test]
+    public async Task DateInputAcceptsSpacesAndCommitsOnlyCompleteCalendarFiltersAsync()
+    {
+        var created = new DateTimeOffset(new DateTime(2026, 1, 10, 12, 0, 0, DateTimeKind.Local));
+        var issue = new NativeIssue(91, 1, "Work", null, new("https://github.com/owner/repo/issues/1"),
+            "open", null, [], [], null, created)
+        { CreatedAt = created, };
+        ObservedIssue[] issues = [new(issue, "first", true),];
+        var options = IssueQuery.Options(null);
+        await Assert.That(IssueQuery.Chips("created: >= ", options)).IsEmpty();
+        await Assert.That(IssueSearch.Apply(issues, [], "created: >= ", null).Count).IsEqualTo(1);
+        const string query = "created: >= 2026-01-10 ";
+        var chip = IssueQuery.Chips(query, options, false).Single();
+        await Assert.That(chip.Value).IsEqualTo(">=2026-01-10");
+        await Assert.That(IssueQuery.Draft(query, [chip,])).IsEqualTo("");
+        await Assert.That(IssueSearch.Apply(issues, [], query, null).Count).IsEqualTo(1);
+        await Assert.That(IssueSearch.Apply(issues, [], "created: > 2026-01-10", null)).IsEmpty();
+        var previousCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new("th-TH");
+            await Assert.That(issue.UpdatedLocalDateQuery).IsEqualTo("2026-01-10");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 
     [Test]

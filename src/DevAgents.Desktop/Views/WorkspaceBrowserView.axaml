@@ -329,7 +329,7 @@
                                                     </StackPanel>
                                                 </Button>
                                                 <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="updated" Click="FilterIssueMetadata"
-                                                        CommandParameter="{Binding Issue.UpdatedAtLocal, StringFormat='{}{0:yyyy-MM-dd}'}">
+                                                        CommandParameter="{Binding Issue.UpdatedLocalDateQuery}">
                                                     <ToolTip.Tip>
                                                         <StackPanel Spacing="3">
                                                             <StackPanel Orientation="Horizontal" Spacing="5">
@@ -375,31 +375,31 @@
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                            </WrapPanel>
-                                            <ItemsControl ItemsSource="{Binding Issue.Fields}" IsVisible="{Binding Issue.HasFields}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="3" /></ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="dto:NativeIssueField">
-                                                        <Button Classes="breadcrumb issueLabel" Padding="0" Tag="{Binding Name, StringFormat='field.{0}'}"
+                                                <ItemsControl ItemsSource="{Binding Issue.Fields}" IsVisible="{Binding Issue.HasFields}" VerticalAlignment="Center">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="3" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="dto:NativeIssueField">
+                                                            <Button Classes="breadcrumb issueLabel" Padding="0" Tag="{Binding Name, StringFormat='field.{0}'}"
                                                                 CommandParameter="{Binding Value}" Click="FilterIssueMetadata" ToolTip.Tip="{Binding Value}">
-                                                            <Border x:Name="IssueFieldBadge" Classes="issueBadge" CornerRadius="9" Padding="6,1" BorderThickness="1"
+                                                                <Border x:Name="IssueFieldBadge" Classes="issueBadge" CornerRadius="9" Padding="6,1" BorderThickness="1"
                                                                     Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}"
                                                                     BorderBrush="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}">
-                                                                <StackPanel Orientation="Horizontal" Spacing="3" MaxWidth="260">
-                                                                    <TextBlock Text="{Binding Name, StringFormat='{}{0}:'}" FontSize="11" FontWeight="SemiBold"
+                                                                    <StackPanel Orientation="Horizontal" Spacing="3" MaxWidth="260">
+                                                                        <TextBlock Text="{Binding Name, StringFormat='{}{0}:'}" FontSize="11" FontWeight="SemiBold"
                                                                                MaxWidth="100" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                                                                Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
-                                                                    <TextBlock Text="{Binding Value}" FontSize="11" MaxWidth="145" TextTrimming="CharacterEllipsis"
+                                                                        <TextBlock Text="{Binding Value}" FontSize="11" MaxWidth="145" TextTrimming="CharacterEllipsis"
                                                                                VerticalAlignment="Center"
                                                                                Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
-                                                                </StackPanel>
-                                                            </Border>
-                                                        </Button>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </WrapPanel>
                                         </StackPanel>
                                     </Grid>
                                     </Border>

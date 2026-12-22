@@ -248,6 +248,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial double NavigationPaneLength { get; set; } = 270;
 
     [ObservableProperty]
+    public partial bool ShowChat { get; set; } = true;
+
+    [ObservableProperty]
+    public partial double ChatPaneLength { get; set; } = 390;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowTasks))]
     [NotifyPropertyChangedFor(nameof(HeaderBreadcrumbs))]
     public partial bool ShowRepository { get; set; }
@@ -274,6 +280,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public void ResizeNavigation(double delta)
     {
         NavigationPaneLength = Math.Clamp(NavigationPaneLength + delta, 180, 520);
+    }
+
+    public void ResizeChat(double delta)
+    {
+        ChatPaneLength = Math.Clamp(ChatPaneLength + delta, 280, 680);
     }
 
     public string WorkspaceTitle
@@ -364,6 +375,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private void ToggleNavigation()
     {
         ShowNavigation = !ShowNavigation;
+    }
+
+    [RelayCommand]
+    private void ToggleChat()
+    {
+        ShowChat = !ShowChat;
     }
 
     [RelayCommand]

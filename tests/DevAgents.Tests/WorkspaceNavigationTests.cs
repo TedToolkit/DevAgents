@@ -484,12 +484,14 @@ internal sealed class WorkspaceNavigationTests
                 var splitView = window.FindControl<SplitView>("NavigationSplitView");
                 var paneContent = window.FindControl<Grid>("NavigationPaneContent");
                 var navSplitter = window.FindControl<Thumb>("NavigationSplitter");
-                var chatSplitter = window.FindControl<GridSplitter>("ChatSplitter");
+                var chatSplitter = window.FindControl<Thumb>("ChatSplitter");
+                var chatSplitView = window.FindControl<SplitView>("ChatSplitView");
                 var tree = window.FindControl<TreeView>("NavigationTree");
                 await Assert.That(splitView).IsNotNull();
                 await Assert.That(paneContent).IsNotNull();
                 await Assert.That(navSplitter).IsNotNull();
                 await Assert.That(chatSplitter).IsNotNull();
+                await Assert.That(chatSplitView).IsNotNull();
                 await Assert.That(tree).IsNotNull();
                 var paneRoot = splitView!.GetVisualDescendants().OfType<Panel>()
                     .FirstOrDefault(panel => panel.Name == "PART_PaneRoot");
@@ -619,6 +621,17 @@ internal sealed class WorkspaceNavigationTests
                 window.MouseUp(new Point(updatedChatCenter.Value.X + 80, updatedChatCenter.Value.Y), MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(Math.Abs(chatPanel.Bounds.Width - 380)).IsLessThan(1);
+                var chatToggle = window.FindControl<Button>("ToggleChatButton")!;
+                chatToggle.Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.ShowChat).IsFalse();
+                await Assert.That(chatSplitView!.IsPaneOpen).IsFalse();
+                await Assert.That(model.ChatPaneLength).IsEqualTo(380);
+                chatToggle.Command.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.ShowChat).IsTrue();
+                await Assert.That(chatSplitView.IsPaneOpen).IsTrue();
+                await Assert.That(chatSplitView.OpenPaneLength).IsEqualTo(380);
 
                 await model.StopAsync().ConfigureAwait(true);
             }

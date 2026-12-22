@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace DevAgents.Application.Contracts.Dtos;
@@ -19,14 +20,15 @@ public sealed record NativeIssue(long Id, int Number, string Title, string? Body
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? IssueTypeColor { get; init; }
 
-    public IReadOnlyList<NativeIssueField> Fields { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NativeIssueField>? Fields { get; init; }
 
     [JsonIgnore]
     public bool HasFields
     {
         get
         {
-            return Fields.Count > 0;
+            return Fields is { Count: > 0, };
         }
     }
 
@@ -48,6 +50,15 @@ public sealed record NativeIssue(long Id, int Number, string Title, string? Body
         get
         {
             return State == "open";
+        }
+    }
+
+    [JsonIgnore]
+    public string UpdatedLocalDateQuery
+    {
+        get
+        {
+            return UpdatedAt.LocalDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
     }
 

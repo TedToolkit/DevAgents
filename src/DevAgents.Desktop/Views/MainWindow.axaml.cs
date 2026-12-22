@@ -237,23 +237,31 @@ internal sealed partial class MainWindow : SukiWindow
         viewModel.OpenTasksCommand.Execute(null);
     }
 
-    private void NavigationSplitterDragStarted(object? sender, VectorEventArgs args)
+    private void PaneSplitterDragStarted(object? sender, VectorEventArgs args)
     {
-        NavigationSplitView.Classes.Add("resizing");
+        (sender as Thumb)?.FindAncestorOfType<SplitView>()?.Classes.Add("resizing");
     }
 
-    private void NavigationSplitterDragDelta(object? sender, VectorEventArgs args)
+    private void PaneSplitterDragDelta(object? sender, VectorEventArgs args)
     {
-        if (DataContext is not WorkspaceViewModel viewModel)
+        if (DataContext is not WorkspaceViewModel viewModel
+            || (sender as Thumb)?.FindAncestorOfType<SplitView>() is not { } pane)
         {
             return;
         }
 
-        viewModel.ResizeNavigation(args.Vector.X);
+        if (pane.PanePlacement == SplitViewPanePlacement.Right)
+        {
+            viewModel.ResizeChat(-args.Vector.X);
+        }
+        else
+        {
+            viewModel.ResizeNavigation(args.Vector.X);
+        }
     }
 
-    private void NavigationSplitterDragCompleted(object? sender, VectorEventArgs args)
+    private void PaneSplitterDragCompleted(object? sender, VectorEventArgs args)
     {
-        NavigationSplitView.Classes.Remove("resizing");
+        (sender as Thumb)?.FindAncestorOfType<SplitView>()?.Classes.Remove("resizing");
     }
 }

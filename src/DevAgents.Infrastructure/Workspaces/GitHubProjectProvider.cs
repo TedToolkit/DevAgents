@@ -335,7 +335,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         };
     }
 
-    private static List<NativeIssueField> MapFields(GitHubIssueField[]? fields)
+    private static List<NativeIssueField>? MapFields(GitHubIssueField[]? fields)
     {
         var result = new List<NativeIssueField>();
         foreach (var field in fields ?? Array.Empty<GitHubIssueField>())
@@ -371,7 +371,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             }
         }
 
-        return result;
+        return result.Count > 0 ? result : null;
     }
 
     internal sealed class GitHubIssue

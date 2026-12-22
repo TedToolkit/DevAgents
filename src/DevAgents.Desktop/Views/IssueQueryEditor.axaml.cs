@@ -26,18 +26,27 @@ internal sealed partial class IssueQueryEditor : UserControl
     public IssueQueryEditor()
     {
         InitializeComponent();
+        PopupCoordinator.Register(IssueMoreFilters.Flyout);
         IssueSearchBox.AddHandler(KeyDownEvent, QueryKeyDown, RoutingStrategies.Tunnel);
     }
 
     private void QueryTextChanged(object? sender, TextChangedEventArgs args)
     {
+        if (DataContext is WorkspaceBrowserViewModel model && IssueSearchBox.IsKeyboardFocusWithin
+            && model.IssueQueryText != (IssueSearchBox.Text ?? ""))
+        {
+            model.IssueQueryText = IssueSearchBox.Text ?? "";
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
-            if (!IssueSearchBox.IsKeyboardFocusWithin || _appliedQuery == IssueSearchBox.Text)
+            if (!IssueSearchBox.IsKeyboardFocusWithin || _appliedQuery == IssueSearchBox.Text
+                || DataContext is not WorkspaceBrowserViewModel activeModel || activeModel.IssueQueryText != IssueSearchBox.Text)
             {
                 return;
             }
 
+            activeModel.CommitCompletedIssueQuery();
             _appliedQuery = null;
             PopulateSuggestions();
         });
@@ -154,6 +163,7 @@ internal sealed partial class IssueQueryEditor : UserControl
         }
 
         model.IssueQueryText = suggestion.Query;
+        model.CommitCompletedIssueQuery();
         _appliedQuery = model.IssueQueryText;
         IssueSearchBox.Focus();
         IssueSearchBox.CaretIndex = Math.Min(suggestion.Caret, model.IssueQueryText.Length);
@@ -173,11 +183,39 @@ internal sealed partial class IssueQueryEditor : UserControl
             return;
         }
 
+        OpenFilterFor(button, qualifier, model);
+    }
+
+    private void OpenMoreFilter(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not MenuItem { Tag: string qualifier, })
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ReferenceEquals(DataContext, model))
+            {
+                return;
+            }
+
+            OpenFilterFor(IssueMoreFilters, qualifier, model);
+        }, DispatcherPriority.Background);
+    }
+
+    private void OpenFilterFor(Button button, string qualifier, WorkspaceBrowserViewModel model)
+    {
         QuerySuggestions.IsVisible = false;
+        if (qualifier == "time")
+        {
+            OpenTimeFilter(button, model);
+            return;
+        }
+
         var options = model.IssueQueryOptions.Where(option => qualifier switch
         {
             "field" => IssueQuery.IsFieldQualifier(option.Qualifier),
-            "time" => option.Qualifier is "created" or "updated",
             _ => option.Qualifier == qualifier,
         }).OrderBy(option => option.DisplayValue, StringComparer.OrdinalIgnoreCase).ToArray();
         var input = new TextBox() { PlaceholderText = Localization.Issues.FilterSearch, };
@@ -192,11 +230,7 @@ internal sealed partial class IssueQueryEditor : UserControl
         panel.Children.Add(input);
         panel.Children.Add(list);
         panel.Children.Add(empty);
-        var background = Avalonia.Application.Current?.TryGetResource("PrototypePanelBrush", ActualThemeVariant, out var value) == true
-            && value is IBrush brush ? brush : Brushes.White;
-        var border = new Border() { Background = background, Padding = new(10), CornerRadius = new(8), Child = panel, };
-        var flyout = new Flyout() { Content = border, Placement = PlacementMode.BottomEdgeAlignedRight, };
-        PopupCoordinator.Register(flyout);
+        var flyout = CreateFilterFlyout(panel);
         input.TextChanged += (_, _) =>
         {
             var matches = options.Where(option => option.DisplayValue.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase))
@@ -216,6 +250,29 @@ internal sealed partial class IssueQueryEditor : UserControl
         };
         flyout.ShowAt(button);
         input.Focus();
+    }
+
+    private void OpenTimeFilter(Button button, WorkspaceBrowserViewModel model)
+    {
+        var time = new IssueTimeFilterView();
+        time.Initialize(model.Search);
+        var flyout = CreateFilterFlyout(time);
+        time.Applied += (_, option) =>
+        {
+            model.Search = IssueQuery.Set(model.Search, option);
+            flyout.Hide();
+        };
+        flyout.ShowAt(button);
+    }
+
+    private Flyout CreateFilterFlyout(Control content)
+    {
+        var background = Avalonia.Application.Current?.TryGetResource("PrototypePanelBrush", ActualThemeVariant, out var value) == true
+            && value is IBrush brush ? brush : Brushes.White;
+        var border = new Border() { Background = background, Padding = new(10), CornerRadius = new(8), Child = content, };
+        var flyout = new Flyout() { Content = border, Placement = PlacementMode.BottomEdgeAlignedRight, };
+        PopupCoordinator.Register(flyout);
+        return flyout;
     }
 
     private void RemoveFilter(object? sender, RoutedEventArgs args)
@@ -253,6 +310,10 @@ internal sealed partial class IssueQueryEditor : UserControl
             return;
         }
 
-        model.Search = "";
+        model.ClearIssueQuery();
+        IssueSearchBox.SetCurrentValue(TextBox.TextProperty, "");
+        IssueSearchBox.CaretIndex = 0;
+        QuerySuggestions.IsVisible = false;
+        _appliedQuery = model.IssueQueryText;
     }
 }

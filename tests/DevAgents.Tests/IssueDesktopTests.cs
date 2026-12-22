@@ -31,6 +31,53 @@ namespace DevAgents.Tests;
 internal sealed class IssueDesktopTests
 {
     [Test]
+    public async Task TimeFilterOffersQuickDatesAndCustomInclusiveRangesAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var view = new IssueTimeFilterView();
+            view.Initialize("created: >= 2026-01-10");
+            var window = new Window() { Content = view, };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var field = view.FindControl<ComboBox>("TimeFieldSelector")!;
+                var comparison = view.FindControl<ComboBox>("ComparisonSelector")!;
+                var start = view.FindControl<CalendarDatePicker>("StartDatePicker")!;
+                var end = view.FindControl<CalendarDatePicker>("EndDatePicker")!;
+                var apply = view.FindControl<Button>("ApplyTimeFilterButton")!;
+                await Assert.That(field.SelectedIndex).IsEqualTo(0);
+                await Assert.That(comparison.SelectedIndex).IsEqualTo(1);
+                await Assert.That(start.SelectedDate).IsEqualTo(new DateTime(2026, 1, 10));
+                field.SelectedIndex = 1;
+                comparison.SelectedIndex = 5;
+                start.SelectedDate = new DateTime(2026, 1, 12);
+                end.SelectedDate = new DateTime(2026, 1, 10);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(apply.IsEnabled).IsFalse();
+                end.SelectedDate = new DateTime(2026, 1, 20);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(apply.IsEnabled).IsTrue();
+                IssueQueryOption? applied = null;
+                view.Applied += (_, option) => applied = option;
+                apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(applied?.Term).IsEqualTo("updated:2026-01-12..2026-01-20");
+                var quickDate = view.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Tag, "6"));
+                quickDate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var expected = IssueDateFilter.Format(DateOnly.FromDateTime(DateTime.Today.AddDays(-6)));
+                await Assert.That(applied?.Term).IsEqualTo("updated:>=" + expected);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task OpeningAnotherFlyoutDismissesTheCurrentOneAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
@@ -144,9 +191,27 @@ internal sealed class IssueDesktopTests
                 var labelBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueLabelBadge");
                 var fieldBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueFieldBadge");
                 await Assert.That(((ISolidColorBrush)fieldBadge.Background!).Color).IsEqualTo(Color.Parse("#FFDA70"));
+                var labelPosition = labelBadge.TranslatePoint(new Point(0, labelBadge.Bounds.Height / 2), list);
+                var fieldPosition = fieldBadge.TranslatePoint(new Point(0, fieldBadge.Bounds.Height / 2), list);
+                await Assert.That(labelPosition).IsNotNull();
+                await Assert.That(fieldPosition).IsNotNull();
+                await Assert.That(Math.Abs(labelPosition!.Value.Y - fieldPosition!.Value.Y) < labelBadge.Bounds.Height / 2).IsTrue();
+                await Assert.That(fieldPosition.Value.X).IsGreaterThan(labelPosition.Value.X);
                 var filterButtons = view.GetVisualDescendants().OfType<Button>().ToArray();
                 await Assert.That(filterButtons.Single(button => button.Name == "IssueFieldsFilter").IsVisible).IsTrue();
-                await Assert.That(filterButtons.Single(button => button.Name == "IssueTimesFilter").IsVisible).IsTrue();
+                var more = filterButtons.Single(button => button.Name == "IssueMoreFilters");
+                await Assert.That(more.IsVisible).IsTrue();
+                var overflow = (MenuFlyout)more.Flyout!;
+                await Assert.That(overflow.Items.OfType<MenuItem>().Select(item => item.Tag).OfType<string>().ToArray())
+                    .IsEquivalentTo(["author", "milestone", "time",]);
+                overflow.ShowAt(more);
+                Dispatcher.UIThread.RunJobs();
+                overflow.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, "time"))
+                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(overflow.IsOpen).IsFalse();
+                await Assert.That(PopupCoordinator.Active is Flyout { Content: Border { Child: IssueTimeFilterView, }, }).IsTrue();
+                PopupCoordinator.CloseActive();
                 await Assert.That(((ISolidColorBrush)typeBadge.Background!).Color).IsEqualTo(Color.Parse("#0969DA"));
                 await Assert.That(((ISolidColorBrush)labelBadge.Background!).Color).IsEqualTo(Color.Parse("#123456"));
                 await Assert.That(typeBadge.BorderThickness.Left).IsEqualTo(1);
@@ -168,6 +233,23 @@ internal sealed class IssueDesktopTests
                 await Assert.That(authorAvatar.Source).IsNotNull();
                 var queryInput = view.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "IssueSearchBox");
                 var suggestions = view.GetVisualDescendants().OfType<ListBox>().Single(box => box.Name == "QuerySuggestions");
+                queryInput.Focus();
+                window.KeyTextInput("created: >= ");
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.IssueQueryChips).IsEmpty();
+                var createdDate = IssueDateFilter.Format(DateOnly.FromDateTime(native.CreatedAt!.Value.LocalDateTime));
+                window.KeyTextInput(createdDate + " ");
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.IssueQueryChips.Count).IsEqualTo(1);
+                await Assert.That(queryInput.Text).IsNullOrEmpty();
+                window.KeyTextInput("unmatched draft");
+                Dispatcher.UIThread.RunJobs();
+                view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ClearIssueSearchButton")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.Search).IsEqualTo("");
+                await Assert.That(model.Browser.IssueQueryChips).IsEmpty();
+                await Assert.That(queryInput.Text).IsNullOrEmpty();
                 queryInput.Focus();
                 window.KeyTextInput("author:");
                 Dispatcher.UIThread.RunJobs();

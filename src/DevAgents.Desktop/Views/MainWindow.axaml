@@ -37,6 +37,7 @@
                         </MenuItem>
                         <MenuItem Header="{DynamicResource Loc.Menu.View}">
                             <MenuItem Header="{DynamicResource Loc.Menu.ToggleProjectNavigation}" Command="{Binding ToggleNavigationCommand}" IsEnabled="{Binding Browser.IsOpen}" />
+                            <MenuItem Header="{DynamicResource Loc.Menu.ToggleChat}" Command="{Binding ToggleChatCommand}" IsEnabled="{Binding Browser.IsOpen}" />
                             <MenuItem Header="{DynamicResource Loc.Menu.Tasks}" Command="{Binding OpenTasksCommand}" IsEnabled="{Binding Browser.IsOpen}" />
                             <MenuItem Header="{DynamicResource Loc.Menu.Reviews}" Command="{Binding OpenReviewsCommand}" IsEnabled="{Binding Browser.IsOpen}" />
                             <MenuItem Header="{DynamicResource Loc.Menu.Repository}" Command="{Binding OpenRepositoryCommand}" IsEnabled="{Binding Browser.IsOpen}" />
@@ -85,10 +86,15 @@
         <Button Classes="WindowControlsButton" Click="OpenSettings" ToolTip.Tip="{DynamicResource Loc.Menu.ApplicationSettings}">
             <icons:MaterialIcon Kind="CogOutline" Width="17" Height="17" />
         </Button>
+        <Button x:Name="ToggleChatButton" Classes="WindowControlsButton" Command="{Binding ToggleChatCommand}"
+                IsVisible="{Binding Browser.IsOpen}" ToolTip.Tip="{DynamicResource Loc.Menu.ToggleChat}"
+                AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleChat}">
+            <icons:MaterialIcon Kind="MessageTextOutline" Width="17" Height="17" />
+        </Button>
     </suki:SukiWindow.RightWindowTitleBarControls>
     <Grid RowDefinitions="*,Auto" Background="{DynamicResource PrototypeCanvasBrush}">
         <Grid x:Name="OpenWorkspaceSurface" IsVisible="{Binding Browser.IsOpen}">
-            <SplitView x:Name="NavigationSplitView"
+            <SplitView x:Name="NavigationSplitView" Classes="workspacePane"
                        DisplayMode="Inline"
                        PanePlacement="Left"
                        IsPaneOpen="{Binding ShowNavigation}"
@@ -153,26 +159,26 @@
                             </Grid>
                         </Border>
                         <Thumb x:Name="NavigationSplitter" HorizontalAlignment="Right" Classes="splitter"
-                               DragStarted="NavigationSplitterDragStarted"
-                               DragDelta="NavigationSplitterDragDelta"
-                               DragCompleted="NavigationSplitterDragCompleted" />
+                               DragStarted="PaneSplitterDragStarted"
+                               DragDelta="PaneSplitterDragDelta"
+                               DragCompleted="PaneSplitterDragCompleted" />
                     </Grid>
                 </SplitView.Pane>
                 <SplitView.Content>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" MinWidth="360" />
-                            <ColumnDefinition Width="390" MinWidth="280" MaxWidth="680" />
-                        </Grid.ColumnDefinitions>
-                        <ContentControl Grid.Column="0" IsVisible="{Binding ShowTasks}"><views:WorkspaceBrowserView DataContext="{Binding Browser}" /></ContentControl>
-                        <Grid Grid.Column="0" Margin="22,20" RowDefinitions="Auto,*" RowSpacing="14" IsVisible="{Binding ShowReviews}">
+                    <SplitView x:Name="ChatSplitView" Classes="workspacePane"
+                               DisplayMode="Inline" PanePlacement="Right" IsPaneOpen="{Binding ShowChat}"
+                               OpenPaneLength="{Binding ChatPaneLength}" CompactPaneLength="0" PaneBackground="Transparent">
+                        <SplitView.Content>
+                            <Grid MinWidth="360">
+                        <ContentControl IsVisible="{Binding ShowTasks}"><views:WorkspaceBrowserView DataContext="{Binding Browser}" /></ContentControl>
+                        <Grid Margin="22,20" RowDefinitions="Auto,*" RowSpacing="14" IsVisible="{Binding ShowReviews}">
                             <StackPanel Spacing="5">
                                 <TextBlock Text="{DynamicResource Loc.Reviews.Title}" FontSize="25" FontWeight="SemiBold" />
                                 <TextBlock Text="{Binding Browser.ScopeTitle}" Classes="muted" TextWrapping="Wrap" />
                             </StackPanel>
                             <views:ProjectReviewsView Grid.Row="1" DataContext="{Binding Browser}" />
                         </Grid>
-            <ScrollViewer Grid.Column="0" IsVisible="{Binding ShowRepository}">
+            <ScrollViewer IsVisible="{Binding ShowRepository}">
                 <StackPanel Margin="22,20" Spacing="16">
                     <TextBlock Text="{DynamicResource Loc.Repository.Title}" FontSize="25" FontWeight="SemiBold" />
                     <Border Classes="panel">
@@ -194,7 +200,11 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
-            <Border x:Name="ChatPanel" Grid.Column="1" Background="{DynamicResource PrototypePanelBrush}"
+                            </Grid>
+                        </SplitView.Content>
+                        <SplitView.Pane>
+                            <Grid x:Name="ChatPaneContent" Width="{Binding ChatPaneLength}" HorizontalAlignment="Left">
+            <Border x:Name="ChatPanel" Background="{DynamicResource PrototypePanelBrush}"
                     BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1,0,0,0"
                     Padding="17,20,17,15">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
@@ -359,9 +369,12 @@
                     </StackPanel>
                 </Grid>
             </Border>
-            <GridSplitter x:Name="ChatSplitter" Grid.Column="1" Classes="splitter" HorizontalAlignment="Left"
-                          ResizeDirection="Columns" ResizeBehavior="PreviousAndCurrent" />
-                    </Grid>
+                                <Thumb x:Name="ChatSplitter" Classes="splitter" HorizontalAlignment="Left"
+                                       DragStarted="PaneSplitterDragStarted" DragDelta="PaneSplitterDragDelta"
+                                       DragCompleted="PaneSplitterDragCompleted" />
+                            </Grid>
+                        </SplitView.Pane>
+                    </SplitView>
                 </SplitView.Content>
             </SplitView>
         </Grid>

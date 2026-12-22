@@ -31,7 +31,13 @@ internal sealed record IssueQueryToken(string Raw, int Start)
         get
         {
             var separator = FindSeparator(out _);
-            return separator > 0 ? Decode(Raw[(separator + 1)..]) : Text;
+            if (separator <= 0)
+            {
+                return Text;
+            }
+
+            var value = Decode(Raw[(separator + 1)..].Trim());
+            return IssueQuery.IsTimeQualifier(Qualifier) ? string.Concat(value.Where(character => !char.IsWhiteSpace(character))) : value;
         }
     }
 
@@ -44,13 +50,47 @@ internal sealed record IssueQueryToken(string Raw, int Start)
         }
     }
 
-    public bool IsQuotedValue
+    public IReadOnlyList<(string Value, bool Quoted)> FieldValues()
     {
-        get
+        var separator = FindSeparator(out _);
+        var values = new List<(string Value, bool Quoted)>();
+        if (separator < 0)
         {
-            var separator = FindSeparator(out _);
-            return separator > 0 && Raw.Length > separator + 2 && Raw[separator + 1] == '"' && Raw[^1] == '"';
+            return values;
         }
+
+        var start = separator + 1;
+        var quoted = false;
+        for (var index = start; index < Raw.Length; index++)
+        {
+            if (quoted && IsEscape(Raw, index))
+            {
+                index++;
+            }
+            else if (Raw[index] == '"')
+            {
+                quoted = !quoted;
+            }
+            else if (!quoted && Raw[index] == ',')
+            {
+                AddValue(values, Raw[start..index]);
+                start = index + 1;
+            }
+        }
+
+        AddValue(values, Raw[start..]);
+        return values;
+    }
+
+    private static void AddValue(List<(string Value, bool Quoted)> values, string value)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Length == 0)
+        {
+            return;
+        }
+
+        values.Add((Decode(trimmed), trimmed[0] == '"' && trimmed[^1] == '"'));
     }
 
     private int FindSeparator(out bool closed)
@@ -112,10 +152,11 @@ internal sealed record IssueQueryToken(string Raw, int Start)
         return text[index] == '\\' && index + 1 < text.Length && text[index + 1] is '"' or '\\';
     }
 
-    internal static string Quote(string value, bool quoteComma = false)
+    internal static string Quote(string value, bool quoteFieldValue = false)
     {
         if (!value.Any(char.IsWhiteSpace) && !value.Contains('"', StringComparison.Ordinal)
-            && !value.Contains(':', StringComparison.Ordinal) && (!quoteComma || !value.Contains(',', StringComparison.Ordinal)))
+            && !value.Contains(':', StringComparison.Ordinal)
+            && (!quoteFieldValue || (value != "*" && !value.Contains(',', StringComparison.Ordinal))))
         {
             return value;
         }

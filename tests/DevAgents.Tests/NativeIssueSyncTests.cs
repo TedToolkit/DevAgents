@@ -118,7 +118,7 @@ internal sealed class NativeIssueSyncTests
 
         await Assert.That(issues[1].State).IsEqualTo("closed");
         await Assert.That(issues[1].IssueType).IsNull();
-        await Assert.That(issues[1].Fields).IsEmpty();
+        await Assert.That(issues[1].Fields).IsNull();
         await Assert.That(issues[1].CreatedAt).IsNull();
     }
 
