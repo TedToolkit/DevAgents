@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="DevAgents.Desktop.Controls.DevAgentsLogo">
+    <Viewbox Stretch="Uniform">
+        <Canvas Width="64" Height="64">
+            <Border Canvas.Left="2" Canvas.Top="2" Width="60" Height="60"
+                    CornerRadius="14" BorderThickness="1.5" BorderBrush="#8C60A5FA">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Offset="0" Color="#2563EB" />
+                        <GradientStop Offset="1" Color="#173B8F" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+            <Path Data="M 15.5,27.5 V 19.5 Q 15.5,17 18,17 H 27 Q 30.5,17 33,19.5 L 38.2,24.7"
+                  Stroke="#FFFFFF" StrokeThickness="5.4" StrokeLineCap="Round" />
+            <Path Data="M 15.5,36.5 V 44.5 Q 15.5,47 18,47 H 27 Q 30.5,47 33,44.5 L 38.2,39.3"
+                  Stroke="#93C5FD" StrokeThickness="5.4" StrokeLineCap="Round" />
+            <Path Data="M 25.5,26.5 L 31,32 L 25.5,37.5"
+                  Stroke="#93C5FD" StrokeThickness="4.4" StrokeLineCap="Round" StrokeJoin="Round" />
+            <Rectangle Canvas.Left="40.4" Canvas.Top="26.9" Width="10.2" Height="10.2"
+                       RadiusX="2.6" RadiusY="2.6" Fill="#34D399"
+                       RenderTransformOrigin="50%,50%">
+                <Rectangle.RenderTransform>
+                    <RotateTransform Angle="45" />
+                </Rectangle.RenderTransform>
+            </Rectangle>
+        </Canvas>
+    </Viewbox>
+</UserControl>

@@ -17,7 +17,7 @@ Prerequisites: .NET 11 SDK, Git, the official Codex CLI, a ChatGPT subscription 
 ```shell
 dotnet restore
 dotnet build -c Release
-dotnet run --project src/TedToolkit.DevAgents
+dotnet run --project src/DevAgents
 ```
 
 Download the package for your platform from [GitHub Releases](https://github.com/TedToolkit/DevAgents/releases). Each package includes the .NET runtime and application dependencies. Git, the Codex CLI, subscription authentication and Passenger remain separate prerequisites.
@@ -60,17 +60,17 @@ The status bar shows observed quota windows and exposes reset times and freshnes
 The command-line host also provides the following operations:
 
 ```shell
-dotnet run --project src/TedToolkit.DevAgents -- --resolve-reference <workspace> 'owner/repo/#1'
-dotnet run --project src/TedToolkit.DevAgents -- --resolve-reference <workspace> owner/repo '&1'
-dotnet run --project src/TedToolkit.DevAgents -- --check-codex
-dotnet run --project src/TedToolkit.DevAgents -- --analyze "/absolute/path/to/repository" "Summarize this repository's current architecture."
-dotnet run --project src/TedToolkit.DevAgents -- --create-issue GitHub https://api.github.com/ owner/project unused "/absolute/path/to/workspace" "Plan the issue-to-draft delivery workflow."
+dotnet run --project src/DevAgents -- --resolve-reference <workspace> 'owner/repo/#1'
+dotnet run --project src/DevAgents -- --resolve-reference <workspace> owner/repo '&1'
+dotnet run --project src/DevAgents -- --check-codex
+dotnet run --project src/DevAgents -- --analyze "/absolute/path/to/repository" "Summarize this repository's current architecture."
+dotnet run --project src/DevAgents -- --create-issue GitHub https://api.github.com/ owner/project unused "/absolute/path/to/workspace" "Plan the issue-to-draft delivery workflow."
 ```
 
 To explore the proposed product experience using illustrative local data and presentation-only interactions:
 
 ```shell
-dotnet run --project src/TedToolkit.DevAgents -- --prototype
+dotnet run --project src/DevAgents -- --prototype
 ```
 
 The prototype includes provider-native namespace and subgroup navigation, many-to-many Issue and Task relationships, dependencies, structured definitions and acceptance criteria, iterative agent workflows, project and task conversations, issue triage within tasks, delivery evidence, discovery, guided repository setup, collaborator reviews, configurable agent roles and scoped engineering rules. DevAgents is written in C#/.NET, and managed repositories may define their own technologies. The prototype is intended for iterative design review.

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DevAgents/DevAgents.csproj" />
+    <PackageReference Include="TUnit" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <ProjectReference Include="../../src/DevAgents.Application/DevAgents.Application.csproj" />
+    <ProjectReference Include="../../src/DevAgents.Infrastructure/DevAgents.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="TaskProjectStoreTests/Fixtures/b04-v2-state.json" LogicalName="b04-v2-state.json" />
+  </ItemGroup>
+</Project>

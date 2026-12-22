@@ -1,0 +1,230 @@
+// -----------------------------------------------------------------------
+// <copyright file="MainWindow.axaml.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
+using DevAgents.Desktop.ViewModels;
+
+using SukiUI.Controls;
+using SukiUI.Dialogs;
+
+namespace DevAgents.Desktop.Views;
+
+internal sealed partial class MainWindow : SukiWindow
+{
+    private readonly CancellationTokenSource _monitorCancellation = new();
+
+    private readonly SukiDialogManager _settingsDialogs = new();
+
+    private Task? _monitor;
+
+    private bool _closing;
+
+    private bool _readyToClose;
+
+    private (Guid Id, int Revision)? _lastPendingDecision;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        SettingsDialogHost.Manager = _settingsDialogs;
+        Opened += OnOpened;
+        Closing += OnClosing;
+    }
+
+    private void OnOpened(object? sender, EventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        _monitor = Task.WhenAll(viewModel.MonitorAsync(_monitorCancellation.Token),
+            viewModel.Browser.MonitorAsync(_monitorCancellation.Token), viewModel.MonitorChatAsync(_monitorCancellation.Token));
+        viewModel.PropertyChanged += OnChatChanged;
+        viewModel.Browser.ConnectionsRequested += OpenConnections;
+    }
+
+    private void OnChatChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (sender is not WorkspaceViewModel model)
+        {
+            return;
+        }
+
+        if (args.PropertyName == nameof(WorkspaceViewModel.ChatScope))
+        {
+            _lastPendingDecision = null;
+            ChatPanelScroll.ScrollToHome();
+            return;
+        }
+
+        if (args.PropertyName != nameof(WorkspaceViewModel.ChatDecisions)
+            || model.ChatDecisions.FirstOrDefault(item => item.CanDecide)?.Decision is not { } pending
+            || _lastPendingDecision == (pending.Id, pending.Revision))
+        {
+            return;
+        }
+
+        _lastPendingDecision = (pending.Id, pending.Revision);
+        ChatPanelScroll.ScrollToHome();
+    }
+
+    private async void OpenPublishedIssue(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatDecisionItem { Decision.Issue.Url: { } url, }, }
+            || url.Scheme != Uri.UriSchemeHttps || !string.Equals(url.Host, "github.com", StringComparison.OrdinalIgnoreCase)
+            || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
+    }
+
+    private async void OnClosing(object? sender, WindowClosingEventArgs args)
+    {
+        if (_readyToClose)
+        {
+            return;
+        }
+
+        args.Cancel = true;
+        if (_closing)
+        {
+            return;
+        }
+
+        _closing = true;
+        try
+        {
+            await _monitorCancellation.CancelAsync().ConfigureAwait(true);
+            if (DataContext is WorkspaceViewModel viewModel)
+            {
+                viewModel.PropertyChanged -= OnChatChanged;
+                viewModel.Browser.ConnectionsRequested -= OpenConnections;
+                await viewModel.StopAsync().ConfigureAwait(true);
+            }
+
+            if (_monitor is not null)
+            {
+                await _monitor.ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            _monitorCancellation.Dispose();
+            _readyToClose = true;
+            Dispatcher.UIThread.Post(Close);
+        }
+    }
+
+    private void ExitClicked(object? sender, RoutedEventArgs args)
+    {
+        Close();
+    }
+
+    private async void OpenFolderClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        await WorkspaceWelcomeView.OpenFolderAsync(this, viewModel.Browser).ConfigureAwait(true);
+    }
+
+    private async void RecentWorkspaceClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || args.Source is not MenuItem { DataContext: DevAgents.Application.Contracts.Dtos.RecentWorkspace recent, })
+        {
+            return;
+        }
+
+        await viewModel.Browser.OpenFolderAsync(recent.Path).ConfigureAwait(true);
+    }
+
+    private void OpenSettings(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ShowSettings(viewModel, false);
+    }
+
+    private void OpenConnections(object? sender, EventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ShowSettings(viewModel, true);
+    }
+
+    private void ShowSettings(WorkspaceViewModel viewModel, bool connections)
+    {
+        var settings = new RuntimeSettingsView() { DataContext = viewModel, };
+        if (connections)
+        {
+            settings.SelectConnections();
+        }
+
+        settings.CloseRequested += (_, _) => _settingsDialogs.DismissDialog();
+        if (!_settingsDialogs.CreateDialog().WithContent(settings).ShowCardBackground(false)
+            .Dismiss().ByClickingBackground().TryShow())
+        {
+            return;
+        }
+
+        viewModel.RefreshEngineeringToolsCommand.Execute(null);
+    }
+
+    private void NavigationTreeTapped(object? sender, TappedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || (!viewModel.ShowReviews && !viewModel.ShowRepository)
+            || args.Source is not Control control
+            || control.FindAncestorOfType<ToggleButton>() is not null
+            || control.FindAncestorOfType<TreeViewItem>() is null)
+        {
+            return;
+        }
+
+        viewModel.OpenTasksCommand.Execute(null);
+    }
+
+    private void NavigationSplitterDragStarted(object? sender, VectorEventArgs args)
+    {
+        NavigationSplitView.Classes.Add("resizing");
+    }
+
+    private void NavigationSplitterDragDelta(object? sender, VectorEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.ResizeNavigation(args.Vector.X);
+    }
+
+    private void NavigationSplitterDragCompleted(object? sender, VectorEventArgs args)
+    {
+        NavigationSplitView.Classes.Remove("resizing");
+    }
+}

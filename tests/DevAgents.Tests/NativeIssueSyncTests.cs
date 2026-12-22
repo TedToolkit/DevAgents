@@ -1,0 +1,188 @@
+// -----------------------------------------------------------------------
+// <copyright file="NativeIssueSyncTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+
+using DevAgents.Application.Authorization;
+using DevAgents.Application.Chat;
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Issues;
+using DevAgents.Infrastructure.Workspaces;
+
+namespace DevAgents.Tests;
+
+internal sealed class NativeIssueSyncTests
+{
+    [Test]
+    public async Task ConflictingDuplicateRejectsIncompleteObservationAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects[0].Registration;
+        var issue = fixture.Issues[0];
+        var same = IssueIntake.Observe([issue, issue,], project, 7);
+        await Assert.That(same.Count).IsEqualTo(1);
+        await Assert.That(IssueIntake.Revision(issue, 42))
+            .IsEqualTo("v1:1970-01-01T00:00:00.0000000Z:00e53e711bfb6247b006099cd5da3bbe4555bd3fb67637774a67eb233a913778");
+        fixture.Issues = [issue, issue with { Body = "Changed", },];
+        await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.Service.State.Projects[0].Issues.State)
+            .IsEqualTo(DevAgents.Application.Contracts.Dtos.IssueSyncState.Stale);
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task NativeProviderReadsAllPagesByRepositoryIdAndExcludesPullRequestsAsync()
+    {
+        using var socket = new TcpListener(IPAddress.Loopback, 0);
+        socket.Start();
+        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
+        socket.Stop();
+        var address = new Uri($"http://127.0.0.1:{port}/");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(address.AbsoluteUri);
+        listener.Start();
+
+        var provider = new GitHubProjectProvider(address);
+        var operation = provider.ListIssuesAsync(address, 42, "fixture", CancellationToken.None);
+        var first = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await Assert.That(first.Request.Url!.AbsolutePath).IsEqualTo("/repositories/42/issues");
+        await Assert.That(first.Request.Url.Query).Contains("state=all");
+        first.Response.Headers.Add("Link", $"<{address}repositories/42/issues?page=2>; rel=\"next\"");
+        await RespondAsync(first, """
+            [{"id":91,"number":1,"title":"Open","body":null,"state":"open","user":{"id":8,"login":"reporter"},"assignees":[{"id":7,"login":"owner"}],
+              "labels":[{"id":3,"name":"bug","color":"123456"}],"html_url":"https://github.com/owner/repo/issues/1","updated_at":"2026-01-01T00:00:00Z"},
+             {"id":92,"number":2,"pull_request":{}}]
+            """).ConfigureAwait(false);
+        var second = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await RespondAsync(second, """
+            [{"id":93,"number":3,"title":"Closed","body":"","state":"closed","assignees":[],
+              "labels":[],"html_url":"https://github.com/owner/repo/issues/3","updated_at":"2026-01-02T00:00:00Z"}]
+            """).ConfigureAwait(false);
+        var issues = await operation.ConfigureAwait(false);
+        await Assert.That(issues.Count).IsEqualTo(2);
+        await Assert.That(issues[0].Assignees[0].Id).IsEqualTo(7);
+        await Assert.That(issues[0].Author!.Login).IsEqualTo("reporter");
+        await Assert.That(issues[0].Body).IsNull();
+        await Assert.That(issues[1].State).IsEqualTo("closed");
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task ReadsNativeGitHubDiscussionByIssueNumberAsync()
+    {
+        using var socket = new TcpListener(IPAddress.Loopback, 0);
+        socket.Start();
+        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
+        socket.Stop();
+        var address = new Uri($"http://127.0.0.1:{port}/");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(address.AbsoluteUri);
+        listener.Start();
+        var provider = new GitHubProjectProvider(address);
+        var operation = provider.ListIssueCommentsAsync(address, 42, 5, "fixture", CancellationToken.None);
+        var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await Assert.That(request.Request.Url!.AbsolutePath).IsEqualTo("/repositories/42/issues/5/comments");
+        await RespondAsync(request, """
+            [{"id":101,"body":"Discussion","user":{"id":6,"login":"alice"},"created_at":"2026-01-01T00:00:00Z",
+              "updated_at":"2026-01-02T00:00:00Z","html_url":"https://github.com/owner/repo/issues/5#issuecomment-101"}]
+            """).ConfigureAwait(false);
+        var comment = (await operation.ConfigureAwait(false)).Single();
+        await Assert.That(comment.Id).IsEqualTo(101L);
+        await Assert.That(comment.Author!.Login).IsEqualTo("alice");
+        await Assert.That(comment.Body).IsEqualTo("Discussion");
+        await Assert.That(comment.UpdatedAt.Day).IsEqualTo(2);
+    }
+
+    [Test]
+    [NotInParallel]
+    [Arguments(403)]
+    [Arguments(404)]
+    public async Task InaccessibleMetadataResponseExplainsFineGrainedTokenScopeWithoutEchoingSecretAsync(int status)
+    {
+        using var socket = new TcpListener(IPAddress.Loopback, 0);
+        socket.Start();
+        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
+        socket.Stop();
+        var address = new Uri($"http://127.0.0.1:{port}/");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(address.AbsoluteUri);
+        listener.Start();
+        var provider = new GitHubProjectProvider(address);
+        var operation = provider.FindRepositoryAsync(address, "owner/repo", "fixture-secret", CancellationToken.None);
+        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        context.Response.StatusCode = status;
+        await RespondAsync(context, """{"message":"Resource not accessible by personal access token"}""").ConfigureAwait(false);
+        try
+        {
+            await operation.ConfigureAwait(false);
+            throw new InvalidOperationException("A forbidden response must not establish repository access.");
+        }
+        catch (DevAgents.Application.Projects.ProviderReadException exception)
+        {
+            await Assert.That(exception.Message).Contains("repository metadata");
+            await Assert.That(exception.Message).Contains("owner/repo");
+            await Assert.That(exception.Message.Contains("resource owner", StringComparison.OrdinalIgnoreCase)).IsTrue();
+            await Assert.That(exception.Message).Contains($"HTTP {status}");
+            await Assert.That(exception.Message.Contains("fixture-secret", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(exception.AuthorityInvalid).IsFalse();
+        }
+    }
+
+    private static async Task RespondAsync(HttpListenerContext context, string json)
+    {
+        using var response = context.Response;
+        var bytes = Encoding.UTF8.GetBytes(json);
+        response.ContentType = "application/json";
+        response.ContentLength64 = bytes.Length;
+        await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+    }
+
+    /// <summary>Uses native repository identity and refuses a mismatched receipt before the provider call.</summary>
+    [Test]
+    [NotInParallel]
+    public async Task NativePublicationRequiresExactReceiptAndPostsApprovedPayloadAsync()
+    {
+        using var socket = new TcpListener(IPAddress.Loopback, 0);
+        socket.Start();
+        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
+        socket.Stop();
+        var address = new Uri($"http://127.0.0.1:{port}/");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(address.AbsoluteUri);
+        listener.Start();
+
+        const string title = "Approved change";
+        const string body = "Exact Markdown";
+        var scope = new ChatContext(Guid.NewGuid(), new RepositoryIdentity(RepositoryPlatform.GitHub, address, 42));
+        var receipt = new OwnerApprovalReceipt(scope, Guid.NewGuid(), 1, AgentEffect.WriteRemoteIssueOrComment,
+            IssuePublication.PayloadDigest(title, body), "verified-context", DateTimeOffset.UtcNow);
+        var provider = new GitHubProjectProvider(address);
+        await Assert.That(() => provider.PublishAsync(receipt, title, "Changed", "fixture-secret", CancellationToken.None))
+            .ThrowsException();
+        var operation = provider.PublishAsync(receipt, title, body, "fixture-secret", CancellationToken.None);
+        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await Assert.That(context.Request.HttpMethod).IsEqualTo("POST");
+        await Assert.That(context.Request.Url!.AbsolutePath).IsEqualTo("/repositories/42/issues");
+        using var reader = new StreamReader(context.Request.InputStream);
+        var requestBody = await reader.ReadToEndAsync().ConfigureAwait(false);
+        using var payload = JsonDocument.Parse(requestBody);
+        await Assert.That(payload.RootElement.GetProperty("title").GetString()).IsEqualTo(title);
+        await Assert.That(payload.RootElement.GetProperty("body").GetString()).IsEqualTo(body);
+        context.Response.StatusCode = 201;
+        await RespondAsync(context, """
+            {"id":91,"number":1,"title":"Approved change","body":"Exact Markdown","state":"open",
+             "assignees":[],"labels":[],"html_url":"https://github.com/owner/repo/issues/1","updated_at":"2026-01-01T00:00:00Z"}
+            """).ConfigureAwait(false);
+        var issue = await operation.ConfigureAwait(false);
+        await Assert.That(issue.Id).IsEqualTo(91);
+        await Assert.That(issue.Body).IsEqualTo(body);
+    }
+}
