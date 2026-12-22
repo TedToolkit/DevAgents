@@ -38,6 +38,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private readonly IAppearanceService _appearance;
 
+    private bool _hasProjectBreadcrumb;
+
     private bool _applyingState;
 
     private bool _applyingAppearance;
@@ -72,9 +74,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         Browser.NavigationActivated += (_, _) => ClearSecondaryViews();
         Browser.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
+            var projectPresenceChanged = _hasProjectBreadcrumb != Browser.HasProject;
+            _hasProjectBreadcrumb = Browser.HasProject;
+            if (projectPresenceChanged || args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
                 or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen)
-                or nameof(Browser.IsIssueDetailOpen) or nameof(Browser.IssueDetailReference) or nameof(Browser.IssueDetailNativeReference))
+                or nameof(Browser.IsIssueDetailOpen) or nameof(Browser.IssueDetailReference) or nameof(Browser.IssueDetailNativeReference)
+                or nameof(Browser.SelectedProjectTab) or nameof(Browser.IssueDetailTab))
             {
                 OnPropertyChanged(nameof(HeaderBreadcrumbs));
             }
@@ -309,6 +314,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 {
                     ClearSecondaryViews();
                     Browser.SelectEntryCommand.Execute(entry);
+                    Browser.SelectedProjectTab = 0;
                 }
                 ));
             }
@@ -321,9 +327,27 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             {
                 crumbs.Add((Localization.Menu.Repository, null));
             }
-            else if (Browser.IsIssueDetailOpen)
+            else if (Browser.HasProject)
             {
-                crumbs.Add((Browser.DetailIssue?.Reference ?? Browser.IssueDetailNativeReference, null));
+                var tab = Browser.SelectedProjectTab switch
+                {
+                    0 => Localization.Issues.Tab,
+                    1 => Localization.Nav.Tasks,
+                    2 => Localization.Nav.Reviews,
+                    3 => Localization.ProjectSettings.Tab,
+                    4 => Localization.Setup.Tab,
+                    _ => null,
+                };
+                if (tab is not null)
+                {
+                    crumbs.Add((tab, Browser.IsIssueDetailOpen ? () => Browser.CloseIssueDetailCommand.Execute(null) : null));
+                }
+
+                if (Browser.IsIssueDetailOpen)
+                {
+                    crumbs.Add((Browser.DetailIssue?.Reference ?? Browser.IssueDetailNativeReference, () => Browser.IssueDetailTab = 0));
+                    crumbs.Add((Browser.IssueDetailTab == 1 ? Localization.Chat.TaskScope : Localization.Issues.DescriptionTab, null));
+                }
             }
 
             if (crumbs.Count == 0)

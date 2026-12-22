@@ -34,6 +34,8 @@ namespace DevAgents.Tests;
 
 internal sealed class WorkspaceNavigationTests
 {
+    private static readonly string[] _projectTabLabels = ["Issues", "Tasks", "Reviews", "Settings", "Setup",];
+
     [Test]
     public async Task BuilderConstructsNestedSubgroupsCrossServerSeparationLocalAndDuplicatesAsync()
     {
@@ -244,6 +246,13 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(model.ShowTasks).IsTrue();
                 await Assert.That(model.Browser.SelectedEntry).IsSameReferenceAs(ownerProject);
                 await Assert.That(model.Browser.ShowManagement).IsFalse();
+                for (var index = 0; index < _projectTabLabels.Length; index++)
+                {
+                    model.Browser.SelectedProjectTab = index;
+                    await Assert.That(model.HeaderBreadcrumbs[^1].Label).IsEqualTo(_projectTabLabels[index]);
+                }
+
+                model.Browser.SelectedProjectTab = 0;
 
                 // Refresh preserves selected project in NavigationRoots/SelectedNavigation
                 await model.Browser.DiscoverCommand.ExecuteAsync(null).ConfigureAwait(true);

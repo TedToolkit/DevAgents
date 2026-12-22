@@ -198,31 +198,19 @@
                     BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1,0,0,0"
                     Padding="17,20,17,15">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
-                    <StackPanel Spacing="6">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                            <TextBlock Text="{DynamicResource Loc.Chat.Title}" FontSize="19" FontWeight="SemiBold" />
-                            <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding RefreshChatCommand}"
-                                    ToolTip.Tip="{DynamicResource Loc.Chat.Refresh}" AutomationProperties.Name="{DynamicResource Loc.Chat.Refresh}">
-                                <icons:MaterialIcon Kind="Refresh" Width="17" Height="17" />
-                            </Button>
-                        </Grid>
-                        <TextBlock Text="{Binding ChatScopeTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <WrapPanel IsVisible="{Binding Browser.HasProject}">
-                            <Button Classes="breadcrumb" Content="{DynamicResource Loc.Chat.ProjectScope}" Command="{Binding OpenProjectChatCommand}" />
-                            <Button x:Name="OpenIssueChatButton" Classes="breadcrumb" Content="{DynamicResource Loc.Chat.IssueScope}"
-                                    Command="{Binding OpenIssueChatCommand}" IsEnabled="{Binding CanOpenIssueChat}" />
-                            <Button Classes="breadcrumb" Content="{DynamicResource Loc.Chat.TaskScope}" Command="{Binding OpenTaskChatCommand}"
-                                    IsEnabled="{Binding CanOpenTaskChat}" />
-                            <Button Classes="breadcrumb" Content="{DynamicResource Loc.Chat.PreparationScope}" Command="{Binding OpenPreparationChatCommand}"
-                                    IsEnabled="{Binding CanOpenPreparationChat}" />
-                        </WrapPanel>
-                        <TextBlock Text="{Binding InteractiveStatus}" Classes="muted" />
-                        <TextBlock Text="{Binding DispatchStatus}" Classes="muted" TextWrapping="Wrap" />
-                    </StackPanel>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
+                        <TextBlock x:Name="ChatScopeTitleText" Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding ChatScopeTitle}" />
+                        <Button Grid.Column="1" x:Name="ClearChatButton" Classes="breadcrumb danger" Click="ClearChatClicked"
+                                IsEnabled="{Binding CanClearChat}" ToolTip.Tip="{DynamicResource Loc.Chat.Clear}"
+                                AutomationProperties.Name="{DynamicResource Loc.Chat.Clear}" Padding="5">
+                            <icons:MaterialIcon Kind="Close" Width="18" Height="18" />
+                        </Button>
+                    </Grid>
                     <ScrollViewer x:Name="ChatPanelScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Spacing="12">
                             <Expander Header="{DynamicResource Loc.Chat.PendingDecisions}" IsExpanded="{Binding ShowPendingDecisions}"
-                                      IsVisible="{Binding Browser.IsOpen}">
+                                      IsVisible="{Binding ShowPendingDecisions}">
                                 <ItemsControl ItemsSource="{Binding PendingDecisions}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:ChatDecisionItem">
@@ -335,7 +323,8 @@
                                    Classes="muted" TextWrapping="Wrap" />
                         <Border Classes="composer">
                         <StackPanel Spacing="5">
-                        <TextBox Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"
+                        <TextBox x:Name="ChatPromptBox" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
+                                 TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top" TextAlignment="Left"
                                  IsEnabled="{Binding !IsChatBusy}" PlaceholderText="{DynamicResource Loc.Chat.PromptPlaceholder}" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                         <WrapPanel ItemSpacing="3" LineSpacing="3">

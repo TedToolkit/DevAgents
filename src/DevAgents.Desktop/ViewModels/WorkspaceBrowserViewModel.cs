@@ -32,6 +32,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private readonly Dictionary<Guid, DateTimeOffset> _projectRefreshTimes = [];
 
+    private int _workspaceUpdateQueued;
+
     private bool _updatingIssueQuery;
 
     private bool _applying;
@@ -1597,8 +1599,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void OnWorkspaceChanged(object? sender, EventArgs args)
     {
+        if (Interlocked.Exchange(ref _workspaceUpdateQueued, 1) != 0)
+        {
+            return;
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
+            Interlocked.Exchange(ref _workspaceUpdateQueued, 0);
             if (!_running)
             {
                 return;

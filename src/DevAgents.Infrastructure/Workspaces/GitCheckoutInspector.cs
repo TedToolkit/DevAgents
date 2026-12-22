@@ -94,23 +94,30 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         {
             var checkoutRoot = WorkspacePaths.Resolve(root, ".");
             var discovered = new ConcurrentBag<GitCheckout>();
+            var candidates = FindCheckouts(checkoutRoot, cancellationToken)
+                .Select(directory => (Directory: directory, Preview: PreviewCheckout(checkoutRoot, directory, progress)))
+                .ToArray();
             var parallelOptions = new ParallelOptions()
             {
                 CancellationToken = cancellationToken,
                 MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
             };
-            await Parallel.ForEachAsync(FindCheckouts(checkoutRoot, cancellationToken), parallelOptions, async (directory, token) =>
+            await Parallel.ForEachAsync(candidates, parallelOptions, async (candidate, token) =>
             {
                 try
                 {
-                    if (await IsLinkedWorktreeAsync(directory, token).ConfigureAwait(false))
+                    if (await IsLinkedWorktreeAsync(candidate.Directory, token).ConfigureAwait(false))
                     {
                         return;
                     }
 
-                    var inspected = await InspectAsync(checkoutRoot, directory, token).ConfigureAwait(false);
+                    var inspected = await InspectAsync(checkoutRoot, candidate.Directory, token).ConfigureAwait(false);
                     discovered.Add(inspected);
-                    progress?.Report(inspected);
+                    if (candidate.Preview is not { } preview || preview.HasOtherRemotes != inspected.HasOtherRemotes
+                        || !preview.Remotes.SequenceEqual(inspected.Remotes) || preview.Diagnostic != inspected.Diagnostic)
+                    {
+                        progress?.Report(inspected);
+                    }
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
                 {
@@ -120,6 +127,30 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
 
             return discovered.OrderBy(item => item.RelativePath, StringComparer.OrdinalIgnoreCase).ToArray();
         }, cancellationToken);
+    }
+
+    private static GitCheckout? PreviewCheckout(string root, string directory, IProgress<GitCheckout>? progress)
+    {
+        if (progress is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var checkout = TryInspectFast(WorkspacePaths.GetRelative(root, directory), directory);
+            if (checkout is not null)
+            {
+                progress.Report(checkout);
+            }
+
+            return checkout;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // The verified discovery pass handles checkouts that cannot be previewed.
+            return null;
+        }
     }
 
     private static IEnumerable<string> FindCheckouts(string root, CancellationToken cancellationToken)

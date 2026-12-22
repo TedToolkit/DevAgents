@@ -7,6 +7,7 @@
 
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 
 using DevAgents.Application.Contracts.Dtos;
 
@@ -15,6 +16,24 @@ namespace DevAgents.Application.Chat;
 public sealed record ChatProjectData(int SchemaVersion, Guid WorkspaceId, RepositoryIdentity Project,
     IReadOnlyList<ScopedChatMessage> Messages, IReadOnlyList<ChatProposal> Proposals)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ChatHistoryBoundary>? HistoryBoundaries { get; init; }
+
+    public IReadOnlyList<ChatMessage> Conversation(ChatContext context)
+    {
+        var messages = Messages.Where(item => item.Context == context).Select(item => item.Message);
+        var boundary = HistoryBoundaries?.LastOrDefault(item => item.Context == context);
+        return boundary is null ? messages.ToArray()
+            : messages.SkipWhile(item => item.Id != boundary.ThroughMessageId).Skip(1).ToArray();
+    }
+
+    public ChatProjectData ClearConversation(ChatContext context)
+    {
+        var messages = Conversation(context);
+        return messages.Count == 0 ? this
+            : this with { HistoryBoundaries = [.. HistoryBoundaries ?? [], new ChatHistoryBoundary(context, messages[^1].Id),], };
+    }
+
     public static ChatProjectData Empty(in Guid workspaceId, RepositoryIdentity project)
     {
         return new(1, workspaceId, project, [], []);
@@ -28,6 +47,7 @@ public sealed record ChatProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 || item.Message is null || item.Message.Id == Guid.Empty || item.Message.At == default
                 || string.IsNullOrWhiteSpace(item.Message.Author) || string.IsNullOrWhiteSpace(item.Message.Text))
             && Messages.Select(item => item.Message.Id).Distinct().Count() == Messages.Count
+            && ValidHistoryBoundaries()
             && !Proposals.Any(item => item is null || item.Decision is null || !ValidScope(item.Decision.Context)
                 || !item.IsValid() || !Messages.Any(message => message.Context == item.Decision.Context
                     && message.Message.Id == item.SourceMessageId && message.Message.Author == "Owner"))
@@ -37,6 +57,30 @@ public sealed record ChatProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         }
 
         throw new InvalidDataException("Chat state is invalid. The existing file has been preserved.");
+    }
+
+    private bool ValidHistoryBoundaries()
+    {
+        if (HistoryBoundaries is not { Count: > 0, } boundaries)
+        {
+            return true;
+        }
+
+        var positions = Messages.Select((message, index) => (message, index)).ToDictionary(item => item.message.Message.Id);
+        var latest = new Dictionary<ChatContext, int>();
+        foreach (var boundary in boundaries)
+        {
+            if (boundary is null || !ValidScope(boundary.Context)
+                || !positions.TryGetValue(boundary.ThroughMessageId, out var source) || source.message.Context != boundary.Context
+                || (latest.TryGetValue(boundary.Context, out var previous) && source.index <= previous))
+            {
+                return false;
+            }
+
+            latest[boundary.Context] = source.index;
+        }
+
+        return true;
     }
 
     private static bool ValidHistory(IEnumerable<ChatProposal> history)
@@ -56,7 +100,10 @@ public sealed record ChatProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     public void ValidateTransition(ChatProjectData previous)
     {
         ArgumentNullException.ThrowIfNull(previous);
+        var previousBoundaries = previous.HistoryBoundaries ?? [];
+        var boundaries = HistoryBoundaries ?? [];
         if (Messages.Count >= previous.Messages.Count && previous.Messages.SequenceEqual(Messages.Take(previous.Messages.Count))
+            && previousBoundaries.SequenceEqual(boundaries.Take(previousBoundaries.Count))
             && Proposals.Count >= previous.Proposals.Count
             && previous.Proposals.Zip(Proposals).All(pair => pair.First.PreservesHistory(pair.Second))
             && Proposals.Skip(previous.Proposals.Count).All(item => item.ApprovedAt is null

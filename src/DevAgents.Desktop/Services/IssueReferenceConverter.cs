@@ -23,6 +23,6 @@ internal sealed class IssueReferenceConverter : IMultiValueConverter
         }
 
         var managed = issues.FirstOrDefault(issue => issue.Source.Issue.Id == source.Issue.Id);
-        return managed is null ? null : "DevAgents " + managed.Reference;
+        return managed?.Reference;
     }
 }

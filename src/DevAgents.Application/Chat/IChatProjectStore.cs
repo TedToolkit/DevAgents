@@ -11,6 +11,8 @@ namespace DevAgents.Application.Chat;
 
 public interface IChatProjectStore
 {
+    bool HasStoredConversation(Guid projectStateId, RepositoryIdentity project, string checkout);
+
     Task<ChatProjectData> ReadProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null);
 

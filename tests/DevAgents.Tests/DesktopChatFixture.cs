@@ -42,6 +42,12 @@ internal sealed class DesktopChatFixture : IChatService
         return Task.FromResult(Snapshot(context));
     }
 
+    public Task<ChatSnapshot> ClearAsync(ChatContext context, CancellationToken cancellationToken)
+    {
+        Messages = [];
+        return Task.FromResult(Snapshot(context));
+    }
+
     public Task<ChatSnapshot> SendAsync(ChatContext context, string text, ChatIntent intent, Guid? proposalId, int? expectedRevision,
         CancellationToken cancellationToken)
     {

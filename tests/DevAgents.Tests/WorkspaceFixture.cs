@@ -26,6 +26,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     private readonly List<string> _recent = [];
 
+    private int _accountVerificationReads;
+
     public WorkspaceFixture(ILogger<WorkspaceService>? logger = null)
         : this(RepositoryPlatform.GitHub, logger)
     {
@@ -108,6 +110,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public byte[]? RepositoryAvatar { get; set; }
 
+    public TaskCompletionSource? RepositoryAvatarGate { get; set; }
+
     public bool IsConfigured { get; } = true;
 
     public string DeviceSignInToken { get; set; } = "fixture-token";
@@ -137,6 +141,14 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     public TaskCompletionSource IssueStarted { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public int Reads { get; private set; }
+
+    public int AccountVerificationReads
+    {
+        get
+        {
+            return Volatile.Read(ref _accountVerificationReads);
+        }
+    }
 
     public bool RejectCredentialSave { get; set; }
 
@@ -254,6 +266,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
     {
+        Interlocked.Increment(ref _accountVerificationReads);
         if (AccountVerificationFailure is { } failure)
         {
             throw failure;
@@ -285,7 +298,14 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token, in CancellationToken cancellationToken)
     {
-        return Task.FromResult(RepositoryAvatar);
+        return RepositoryAvatarGate is { } gate
+            ? ReadRepositoryAvatarAsync(gate, cancellationToken) : Task.FromResult(RepositoryAvatar);
+    }
+
+    private async Task<byte[]?> ReadRepositoryAvatarAsync(TaskCompletionSource gate, CancellationToken cancellationToken)
+    {
+        await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return RepositoryAvatar;
     }
 
     public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)

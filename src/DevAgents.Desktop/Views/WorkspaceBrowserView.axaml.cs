@@ -23,6 +23,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         InitializeComponent();
         PopupCoordinator.Register(ProjectConnectionPicker.Flyout);
         PopupCoordinator.Register(PrepareMenuButton.Flyout);
+        PopupCoordinator.Register(IssueDetailPrepareMenuButton.Flyout);
     }
 
     internal static bool CanOpenIssueUrl(Uri? url, ProjectObservation? project)

@@ -33,6 +33,12 @@ public sealed class ChatProjectStore : IChatProjectStore
         _root = Path.GetFullPath(root);
     }
 
+    public bool HasStoredConversation(Guid projectStateId, RepositoryIdentity project, string checkout)
+    {
+        return File.Exists(LocalPath(checkout)) || File.Exists(PreviousLocalPath(checkout))
+            || File.Exists(PathFor(projectStateId, project));
+    }
+
     public async Task<ChatProjectData> ReadProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {

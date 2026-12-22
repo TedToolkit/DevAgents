@@ -193,18 +193,21 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
     private static async Task<WorkspaceDocument> ReadProjectionAsync(string root, IReadOnlyList<GitCheckout> checkouts,
         CancellationToken cancellationToken)
     {
-        var projects = new List<ProjectRegistration>();
-        foreach (var checkout in checkouts.OrderBy(item => item.RelativePath, StringComparer.Ordinal))
+        var ordered = checkouts.OrderBy(item => item.RelativePath, StringComparer.Ordinal).ToArray();
+        var projects = new ProjectRegistration?[ordered.Length];
+        var options = new ParallelOptions()
         {
-            var registration = await RepositoryLocalProjectStore.ReadAsync(WorkspacePaths.Resolve(root, checkout.RelativePath),
-                checkout.RelativePath, cancellationToken).ConfigureAwait(false);
-            if (registration is not null)
-            {
-                projects.Add(registration);
-            }
-        }
+            CancellationToken = cancellationToken,
+            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
+        };
+        await Parallel.ForEachAsync(Enumerable.Range(0, ordered.Length), options, async (index, token) =>
+        {
+            var checkout = ordered[index];
+            projects[index] = await RepositoryLocalProjectStore.ReadAsync(WorkspacePaths.Resolve(root, checkout.RelativePath),
+                checkout.RelativePath, token).ConfigureAwait(false);
+        }).ConfigureAwait(false);
 
-        return CreateProjection(root, projects);
+        return CreateProjection(root, projects.OfType<ProjectRegistration>().ToArray());
     }
 
     private static WorkspaceDocument CreateProjection(string root, IReadOnlyList<ProjectRegistration> projects)

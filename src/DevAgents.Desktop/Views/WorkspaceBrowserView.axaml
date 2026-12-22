@@ -247,14 +247,21 @@
                                                                      MaxWidth="{Binding #IssueTitleButton.Bounds.Width}" />
                                             </Button>
                                             <WrapPanel Orientation="Horizontal" ItemSpacing="7" LineSpacing="4">
-                                                <TextBlock Text="{Binding Issue.Number, StringFormat='\#{0}'}" Classes="muted" FontWeight="SemiBold" VerticalAlignment="Center">
-                                                    <ToolTip.Tip>
+                                                <TextBlock x:Name="LocalIssueReference" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource PrototypeDetailTextBrush}" ToolTip.Tip="DevAgents"
+                                                           IsVisible="{Binding #LocalIssueReference.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                    <TextBlock.Text>
                                                         <MultiBinding Converter="{StaticResource IssueReference}">
                                                             <Binding Path="." />
                                                             <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ManagedIssues" />
                                                         </MultiBinding>
-                                                    </ToolTip.Tip>
+                                                    </TextBlock.Text>
                                                 </TextBlock>
+                                                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" ToolTip.Tip="{Binding Issue.Url}">
+                                                    <icons:MaterialIcon Kind="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).SelectedEntry.Icon}"
+                                                                        Width="14" Height="14" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
+                                                    <TextBlock Text="{Binding Issue.Number, StringFormat='\#{0}'}" Classes="muted" VerticalAlignment="Center" />
+                                                </StackPanel>
                                                 <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="author" CommandParameter="{Binding Issue.Author.Login}"
                                                         Click="FilterIssueMetadata" IsVisible="{Binding Issue.Author, Converter={x:Static ObjectConverters.IsNotNull}}">
                                                     <ToolTip.Tip>
@@ -448,114 +455,167 @@
             </TabControl>
         </Grid>
     </Grid>
-    <Grid x:Name="IssueDetailPage" IsVisible="{Binding IsIssueDetailOpen}" RowDefinitions="Auto,*" Margin="20,20,20,15" RowSpacing="18">
-        <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <Button x:Name="BackToIssuesButton" Classes="breadcrumb" HorizontalAlignment="Left"
-                        Command="{Binding CloseIssueDetailCommand}" Content="{DynamicResource Loc.Issues.BackToList}" />
-                <Button Grid.Column="1" Classes="breadcrumb" Click="OpenIssue" ToolTip.Tip="{Binding IssueDetailSource.Issue.Url}">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <TextBlock Text="{Binding IssueDetailNativeReference}" />
-                        <icons:MaterialIcon Kind="OpenInNew" Width="15" Height="15" />
-                    </StackPanel>
-                </Button>
-            </Grid>
+    <Grid x:Name="IssueDetailPage" IsVisible="{Binding IsIssueDetailOpen}" RowDefinitions="Auto,*" Margin="20,20,20,15" RowSpacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <views:MarkdownTitle x:Name="IssueDetailTitle" Markdown="{Binding IssueDetailSource.Issue.Title}"
-                                 FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
-        </StackPanel>
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="14">
-                <StackPanel Spacing="8">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="{DynamicResource Loc.Reviews.Author}" Classes="muted" />
-                        <TextBlock Text="{Binding IssueDetailSource.Issue.Author.Login}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <views:MarkdownDocumentView x:Name="IssueBodyMarkdown" Markdown="{Binding IssueDetailSource.Issue.Body}" BaseUri="{Binding IssueDetailSource.Issue.Url}" ScrollViewer.VerticalScrollBarVisibility="Disabled" />
-                    <ItemsControl ItemsSource="{Binding IssueDetailSource.Issue.Assignees}">
-                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="dto:NativeAccount">
-                            <TextBlock Text="{Binding Login}" Classes="muted" />
-                        </DataTemplate></ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock Text="{Binding IssueDetailSource.Issue.Milestone.Title}" Classes="muted" />
-                    <ItemsControl ItemsSource="{Binding IssueDetailSource.Issue.Labels}">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="dto:NativeLabel">
-                            <Border Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" CornerRadius="8" Padding="6,2" Margin="0,0,4,4">
-                                <TextBlock Text="{Binding Name}" Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
-                            </Border>
-                        </DataTemplate></ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-                <StackPanel Spacing="8">
-                    <TextBlock Text="{DynamicResource Loc.Issues.Discussion}" Classes="section" />
-                    <TextBlock Text="{Binding IssueDiscussionStatus}" Classes="muted" TextWrapping="Wrap" />
-                    <ItemsControl ItemsSource="{Binding DetailIssue.Discussion.Comments}">
-                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="dto:NativeIssueComment">
-                            <Border Classes="panel" Padding="9" Margin="0,0,0,6">
-                                <StackPanel Spacing="4">
-                                    <WrapPanel>
-                                        <TextBlock Text="{Binding Author.Login}" FontWeight="SemiBold" Margin="0,0,8,0" />
-                                        <TextBlock Text="{Binding UpdatedAt, StringFormat='{}{0:g}'}" Classes="muted" />
-                                    </WrapPanel>
-                                    <views:MarkdownDocumentView Markdown="{Binding Body}" BaseUri="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).IssueDetailSource.Issue.Url}" ScrollViewer.VerticalScrollBarVisibility="Disabled" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate></ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-                <Border Classes="panel" Padding="12">
+                                     FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <Button Grid.Column="1" x:Name="OpenIssueRepositoryButton" Classes="breadcrumb" Click="OpenIssue"
+                    VerticalAlignment="Top" Padding="5" ToolTip.Tip="{Binding IssueDetailSource.Issue.Url}"
+                    AutomationProperties.Name="{DynamicResource Loc.Issues.OpenNative}">
+                <icons:MaterialIcon Kind="{Binding SelectedEntry.Icon}" Width="20" Height="20" />
+            </Button>
+        </Grid>
+        <TabControl Grid.Row="1" x:Name="IssueDetailTabs" SelectedIndex="{Binding IssueDetailTab}"
+                    VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <TabItem Header="{DynamicResource Loc.Issues.DescriptionTab}">
+                <views:MarkdownDocumentView x:Name="IssueBodyMarkdown" Margin="0,9,0,0" Markdown="{Binding IssueDetailSource.Issue.Body}"
+                                            BaseUri="{Binding IssueDetailSource.Issue.Url}" />
+            </TabItem>
+            <TabItem Header="{DynamicResource Loc.Chat.TaskScope}">
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,9,0,0">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="{DynamicResource Loc.Issues.Definition}" Classes="section" />
-                        <TextBlock Text="{Binding IssueAnalysisStatus}" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding DetailIssue.Diagnostic}" TextWrapping="Wrap" Classes="muted" />
-                        <TextBlock Text="{Binding IssueAnalysisDiagnostic}" TextWrapping="Wrap" Classes="muted" />
-                        <TextBox x:Name="IssueAnalysisGuidance" Text="{Binding IssueAnalysisGuidance}" AcceptsReturn="True"
-                                 MinHeight="56" TextWrapping="Wrap" PlaceholderText="{DynamicResource Loc.Issues.AnalysisGuidance}" />
-                        <WrapPanel>
-                            <Button x:Name="AnalyzeIssueDefinitionButton" Command="{Binding AnalyzeIssueDefinitionCommand}"
-                                    IsEnabled="{Binding CanAnalyzeIssue}" Content="{DynamicResource Loc.Issues.AnalyzeDefinition}" Margin="0,0,6,4" />
-                            <Button x:Name="PrepareDetailIssueButton" Command="{Binding PrepareDetailIssueCommand}"
-                                    IsEnabled="{Binding CanPrepareDetailIssue}" Content="{DynamicResource Loc.Tasks.PrepareOnly}" Margin="0,0,6,4" />
-                            <Button x:Name="PrepareAndQueueDetailIssueButton" Command="{Binding PrepareAndQueueDetailIssueCommand}"
-                                    IsEnabled="{Binding CanPrepareDetailIssue}" Content="{DynamicResource Loc.Tasks.PrepareAndQueue}" Margin="0,0,6,4" />
-                        </WrapPanel>
-                        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IssueAnalysisBusy}" Height="3" />
-                        <ComboBox x:Name="IssueDefinitionHistoryPicker" ItemsSource="{Binding DetailIssue.Definitions}"
-                                  SelectedItem="{Binding ViewedIssueDefinition}" HorizontalAlignment="Stretch">
-                            <ComboBox.ItemTemplate><DataTemplate x:DataType="dto:IssueDefinition">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.DefinitionRevision}" />
-                                    <TextBlock Text="{Binding Version}" />
-                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <WrapPanel ItemSpacing="8" LineSpacing="5" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <suki:CircleProgressBar Width="18" Height="18" StrokeWidth="2.5" IsIndeterminate="{Binding IssueAnalysisBusy}"
+                                                            IsVisible="{Binding IssueAnalysisBusy}" />
+                                    <TextBlock Text="{Binding IssueAnalysisStatus}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                                 </StackPanel>
-                            </DataTemplate></ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <SelectableTextBlock x:Name="IssueDefinitionContent" Text="{Binding IssueDefinitionText}" TextWrapping="Wrap" />
+                                <ComboBox x:Name="IssueDefinitionHistoryPicker" ItemsSource="{Binding DetailIssue.Definitions}"
+                                          SelectedItem="{Binding ViewedIssueDefinition}" MinWidth="110"
+                                          IsVisible="{Binding DetailIssue.Current, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <ComboBox.ItemTemplate><DataTemplate x:DataType="dto:IssueDefinition">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.DefinitionRevision}" />
+                                            <TextBlock Text="{Binding Version}" />
+                                        </StackPanel>
+                                    </DataTemplate></ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </WrapPanel>
+                            <Button Grid.Column="1" x:Name="AnalyzeIssueDefinitionButton" Classes="primary"
+                                    Command="{Binding AnalyzeIssueDefinitionCommand}" IsEnabled="{Binding CanAnalyzeIssue}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <icons:MaterialIcon Kind="Creation" Width="16" Height="16" />
+                                    <TextBlock Text="{Binding IssueAnalyzeActionText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <TextBox x:Name="IssueAnalysisGuidance" Text="{Binding IssueAnalysisGuidance}" AcceptsReturn="True"
+                                 MinHeight="42" MaxHeight="120" TextWrapping="Wrap" PlaceholderText="{DynamicResource Loc.Issues.AnalysisGuidance}" />
+                        <TextBlock Text="{Binding DetailIssue.Diagnostic}" TextWrapping="Wrap" Classes="muted"
+                                   IsVisible="{Binding DetailIssue.Diagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Text="{Binding IssueAnalysisDiagnostic}" TextWrapping="Wrap" Foreground="{DynamicResource PrototypeDangerTextBrush}"
+                                   IsVisible="{Binding IssueAnalysisDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
-                </Border>
-                <StackPanel Spacing="7">
-                    <TextBlock Text="{DynamicResource Loc.Issues.LinkedTasks}" Classes="section" />
-                    <ItemsControl ItemsSource="{Binding IssueLinkedTasks}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="dto:TaskOverview">
-                                <Button Click="OpenTask" HorizontalAlignment="Left" ToolTip.Tip="{Binding Task.Current.Title}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="{Binding Task.Reference}" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding Task.Current.Title}" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding Status, Converter={StaticResource TaskPresentation}}" Classes="muted" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <SelectableTextBlock Text="{Binding IssueLinkedTaskText}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap" />
-                </StackPanel>
-                <Expander Header="{DynamicResource Loc.Issues.History}" IsExpanded="True">
-                    <SelectableTextBlock Text="{Binding IssueHistoryText}" TextWrapping="Wrap" />
-                </Expander>
-            </StackPanel>
-        </ScrollViewer>
+                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="18">
+                            <StackPanel Spacing="5" IsVisible="{Binding ViewedIssueDefinition, Converter={x:Static ObjectConverters.IsNull}}">
+                                <TextBlock Text="{DynamicResource Loc.Issues.NoDefinition}" Classes="section" />
+                                <TextBlock Text="{DynamicResource Loc.Issues.AnalysisExplain}" Classes="muted" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel x:Name="IssueDefinitionContent" Spacing="14"
+                                        IsVisible="{Binding ViewedIssueDefinition, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <views:MarkdownTitle Markdown="{Binding ViewedIssueDefinition.Title}" FontWeight="SemiBold" FontSize="19" TextWrapping="Wrap" />
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="{DynamicResource Loc.Tasks.Objective}" Classes="section" />
+                                    <SelectableTextBlock Text="{Binding ViewedIssueDefinition.Objective}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Spacing="5" IsVisible="{Binding ViewedIssueDefinition.Background, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                    <TextBlock Text="{DynamicResource Loc.Issues.Background}" Classes="section" />
+                                    <SelectableTextBlock Text="{Binding ViewedIssueDefinition.Background}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="{DynamicResource Loc.Tasks.Scope}" Classes="section" />
+                                    <SelectableTextBlock Text="{Binding IssueDefinitionScope}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="{DynamicResource Loc.Tasks.Constraints}" Classes="section" />
+                                    <SelectableTextBlock Text="{Binding IssueDefinitionConstraints}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{DynamicResource Loc.Issues.Requirements}" Classes="section" />
+                                    <ItemsControl x:Name="IssueRequirementsList" ItemsSource="{Binding IssueDefinitionRequirements}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:IssueRequirementItem">
+                                                <Border Classes="panel" Padding="12" Margin="0,0,0,8">
+                                                    <StackPanel Spacing="8">
+                                                        <WrapPanel ItemSpacing="8" LineSpacing="3">
+                                                            <TextBlock Text="{Binding Reference}" Classes="muted" FontWeight="SemiBold"
+                                                                       ToolTip.Tip="{Binding Requirement.Id}" />
+                                                            <TextBlock Text="{Binding KindText}" Classes="muted" />
+                                                            <StackPanel Orientation="Horizontal" Spacing="4"
+                                                                        IsVisible="{Binding Requirement.TargetBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                                <icons:MaterialIcon Kind="SourceBranch" Width="15" Height="15" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
+                                                                <TextBlock Text="{Binding Requirement.TargetBranch}" Classes="muted" ToolTip.Tip="{DynamicResource Loc.Tasks.Target}" />
+                                                            </StackPanel>
+                                                        </WrapPanel>
+                                                        <SelectableTextBlock Text="{Binding Requirement.Text}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{DynamicResource Loc.Tasks.AcceptanceCriteria}" Classes="muted" FontWeight="SemiBold" />
+                                                        <ItemsControl ItemsSource="{Binding Criteria}">
+                                                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="dto:IssueDefinitionCriterion">
+                                                                <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,3">
+                                                                    <StackPanel Spacing="4" ToolTip.Tip="{Binding Id}">
+                                                                        <SelectableTextBlock Text="{Binding Outcome}" TextWrapping="Wrap" />
+                                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                                                            <TextBlock Text="{DynamicResource Loc.Tasks.Proof}" Classes="muted" />
+                                                                            <SelectableTextBlock Grid.Column="1" Text="{Binding Proof}" TextWrapping="Wrap"
+                                                                                                 Foreground="{DynamicResource PrototypeDetailTextBrush}" />
+                                                                        </Grid>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </DataTemplate></ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="{DynamicResource Loc.Issues.OpenQuestions}" Classes="section" />
+                                    <SelectableTextBlock Text="{Binding IssueDefinitionQuestions}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Spacing="7" IsVisible="{Binding IssueLinkedTaskText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                <TextBlock Text="{DynamicResource Loc.Issues.LinkedTasks}" Classes="section" />
+                                <ItemsControl ItemsSource="{Binding IssueLinkedTasks}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="dto:TaskOverview">
+                                            <Button Classes="breadcrumb" Click="OpenTask" HorizontalAlignment="Left" ToolTip.Tip="{Binding Task.Current.Title}">
+                                                <WrapPanel ItemSpacing="6">
+                                                    <TextBlock Text="{Binding Task.Reference}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding Task.Current.Title}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Status, Converter={StaticResource TaskPresentation}}" Classes="muted" />
+                                                </WrapPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <SelectableTextBlock Text="{Binding IssueLinkedTaskText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Expander Header="{DynamicResource Loc.Issues.History}" IsVisible="{Binding IssueHistoryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                <SelectableTextBlock Text="{Binding IssueHistoryText}" TextWrapping="Wrap" />
+                            </Expander>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8" MinHeight="36">
+                        <TextBlock Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" x:Name="IssueDetailPrepareMenuButton" Classes="primary" IsEnabled="{Binding CanPrepareDetailIssue}">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <TextBlock Text="{DynamicResource Loc.Tasks.PrepareMenu}" />
+                                <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <MenuFlyout Placement="TopEdgeAlignedRight">
+                                    <MenuItem x:Name="PrepareAndQueueDetailIssueButton" Header="{DynamicResource Loc.Tasks.PrepareAndQueue}" Command="{Binding PrepareAndQueueDetailIssueCommand}" IsEnabled="{Binding CanPrepareDetailIssue}" />
+                                    <MenuItem x:Name="PrepareDetailIssueButton" Header="{DynamicResource Loc.Tasks.PrepareOnly}" Command="{Binding PrepareDetailIssueCommand}" IsEnabled="{Binding CanPrepareDetailIssue}" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+                </Grid>
+            </TabItem>
+        </TabControl>
     </Grid>
     </Panel>
 </UserControl>

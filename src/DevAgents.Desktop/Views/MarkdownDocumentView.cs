@@ -16,8 +16,6 @@ internal sealed class MarkdownDocumentView : MarkdownViewer
 {
     public MarkdownDocumentView()
     {
-        IsVirtualizationEnabled = false;
-        IsLazyRenderingEnabled = false;
         AreTaskListsInteractive = false;
         UrlTransform = TransformUrl;
         LinkClicked += OpenLink;

@@ -151,6 +151,11 @@ internal sealed class CommandLineApplicationTests
             return Task.FromResult(new ChatSnapshot(context, [], [decision,], [decision,], false));
         }
 
+        public Task<ChatSnapshot> ClearAsync(ChatContext context, CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("The CLI must not clear a conversation.");
+        }
+
         public Task<ChatSnapshot> DecideAsync(ChatContext context, Guid proposalId, int revision, bool approve,
             CancellationToken cancellationToken)
         {
