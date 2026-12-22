@@ -38,6 +38,9 @@ internal sealed class WorkspaceOpeningTests
         await fixture.Service.ConnectAsync("fixture-token", true, null, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(1);
         await Assert.That(fixture.Service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        await Assert.That(fixture.ChoiceReads).IsEqualTo(0);
+        await Assert.That(fixture.Service.State.Projects[0].Issues.Choices.Labels.Single().Name).IsEqualTo("bug");
+        await Assert.That(fixture.Service.State.Projects[0].Issues.Choices.Assignees.Single().Login).IsEqualTo("owner");
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(1);
@@ -192,9 +195,91 @@ internal sealed class WorkspaceOpeningTests
     }
 
     [Test]
+    public async Task OpeningRecoversEveryProjectBoundToRemovedConnectionWithoutSelectingProjectsAsync()
+    {
+        using var fixture = new WorkspaceFixture()
+        {
+            DiscoveredCheckouts =
+            [
+                new("repo", [new("origin", "owner/repo"),]),
+                new("other", [new("origin", "owner/other"),]),
+            ],
+        };
+        fixture.RepositoryByName = (name, _) => fixture.Repository with
+        {
+            Id = name == "owner/repo" ? 42 : 43,
+            FullName = name,
+            Description = name,
+        };
+        fixture.RepositoryById = id => fixture.RepositoryByName(id == 42 ? "owner/repo" : "owner/other", "");
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("old-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var prior = fixture.Service.State.Projects.Select(project => project.Registration).ToArray();
+        await Assert.That(prior.Length).IsEqualTo(2);
+        var removed = prior[0].ConnectionId;
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RemoveConnectionAsync(removed, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("new-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var replacement = fixture.Service.State.Connections.Single().Connection.Id;
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.DiscoverAsync(CancellationToken.None).ConfigureAwait(false);
+        var recovered = fixture.Service.State.Projects;
+        await Assert.That(recovered.Select(project => project.Registration.ProjectStateId))
+            .IsEquivalentTo(prior.Select(project => project.ProjectStateId));
+        await Assert.That(recovered.All(project => project.Registration.ConnectionId == replacement
+            && project.Issues.State == IssueSyncState.Fresh && project.Issues.Issues.Count > 0
+            && project.Presentation?.Description == project.Registration.LastKnownFullName)).IsTrue();
+    }
+
+    [Test]
+    public async Task BackgroundAttachmentPublishesAllRepositoryDescriptionsBeforeInitialIssueReadsAsync()
+    {
+        using var fixture = new WorkspaceFixture()
+        {
+            DiscoveredCheckouts =
+            [
+                new("repo", [new("origin", "owner/repo"),]),
+                new("other", [new("origin", "owner/other"),]),
+            ],
+        };
+        fixture.RepositoryByName = (name, _) => fixture.Repository with
+        {
+            Id = name == "owner/repo" ? 42 : 43,
+            FullName = name,
+            Description = name,
+            AvatarUrl = new("https://example.com/avatar.png"),
+        };
+        fixture.RepositoryById = id => fixture.RepositoryByName(id == 42 ? "owner/repo" : "owner/other", "");
+        fixture.RepositoryAvatar = new byte[] { 1, 2, 3, };
+        fixture.IssueGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await fixture.Service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            await fixture.IssueStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(2);
+            await Assert.That(fixture.Service.State.Projects.All(project => project.Presentation?.Description
+                == project.Registration.LastKnownFullName)).IsTrue();
+        }
+        finally
+        {
+            fixture.IssueGate.TrySetResult();
+            await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        var before = fixture.AccountVerificationReads;
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.AccountVerificationReads - before).IsEqualTo(1);
+        await Assert.That(fixture.Service.State.Projects.All(project => project.Issues.State == IssueSyncState.Fresh)).IsTrue();
+    }
+
+    [Test]
     public async Task OpeningWorkspaceFinishesBeforeIssueSynchronizationAsync()
     {
         using var fixture = new WorkspaceFixture();
+        fixture.Repository = fixture.Repository with { Description = "Metadata before Issues", };
         await fixture.RegisterAsync().ConfigureAwait(false);
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
 
@@ -207,10 +292,14 @@ internal sealed class WorkspaceOpeningTests
         await fixture.IssueStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(1);
         await Assert.That(fixture.Service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Pending);
+        await Assert.That(fixture.Service.State.Projects[0].Presentation?.Description).IsEqualTo("Metadata before Issues");
 
         gate.TrySetResult();
         await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        await Assert.That(fixture.ChoiceReads).IsEqualTo(0);
+        await Assert.That(fixture.Service.State.Projects[0].Issues.Choices.Labels.Single().Name).IsEqualTo("bug");
+        await Assert.That(fixture.Service.State.Projects[0].Issues.Choices.Assignees.Single().Login).IsEqualTo("owner");
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -218,6 +307,19 @@ internal sealed class WorkspaceOpeningTests
     public async Task ReopeningWorkspaceHydratesCachedObservationsBeforeNetworkRefreshAsync()
     {
         using var fixture = new WorkspaceFixture();
+        fixture.Repository = fixture.Repository with
+        {
+            Description = "Cached repository metadata",
+            AvatarUrl = new("https://example.com/avatar.png"),
+        };
+        fixture.RepositoryAvatar = new byte[] { 1, 2, 3, };
+        var native = fixture.Issues.Single() with
+        {
+            CreatedAt = DateTimeOffset.UnixEpoch,
+            Fields = [new(21, "Priority", "single_select", "Medium", "yellow"),],
+        };
+        fixture.Issues = [native,];
+        var originalAvatar = fixture.RepositoryAvatar;
         var cacheDir = Path.Combine(fixture.Root, "cache");
         using var cache = new DevAgents.Infrastructure.Workspaces.WorkspaceCacheStore(cacheDir);
         using var service = new WorkspaceService(
@@ -230,22 +332,62 @@ internal sealed class WorkspaceOpeningTests
         var identity = await service.RegisterAsync(fixture.Checkout, "origin",
             service.State.Connections[0].Connection.Id, false, CancellationToken.None).ConfigureAwait(false);
         await service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        var avatarDeadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (service.State.Projects[0].Presentation?.Avatar is null && DateTimeOffset.UtcNow < avatarDeadline)
+        {
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        await Assert.That(service.State.Projects[0].Presentation?.Avatar).IsNotNull();
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
 
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.IssueGate = gate;
         fixture.IssueStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.RepositoryAvatar = new byte[] { 4, 5, 6, };
+        fixture.RepositoryAvatarGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.DiscoveryStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.DiscoveryGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var reopening = service.OpenAsync(fixture.Root, CancellationToken.None);
+        try
+        {
+            await fixture.DiscoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            var preview = service.State.Projects.Single();
+            await Assert.That(preview.IsStartupPreview).IsTrue();
+            await Assert.That(service.State.Manifest).IsNull();
+            await Assert.That(preview.Presentation?.Avatar?.ToArray()).IsEquivalentTo(originalAvatar);
+            await Assert.That(preview.Issues.Issues.Count).IsEqualTo(1);
+            await Assert.That(preview.Issues.Issues[0].Issue.Fields).IsEquivalentTo(native.Fields);
+            await Assert.That(preview.Issues.Issues[0].Issue.CreatedAt).IsEqualTo(native.CreatedAt);
+        }
+        finally
+        {
+            fixture.DiscoveryGate.TrySetResult();
+        }
+
+        await reopening.ConfigureAwait(false);
         var hydrated = service.State.Projects[0];
+        await Assert.That(hydrated.IsStartupPreview).IsFalse();
         await Assert.That(hydrated.Guidance).IsNotNull();
         await Assert.That(hydrated.Guidance!.RevisionAvailable).IsTrue();
         await Assert.That(hydrated.Issues.State).IsEqualTo(IssueSyncState.Stale);
         await Assert.That(hydrated.Issues.Issues.Count).IsEqualTo(1);
         await Assert.That(hydrated.Issues.Issues[0].Issue.Title).IsEqualTo("Work");
+        await Assert.That(hydrated.Presentation?.Description).IsEqualTo("Cached repository metadata");
+        await Assert.That(hydrated.Presentation?.Avatar?.ToArray()).IsEquivalentTo(originalAvatar);
 
+        fixture.RepositoryAvatarGate.TrySetResult();
         gate.TrySetResult();
         await service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        avatarDeadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (service.State.Projects[0].Presentation?.Avatar?.Span.SequenceEqual(fixture.RepositoryAvatar) != true
+            && DateTimeOffset.UtcNow < avatarDeadline)
+        {
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        await Assert.That(service.State.Projects[0].Presentation?.Avatar?.ToArray()).IsEquivalentTo(fixture.RepositoryAvatar);
         await Assert.That(service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Fresh);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }

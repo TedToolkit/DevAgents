@@ -28,6 +28,8 @@ namespace DevAgents.Desktop.ViewModels;
     Justification = "Activated by generated dependency injection registration.")]
 internal sealed partial class WorkspaceViewModel : ObservableObject
 {
+    private const double MINIMUM_CONTENT_WIDTH = 360;
+
     private readonly IRepositoryService _repositories;
 
     private readonly IChatService _chat;
@@ -38,6 +40,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private readonly IAppearanceService _appearance;
 
+    private bool _hasProjectBreadcrumb;
+
     private bool _applyingState;
 
     private bool _applyingAppearance;
@@ -47,6 +51,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private bool _hasInspectedRepository;
 
     private bool _stopping;
+
+    private double _workspaceSurfaceWidth;
 
     private Task? _preferenceSave;
 
@@ -72,8 +78,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         Browser.NavigationActivated += (_, _) => ClearSecondaryViews();
         Browser.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
-                or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen))
+            var projectPresenceChanged = _hasProjectBreadcrumb != Browser.HasProject;
+            _hasProjectBreadcrumb = Browser.HasProject;
+            if (projectPresenceChanged || args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
+                or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen)
+                or nameof(Browser.IsIssueDetailOpen) or nameof(Browser.IssueDetailReference) or nameof(Browser.IssueDetailNativeReference)
+                or nameof(Browser.SelectedProjectTab) or nameof(Browser.IssueDetailTab))
             {
                 OnPropertyChanged(nameof(HeaderBreadcrumbs));
             }
@@ -242,6 +252,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial double NavigationPaneLength { get; set; } = 270;
 
     [ObservableProperty]
+    public partial bool ShowChat { get; set; } = true;
+
+    [ObservableProperty]
+    public partial double ChatPaneLength { get; set; } = 390;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowTasks))]
     [NotifyPropertyChangedFor(nameof(HeaderBreadcrumbs))]
     public partial bool ShowRepository { get; set; }
@@ -267,7 +283,57 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     public void ResizeNavigation(double delta)
     {
-        NavigationPaneLength = Math.Clamp(NavigationPaneLength + delta, 180, 520);
+        var limit = PaneWidthLimit(180, 520, ShowChat ? ChatPaneLength : 0);
+        NavigationPaneLength = Math.Clamp(NavigationPaneLength + delta, 180, limit);
+    }
+
+    public void ResizeChat(double delta)
+    {
+        var limit = PaneWidthLimit(280, 680, ShowNavigation ? NavigationPaneLength : 0);
+        ChatPaneLength = Math.Clamp(ChatPaneLength + delta, 280, limit);
+    }
+
+    internal void SetWorkspaceSurfaceWidth(double width)
+    {
+        if (width <= 0)
+        {
+            return;
+        }
+
+        _workspaceSurfaceWidth = width;
+        ConstrainPaneWidths();
+    }
+
+    partial void OnShowNavigationChanged(bool value)
+    {
+        ConstrainPaneWidths();
+    }
+
+    partial void OnShowChatChanged(bool value)
+    {
+        ConstrainPaneWidths();
+    }
+
+    private void ConstrainPaneWidths()
+    {
+        if (ShowNavigation)
+        {
+            NavigationPaneLength = Math.Min(NavigationPaneLength, PaneWidthLimit(180, 520, ShowChat ? 280 : 0));
+        }
+
+        if (!ShowChat)
+        {
+            return;
+        }
+
+        ChatPaneLength = Math.Min(ChatPaneLength, PaneWidthLimit(280, 680, ShowNavigation ? NavigationPaneLength : 0));
+    }
+
+    private double PaneWidthLimit(double minimum, double maximum, double otherPaneWidth)
+    {
+        return _workspaceSurfaceWidth > 0
+            ? Math.Clamp(_workspaceSurfaceWidth - MINIMUM_CONTENT_WIDTH - otherPaneWidth, minimum, maximum)
+            : maximum;
     }
 
     public string WorkspaceTitle
@@ -308,6 +374,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 {
                     ClearSecondaryViews();
                     Browser.SelectEntryCommand.Execute(entry);
+                    Browser.SelectedProjectTab = 0;
                 }
                 ));
             }
@@ -319,6 +386,28 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             else if (ShowRepository)
             {
                 crumbs.Add((Localization.Menu.Repository, null));
+            }
+            else if (Browser.HasProject)
+            {
+                var tab = Browser.SelectedProjectTab switch
+                {
+                    0 => Localization.Issues.Tab,
+                    1 => Localization.Nav.Tasks,
+                    2 => Localization.Nav.Reviews,
+                    3 => Localization.ProjectSettings.Tab,
+                    4 => Localization.Setup.Tab,
+                    _ => null,
+                };
+                if (tab is not null)
+                {
+                    crumbs.Add((tab, Browser.IsIssueDetailOpen ? () => Browser.CloseIssueDetailCommand.Execute(null) : null));
+                }
+
+                if (Browser.IsIssueDetailOpen)
+                {
+                    crumbs.Add((Browser.DetailIssue?.Reference ?? Browser.IssueDetailNativeReference, () => Browser.IssueDetailTab = 0));
+                    crumbs.Add((Browser.IssueDetailTab == 1 ? Localization.Chat.TaskScope : Localization.Issues.DescriptionTab, null));
+                }
             }
 
             if (crumbs.Count == 0)
@@ -335,6 +424,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private void ToggleNavigation()
     {
         ShowNavigation = !ShowNavigation;
+    }
+
+    [RelayCommand]
+    private void ToggleChat()
+    {
+        ShowChat = !ShowChat;
     }
 
     [RelayCommand]
@@ -454,6 +549,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             ClarifyPreparationCommand, AnalyzeIssueFromChatCommand, ApproveDecisionCommand, RejectDecisionCommand,
             RetryDecisionCommand, RefreshChatCommand,
             OpenPendingDecisionCommand, Browser.AnalyzeIssueDefinitionCommand, Browser.OpenObjectReferenceCommand,
+            Browser.DiscoverCommand, Browser.RefreshCommand, Browser.ConfigureRemoteCommand, Browser.LinkRepositoryCommand,
+            Browser.ConnectCommand, Browser.ReconnectCommand, Browser.RenameConnectionCommand, Browser.RemoveConnectionCommand,
+            Browser.ChooseProjectConnectionCommand,
+            Browser.RelinkCommand, Browser.RemoveCommand, Browser.PrepareOnlyCommand, Browser.PrepareAndQueueCommand,
+            Browser.RetryPreparationCommand, Browser.QueueTaskCommand, Browser.PrepareDetailIssueCommand,
+            Browser.PrepareAndQueueDetailIssueCommand,
         };
         foreach (var command in commands)
         {
@@ -720,11 +821,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         CanSignIn = false;
     }
 
-    private static bool IsRuntimeCheckFailure(Exception exception)
+    internal static bool IsRuntimeCheckFailure(Exception exception)
     {
         return exception is IOException or InvalidOperationException or UnauthorizedAccessException or ArgumentException
             or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or NotSupportedException or TimeoutException
-            or OperationCanceledException;
+            or OperationCanceledException or EntryPointNotFoundException or DllNotFoundException;
     }
 
     [RelayCommand(IncludeCancelCommand = true)]

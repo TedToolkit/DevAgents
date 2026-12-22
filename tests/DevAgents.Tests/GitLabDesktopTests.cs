@@ -6,6 +6,8 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -102,7 +104,8 @@ internal sealed class GitLabDesktopTests
                 fixture.Service.StateChanged += changed;
                 try
                 {
-                    browser.FindControl<ComboBox>("ProjectConnectionSelector")!.SelectedItem = second;
+                    await Assert.That(browser.FindControl<ComboBox>("ProjectConnectionSelector")).IsNull();
+                    await model.ChooseProjectConnectionCommand.ExecuteAsync(second).ConfigureAwait(true);
                     await rebound.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
                 }
                 finally
@@ -111,6 +114,49 @@ internal sealed class GitLabDesktopTests
                 }
 
                 await Assert.That(fixture.Service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(second.Connection.Id);
+                var tabs = browser.FindControl<TabControl>("ProjectTabs")!;
+                var picker = browser.FindControl<Button>("ProjectConnectionPicker")!;
+                var flyout = (Flyout)picker.Flyout!;
+                flyout.ShowAt(picker);
+                Dispatcher.UIThread.RunJobs();
+                var popup = (StackPanel)((Border)flyout.Content!).Child!;
+                var search = popup.Children.OfType<TextBox>().Single();
+                var choices = (ItemsControl)popup.Children.OfType<ScrollViewer>().Single().Content!;
+                search.Text = "no-matching-account";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(choices.ItemCount).IsEqualTo(0);
+                search.Text = fixture.GitLabProvider.AccountLogin;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(choices.ItemCount).IsEqualTo(2);
+                var remaining = model.FilteredProjectConnections.Single(item => item.Connection.Id == original);
+                flyout.Hide();
+                await model.ChooseProjectConnectionCommand.ExecuteAsync(remaining).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.HasConnectedProject).IsTrue();
+                await Assert.That(model.HeaderConnection!.Connection.Id).IsEqualTo(original);
+                await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => item.IsEnabled)).IsTrue();
+
+                await fixture.Service.RemoveConnectionAsync(second.Connection.Id, CancellationToken.None).ConfigureAwait(true);
+                await fixture.Service.RemoveConnectionAsync(original, CancellationToken.None).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.HasConnectedProject).IsFalse();
+                await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => !item.IsEnabled)).IsTrue();
+
+                fixture.GitLabProvider.DeniedRepositoryToken = "blocked-scope";
+                await fixture.Service.ConnectAsync("blocked-scope", true, null, CancellationToken.None, null,
+                    RepositoryPlatform.GitLab, "http://192.168.1.10:8080").ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await fixture.GitLabProvider.DeniedRepositoryRead.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await Assert.That(model.HasConnectedProject).IsFalse();
+
+                await fixture.Service.ConnectAsync("accessible-scope", true, null, CancellationToken.None, null,
+                    RepositoryPlatform.GitLab, "http://192.168.1.10:8080").ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.HasConnectedProject).IsTrue();
+                await Assert.That(model.HeaderConnection!.Connection.Id)
+                    .IsEqualTo(model.ProjectConnections[^1].Connection.Id);
+                await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => item.IsEnabled)).IsTrue();
             }
             finally
             {
@@ -138,6 +184,7 @@ internal sealed class GitLabDesktopTests
             try
             {
                 Dispatcher.UIThread.RunJobs();
+                model.NewConnectionCommand.Execute(null);
                 model.ConnectionProvider = RepositoryPlatform.GitLab;
                 await Assert.That(model.IsConnectionGitLab).IsTrue();
                 model.ConnectionServerAddress = "http://192.168.1.10:8080/gitlab";
@@ -200,6 +247,14 @@ internal sealed class GitLabDesktopTests
         [
             new("Lilith", [new("origin", "robimweld/lilith", null, "http://gitlab.roboticplus.com:2022/robimweld/lilith.git"),]),
         ];
+        fixture.GitLabProvider.Repository = fixture.GitLabProvider.Repository with
+        {
+            FullName = "robimweld/lilith",
+            Description = "Robotic welding software",
+            AvatarUrl = new("https://example.com/avatar.png"),
+        };
+        fixture.GitLabProvider.Avatar = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVxkAAAAASUVORK5CYII=");
         fixture.GitLabProvider.Issues =
         [
             new(6501, 49, "Fix weld seam", "Body detail",
@@ -234,30 +289,44 @@ internal sealed class GitLabDesktopTests
                 await Assert.That(model.IsBusy).IsFalse();
 
                 await Assert.That(model.SelectedProject).IsNotNull();
-                await Assert.That(model.VisibleIssues.Count).IsEqualTo(0);
-                await Assert.That(model.IssueStatus).Contains("0/1", StringComparison.Ordinal);
+                await Assert.That(model.ScopeTitle).IsEqualTo("lilith");
+                await Assert.That(model.SelectedEntry!.Description).IsEqualTo("Robotic welding software");
+                var avatarDeadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (model.SelectedProject?.Presentation?.Avatar is null && DateTimeOffset.UtcNow < avatarDeadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
 
-                model.CandidatesOnly = false;
-                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.SelectedProject!.Presentation!.Avatar!.Value.ToArray())
+                    .IsEquivalentTo(fixture.GitLabProvider.Avatar!);
+                await Assert.That(browser.FindControl<TextBlock>("ProjectDescriptionText")!.Text).IsEqualTo("Robotic welding software");
+                await Assert.That(browser.FindControl<Image>("ProjectAvatarImage")!.Source).IsNotNull();
+                await Assert.That(model.SelectedRepositoryUrl).IsEqualTo(new Uri("http://gitlab.roboticplus.com:2022/robimweld/lilith"));
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
-                await Assert.That(model.SelectedIssue).IsSameReferenceAs(model.VisibleIssues[0]);
-                await Assert.That(model.IssueStatus).Contains("1/1", StringComparison.Ordinal);
+                await Assert.That(model.VisibleIssues[0].IsCandidate).IsTrue();
+                await Assert.That(model.SelectedIssue).IsNull();
+                var originalRow = model.VisibleIssues[0];
+                await Assert.That(model.IssueStatus).IsEmpty();
 
                 await model.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(busyObserved).IsFalse();
 
-                var issueList = browser.FindControl<ListBox>("IssueList")!;
-                var titleText = issueList.GetVisualDescendants().OfType<TextBlock>()
-                    .FirstOrDefault(block => string.Equals(block.Text, "Fix weld seam", StringComparison.Ordinal));
-                await Assert.That(titleText).IsNotNull();
-                var titlePanel = titleText!.Parent as StackPanel;
-                await Assert.That(titlePanel).IsNotNull();
-                await Assert.That(Grid.GetColumn(titlePanel!)).IsEqualTo(1);
-
-                var detailBody = browser.GetVisualDescendants().OfType<SelectableTextBlock>()
-                    .FirstOrDefault(block => string.Equals(block.Text, "Body detail", StringComparison.Ordinal));
-                await Assert.That(detailBody).IsNotNull();
+                await Assert.That(model.VisibleIssues[0]).IsSameReferenceAs(originalRow);
+                var issueList = browser.FindControl<ItemsControl>("IssueList")!;
+                var titleText = issueList.GetVisualDescendants().OfType<MarkdownTitle>().Single();
+                await Assert.That(titleText.Markdown).IsEqualTo("Fix weld seam");
+                await Assert.That(titleText.Inlines!.OfType<Run>().Any(run => run.Text == "Fix weld seam")).IsTrue();
+                await Assert.That(model.ProjectRefreshTooltip).DoesNotContain("no previous refresh");
+                var issueTitle = issueList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueTitleButton");
+                issueTitle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsTrue();
+                window.UpdateLayout();
+                var detailBody = browser.FindControl<MarkdownDocumentView>("IssueBodyMarkdown")!;
+                await Assert.That(detailBody.Markdown).IsEqualTo("Body detail");
+                await Assert.That(detailBody.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(block => block.Classes.Contains("markdown-paragraph"))).IsTrue();
             }
             finally
             {

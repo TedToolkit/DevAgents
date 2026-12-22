@@ -42,7 +42,7 @@ internal sealed class WorkspaceDesktopTests
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
                 await Assert.That(model.VisibleIssues[0].Issue.Title).IsEqualTo("Work");
                 await Assert.That(browser.FindControl<TabControl>("ProjectTabs")!.Items.Count).IsEqualTo(5);
-                await Assert.That(browser.FindControl<ListBox>("IssueList")!.ItemCount).IsEqualTo(1);
+                await Assert.That(browser.FindControl<ItemsControl>("IssueList")!.ItemCount).IsEqualTo(1);
                 model.Search = "missing";
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(0);
             }

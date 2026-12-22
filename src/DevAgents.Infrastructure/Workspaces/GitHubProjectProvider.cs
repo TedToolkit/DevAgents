@@ -82,8 +82,20 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         return ReadAsync(apiBaseUri, token, "read the signed-in account", async client =>
         {
             var user = await client.User.Current().ConfigureAwait(false);
-            return new NativeAccount(user.Id, user.Login);
+            return new NativeAccount(user.Id, user.Login)
+            {
+                DisplayName = user.Name,
+                AvatarUrl = Uri.TryCreate(user.AvatarUrl, UriKind.Absolute, out var avatar) ? avatar : null,
+            };
         }, cancellationToken);
+    }
+
+    public Task<byte[]?> ReadAccountAvatarAsync(Uri apiBaseUri, NativeAccount account, string token, in CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentNullException.ThrowIfNull(account);
+        return apiBaseUri == (_endpoint ?? ProviderEndpoints.GitHubApiBaseUri)
+            ? ProjectAvatarReader.ReadGitHubAccountAsync(account.AvatarUrl, cancellationToken) : Task.FromResult<byte[]?>(null);
     }
 
     public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
@@ -100,6 +112,14 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             async client => Map(await client.Repository.Get(id).ConfigureAwait(false)), cancellationToken);
     }
 
+    public Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token, in CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentNullException.ThrowIfNull(repository);
+        return apiBaseUri == (_endpoint ?? ProviderEndpoints.GitHubApiBaseUri)
+            ? ProjectAvatarReader.ReadGitHubAsync(apiBaseUri, repository, token, cancellationToken) : Task.FromResult<byte[]?>(null);
+    }
+
     public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
     {
         return ReadAsync(apiBaseUri, token, "read the target branch", async client =>
@@ -111,11 +131,30 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
 
     public Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
+        return ListIssuesCoreAsync(apiBaseUri, id, token, ItemStateFilter.All, cancellationToken);
+    }
+
+    public async IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamOpenIssuesAsync(Uri apiBaseUri, long id, string token,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var issues = await ListIssuesCoreAsync(apiBaseUri, id, token, ItemStateFilter.Open, cancellationToken).ConfigureAwait(false);
+        if (issues.Count > 0)
+        {
+            yield return issues;
+        }
+    }
+
+    private Task<IReadOnlyList<NativeIssue>> ListIssuesCoreAsync(Uri apiBaseUri, long id, string token, ItemStateFilter state,
+        in CancellationToken cancellationToken)
+    {
         return ReadAsync<IReadOnlyList<NativeIssue>>(apiBaseUri, token, "list Issues", async client =>
         {
-            var issues = await client.Issue.GetAllForRepository(id, new RepositoryIssueRequest() { State = ItemStateFilter.All, })
+            var request = new RepositoryIssueRequest() { State = state, };
+            var issues = await new ApiConnection(client.Connection)
+                .GetAll<GitHubIssue>(ApiUrls.Issues(id), request.ToParametersDictionary(), new ApiOptions() { PageSize = 100, })
                 .ConfigureAwait(false);
-            return issues.Where(item => item.PullRequest is null).Select(Map).ToArray();
+            return issues.Where(item => item.PullRequest is null && (state != ItemStateFilter.Open || item.State == "open"))
+                .Select(Map).ToArray();
         }, cancellationToken);
     }
 
@@ -248,12 +287,17 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
 
     private static NativeRepository Map(Repository repository)
     {
-        return new(repository.Id, repository.Owner.Id, repository.FullName, repository.DefaultBranch, repository.HasIssues);
+        return new(repository.Id, repository.Owner.Id, repository.FullName, repository.DefaultBranch, repository.HasIssues,
+            repository.Description, Uri.TryCreate(repository.Owner.AvatarUrl, UriKind.Absolute, out var avatar) ? avatar : null);
     }
 
     private static NativeAccount Map(User user)
     {
-        return new(user.Id, user.Login);
+        return new(user.Id, user.Login)
+        {
+            DisplayName = user.Name,
+            AvatarUrl = Uri.TryCreate(user.AvatarUrl, UriKind.Absolute, out var avatar) ? avatar : null,
+        };
     }
 
     private static NativeLabel Map(Label label)
@@ -272,6 +316,125 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             issue.State.Value == ItemState.Open ? "open" : "closed",
             issue.StateReason?.StringValue, issue.Assignees.Select(Map).ToArray(), issue.Labels.Select(Map).ToArray(),
             issue.Milestone is { } milestone ? Map(milestone) : null, issue.UpdatedAt ?? issue.CreatedAt,
-            issue.User is { } user ? Map(user) : null);
+            issue.User is { } user ? Map(user) : null)
+        { CreatedAt = issue.CreatedAt != default ? issue.CreatedAt : null, };
+    }
+
+    private static NativeIssue Map(GitHubIssue issue)
+    {
+        return new(issue.Id, issue.Number, issue.Title, issue.Body, new Uri(issue.HtmlUrl),
+            issue.State == "open" ? "open" : "closed", issue.StateReason,
+            (issue.Assignees ?? Array.Empty<User>()).Select(Map).ToArray(), (issue.Labels ?? Array.Empty<Label>()).Select(Map).ToArray(),
+            issue.Milestone is { } milestone ? Map(milestone) : null, issue.UpdatedAt ?? issue.CreatedAt,
+            issue.User is { } user ? Map(user) : null)
+        {
+            IssueType = issue.Type?.Name,
+            IssueTypeColor = issue.Type?.Color,
+            Fields = MapFields(issue.IssueFieldValues),
+            CreatedAt = issue.CreatedAt != default ? issue.CreatedAt : null,
+        };
+    }
+
+    private static List<NativeIssueField>? MapFields(GitHubIssueField[]? fields)
+    {
+        var result = new List<NativeIssueField>();
+        foreach (var field in fields ?? Array.Empty<GitHubIssueField>())
+        {
+            if (field.IssueFieldId <= 0 || string.IsNullOrWhiteSpace(field.IssueFieldName))
+            {
+                continue;
+            }
+
+            GitHubIssueFieldOption[]? options = field.DataType switch
+            {
+                "single_select" => field.SingleSelectOption is { } option ? [option,] : [],
+                "multi_select" => field.MultiSelectOptions ?? Array.Empty<GitHubIssueFieldOption>(),
+                _ => null,
+            };
+            if (options is not null)
+            {
+                result.AddRange(options.Where(option => !string.IsNullOrWhiteSpace(option.Name))
+                    .Select(option => new NativeIssueField(field.IssueFieldId, field.IssueFieldName,
+                        field.DataType, option.Name, option.Color)));
+                continue;
+            }
+
+            var value = field.Value switch
+            {
+                string text => text,
+                IFormattable number when field.DataType == "number" => number.ToString(null, CultureInfo.InvariantCulture),
+                _ => null,
+            };
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                result.Add(new(field.IssueFieldId, field.IssueFieldName, field.DataType, value));
+            }
+        }
+
+        return result.Count > 0 ? result : null;
+    }
+
+    internal sealed class GitHubIssue
+    {
+        public long Id { get; set; }
+
+        public int Number { get; set; }
+
+        public string Title { get; set; } = "";
+
+        public string? Body { get; set; }
+
+        public string HtmlUrl { get; set; } = "";
+
+        public string State { get; set; } = "";
+
+        public string? StateReason { get; set; }
+
+        public User[]? Assignees { get; set; }
+
+        public Label[]? Labels { get; set; }
+
+        public Milestone? Milestone { get; set; }
+
+        public DateTimeOffset? UpdatedAt { get; set; }
+
+        public DateTimeOffset CreatedAt { get; set; }
+
+        public User? User { get; set; }
+
+        public PullRequest? PullRequest { get; set; }
+
+        public GitHubIssueType? Type { get; set; }
+
+        public GitHubIssueField[]? IssueFieldValues { get; set; }
+    }
+
+    internal sealed class GitHubIssueField
+    {
+        public long IssueFieldId { get; set; }
+
+        public string IssueFieldName { get; set; } = "";
+
+        public string DataType { get; set; } = "";
+
+        public object? Value { get; set; }
+
+        public GitHubIssueFieldOption? SingleSelectOption { get; set; }
+
+        public GitHubIssueFieldOption[]? MultiSelectOptions { get; set; }
+    }
+
+    internal sealed class GitHubIssueFieldOption
+    {
+        public string Name { get; set; } = "";
+
+        public string? Color { get; set; }
+    }
+
+    internal sealed class GitHubIssueType
+    {
+        public string? Name { get; set; }
+
+        public string? Color { get; set; }
     }
 }

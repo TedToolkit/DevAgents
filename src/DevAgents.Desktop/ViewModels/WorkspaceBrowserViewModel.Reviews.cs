@@ -19,7 +19,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     private long _reviewReadGeneration;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasReviews))]
+    [NotifyPropertyChangedFor(nameof(VisibleReviews))]
+    [NotifyPropertyChangedFor(nameof(HasVisibleReviews))]
     public partial IReadOnlyList<ManagedReview> Reviews { get; set; } = [];
 
     [ObservableProperty]
@@ -28,14 +29,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     public partial string ReviewDiagnostic { get; set; } = "";
-
-    public bool HasReviews
-    {
-        get
-        {
-            return Reviews.Count > 0;
-        }
-    }
 
     public string ReviewNativeReference
     {
@@ -52,10 +45,29 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [RelayCommand]
-    private Task RefreshReviewsAsync()
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleReviews))]
+    [NotifyPropertyChangedFor(nameof(HasVisibleReviews))]
+    public partial string ReviewSearch { get; set; } = "";
+
+    public IReadOnlyList<ManagedReview> VisibleReviews
     {
-        return LoadReviewDataAsync();
+        get
+        {
+            return string.IsNullOrWhiteSpace(ReviewSearch) ? Reviews : Reviews.Where(item =>
+                item.Reference.Contains(ReviewSearch, StringComparison.OrdinalIgnoreCase)
+                || item.NativeNumber.ToString(CultureInfo.InvariantCulture).Contains(ReviewSearch, StringComparison.Ordinal)
+                || item.NativeUrl.AbsoluteUri.Contains(ReviewSearch, StringComparison.OrdinalIgnoreCase)
+                || item.CandidateRevisions.Any(revision => revision.Contains(ReviewSearch, StringComparison.OrdinalIgnoreCase))).ToArray();
+        }
+    }
+
+    public bool HasVisibleReviews
+    {
+        get
+        {
+            return VisibleReviews.Count > 0;
+        }
     }
 
     private async Task LoadReviewDataAsync()
@@ -118,6 +130,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         CloseIssueDetail();
         SelectedTask = null;
         SelectedPreparation = null;
+        ReviewSearch = "";
         SelectedProjectTab = 2;
         SelectedReview = null;
         SelectedReview = review;

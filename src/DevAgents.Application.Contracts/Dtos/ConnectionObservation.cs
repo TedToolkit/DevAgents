@@ -9,6 +9,26 @@ namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record ConnectionObservation(ProviderConnection Connection, bool Connected, bool SessionOnly, string? Name = null)
 {
+    public ConnectionAccountProfile? Profile { get; init; }
+
+    public string AccountHandle
+    {
+        get
+        {
+            return string.IsNullOrWhiteSpace(Profile?.Nickname) || Profile.Nickname == DisplayName
+                ? "@" + Connection.LastKnownLogin : $"@{Connection.LastKnownLogin} · {Profile.Nickname}";
+        }
+    }
+
+    public string ServerLabel
+    {
+        get
+        {
+            return Connection.Provider == RepositoryPlatform.GitLab
+                ? Connection.ApiBaseUri.AbsoluteUri : "GitHub";
+        }
+    }
+
     public string DisplayName
     {
         get

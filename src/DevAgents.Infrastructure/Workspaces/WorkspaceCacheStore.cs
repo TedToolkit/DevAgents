@@ -32,6 +32,22 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         _directory = directory;
     }
 
+    public async Task<CachedProjectObservation?> ReadStartupPreviewAsync(string checkout, ProjectRegistration project, Guid credentialId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var configuration = await RepositoryLocalProjectStore.ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
+        if (configuration?.IsActive() != true || !configuration.Matches(project)
+            || configuration.ConnectionId != project.ConnectionId || configuration.ExpectedAccountId != project.ConnectionAccountId)
+        {
+            return null;
+        }
+
+        var current = await RepositoryLocalProjectStore.ReadAsync<ProjectObservationCache>(
+            ProjectStoragePaths.IssueObservationFile(checkout), cancellationToken).ConfigureAwait(false);
+        return current is not null && Matches(current, project, credentialId) ? current.Observation : null;
+    }
+
     public async Task<CachedProjectObservation?> ReadAsync(string checkout, ProjectRegistration project, Guid credentialId,
         CancellationToken cancellationToken)
     {
@@ -82,10 +98,17 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
             var path = ProjectStoragePaths.IssueObservationFile(checkout);
             var existing = await RepositoryLocalProjectStore.ReadAsync<ProjectObservationCache>(path, cancellationToken)
                 .ConfigureAwait(false);
-            if (existing is not null && Matches(existing, project, credentialId)
-                && existing.Observation.Issues.FinishedAt > observation.Issues.FinishedAt)
+            if (existing is not null && Matches(existing, project, credentialId))
             {
-                return;
+                if (existing.Observation.Issues.FinishedAt > observation.Issues.FinishedAt)
+                {
+                    return;
+                }
+
+                if (observation.Issues.State == IssueSyncState.Pending && existing.Observation.Issues.FinishedAt is not null)
+                {
+                    observation = existing.Observation with { Presentation = observation.Presentation, };
+                }
             }
 
             await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);

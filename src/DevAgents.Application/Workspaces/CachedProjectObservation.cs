@@ -10,4 +10,7 @@ using DevAgents.Application.Contracts.Dtos;
 namespace DevAgents.Application.Workspaces;
 
 public sealed record CachedProjectObservation(RepositoryIdentity Identity, GuidanceObservation? Guidance,
-    IssueObservation Issues, string? Diagnostic, Guid? CredentialId = null);
+    IssueObservation Issues, string? Diagnostic, Guid? CredentialId = null)
+{
+    public ProjectPresentation? Presentation { get; init; }
+}

@@ -21,7 +21,7 @@ internal static partial class WindowsCodexInstallation
     {
         uint count = 0;
         uint length = 0;
-        if (GetPackagesByPACKAGE_FAMILY(PACKAGE_FAMILY, ref count, null, ref length, null) != INSUFFICIENT_BUFFER)
+        if (GetPackagesByPackageFamily(PACKAGE_FAMILY, ref count, null, ref length, null) != INSUFFICIENT_BUFFER)
         {
             return null;
         }
@@ -32,7 +32,7 @@ internal static partial class WindowsCodexInstallation
         {
             fixed (char* bufferPointer = buffer)
             {
-                if (GetPackagesByPACKAGE_FAMILY(PACKAGE_FAMILY, ref count, namePointer, ref length, bufferPointer) != 0)
+                if (GetPackagesByPackageFamily(PACKAGE_FAMILY, ref count, namePointer, ref length, bufferPointer) != 0)
                 {
                     return null;
                 }
@@ -75,8 +75,8 @@ internal static partial class WindowsCodexInstallation
     }
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static unsafe partial int GetPackagesByPACKAGE_FAMILY(
+    [LibraryImport("kernel32.dll", EntryPoint = "GetPackagesByPackageFamily", StringMarshalling = StringMarshalling.Utf16)]
+    private static unsafe partial int GetPackagesByPackageFamily(
         string packageFamilyName, ref uint count, nint* packageFullNames, ref uint bufferLength, char* buffer);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

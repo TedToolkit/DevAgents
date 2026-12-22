@@ -11,6 +11,9 @@ namespace DevAgents.Application.Workspaces;
 
 public interface IWorkspaceCacheStore
 {
+    Task<CachedProjectObservation?> ReadStartupPreviewAsync(string checkout, ProjectRegistration project, Guid credentialId,
+        CancellationToken cancellationToken);
+
     Task<CachedProjectObservation?> ReadAsync(string checkout, ProjectRegistration project, Guid credentialId,
         CancellationToken cancellationToken);
 

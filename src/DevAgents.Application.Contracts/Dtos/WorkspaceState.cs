@@ -8,4 +8,9 @@
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record WorkspaceState(string? Root, WorkspaceManifest? Manifest, IReadOnlyList<ConnectionObservation> Connections,
-    IReadOnlyList<ProjectObservation> Projects, IReadOnlyList<GitCheckout> DiscoveredCheckouts);
+    IReadOnlyList<ProjectObservation> Projects, IReadOnlyList<GitCheckout> DiscoveredCheckouts)
+{
+    public bool IsDiscovering { get; init; }
+
+    public bool IsInitializing { get; init; }
+}

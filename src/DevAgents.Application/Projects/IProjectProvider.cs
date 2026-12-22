@@ -15,9 +15,19 @@ public interface IProjectProvider
 
     Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken);
 
+    Task<byte[]?> ReadAccountAvatarAsync(Uri apiBaseUri, NativeAccount account, string token, in CancellationToken cancellationToken)
+    {
+        return Task.FromResult<byte[]?>(null);
+    }
+
     Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken);
 
     Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken);
+
+    Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token, in CancellationToken cancellationToken)
+    {
+        return Task.FromResult<byte[]?>(null);
+    }
 
     Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken);
 
@@ -36,6 +46,19 @@ public interface IProjectProvider
         if (issues.Count > 0)
         {
             yield return issues;
+        }
+    }
+
+    async IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamOpenIssuesAsync(Uri apiBaseUri, long id, string token,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var batch in StreamIssuesAsync(apiBaseUri, id, token, cancellationToken).ConfigureAwait(false))
+        {
+            var open = batch.Where(issue => issue.IsOpen).ToArray();
+            if (open.Length > 0)
+            {
+                yield return open;
+            }
         }
     }
 

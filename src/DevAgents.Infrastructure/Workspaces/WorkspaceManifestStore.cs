@@ -27,9 +27,26 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
         return relinks.ClaimAsync(cancellationToken);
     }
 
-    public async Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken)
+    public async Task<WorkspaceDocument?> PreviewAsync(string root, CancellationToken cancellationToken)
     {
-        var checkouts = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
+        var checkouts = await git.PreviewAsync(root, cancellationToken).ConfigureAwait(false);
+        if (checkouts.Count == 0)
+        {
+            return null;
+        }
+
+        var document = await ReadProjectionAsync(root, checkouts, cancellationToken, true).ConfigureAwait(false);
+        return document with { Checkouts = checkouts, };
+    }
+
+    public Task<WorkspaceDocument> OpenAsync(string root, CancellationToken cancellationToken)
+    {
+        return OpenAsync(root, null, cancellationToken);
+    }
+
+    public async Task<WorkspaceDocument> OpenAsync(string root, IProgress<GitCheckout>? progress, CancellationToken cancellationToken)
+    {
+        var checkouts = await git.DiscoverAsync(root, progress, cancellationToken).ConfigureAwait(false);
         var claim = await relinks.ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         await RecoverRelinksAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
@@ -97,6 +114,8 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
             var registration = project with
             {
                 ProjectStateId = local?.ProjectStateId ?? (project.ProjectStateId == Guid.Empty ? Guid.NewGuid() : project.ProjectStateId),
+                TargetBranchOverride = null,
+                Intake = IssueIntakeRule.Default,
             };
             desired.Add(registration);
             if (relinking && prior!.ProjectStateId != registration.ProjectStateId)
@@ -184,20 +203,33 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
     }
 
     private static async Task<WorkspaceDocument> ReadProjectionAsync(string root, IReadOnlyList<GitCheckout> checkouts,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool preview = false)
     {
-        var projects = new List<ProjectRegistration>();
-        foreach (var checkout in checkouts.OrderBy(item => item.RelativePath, StringComparer.Ordinal))
+        var ordered = checkouts.OrderBy(item => item.RelativePath, StringComparer.Ordinal).ToArray();
+        var projects = new ProjectRegistration?[ordered.Length];
+        var options = new ParallelOptions()
         {
-            var registration = await RepositoryLocalProjectStore.ReadAsync(WorkspacePaths.Resolve(root, checkout.RelativePath),
-                checkout.RelativePath, cancellationToken).ConfigureAwait(false);
-            if (registration is not null)
+            CancellationToken = cancellationToken,
+            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
+        };
+        await Parallel.ForEachAsync(Enumerable.Range(0, ordered.Length), options, async (index, token) =>
+        {
+            var checkout = ordered[index];
+            var directory = WorkspacePaths.Resolve(root, checkout.RelativePath);
+            try
             {
-                projects.Add(registration);
+                projects[index] = preview
+                    ? await RepositoryLocalProjectStore.ReadPreviewAsync(directory, checkout.RelativePath, token).ConfigureAwait(false)
+                    : await RepositoryLocalProjectStore.ReadAsync(directory, checkout.RelativePath, token).ConfigureAwait(false);
             }
-        }
+            catch (Exception exception) when (preview && exception is IOException or InvalidDataException
+                or InvalidOperationException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                // The authoritative scan validates registration and reports any real storage errors.
+            }
+        }).ConfigureAwait(false);
 
-        return CreateProjection(root, projects);
+        return CreateProjection(root, projects.OfType<ProjectRegistration>().ToArray());
     }
 
     private static WorkspaceDocument CreateProjection(string root, IReadOnlyList<ProjectRegistration> projects)
@@ -353,11 +385,7 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
                 || (manifest.SchemaVersion == 2 && project.ConnectionAccountId is not > 0)
                 || project.LastKnownOwnerId <= 0 || project.IssueSyncIntervalSeconds <= 0
                 || string.IsNullOrWhiteSpace(project.LastKnownFullName) || string.IsNullOrWhiteSpace(project.LastKnownDefaultBranch)
-                || string.IsNullOrWhiteSpace(project.RemoteName) || project.Intake?.RequiredLabelIds is null
-                || project.Intake.RequiredLabelIds.Any(id => id <= 0)
-                || project.Intake.MilestoneId is <= 0 || project.Intake.AssigneeId is <= 0
-                || !Enum.IsDefined(project.Intake.AssigneeMode)
-                || (project.Intake.AssigneeMode == AssigneeMode.SpecificAccount && project.Intake.AssigneeId is null)
+                || string.IsNullOrWhiteSpace(project.RemoteName)
                 || !paths.Add(WorkspacePaths.Resolve(root, project.CheckoutPath)))
             {
                 throw new InvalidDataException("Invalid or duplicate project registration.");

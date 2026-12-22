@@ -17,7 +17,10 @@
                     <SolidColorBrush x:Key="PrototypeDetailSurfaceBrush" Color="#EFF4FB" />
                     <SolidColorBrush x:Key="PrototypeBadgeSurfaceBrush" Color="#EDF3F9" />
                     <SolidColorBrush x:Key="PrototypeTableHeaderBrush" Color="#EDF2F9" />
-                    <SolidColorBrush x:Key="PrototypeListHoverBrush" Color="#E8EFF8" />
+                    <SolidColorBrush x:Key="PrototypeListHoverBrush" Color="#E4E8EF" />
+                    <SolidColorBrush x:Key="PrototypePrimaryActionBrush" Color="#2563D5" />
+                    <SolidColorBrush x:Key="PrototypeDangerActionBrush" Color="#B63838" />
+                    <SolidColorBrush x:Key="PrototypeActionForegroundBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="PrototypeFooterBrush" Color="#E9EFF8" />
                     <SolidColorBrush x:Key="PrototypeSelectedSurfaceBrush" Color="#EAF0FD" />
                     <SolidColorBrush x:Key="PrototypeSelectionBorderBrush" Color="#DCE8FC" />
@@ -52,6 +55,9 @@
                     <SolidColorBrush x:Key="PrototypeBadgeSurfaceBrush" Color="#29384D" />
                     <SolidColorBrush x:Key="PrototypeTableHeaderBrush" Color="#2B3647" />
                     <SolidColorBrush x:Key="PrototypeListHoverBrush" Color="#29384D" />
+                    <SolidColorBrush x:Key="PrototypePrimaryActionBrush" Color="#2563D5" />
+                    <SolidColorBrush x:Key="PrototypeDangerActionBrush" Color="#B63838" />
+                    <SolidColorBrush x:Key="PrototypeActionForegroundBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="PrototypeFooterBrush" Color="#263141" />
                     <SolidColorBrush x:Key="PrototypeSelectedSurfaceBrush" Color="#293E5A" />
                     <SolidColorBrush x:Key="PrototypeSelectionBorderBrush" Color="#324D75" />
@@ -81,5 +87,15 @@
     <Application.Styles>
         <suki:SukiTheme ThemeColor="Blue" Locale="en-US" />
         <icons:MaterialIconStyles />
+        <StyleInclude Source="avares://MarkView.Avalonia/Themes/MarkdownTheme.axaml" />
+        <Style Selector=":is(Button), :is(ComboBox), ComboBoxItem, MenuItem, TabItem, ListBoxItem">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector=":is(Button):disabled, :is(ComboBox):disabled, ComboBoxItem:disabled, MenuItem:disabled, TabItem:disabled, ListBoxItem:disabled">
+            <Setter Property="Cursor" Value="Arrow" />
+        </Style>
+        <Style Selector="FlyoutPresenter, MenuFlyoutPresenter">
+            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
+        </Style>
     </Application.Styles>
 </Application>

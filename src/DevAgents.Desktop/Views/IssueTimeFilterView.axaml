@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="DevAgents.Desktop.Views.IssueTimeFilterView"
+             Width="290">
+    <StackPanel Spacing="10">
+        <ComboBox x:Name="TimeFieldSelector" SelectedIndex="0" HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="{DynamicResource Loc.Issues.Created}" Tag="created" />
+            <ComboBoxItem Content="{DynamicResource Loc.Issues.Updated}" Tag="updated" />
+        </ComboBox>
+        <WrapPanel ItemSpacing="5" LineSpacing="5">
+            <Button Classes="breadcrumb" Tag="0" Click="QuickDate" Content="{DynamicResource Loc.Issues.DateToday}" />
+            <Button Classes="breadcrumb" Tag="6" Click="QuickDate" Content="{DynamicResource Loc.Issues.DateLastWeek}" />
+            <Button Classes="breadcrumb" Tag="29" Click="QuickDate" Content="{DynamicResource Loc.Issues.DateLastMonth}" />
+        </WrapPanel>
+        <Border Height="1" Background="{DynamicResource PrototypeOutlineBrush}" />
+        <ComboBox x:Name="ComparisonSelector" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="ComparisonChanged">
+            <ComboBoxItem Tag="" Content="{DynamicResource Loc.Issues.DateOn}" />
+            <ComboBoxItem Tag="&gt;=" Content="{DynamicResource Loc.Issues.DateOnOrAfter}" />
+            <ComboBoxItem Tag="&lt;=" Content="{DynamicResource Loc.Issues.DateOnOrBefore}" />
+            <ComboBoxItem Tag="&gt;" Content="{DynamicResource Loc.Issues.DateAfter}" />
+            <ComboBoxItem Tag="&lt;" Content="{DynamicResource Loc.Issues.DateBefore}" />
+            <ComboBoxItem Tag=".." Content="{DynamicResource Loc.Issues.DateBetween}" />
+        </ComboBox>
+        <CalendarDatePicker x:Name="StartDatePicker" HorizontalAlignment="Stretch" SelectedDateChanged="DateChanged"
+                            DateValidationError="InvalidDateEntered" />
+        <CalendarDatePicker x:Name="EndDatePicker" HorizontalAlignment="Stretch" IsVisible="False"
+                            SelectedDateChanged="DateChanged" DateValidationError="InvalidDateEntered" />
+        <TextBlock x:Name="InvalidRangeMessage" IsVisible="False" FontSize="12" TextWrapping="Wrap"
+                   Text="{DynamicResource Loc.Issues.DateRangeInvalid}" Foreground="{DynamicResource PrototypeDangerTextBrush}" />
+        <Button x:Name="ApplyTimeFilterButton" Classes="primary" HorizontalAlignment="Right"
+                Click="ApplyDate" Content="{DynamicResource Loc.Issues.DateApply}" />
+    </StackPanel>
+</UserControl>

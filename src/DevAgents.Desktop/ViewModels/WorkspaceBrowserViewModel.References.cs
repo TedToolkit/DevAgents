@@ -68,6 +68,12 @@ internal sealed partial class WorkspaceBrowserViewModel
                 ?? throw new InvalidOperationException(Localization.References.ReferenceChanged);
 
             SelectProject(project);
+            if (!HasConnectedProject)
+            {
+                ObjectReferenceDiagnostic = Localization.Workspace.SelectConnection;
+                return;
+            }
+
             var opened = resolved.Reference.Kind switch
             {
                 ProjectObjectKind.Issue => await NavigateToManagedIssueAsync(resolved.Reference.Number).ConfigureAwait(true),
@@ -109,6 +115,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         CloseIssueDetail();
         SelectedPreparation = null;
+        TaskSearch = "";
         SelectedProjectTab = 1;
         SelectedTask = task;
         return true;

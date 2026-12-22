@@ -5,6 +5,15 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
-public sealed record NativeAccount(long Id, string Login);
+public sealed record NativeAccount(long Id, string Login)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DisplayName { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Uri? AvatarUrl { get; init; }
+}

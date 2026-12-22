@@ -40,9 +40,31 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         }
 
         RequireContext(context);
-        return new(context, data.Messages.Where(item => item.Context == context).Select(item => item.Message).ToArray(),
-            data.Proposals.Where(item => item.Decision.Context == context).Select(item => item.Decision).ToArray(),
+        var messages = data.Conversation(context);
+        var visibleMessageIds = messages.Select(item => item.Id).ToHashSet();
+        return new(context, messages,
+            data.Proposals.Where(item => item.Decision.Context == context
+                && (visibleMessageIds.Contains(item.SourceMessageId) || item.Decision.RequiresAttention()))
+                .Select(item => item.Decision).ToArray(),
             pending.ToArray(), agents.InteractiveBusy);
+    }
+
+    public async Task<ChatSnapshot> ClearAsync(ChatContext context, CancellationToken cancellationToken)
+    {
+        context = CanonicalScope(context);
+        RequireContext(context);
+        var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            RequireContext(context);
+            var cleared = claim.Data.ClearConversation(context);
+            if (!ReferenceEquals(cleared, claim.Data))
+            {
+                await claim.WriteAsync(cleared, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<ChatSnapshot> SendAsync(ChatContext context, string text, ChatIntent intent, Guid? proposalId, int? expectedRevision,
@@ -662,6 +684,11 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     private async Task<ChatProjectData> ReadProjectAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        if (!store.HasStoredConversation(location.ProjectStateId, project, location.Checkout))
+        {
+            return ChatProjectData.Empty(location.ProjectStateId, project);
+        }
+
         var data = await taskStore.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         return await store.ReadProjectAsync(location.ProjectStateId, project, location.Checkout, cancellationToken,
             LegacyTaskState.LegacyIds(data)).ConfigureAwait(false);
@@ -682,7 +709,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
 
     private static string RecentHistory(IChatProjectClaim claim, ChatContext scope)
     {
-        var messages = claim.Data.Messages.Where(item => item.Context == scope).Select(item => item.Message).TakeLast(20).ToArray();
+        var messages = claim.Data.Conversation(scope).TakeLast(20).ToArray();
         return JsonSerializer.Serialize(messages, ChatJsonContext.Default.ChatMessageArray);
     }
 

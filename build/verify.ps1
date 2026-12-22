@@ -5,7 +5,9 @@ param(
     [string] $Mode = 'Full',
     [AllowEmptyString()]
     [string] $Filter,
-    [string] $OutputDirectory
+    [string] $OutputDirectory,
+    [ValidateRange(1, 128)]
+    [int] $MaximumParallelTests = 4
 )
 
 $ErrorActionPreference = 'Stop'
@@ -101,6 +103,7 @@ $testProject = 'tests/DevAgents.Tests/DevAgents.Tests.csproj'
 $buildTarget = if ($Mode -eq 'Full') { 'DevAgents.slnx' } else { $testProject }
 $testCommand = @('dotnet', 'run', '--project', $testProject, '-c', 'Release', '--no-build', '--',
     '--minimum-expected-tests', '1', '--zero-tests-policy', 'strict',
+    '--maximum-parallel-tests', $MaximumParallelTests.ToString([Globalization.CultureInfo]::InvariantCulture),
     '--report-trx', '--report-trx-filename', 'tests.trx', '--results-directory', $runDirectory)
 if ($Mode -eq 'Targeted') {
     $testCommand += @('--treenode-filter', $Filter)

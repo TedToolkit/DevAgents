@@ -2,6 +2,15 @@
 
 Status: maintainer-confirmed product and engineering direction, 2026-12-18.
 
+## Desktop visual and interaction language
+
+Use the shared light and dark theme resources in `src/DevAgents.Desktop/App.axaml` and the reusable controls and selectors in `Styles/WorkspaceShellStyles.axaml` for consistent presentation.
+
+- Neutral surfaces and dividers organize content. Hover uses the shared subtle hover surface. Selected navigation uses the shared subdued accent surface, readable foreground and narrow accent indicator. Strong accent fills are reserved for primary actions.
+- Danger colors identify destructive operations and cancellation actions. Consequential irreversible actions use the shared confirmation dialog. Status colors communicate success, warning and failure. Native issue labels and types retain their provider colors with readable text.
+- Enabled buttons, menu choices, selectable items and navigation targets expose a hand cursor and visible hover feedback. Disabled actions use the ordinary cursor. Text input retains the text cursor, resize handles retain resize cursors, and informational text remains passive.
+- Prefer a recognizable icon with a localized tooltip and accessible name for compact actions. Use short labels where the action's meaning requires text. Click targets, keyboard activation and focus cues should remain available throughout the interface.
+
 ## Deterministic software first
 
 Use ordinary software for operations that have defined inputs, rules and verifiable effects. Repository synchronization, native identity mapping, queue management, dependencies, authorization, Git operations, commit validation, test execution and evidence collection belong to deterministic application services. Reserve AI for engineering judgment, investigation, design, implementation and review where semantic reasoning adds value.

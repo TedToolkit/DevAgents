@@ -15,6 +15,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -34,6 +35,8 @@ namespace DevAgents.Tests;
 
 internal sealed class WorkspaceNavigationTests
 {
+    private static readonly string[] _projectTabLabels = ["Issues", "Tasks", "Reviews", "Settings", "Setup",];
+
     [Test]
     public async Task BuilderConstructsNestedSubgroupsCrossServerSeparationLocalAndDuplicatesAsync()
     {
@@ -88,6 +91,10 @@ internal sealed class WorkspaceNavigationTests
         await Assert.That(groups[^1].Key).IsEqualTo("local");
         await Assert.That(groups[^1].Icon).IsEqualTo(MaterialIconKind.SourceRepository);
         await Assert.That(groups[^1].Projects.Single().RelativePath).IsEqualTo("scratch");
+        await Assert.That(WorkspaceNavigationBuilder.GetRepositoryUrl(entries[2])).IsEqualTo(new Uri("https://github.com/acme/web"));
+        await Assert.That(WorkspaceNavigationBuilder.GetRepositoryUrl(entries[0]))
+            .IsEqualTo(new Uri("https://gitlab.example.com/engineering/manufacturing/automation/factory"));
+        await Assert.That(WorkspaceNavigationBuilder.GetRepositoryUrl(entries[^1])).IsNull();
 
         // Cross-server separation for same-named "acme"
         var acmeGroups = groups.Where(group => group.Name == "acme").ToArray();
@@ -213,6 +220,7 @@ internal sealed class WorkspaceNavigationTests
 
                 await Assert.That(model.Browser.SelectedEntry).IsSameReferenceAs(factory);
                 await Assert.That(model.Browser.ShowManagement).IsFalse();
+                await Assert.That(model.Browser.ScopeTitle).IsEqualTo("factory");
                 await Assert.That(model.HeaderBreadcrumbs.Select(crumb => crumb.Label).ToArray())
                     .IsEquivalentTo(["engineering", "manufacturing", "automation", "factory",]);
 
@@ -227,6 +235,15 @@ internal sealed class WorkspaceNavigationTests
                 var ownerProject = model.Browser.Groups.Single(group => group.Name == "owner").Projects.Single();
                 tree.SelectedItem = ownerProject;
                 Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var selectedRow = tree.GetVisualDescendants().OfType<TreeViewItem>()
+                    .Single(item => ReferenceEquals(item.DataContext, ownerProject));
+                var selectionBorder = selectedRow.GetVisualDescendants().OfType<Border>()
+                    .First(border => border.Name == "SelectionBorder");
+                await Assert.That(selectionBorder.BorderThickness.Left).IsEqualTo(3);
+                await Assert.That(((ISolidColorBrush)selectionBorder.Background!).Color).IsEqualTo(Color.Parse("#DCE8FC"));
+                await Assert.That(((ISolidColorBrush)selectionBorder.BorderBrush!).Color).IsEqualTo(Color.Parse("#3769B9"));
+                await Assert.That(((ISolidColorBrush)selectedRow.Foreground!).Color).IsEqualTo(Color.Parse("#334762"));
 
                 model.OpenReviewsCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
@@ -239,6 +256,13 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(model.ShowTasks).IsTrue();
                 await Assert.That(model.Browser.SelectedEntry).IsSameReferenceAs(ownerProject);
                 await Assert.That(model.Browser.ShowManagement).IsFalse();
+                for (var index = 0; index < _projectTabLabels.Length; index++)
+                {
+                    model.Browser.SelectedProjectTab = index;
+                    await Assert.That(model.HeaderBreadcrumbs[^1].Label).IsEqualTo(_projectTabLabels[index]);
+                }
+
+                model.Browser.SelectedProjectTab = 0;
 
                 // Refresh preserves selected project in NavigationRoots/SelectedNavigation
                 await model.Browser.DiscoverCommand.ExecuteAsync(null).ConfigureAwait(true);
@@ -254,7 +278,7 @@ internal sealed class WorkspaceNavigationTests
                 var engAfterZh = model.Browser.Groups.Single(group => group.Name == "engineering");
                 model.Browser.SelectGroupCommand.Execute(engAfterZh);
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.Browser.ScopeSubgroups[0].Detail).IsEqualTo("1 个项目");
+                await Assert.That(model.Browser.ScopeSubgroups[0].Tooltip).Contains("1 个项目", StringComparison.Ordinal);
 
                 // Switch back to English and Workspace Home
                 model.SelectedLanguage = model.LanguageOptions.Single(option => option.Value == AppearanceLanguage.English);
@@ -460,12 +484,14 @@ internal sealed class WorkspaceNavigationTests
                 var splitView = window.FindControl<SplitView>("NavigationSplitView");
                 var paneContent = window.FindControl<Grid>("NavigationPaneContent");
                 var navSplitter = window.FindControl<Thumb>("NavigationSplitter");
-                var chatSplitter = window.FindControl<GridSplitter>("ChatSplitter");
+                var chatSplitter = window.FindControl<Thumb>("ChatSplitter");
+                var chatSplitView = window.FindControl<SplitView>("ChatSplitView");
                 var tree = window.FindControl<TreeView>("NavigationTree");
                 await Assert.That(splitView).IsNotNull();
                 await Assert.That(paneContent).IsNotNull();
                 await Assert.That(navSplitter).IsNotNull();
                 await Assert.That(chatSplitter).IsNotNull();
+                await Assert.That(chatSplitView).IsNotNull();
                 await Assert.That(tree).IsNotNull();
                 var paneRoot = splitView!.GetVisualDescendants().OfType<Panel>()
                     .FirstOrDefault(panel => panel.Name == "PART_PaneRoot");
@@ -595,6 +621,35 @@ internal sealed class WorkspaceNavigationTests
                 window.MouseUp(new Point(updatedChatCenter.Value.X + 80, updatedChatCenter.Value.Y), MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(Math.Abs(chatPanel.Bounds.Width - 380)).IsLessThan(1);
+                var chatToggle = window.FindControl<Button>("ToggleChatButton")!;
+                var settingsButton = window.FindControl<Button>("ApplicationSettingsButton")!;
+                var titleGroup = window.FindControl<StackPanel>("TitleBarActions")!;
+                await Assert.That(titleGroup.Children.IndexOf(settingsButton)).IsLessThan(titleGroup.Children.IndexOf(chatToggle));
+                await Assert.That(titleGroup.FlowDirection).IsEqualTo(FlowDirection.LeftToRight);
+                await Assert.That(settingsButton.VerticalAlignment).IsEqualTo(chatToggle.VerticalAlignment);
+                await Assert.That(settingsButton.VerticalContentAlignment).IsEqualTo(chatToggle.VerticalContentAlignment);
+                chatToggle.Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.ShowChat).IsFalse();
+                await Assert.That(chatSplitView!.IsPaneOpen).IsFalse();
+                await Assert.That(model.ChatPaneLength).IsEqualTo(380);
+                chatToggle.Command.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.ShowChat).IsTrue();
+                await Assert.That(chatSplitView.IsPaneOpen).IsTrue();
+                await Assert.That(chatSplitView.OpenPaneLength).IsEqualTo(380);
+
+                window.Width = window.MinWidth;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var workspace = window.FindControl<Grid>("OpenWorkspaceSurface")!;
+                model.ResizeChat(1000);
+                model.ResizeNavigation(1000);
+                await Assert.That(model.NavigationPaneLength + model.ChatPaneLength + 360 <= workspace.Bounds.Width + 1).IsTrue();
+                model.ToggleChatCommand.Execute(null);
+                model.ResizeNavigation(1000);
+                model.ToggleChatCommand.Execute(null);
+                await Assert.That(model.NavigationPaneLength + model.ChatPaneLength + 360 <= workspace.Bounds.Width + 1).IsTrue();
 
                 await model.StopAsync().ConfigureAwait(true);
             }

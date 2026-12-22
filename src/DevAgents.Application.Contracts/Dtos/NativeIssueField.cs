@@ -1,10 +1,10 @@
 // -----------------------------------------------------------------------
-// <copyright file="WorkspaceChoice.cs" company="TedToolkit">
+// <copyright file="NativeIssueField.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
 // </copyright>
 // -----------------------------------------------------------------------
 
-namespace DevAgents.Desktop.Models;
+namespace DevAgents.Application.Contracts.Dtos;
 
-internal sealed record WorkspaceChoice(long? Id, string Title);
+public sealed record NativeIssueField(long Id, string Name, string DataType, string Value, string? Color = null);

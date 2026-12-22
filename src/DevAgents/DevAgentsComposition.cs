@@ -9,6 +9,7 @@ using DevAgents.Application;
 using DevAgents.Desktop;
 using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Appearance;
+using DevAgents.Infrastructure.Workspaces;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -21,18 +22,20 @@ internal static class DevAgentsComposition
     public static ServiceProvider CreateDefault()
     {
         var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE");
+        var clientId = Environment.GetEnvironmentVariable("DEVAGENTS_GITHUB_OAUTH_CLIENT_ID");
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents");
         return Create(
             new CodexRuntimeOptions(executable),
             new RuntimePreferenceStoreOptions(Path.Combine(root, "runtime.json")),
-            appearance: new AppearancePreferenceStoreOptions(Path.Combine(root, "appearance.json")));
+            appearance: new AppearancePreferenceStoreOptions(Path.Combine(root, "appearance.json")),
+            githubAuth: new(string.IsNullOrWhiteSpace(clientId) ? GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID : clientId.Trim()));
     }
 
     public static ServiceProvider Create(
         CodexRuntimeOptions runtime,
         RuntimePreferenceStoreOptions preferences,
         TimeProvider? time = null,
-        AppearancePreferenceStoreOptions? appearance = null)
+        AppearancePreferenceStoreOptions? appearance = null, GitHubDeviceAuthOptions? githubAuth = null)
     {
         var appearanceOptions = appearance ?? new(
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!, "appearance.json"));
@@ -40,6 +43,7 @@ internal static class DevAgentsComposition
         services.AddSingleton(runtime);
         services.AddSingleton(preferences);
         services.AddSingleton(appearanceOptions);
+        services.AddSingleton(githubAuth ?? new(GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID));
         services.AddSingleton(time ?? TimeProvider.System);
         services.AddLogging(ConfigureLogging);
         services.AddDevAgentsModule();

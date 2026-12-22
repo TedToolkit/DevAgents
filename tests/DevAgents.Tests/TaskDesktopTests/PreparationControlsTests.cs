@@ -8,7 +8,9 @@
 using System.Text.Json;
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using CommunityToolkit.Mvvm.Input;
 
@@ -65,13 +67,31 @@ internal sealed class PreparationControlsTests
             {
                 model.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
                 Dispatcher.UIThread.RunJobs();
-                var issueList = browser.FindControl<ListBox>("IssueList")!;
-                issueList.SelectAll();
+                var issueList = browser.FindControl<ItemsControl>("IssueList")!;
+                var checks = issueList.GetVisualDescendants().OfType<CheckBox>().ToArray();
+                await Assert.That(checks.Length).IsEqualTo(2);
+                var rows = issueList.GetVisualDescendants().OfType<Border>().Where(border => border.Name == "IssueRowBorder").ToArray();
+                await Assert.That(rows.Length).IsEqualTo(2);
+                await Assert.That(rows[0].BorderThickness.Bottom).IsEqualTo(1);
+                await Assert.That(rows[1].BorderThickness.Bottom).IsEqualTo(0);
+                foreach (var check in checks)
+                {
+                    check.IsChecked = true;
+                    check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.PreparationSelection.Count).IsEqualTo(2);
-                var prepare = browser.FindControl<Button>("PrepareOnlyButton")!;
+                var prepareButton = browser.FindControl<Button>("PrepareMenuButton")!;
+                await Assert.That(prepareButton.IsEnabled).IsTrue();
+                var prepareMenu = (MenuFlyout)prepareButton.Flyout!;
+                prepareMenu.ShowAt(prepareButton);
+                Dispatcher.UIThread.RunJobs();
+                var prepare = prepareMenu.Items.OfType<MenuItem>().Single(item => item.Name == "PrepareOnlyButton");
                 await Assert.That(prepare.IsEnabled).IsTrue();
-                await ((IAsyncRelayCommand)prepare.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                var prepareCommand = (IAsyncRelayCommand)prepare.Command!;
+                prepareMenu.Hide();
+                await prepareCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.ProjectTasks.Count).IsEqualTo(1);
                 await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.VerifiedByHarness, StringComparison.Ordinal))
                     .IsTrue();
@@ -81,15 +101,26 @@ internal sealed class PreparationControlsTests
                 await Assert.That(task.Current.Sources.Count).IsEqualTo(2);
                 await Assert.That(task.QueueOrder).IsNull();
 
-                issueList.SelectedItems!.Clear();
-                issueList.SelectedIndex = 0;
+                checks[1].IsChecked = false;
+                checks[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
-                var prepareAndQueue = browser.FindControl<Button>("PrepareAndQueueButton")!;
-                await ((IAsyncRelayCommand)prepareAndQueue.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                prepareMenu.ShowAt(prepareButton);
+                Dispatcher.UIThread.RunJobs();
+                var prepareAndQueue = prepareMenu.Items.OfType<MenuItem>().Single(item => item.Name == "PrepareAndQueueButton");
+                var prepareAndQueueCommand = (IAsyncRelayCommand)prepareAndQueue.Command!;
+                prepareMenu.Hide();
+                await prepareAndQueueCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.ProjectTasks.Single().Task.QueueOrder).IsNull();
 
                 browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;
-                browser.FindControl<ListBox>("TaskList")!.SelectedIndex = 0;
+                var taskList = browser.FindControl<ListBox>("TaskList")!;
+                model.TaskSearch = "not-a-matching-task";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(taskList.ItemCount).IsEqualTo(0);
+                model.TaskSearch = task.Reference;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(taskList.ItemCount).IsEqualTo(1);
+                taskList.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.TaskDetail.Contains("Observable result", StringComparison.Ordinal)).IsTrue();
                 await Assert.That(model.TaskDetail.Contains("Existing behavior stays intact", StringComparison.Ordinal)).IsTrue();
@@ -100,6 +131,40 @@ internal sealed class PreparationControlsTests
                 await Assert.That(view.Tasks.Single().Task.Id).IsEqualTo(task.Id);
                 await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNotNull();
                 await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+
+                model.SelectedProjectTab = 0;
+                fixture.Issues = [original with { State = "closed", },];
+                var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                fixture.IssueGate = gate;
+                fixture.IssueStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                var refresh = model.RefreshCommand.ExecuteAsync(null);
+                try
+                {
+                    await fixture.IssueStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(browser.FindControl<Button>("ProjectRefreshButton")!.IsEffectivelyVisible).IsFalse();
+                    await Assert.That(browser.FindControl<Control>("ProjectLoadingIndicator")!.IsEffectivelyVisible).IsTrue();
+                }
+                finally
+                {
+                    gate.TrySetResult();
+                    await refresh.ConfigureAwait(true);
+                }
+
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.FindControl<Button>("ProjectRefreshButton")!.IsEffectivelyVisible).IsTrue();
+                await Assert.That(browser.FindControl<Control>("ProjectLoadingIndicator")!.IsEffectivelyVisible).IsFalse();
+                await Assert.That(model.PreparationSelection).IsEmpty();
+                await Assert.That(prepareButton.IsEnabled).IsFalse();
+                await model.PrepareOnlyCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+                model.Search = "is:open";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(issueList.ItemCount).IsEqualTo(0);
+                model.Search = "is:closed";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(issueList.ItemCount).IsEqualTo(0);
+                await Assert.That(prepareButton.IsEnabled).IsFalse();
             }
             finally
             {

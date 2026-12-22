@@ -5,9 +5,14 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia.Media.Imaging;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
+
+using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -42,11 +47,51 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
 
     public string? DisplayNameOverride { get; }
 
+    public MaterialIconKind Icon
+    {
+        get
+        {
+            return Provider switch
+            {
+                RepositoryPlatform.GitHub => MaterialIconKind.Github,
+                RepositoryPlatform.GitLab => MaterialIconKind.Gitlab,
+                _ => MaterialIconKind.SourceRepository,
+            };
+        }
+    }
+
     [ObservableProperty]
     public partial GitCheckout? Checkout { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Description))]
+    [NotifyPropertyChangedFor(nameof(Avatar))]
+    [NotifyPropertyChangedFor(nameof(PresentationTooltip))]
     public partial ProjectObservation? Project { get; set; }
+
+    public string? Description
+    {
+        get
+        {
+            return Project?.Presentation?.Description;
+        }
+    }
+
+    public Bitmap? Avatar
+    {
+        get
+        {
+            return ProjectAvatarImages.Get(Project?.Presentation?.Avatar);
+        }
+    }
+
+    public string PresentationTooltip
+    {
+        get
+        {
+            return string.IsNullOrWhiteSpace(Description) ? Tooltip : $"{Tooltip}\n{Description}";
+        }
+    }
 
     public string DisplayName
     {

@@ -15,16 +15,6 @@ namespace DevAgents.Application.Issues;
 
 public static class IssueIntake
 {
-    public static bool Matches(NativeIssue issue, IssueIntakeRule rule, long connectedAccountId)
-    {
-        ArgumentNullException.ThrowIfNull(issue);
-        ArgumentNullException.ThrowIfNull(rule);
-        var assignee = rule.AssigneeMode == AssigneeMode.ConnectedAccount ? connectedAccountId : rule.AssigneeId;
-        return issue.State == "open" && (rule.AssigneeMode == AssigneeMode.Any || issue.Assignees.Any(item => item.Id == assignee))
-            && rule.RequiredLabelIds.All(id => issue.Labels.Any(label => label.Id == id))
-            && (rule.MilestoneId is null || rule.MilestoneId == issue.Milestone?.Id);
-    }
-
     public static string Revision(NativeIssue issue, long repositoryId = 0)
     {
         ArgumentNullException.ThrowIfNull(issue);
@@ -47,7 +37,7 @@ public static class IssueIntake
         return $"v1:{issue.UpdatedAt.UtcDateTime:O}:{Convert.ToHexStringLower(SHA256.HashData(canonical))}";
     }
 
-    public static IReadOnlyList<ObservedIssue> Observe(IEnumerable<NativeIssue> issues, ProjectRegistration project, long accountId)
+    public static IReadOnlyList<ObservedIssue> Observe(IEnumerable<NativeIssue> issues, ProjectRegistration project)
     {
         ArgumentNullException.ThrowIfNull(issues);
         ArgumentNullException.ThrowIfNull(project);
@@ -55,7 +45,7 @@ public static class IssueIntake
         foreach (var issue in issues)
         {
             var observed = new ObservedIssue(issue, Revision(issue, project.Identity.RepositoryId),
-                Matches(issue, project.Intake, accountId));
+                issue.IsOpen);
             if (result.TryGetValue(issue.Id, out var previous) && previous.Revision != observed.Revision)
             {
                 throw new InvalidDataException("The repository provider returned conflicting revisions of an Issue. Refresh again.");

@@ -38,6 +38,8 @@ internal sealed partial class MainWindow : SukiWindow
     public MainWindow()
     {
         InitializeComponent();
+        PopupCoordinator.Register(MainMenuButton.Flyout);
+        PopupCoordinator.Register(WorkspaceMenuButton.Flyout);
         SettingsDialogHost.Manager = _settingsDialogs;
         Opened += OnOpened;
         Closing += OnClosing;
@@ -81,6 +83,24 @@ internal sealed partial class MainWindow : SukiWindow
         ChatPanelScroll.ScrollToHome();
     }
 
+    private async void ClearChatClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel { CanClearChat: true, ChatScope: { } scope, } model)
+        {
+            return;
+        }
+
+        var request = new ConfirmationRequest(Localization.Chat.ClearConfirmationTitle,
+            Localization.Chat.ClearConfirmationMessage(model.ChatScopeTitle), Localization.Chat.Clear,
+            Localization.Chat.Cancel, true);
+        if (!await ConfirmationDialog.ConfirmAsync(this, request).ConfigureAwait(true) || model.ChatScope != scope)
+        {
+            return;
+        }
+
+        await model.ClearChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+    }
+
     private async void OpenPublishedIssue(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: ChatDecisionItem { Decision.Issue.Url: { } url, }, }
@@ -109,6 +129,7 @@ internal sealed partial class MainWindow : SukiWindow
         _closing = true;
         try
         {
+            Hide();
             await _monitorCancellation.CancelAsync().ConfigureAwait(true);
             if (DataContext is WorkspaceViewModel viewModel)
             {
@@ -121,6 +142,14 @@ internal sealed partial class MainWindow : SukiWindow
             {
                 await _monitor.ConfigureAwait(true);
             }
+        }
+        catch (OperationCanceledException) when (_monitorCancellation.IsCancellationRequested)
+        {
+            // Closing cancels window-owned discovery, monitoring and commands.
+        }
+        catch (Exception exception) when (WorkspaceViewModel.IsRuntimeCheckFailure(exception))
+        {
+            Console.Error.WriteLine($"Desktop shutdown failed ({exception.GetType().Name}).");
         }
         finally
         {
@@ -208,23 +237,41 @@ internal sealed partial class MainWindow : SukiWindow
         viewModel.OpenTasksCommand.Execute(null);
     }
 
-    private void NavigationSplitterDragStarted(object? sender, VectorEventArgs args)
-    {
-        NavigationSplitView.Classes.Add("resizing");
-    }
-
-    private void NavigationSplitterDragDelta(object? sender, VectorEventArgs args)
+    private void WorkspaceSurfaceSizeChanged(object? sender, SizeChangedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel)
         {
             return;
         }
 
-        viewModel.ResizeNavigation(args.Vector.X);
+        viewModel.SetWorkspaceSurfaceWidth(args.NewSize.Width);
     }
 
-    private void NavigationSplitterDragCompleted(object? sender, VectorEventArgs args)
+    private void PaneSplitterDragStarted(object? sender, VectorEventArgs args)
     {
-        NavigationSplitView.Classes.Remove("resizing");
+        (sender as Thumb)?.FindAncestorOfType<SplitView>()?.Classes.Add("resizing");
+    }
+
+    private void PaneSplitterDragDelta(object? sender, VectorEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || (sender as Thumb)?.FindAncestorOfType<SplitView>() is not { } pane)
+        {
+            return;
+        }
+
+        if (pane.PanePlacement == SplitViewPanePlacement.Right)
+        {
+            viewModel.ResizeChat(-args.Vector.X);
+        }
+        else
+        {
+            viewModel.ResizeNavigation(args.Vector.X);
+        }
+    }
+
+    private void PaneSplitterDragCompleted(object? sender, VectorEventArgs args)
+    {
+        (sender as Thumb)?.FindAncestorOfType<SplitView>()?.Classes.Remove("resizing");
     }
 }

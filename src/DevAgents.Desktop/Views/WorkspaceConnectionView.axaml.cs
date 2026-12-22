@@ -5,16 +5,138 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using Avalonia.Controls;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
 
 internal sealed partial class WorkspaceConnectionView : UserControl
 {
+    private WorkspaceBrowserViewModel? _viewModel;
+
     public WorkspaceConnectionView()
     {
         InitializeComponent();
+        DataContextChanged += OnDataContextChanged;
+        AttachedToVisualTree += OnAttached;
+        DetachedFromVisualTree += OnDetached;
+    }
+
+    private void OnDataContextChanged(object? sender, EventArgs args)
+    {
+        Unsubscribe();
+        _viewModel = DataContext as WorkspaceBrowserViewModel;
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _viewModel.PropertyChanged += OnViewModelChanged;
+    }
+
+    private void OnAttached(object? sender, VisualTreeAttachmentEventArgs args)
+    {
+        OnDataContextChanged(sender, args);
+    }
+
+    private void OnDetached(object? sender, VisualTreeAttachmentEventArgs args)
+    {
+        Unsubscribe();
+    }
+
+    private void Unsubscribe()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _viewModel.PropertyChanged -= OnViewModelChanged;
+        _viewModel = null;
+    }
+
+    private async void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(WorkspaceBrowserViewModel.DeviceChallenge) || !IsEffectivelyVisible
+            || _viewModel?.DeviceChallenge is null)
+        {
+            return;
+        }
+
+        await CopyCodeAsync().ConfigureAwait(true);
+        await OpenBrowserAsync().ConfigureAwait(true);
+    }
+
+    private async void RemoveConnectionClicked(object? sender, RoutedEventArgs args)
+    {
+        if (_viewModel is not { } model || sender is not Button { DataContext: ConnectionObservation account, }
+            || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var request = new ConfirmationRequest(Localization.Connection.RemoveConfirmationTitle,
+            Localization.Connection.RemoveConfirmationMessage(account.DisplayName, account.AccountHandle),
+            Localization.Connection.Remove, Localization.Connection.CancelEditor, true);
+        if (!await ConfirmationDialog.ConfirmAsync(owner, request).ConfigureAwait(true)
+            || model.Connections.FirstOrDefault(item => item.Connection.Id == account.Connection.Id) is not { } current)
+        {
+            return;
+        }
+
+        await model.RemoveConnectionCommand.ExecuteAsync(current).ConfigureAwait(true);
+    }
+
+    private async void CopyDeviceCode(object? sender, RoutedEventArgs args)
+    {
+        await CopyCodeAsync().ConfigureAwait(true);
+    }
+
+    private async void OpenDeviceBrowser(object? sender, RoutedEventArgs args)
+    {
+        await OpenBrowserAsync().ConfigureAwait(true);
+    }
+
+    private async Task CopyCodeAsync()
+    {
+        if (_viewModel?.DeviceChallenge is not { } challenge || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        try
+        {
+            await clipboard.SetTextAsync(challenge.UserCode).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is ExternalException or InvalidOperationException or NotSupportedException)
+        {
+            // The visible device code can still be selected and copied manually.
+        }
+    }
+
+    private async Task OpenBrowserAsync()
+    {
+        if (_viewModel?.DeviceChallenge is not { } challenge || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        try
+        {
+            await top.Launcher.LaunchUriAsync(challenge.VerificationUri).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is ExternalException or InvalidOperationException or NotSupportedException)
+        {
+            // The official verification URL remains visible when the launcher is unavailable.
+        }
     }
 }

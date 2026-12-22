@@ -1,0 +1,190 @@
+// -----------------------------------------------------------------------
+// <copyright file="IssueSearchTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Globalization;
+
+using Avalonia.Media;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
+
+namespace DevAgents.Tests;
+
+internal sealed class IssueSearchTests
+{
+    [Test]
+    public async Task CombinesTextLabelsTypesAndAccountQualifiersAsync()
+    {
+        var issue = new NativeIssue(91, 8, "Fix shared pipeline", "Build details", new("https://github.com/owner/repo/issues/8"),
+            "open", null, [new(7, "owner"),], [new(1, "help wanted", "123456"),], null, DateTimeOffset.UnixEpoch, new(8, "reporter"))
+        { IssueType = "Bug", };
+        var closed = issue with { Id = 92, Number = 9, State = "closed", IssueType = "Task", Assignees = [], };
+        ObservedIssue[] issues = [new(issue, "first", false), new(closed, "second", false),];
+
+        await Assert.That(IssueSearch.Apply(issues, [], "", "owner").Count).IsEqualTo(2);
+        await Assert.That(IssueSearch.Apply(issues, [], "   ", "owner").Count).IsEqualTo(2);
+        var matching = IssueSearch.Apply(issues, [], "label:\"help wanted\" type:Bug assignee:@me \"shared pipeline\"", "owner");
+        await Assert.That(matching.Single().Issue.Number).IsEqualTo(8);
+        await Assert.That(IssueSearch.Apply(issues, [], "no:assignee -type:Bug", "owner").Single().Issue.Number)
+            .IsEqualTo(9);
+        await Assert.That(IssueSearch.Apply(issues, [], "#8", "owner").Single().Issue.Number).IsEqualTo(8);
+        await Assert.That(IssueSearch.Apply(issues, [], "sort:created-asc", "owner")[0].Issue.Number).IsEqualTo(8);
+    }
+
+    [Test]
+    public async Task QueryEditorCompletesAndTogglesLocalFiltersAsync()
+    {
+        IssueQueryOption[] options = [new("label", "help wanted", "123456"), new("author", "reporter"),];
+        const string incomplete = "author:reporter lab";
+        var qualifier = IssueQuery.Suggest(incomplete, incomplete.Length, options).Single();
+        await Assert.That(qualifier.Query).IsEqualTo("author:reporter label:");
+        await Assert.That(IssueQuery.Suggest("is:", 3, options)).IsEmpty();
+        await Assert.That(IssueQuery.Suggest("state:", 6, options)).IsEmpty();
+        const string draft = "label:\"help wanted\" search words ";
+        var committed = IssueQuery.Chips(draft, options, false);
+        await Assert.That(committed.Count).IsEqualTo(1);
+        await Assert.That(IssueQuery.Draft(draft, committed)).IsEqualTo("search words ");
+        await Assert.That(IssueQuery.Compose(committed, IssueQuery.Draft(draft, committed))).IsEqualTo(draft);
+        await Assert.That(IssueQuery.RemoveObsoleteTerms("label:bug state:open is:issue", true)).IsEqualTo("label:bug ");
+        const string query = "label:he sort:updated-desc";
+        var suggestion = IssueQuery.Suggest(query, 8, options).Single();
+        await Assert.That(suggestion.Query).IsEqualTo("label:\"help wanted\" sort:updated-desc");
+        var withAuthor = IssueQuery.Toggle(suggestion.Query, options[1]);
+        var chips = IssueQuery.Chips(withAuthor, options);
+        await Assert.That(chips[0].Color).IsEqualTo("123456");
+        await Assert.That(IssueQuery.Remove(withAuthor, chips[0].Token)).IsEqualTo("sort:updated-desc author:reporter");
+        await Assert.That(IssueQuery.Toggle(withAuthor, options[1])).IsEqualTo(suggestion.Query);
+    }
+
+    [Test]
+    public async Task SearchesNativeFieldsAndLocalCalendarDatesWithNoProviderRequestsAsync()
+    {
+        var created = new DateTimeOffset(new DateTime(2026, 1, 10, 12, 0, 0, DateTimeKind.Local));
+        var updated = created.AddDays(4);
+        var native = new NativeIssue(91, 1, "First", null, new("https://github.com/owner/repo/issues/1"),
+            "open", null, [], [], null, updated)
+        {
+            CreatedAt = created,
+            Fields =
+            [
+                new(21, "Priority", "single_select", "Medium", "yellow"),
+                new(22, "Effort", "single_select", "High", "red"),
+                new(23, "Target date", "date", "2026-02-10"),
+                new(24, "Points", "number", "5.5"),
+                new(25, "Note", "text", "Review \"API\", please"),
+            ],
+        };
+        var second = native with { Id = 92, Number = 2, CreatedAt = null, Fields = null, };
+        ObservedIssue[] issues = [new(native, "first", true), new(second, "second", true),];
+        var options = IssueQuery.Options(new(IssueSyncState.Fresh, issues, new([], [], []), null, null, null, null));
+
+        await Assert.That(IssueSearch.Apply(issues, [], "priority:medium field.effort:high", null).Single().Issue.Id).IsEqualTo(91);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.priority:high,medium", null).Single().Issue.Id).IsEqualTo(91);
+        await Assert.That(IssueSearch.Apply(issues, [], "no:priority", null).Single().Issue.Id).IsEqualTo(92);
+        await Assert.That(IssueSearch.Apply(issues, [], "created:2026-01-10 updated:>=2026-01-14", null).Single().Issue.Id)
+            .IsEqualTo(91);
+        await Assert.That(IssueSearch.Apply(issues, [], "created:2026-01-01..2026-01-31", null).Count).IsEqualTo(1);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.\"Target date\":>=2026-02-01 field.points:>5", null).Single().Issue.Id)
+            .IsEqualTo(91);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.points:<=5", null)).IsEmpty();
+        var priority = options.Single(option => option.Qualifier == "field.Priority");
+        await Assert.That(IssueQuery.Chips("priority:medium", options).Single().Color).IsEqualTo("yellow");
+        await Assert.That(IssueQuery.Toggle("priority:medium", priority)).IsEqualTo("");
+        const string prefix = "field.Tar";
+        await Assert.That(IssueQuery.Suggest(prefix, prefix.Length, options).Single().Query).IsEqualTo("field.\"Target date\":");
+        var note = options.Single(option => option.Qualifier == "field.Note");
+        await Assert.That(IssueSearch.Apply(issues, [], note.Term, null).Single().Issue.Id).IsEqualTo(91);
+        await Assert.That(IssueQuery.Chips(note.Term, options).Single().Value).IsEqualTo(note.Value);
+        await Assert.That(options.Any(option => option.Qualifier == "created" && option.Value == "2026-01-10")).IsTrue();
+        await Assert.That(options.Any(option => option.Qualifier == "updated" && option.Value == "2026-01-14")).IsTrue();
+    }
+
+    [Test]
+    public async Task QuotedFieldAlternativesAndLiteralWildcardStayDistinctAsync()
+    {
+        var first = new NativeIssue(91, 1, "First", null, new("https://github.com/owner/repo/issues/1"),
+            "open", null, [], [], null, DateTimeOffset.UnixEpoch)
+        {
+            Fields =
+            [
+                new(21, "Priority", "single_select", "High", "red"),
+                new(22, "Areas", "multi_select", "UI, design", "blue"),
+                new(23, "Pattern", "text", "*"),
+            ],
+        };
+        var second = first with
+        {
+            Id = 92,
+            Number = 2,
+            Fields =
+            [
+                new(21, "Priority", "single_select", "Medium", "yellow"),
+                new(22, "Areas", "multi_select", "API", "green"),
+                new(23, "Pattern", "text", "other"),
+            ],
+        };
+        ObservedIssue[] issues = [new(first, "first", true), new(second, "second", true),];
+        await Assert.That(IssueSearch.Apply(issues, [], "field.priority:\"High\",\"Medium\"", null).Count).IsEqualTo(2);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.Areas:\"UI, design\",API", null).Count).IsEqualTo(2);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.Areas:\"UI, design\"", null).Single().Issue.Id).IsEqualTo(91);
+        await Assert.That(IssueSearch.Apply(issues, [], "field.Pattern:*", null).Count).IsEqualTo(2);
+        var option = new IssueQueryOption("field.Pattern", "*");
+        await Assert.That(option.Term).IsEqualTo("field.Pattern:\"*\"");
+        await Assert.That(IssueSearch.Apply(issues, [], option.Term, null).Single().Issue.Id).IsEqualTo(91);
+        await Assert.That(IssueQuery.Toggle("field.Pattern:*", option)).IsEqualTo("field.Pattern:\"*\" ");
+        await Assert.That(IssueQuery.RemoveDuplicateFilters("priority:Medium field.Priority:Medium", true))
+            .IsEqualTo("priority:Medium ");
+        await Assert.That(IssueQuery.RemoveDuplicateFilters("label:bug label:bug", false))
+            .IsEqualTo("label:bug label:bug");
+        await Assert.That(IssueQuery.RemoveDuplicateFilters("label:bug label:bug ", false)).IsEqualTo("label:bug ");
+        await Assert.That(IssueQuery.RemoveDuplicateFilters("field.Pattern:* field.Pattern:\"*\"", true))
+            .IsEqualTo("field.Pattern:* field.Pattern:\"*\"");
+    }
+
+    [Test]
+    public async Task DateInputAcceptsSpacesAndCommitsOnlyCompleteCalendarFiltersAsync()
+    {
+        var created = new DateTimeOffset(new DateTime(2026, 1, 10, 12, 0, 0, DateTimeKind.Local));
+        var issue = new NativeIssue(91, 1, "Work", null, new("https://github.com/owner/repo/issues/1"),
+            "open", null, [], [], null, created)
+        { CreatedAt = created, };
+        ObservedIssue[] issues = [new(issue, "first", true),];
+        var options = IssueQuery.Options(null);
+        await Assert.That(IssueQuery.Chips("created: >= ", options)).IsEmpty();
+        await Assert.That(IssueSearch.Apply(issues, [], "created: >= ", null).Count).IsEqualTo(1);
+        const string query = "created: >= 2026-01-10 ";
+        var chip = IssueQuery.Chips(query, options, false).Single();
+        await Assert.That(chip.Value).IsEqualTo(">=2026-01-10");
+        await Assert.That(IssueQuery.Draft(query, [chip,])).IsEqualTo("");
+        await Assert.That(IssueSearch.Apply(issues, [], query, null).Count).IsEqualTo(1);
+        await Assert.That(IssueSearch.Apply(issues, [], "created: > 2026-01-10", null)).IsEmpty();
+        await Assert.That(IssueQuery.RemoveDuplicateFilters("created: >= 2026-01-10 created:>=2026-01-10", true))
+            .IsEqualTo("created: >= 2026-01-10 ");
+        var previousCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new("th-TH");
+            await Assert.That(issue.UpdatedLocalDateQuery).IsEqualTo("2026-01-10");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
+    }
+
+    [Test]
+    public async Task UsesNativeLabelColorAndReadableForegroundAsync()
+    {
+        var converter = new IssueLabelBrushConverter();
+        var background = (ISolidColorBrush)converter.Convert("123456", typeof(IBrush), null, CultureInfo.InvariantCulture);
+        var darkForeground = (ISolidColorBrush)converter.Convert("#123456", typeof(IBrush), "Foreground", CultureInfo.InvariantCulture);
+        var lightForeground = (ISolidColorBrush)converter.Convert("ffffff", typeof(IBrush), "Foreground", CultureInfo.InvariantCulture);
+        await Assert.That(background.Color).IsEqualTo(Color.Parse("#123456"));
+        await Assert.That(darkForeground.Color).IsEqualTo(Colors.White);
+        await Assert.That(lightForeground.Color).IsEqualTo(Colors.Black);
+    }
+}

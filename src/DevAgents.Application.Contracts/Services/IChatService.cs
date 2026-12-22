@@ -13,6 +13,8 @@ public interface IChatService
 {
     Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken);
 
+    Task<ChatSnapshot> ClearAsync(ChatContext context, CancellationToken cancellationToken);
+
     Task<ChatSnapshot> SendAsync(ChatContext context, string text, ChatIntent intent, Guid? proposalId, int? expectedRevision,
         CancellationToken cancellationToken);
 

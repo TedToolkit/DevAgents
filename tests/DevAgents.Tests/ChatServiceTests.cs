@@ -58,6 +58,32 @@ internal sealed class ChatServiceTests
         await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
     }
 
+    [Test]
+    public async Task ClearingChatStartsNewScopedConversationAndPreservesOtherScopesAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var issue = (await fixture.ManagedIssues.ReadAsync(context.Project, CancellationToken.None).ConfigureAwait(false)).Single();
+        var issueContext = context with { IssueId = issue.Id, };
+        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "Acknowledged.", };
+        await fixture.Chat.SendAsync(context, "Unique prior project conversation", ChatIntent.Discuss, null, null,
+            CancellationToken.None).ConfigureAwait(false);
+        await fixture.Chat.SendAsync(issueContext, "Keep this Issue conversation", ChatIntent.Discuss, null, null,
+            CancellationToken.None).ConfigureAwait(false);
+
+        var cleared = await fixture.Chat.ClearAsync(context, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(cleared.Messages).IsEmpty();
+        var persisted = await fixture.Chat.ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(persisted.Messages).IsEmpty();
+        var otherScope = await fixture.Chat.ReadAsync(issueContext, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(otherScope.Messages.Count).IsEqualTo(2);
+
+        var next = await fixture.Chat.SendAsync(context, "New conversation", ChatIntent.Discuss, null, null,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(next.Messages.Count).IsEqualTo(2);
+        await Assert.That(fixture.Runtime.LastRequest!.Prompt).DoesNotContain("Unique prior project conversation");
+    }
+
     /// <summary>Keeps Task Chat focused after the real approval refreshes both selected Task and preparation records.</summary>
     [Test]
     public async Task DesktopTaskApprovalKeepsItsConversationAsync()

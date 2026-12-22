@@ -99,13 +99,13 @@ internal sealed class WorkspaceManifestTests
         await fixture.RegisterAsync().ConfigureAwait(false);
         var parent = (await fixture.Store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false))!;
         var direct = await fixture.Store.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
-        var changed = direct.Manifest.Projects.Single() with { TargetBranchOverride = "release", };
+        var changed = direct.Manifest.Projects.Single() with { IssueSyncIntervalSeconds = 120, };
         await fixture.Store.WriteAsync(fixture.Checkout, direct.Manifest with { Projects = [changed,], }, direct.Revision,
             CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => fixture.Store.WriteAsync(fixture.Root, parent.Manifest, parent.Revision, CancellationToken.None))
             .Throws<InvalidOperationException>();
         var retained = await fixture.Store.ReadAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(retained!.Manifest.Projects.Single().TargetBranchOverride).IsEqualTo("release");
+        await Assert.That(retained!.Manifest.Projects.Single().IssueSyncIntervalSeconds).IsEqualTo(120);
     }
 
     [Test]

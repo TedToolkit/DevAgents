@@ -7,6 +7,7 @@
 
 using DevAgents.Application.Agents;
 using DevAgents.Application.Appearance;
+using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EntryPoints;
@@ -50,6 +51,7 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(provider.GetRequiredService<IChatService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<ITaskService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IProjectObjectResolver>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<IGitHubDeviceAuthClient>().IsConfigured).IsTrue();
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var workspace = provider.GetRequiredService<Desktop.ViewModels.WorkspaceViewModel>();

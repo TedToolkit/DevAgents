@@ -30,5 +30,5 @@ public sealed record IssueIntakeRule(AssigneeMode AssigneeMode, long? AssigneeId
         return hash.ToHashCode();
     }
 
-    public static IssueIntakeRule Default { get; } = new(AssigneeMode.ConnectedAccount, null, [], null);
+    public static IssueIntakeRule Default { get; } = new(AssigneeMode.Any, null, [], null);
 }

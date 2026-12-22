@@ -32,7 +32,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _workspace.State.Manifest is { } manifest
-                && SelectedProject?.Registration.Identity is { } project
+                && SelectedProject is { IsStartupPreview: false, Registration.Identity: { } project, }
                 && manifest.Projects.FirstOrDefault(item => item.Identity == project) is { } registration
                     ? new(registration.ProjectStateId, project) : null;
         }
@@ -57,6 +57,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         SelectProject(project);
+        if (!HasConnectedProject && (context.IssueId is not null || context.TaskId is not null || context.PreparationId is not null))
+        {
+            return false;
+        }
+
         if (context.IssueId is { } issue)
         {
             return await NavigateToManagedIssueAsync(issue).ConfigureAwait(true);
@@ -73,6 +78,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
+        TaskSearch = "";
         SelectedProjectTab = 1;
         SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == context.TaskId);
         SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == context.PreparationId);
@@ -94,7 +100,23 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    [NotifyPropertyChangedFor(nameof(PreparationSelectionText))]
     public partial IReadOnlyList<ObservedIssue> PreparationSelection { get; set; } = [];
+
+    public string PreparationSelectionText
+    {
+        get
+        {
+            return Localization.Issues.SelectionCount(PreparationSelection.Count.ToString(CultureInfo.CurrentCulture));
+        }
+    }
+
+    public void SetIssueChecked(ObservedIssue issue, bool isChecked)
+    {
+        var remaining = PreparationSelection.Where(item => item.Reference != issue.Reference);
+        PreparationSelection = isChecked && VisibleIssues.Any(item => item.Reference == issue.Reference)
+            ? remaining.Append(issue).ToArray() : remaining.ToArray();
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
@@ -111,10 +133,38 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(LinkedTasks))]
     [NotifyPropertyChangedFor(nameof(IssueLinkedTasks))]
     [NotifyPropertyChangedFor(nameof(IssueLinkedTaskText))]
+    [NotifyPropertyChangedFor(nameof(VisibleProjectTasks))]
     public partial IReadOnlyList<TaskOverview> ProjectTasks { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
     public partial IReadOnlyList<TaskPreparationItem> PreparationRequests { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleProjectTasks))]
+    [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
+    public partial string TaskSearch { get; set; } = "";
+
+    public IReadOnlyList<TaskOverview> VisibleProjectTasks
+    {
+        get
+        {
+            return string.IsNullOrWhiteSpace(TaskSearch) ? ProjectTasks : ProjectTasks.Where(item =>
+                item.Task.Reference.Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)
+                || item.Task.Current.Title.Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)
+                || TaskStatusText(item.Status).Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+    }
+
+    public IReadOnlyList<TaskPreparationItem> VisiblePreparationRequests
+    {
+        get
+        {
+            return string.IsNullOrWhiteSpace(TaskSearch) ? PreparationRequests : PreparationRequests.Where(item =>
+                item.SourceLabel.Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)
+                || PreparationStatusText(item.Request.Status).Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskDetail))]
@@ -130,9 +180,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && SelectedProject?.Issues.State == IssueSyncState.Fresh
-                && PreparationSelection.Count > 0 && PreparationSelection.All(item => SelectedProject.Issues.Issues.Any(source =>
-                    source.IsCandidate && source.Issue.Id == item.Issue.Id && source.Revision == item.Revision));
+            return _taskService is not null && !TaskBusy && HasConnectedProject
+                && SelectedProject?.IsStartupPreview == false && PreparationSelection.Count > 0;
         }
     }
 
@@ -153,7 +202,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 && SelectedPreparation?.Request is { } request
                 && request.Status is PreparationStatus.NeedsInput or PreparationStatus.Failed or PreparationStatus.Interrupted
                 && request.Sources.All(previous => project.Issues.Issues.Any(source =>
-                    source.IsCandidate && source.Issue.Id == previous.IssueId));
+                    source.Issue.State == "open" && source.Issue.Id == previous.IssueId));
         }
     }
 
@@ -329,7 +378,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return Task.CompletedTask;
         }
 
-        var selected = project.Issues.Issues.Where(source => source.IsCandidate
+        var selected = project.Issues.Issues.Where(source => source.Issue.State == "open"
             && request.Sources.Any(previous => previous.IssueId == source.Issue.Id)).ToArray();
         return PrepareSelectedAsync(request.Queue, selected, cancellationToken);
     }
@@ -371,9 +420,21 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private async Task PrepareSelectedAsync(bool queue, IReadOnlyList<ObservedIssue> selected, CancellationToken cancellationToken)
     {
-        if (_taskService is null || SelectedProject is not { } project || TaskBusy || selected.Count == 0
-            || project.Issues.State != IssueSyncState.Fresh || selected.Any(item => !item.IsCandidate))
+        if (_taskService is null || SelectedProject is not { } project || TaskBusy || selected.Count == 0)
         {
+            return;
+        }
+
+        if (selected.Any(item => !item.Issue.IsOpen))
+        {
+            PreparationMessage = Localization.Tasks.PrepareOpenIssues;
+            return;
+        }
+
+        if (project.Issues.State != IssueSyncState.Fresh || selected.Any(item => !project.Issues.Issues.Any(source =>
+                source.Issue.Id == item.Issue.Id && source.Revision == item.Revision && source.Issue.IsOpen)))
+        {
+            PreparationMessage = Localization.Tasks.PrepareRefreshIssues;
             return;
         }
 
@@ -469,6 +530,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void RefreshTaskLocalization()
     {
+        OnPropertyChanged(nameof(PreparationSelectionText));
         RestoreTaskSelection(ProjectTasks.ToArray(), PreparationRequests.ToArray());
         OnPropertyChanged(nameof(TaskDetail));
         OnPropertyChanged(nameof(PreparationDetail));

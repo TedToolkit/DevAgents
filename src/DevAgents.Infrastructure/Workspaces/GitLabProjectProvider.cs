@@ -36,8 +36,19 @@ public sealed class GitLabProjectProvider : IProjectProvider
         return ReadAsync(apiBaseUri, token, "read the signed-in account", async client =>
         {
             var user = await client.Users.GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
-            return new NativeAccount(user.Id, user.Username);
+            return new NativeAccount(user.Id, user.Username)
+            {
+                DisplayName = user.Name,
+                AvatarUrl = Uri.TryCreate(user.AvatarURL, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null,
+            };
         }, cancellationToken);
+    }
+
+    public Task<byte[]?> ReadAccountAvatarAsync(Uri apiBaseUri, NativeAccount account, string token, in CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentNullException.ThrowIfNull(account);
+        return ProjectAvatarReader.ReadGitLabAccountAsync(apiBaseUri, account.AvatarUrl, token, cancellationToken);
     }
 
     public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
@@ -59,6 +70,13 @@ public sealed class GitLabProjectProvider : IProjectProvider
                 .ConfigureAwait(false);
             return Map(project);
         }, cancellationToken);
+    }
+
+    public Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token, in CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentNullException.ThrowIfNull(repository);
+        return ProjectAvatarReader.ReadGitLabAsync(apiBaseUri, repository, token, cancellationToken);
     }
 
     public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
@@ -104,11 +122,20 @@ public sealed class GitLabProjectProvider : IProjectProvider
         ArgumentNullException.ThrowIfNull(apiBaseUri);
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
-        return StreamIssuesCoreAsync(apiBaseUri, id, token, cancellationToken);
+        return StreamIssuesCoreAsync(apiBaseUri, id, token, null, cancellationToken);
+    }
+
+    public IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamOpenIssuesAsync(Uri apiBaseUri, long id, string token,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(apiBaseUri);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+        return StreamIssuesCoreAsync(apiBaseUri, id, token, IssueState.opened, cancellationToken);
     }
 
     private static async IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamIssuesCoreAsync(Uri apiBaseUri, long id, string token,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        IssueState? state, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var client = CreateClient(apiBaseUri, token);
         var server = ResolveServerUrl(apiBaseUri);
@@ -119,7 +146,7 @@ public sealed class GitLabProjectProvider : IProjectProvider
             .GroupBy(label => label.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var batch = new List<NativeIssue>(ISSUE_STREAM_BATCH_SIZE);
-        var enumerator = client.Issues.ForProjectAsync(id, new IssueQuery() { PerPage = 50, })
+        var enumerator = client.Issues.ForProjectAsync(id, new IssueQuery() { PerPage = 100, State = state, })
             .GetAsyncEnumerator(cancellationToken);
         await using var enumeratorLifetime = enumerator.ConfigureAwait(false);
         while (true)
@@ -139,7 +166,13 @@ public sealed class GitLabProjectProvider : IProjectProvider
                 break;
             }
 
-            batch.Add(Map(enumerator.Current, labelMap));
+            var issue = Map(enumerator.Current, labelMap);
+            if (state == IssueState.opened && !issue.IsOpen)
+            {
+                continue;
+            }
+
+            batch.Add(issue);
             if (batch.Count >= ISSUE_STREAM_BATCH_SIZE)
             {
                 yield return batch.ToArray();
@@ -336,7 +369,8 @@ public sealed class GitLabProjectProvider : IProjectProvider
     {
         var ownerId = project.Owner?.Id ?? project.Namespace?.Id ?? 0;
         var hasIssues = !string.Equals(project.IssuesAccessLevel, "disabled", StringComparison.OrdinalIgnoreCase);
-        return new(project.Id, ownerId, project.PathWithNamespace, project.DefaultBranch ?? "", hasIssues);
+        return new(project.Id, ownerId, project.PathWithNamespace, project.DefaultBranch ?? "", hasIssues,
+            project.Description, Uri.TryCreate(project.AvatarUrl, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null);
     }
 
     private static NativeLabel Map(Label label)
@@ -365,16 +399,28 @@ public sealed class GitLabProjectProvider : IProjectProvider
 
         var assignees = rawAssignees
             .GroupBy(item => item.Id)
-            .Select(group => new NativeAccount(group.Key, group.First().Username))
+            .Select(group => group.First())
+            .Select(account => new NativeAccount(account.Id, account.Username)
+            {
+                DisplayName = account.Name,
+                AvatarUrl = Uri.TryCreate(account.AvatarURL, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null,
+            })
             .ToArray();
         var labels = (issue.Labels ?? Array.Empty<string>())
             .Select(name => labelMap.TryGetValue(name, out var matched) ? Map(matched) : null)
             .OfType<NativeLabel>()
             .ToArray();
         var utc = ToUtc(issue.UpdatedAt != default ? issue.UpdatedAt : issue.CreatedAt);
+        var author = issue.Author is { } nativeAuthor
+            ? new NativeAccount(nativeAuthor.Id, nativeAuthor.Username)
+            {
+                DisplayName = nativeAuthor.Name,
+                AvatarUrl = Uri.TryCreate(nativeAuthor.AvatarUrl, UriKind.RelativeOrAbsolute, out var authorAvatar) ? authorAvatar : null,
+            }
+            : null;
         return new(issue.Id, checked((int)issue.IssueId), issue.Title, issue.Description, new Uri(issue.WebUrl), state, null,
-            assignees, labels, issue.Milestone is { } milestone ? Map(milestone) : null, utc,
-            issue.Author is { } author ? new NativeAccount(author.Id, author.Username) : null);
+            assignees, labels, issue.Milestone is { } milestone ? Map(milestone) : null, utc, author)
+        { CreatedAt = issue.CreatedAt != default ? ToUtc(issue.CreatedAt) : null, };
     }
 
     private static DateTimeOffset ToUtc(in DateTime timestamp)

@@ -18,6 +18,18 @@ namespace DevAgents.Tests;
 [NotInParallel]
 internal sealed class CodexProtocolTests
 {
+    [Test]
+    public async Task WindowsPackagedCodexDiscoveryUsesNativeExportsAsync()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var executable = WindowsCodexInstallation.Find();
+        await Assert.That(executable is null || File.Exists(executable)).IsTrue();
+    }
+
     /// <summary>Discovers all visible models and quota buckets via real SDK requests while denying unsupported paid fallback.</summary>
     [Test]
     public async Task NativeCatalogAndUsageAreMappedAsync()

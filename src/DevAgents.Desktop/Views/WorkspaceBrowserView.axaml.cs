@@ -7,9 +7,11 @@
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
@@ -19,6 +21,9 @@ internal sealed partial class WorkspaceBrowserView : UserControl
     public WorkspaceBrowserView()
     {
         InitializeComponent();
+        PopupCoordinator.Register(ProjectConnectionPicker.Flyout);
+        PopupCoordinator.Register(PrepareMenuButton.Flyout);
+        PopupCoordinator.Register(IssueDetailPrepareMenuButton.Flyout);
     }
 
     internal static bool CanOpenIssueUrl(Uri? url, ProjectObservation? project)
@@ -55,14 +60,82 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         model.SelectEntryCommand.Execute(entry);
     }
 
-    private void IssueSelectionChanged(object? sender, SelectionChangedEventArgs args)
+    private void ChooseHeaderConnection(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel model || sender is not ListBox list)
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: ConnectionObservation connection, })
         {
             return;
         }
 
-        model.PreparationSelection = list.SelectedItems?.OfType<ObservedIssue>().ToArray() ?? Array.Empty<ObservedIssue>();
+        ProjectConnectionPicker.Flyout?.Hide();
+        model.ChooseProjectConnectionCommand.Execute(connection);
+    }
+
+    private void AddHeaderConnection(object? sender, RoutedEventArgs args)
+    {
+        ProjectConnectionPicker.Flyout?.Hide();
+        if (DataContext is not WorkspaceBrowserViewModel model)
+        {
+            return;
+        }
+
+        model.AddProjectConnectionCommand.Execute(null);
+    }
+
+    private async void OpenProjectRepository(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel { SelectedRepositoryUrl: { } url, }
+            || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
+    }
+
+    private async void OpenProjectFolder(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel { ActiveDirectory: { } directory, }
+            || !Directory.Exists(directory) || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        await top.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(directory)).ConfigureAwait(true);
+    }
+
+    private void ToggleIssueSelection(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model
+            || sender is not CheckBox { DataContext: ObservedIssue issue, IsChecked: bool isChecked, })
+        {
+            return;
+        }
+
+        model.SetIssueChecked(issue, isChecked);
+    }
+
+    private void FilterIssueMetadata(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model
+            || sender is not Button { Tag: string qualifier, CommandParameter: string value, })
+        {
+            return;
+        }
+
+        model.Search = IssueQuery.Toggle(model.Search, new(qualifier, value));
+    }
+
+    private void OpenIssueTitle(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: ObservedIssue issue, })
+        {
+            return;
+        }
+
+        model.SelectedIssue = issue;
+        model.OpenIssueDetailCommand.Execute(null);
+        args.Handled = true;
     }
 
     private void OpenTask(object? sender, RoutedEventArgs args)
@@ -72,20 +145,28 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             return;
         }
 
+        model.CloseIssueDetailCommand.Execute(null);
+        model.TaskSearch = "";
         model.SelectedTask = task;
-        ProjectTabs.SelectedIndex = 1;
+        model.SelectedProjectTab = 1;
     }
 
     private async void OpenIssue(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel model
-            || (model.IsIssueDetailOpen ? model.IssueDetailSource : model.SelectedIssue)?.Issue.Url is not { } url
-            || !CanOpenIssueUrl(url, model.SelectedProject)
+        if (DataContext is not WorkspaceBrowserViewModel model)
+        {
+            return;
+        }
+
+        var issue = (sender as Button)?.DataContext as ObservedIssue
+            ?? (model.IsIssueDetailOpen ? model.IssueDetailSource : model.SelectedIssue);
+        if (issue?.Issue.Url is not { } url || !CanOpenIssueUrl(url, model.SelectedProject)
             || TopLevel.GetTopLevel(this) is not { } top)
         {
             return;
         }
 
+        args.Handled = true;
         await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
     }
 }

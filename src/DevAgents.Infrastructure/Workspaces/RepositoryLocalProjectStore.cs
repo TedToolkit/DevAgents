@@ -27,13 +27,23 @@ internal static class RepositoryLocalProjectStore
 
     internal static async Task<ProjectRegistration?> ReadAsync(string checkout, string relative, CancellationToken cancellationToken)
     {
+        var registration = await ReadPreviewAsync(checkout, relative, cancellationToken).ConfigureAwait(false);
+        if (registration is not null)
+        {
+            await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+        }
+
+        return registration;
+    }
+
+    internal static async Task<ProjectRegistration?> ReadPreviewAsync(string checkout, string relative, CancellationToken cancellationToken)
+    {
         var configuration = await ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
         if (configuration?.IsActive() != true)
         {
             return null;
         }
 
-        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
         var snapshot = await ReadAsync<RepositorySnapshot>(SnapshotPath(checkout), cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException("The repository's DevAgents metadata snapshot is missing.");
         if (snapshot.Identity != configuration.Identity || snapshot.OwnerId <= 0 || string.IsNullOrWhiteSpace(snapshot.FullName)
@@ -43,9 +53,9 @@ internal static class RepositoryLocalProjectStore
         }
 
         return new(configuration.Identity, configuration.ConnectionId, snapshot.OwnerId, snapshot.FullName, snapshot.DefaultBranch,
-            relative, configuration.RemoteName ?? "origin", configuration.TargetBranchOverride,
-            configuration.Intake ?? IssueIntakeRule.Default,
-            configuration.IssueSyncIntervalSeconds ?? 60)
+            relative, configuration.RemoteName ?? "origin", null,
+            IssueIntakeRule.Default,
+            configuration.IssueSyncIntervalSeconds ?? ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS)
         {
             ProjectStateId = configuration.ProjectStateId,
             ConnectionAccountId = configuration.ExpectedAccountId,
@@ -119,9 +129,10 @@ internal static class RepositoryLocalProjectStore
         await WriteAsync(SnapshotPath(checkout), snapshot, cancellationToken).ConfigureAwait(false);
         var replacement = new ProjectConfiguration(1, project.ProjectStateId, project.Identity, project.ConnectionId,
             project.ConnectionAccountId,
-            project.RemoteName == "origin" ? null : project.RemoteName, project.TargetBranchOverride,
-            IsDefaultIntake(project.Intake) ? null : project.Intake,
-            project.IssueSyncIntervalSeconds == 60 ? null : project.IssueSyncIntervalSeconds,
+            project.RemoteName == "origin" ? null : project.RemoteName, null,
+            null,
+            project.IssueSyncIntervalSeconds == ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS
+                ? null : project.IssueSyncIntervalSeconds,
             relinkSource is null ? null : true, relinkSource, null);
         await WriteAsync(ConfigurationPath(checkout), replacement, cancellationToken).ConfigureAwait(false);
         return replacement;
@@ -329,12 +340,6 @@ internal static class RepositoryLocalProjectStore
     private static string ConfigurationPath(string checkout)
     {
         return Path.Combine(ProjectStoragePaths.DirectoryFor(checkout), "project.json");
-    }
-
-    private static bool IsDefaultIntake(IssueIntakeRule intake)
-    {
-        return intake.AssigneeMode == AssigneeMode.ConnectedAccount && intake.AssigneeId is null
-            && intake.RequiredLabelIds.Count == 0 && intake.MilestoneId is null;
     }
 
     internal sealed record ProjectConfiguration(int SchemaVersion, Guid ProjectStateId, RepositoryIdentity Identity, Guid ConnectionId,

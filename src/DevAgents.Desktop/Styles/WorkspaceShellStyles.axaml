@@ -16,6 +16,18 @@
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="16" />
         </Style>
+        <Style Selector="Border.composer">
+            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="8" />
+        </Style>
+        <Style Selector="TextBox.composerInput">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,6" />
+        </Style>
         <Style Selector="Button.nav">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -30,8 +42,8 @@
             <Setter Property="Foreground" Value="{DynamicResource PrototypeAccentTextBrush}" />
         </Style>
         <Style Selector="Button.primary">
-            <Setter Property="Background" Value="#2563D5" />
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource PrototypePrimaryActionBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeActionForegroundBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="15,9" />
         </Style>
@@ -42,6 +54,43 @@
             <Setter Property="Padding" Value="3,2" />
             <Setter Property="MinHeight" Value="0" />
         </Style>
+
+        <Style Selector="Button.breadcrumb:pointerover, Button.issueMetadata:pointerover, Button.queryChip:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+        </Style>
+        <Style Selector="Button.issueTitle">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeHeadingBrush}" />
+        </Style>
+        <Style Selector="Button.issueTitle:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeLinkBrush}" />
+            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+        </Style>
+        <Style Selector="Button.issueLabel:pointerover Border.issueBadge">
+            <Setter Property="Opacity" Value="0.82" />
+        </Style>
+        <Style Selector="Button.queryChip">
+            <Setter Property="Background" Value="{DynamicResource PrototypeBadgeSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="7,4" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="Button.danger">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeDangerTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeDangerTextBrush}" />
+        </Style>
+        <Style Selector="Button.dangerAction">
+            <Setter Property="Background" Value="{DynamicResource PrototypeDangerActionBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeActionForegroundBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="15,9" />
+        </Style>
         <Style Selector="Button.viewOption">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
@@ -51,12 +100,6 @@
             <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource PrototypeAccentTextBrush}" />
         </Style>
-        <Style Selector="FlyoutPresenter">
-            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
-        </Style>
-        <Style Selector="MenuFlyoutPresenter">
-            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
-        </Style>
         <Style Selector="TreeViewItem">
             <Setter Property="IsExpanded" Value="True" />
             <Setter Property="MinHeight" Value="27" />
@@ -64,8 +107,24 @@
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
         </Style>
-        <Style Selector="TreeViewItem:selected">
-            <Setter Property="Foreground" Value="White" />
+        <Style Selector="TreeView.navigationTree TreeViewItem /template/ Border#SelectionBorder">
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem /template/ Border#SelectionBorder:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem:selected /template/ Border#SelectionBorder, TreeView.navigationTree TreeViewItem:selected /template/ Border#SelectionBorder:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem:selected">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem:disabled /template/ Border#SelectionBorder">
+            <Setter Property="Cursor" Value="Arrow" />
         </Style>
         <Style Selector="TreeView.navigationTree">
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
@@ -105,7 +164,7 @@
         <Style Selector=":is(Thumb).splitter:pointerover /template/ Border#PART_GripLine">
             <Setter Property="Opacity" Value="0.55" />
         </Style>
-        <Style Selector="SplitView#NavigationSplitView /template/ Panel#PART_PaneRoot">
+        <Style Selector="SplitView.workspacePane /template/ Panel#PART_PaneRoot">
             <Setter Property="ClipToBounds" Value="True" />
             <Setter Property="Transitions">
                 <Transitions>
@@ -113,7 +172,7 @@
                 </Transitions>
             </Setter>
         </Style>
-        <Style Selector="SplitView#NavigationSplitView.resizing /template/ Panel#PART_PaneRoot">
+        <Style Selector="SplitView.workspacePane.resizing /template/ Panel#PART_PaneRoot">
             <Setter Property="Transitions">
                 <Transitions />
             </Setter>

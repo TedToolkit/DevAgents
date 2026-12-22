@@ -32,7 +32,16 @@ internal static class CodexInstallation
         }
         catch (FileNotFoundException) when (OperatingSystem.IsWindows())
         {
-            var packagedExecutable = WindowsCodexInstallation.Find();
+            string? packagedExecutable;
+            try
+            {
+                packagedExecutable = WindowsCodexInstallation.Find();
+            }
+            catch (Exception exception) when (exception is EntryPointNotFoundException or DllNotFoundException)
+            {
+                packagedExecutable = null;
+            }
+
             if (packagedExecutable is null)
             {
                 throw;

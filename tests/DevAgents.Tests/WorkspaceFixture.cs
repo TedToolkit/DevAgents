@@ -18,13 +18,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace DevAgents.Tests;
 
 internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider, IGitCheckoutInspector,
-    IWorkspaceHistoryStore, IDisposable
+    IWorkspaceHistoryStore, IGitHubDeviceAuthClient, IDisposable
 {
     private readonly Dictionary<Guid, HostCredential> _tokens = [];
 
     private readonly Dictionary<Guid, string> _legacyGitHubTokens = [];
 
     private readonly List<string> _recent = [];
+
+    private int _accountVerificationReads;
 
     public WorkspaceFixture(ILogger<WorkspaceService>? logger = null)
         : this(RepositoryPlatform.GitHub, logger)
@@ -40,7 +42,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         CatalogStore = new(CatalogPath);
         Store = new(this, Relinks);
         GitLabProvider = new(RepositoryPlatform.GitLab, this);
-        Service = new(Store, this, [this, GitLabProvider,], this, this, logger ?? NullLogger<WorkspaceService>.Instance, CatalogStore);
+        Service = new(Store, this, [this, GitLabProvider,], this, this, logger ?? NullLogger<WorkspaceService>.Instance, CatalogStore,
+            githubDeviceAuth: this);
     }
 
     public RepositoryPlatform Platform
@@ -101,7 +104,25 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public long AccountId { get; set; } = 7;
 
+    public string? AccountNickname { get; set; }
+
+    public byte[]? AccountAvatar { get; set; }
+
+    public byte[]? RepositoryAvatar { get; set; }
+
+    public TaskCompletionSource? RepositoryAvatarGate { get; set; }
+
+    public bool IsConfigured { get; } = true;
+
+    public string DeviceSignInToken { get; set; } = "fixture-token";
+
+    public int DeviceSignInCalls { get; private set; }
+
     public NativeRepository Repository { get; set; } = new(42, 3, "owner/repo", "main", true);
+
+    public Func<long, NativeRepository>? RepositoryById { get; set; }
+
+    public Func<string, string, NativeRepository>? RepositoryByName { get; set; }
 
     public IReadOnlyList<NativeIssue> Issues { get; set; } =
         [new(91, 1, "Work", "Description", new Uri("https://github.com/owner/repo/issues/1"), "open", null, [new(7, "owner"),],
@@ -115,11 +136,25 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public string? GuidanceTextOverride { get; set; }
 
+    public TaskCompletionSource? DiscoveryGate { get; set; }
+
+    public TaskCompletionSource DiscoveryStarted { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public TaskCompletionSource? IssueGate { get; set; }
 
     public TaskCompletionSource IssueStarted { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public int Reads { get; private set; }
+
+    public int ChoiceReads { get; private set; }
+
+    public int AccountVerificationReads
+    {
+        get
+        {
+            return Volatile.Read(ref _accountVerificationReads);
+        }
+    }
 
     public bool RejectCredentialSave { get; set; }
 
@@ -148,6 +183,13 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     public void StoreLegacyGitHubToken(in Guid id, string token)
     {
         _legacyGitHubTokens[id] = token;
+    }
+
+    public Task<string> SignInAsync(IProgress<GitHubDeviceSignInChallenge> challenge, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        DeviceSignInCalls++;
+        return Task.FromResult(DeviceSignInToken);
     }
 
     public async Task<RepositoryIdentity> RegisterAsync()
@@ -223,14 +265,20 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.CompletedTask;
     }
 
+    public Task<byte[]?> ReadAccountAvatarAsync(Uri apiBaseUri, NativeAccount account, string token, in CancellationToken cancellationToken)
+    {
+        return Task.FromResult(AccountAvatar);
+    }
+
     public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
     {
+        Interlocked.Increment(ref _accountVerificationReads);
         if (AccountVerificationFailure is { } failure)
         {
             throw failure;
         }
 
-        return Task.FromResult(new NativeAccount(AccountId, "owner"));
+        return Task.FromResult(new NativeAccount(AccountId, "owner") { DisplayName = AccountNickname, });
     }
 
     public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
@@ -241,7 +289,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             throw failure;
         }
 
-        return Task.FromResult(Repository);
+        return Task.FromResult(RepositoryByName?.Invoke(fullName, token) ?? Repository);
     }
 
     public Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
@@ -251,7 +299,19 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             throw failure;
         }
 
-        return Task.FromResult(Repository);
+        return Task.FromResult(RepositoryById?.Invoke(id) ?? Repository);
+    }
+
+    public Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token, in CancellationToken cancellationToken)
+    {
+        return RepositoryAvatarGate is { } gate
+            ? ReadRepositoryAvatarAsync(gate, cancellationToken) : Task.FromResult(RepositoryAvatar);
+    }
+
+    private async Task<byte[]?> ReadRepositoryAvatarAsync(TaskCompletionSource gate, CancellationToken cancellationToken)
+    {
+        await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return RepositoryAvatar;
     }
 
     public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
@@ -284,6 +344,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
+        ChoiceReads++;
         return Task.FromResult(new IssueChoices([new(7, "owner"),], [new(3, "bug", "123456"),], []));
     }
 
@@ -300,8 +361,19 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.FromResult(WorkspacePaths.Resolve(root, "."));
     }
 
+    public Task<IReadOnlyList<GitCheckout>> PreviewAsync(string root, CancellationToken cancellationToken)
+    {
+        return new GitCheckoutInspector().PreviewAsync(root, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken)
     {
+        DiscoveryStarted.TrySetResult();
+        if (DiscoveryGate is { } gate)
+        {
+            await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         var simulated = WorkspacePaths.Resolve(root, ".") == WorkspacePaths.Resolve(Root, ".")
             ? DiscoveredCheckouts ?? (DiscoverCheckout ? [new("repo", Remotes()),] : []) : [];
         foreach (var checkout in simulated)
@@ -416,6 +488,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
         public NativeRepository Repository { get; set; } = new(142, 103, "group/sub/repo", "main", true);
 
+        public byte[]? Avatar { get; set; }
+
+        public string? DeniedRepositoryToken { get; set; }
+
+        public TaskCompletionSource DeniedRepositoryRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public IReadOnlyList<NativeIssue> Issues { get; set; } =
         [
             new(901, 1, "GitLab Work", "Details", new Uri("https://gitlab.com/group/sub/repo/-/issues/1"), "open", null,
@@ -456,7 +534,19 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         public Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
         {
             LastApiBaseUri = apiBaseUri;
+            if (token == DeniedRepositoryToken)
+            {
+                DeniedRepositoryRead.TrySetResult();
+                throw new ProviderReadException("Repository is not accessible through this scope.", false, false);
+            }
+
             return Task.FromResult(Repository);
+        }
+
+        public Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token,
+            in CancellationToken cancellationToken)
+        {
+            return Task.FromResult(Avatar);
         }
 
         public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token,

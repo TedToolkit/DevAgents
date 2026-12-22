@@ -27,7 +27,7 @@ internal sealed class NativeIssueSyncTests
         var identity = await fixture.RegisterAsync().ConfigureAwait(false);
         var project = fixture.Service.State.Projects[0].Registration;
         var issue = fixture.Issues[0];
-        var same = IssueIntake.Observe([issue, issue,], project, 7);
+        var same = IssueIntake.Observe([issue, issue,], project);
         await Assert.That(same.Count).IsEqualTo(1);
         await Assert.That(IssueIntake.Revision(issue, 42))
             .IsEqualTo("v1:1970-01-01T00:00:00.0000000Z:00e53e711bfb6247b006099cd5da3bbe4555bd3fb67637774a67eb233a913778");
@@ -39,7 +39,9 @@ internal sealed class NativeIssueSyncTests
 
     [Test]
     [NotInParallel]
-    public async Task NativeProviderReadsAllPagesByRepositoryIdAndExcludesPullRequestsAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task NativeProviderReadsAllPagesByRepositoryIdAndExcludesPullRequestsAsync(bool openOnly)
     {
         using var socket = new TcpListener(IPAddress.Loopback, 0);
         socket.Start();
@@ -51,14 +53,38 @@ internal sealed class NativeIssueSyncTests
         listener.Start();
 
         var provider = new GitHubProjectProvider(address);
-        var operation = provider.ListIssuesAsync(address, 42, "fixture", CancellationToken.None);
+        var operation = openOnly ? ReadOpenAsync() : provider.ListIssuesAsync(address, 42, "fixture", CancellationToken.None);
+
+        async Task<IReadOnlyList<NativeIssue>> ReadOpenAsync()
+        {
+            var result = new List<NativeIssue>();
+            await foreach (var batch in provider.StreamOpenIssuesAsync(address, 42, "fixture", CancellationToken.None)
+                .ConfigureAwait(false))
+            {
+                result.AddRange(batch);
+            }
+
+            return result;
+        }
+
         var first = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         await Assert.That(first.Request.Url!.AbsolutePath).IsEqualTo("/repositories/42/issues");
-        await Assert.That(first.Request.Url.Query).Contains("state=all");
+        await Assert.That(first.Request.Url.Query).Contains(openOnly ? "state=open" : "state=all");
         first.Response.Headers.Add("Link", $"<{address}repositories/42/issues?page=2>; rel=\"next\"");
         await RespondAsync(first, """
             [{"id":91,"number":1,"title":"Open","body":null,"state":"open","user":{"id":8,"login":"reporter"},"assignees":[{"id":7,"login":"owner"}],
-              "labels":[{"id":3,"name":"bug","color":"123456"}],"html_url":"https://github.com/owner/repo/issues/1","updated_at":"2026-01-01T00:00:00Z"},
+              "labels":[{"id":3,"name":"bug","color":"123456"}],"type":{"name":"Bug","color":"red"},
+              "issue_field_values":[
+                {"issue_field_id":21,"issue_field_name":"Priority","data_type":"single_select","value":3,
+                 "single_select_option":{"id":3,"name":"Medium","color":"yellow"}},
+                {"issue_field_id":22,"issue_field_name":"Effort","data_type":"single_select","value":4,
+                 "single_select_option":{"id":4,"name":"Large","color":"blue"}},
+                {"issue_field_id":23,"issue_field_name":"Target date","data_type":"date","value":"2026-03-01"},
+                {"issue_field_id":24,"issue_field_name":"Points","data_type":"number","value":5.5},
+                {"issue_field_id":25,"issue_field_name":"Notes","data_type":"text","value":"Review required"},
+                {"issue_field_id":26,"issue_field_name":"Areas","data_type":"multi_select","value":"1,2",
+                 "multi_select_options":[{"id":1,"name":"UI","color":"pink"},{"id":2,"name":"API","color":"green"}]}],
+              "html_url":"https://github.com/owner/repo/issues/1","created_at":"2025-12-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},
              {"id":92,"number":2,"pull_request":{}}]
             """).ConfigureAwait(false);
         var second = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
@@ -67,11 +93,33 @@ internal sealed class NativeIssueSyncTests
               "labels":[],"html_url":"https://github.com/owner/repo/issues/3","updated_at":"2026-01-02T00:00:00Z"}]
             """).ConfigureAwait(false);
         var issues = await operation.ConfigureAwait(false);
-        await Assert.That(issues.Count).IsEqualTo(2);
+        await Assert.That(issues.Count).IsEqualTo(openOnly ? 1 : 2);
         await Assert.That(issues[0].Assignees[0].Id).IsEqualTo(7);
         await Assert.That(issues[0].Author!.Login).IsEqualTo("reporter");
         await Assert.That(issues[0].Body).IsNull();
+        await Assert.That(issues[0].Labels[0].Color).IsEqualTo("123456");
+        await Assert.That(issues[0].IssueType).IsEqualTo("Bug");
+        await Assert.That(issues[0].IssueTypeColor).IsEqualTo("red");
+        await Assert.That(issues[0].CreatedAt).IsEqualTo(new DateTimeOffset(2025, 12, 1, 0, 0, 0, TimeSpan.Zero));
+        await Assert.That(issues[0].Fields).IsEquivalentTo(new NativeIssueField[]
+        {
+            new(21, "Priority", "single_select", "Medium", "yellow"),
+            new(22, "Effort", "single_select", "Large", "blue"),
+            new(23, "Target date", "date", "2026-03-01"),
+            new(24, "Points", "number", "5.5"),
+            new(25, "Notes", "text", "Review required"),
+            new(26, "Areas", "multi_select", "UI", "pink"),
+            new(26, "Areas", "multi_select", "API", "green"),
+        });
+        if (openOnly)
+        {
+            return;
+        }
+
         await Assert.That(issues[1].State).IsEqualTo("closed");
+        await Assert.That(issues[1].IssueType).IsNull();
+        await Assert.That(issues[1].Fields).IsNull();
+        await Assert.That(issues[1].CreatedAt).IsNull();
     }
 
     [Test]

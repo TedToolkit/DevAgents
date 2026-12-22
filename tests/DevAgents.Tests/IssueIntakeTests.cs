@@ -13,17 +13,18 @@ namespace DevAgents.Tests;
 internal sealed class IssueIntakeTests
 {
     [Test]
-    public async Task EvaluatesAllEnabledNativeConditionsAsync()
+    public async Task AllOpenIssuesRemainAvailableDespiteLegacyIntakeRulesAsync()
     {
         var issue = new NativeIssue(10, 1, "Title", "", new Uri("https://github.com/owner/repo/issues/1"), "open", null,
             [new(12, "renamed"),], [new(20, "a", "000000"), new(21, "b", "000000"),], new(31, 1, "Milestone", "open"),
             DateTimeOffset.UnixEpoch);
-        await Assert.That(IssueIntake.Matches(issue, IssueIntakeRule.Default, 12)).IsTrue();
-        await Assert.That(IssueIntake.Matches(issue, IssueIntakeRule.Default, 11)).IsFalse();
-        var rule = new IssueIntakeRule(AssigneeMode.SpecificAccount, 12, [20, 21,], 31);
-        await Assert.That(IssueIntake.Matches(issue, rule, 99)).IsTrue();
-        await Assert.That(IssueIntake.Matches(issue, rule with { RequiredLabelIds = [20, 99,], }, 99)).IsFalse();
-        await Assert.That(IssueIntake.Matches(issue with { State = "closed", }, rule, 99)).IsFalse();
+        var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, new("https://api.github.com/"), 42);
+        var project = new ProjectRegistration(identity, Guid.NewGuid(), 10, "owner/repo", "main", ".", "origin", null,
+            new(AssigneeMode.SpecificAccount, 99, [99,], 99), 300);
+        var observed = IssueIntake.Observe(
+            [issue with { Assignees = [], }, issue with { Id = 11, Number = 2, State = "closed", },], project);
+        await Assert.That(observed.Single(item => item.Issue.IsOpen).IsCandidate).IsTrue();
+        await Assert.That(observed.Single(item => !item.Issue.IsOpen).IsCandidate).IsFalse();
     }
 
     [Test]

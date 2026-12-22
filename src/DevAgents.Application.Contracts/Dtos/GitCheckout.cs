@@ -17,4 +17,24 @@ public sealed record GitCheckout(string RelativePath, IReadOnlyList<GitRemote> R
             return Remotes.Count > 0 || HasOtherRemotes;
         }
     }
+
+    public bool Equals(GitCheckout? other)
+    {
+        return other is not null && RelativePath == other.RelativePath && Diagnostic == other.Diagnostic
+            && HasOtherRemotes == other.HasOtherRemotes && Remotes.SequenceEqual(other.Remotes);
+    }
+
+    public override int GetHashCode()
+    {
+        HashCode hash = default;
+        hash.Add(RelativePath);
+        hash.Add(Diagnostic);
+        hash.Add(HasOtherRemotes);
+        foreach (var remote in Remotes)
+        {
+            hash.Add(remote);
+        }
+
+        return hash.ToHashCode();
+    }
 }
