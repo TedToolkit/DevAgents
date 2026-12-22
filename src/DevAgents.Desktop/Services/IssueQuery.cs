@@ -302,11 +302,38 @@ internal static class IssueQuery
         return query.Length == 0 ? option.Term + " " : query.TrimEnd() + " " + option.Term + " ";
     }
 
-    public static string RemoveDuplicateFilters(string query)
+    public static string RemoveDuplicateFilters(string query, bool commitTrailing)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return RemoveTerms(query, Tokenize(query).Where(token => IsQualifier(token.Qualifier) && token.Value.Length > 0
-            && !seen.Add(token.Raw.Trim())));
+        var seen = new HashSet<(string Qualifier, string Value)>();
+        return RemoveTerms(query, Tokenize(query).Where(token => IsQualifier(token.Qualifier)
+            && IsComplete(token, query, commitTrailing) && !seen.Add(FilterIdentity(token))));
+    }
+
+    private static (string Qualifier, string Value) FilterIdentity(IssueQueryToken token)
+    {
+        var qualifier = NormalizeQualifier(token.Qualifier);
+        if (token.Qualifier.StartsWith('-', StringComparison.Ordinal))
+        {
+            qualifier = "-" + qualifier;
+        }
+
+        var value = token.Value;
+        if (IsFieldQualifier(token.Qualifier))
+        {
+            value = string.Join(',', token.FieldValues().Select(item =>
+                    item.Value == "*" && !item.Quoted ? "*" : IssueQueryToken.Quote(item.Value, true))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase));
+        }
+        else if (IsTimeQualifier(token.Qualifier) && IssueDateFilter.TryParse(value, out var date))
+        {
+            value = date.Query;
+        }
+        else if (qualifier.Equals("no", StringComparison.OrdinalIgnoreCase) && GetFieldName(value) is { } field)
+        {
+            value = FieldQualifier(field);
+        }
+
+        return (qualifier.ToUpperInvariant(), value.ToUpperInvariant());
     }
 
     public static string Remove(string query, IssueQueryToken token)

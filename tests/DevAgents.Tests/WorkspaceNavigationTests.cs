@@ -633,6 +633,18 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(chatSplitView.IsPaneOpen).IsTrue();
                 await Assert.That(chatSplitView.OpenPaneLength).IsEqualTo(380);
 
+                window.Width = window.MinWidth;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var workspace = window.FindControl<Grid>("OpenWorkspaceSurface")!;
+                model.ResizeChat(1000);
+                model.ResizeNavigation(1000);
+                await Assert.That(model.NavigationPaneLength + model.ChatPaneLength + 360 <= workspace.Bounds.Width + 1).IsTrue();
+                model.ToggleChatCommand.Execute(null);
+                model.ResizeNavigation(1000);
+                model.ToggleChatCommand.Execute(null);
+                await Assert.That(model.NavigationPaneLength + model.ChatPaneLength + 360 <= workspace.Bounds.Width + 1).IsTrue();
+
                 await model.StopAsync().ConfigureAwait(true);
             }
             finally

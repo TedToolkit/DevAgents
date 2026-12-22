@@ -28,6 +28,8 @@ namespace DevAgents.Desktop.ViewModels;
     Justification = "Activated by generated dependency injection registration.")]
 internal sealed partial class WorkspaceViewModel : ObservableObject
 {
+    private const double MINIMUM_CONTENT_WIDTH = 360;
+
     private readonly IRepositoryService _repositories;
 
     private readonly IChatService _chat;
@@ -49,6 +51,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private bool _hasInspectedRepository;
 
     private bool _stopping;
+
+    private double _workspaceSurfaceWidth;
 
     private Task? _preferenceSave;
 
@@ -279,12 +283,57 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     public void ResizeNavigation(double delta)
     {
-        NavigationPaneLength = Math.Clamp(NavigationPaneLength + delta, 180, 520);
+        var limit = PaneWidthLimit(180, 520, ShowChat ? ChatPaneLength : 0);
+        NavigationPaneLength = Math.Clamp(NavigationPaneLength + delta, 180, limit);
     }
 
     public void ResizeChat(double delta)
     {
-        ChatPaneLength = Math.Clamp(ChatPaneLength + delta, 280, 680);
+        var limit = PaneWidthLimit(280, 680, ShowNavigation ? NavigationPaneLength : 0);
+        ChatPaneLength = Math.Clamp(ChatPaneLength + delta, 280, limit);
+    }
+
+    internal void SetWorkspaceSurfaceWidth(double width)
+    {
+        if (width <= 0)
+        {
+            return;
+        }
+
+        _workspaceSurfaceWidth = width;
+        ConstrainPaneWidths();
+    }
+
+    partial void OnShowNavigationChanged(bool value)
+    {
+        ConstrainPaneWidths();
+    }
+
+    partial void OnShowChatChanged(bool value)
+    {
+        ConstrainPaneWidths();
+    }
+
+    private void ConstrainPaneWidths()
+    {
+        if (ShowNavigation)
+        {
+            NavigationPaneLength = Math.Min(NavigationPaneLength, PaneWidthLimit(180, 520, ShowChat ? 280 : 0));
+        }
+
+        if (!ShowChat)
+        {
+            return;
+        }
+
+        ChatPaneLength = Math.Min(ChatPaneLength, PaneWidthLimit(280, 680, ShowNavigation ? NavigationPaneLength : 0));
+    }
+
+    private double PaneWidthLimit(double minimum, double maximum, double otherPaneWidth)
+    {
+        return _workspaceSurfaceWidth > 0
+            ? Math.Clamp(_workspaceSurfaceWidth - MINIMUM_CONTENT_WIDTH - otherPaneWidth, minimum, maximum)
+            : maximum;
     }
 
     public string WorkspaceTitle

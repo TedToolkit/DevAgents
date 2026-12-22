@@ -93,7 +93,7 @@
         </Button>
     </suki:SukiWindow.RightWindowTitleBarControls>
     <Grid RowDefinitions="*,Auto" Background="{DynamicResource PrototypeCanvasBrush}">
-        <Grid x:Name="OpenWorkspaceSurface" IsVisible="{Binding Browser.IsOpen}">
+        <Grid x:Name="OpenWorkspaceSurface" IsVisible="{Binding Browser.IsOpen}" SizeChanged="WorkspaceSurfaceSizeChanged">
             <SplitView x:Name="NavigationSplitView" Classes="workspacePane"
                        DisplayMode="Inline"
                        PanePlacement="Left"

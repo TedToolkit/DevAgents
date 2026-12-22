@@ -136,6 +136,13 @@ internal sealed class IssueSearchTests
         await Assert.That(option.Term).IsEqualTo("field.Pattern:\"*\"");
         await Assert.That(IssueSearch.Apply(issues, [], option.Term, null).Single().Issue.Id).IsEqualTo(91);
         await Assert.That(IssueQuery.Toggle("field.Pattern:*", option)).IsEqualTo("field.Pattern:\"*\" ");
+        await Assert.That(IssueQuery.RemoveDuplicateFilters("priority:Medium field.Priority:Medium", true))
+            .IsEqualTo("priority:Medium ");
+        await Assert.That(IssueQuery.RemoveDuplicateFilters("label:bug label:bug", false))
+            .IsEqualTo("label:bug label:bug");
+        await Assert.That(IssueQuery.RemoveDuplicateFilters("label:bug label:bug ", false)).IsEqualTo("label:bug ");
+        await Assert.That(IssueQuery.RemoveDuplicateFilters("field.Pattern:* field.Pattern:\"*\"", true))
+            .IsEqualTo("field.Pattern:* field.Pattern:\"*\"");
     }
 
     [Test]
@@ -155,6 +162,8 @@ internal sealed class IssueSearchTests
         await Assert.That(IssueQuery.Draft(query, [chip,])).IsEqualTo("");
         await Assert.That(IssueSearch.Apply(issues, [], query, null).Count).IsEqualTo(1);
         await Assert.That(IssueSearch.Apply(issues, [], "created: > 2026-01-10", null)).IsEmpty();
+        await Assert.That(IssueQuery.RemoveDuplicateFilters("created: >= 2026-01-10 created:>=2026-01-10", true))
+            .IsEqualTo("created: >= 2026-01-10 ");
         var previousCulture = CultureInfo.CurrentCulture;
         try
         {

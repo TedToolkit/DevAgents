@@ -237,6 +237,16 @@ internal sealed partial class MainWindow : SukiWindow
         viewModel.OpenTasksCommand.Execute(null);
     }
 
+    private void WorkspaceSurfaceSizeChanged(object? sender, SizeChangedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.SetWorkspaceSurfaceWidth(args.NewSize.Width);
+    }
+
     private void PaneSplitterDragStarted(object? sender, VectorEventArgs args)
     {
         (sender as Thumb)?.FindAncestorOfType<SplitView>()?.Classes.Add("resizing");

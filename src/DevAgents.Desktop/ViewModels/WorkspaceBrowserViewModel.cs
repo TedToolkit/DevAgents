@@ -1511,7 +1511,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         _updatingIssueQuery = true;
         try
         {
-            Search = IssueQuery.RemoveDuplicateFilters(IssueQuery.RemoveObsoleteTerms(query, commitTrailing));
+            Search = IssueQuery.RemoveDuplicateFilters(IssueQuery.RemoveObsoleteTerms(query, commitTrailing), commitTrailing);
             var chips = IssueQuery.Chips(Search, IssueQueryOptions, commitTrailing);
             if (!IssueQueryChips.SequenceEqual(chips))
             {

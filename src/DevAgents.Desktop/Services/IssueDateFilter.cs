@@ -41,7 +41,7 @@ internal readonly record struct IssueDateFilter(DateOnly First, DateOnly? Last, 
             return false;
         }
 
-        filter = new(date, null, comparison);
+        filter = new(date, null, comparison == "=" ? "" : comparison);
         return true;
     }
 

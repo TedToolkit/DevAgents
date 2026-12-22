@@ -78,6 +78,38 @@ internal sealed class IssueDesktopTests
     }
 
     [Test]
+    public async Task MoreTimeFilterReplacesMenuWithDedicatedCalendarPopupAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var editor = new IssueQueryEditor() { DataContext = new WorkspaceBrowserViewModel(fixture.Service), };
+            var window = new Window() { Content = editor, };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var more = editor.FindControl<Button>("IssueMoreFilters")!;
+                var overflow = (MenuFlyout)more.Flyout!;
+                overflow.ShowAt(more);
+                Dispatcher.UIThread.RunJobs();
+                overflow.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, "time"))
+                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(overflow.IsOpen).IsFalse();
+                await Assert.That(PopupCoordinator.Active is Flyout { Content: Border { Child: IssueTimeFilterView, }, }).IsTrue();
+            }
+            finally
+            {
+                PopupCoordinator.CloseActive();
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task OpeningAnotherFlyoutDismissesTheCurrentOneAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
@@ -204,14 +236,7 @@ internal sealed class IssueDesktopTests
                 var overflow = (MenuFlyout)more.Flyout!;
                 await Assert.That(overflow.Items.OfType<MenuItem>().Select(item => item.Tag).OfType<string>().ToArray())
                     .IsEquivalentTo(["author", "milestone", "time",]);
-                overflow.ShowAt(more);
-                Dispatcher.UIThread.RunJobs();
-                overflow.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, "time"))
-                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-                Dispatcher.UIThread.RunJobs();
-                await Assert.That(overflow.IsOpen).IsFalse();
-                await Assert.That(PopupCoordinator.Active is Flyout { Content: Border { Child: IssueTimeFilterView, }, }).IsTrue();
-                PopupCoordinator.CloseActive();
+
                 await Assert.That(((ISolidColorBrush)typeBadge.Background!).Color).IsEqualTo(Color.Parse("#0969DA"));
                 await Assert.That(((ISolidColorBrush)labelBadge.Background!).Color).IsEqualTo(Color.Parse("#123456"));
                 await Assert.That(typeBadge.BorderThickness.Left).IsEqualTo(1);
