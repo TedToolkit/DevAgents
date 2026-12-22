@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Buffers;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
@@ -37,13 +38,27 @@ internal static class ProjectAvatarReader
             return image;
         }
 
-        return CanReadGitHubImage(repository.AvatarUrl)
-            ? await ReadAsync(repository.AvatarUrl!, null, cancellationToken).ConfigureAwait(false) : null;
+        return await ReadGitHubAccountAsync(repository.AvatarUrl, cancellationToken).ConfigureAwait(false);
     }
 
     internal static Task<byte[]?> ReadGitHubAccountAsync(Uri? avatarUrl, in CancellationToken cancellationToken)
     {
-        return CanReadGitHubImage(avatarUrl) ? ReadAsync(avatarUrl!, null, cancellationToken) : Task.FromResult<byte[]?>(null);
+        if (!CanReadGitHubImage(avatarUrl))
+        {
+            return Task.FromResult<byte[]?>(null);
+        }
+
+        var uri = avatarUrl!;
+        if (uri.Host == "avatars.githubusercontent.com")
+        {
+            var thumbnail = new UriBuilder(uri);
+            var query = thumbnail.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Where(item => !item.StartsWith("s=", StringComparison.OrdinalIgnoreCase)).Append("s=64");
+            thumbnail.Query = string.Join('&', query);
+            uri = thumbnail.Uri;
+        }
+
+        return ReadAsync(uri, null, cancellationToken);
     }
 
     internal static Task<byte[]?> ReadGitLabAccountAsync(Uri apiBaseUri, Uri? avatarUrl, string token,
@@ -164,9 +179,32 @@ internal static class ProjectAvatarReader
 
             var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
             await using var streamLifetime = stream.ConfigureAwait(false);
-            var buffer = new byte[MAX_IMAGE_SIZE + 1];
-            var count = await stream.ReadAtLeastAsync(buffer, buffer.Length, false, deadline.Token).ConfigureAwait(false);
-            return count is > 0 and <= MAX_IMAGE_SIZE ? buffer[..count] : null;
+            var capacity = (int)(response.Content.Headers.ContentLength ?? 4096);
+            var image = new MemoryStream(capacity);
+            await using var imageLifetime = image.ConfigureAwait(false);
+            var buffer = ArrayPool<byte>.Shared.Rent(8192);
+            try
+            {
+                while (true)
+                {
+                    var count = await stream.ReadAsync(buffer.AsMemory(0, 8192), deadline.Token).ConfigureAwait(false);
+                    if (count == 0)
+                    {
+                        return image.Length > 0 ? image.ToArray() : null;
+                    }
+
+                    if (image.Length + count > MAX_IMAGE_SIZE)
+                    {
+                        return null;
+                    }
+
+                    await image.WriteAsync(buffer.AsMemory(0, count), deadline.Token).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))

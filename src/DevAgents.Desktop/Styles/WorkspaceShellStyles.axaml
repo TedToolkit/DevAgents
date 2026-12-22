@@ -72,8 +72,8 @@
             <Setter Property="Foreground" Value="{DynamicResource PrototypeLinkBrush}" />
             <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
         </Style>
-        <Style Selector="Button.issueLabel:pointerover">
-            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
+        <Style Selector="Button.issueLabel:pointerover Border.issueBadge">
+            <Setter Property="Opacity" Value="0.82" />
         </Style>
         <Style Selector="Button.queryChip">
             <Setter Property="Background" Value="{DynamicResource PrototypeBadgeSurfaceBrush}" />

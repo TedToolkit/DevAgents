@@ -88,6 +88,7 @@ internal sealed class NativeIssueSyncTests
         await Assert.That(issues[0].Body).IsNull();
         await Assert.That(issues[0].Labels[0].Color).IsEqualTo("123456");
         await Assert.That(issues[0].IssueType).IsEqualTo("Bug");
+        await Assert.That(issues[0].IssueTypeColor).IsEqualTo("red");
         if (openOnly)
         {
             return;

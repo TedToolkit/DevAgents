@@ -77,8 +77,8 @@ internal static class IssueQuery
             .Select(label => new IssueQueryOption("label", label.Name, label.Color)));
         options.AddRange((choices?.Milestones ?? []).Concat(issues.Select(issue => issue.Milestone).OfType<NativeMilestone>())
             .Select(milestone => new IssueQueryOption("milestone", milestone.Title)));
-        options.AddRange(issues.Select(issue => issue.IssueType).OfType<string>().Where(value => value.Length > 0)
-            .Select(value => new IssueQueryOption("type", value)));
+        options.AddRange(issues.Where(issue => !string.IsNullOrEmpty(issue.IssueType))
+            .Select(issue => new IssueQueryOption("type", issue.IssueType!, IssueLabelBrushConverter.TypeColor(issue))));
         return options.DistinctBy(option => option.Term, StringComparer.OrdinalIgnoreCase)
             .OrderBy(option => option.Value, StringComparer.OrdinalIgnoreCase).ToArray();
     }

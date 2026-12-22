@@ -326,7 +326,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             (issue.Assignees ?? Array.Empty<User>()).Select(Map).ToArray(), (issue.Labels ?? Array.Empty<Label>()).Select(Map).ToArray(),
             issue.Milestone is { } milestone ? Map(milestone) : null, issue.UpdatedAt ?? issue.CreatedAt,
             issue.User is { } user ? Map(user) : null)
-        { IssueType = issue.Type?.Name, };
+        { IssueType = issue.Type?.Name, IssueTypeColor = issue.Type?.Color, };
     }
 
     internal sealed class GitHubIssue
@@ -365,5 +365,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
     internal sealed class GitHubIssueType
     {
         public string? Name { get; set; }
+
+        public string? Color { get; set; }
     }
 }

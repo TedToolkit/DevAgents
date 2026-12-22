@@ -1857,6 +1857,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             var previous = VisibleIssues[index];
             if (previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
                 && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
+                && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
                 && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees))
             {
                 continue;

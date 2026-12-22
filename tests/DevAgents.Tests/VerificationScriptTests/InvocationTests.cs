@@ -26,6 +26,8 @@ internal sealed class InvocationTests
         await Assert.That(calls[1].Arguments.Contains("--no-restore")).IsTrue();
         await Assert.That(calls[1].Arguments.Contains("Release")).IsTrue();
         await Assert.That(calls[2].Arguments.Contains("--no-build")).IsTrue();
+        var testArguments = calls[2].Arguments.ToArray();
+        await Assert.That(testArguments[Array.IndexOf(testArguments, "--maximum-parallel-tests") + 1]).IsEqualTo("4");
         await Assert.That(calls[2].Arguments.Contains("--treenode-filter")).IsFalse();
         var directory = Path.Combine(fixture.Repository, output);
         using var summary = VerificationFixture.ReadSummary(directory);

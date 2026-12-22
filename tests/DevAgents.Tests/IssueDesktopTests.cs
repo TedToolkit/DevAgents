@@ -84,6 +84,8 @@ internal sealed class IssueDesktopTests
             Number = 83,
             Title = markdownTitle,
             Body = markdownBody,
+            IssueType = "Feature",
+            IssueTypeColor = "blue",
             Author = new(45, "issue-author") { AvatarUrl = avatarUrl, DisplayName = "Issue Author", },
         };
         fixture.Issues = [native,];
@@ -136,6 +138,12 @@ internal sealed class IssueDesktopTests
                 var localReference = list.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "LocalIssueReference");
                 await Assert.That(localReference.Text).IsEqualTo("#1");
                 await Assert.That(localReference.IsVisible).IsTrue();
+                var typeBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueTypeBadge");
+                var labelBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueLabelBadge");
+                await Assert.That(((ISolidColorBrush)typeBadge.Background!).Color).IsEqualTo(Color.Parse("#0969DA"));
+                await Assert.That(((ISolidColorBrush)labelBadge.Background!).Color).IsEqualTo(Color.Parse("#123456"));
+                await Assert.That(typeBadge.BorderThickness.Left).IsEqualTo(1);
+                await Assert.That(labelBadge.BorderThickness.Left).IsEqualTo(1);
                 await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#83")).IsTrue();
                 await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(0);
                 var avatarDeadline = DateTimeOffset.UtcNow.AddSeconds(5);

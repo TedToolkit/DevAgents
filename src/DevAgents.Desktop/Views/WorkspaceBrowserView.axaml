@@ -328,10 +328,15 @@
                                                     <icons:MaterialIcon Kind="ClockOutline" Width="14" Height="14" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
                                                     <TextBlock Text="{Binding Issue.UpdatedAtLocal, StringFormat='{}{0:g}'}" Classes="muted" VerticalAlignment="Center" />
                                                 </StackPanel>
-                                                <Button Classes="breadcrumb issueMetadata" Background="{DynamicResource PrototypeBadgeSurfaceBrush}" CornerRadius="8" Padding="6,2"
-                                                        Tag="type" CommandParameter="{Binding Issue.IssueType}" Click="FilterIssueMetadata"
+                                                <Button Classes="breadcrumb issueLabel" Padding="0" Tag="type"
+                                                        CommandParameter="{Binding Issue.IssueType}" Click="FilterIssueMetadata"
                                                         VerticalAlignment="Center" IsVisible="{Binding Issue.IssueType, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                                    <TextBlock Text="{Binding Issue.IssueType}" FontSize="11" />
+                                                    <Border x:Name="IssueTypeBadge" Classes="issueBadge" CornerRadius="9" Padding="6,1" BorderThickness="1"
+                                                            Background="{Binding Issue, Converter={StaticResource IssueLabelBrush}}"
+                                                            BorderBrush="{Binding Issue, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}">
+                                                        <TextBlock Text="{Binding Issue.IssueType}" FontSize="11" VerticalAlignment="Center"
+                                                                   Foreground="{Binding Issue, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
+                                                    </Border>
                                                 </Button>
                                                 <ItemsControl ItemsSource="{Binding Issue.Labels}" VerticalAlignment="Center">
                                                     <ItemsControl.ItemsPanel>
@@ -339,10 +344,13 @@
                                                     </ItemsControl.ItemsPanel>
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate x:DataType="dto:NativeLabel">
-                                                            <Button Classes="issueLabel" Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" BorderThickness="1" BorderBrush="Transparent"
-                                                                    CornerRadius="8" Padding="6,2" MinHeight="0" Tag="label" CommandParameter="{Binding Name}" Click="FilterIssueMetadata">
-                                                                <TextBlock Text="{Binding Name}" FontSize="11"
-                                                                           Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
+                                                            <Button Classes="breadcrumb issueLabel" Padding="0" Tag="label" CommandParameter="{Binding Name}" Click="FilterIssueMetadata">
+                                                                <Border x:Name="IssueLabelBadge" Classes="issueBadge" CornerRadius="9" Padding="6,1" BorderThickness="1"
+                                                                        Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}"
+                                                                        BorderBrush="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}">
+                                                                    <TextBlock Text="{Binding Name}" FontSize="11" VerticalAlignment="Center"
+                                                                               Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
+                                                                </Border>
                                                             </Button>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>

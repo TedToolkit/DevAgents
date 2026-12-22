@@ -18,6 +18,7 @@ The script resolves the repository root from its own location, including when ca
 | --- | --- |
 | `-Mode Full\|Targeted` | Full is the default. It restores and builds the solution in Release and runs the entire TUnit test project. Targeted restores and builds the test project and its references in Release and runs the selected tests. Both explicitly restore, build with `--no-restore`, and test with `--no-build`. |
 | `-Filter` | Required and nonblank in Targeted mode; prohibited in Full mode. Passed unchanged as one TUnit treenode filter argument. A selection with zero executed tests fails. |
+| `-MaximumParallelTests` | Limits concurrent TUnit tests. Defaults to four to avoid oversubscribing Git and runtime child processes on high-core hosts. |
 | `-OutputDirectory` | A new or empty directory, either absolute or relative to the repository root. By default, each invocation allocates a unique ignored directory under `artifacts/verification/`. One invocation exclusively claims each directory. Use a fresh directory for retries. |
 
 ## Verification evidence (schema version 1)

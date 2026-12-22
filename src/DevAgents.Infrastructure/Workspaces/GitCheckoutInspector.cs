@@ -30,6 +30,8 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         "build/verify.ps1",
     ];
 
+    private static readonly SemaphoreSlim _processConcurrency = new(8, 8);
+
     private static readonly HashSet<string> _skippedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
         "bin",
@@ -95,8 +97,12 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             var checkoutRoot = WorkspacePaths.Resolve(root, ".");
             var discovered = new ConcurrentBag<GitCheckout>();
             var candidates = FindCheckouts(checkoutRoot, cancellationToken)
-                .Select(directory => (Directory: directory, Preview: PreviewCheckout(checkoutRoot, directory, progress)))
-                .ToArray();
+                .Select(directory => (Directory: directory, Preview: PreviewCheckout(checkoutRoot, directory, progress)));
+            if (progress is not null)
+            {
+                candidates = candidates.ToArray();
+            }
+
             var parallelOptions = new ParallelOptions()
             {
                 CancellationToken = cancellationToken,
@@ -709,6 +715,7 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             start.ArgumentList.Add(argument);
         }
 
+        await _processConcurrency.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Git could not be started.");
@@ -743,6 +750,10 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         catch (System.ComponentModel.Win32Exception)
         {
             throw new InvalidOperationException("Git is unavailable. Install a Git version that supports local-only object inspection.");
+        }
+        finally
+        {
+            _processConcurrency.Release();
         }
     }
 }
