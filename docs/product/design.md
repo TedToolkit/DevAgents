@@ -403,6 +403,8 @@ Commit message generation consumes the commit guide; deterministic validation ap
 
 ## User interfaces
 
+The Workspace and Group aggregate views and the top-left Tasks and Reviews entries should have clear display scopes. Their navigation should give each entry a distinct purpose, consolidate overlapping access paths, and keep the relationship to the owning Projects clear.
+
 | Surface | Experience |
 | --- | --- |
 | Project navigation | Compact provider-native group, subgroup, and repository tree. Switch between aggregate group views and individual projects. |
