@@ -78,6 +78,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
+        TaskSearch = "";
         SelectedProjectTab = 1;
         SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == context.TaskId);
         SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == context.PreparationId);
@@ -116,10 +117,38 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(LinkedTasks))]
     [NotifyPropertyChangedFor(nameof(IssueLinkedTasks))]
     [NotifyPropertyChangedFor(nameof(IssueLinkedTaskText))]
+    [NotifyPropertyChangedFor(nameof(VisibleProjectTasks))]
     public partial IReadOnlyList<TaskOverview> ProjectTasks { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
     public partial IReadOnlyList<TaskPreparationItem> PreparationRequests { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleProjectTasks))]
+    [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
+    public partial string TaskSearch { get; set; } = "";
+
+    public IReadOnlyList<TaskOverview> VisibleProjectTasks
+    {
+        get
+        {
+            return string.IsNullOrWhiteSpace(TaskSearch) ? ProjectTasks : ProjectTasks.Where(item =>
+                item.Task.Reference.Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)
+                || item.Task.Current.Title.Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)
+                || TaskStatusText(item.Status).Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+    }
+
+    public IReadOnlyList<TaskPreparationItem> VisiblePreparationRequests
+    {
+        get
+        {
+            return string.IsNullOrWhiteSpace(TaskSearch) ? PreparationRequests : PreparationRequests.Where(item =>
+                item.SourceLabel.Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)
+                || PreparationStatusText(item.Request.Status).Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskDetail))]

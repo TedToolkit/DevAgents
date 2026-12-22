@@ -69,9 +69,16 @@ internal sealed class PreparationControlsTests
                 issueList.SelectAll();
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.PreparationSelection.Count).IsEqualTo(2);
-                var prepare = browser.FindControl<Button>("PrepareOnlyButton")!;
+                var prepareButton = browser.FindControl<Button>("PrepareMenuButton")!;
+                await Assert.That(prepareButton.IsEnabled).IsTrue();
+                var prepareMenu = (MenuFlyout)prepareButton.Flyout!;
+                prepareMenu.ShowAt(prepareButton);
+                Dispatcher.UIThread.RunJobs();
+                var prepare = prepareMenu.Items.OfType<MenuItem>().Single(item => item.Name == "PrepareOnlyButton");
                 await Assert.That(prepare.IsEnabled).IsTrue();
-                await ((IAsyncRelayCommand)prepare.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                var prepareCommand = (IAsyncRelayCommand)prepare.Command!;
+                prepareMenu.Hide();
+                await prepareCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.ProjectTasks.Count).IsEqualTo(1);
                 await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.VerifiedByHarness, StringComparison.Ordinal))
                     .IsTrue();
@@ -84,12 +91,23 @@ internal sealed class PreparationControlsTests
                 issueList.SelectedItems!.Clear();
                 issueList.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
-                var prepareAndQueue = browser.FindControl<Button>("PrepareAndQueueButton")!;
-                await ((IAsyncRelayCommand)prepareAndQueue.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                prepareMenu.ShowAt(prepareButton);
+                Dispatcher.UIThread.RunJobs();
+                var prepareAndQueue = prepareMenu.Items.OfType<MenuItem>().Single(item => item.Name == "PrepareAndQueueButton");
+                var prepareAndQueueCommand = (IAsyncRelayCommand)prepareAndQueue.Command!;
+                prepareMenu.Hide();
+                await prepareAndQueueCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.ProjectTasks.Single().Task.QueueOrder).IsNull();
 
                 browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;
-                browser.FindControl<ListBox>("TaskList")!.SelectedIndex = 0;
+                var taskList = browser.FindControl<ListBox>("TaskList")!;
+                model.TaskSearch = "not-a-matching-task";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(taskList.ItemCount).IsEqualTo(0);
+                model.TaskSearch = task.Reference;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(taskList.ItemCount).IsEqualTo(1);
+                taskList.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.TaskDetail.Contains("Observable result", StringComparison.Ordinal)).IsTrue();
                 await Assert.That(model.TaskDetail.Contains("Existing behavior stays intact", StringComparison.Ordinal)).IsTrue();

@@ -106,6 +106,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public byte[]? AccountAvatar { get; set; }
 
+    public byte[]? RepositoryAvatar { get; set; }
+
     public bool IsConfigured { get; } = true;
 
     public string DeviceSignInToken { get; set; } = "fixture-token";
@@ -277,6 +279,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         }
 
         return Task.FromResult(RepositoryById?.Invoke(id) ?? Repository);
+    }
+
+    public Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token, in CancellationToken cancellationToken)
+    {
+        return Task.FromResult(RepositoryAvatar);
     }
 
     public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)

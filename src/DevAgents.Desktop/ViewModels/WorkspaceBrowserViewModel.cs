@@ -31,6 +31,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private readonly HashSet<Guid> _defaultConnectionAttempts = [];
 
+    private readonly Dictionary<Guid, DateTimeOffset> _projectRefreshTimes = [];
+
     private bool _applying;
 
     private bool _running;
@@ -115,11 +117,31 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsLoading))]
     public partial bool IsDiscovering { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLoading))]
+    public partial bool IsProjectRefreshing { get; set; }
+
+    public string ProjectRefreshTooltip
+    {
+        get
+        {
+            var last = SelectedProject?.Issues.FinishedAt;
+            if (SelectedProject is { } project && _projectRefreshTimes.TryGetValue(project.Registration.ProjectStateId, out var refresh)
+                && (last is null || refresh > last))
+            {
+                last = refresh;
+            }
+
+            return last is { } at ? Localization.Workspace.ProjectLastRefreshed(at.ToLocalTime().ToString("g", CultureInfo.CurrentCulture))
+                : Localization.Workspace.ProjectRefreshNever;
+        }
+    }
+
     public bool IsLoading
     {
         get
         {
-            return IsBusy || IsDiscovering || SelectedProject?.Issues.State == IssueSyncState.Pending;
+            return IsBusy || IsProjectRefreshing || IsDiscovering || SelectedProject?.Issues.State == IssueSyncState.Pending;
         }
     }
 
@@ -308,6 +330,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(OpenIssueButtonText))]
     [NotifyPropertyChangedFor(nameof(SelectedRepositoryUrl))]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
+    [NotifyPropertyChangedFor(nameof(ProjectRefreshTooltip))]
     public partial ProjectObservation? SelectedProject { get; set; }
 
     public bool HasProject
@@ -837,6 +860,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             OnPropertyChanged(nameof(ConnectButtonText));
             OnPropertyChanged(nameof(ReconnectButtonText));
             OnPropertyChanged(nameof(OpenIssueButtonText));
+            OnPropertyChanged(nameof(ProjectRefreshTooltip));
             if (IsOpen)
             {
                 ApplyState();
@@ -1176,7 +1200,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             try
             {
                 await RunAsync(() => _workspace.SignInWithGitHubAsync(progress, false, reconnect,
-                    reconnect is null ? ConnectionName : null, cancellationToken), accountProgress).ConfigureAwait(true);
+                    reconnect is null ? ConnectionName : null, cancellationToken, deferSynchronization: true), accountProgress)
+                    .ConfigureAwait(true);
             }
             finally
             {
@@ -1296,16 +1321,36 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
+        var stateId = project.Registration.ProjectStateId;
+        IsProjectRefreshing = true;
         try
         {
             await _workspace.RefreshAsync(project.Registration.Identity, cancellationToken).ConfigureAwait(true);
-            Status = "";
             ApplyState();
+            if (SelectedProject?.Registration.ProjectStateId != stateId)
+            {
+                return;
+            }
+
+            await Task.WhenAll(LoadTaskDataAsync(), LoadManagedIssueDataAsync(), LoadReviewDataAsync()).ConfigureAwait(true);
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                _projectRefreshTimes[stateId] = DateTimeOffset.UtcNow;
+                OnPropertyChanged(nameof(ProjectRefreshTooltip));
+                Status = "";
+            }
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException or InvalidDataException)
         {
-            Status = exception.Message;
+            if (SelectedProject?.Registration.ProjectStateId == stateId && !cancellationToken.IsCancellationRequested)
+            {
+                Status = exception.Message;
+            }
+        }
+        finally
+        {
+            IsProjectRefreshing = false;
         }
     }
 
@@ -1433,12 +1478,16 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             ApplySettings(value);
         }
 
-        if (oldValue?.Registration.Identity != value?.Registration.Identity
-            || oldValue?.Registration.ProjectStateId != value?.Registration.ProjectStateId)
+        var scopeChanged = oldValue?.Registration.Identity != value?.Registration.Identity
+            || oldValue?.Registration.ProjectStateId != value?.Registration.ProjectStateId;
+        if (scopeChanged)
         {
             ChooseDefaultConnectionCommand.Cancel();
+            RefreshCommand.Cancel();
             _defaultConnectionAttempts.Clear();
             ProjectConnectionSearch = "";
+            TaskSearch = "";
+            ReviewSearch = "";
             PreparationSelection = [];
             ClearTaskData();
             ClearManagedIssueData();
@@ -1452,9 +1501,19 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         OnPropertyChanged(nameof(CanPrepareIssues));
         OnPropertyChanged(nameof(CanQueueTask));
         OnPropertyChanged(nameof(CanRetryPreparation));
-        _ = LoadTaskDataAsync();
-        _ = LoadManagedIssueDataAsync();
-        _ = LoadReviewDataAsync();
+        if (scopeChanged)
+        {
+            _ = LoadTaskDataAsync();
+            _ = LoadManagedIssueDataAsync();
+            _ = LoadReviewDataAsync();
+        }
+        else if (!IsProjectRefreshing && ((value?.Issues.FinishedAt is { } finishedAt && oldValue?.Issues.FinishedAt != finishedAt)
+            || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId))
+        {
+            _ = LoadTaskDataAsync();
+            _ = LoadManagedIssueDataAsync();
+            _ = LoadReviewDataAsync();
+        }
     }
 
     partial void OnSelectedIssueStateFilterChanged(LocalizedOption<string?>? value)

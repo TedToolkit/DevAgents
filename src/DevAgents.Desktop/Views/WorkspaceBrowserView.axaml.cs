@@ -110,6 +110,17 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         model.PreparationSelection = list.SelectedItems?.OfType<ObservedIssue>().ToArray() ?? Array.Empty<ObservedIssue>();
     }
 
+    private void OpenIssueRow(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: ObservedIssue issue, })
+        {
+            return;
+        }
+
+        model.SelectedIssue = issue;
+        model.OpenIssueDetailCommand.Execute(null);
+    }
+
     private void OpenTask(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: TaskOverview task, })
@@ -117,6 +128,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             return;
         }
 
+        model.TaskSearch = "";
         model.SelectedTask = task;
         ProjectTabs.SelectedIndex = 1;
     }

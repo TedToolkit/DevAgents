@@ -115,6 +115,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         CloseIssueDetail();
         SelectedPreparation = null;
+        TaskSearch = "";
         SelectedProjectTab = 1;
         SelectedTask = task;
         return true;

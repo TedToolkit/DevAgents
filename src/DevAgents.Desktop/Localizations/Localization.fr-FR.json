@@ -48,6 +48,7 @@
     "ReferenceChanged": "L’objet de projet référencé n’est plus disponible. Réessayez."
   },
   "Reviews": {
+    "SearchPlaceholder": "Rechercher des revues",
     "Refresh": "Actualiser les revues",
     "NativeReference": "PR / MR native",
     "OpenNative": "Ouvrir la revue native",
@@ -252,6 +253,8 @@
     "ConnectGitLab": "Connecter GitLab"
   },
   "Workspace": {
+    "ProjectLastRefreshed": "Actualiser les Issues, tâches et revues · dernière actualisation : {{time}}",
+    "ProjectRefreshNever": "Actualiser les Issues, tâches et revues · aucune actualisation",
     "DefaultTitle": "Espace de travail",
     "LocalWorkspace": "Espace de travail local",
     "LocalGitGroup": "Git local",
@@ -356,6 +359,8 @@
     "NeedsVerificationDetail": "Vérification requise · {{detail}}"
   },
   "Tasks": {
+    "SearchPlaceholder": "Rechercher des tâches",
+    "PrepareMenu": "Préparer",
     "OutcomeCriteria": "Critères de résultat",
     "FrameCriteria": "Frame / comportement à préserver",
     "PendingProof": "Obligations de preuve pour l’exécution",

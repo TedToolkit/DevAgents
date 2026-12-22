@@ -195,6 +195,7 @@ internal sealed class WorkspaceOpeningTests
     public async Task OpeningWorkspaceFinishesBeforeIssueSynchronizationAsync()
     {
         using var fixture = new WorkspaceFixture();
+        fixture.Repository = fixture.Repository with { Description = "Metadata before Issues", };
         await fixture.RegisterAsync().ConfigureAwait(false);
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
 
@@ -207,6 +208,7 @@ internal sealed class WorkspaceOpeningTests
         await fixture.IssueStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(1);
         await Assert.That(fixture.Service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Pending);
+        await Assert.That(fixture.Service.State.Projects[0].Presentation?.Description).IsEqualTo("Metadata before Issues");
 
         gate.TrySetResult();
         await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
@@ -218,6 +220,12 @@ internal sealed class WorkspaceOpeningTests
     public async Task ReopeningWorkspaceHydratesCachedObservationsBeforeNetworkRefreshAsync()
     {
         using var fixture = new WorkspaceFixture();
+        fixture.Repository = fixture.Repository with
+        {
+            Description = "Cached repository metadata",
+            AvatarUrl = new("https://example.com/avatar.png"),
+        };
+        fixture.RepositoryAvatar = new byte[] { 1, 2, 3, };
         var cacheDir = Path.Combine(fixture.Root, "cache");
         using var cache = new DevAgents.Infrastructure.Workspaces.WorkspaceCacheStore(cacheDir);
         using var service = new WorkspaceService(
@@ -230,6 +238,13 @@ internal sealed class WorkspaceOpeningTests
         var identity = await service.RegisterAsync(fixture.Checkout, "origin",
             service.State.Connections[0].Connection.Id, false, CancellationToken.None).ConfigureAwait(false);
         await service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        var avatarDeadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (service.State.Projects[0].Presentation?.Avatar is null && DateTimeOffset.UtcNow < avatarDeadline)
+        {
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        await Assert.That(service.State.Projects[0].Presentation?.Avatar).IsNotNull();
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
 
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -243,6 +258,8 @@ internal sealed class WorkspaceOpeningTests
         await Assert.That(hydrated.Issues.State).IsEqualTo(IssueSyncState.Stale);
         await Assert.That(hydrated.Issues.Issues.Count).IsEqualTo(1);
         await Assert.That(hydrated.Issues.Issues[0].Issue.Title).IsEqualTo("Work");
+        await Assert.That(hydrated.Presentation?.Description).IsEqualTo("Cached repository metadata");
+        await Assert.That(hydrated.Presentation?.Avatar?.ToArray()).IsEquivalentTo(fixture.RepositoryAvatar!);
 
         gate.TrySetResult();
         await service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);

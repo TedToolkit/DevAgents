@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -67,9 +68,9 @@ internal sealed class IssueDesktopTests
 
                 await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#1")).IsTrue();
                 await Assert.That(list.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "#83")).IsTrue();
-                var open = view.FindControl<Button>("OpenIssueDetailButton")!;
+                var open = list.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "OpenIssueDetailButton");
                 await Assert.That(open.IsEnabled).IsTrue();
-                open.Command!.Execute(null);
+                open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
 
                 await Assert.That(view.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsTrue();
@@ -190,6 +191,12 @@ internal sealed class IssueDesktopTests
                     .IsEqualTo("candidate-current");
                 await Assert.That(reviewView.FindControl<ItemsControl>("ReviewCandidateHistory")!.ItemCount).IsEqualTo(2);
                 await Assert.That(reviewView.FindControl<Button>("OpenNativeReviewButton")!.IsVisible).IsTrue();
+                model.Browser.ReviewSearch = "not-a-matching-review";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(reviewView.FindControl<ListBox>("ReviewList")!.ItemCount).IsEqualTo(0);
+                model.Browser.ReviewSearch = "21";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(reviewView.FindControl<ListBox>("ReviewList")!.ItemCount).IsEqualTo(1);
 
                 model.Browser.ObjectReferenceText = "#1";
                 await model.Browser.OpenObjectReferenceCommand.ExecuteAsync(null).ConfigureAwait(true);

@@ -5,17 +5,11 @@
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ProjectReviewsView" x:DataType="vm:WorkspaceBrowserViewModel">
     <Grid RowDefinitions="Auto,*,Auto,*" RowSpacing="10" Margin="0,9">
-        <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="4">
-                <TextBlock Text="{DynamicResource Loc.Reviews.AllReviews}" Classes="section" />
-                <TextBlock Text="{Binding ReviewDiagnostic}" Classes="muted" TextWrapping="Wrap" />
-            </StackPanel>
-            <Button Grid.Column="1" x:Name="RefreshReviewsButton" Command="{Binding RefreshReviewsCommand}"
-                    ToolTip.Tip="{DynamicResource Loc.Reviews.Refresh}" IsEnabled="{Binding HasProject}">
-                <icons:MaterialIcon Kind="Refresh" Width="17" Height="17" />
-            </Button>
-        </Grid>
-        <ListBox x:Name="ReviewList" Grid.Row="1" ItemsSource="{Binding Reviews}" SelectedItem="{Binding SelectedReview}">
+        <StackPanel Spacing="4">
+            <TextBox Text="{Binding ReviewSearch}" PlaceholderText="{DynamicResource Loc.Reviews.SearchPlaceholder}" />
+            <TextBlock Text="{Binding ReviewDiagnostic}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ReviewDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+        <ListBox x:Name="ReviewList" Grid.Row="1" ItemsSource="{Binding VisibleReviews}" SelectedItem="{Binding SelectedReview}">
             <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="dto:ManagedReview">
                     <Grid ColumnDefinitions="80,*" ColumnSpacing="10" Margin="5">
@@ -31,7 +25,7 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
-        <TextBlock Grid.Row="1" Text="{DynamicResource Loc.Reviews.NoReviews}" IsVisible="{Binding !HasReviews}"
+        <TextBlock Grid.Row="1" Text="{DynamicResource Loc.Reviews.NoReviews}" IsVisible="{Binding !HasVisibleReviews}"
                    Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
         <GridSplitter Grid.Row="2" Height="4" HorizontalAlignment="Stretch" />
         <ScrollViewer Grid.Row="3" IsVisible="{Binding SelectedReview, Converter={x:Static ObjectConverters.IsNotNull}}">

@@ -48,6 +48,7 @@
     "ReferenceChanged": "Объект проекта больше не доступен. Повторите попытку."
   },
   "Reviews": {
+    "SearchPlaceholder": "Поиск ревью",
     "Refresh": "Обновить проверки",
     "NativeReference": "Исходный PR / MR",
     "OpenNative": "Открыть исходную проверку",
@@ -252,6 +253,8 @@
     "ConnectGitLab": "Подключить GitLab"
   },
   "Workspace": {
+    "ProjectLastRefreshed": "Обновить Issues, задачи и ревью · последнее обновление: {{time}}",
+    "ProjectRefreshNever": "Обновить Issues, задачи и ревью · ещё не обновлялось",
     "DefaultTitle": "Рабочая область",
     "LocalWorkspace": "Локальная рабочая область",
     "LocalGitGroup": "Локальный Git",
@@ -356,6 +359,8 @@
     "NeedsVerificationDetail": "Требуется проверка · {{detail}}"
   },
   "Tasks": {
+    "SearchPlaceholder": "Поиск задач",
+    "PrepareMenu": "Подготовить",
     "OutcomeCriteria": "Критерии результата",
     "FrameCriteria": "Frame / сохраняемое поведение",
     "PendingProof": "Требования к доказательствам при выполнении",

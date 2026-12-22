@@ -48,6 +48,7 @@
     "ReferenceChanged": "参照先のプロジェクトオブジェクトは利用できなくなりました。再試行してください。"
   },
   "Reviews": {
+    "SearchPlaceholder": "レビューを検索",
     "Refresh": "レビューを更新",
     "NativeReference": "ネイティブ PR / MR",
     "OpenNative": "ネイティブレビューを開く",
@@ -252,6 +253,8 @@
     "ConnectGitLab": "GitLab に接続"
   },
   "Workspace": {
+    "ProjectLastRefreshed": "Issues・Tasks・Reviews を更新 · 前回: {{time}}",
+    "ProjectRefreshNever": "Issues・Tasks・Reviews を更新 · 未更新",
     "DefaultTitle": "ワークスペース",
     "LocalWorkspace": "ローカルワークスペース",
     "LocalGitGroup": "ローカル Git",
@@ -356,6 +359,8 @@
     "NeedsVerificationDetail": "確認が必要 · {{detail}}"
   },
   "Tasks": {
+    "SearchPlaceholder": "タスクを検索",
+    "PrepareMenu": "準備",
     "OutcomeCriteria": "成果の基準",
     "FrameCriteria": "Frame / 維持すべき動作",
     "PendingProof": "実行時の証明要件",

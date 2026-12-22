@@ -5,10 +5,33 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Application.Contracts.Dtos;
+
 namespace DevAgents.Tests;
 
 internal sealed class GitHubConnectionTests
 {
+    [Test]
+    public async Task DesktopSignInCompletesWhileIssueSynchronizationContinuesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var connection = fixture.Service.State.Connections[0].Connection;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.IssueGate = gate;
+        try
+        {
+            await fixture.Service.SignInWithGitHubAsync(new Progress<GitHubDeviceSignInChallenge>(), true, connection.Id, null,
+                CancellationToken.None, deferSynchronization: true).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Assert.That(fixture.Service.State.Connections[0].Connected).IsTrue();
+        }
+        finally
+        {
+            gate.TrySetResult();
+            await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
     [Test]
     public async Task ConnectionReferenceIsSecretFreeAndReconnectRequiresSameAccountAsync()
     {

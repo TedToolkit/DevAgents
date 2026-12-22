@@ -48,6 +48,7 @@
     "ReferenceChanged": "Het projectobject is niet meer beschikbaar. Probeer het opnieuw."
   },
   "Reviews": {
+    "SearchPlaceholder": "Reviews zoeken",
     "Refresh": "Reviews vernieuwen",
     "NativeReference": "Native PR / MR",
     "OpenNative": "Native review openen",
@@ -252,6 +253,8 @@
     "ConnectGitLab": "GitLab verbinden"
   },
   "Workspace": {
+    "ProjectLastRefreshed": "Issues, taken en reviews vernieuwen · laatst: {{time}}",
+    "ProjectRefreshNever": "Issues, taken en reviews vernieuwen · nog niet vernieuwd",
     "DefaultTitle": "Werkruimte",
     "LocalWorkspace": "Lokale werkruimte",
     "LocalGitGroup": "Lokale Git",
@@ -356,6 +359,8 @@
     "NeedsVerificationDetail": "Verificatie vereist · {{detail}}"
   },
   "Tasks": {
+    "SearchPlaceholder": "Taken zoeken",
+    "PrepareMenu": "Voorbereiden",
     "OutcomeCriteria": "Resultaatcriteria",
     "FrameCriteria": "Frame / te behouden gedrag",
     "PendingProof": "Bewijsverplichtingen voor uitvoering",

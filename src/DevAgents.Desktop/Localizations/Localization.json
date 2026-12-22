@@ -48,6 +48,7 @@
     "ReferenceChanged": "The referenced Project object is no longer available. Try again."
   },
   "Reviews": {
+    "SearchPlaceholder": "Search reviews",
     "Refresh": "Refresh Reviews",
     "NativeReference": "Native PR / MR",
     "OpenNative": "Open native review",
@@ -252,6 +253,8 @@
     "ConnectGitLab": "Connect GitLab"
   },
   "Workspace": {
+    "ProjectLastRefreshed": "Refresh Issues, Tasks and Reviews · last refresh: {{time}}",
+    "ProjectRefreshNever": "Refresh Issues, Tasks and Reviews · no previous refresh",
     "DefaultTitle": "Workspace",
     "LocalWorkspace": "Local workspace",
     "LocalGitGroup": "Local Git",
@@ -356,6 +359,8 @@
     "NeedsVerificationDetail": "Needs verification · {{detail}}"
   },
   "Tasks": {
+    "SearchPlaceholder": "Search tasks",
+    "PrepareMenu": "Prepare",
     "OutcomeCriteria": "Outcome criteria",
     "FrameCriteria": "Frame / preserved behavior",
     "PendingProof": "Proof obligations for execution",

@@ -82,10 +82,17 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
             var path = ProjectStoragePaths.IssueObservationFile(checkout);
             var existing = await RepositoryLocalProjectStore.ReadAsync<ProjectObservationCache>(path, cancellationToken)
                 .ConfigureAwait(false);
-            if (existing is not null && Matches(existing, project, credentialId)
-                && existing.Observation.Issues.FinishedAt > observation.Issues.FinishedAt)
+            if (existing is not null && Matches(existing, project, credentialId))
             {
-                return;
+                if (existing.Observation.Issues.FinishedAt > observation.Issues.FinishedAt)
+                {
+                    return;
+                }
+
+                if (observation.Issues.State == IssueSyncState.Pending && existing.Observation.Issues.FinishedAt is not null)
+                {
+                    observation = existing.Observation with { Presentation = observation.Presentation, };
+                }
             }
 
             await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);

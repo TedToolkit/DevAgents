@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -312,10 +313,13 @@ internal sealed class GitLabDesktopTests
                 var titleText = issueList.GetVisualDescendants().OfType<TextBlock>()
                     .FirstOrDefault(block => string.Equals(block.Text, "Fix weld seam", StringComparison.Ordinal));
                 await Assert.That(titleText).IsNotNull();
-                var titlePanel = titleText!.Parent as StackPanel;
-                await Assert.That(titlePanel).IsNotNull();
-                await Assert.That(Grid.GetColumn(titlePanel!)).IsEqualTo(1);
-
+                var titleButton = issueList.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "OpenIssueDetailButton");
+                await Assert.That(titleButton.IsEnabled).IsTrue();
+                await Assert.That(model.ProjectRefreshTooltip).DoesNotContain("no previous refresh");
+                titleButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsTrue();
                 var detailBody = browser.GetVisualDescendants().OfType<SelectableTextBlock>()
                     .FirstOrDefault(block => string.Equals(block.Text, "Body detail", StringComparison.Ordinal));
                 await Assert.That(detailBody).IsNotNull();

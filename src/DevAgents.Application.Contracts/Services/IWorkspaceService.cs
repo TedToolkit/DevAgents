@@ -38,10 +38,10 @@ public interface IWorkspaceService
     Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken,
         WorkspaceRemoteSelection? selection = null,
         RepositoryPlatform provider = RepositoryPlatform.GitHub,
-        string? serverAddress = null, string? displayName = null);
+        string? serverAddress = null, string? displayName = null, bool deferSynchronization = false);
 
     Task SignInWithGitHubAsync(IProgress<GitHubDeviceSignInChallenge> challenge, bool allowSessionOnly, Guid? reconnect,
-        string? displayName, CancellationToken cancellationToken);
+        string? displayName, CancellationToken cancellationToken, bool deferSynchronization = false);
 
     Task ConfigureRemoteAsync(string root, string relativePath, RepositoryPlatform provider, string address,
         CancellationToken cancellationToken);
