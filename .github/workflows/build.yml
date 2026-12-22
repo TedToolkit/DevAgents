@@ -16,7 +16,10 @@ concurrency:
 jobs:
   run-build-project:
     if: github.ref != 'refs/heads/main'
-    uses: ./.github/workflows/build-project.yml
+    uses: TedToolkit/TedToolkit/.github/workflows/build.yml@e73471178a5bd95059474dc39a264d83b81465a0
+    with:
+      solution: DevAgents.slnx
+      test-projects: tests/DevAgents.Tests/DevAgents.Tests.csproj
 
   format:
     runs-on: ubuntu-latest
@@ -64,7 +67,7 @@ jobs:
       - name: Resolve the next TedToolkit daily release version
         id: daily
         if: steps.existing.outputs.value == ''
-        uses: TedToolkit/TedToolkit/.github/actions/run-build@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+        uses: TedToolkit/TedToolkit/.github/actions/run-build@e73471178a5bd95059474dc39a264d83b81465a0
         env:
           BUILD_STAGE: version
           GH_TOKEN: ${{ github.token }}
@@ -171,7 +174,7 @@ jobs:
           fi
       - name: Maintain the draft release pull request
         if: steps.promotion.outputs.needed == 'true'
-        uses: TedToolkit/TedToolkit/.github/actions/maintain-release-pr@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+        uses: TedToolkit/TedToolkit/.github/actions/maintain-release-pr@e73471178a5bd95059474dc39a264d83b81465a0
 
   release:
     needs: [format, release-version, verify]
