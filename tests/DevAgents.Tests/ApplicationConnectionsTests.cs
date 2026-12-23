@@ -272,6 +272,36 @@ internal sealed class ApplicationConnectionsTests
     }
 
     /// <summary>
+    /// A rejected credential remains invalid across catalog reads until it is replaced by a successful reconnection.
+    /// </summary>
+    [Test]
+    public async Task RejectedCredentialRemainsDisconnectedUntilAccountReconnectsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var service = fixture.Service;
+        var connection = service.State.Connections.Single().Connection.Id;
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        fixture.AccountVerificationFailure = new("GitHub could not read the signed-in account (HTTP 401).", true, false);
+
+        var preview = await service.SynchronizeCatalogAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(preview.Projects.Single().Project.Issues.State).IsEqualTo(IssueSyncState.Disconnected);
+        await Assert.That(preview.Projects.Single().Project.Issues.Diagnostic).Contains("HTTP 401");
+        await service.LoadConnectionsAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.State.Connections.Single().Connected).IsFalse();
+        await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.State.Projects.Single().Issues.Diagnostic).Contains("Reconnect the GitHub account");
+        await Assert.That(service.State.Connections.Single().Connected).IsFalse();
+
+        fixture.AccountVerificationFailure = null;
+        await service.ConnectAsync("replacement-token", true, connection, CancellationToken.None).ConfigureAwait(false);
+        await service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.State.Connections.Single().Connected).IsTrue();
+        await Assert.That(service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Fresh);
+    }
+
+    /// <summary>
     /// A credential rotation during an independent Workspace refresh prevents the obsolete result from being published.
     /// </summary>
     [Test]

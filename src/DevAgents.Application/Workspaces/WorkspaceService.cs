@@ -49,6 +49,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private readonly HashSet<Task> _flights = [];
 
+    private ConcurrentDictionary<(Guid ConnectionId, Guid CredentialId), string> _invalidCredentials = [];
+
     private ConcurrentDictionary<(Guid CredentialId, string Url), Lazy<Task<string?>>> _issueAvatarReads = [];
 
     private ConcurrentDictionary<(Guid CredentialId, string Path), GroupAvatarRead> _groupAvatarReads = [];
@@ -407,7 +409,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         {
             lock (_flights)
             {
-                pending = [.. _flights,];
+                pending = _flights.Where(task => !task.IsCompleted).ToArray();
             }
 
             Reset();
@@ -912,7 +914,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         var project = slot.Observation.Registration;
         var connection = BoundConnection(project);
-        if (connection is null)
+        if (connection is null || InvalidCredentialDiagnostic(connection) is not null)
         {
             Disconnect(slot);
             Publish();
@@ -998,7 +1000,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 return new(account, DateTimeOffset.UtcNow);
             }));
             var flight = read.Value;
-            TrackFlight(flight);
+            TrackFlight(ObserveAccountVerificationAsync(flight));
             try
             {
                 var verified = await flight.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -1018,6 +1020,19 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             reads.TryRemove(new KeyValuePair<AccountVerificationKey, Lazy<Task<AccountVerification>>>(key, read));
+        }
+    }
+
+    private static async Task ObserveAccountVerificationAsync(Task flight)
+    {
+        try
+        {
+            await flight.ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is ProviderReadException or OperationCanceledException or HttpRequestException
+            or IOException or TimeoutException)
+        {
+            // The consuming refresh reports verification failures. Closing a workspace only drains the shared read.
         }
     }
 
@@ -1282,7 +1297,13 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
             if (invalidAuthority)
             {
-                InvalidateConnection(connection.Id);
+                InvalidateConnection(connection.Id, observation.Diagnostic);
+                return;
+            }
+
+            if (InvalidCredentialDiagnostic(connection) is { } invalidDiagnostic)
+            {
+                InvalidateConnection(connection.Id, invalidDiagnostic);
                 return;
             }
 
@@ -1818,7 +1839,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         {
             if (await _connections.IsCurrentAsync(connection, cancellationToken).ConfigureAwait(false))
             {
-                InvalidateConnection(connection.Id);
+                InvalidateConnection(connection.Id, exception.Message);
             }
             else
             {
@@ -1829,23 +1850,22 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
     }
 
-    private void InvalidateConnection(Guid connectionId)
+    private void InvalidateConnection(Guid connectionId, string? diagnostic)
     {
         _connected.Remove(connectionId);
-        var providerName = _catalog.Connections.FirstOrDefault(item => item.Id == connectionId) is { } connection
-            ? ProviderDisplayName(connection.Provider)
-            : "repository";
+        if (_catalog.Connections.FirstOrDefault(item => item.Id == connectionId) is { } connection)
+        {
+            var reconnect = $"Reconnect the {ProviderDisplayName(connection.Provider)} account.";
+            _invalidCredentials.TryAdd((connection.Id, connection.CredentialId),
+                string.IsNullOrWhiteSpace(diagnostic) ? reconnect : $"{diagnostic} {reconnect}");
+        }
+
         var linked = _slots.Values.Where(item => item.Observation.Registration.ConnectionId == connectionId)
             .Select(item => item.Observation.Registration).ToArray();
         foreach (var project in linked)
         {
             ReplaceSlot(project);
-            var disconnected = _slots[project.Identity];
-            disconnected.Observation = disconnected.Observation with
-            {
-                Issues = Empty(IssueSyncState.Disconnected, $"Reconnect the {providerName} account."),
-            };
-            disconnected.Due = DateTimeOffset.UtcNow.AddSeconds(EffectiveInterval(project));
+            Disconnect(_slots[project.Identity]);
         }
 
         Publish();
@@ -2278,7 +2298,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
             if (invalidAuthority)
             {
-                InvalidateConnection(connection.Id);
+                InvalidateConnection(connection.Id, diagnostic);
             }
         }
         finally
@@ -2485,7 +2505,9 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             throw;
         }
 
-        if (!force && current.Revision == _catalog.Revision && current.Connections.SequenceEqual(_catalog.Connections))
+        if (!force && current.Revision == _catalog.Revision && current.Connections.SequenceEqual(_catalog.Connections)
+            && !current.Connections.Any(connection => _connected.Contains(connection.Id)
+                && InvalidCredentialDiagnostic(connection) is not null))
         {
             return;
         }
@@ -2493,6 +2515,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         var available = new List<(Guid Id, bool SessionOnly)>();
         foreach (var connection in current.Connections)
         {
+            if (InvalidCredentialDiagnostic(connection) is not null)
+            {
+                continue;
+            }
+
             try
             {
                 if (await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false) is { } secret)
@@ -2534,9 +2561,17 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private void Disconnect(RefreshSlot slot)
     {
-        slot.Observation = new(slot.Observation.Registration, null,
-            Empty(IssueSyncState.Disconnected, "Select or reconnect a compatible repository Connection in Application Settings."), null);
+        var connection = BoundConnection(slot.Observation.Registration);
+        var diagnostic = connection is not null ? InvalidCredentialDiagnostic(connection) : null;
+        var issues = Empty(IssueSyncState.Disconnected,
+            diagnostic ?? "Select or reconnect a compatible repository Connection in Application Settings.");
+        slot.Observation = new(slot.Observation.Registration, null, issues, null);
         slot.Due = DateTimeOffset.UtcNow.AddSeconds(EffectiveInterval(slot.Observation.Registration));
+    }
+
+    private string? InvalidCredentialDiagnostic(CatalogConnection connection)
+    {
+        return _invalidCredentials.GetValueOrDefault((connection.Id, connection.CredentialId));
     }
 
     internal static (Guid WorkspaceId, Guid ProjectStateId, string Checkout) ProjectLocation(WorkspaceState state,

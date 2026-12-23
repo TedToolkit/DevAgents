@@ -332,8 +332,10 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         CancellationToken cancellationToken)
     {
         Reads++;
+        var gate = IssueGate;
+        var issues = Issues;
         IssueStarted.TrySetResult();
-        if (IssueGate is { } gate)
+        if (gate is not null)
         {
             await gate.Task.ConfigureAwait(false);
         }
@@ -343,7 +345,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             throw failure;
         }
 
-        return Issues;
+        return issues;
     }
 
     public Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)

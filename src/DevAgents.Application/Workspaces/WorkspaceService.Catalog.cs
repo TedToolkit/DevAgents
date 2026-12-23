@@ -70,7 +70,8 @@ public sealed partial class WorkspaceService
     internal WorkspaceService CreateCatalogWorkspace()
     {
         return new(manifests, credentials, providers, git, history, logger, catalogStore, cache,
-            managedObjects, githubDeviceAuth, catalogTasks);
+            managedObjects, githubDeviceAuth, catalogTasks)
+        { _invalidCredentials = _invalidCredentials, };
     }
 
     internal async Task SynchronizeOpenCatalogAsync(CancellationToken cancellationToken, bool includePresentation = false)
@@ -167,9 +168,10 @@ public sealed partial class WorkspaceService
                     && item.AccountId == registration.ConnectionAccountId && item.Provider == registration.Identity.Provider
                     && item.ApiBaseUri == registration.Identity.ApiBaseUri);
                 bindings[index] = connection;
-                var cached = connection is null ? null : await ReadCacheSafeAsync(root, registration, connection.CredentialId,
-                    token, true).ConfigureAwait(false);
-                var issues = cached?.Issues ?? Empty(IssueSyncState.Disconnected);
+                var diagnostic = connection is null ? null : InvalidCredentialDiagnostic(connection);
+                var cached = connection is null || diagnostic is not null ? null
+                    : await ReadCacheSafeAsync(root, registration, connection.CredentialId, token, true).ConfigureAwait(false);
+                var issues = cached?.Issues ?? Empty(IssueSyncState.Disconnected, diagnostic);
                 if (issues.State == IssueSyncState.Fresh)
                 {
                     issues = issues with { State = IssueSyncState.Stale, };
