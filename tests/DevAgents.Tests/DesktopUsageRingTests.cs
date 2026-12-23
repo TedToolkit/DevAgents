@@ -329,6 +329,82 @@ internal sealed class DesktopUsageRingTests
         await Assert.That(popupSections[3].IndicatorState).IsEqualTo(UsageIndicatorState.Unavailable);
         await Assert.That(popupSections[3].HasEmptyMessage).IsTrue();
 
+        var geminiMultiPoolCredits = new RuntimeSnapshot(
+            RuntimeKind.Gemini,
+            RuntimeConnection.Connected,
+            true,
+            "gem-1",
+            "Google AI Pro",
+            ObservationState.Current,
+            now,
+            [],
+            new RuntimeUsage(
+                ObservationState.Current,
+                now,
+                [
+                    new UsageWindow("Gemini Models", "Gemini Models (5h)", 100, 300, now.AddHours(2)),
+                    new UsageWindow("Gemini Models", "Gemini Models (Weekly)", 100, 10080, now.AddDays(5)),
+                    new UsageWindow("Claude and GPT models", "Claude and GPT models (5h)", 0, 300, null),
+                    new UsageWindow("Claude and GPT models", "Claude and GPT models (Weekly)", 0, 10080, null),
+                ],
+                false,
+                true,
+                now,
+                new RuntimeCredits(true, false, 42m, true)),
+            null,
+            AccountName: "user@gmail.com");
+
+        var geminiMultiIndicators = RuntimeUsagePresenter.BuildStatusIndicators([geminiMultiPoolCredits,]);
+        await Assert.That(geminiMultiIndicators.Count).IsEqualTo(2);
+        await Assert.That(geminiMultiIndicators[0].Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(geminiMultiIndicators[0].State).IsEqualTo(UsageIndicatorState.UsingCredits);
+        await Assert.That(geminiMultiIndicators[1].Runtime).IsEqualTo(RuntimeKind.ClaudeCode);
+        await Assert.That(geminiMultiIndicators[1].State).IsEqualTo(UsageIndicatorState.Normal);
+
+        var geminiCreditsPopup = RuntimeUsagePresenter.BuildPopupSections([geminiMultiPoolCredits,], now);
+        await Assert.That(geminiCreditsPopup.Count).IsEqualTo(1);
+        await Assert.That(geminiCreditsPopup[0].HasStatusBadge).IsFalse();
+        await Assert.That(geminiCreditsPopup[0].Groups.Count).IsEqualTo(2);
+        await Assert.That(geminiCreditsPopup[0].Groups[0].BrandRuntime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(geminiCreditsPopup[0].Groups[0].State).IsEqualTo(UsageIndicatorState.UsingCredits);
+        await Assert.That(geminiCreditsPopup[0].Groups[0].HasStatusBadge).IsTrue();
+        await Assert.That(geminiCreditsPopup[0].Groups[1].BrandRuntime).IsEqualTo(RuntimeKind.ClaudeCode);
+        await Assert.That(geminiCreditsPopup[0].Groups[1].State).IsEqualTo(UsageIndicatorState.Normal);
+        await Assert.That(geminiCreditsPopup[0].Groups[1].HasStatusBadge).IsTrue();
+        await Assert.That(geminiCreditsPopup[0].Credits).IsNotNull();
+
+        var geminiZeroCredits = geminiMultiPoolCredits with
+        {
+            Usage = geminiMultiPoolCredits.Usage with { Credits = new(false, false, 0m, true), },
+        };
+        var geminiZeroIndicators = RuntimeUsagePresenter.BuildStatusIndicators([geminiZeroCredits,]);
+        await Assert.That(geminiZeroIndicators[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(geminiZeroIndicators[1].State).IsEqualTo(UsageIndicatorState.Normal);
+
+        var geminiZeroPopup = RuntimeUsagePresenter.BuildPopupSections([geminiZeroCredits,], now);
+        await Assert.That(geminiZeroPopup[0].Groups[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(geminiZeroPopup[0].Groups[1].State).IsEqualTo(UsageIndicatorState.Normal);
+        await Assert.That(geminiZeroPopup[0].HasCredits).IsFalse();
+
+        var geminiAllHealthy = geminiMultiPoolCredits with
+        {
+            Usage = new(
+                ObservationState.Current,
+                now,
+                [
+                    new UsageWindow("Gemini Models", "Gemini Models (5h)", 14, 300, now.AddHours(2)),
+                    new UsageWindow("Claude and GPT models", "Claude and GPT models (5h)", 0, 300, null),
+                ],
+                true,
+                true,
+                now,
+                new RuntimeCredits(true, false, 42m, true)),
+        };
+        var geminiHealthyPopup = RuntimeUsagePresenter.BuildPopupSections([geminiAllHealthy,], now);
+        await Assert.That(geminiHealthyPopup[0].HasStatusBadge).IsFalse();
+        await Assert.That(geminiHealthyPopup[0].Groups[0].HasStatusBadge).IsFalse();
+        await Assert.That(geminiHealthyPopup[0].Groups[1].HasStatusBadge).IsFalse();
+
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
         {
             foreach (var state in Enum.GetValues<UsageIndicatorState>())

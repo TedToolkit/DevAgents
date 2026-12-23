@@ -131,7 +131,7 @@ internal static class RuntimeUsagePresenter
             var buckets = OrderBuckets(snapshot.Usage.Windows);
             if (buckets.Length <= 1)
             {
-                items.Add(CreateStatusItem(snapshot, snapshot.Runtime, snapshot.Usage.Windows));
+                items.Add(CreateStatusItem(snapshot, snapshot.Runtime, snapshot.Usage.Windows, isMultiBucket: false));
                 continue;
             }
 
@@ -139,7 +139,7 @@ internal static class RuntimeUsagePresenter
             {
                 var bucketWindows = bucket.ToArray();
                 var iconRuntime = ResolveBucketBrandRuntime(snapshot.Runtime, bucket.Key, bucketWindows[0].Name);
-                items.Add(CreateStatusItem(snapshot, iconRuntime, bucketWindows));
+                items.Add(CreateStatusItem(snapshot, iconRuntime, bucketWindows, isMultiBucket: true));
             }
         }
 
@@ -208,46 +208,55 @@ internal static class RuntimeUsagePresenter
                 continue;
             }
 
-            var sectionState = ResolveUsageState(snapshot.Usage, snapshot.Usage.Windows);
-            var statusBadge = sectionState switch
-            {
-                UsageIndicatorState.UsingCredits => Localization.Agents.UsingCredits,
-                UsageIndicatorState.Exhausted => Localization.Agents.LimitReached,
-                _ => null,
-            };
             var popupCredits = BuildPopupCredits(snapshot.Usage.Credits);
 
             if (snapshot.Usage.Windows.Count == 0)
             {
+                var emptyState = ResolveUsageState(snapshot.Usage, snapshot.Usage.Windows, isMultiBucket: false);
+                var emptyBadge = FormatAbnormalStatusBadge(emptyState);
                 sections.Add(new(
                     snapshot.Runtime,
                     title,
                     accountSubtitle,
                     [],
                     Localization.Agents.NoUsageWindows,
-                    sectionState,
-                    statusBadge,
+                    emptyState,
+                    emptyBadge,
                     popupCredits));
                 continue;
             }
 
             var buckets = OrderBuckets(snapshot.Usage.Windows);
+            var isMultiBucket = buckets.Length > 1;
             var isStale = snapshot.Usage.State == ObservationState.Stale;
+            var bucketStates = buckets
+                .Select(bucket => ResolveUsageState(snapshot.Usage, bucket.ToArray(), isMultiBucket))
+                .ToArray();
+            var showGroupBadges = isMultiBucket && bucketStates.Any(state => state != UsageIndicatorState.Normal);
             var groups = new List<RuntimeUsagePopupGroup>(buckets.Length);
 
-            foreach (var bucket in buckets)
+            for (var i = 0; i < buckets.Length; i++)
             {
+                var bucket = buckets[i];
                 var firstWindowName = bucket.First().Name;
-                var groupTitle = buckets.Length == 1
-                    ? null
-                    : FormatBucketTitle(bucket.Key, firstWindowName, title);
+                var groupTitle = isMultiBucket
+                    ? FormatBucketTitle(bucket.Key, firstWindowName, title)
+                    : null;
                 var timestamp = now;
                 var rows = bucket
                     .OrderByDescending(window => window.DurationMinutes ?? -1)
                     .Select(window => CreatePopupRow(window, timestamp, isStale))
                     .ToArray();
-                groups.Add(new(groupTitle, rows));
+                var bucketState = bucketStates[i];
+                var brandRuntime = isMultiBucket
+                    ? ResolveBucketBrandRuntime(snapshot.Runtime, bucket.Key, firstWindowName)
+                    : (RuntimeKind?)null;
+                var groupBadge = showGroupBadges ? FormatPoolStatusBadge(bucketState) : null;
+                groups.Add(new(groupTitle, rows, brandRuntime, bucketState, groupBadge));
             }
+
+            var sectionState = isMultiBucket ? UsageIndicatorState.Normal : bucketStates[0];
+            var statusBadge = isMultiBucket ? null : FormatAbnormalStatusBadge(sectionState);
 
             sections.Add(new(
                 snapshot.Runtime,
@@ -273,10 +282,10 @@ internal static class RuntimeUsagePresenter
     }
 
     private static RuntimeStatusItem CreateStatusItem(
-        RuntimeSnapshot snapshot, RuntimeKind iconRuntime, IReadOnlyList<UsageWindow> windows)
+        RuntimeSnapshot snapshot, RuntimeKind iconRuntime, IReadOnlyList<UsageWindow> windows, bool isMultiBucket)
     {
         var layout = UsageRingLayout.FromBucketWindows(windows);
-        var state = ResolveUsageState(snapshot.Usage, windows);
+        var state = ResolveUsageState(snapshot.Usage, windows, isMultiBucket);
 
         return new(
             iconRuntime,
@@ -327,10 +336,14 @@ internal static class RuntimeUsagePresenter
             isStale);
     }
 
-    private static UsageIndicatorState ResolveUsageState(RuntimeUsage usage, IReadOnlyList<UsageWindow> windows)
+    private static UsageIndicatorState ResolveUsageState(
+        RuntimeUsage usage, IReadOnlyList<UsageWindow> windows, bool isMultiBucket)
     {
-        var isExhausted = usage.OrdinaryUsageAllowed is false
-            || windows.Any(window => UsageRingLayout.RemainingPercent(window.UsedPercent) is <= 0.05);
+        var hasBucketPercentages = windows.Any(window => window.UsedPercent is not null);
+        var isExhausted = isMultiBucket && hasBucketPercentages
+            ? windows.Any(window => UsageRingLayout.RemainingPercent(window.UsedPercent) is <= 0.05)
+            : usage.OrdinaryUsageAllowed is false
+                || windows.Any(window => UsageRingLayout.RemainingPercent(window.UsedPercent) is <= 0.05);
         if (!isExhausted)
         {
             return UsageIndicatorState.Normal;
@@ -339,6 +352,26 @@ internal static class RuntimeUsagePresenter
         return usage.Credits is { CanUseForOverage: true, }
             ? UsageIndicatorState.UsingCredits
             : UsageIndicatorState.Exhausted;
+    }
+
+    private static string? FormatAbnormalStatusBadge(UsageIndicatorState state)
+    {
+        return state switch
+        {
+            UsageIndicatorState.UsingCredits => Localization.Agents.UsingCredits,
+            UsageIndicatorState.Exhausted => Localization.Agents.LimitReached,
+            _ => null,
+        };
+    }
+
+    private static string FormatPoolStatusBadge(UsageIndicatorState state)
+    {
+        return state switch
+        {
+            UsageIndicatorState.UsingCredits => Localization.Agents.UsingCredits,
+            UsageIndicatorState.Exhausted => Localization.Agents.LimitReached,
+            _ => Localization.Common.Available,
+        };
     }
 
     private static RuntimeUsagePopupCredits? BuildPopupCredits(RuntimeCredits? credits)
