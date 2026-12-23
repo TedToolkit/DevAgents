@@ -15,6 +15,8 @@ namespace DevAgents.Application.Tasks;
     RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true, UseStringEnumConverter = true,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(PlannerProposal))]
+[JsonSerializable(typeof(BatchPlannerProposal))]
+[JsonSerializable(typeof(BatchPlannerInput))]
 [JsonSerializable(typeof(PlannerInput))]
 [JsonSerializable(typeof(TaskProjectData))]
 [JsonSerializable(typeof(TaskDefinition))]

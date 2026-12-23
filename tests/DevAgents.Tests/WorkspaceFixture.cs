@@ -545,6 +545,15 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.FromResult(FetchRevisionSucceeds);
     }
 
+    public List<string> PlanningRevisions { get; } = [];
+
+    public Task<PlanningCheckout> OpenPlanningCheckoutAsync(string checkout, string revision, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        PlanningRevisions.Add(revision);
+        return Task.FromResult(new PlanningCheckout(checkout, () => ValueTask.CompletedTask));
+    }
+
     public void Dispose()
     {
         Service.Dispose();

@@ -19,6 +19,55 @@ namespace DevAgents.Tests;
 internal sealed class IssueDefinitionPlanningTests
 {
     [Test]
+    public async Task PrepareSelectedIssuesBatchesByTargetBranchAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var first = fixture.Issues.Single() with
+        {
+            Title = "Show annotation highlights",
+            Body = "Target branch: main\nKeep annotated passages highlighted and locate their annotations on click.",
+        };
+        var second = first with
+        {
+            Id = 92,
+            Number = 2,
+            Url = new("https://github.com/owner/repo/issues/2"),
+            Title = "Automatically save annotations",
+            Body = "Target branch: main\nSave edits and deletions without a confirmation button.",
+        };
+        var third = first with
+        {
+            Id = 93,
+            Number = 3,
+            Url = new("https://github.com/owner/repo/issues/3"),
+            Title = "Show the target branch in Task definitions",
+            Body = "Expose the verified target branch beside the definition.",
+            Fields = [new(23, "Target branch", "text", "release"),],
+        };
+        fixture.Issues = [first, second, third,];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selected = fixture.Service.State.Projects.Single().Issues.Issues.Select(item => item.Reference).ToArray();
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var (_, tasks) = Services(fixture, runtimeFixture, runtime);
+        var results = await tasks.PrepareGroupedAsync(project, selected, false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(results.Count).IsEqualTo(2);
+        await Assert.That(results.All(item => item.Status == PreparationStatus.Prepared)).IsTrue();
+        await Assert.That(results.Single(item => item.EffectiveTarget == "main").TaskIds.Count).IsEqualTo(2);
+        await Assert.That(results.Single(item => item.EffectiveTarget == "release").TaskIds.Count).IsEqualTo(1);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
+        await Assert.That(fixture.PlanningRevisions).IsEquivalentTo([new string('a', 40), new string('b', 40),]);
+        var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Tasks.Count).IsEqualTo(3);
+        foreach (var task in view.Tasks)
+        {
+            await Assert.That(task.Task.QueueOrder).IsNull();
+            var sample = JsonSerializer.Serialize(task.Task.Current, PlannerJsonContext.Default.TaskDefinition);
+            await Console.Out.WriteLineAsync("PREPARE_SAMPLE: " + sample).ConfigureAwait(false);
+        }
+    }
+
+    [Test]
     public async Task BindsPersistedDefinitionAndReusesCoverageAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -29,7 +78,7 @@ internal sealed class IssueDefinitionPlanningTests
         var (issues, tasks) = Services(fixture, runtimeFixture, runtime);
         var result = await tasks.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
-        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
         var managed = (await issues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
         var definition = managed.Current!;
         var expected = IssueDefinitionPlanning.Reference(definition);
@@ -48,7 +97,7 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(retry.Id).IsEqualTo(result.Id);
         await Assert.That(retry.Status).IsEqualTo(PreparationStatus.Prepared);
         await Assert.That(retry.TaskIds.Single()).IsEqualTo(task.Id);
-        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
         var reopened = (await reopenedIssues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
         await Assert.That(reopened.Definitions.Count).IsEqualTo(1);
         await Assert.That(IssueDefinitionPlanning.Reference(reopened.Current!)).IsEqualTo(expected);
@@ -288,7 +337,7 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(task.Current.Sources.Single().Source.IssueId).IsEqualTo(92);
         await Assert.That(task.Current.Sources.Single().Definition).IsEqualTo(IssueDefinitionPlanning.Reference(ready.Current!));
         await Assert.That(task.QueueOrder).IsNotNull();
-        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(3);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
     }
 
     [Test]
@@ -315,21 +364,36 @@ internal sealed class IssueDefinitionPlanningTests
         var runtime = new RuntimeFixture();
         runtime.RunHook = (request, _) =>
         {
+            if (request.Prompt.Contains("Authorized batch input (JSON):", StringComparison.Ordinal))
+            {
+                var batch = JsonSerializer.Deserialize(Section(request.Prompt, "Authorized batch input (JSON):"),
+                    PlannerJsonContext.Default.BatchPlannerInput)!;
+                var drafts = batch.PendingDefinitions.Select(item => new BatchDefinitionDraft(item.Source.Reference,
+                    Draft(item.Source, batch.Planning.DefaultTarget, unresolvedIssue, noIdentifiedRequirements))).ToArray();
+                var provisional = drafts.Select(item => new IssueDefinition(checked((int)item.Source.IssueId), 1, item.Source,
+                    item.Definition.Title, item.Definition.Objective, item.Definition.Background, item.Definition.Scope,
+                    item.Definition.Constraints, item.Definition.Requirements, item.Definition.AcceptanceCriteria,
+                    item.Definition.OpenQuestions, new(DateTimeOffset.UtcNow, batch.Planning.DefaultTarget, null, null, null, null,
+                        null, null, [], true)));
+                var definitions = (batch.Planning.IssueDefinitions ?? []).Concat(provisional)
+                    .Where(item => batch.PlanningSources.Contains(item.Source) && item.Requirements.Count > 0).ToArray();
+                var planInput = batch.Planning with
+                {
+                    IssueDefinitions = definitions,
+                    ExistingInventories = definitions.Select(item => item.Inventory).ToArray(),
+                };
+                return Task.FromResult(runtime.Result with
+                {
+                    FinalResponse = JsonSerializer.Serialize(new BatchPlannerProposal(drafts, Proposal(planInput, tamper)),
+                        PlannerJsonContext.Default.BatchPlannerProposal),
+                });
+            }
+
             if (request.Prompt.Contains("Native Issue snapshot:", StringComparison.Ordinal))
             {
                 var source = JsonSerializer.Deserialize(Section(request.Prompt, "Native Issue snapshot:", "Previous Issue Definition:"),
                     IssueDefinitionJsonContext.Default.ObservedIssue)!;
-                var draft = new IssueDefinitionDraft(source.Issue.Title, "Implement the requested result.", "Repository context.",
-                    ["Current implementation",], ["Use TDD",],
-                    [new("outcome", "Implement the requested result.", "main"),
-                        new("frame", "Preserve existing behavior.", "main", TaskCriterionKind.Frame),],
-                    [new("c1", "outcome", "The requested result is observable.", "Run the focused test", TaskCriterionKind.Outcome),
-                        new("c2", "frame", "Existing behavior remains intact.", "Run regression tests", TaskCriterionKind.Frame),],
-                    unresolvedIssue == source.Issue.Id ? ["Which result is expected?",] : []);
-                if (noIdentifiedRequirements && unresolvedIssue == source.Issue.Id)
-                {
-                    draft = draft with { Requirements = [], AcceptanceCriteria = [], };
-                }
+                var draft = Draft(source, "main", unresolvedIssue, noIdentifiedRequirements);
 
                 return Task.FromResult(runtime.Result with
                 {
@@ -346,6 +410,51 @@ internal sealed class IssueDefinitionPlanningTests
             });
         };
         return runtime;
+    }
+
+    private static IssueDefinitionDraft Draft(ObservedIssue source, string branch, long? unresolvedIssue, bool noIdentifiedRequirements)
+    {
+        if (source.Issue.Title is "Show annotation highlights" or "Automatically save annotations"
+            or "Show the target branch in Task definitions")
+        {
+            return SampleDraft(source, branch);
+        }
+
+        var draft = new IssueDefinitionDraft(source.Issue.Title, "Implement the requested result.", "Repository context.",
+            ["Current implementation",], ["Use TDD",],
+            [new("outcome", "Implement the requested result.", branch),
+                new("frame", "Preserve existing behavior.", branch, TaskCriterionKind.Frame),],
+            [new("c1", "outcome", "The requested result is observable.", "Run the focused test", TaskCriterionKind.Outcome),
+                new("c2", "frame", "Existing behavior remains intact.", "Run regression tests", TaskCriterionKind.Frame),],
+            unresolvedIssue == source.Issue.Id ? ["Which result is expected?",] : []);
+        return noIdentifiedRequirements && unresolvedIssue == source.Issue.Id ? draft with { Requirements = [], AcceptanceCriteria = [], }
+            : draft;
+    }
+
+    private static IssueDefinitionDraft SampleDraft(ObservedIssue source, string branch)
+    {
+        var (objective, scope, outcome, proof) = source.Issue.Title switch
+        {
+            "Show annotation highlights" => ("Make annotated passages visible and navigable in the original document.",
+                "Render persistent passage highlights and navigate to the corresponding annotation card.",
+                "A saved annotation is highlighted after reopening the Issue and clicking it selects its card.",
+                "Open the same Issue twice and verify the highlighted quotation and corresponding card."),
+            "Automatically save annotations" => ("Persist annotation edits and deletions automatically.",
+                "Debounced local annotation persistence and safe completion before leaving the Issue.",
+                "Edited and removed annotations persist across reopening without a Save button.",
+                "Edit a comment, navigate away, reopen the Issue, remove it, then verify the saved list is empty."),
+            _ => ("Expose the Task's verified target branch in its detail page.",
+                "Display the verified branch and planning revision alongside the Task Definition.",
+                "A Task prepared for release displays the release branch and its verified commit.",
+                "Prepare against release and inspect the Task Definition target fields."),
+        };
+        return new(source.Issue.Title, objective, source.Issue.Body ?? "", [scope,],
+            ["Follow the repository's development and verification conventions.", "Retain the existing Task data and source linkage.",],
+            [new("outcome", objective, branch),
+                new("frame", "Preserve existing Issue and Task identities and history.", branch, TaskCriterionKind.Frame),],
+            [new("verify-outcome", "outcome", outcome, proof, TaskCriterionKind.Outcome),
+                new("verify-frame", "frame", "Existing persisted records can still be opened and inspected.",
+                    "Open existing stored Issues and Tasks and verify their references and history.", TaskCriterionKind.Frame),], []);
     }
 
     private static PlannerProposal Proposal(PlannerInput input, bool tamper)
@@ -373,7 +482,13 @@ internal sealed class IssueDefinitionPlanningTests
             input.DefaultTarget,
             definition.Requirements.Select(item => new PlannerProposal.Allocation(definition.Source.IssueId, definition.Source.Revision,
                 item.Id, definition.AcceptanceCriteria.Where(criterion => criterion.RequirementId == item.Id)
-                    .Select(criterion => criterion.Id).ToArray())).ToArray(), [], "Verified change")).ToArray();
+                    .Select(criterion => criterion.Id).ToArray())).ToArray(), [], definition.Title switch
+                    {
+                        "Show annotation highlights" => "Updated document highlights and card navigation with desktop regression evidence.",
+                        "Automatically save annotations" => "Local automatic persistence and deletion with reopen and saved-state tests.",
+                        "Show the target branch in Task definitions" => "Task Definition target display and focused branch verification.",
+                        _ => "Verified change",
+                    })).ToArray();
         return new(inventories, tasks, [], [], "Deliver verified outcomes independently.");
     }
 

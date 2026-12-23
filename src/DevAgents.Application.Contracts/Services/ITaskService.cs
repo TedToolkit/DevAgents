@@ -19,6 +19,18 @@ public interface ITaskService
     Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
         IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken);
 
+    async Task<IReadOnlyList<TaskPreparation>> PrepareGroupedAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
+        bool queue, CancellationToken cancellationToken)
+    {
+        return [await PrepareAsync(project, selection, queue, cancellationToken).ConfigureAwait(false),];
+    }
+
+    async Task<IReadOnlyList<TaskPreparation>> PrepareGroupedInWorkspaceAsync(string root, Guid projectStateId,
+        RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
+    {
+        return [await PrepareInWorkspaceAsync(root, projectStateId, project, selection, queue, cancellationToken).ConfigureAwait(false),];
+    }
+
     Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken);
 
     Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken);

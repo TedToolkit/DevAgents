@@ -532,19 +532,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         try
         {
             var selection = selected.Select(source => new TaskIssueSelection(source.Issue.Id, source.Revision)).ToArray();
-            var result = await _taskService.PrepareAsync(project.Registration.Identity, selection, queue, cancellationToken)
+            var results = await _taskService.PrepareGroupedAsync(project.Registration.Identity, selection, queue, cancellationToken)
                 .ConfigureAwait(true);
             if (!IsCurrentProjectPage(page, authority, root, project.Registration))
             {
                 return;
             }
 
-            SetPreparationMessage($"{PreparationStatusText(result.Status)} · {result.TaskIds.Count} {Localization.Tasks.CountLabel}",
-                PreparationSeverity(result.Status));
+            SetPreparationMessage(string.Join(Environment.NewLine, results.Select(PreparationSummary)),
+                results.Select(item => PreparationSeverity(item.Status)).DefaultIfEmpty(DiagnosticSeverity.Info).Min());
             await LoadTaskDataAsync().ConfigureAwait(true);
             if (IsCurrentProjectPage(page, authority, root, project.Registration))
             {
-                SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == result.Id);
+                SelectedPreparation = PreparationRequests.FirstOrDefault(item => results.Any(result => result.Id == item.Request.Id));
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
@@ -586,12 +586,14 @@ internal sealed partial class WorkspaceBrowserViewModel
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    var result = await _taskService.PrepareInWorkspaceAsync(batch.Root, batch.Registration.ProjectStateId,
+                    var results = await _taskService.PrepareGroupedInWorkspaceAsync(batch.Root, batch.Registration.ProjectStateId,
                         batch.Registration.Identity, batch.Issues, queue, cancellationToken)
                         .ConfigureAwait(true);
-                    messages.Add($"{batch.Path}: {PreparationStatusText(result.Status)} · "
-                        + $"{result.TaskIds.Count} {Localization.Tasks.CountLabel}");
-                    severity = (DiagnosticSeverity)Math.Min((int)severity, (int)PreparationSeverity(result.Status));
+                    foreach (var result in results)
+                    {
+                        messages.Add($"{batch.Path}: {PreparationSummary(result)}");
+                        severity = (DiagnosticSeverity)Math.Min((int)severity, (int)PreparationSeverity(result.Status));
+                    }
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
                     or ArgumentException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -620,6 +622,12 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             RequestCatalogRefresh();
         }
+    }
+
+    private static string PreparationSummary(TaskPreparation result)
+    {
+        return $"{result.EffectiveTarget} · {PreparationStatusText(result.Status)} · "
+            + $"{result.TaskIds.Count} {Localization.Tasks.CountLabel}";
     }
 
     private bool SamePresentationScope(string? root, ProjectRegistration registration)

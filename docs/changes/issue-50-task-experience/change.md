@@ -6,7 +6,7 @@
 <!-- change-status: in-progress -->
 <!-- delivery-shape: single -->
 
-<!-- approval-source: Maintainer confirmed local-only annotations, Task workflow stages and implementation slices, approved the reviewed contract with explicit continuation, and subsequently specified the simple Issues-style Task list, retained cancellation history, aligned query composer, side-by-side Issue content and annotations, full-width Issue title, passage annotations, list annotation indicators, persistent passage highlights, selection popup, automatically saved deletable annotation cards, a collapsed empty annotation pane, and local commits without further push in the 2026-12-23 Issue #50 conversation. -->
+<!-- approval-source: Maintainer confirmed local-only annotations, Task workflow stages and implementation slices, approved the reviewed contract with explicit continuation, and subsequently specified the simple Issues-style Task list, retained cancellation history, aligned query composer, side-by-side Issue content and annotations, full-width Issue title, passage annotations, list annotation indicators, persistent passage highlights, selection popup, automatically saved deletable annotation cards, a collapsed empty annotation pane, one Prepare agent run per Project and Issue target branch with a first structured Task definition version, and local commits without further push in the 2026-12-23 Issue #50 conversation. -->
 <!-- candidate-binding: none -->
 
 ## Goal and rationale
@@ -51,6 +51,12 @@ Scenario: Annotate a selected passage
   Given the maintainer selects text within the Issue document
   When they add and save an annotation
   Then the passage remains highlighted, its card and original text navigate in both directions, edits and deletion persist automatically, and saved annotations contribute to the Issues list count. The annotation pane collapses when there are no annotations.
+
+Scenario: Prepare a selection grouped by its target branches
+  Given selected open Issues in one Project declare two target branches
+  When the maintainer prepares the selection
+  Then each branch uses one read-only Prepare agent response for pending Issue Definitions and Task proposals against an isolated checkout of its verified revision
+  And the admitted Task Definitions retain their branch, source coverage and verifiable acceptance proof
 ```
 
 <!-- acceptance-case: AC-02 -->
@@ -103,7 +109,7 @@ Task controls apply to existing stable identities. Start admits backlog Tasks to
 
 Annotations comprise an optional general Markdown note and independent passage comments attached to the managed Issue, with immutable saved revisions. A passage comment has a stable identity, the selected quotation, its observed source revision, an optional rendered text offset and its explanatory Markdown. Prepare freezes their content and revision together with the current native Issue and discussion evidence. The Issue Definition produced inside preparation provides stable requirement and criterion identities and the input to coverage validation; Task Definition is the execution contract the maintainer works with. Reusing a compatible definition is permitted when all its input evidence is current. Saving identical annotations is idempotent. Clearing or changing annotations creates a new revision and invalidates that compatibility, preserving the prior revision. When existing Tasks cover affected requirements, Prepare reports NeedsInput and the existing Task reports the applicable Blocked or unavailable queue state. The Task and its coverage remain available for historical inspection. The future source-coverage reconciliation capability owns resolution of material changes. Older stores with a general note or no annotation history retain their original annotation content and existing definition digests.
 
-The preparation request records the input snapshot, attempted analysis/planning, questions, admission outcome and resulting Task IDs. Repeating Prepare for the same native source set and effective target within a Project reuses the durable request history, and each new attempt records its own captured annotation and available Issue Definition evidence, including failed or unresolved analysis before admission. Conflicts among native requirements, discussion and local annotations become NeedsInput and affected requirements await explicit clarification through the request or Chat. Independent complete requirements may proceed. Prepare remains set-based within a Project, supports multiple related or unrelated Issues, tracks many-to-many source coverage, and creates Backlog or queued Tasks according to the selected action.
+The preparation request records the input snapshot, attempted analysis/planning, questions, admission outcome and resulting Task IDs. Repeating Prepare for the same native source set and effective target within a Project reuses the durable request history, and each new attempt records its own captured annotation and available Issue Definition evidence, including failed or unresolved analysis before admission. Conflicts among native requirements, discussion and local annotations become NeedsInput and affected requirements await explicit clarification through the request or Chat. Independent complete requirements may proceed. Prepare groups selected Issues by Project and their explicit target branch or provider default. A group uses a temporary checkout of the verified commit and one structured agent run combining pending Issue definitions with Task proposals. The harness translates temporary keys to stable requirement identities and stores the accepted proposal plus source evidence. Preparation tracks many-to-many coverage and creates Backlog or queued Tasks according to the selected action.
 
 ## Constraints and risks
 

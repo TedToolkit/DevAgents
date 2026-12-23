@@ -21,6 +21,31 @@ namespace DevAgents.Tests;
 internal sealed class ProjectGuidanceTests
 {
     [Test]
+    public async Task PlanningCheckoutUsesRequestedCommitAndPreservesOwnerCheckoutAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        var source = Path.Combine(fixture.Checkout, "sample.txt");
+        await File.WriteAllTextAsync(source, "Target branch content").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "add", ".").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false",
+            "commit", "-m", "Target").ConfigureAwait(false);
+        var revision = (await GitAsync(fixture.Checkout, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
+        await File.WriteAllTextAsync(source, "Owner's uncommitted content").ConfigureAwait(false);
+        var inspector = new GitCheckoutInspector();
+        var checkout = await inspector.OpenPlanningCheckoutAsync(fixture.Checkout, revision, CancellationToken.None).ConfigureAwait(false);
+        await using (checkout.ConfigureAwait(false))
+        {
+            await Assert.That((await GitAsync(checkout.Directory, "rev-parse", "HEAD").ConfigureAwait(false)).Trim()).IsEqualTo(revision);
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(checkout.Directory, "sample.txt")).ConfigureAwait(false))
+                .IsEqualTo("Target branch content");
+        }
+
+        await Assert.That(Directory.Exists(checkout.Directory)).IsFalse();
+        await Assert.That(await File.ReadAllTextAsync(source).ConfigureAwait(false)).IsEqualTo("Owner's uncommitted content");
+    }
+
+    [Test]
     public async Task InspectCommittedTreeInsteadOfWorkingFilesAsync()
     {
         using var fixture = new WorkspaceFixture();

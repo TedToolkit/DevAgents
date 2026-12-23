@@ -16,4 +16,5 @@ public sealed record PreparationAttempt(DateTimeOffset StartedAt, RuntimeKind? R
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<PreparationClarificationReference>? Clarifications = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<IssueDefinitionReference>? IssueDefinitions = null);
+    IReadOnlyList<IssueDefinitionReference>? IssueDefinitions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BatchProposal = null);

@@ -57,4 +57,6 @@ public interface IGitCheckoutInspector
 
     Task<bool> FetchRevisionAsync(string checkout, Uri repository, string revision, RepositoryPlatform provider, string token,
         CancellationToken cancellationToken);
+
+    Task<PlanningCheckout> OpenPlanningCheckoutAsync(string checkout, string revision, CancellationToken cancellationToken);
 }
