@@ -174,7 +174,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
     private void LocateIssueAnnotation(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: IssueAnnotationCommentItem item, })
+        if (sender is not Button { DataContext: IssueAnnotationCommentViewModel item, })
         {
             return;
         }
@@ -182,7 +182,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         HighlightIssueAnnotation(item);
     }
 
-    private void HighlightIssueAnnotation(IssueAnnotationCommentItem item)
+    private void HighlightIssueAnnotation(IssueAnnotationCommentViewModel item)
     {
         IssueBodyMarkdown.ClearFind();
         var matches = IssueBodyMarkdown.Find(item.Quote, MarkdownFindOptions.MatchCase);

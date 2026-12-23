@@ -9,7 +9,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Desktop.Models;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -31,7 +30,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial string IssueAnnotationDiagnostic { get; set; } = "";
 
     [ObservableProperty]
-    public partial IReadOnlyList<IssueAnnotationCommentItem> IssueAnnotationComments { get; set; } = [];
+    public partial IReadOnlyList<IssueAnnotationCommentViewModel> IssueAnnotationComments { get; set; } = [];
 
     public bool CanEditIssueAnnotations
     {
@@ -59,14 +58,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    internal IssueAnnotationCommentItem? AddIssueAnnotationComment(string quote)
+    internal IssueAnnotationCommentViewModel? AddIssueAnnotationComment(string quote)
     {
         if (!CanEditIssueAnnotations || IssueDetailSource is not { } source || string.IsNullOrWhiteSpace(quote))
         {
             return null;
         }
 
-        var item = new IssueAnnotationCommentItem(new(Guid.NewGuid(), source.Revision, quote.Trim(), ""));
+        var item = new IssueAnnotationCommentViewModel(new(Guid.NewGuid(), source.Revision, quote.Trim(), ""));
         item.PropertyChanged += AnnotationCommentChanged;
         IssueAnnotationComments = [.. IssueAnnotationComments, item,];
         NotifyAnnotationChanged();
@@ -74,7 +73,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [RelayCommand]
-    private void RemoveIssueAnnotationComment(IssueAnnotationCommentItem? item)
+    private void RemoveIssueAnnotationComment(IssueAnnotationCommentViewModel? item)
     {
         if (!CanEditIssueAnnotations || item is null || !IssueAnnotationComments.Contains(item))
         {
@@ -88,7 +87,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void AnnotationCommentChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (args.PropertyName != nameof(IssueAnnotationCommentItem.Markdown))
+        if (args.PropertyName != nameof(IssueAnnotationCommentViewModel.Markdown))
         {
             return;
         }
@@ -116,7 +115,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         _loadedAnnotation = DetailIssue?.CurrentAnnotation;
-        IssueAnnotationComments = (_loadedAnnotation?.Comments ?? []).Select(comment => new IssueAnnotationCommentItem(comment)).ToArray();
+        IssueAnnotationComments = (_loadedAnnotation?.Comments ?? []).Select(comment => new IssueAnnotationCommentViewModel(comment))
+            .ToArray();
         foreach (var item in IssueAnnotationComments)
         {
             item.PropertyChanged += AnnotationCommentChanged;
