@@ -89,23 +89,27 @@ internal static class DevAgentsComposition
     {
         var builder = new ConfigurationBuilder()
             .SetBasePath(AppContext.BaseDirectory);
+        Stream? embeddedStream = null;
         var assembly = typeof(DevAgentsComposition).Assembly;
         var resourceName = assembly.GetManifestResourceNames()
             .FirstOrDefault(name => name.EndsWith("appsettings.json", StringComparison.Ordinal));
         if (resourceName is not null)
         {
-            using var stream = assembly.GetManifestResourceStream(resourceName);
-            if (stream is not null)
+            embeddedStream = assembly.GetManifestResourceStream(resourceName);
+            if (embeddedStream is not null)
             {
-                builder.AddJsonStream(stream);
+                builder.AddJsonStream(embeddedStream);
             }
         }
 
-        return builder
-            .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
-            .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
-            .AddEnvironmentVariables("DEVAGENTS__")
-            .Build();
+        using (embeddedStream)
+        {
+            return builder
+                .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
+                .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
+                .AddEnvironmentVariables("DEVAGENTS__")
+                .Build();
+        }
     }
 
     private static string ReadApplicationVersion()
