@@ -92,6 +92,7 @@ internal sealed class PopupCoordinatorTests
                 diagnostics.Flyout!.ShowAt(diagnostics);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(diagnostics.Flyout.IsOpen).IsTrue();
+                await Assert.That(((Border)((Flyout)diagnostics.Flyout).Content!).Width).IsEqualTo(510);
                 ClickBlank(window, blank);
                 await Assert.That(diagnostics.Flyout.IsOpen).IsFalse();
             }

@@ -24,35 +24,41 @@
         <StackPanel Spacing="4" IsVisible="{Binding ShowScopeHeader}">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <controls:DevAgentsLogo Width="28" Height="28" IsVisible="{Binding IsAtRoot}" VerticalAlignment="Center" />
-                    <icons:MaterialIcon Kind="FolderOutline" Width="27" Height="27" VerticalAlignment="Center">
-                        <icons:MaterialIcon.IsVisible>
-                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                <Binding Path="!IsAtRoot" />
-                                <Binding Path="IsAggregateScope" />
-                                <Binding Path="!HasSelectedGroup" />
-                            </MultiBinding>
-                        </icons:MaterialIcon.IsVisible>
-                    </icons:MaterialIcon>
-                    <Border Width="38" Height="38" CornerRadius="7" ClipToBounds="True" IsVisible="{Binding HasSelectedGroup}">
-                        <Panel>
-                            <icons:MaterialIcon Kind="{Binding SelectedGroup.Icon}" Width="27" Height="27"
-                                                IsVisible="{Binding SelectedGroup.Avatar, Converter={x:Static ObjectConverters.IsNull}}"
-                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Image Source="{Binding SelectedGroup.Avatar}" Stretch="UniformToFill" />
-                        </Panel>
-                    </Border>
-                    <Border Width="38" Height="38" CornerRadius="7" ClipToBounds="True" IsVisible="{Binding HasSelection}">
-                        <Panel>
-                            <icons:MaterialIcon Kind="{Binding SelectedEntry.Icon}" Width="27" Height="27"
-                                                IsVisible="{Binding SelectedEntry.Avatar, Converter={x:Static ObjectConverters.IsNull}}"
-                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Image x:Name="ProjectAvatarImage" Source="{Binding SelectedEntry.Avatar}" Stretch="UniformToFill"
-                                   IsVisible="{Binding SelectedEntry.Avatar, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                        </Panel>
-                    </Border>
+                    <Grid x:Name="ScopeHeaderLogo" Width="32" Height="32" VerticalAlignment="Center">
+                        <controls:DevAgentsLogo Width="{Binding #ScopeHeaderLogo.Width}" Height="{Binding #ScopeHeaderLogo.Height}"
+                                                IsVisible="{Binding IsAtRoot}" />
+                        <icons:MaterialIcon Kind="FolderOutline" Width="{Binding #ScopeHeaderLogo.Width}" Height="{Binding #ScopeHeaderLogo.Height}">
+                            <icons:MaterialIcon.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="!IsAtRoot" />
+                                    <Binding Path="IsAggregateScope" />
+                                    <Binding Path="!HasSelectedGroup" />
+                                </MultiBinding>
+                            </icons:MaterialIcon.IsVisible>
+                        </icons:MaterialIcon>
+                        <Border CornerRadius="6" ClipToBounds="True" IsVisible="{Binding HasSelectedGroup}">
+                            <Panel>
+                                <icons:MaterialIcon Kind="{Binding SelectedGroup.Icon}" Width="{Binding #ScopeHeaderLogo.Width}"
+                                                    Height="{Binding #ScopeHeaderLogo.Height}"
+                                                    IsVisible="{Binding SelectedGroup.Avatar, Converter={x:Static ObjectConverters.IsNull}}"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Image Source="{Binding SelectedGroup.Avatar}" Stretch="UniformToFill" />
+                            </Panel>
+                        </Border>
+                        <Border CornerRadius="6" ClipToBounds="True" IsVisible="{Binding HasSelection}">
+                            <Panel>
+                                <icons:MaterialIcon Kind="{Binding SelectedEntry.Icon}" Width="{Binding #ScopeHeaderLogo.Width}"
+                                                    Height="{Binding #ScopeHeaderLogo.Height}"
+                                                    IsVisible="{Binding SelectedEntry.Avatar, Converter={x:Static ObjectConverters.IsNull}}"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Image x:Name="ProjectAvatarImage" Source="{Binding SelectedEntry.Avatar}" Stretch="UniformToFill"
+                                       IsVisible="{Binding SelectedEntry.Avatar, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            </Panel>
+                        </Border>
+                    </Grid>
                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="ScopeHeaderTitle" Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         <views:ScopeDiagnosticsButton x:Name="ProjectDiagnosticsIndicator" VerticalAlignment="Top" />
                     </StackPanel>
                     <Grid Width="30" Height="30" VerticalAlignment="Center" IsVisible="{Binding HasProject}">

@@ -91,16 +91,11 @@
                         </Button.Flyout>
                     </Button>
                 </WrapPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                    <Button x:Name="ClearIssueSearchButton" Classes="breadcrumb danger" Click="ClearQuery" IsVisible="{Binding Search, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                            ToolTip.Tip="{DynamicResource Loc.Issues.ClearSearch}" AutomationProperties.Name="{DynamicResource Loc.Issues.ClearSearch}">
-                        <icons:MaterialIcon Kind="Close" Width="17" Height="17" />
-                    </Button>
-                    <Button x:Name="IssueSearchButton" Classes="primary" Padding="10,7" CornerRadius="16" Click="SearchClicked"
-                            ToolTip.Tip="{DynamicResource Loc.Issues.SearchAction}" AutomationProperties.Name="{DynamicResource Loc.Issues.SearchAction}">
-                        <icons:MaterialIcon Kind="Magnify" Width="17" Height="17" />
-                    </Button>
-                </StackPanel>
+                <Button Grid.Column="1" x:Name="ClearIssueSearchButton" Classes="breadcrumb clearAction" Click="ClearQuery"
+                        VerticalAlignment="Center" IsVisible="{Binding Search, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        ToolTip.Tip="{DynamicResource Loc.Issues.ClearSearch}" AutomationProperties.Name="{DynamicResource Loc.Issues.ClearSearch}">
+                    <icons:MaterialIcon Kind="Close" Width="17" Height="17" />
+                </Button>
             </Grid>
         </StackPanel>
     </Border>

@@ -296,11 +296,6 @@ internal sealed partial class IssueQueryEditor : UserControl
         model.RemoveIssueQueryChip(chip);
     }
 
-    private void SearchClicked(object? sender, RoutedEventArgs args)
-    {
-        ApplySearch();
-    }
-
     private void ApplySearch()
     {
         PopupCoordinator.CloseActive();

@@ -30,19 +30,27 @@
                             Classes.warning="{Binding HasWarningDiagnostics}" Classes.info="{Binding HasInfoDiagnostics}" />
         <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedLeft">
-                <Border Classes="panel" Padding="5" Width="360">
-                        <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Border Classes="panel" Padding="8" Width="510">
+                        <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding ScopeDiagnostics}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:ScopeDiagnostic">
-                                        <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="7" Margin="5,5">
+                                        <Grid ColumnDefinitions="18,20,*" ColumnSpacing="8" Margin="4,6">
                                             <icons:MaterialIcon Classes="scopeDiagnostic" Classes.error="{Binding IsError}"
                                                                 Classes.warning="{Binding IsWarning}" Classes.info="{Binding IsInfo}"
                                                                 VerticalAlignment="Top" Margin="0,1,0,0" />
-                                            <TextBlock Grid.Column="1" Text="{Binding SourceName}" MaxWidth="100" FontSize="12" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource PrototypeSecondaryTextBrush}" TextTrimming="CharacterEllipsis"
-                                                       ToolTip.Tip="{Binding SourceTooltip}" IsVisible="{Binding SourceName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                            <SelectableTextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap" />
+                                            <Border x:Name="DiagnosticSource" Grid.Column="1" Width="18" Height="18" CornerRadius="4"
+                                                    Background="Transparent" VerticalAlignment="Top" IsVisible="{Binding HasSource}"
+                                                    ToolTip.Tip="{Binding SourceTooltip}" AutomationProperties.Name="{Binding SourceTooltip}">
+                                                <Panel>
+                                                    <icons:MaterialIcon Kind="{Binding DisplaySourceIcon}" Width="17" Height="17"
+                                                                        Foreground="{DynamicResource PrototypeSecondaryTextBrush}"
+                                                                        IsVisible="{Binding SourceAvatar, Converter={x:Static ObjectConverters.IsNull}}" />
+                                                    <Image Source="{Binding SourceAvatar}" Stretch="Uniform" />
+                                                </Panel>
+                                            </Border>
+                                            <SelectableTextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap" FontSize="13"
+                                                                 Foreground="{DynamicResource PrototypeDetailTextBrush}" />
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

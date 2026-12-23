@@ -162,6 +162,10 @@ internal sealed class WorkspaceNavigationTests
                 model.SelectGroupCommand.Execute(model.Groups.Single(group => group.Name == "owner"));
                 await Assert.That(model.ScopeDiagnostics.Any(item => item.IsError && item.SourceName == "repo"
                     && item.Message == "Project error")).IsTrue();
+                var diagnostic = model.ScopeDiagnostics.Single(item => item.IsError && item.SourceName == "repo"
+                    && item.Message == "Project error");
+                await Assert.That(diagnostic.DisplaySourceIcon).IsEqualTo(MaterialIconKind.Github);
+                await Assert.That(diagnostic.SourceTooltip).Contains("owner/repo");
                 model.ShowApplicationHomeCommand.Execute(null);
                 await Assert.That(model.IsAtRoot).IsTrue();
                 await Assert.That(model.ShowScopeHeader).IsTrue();
@@ -214,6 +218,10 @@ internal sealed class WorkspaceNavigationTests
                 window.UpdateLayout();
                 var issueList = view.FindControl<ItemsControl>("IssueList")!;
                 var tabs = view.FindControl<TabControl>("ProjectTabs")!;
+                var scopeLogo = view.FindControl<Grid>("ScopeHeaderLogo")!;
+                var scopeTitle = view.FindControl<TextBlock>("ScopeHeaderTitle")!;
+                await Assert.That(scopeLogo.Bounds.Size).IsEqualTo(new Size(32, 32));
+                await Assert.That(scopeTitle.FontSize).IsEqualTo(24);
                 var editor = view.GetVisualDescendants().OfType<IssueQueryEditor>().Single();
                 var groupQueryTop = editor.TranslatePoint(default, tabs)!.Value.Y;
                 var projectPath = issueList.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "IssueScopeProjectPath");
@@ -225,6 +233,8 @@ internal sealed class WorkspaceNavigationTests
                 model.SelectEntryCommand.Execute(group.AllProjects.Single());
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
+                await Assert.That(scopeLogo.Bounds.Size).IsEqualTo(new Size(32, 32));
+                await Assert.That(scopeTitle.FontSize).IsEqualTo(24);
                 await Assert.That(Math.Abs(editor.TranslatePoint(default, tabs)!.Value.Y - groupQueryTop) < 4).IsTrue();
                 await Assert.That(issueList.ItemCount).IsEqualTo(1);
                 await Assert.That(issueList.GetVisualDescendants().OfType<TextBlock>()
@@ -885,6 +895,8 @@ internal sealed class WorkspaceNavigationTests
             root.ApplySearch("");
             var tree = new TreeView()
             {
+                Width = 260,
+                Height = 280,
                 ItemsSource = new WorkspaceRootNode[] { root, },
                 ItemTemplate = new FuncTreeDataTemplate<object>((item, _) => new NavigationNodeLabel() { DataContext = item, },
                     item => item switch
@@ -924,6 +936,15 @@ internal sealed class WorkspaceNavigationTests
                 Dispatcher.UIThread.RunJobs();
                 headers.Invalidate();
                 Dispatcher.UIThread.RunJobs();
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(3);
+                while (headers.Rows.Count != 2 && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                    window.UpdateLayout();
+                    headers.Invalidate();
+                    Dispatcher.UIThread.RunJobs();
+                }
+
                 await Assert.That(headers.Rows.Select(item => item.Node)).IsEquivalentTo(new object[] { root, first, });
                 scroll.Offset = default;
                 window.UpdateLayout();

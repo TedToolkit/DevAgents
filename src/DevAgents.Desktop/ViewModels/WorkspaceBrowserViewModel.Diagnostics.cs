@@ -12,6 +12,8 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
+using Material.Icons;
+
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
@@ -186,7 +188,10 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 foreach (var item in root.Diagnostics.Actions)
                 {
-                    yield return item with { SourceName = root.Name, SourceFullName = root.Name, };
+                    yield return item with
+                    {
+                        SourceName = root.Name, SourceFullName = root.Name, SourceIcon = MaterialIconKind.FolderOutline,
+                    };
                 }
             }
 
@@ -203,7 +208,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             foreach (var diagnostic in group.Diagnostics.Actions)
             {
-                yield return diagnostic with { SourceName = group.Name, SourceFullName = $"{workspace}/{group.NamespacePath}", };
+                yield return diagnostic with
+                {
+                    SourceName = group.Name, SourceFullName = $"{workspace}/{group.NamespacePath}",
+                    SourceIcon = group.Icon, SourceAvatar = group.Avatar,
+                };
             }
         }
 
@@ -215,6 +224,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 {
                     SourceName = project.DisplayName,
                     SourceFullName = $"{workspace}/{project.FullName ?? project.DisplayName}",
+                    SourceIcon = project.Icon,
+                    SourceAvatar = project.Avatar,
                 };
             }
         }

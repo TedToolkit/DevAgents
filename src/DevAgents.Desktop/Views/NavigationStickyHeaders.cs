@@ -10,7 +10,6 @@ using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
-using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -105,7 +104,7 @@ internal sealed class NavigationStickyHeaders
         }
 
         _viewport ??= scroll.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault();
-        if (_viewport is not { } viewport || FirstVisibleItem(viewport, Rows.Count * HEADER_HEIGHT) is not { } first)
+        if (_viewport is not { } viewport || FirstVisibleItem(_tree, viewport, Rows.Count * HEADER_HEIGHT) is not { } first)
         {
             WorkspaceNavigationBuilder.Reconcile(Rows, []);
             return;
@@ -128,29 +127,34 @@ internal sealed class NavigationStickyHeaders
             }
         }
 
-        var limit = Math.Max(1, (int)(viewport.Bounds.Height / (HEADER_HEIGHT * 3)));
+        var limit = Math.Max(1, (int)(viewport.Bounds.Height / (HEADER_HEIGHT * 2)));
         WorkspaceNavigationBuilder.Reconcile(Rows, headers.TakeLast(limit).ToArray());
     }
 
-    private static TreeViewItem? FirstVisibleItem(ScrollContentPresenter viewport, double overlayHeight)
+    private static TreeViewItem? FirstVisibleItem(ItemsControl level, ScrollContentPresenter viewport, double overlayHeight)
     {
-        var start = Math.Min(overlayHeight + 1, viewport.Bounds.Height - 1);
-        for (var y = start; y < Math.Min(start + HEADER_HEIGHT, viewport.Bounds.Height); y += 3)
+        var y = Math.Clamp(overlayHeight, 0, Math.Max(0, viewport.Bounds.Height - 1));
+        TreeViewItem? first = null;
+        var firstY = double.MaxValue;
+        foreach (var item in level.GetRealizedContainers().OfType<TreeViewItem>())
         {
-            var visual = viewport.InputHitTest(new(viewport.Bounds.Width / 2, y)) as Visual;
-            if ((visual as TreeViewItem ?? visual?.FindAncestorOfType<TreeViewItem>()) is { } item)
+            if (!item.IsEffectivelyVisible || item.TranslatePoint(default, viewport) is not { } origin
+                || origin.Y >= viewport.Bounds.Height || origin.Y + item.Bounds.Height <= y || origin.Y >= firstY)
             {
-                return item;
+                continue;
             }
+
+            first = item;
+            firstY = origin.Y;
         }
 
-        return null;
+        return first is { IsExpanded: true, } && firstY + HEADER_HEIGHT <= y
+            ? FirstVisibleItem(first, viewport, overlayHeight) ?? first : first;
     }
 
     private static bool IsHiddenHeader(TreeViewItem item, ScrollContentPresenter viewport, double coveredHeight)
     {
         return item.IsExpanded && item.DataContext is WorkspaceRootNode or WorkspaceProjectGroup
-            && item.GetVisualDescendants().OfType<Border>().FirstOrDefault(border => border.Name == "SelectionBorder") is { } header
-            && header.TranslatePoint(default, viewport) is { } origin && origin.Y < coveredHeight;
+            && item.TranslatePoint(default, viewport) is { } origin && origin.Y < coveredHeight;
     }
 }

@@ -249,6 +249,11 @@ internal sealed class IssueDesktopTests
                 var issueScroll = view.FindControl<ScrollViewer>("IssuesScrollViewer")!;
                 await Assert.That(issueScroll.AllowAutoHide).IsFalse();
                 await Assert.That(issueScroll.Margin.Right).IsEqualTo(-15);
+                var queryButtons = view.GetVisualDescendants().OfType<Button>().ToArray();
+                await Assert.That(queryButtons.Any(button => button.Name == "IssueSearchButton")).IsFalse();
+                var clearIssue = queryButtons.Single(button => button.Name == "ClearIssueSearchButton");
+                await Assert.That(clearIssue.Classes.Contains("clearAction")).IsTrue();
+                await Assert.That(window.FindControl<Button>("ClearChatButton")!.Classes.Contains("clearAction")).IsTrue();
                 await Assert.That(list is ListBox).IsFalse();
                 await Assert.That(model.Browser.SelectedIssue).IsNull();
                 Dispatcher.UIThread.RunJobs();
@@ -340,11 +345,8 @@ internal sealed class IssueDesktopTests
                 await Assert.That(suggestions.IsVisible).IsFalse();
                 model.Browser.Search = "nonexistent-query";
                 Dispatcher.UIThread.RunJobs();
-                var searchButton = view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueSearchButton");
-                searchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(model.Browser.VisibleIssues).IsEmpty();
                 model.Browser.Search = "";
-                searchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.VisibleIssues.Count).IsEqualTo(1);
                 var reads = fixture.Reads;

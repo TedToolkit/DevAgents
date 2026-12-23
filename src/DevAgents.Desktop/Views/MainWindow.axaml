@@ -227,7 +227,7 @@
                         <TextBlock x:Name="ChatScopeTitleText" Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding ChatScopeTitle}"
                                    services:TrimmedTextTooltip.Enabled="True" />
-                        <Button Grid.Column="1" x:Name="ClearChatButton" Classes="breadcrumb danger" Click="ClearChatClicked"
+                        <Button Grid.Column="1" x:Name="ClearChatButton" Classes="breadcrumb clearAction" Click="ClearChatClicked"
                                 IsEnabled="{Binding CanClearChat}" ToolTip.Tip="{DynamicResource Loc.Chat.Clear}"
                                 AutomationProperties.Name="{DynamicResource Loc.Chat.Clear}" Padding="5">
                             <icons:MaterialIcon Kind="Close" Width="18" Height="18" />

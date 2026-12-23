@@ -5,10 +5,14 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia.Media.Imaging;
+
+using Material.Icons;
+
 namespace DevAgents.Desktop.Models;
 
 internal sealed record ScopeDiagnostic(DiagnosticSeverity Severity, string Message, string? SourceName = null,
-    string? SourceFullName = null)
+    string? SourceFullName = null, MaterialIconKind? SourceIcon = null, Bitmap? SourceAvatar = null)
 {
     public bool IsError
     {
@@ -38,7 +42,23 @@ internal sealed record ScopeDiagnostic(DiagnosticSeverity Severity, string Messa
     {
         get
         {
-            return SourceFullName == SourceName ? null : SourceFullName;
+            return SourceFullName ?? SourceName;
+        }
+    }
+
+    public bool HasSource
+    {
+        get
+        {
+            return SourceName is not null;
+        }
+    }
+
+    public MaterialIconKind DisplaySourceIcon
+    {
+        get
+        {
+            return SourceIcon ?? MaterialIconKind.SourceRepository;
         }
     }
 }
