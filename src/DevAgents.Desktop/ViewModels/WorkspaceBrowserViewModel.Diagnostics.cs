@@ -190,7 +190,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 {
                     yield return item with
                     {
-                        SourceName = root.Name, SourceFullName = root.Name, SourceIcon = MaterialIconKind.FolderOutline,
+                        SourceName = root.Name,
+                        SourceFullName = root.Name,
+                        SourceIcon = MaterialIconKind.FolderOutline,
                     };
                 }
             }
@@ -210,8 +212,10 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 yield return diagnostic with
                 {
-                    SourceName = group.Name, SourceFullName = $"{workspace}/{group.NamespacePath}",
-                    SourceIcon = group.Icon, SourceAvatar = group.Avatar,
+                    SourceName = group.Name,
+                    SourceFullName = $"{workspace}/{group.NamespacePath}",
+                    SourceIcon = group.Icon,
+                    SourceAvatar = group.Avatar,
                 };
             }
         }
