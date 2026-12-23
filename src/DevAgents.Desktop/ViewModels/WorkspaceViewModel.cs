@@ -242,6 +242,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
     public partial IReadOnlyList<RuntimeStatusItem> RuntimeUsageIndicators { get; set; } = [];
 
+    [ObservableProperty]
+    public partial IReadOnlyList<RuntimeStatusGroup> RuntimeUsageIndicatorGroups { get; set; } = [];
+
     public bool HasConnectedRuntimeIndicators
     {
         get
@@ -914,6 +917,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 UsageWindows.Select(row => $"{row.Name} · {row.Percentage} · {row.Detail}").Append(UsageObserved));
             ConnectedAiItems = BuildConnectedAiItems(snapshots, state.Preference);
             RuntimeUsageIndicators = BuildRuntimeIndicators(snapshots, state.Preference);
+            RuntimeUsageIndicatorGroups = BuildRuntimeIndicatorGroups(RuntimeUsageIndicators);
             UsagePopupSections = BuildUsagePopupSections(snapshots, state.Preference);
             var fallbackTooltip = IsCheckingRuntime
                 ? Localization.Agents.CheckingRuntime
@@ -1151,6 +1155,33 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         return items;
     }
 
+    private static List<RuntimeStatusGroup> BuildRuntimeIndicatorGroups(
+        IReadOnlyList<RuntimeStatusItem> indicators)
+    {
+        var groups = new List<RuntimeStatusGroup>();
+        var groupedByProfile = new Dictionary<Guid, List<RuntimeStatusItem>>();
+        foreach (var indicator in indicators)
+        {
+            if (indicator.ProfileId is { } id && id != Guid.Empty)
+            {
+                if (!groupedByProfile.TryGetValue(id, out var list))
+                {
+                    list = [];
+                    groupedByProfile[id] = list;
+                    groups.Add(new(list));
+                }
+
+                list.Add(indicator);
+            }
+            else
+            {
+                groups.Add(new([indicator,]));
+            }
+        }
+
+        return groups;
+    }
+
     private static RuntimeKind ResolveBucketBrandRuntime(
         RuntimeKind fallback, string bucketKey, string firstWindowName)
     {
@@ -1181,34 +1212,49 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         var now = DateTimeOffset.UtcNow;
         foreach (var snapshot in snapshots.Where(item => item.Connection == RuntimeConnection.Connected))
         {
-            var runtimeName = FormatSnapshotName(snapshot, preference);
+            var title = FormatSnapshotName(snapshot, preference);
+            var accountParts = new List<string>(2);
+            if (!string.IsNullOrWhiteSpace(snapshot.AccountName)
+                && !string.Equals(snapshot.AccountName.Trim(), title, StringComparison.OrdinalIgnoreCase))
+            {
+                accountParts.Add(snapshot.AccountName.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(snapshot.Plan))
+            {
+                accountParts.Add(snapshot.Plan.Trim());
+            }
+
+            var accountSubtitle = accountParts.Count > 0 ? string.Join(" · ", accountParts) : null;
             if (snapshot.Usage.Windows.Count == 0)
             {
-                sections.Add(new(snapshot.Runtime, runtimeName, [], Localization.Agents.NoUsageWindows));
+                sections.Add(new(snapshot.Runtime, title, accountSubtitle, [], Localization.Agents.NoUsageWindows));
                 continue;
             }
 
             var buckets = snapshot.Usage.Windows
                 .GroupBy(window => window.Bucket, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(group => group.Key.Contains("gemini", StringComparison.OrdinalIgnoreCase)
+                    || group.Key.Contains("codex", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
             var isStale = snapshot.Usage.State == ObservationState.Stale;
             var isExhausted = snapshot.Usage.OrdinaryUsageAllowed is false;
+            var groups = new List<RuntimeUsagePopupGroup>(buckets.Length);
 
             foreach (var bucket in buckets)
             {
                 var firstWindowName = bucket.First().Name;
-                var title = buckets.Length == 1
-                    ? runtimeName
-                    : FormatBucketTitle(bucket.Key, firstWindowName, runtimeName);
-                var sectionRuntime = buckets.Length == 1
-                    ? snapshot.Runtime
-                    : ResolveBucketBrandRuntime(snapshot.Runtime, bucket.Key, firstWindowName);
+                var groupTitle = buckets.Length == 1
+                    ? null
+                    : FormatBucketTitle(bucket.Key, firstWindowName, title);
                 var rows = bucket
                     .OrderByDescending(window => window.DurationMinutes ?? -1)
                     .Select(window => CreatePopupRow(window, now, isStale, isExhausted))
                     .ToArray();
-                sections.Add(new(sectionRuntime, title, rows, null));
+                groups.Add(new(groupTitle, rows));
             }
+
+            sections.Add(new(snapshot.Runtime, title, accountSubtitle, groups, null));
         }
 
         return sections;

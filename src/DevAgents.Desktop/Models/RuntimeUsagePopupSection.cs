@@ -12,14 +12,23 @@ namespace DevAgents.Desktop.Models;
 internal sealed record RuntimeUsagePopupSection(
     RuntimeKind Runtime,
     string Title,
-    IReadOnlyList<RuntimeUsagePopupRow> Rows,
+    string? AccountSubtitle,
+    IReadOnlyList<RuntimeUsagePopupGroup> Groups,
     string? EmptyMessage)
 {
-    public bool HasRows
+    public bool HasAccountSubtitle
     {
         get
         {
-            return Rows.Count > 0;
+            return !string.IsNullOrWhiteSpace(AccountSubtitle);
+        }
+    }
+
+    public bool HasGroups
+    {
+        get
+        {
+            return Groups.Count > 0;
         }
     }
 
@@ -27,7 +36,7 @@ internal sealed record RuntimeUsagePopupSection(
     {
         get
         {
-            return !HasRows && !string.IsNullOrWhiteSpace(EmptyMessage);
+            return !HasGroups && !string.IsNullOrWhiteSpace(EmptyMessage);
         }
     }
 }
