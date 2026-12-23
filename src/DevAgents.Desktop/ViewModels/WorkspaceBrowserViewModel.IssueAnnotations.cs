@@ -14,29 +14,40 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private IssueAnnotation? _loadedAnnotation;
+    private readonly Dictionary<(Guid Project, int Issue), AnnotationEditSession> _annotationSessions = [];
+
+    private AnnotationEditSession? _annotationSession;
+
+    private bool _loadingAnnotation;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasUnsavedIssueAnnotation))]
-    [NotifyPropertyChangedFor(nameof(CanSaveIssueAnnotation))]
     public partial string IssueAnnotationDraft { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSaveIssueAnnotation))]
-    [NotifyPropertyChangedFor(nameof(CanEditIssueAnnotations))]
-    public partial bool IssueAnnotationBusy { get; set; }
+    [NotifyPropertyChangedFor(nameof(HasIssueAnnotations))]
+    public partial bool HasGeneralIssueAnnotation { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIssueAnnotations))]
     public partial string IssueAnnotationDiagnostic { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIssueAnnotations))]
     public partial IReadOnlyList<IssueAnnotationCommentViewModel> IssueAnnotationComments { get; set; } = [];
+
+    public bool HasIssueAnnotations
+    {
+        get
+        {
+            return HasGeneralIssueAnnotation || IssueAnnotationComments.Count > 0 || !string.IsNullOrEmpty(IssueAnnotationDiagnostic);
+        }
+    }
 
     public bool CanEditIssueAnnotations
     {
         get
         {
-            return _managedIssueService is not null && DetailIssue is not null && !_switching && !IssueAnnotationBusy;
+            return _managedIssueService is not null && DetailIssue is not null && !_switching;
         }
     }
 
@@ -44,31 +55,26 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return IssueAnnotationDraft != (_loadedAnnotation?.Markdown ?? "")
-                || !(_loadedAnnotation?.Comments ?? []).SequenceEqual(IssueAnnotationComments.Select(item => item.ToComment()));
+            return _annotationSession?.NeedsSave == true;
         }
     }
 
-    public bool CanSaveIssueAnnotation
+    partial void OnIssueAnnotationDraftChanged(string value)
     {
-        get
-        {
-            return CanEditIssueAnnotations && HasUnsavedIssueAnnotation
-                && IssueAnnotationComments.All(item => !string.IsNullOrWhiteSpace(item.Markdown));
-        }
+        ScheduleAnnotationSave();
     }
 
-    internal IssueAnnotationCommentViewModel? AddIssueAnnotationComment(string quote)
+    internal IssueAnnotationCommentViewModel? AddIssueAnnotationComment(string quote, int? textOffset)
     {
         if (!CanEditIssueAnnotations || IssueDetailSource is not { } source || string.IsNullOrWhiteSpace(quote))
         {
             return null;
         }
 
-        var item = new IssueAnnotationCommentViewModel(new(Guid.NewGuid(), source.Revision, quote.Trim(), ""));
+        var item = new IssueAnnotationCommentViewModel(new(Guid.NewGuid(), source.Revision, quote.Trim(), "", textOffset));
         item.PropertyChanged += AnnotationCommentChanged;
         IssueAnnotationComments = [.. IssueAnnotationComments, item,];
-        NotifyAnnotationChanged();
+        ScheduleAnnotationSave();
         return item;
     }
 
@@ -82,7 +88,19 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         item.PropertyChanged -= AnnotationCommentChanged;
         IssueAnnotationComments = IssueAnnotationComments.Where(comment => comment != item).ToArray();
-        NotifyAnnotationChanged();
+        ScheduleAnnotationSave();
+    }
+
+    [RelayCommand]
+    private void RemoveGeneralIssueAnnotation()
+    {
+        if (!CanEditIssueAnnotations)
+        {
+            return;
+        }
+
+        HasGeneralIssueAnnotation = false;
+        IssueAnnotationDraft = "";
     }
 
     private void AnnotationCommentChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
@@ -92,18 +110,51 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        NotifyAnnotationChanged();
+        ScheduleAnnotationSave();
     }
 
-    private void NotifyAnnotationChanged()
+    private void ScheduleAnnotationSave()
     {
+        if (_loadingAnnotation || _annotationSession is not { } session)
+        {
+            return;
+        }
+
+        session.General = IssueAnnotationDraft;
+        session.Comments = IssueAnnotationComments;
+        session.Version++;
         OnPropertyChanged(nameof(HasUnsavedIssueAnnotation));
-        OnPropertyChanged(nameof(CanSaveIssueAnnotation));
+        StartAnnotationSave(session);
+    }
+
+    private void StartAnnotationSave(AnnotationEditSession session)
+    {
+        if (!session.NeedsSave || !session.SaveTask.IsCompleted)
+        {
+            return;
+        }
+
+        session.SaveTask = SaveAnnotationsAsync(session);
+    }
+
+    internal async Task<bool> FlushIssueAnnotationsAsync()
+    {
+        var sessions = _annotationSessions.Values.Where(session => SameWorkspacePath(session.Root, RootDirectory)).ToArray();
+        foreach (var session in sessions)
+        {
+            StartAnnotationSave(session);
+        }
+
+        await Task.WhenAll(sessions.Select(session => session.SaveTask)).ConfigureAwait(true);
+        return sessions.All(session => !session.NeedsSave);
     }
 
     private void LoadIssueAnnotation(bool reset)
     {
-        if (!reset && HasUnsavedIssueAnnotation)
+        var issue = DetailIssue;
+        var project = SelectedProject?.Registration;
+        if (!reset && _annotationSession is { } current && issue?.Id == current.IssueId && project == current.Project
+            && (current.NeedsSave || current.Saved == issue.CurrentAnnotation))
         {
             RefreshAnnotationSourceRevisions();
             return;
@@ -114,17 +165,50 @@ internal sealed partial class WorkspaceBrowserViewModel
             item.PropertyChanged -= AnnotationCommentChanged;
         }
 
-        _loadedAnnotation = DetailIssue?.CurrentAnnotation;
-        IssueAnnotationComments = (_loadedAnnotation?.Comments ?? []).Select(comment => new IssueAnnotationCommentViewModel(comment))
-            .ToArray();
-        foreach (var item in IssueAnnotationComments)
+        if (_annotationSession is { NeedsSave: false, } previous && previous.SaveTask.IsCompleted)
         {
-            item.PropertyChanged += AnnotationCommentChanged;
+            _ = _annotationSessions.Remove(previous.Key);
         }
 
-        IssueAnnotationDraft = _loadedAnnotation?.Markdown ?? "";
-        RefreshAnnotationSourceRevisions();
-        NotifyAnnotationChanged();
+        _annotationSession = null;
+        _loadingAnnotation = true;
+        try
+        {
+            if (issue is not null && project is not null)
+            {
+                var key = (project.ProjectStateId, issue.Id);
+                if (!_annotationSessions.TryGetValue(key, out var session))
+                {
+                    session = new(project, issue, RootDirectory, _activeProjectPage);
+                    _annotationSessions[key] = session;
+                }
+
+                _annotationSession = session;
+                IssueAnnotationComments = session.Comments;
+                IssueAnnotationDraft = session.General;
+                IssueAnnotationDiagnostic = session.Diagnostic;
+                StartAnnotationSave(session);
+            }
+            else
+            {
+                IssueAnnotationComments = [];
+                IssueAnnotationDraft = "";
+                IssueAnnotationDiagnostic = "";
+            }
+
+            HasGeneralIssueAnnotation = !string.IsNullOrWhiteSpace(IssueAnnotationDraft);
+            foreach (var item in IssueAnnotationComments)
+            {
+                item.PropertyChanged += AnnotationCommentChanged;
+            }
+
+            RefreshAnnotationSourceRevisions();
+            OnPropertyChanged(nameof(HasUnsavedIssueAnnotation));
+        }
+        finally
+        {
+            _loadingAnnotation = false;
+        }
     }
 
     private void RefreshAnnotationSourceRevisions()
@@ -132,54 +216,141 @@ internal sealed partial class WorkspaceBrowserViewModel
         foreach (var item in IssueAnnotationComments)
         {
             item.IsEarlierRevision = item.SourceRevision != IssueDetailSource?.Revision;
-            item.LocationDiagnostic = "";
         }
     }
 
-    [RelayCommand]
-    private async Task SaveIssueAnnotationAsync(CancellationToken cancellationToken)
+    private async Task SaveAnnotationsAsync(AnnotationEditSession session)
     {
-        if (!CanSaveIssueAnnotation || _managedIssueService is null || DetailIssue is not { } issue || SelectedProject is not { } project)
+        while (session.NeedsSave)
+        {
+            var version = session.Version;
+            await Task.Delay(300).ConfigureAwait(true);
+            if (version != session.Version)
+            {
+                continue;
+            }
+
+            if (!await PersistAnnotationsAsync(session).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            if (IsCurrentProjectPage(session.Page, session.Authority, session.Root, session.Project))
+            {
+                await LoadTaskDataAsync().ConfigureAwait(true);
+            }
+        }
+
+        if (_annotationSession == session)
         {
             return;
         }
 
-        var page = _activeProjectPage;
-        var authority = page?.AuthorityVersion;
-        var root = RootDirectory;
-        IssueAnnotationBusy = true;
-        IssueAnnotationDiagnostic = "";
+        _ = _annotationSessions.Remove(session.Key);
+    }
+
+    private async Task<bool> PersistAnnotationsAsync(AnnotationEditSession session)
+    {
+        if (_managedIssueService is null)
+        {
+            return false;
+        }
+
         try
         {
-            var comments = IssueAnnotationComments.Select(item => item.ToComment()).ToArray();
-            var updated = await _managedIssueService.SaveAnnotationAsync(project.Registration.Identity, issue.Id,
-                _loadedAnnotation?.Revision ?? 0, IssueAnnotationDraft, cancellationToken, comments).ConfigureAwait(true);
-            if (page is not null && page.AuthorityVersion == authority)
+            var updated = await _managedIssueService.SaveAnnotationAsync(session.Project.Identity, session.IssueId,
+                session.Saved?.Revision ?? 0, session.NormalizedGeneral, CancellationToken.None, session.CompletedComments)
+                .ConfigureAwait(true);
+            session.Saved = updated.CurrentAnnotation;
+            session.Diagnostic = "";
+            if (session.Page is { } page && page.AuthorityVersion == session.Authority)
             {
                 page.ManagedIssues.MarkStale();
                 page.Tasks.MarkStale();
             }
 
-            if (!IsCurrentProjectPage(page, authority, root, project.Registration) || _detailNativeId != issue.Source.Issue.Id)
+            if (IsCurrentProjectPage(session.Page, session.Authority, session.Root, session.Project))
             {
-                return;
+                ManagedIssues = ManagedIssues.Select(item => item.Id == updated.Id ? updated : item).ToArray();
+                if (DetailIssue?.Id == updated.Id)
+                {
+                    DetailIssue = updated;
+                }
             }
 
-            ManagedIssues = ManagedIssues.Select(item => item.Id == updated.Id ? updated : item).ToArray();
-            UpdateIssueDetail(true);
-            await LoadTaskDataAsync().ConfigureAwait(true);
+            return true;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            if (IsCurrentProjectPage(page, authority, root, project.Registration) && _detailNativeId == issue.Source.Issue.Id)
-            {
-                IssueAnnotationDiagnostic = exception.Message;
-            }
+            session.Diagnostic = exception.Message;
+            return false;
         }
         finally
         {
-            IssueAnnotationBusy = false;
+            if (_annotationSession == session)
+            {
+                IssueAnnotationDiagnostic = session.Diagnostic;
+                OnPropertyChanged(nameof(HasUnsavedIssueAnnotation));
+            }
+        }
+    }
+
+    private sealed class AnnotationEditSession(ProjectRegistration project, ManagedIssue issue, string? root, ProjectPageViewModel? page)
+    {
+        public (Guid Project, int Issue) Key
+        {
+            get
+            {
+                return (Project.ProjectStateId, IssueId);
+            }
+        }
+
+        public ProjectRegistration Project { get; } = project;
+
+        public int IssueId { get; } = issue.Id;
+
+        public string? Root { get; } = root;
+
+        public ProjectPageViewModel? Page { get; } = page;
+
+        public long? Authority { get; } = page?.AuthorityVersion;
+
+        public IssueAnnotation? Saved { get; set; } = issue.CurrentAnnotation;
+
+        public string General { get; set; } = issue.CurrentAnnotation?.Markdown ?? "";
+
+        public IReadOnlyList<IssueAnnotationCommentViewModel> Comments { get; set; } = (issue.CurrentAnnotation?.Comments ?? [])
+            .Select(comment => new IssueAnnotationCommentViewModel(comment)).ToArray();
+
+        public string Diagnostic { get; set; } = "";
+
+        public int Version { get; set; }
+
+        public Task SaveTask { get; set; } = Task.CompletedTask;
+
+        public string NormalizedGeneral
+        {
+            get
+            {
+                return string.IsNullOrWhiteSpace(General) ? "" : General;
+            }
+        }
+
+        public IReadOnlyList<IssueAnnotationComment> CompletedComments
+        {
+            get
+            {
+                return Comments.Where(item => !string.IsNullOrWhiteSpace(item.Markdown)).Select(item => item.ToComment()).ToArray();
+            }
+        }
+
+        public bool NeedsSave
+        {
+            get
+            {
+                return NormalizedGeneral != (Saved?.Markdown ?? "") || !(Saved?.Comments ?? []).SequenceEqual(CompletedComments);
+            }
         }
     }
 }

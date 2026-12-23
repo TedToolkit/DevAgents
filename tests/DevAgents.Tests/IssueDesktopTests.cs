@@ -258,7 +258,8 @@ internal sealed class IssueDesktopTests
         const string markdownTitle = "Repair **bold requirement** and `code` while preserving the current workspace navigation, "
             + "maintaining preparation choices, correcting the detail page layout "
             + "and retaining all related project context and selected account information";
-        const string markdownBody = "# Requirement\n\nKeep **existing behavior**.\n\n- [ ] Verify the result\n\n```cs\nvar value = 1;\n```";
+        const string markdownBody = "# Requirement\n\nKeep **existing behavior**.\n\n- [ ] Verify the result\n\n```cs\nvar value = 1;\n```"
+            + "\n\nRequirement";
         var native = fixture.Issues.Single() with
         {
             Number = 83,
@@ -466,18 +467,13 @@ internal sealed class IssueDesktopTests
                 await Assert.That(linkRight).IsNotNull();
                 await Assert.That(Math.Abs(linkRight!.Value.X - detailHeader.Bounds.Width) <= 1).IsTrue();
                 await Assert.That(Math.Abs(detailHeader.Bounds.Width - detailPage.Bounds.Width) <= 1).IsTrue();
-                var documentRight = documentPane.TranslatePoint(new Point(documentPane.Bounds.Width, 0), detailPage);
-                var annotationLeft = annotationPane.TranslatePoint(new Point(0, 0), detailPage);
-                await Assert.That(documentRight).IsNotNull();
-                await Assert.That(annotationLeft).IsNotNull();
-                await Assert.That(documentRight!.Value.X < annotationLeft!.Value.X).IsTrue();
-                await Assert.That(annotationPane.IsEffectivelyVisible).IsTrue();
+                await Assert.That(annotationPane.IsEffectivelyVisible).IsFalse();
+                await Assert.That(Math.Abs(documentPane.Bounds.Width - detailPage.Bounds.Width) <= 1).IsTrue();
                 await Assert.That(view.FindControl<TextBlock>("IssueAnnotationsTitle")!.Text).IsEqualTo("Annotations");
                 await Assert.That(window.FindControl<TextBox>("ChatPromptBox")!.VerticalContentAlignment)
                     .IsEqualTo(Avalonia.Layout.VerticalAlignment.Top);
                 var detailTitle = view.FindControl<MarkdownTitle>("IssueDetailTitle")!;
                 await Assert.That(detailTitle.Inlines!.OfType<Span>().Any(span => span.FontWeight == FontWeight.Bold)).IsTrue();
-                await Assert.That(detailTitle.Bounds.Width > documentPane.Bounds.Width).IsTrue();
                 var body = view.FindControl<MarkdownDocumentView>("IssueBodyMarkdown")!;
                 await Assert.That(body.IsEffectivelyVisible).IsTrue();
                 await Assert.That(body.Markdown).IsEqualTo(markdownBody);
@@ -498,8 +494,9 @@ internal sealed class IssueDesktopTests
                 var expected = new ChatContext(registration.ProjectStateId, project, IssueId: 1);
                 await Assert.That(model.ChatScope).IsEqualTo(expected);
                 await Assert.That(model.ChatScopeTitle).IsEqualTo("Issue 1 Chat");
-                var addAnnotation = view.FindControl<Button>("AddIssueAnnotationButton")!;
-                await Assert.That(addAnnotation.IsEnabled).IsFalse();
+                var popup = view.FindControl<Canvas>("AnnotationSelectionPopup")!;
+                var highlights = view.FindControl<IssueAnnotationHighlightLayer>("IssueHighlights")!;
+                await Assert.That(popup.IsVisible).IsFalse();
                 var passage = body.GetVisualDescendants().OfType<TextBlock>().First(text => text.Classes.Contains("markdown-h1"));
                 var left = passage.TranslatePoint(new Point(1, passage.Bounds.Height / 2), window)!.Value;
                 var right = passage.TranslatePoint(new Point(passage.Bounds.Width - 1, passage.Bounds.Height / 2), window)!.Value;
@@ -508,44 +505,60 @@ internal sealed class IssueDesktopTests
                 window.MouseUp(right, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(body.GetSelectedText()).Contains("Requirement");
-                await Assert.That(addAnnotation.IsEnabled).IsTrue();
+                await Assert.That(popup.IsVisible).IsTrue();
+                var addAnnotation = view.FindControl<Button>("AddIssueAnnotationButton")!;
+                window.UpdateLayout();
                 var addPoint = addAnnotation.TranslatePoint(
                     new Point(addAnnotation.Bounds.Width / 2, addAnnotation.Bounds.Height / 2), window)!.Value;
                 window.MouseDown(addPoint, MouseButton.Left);
                 window.MouseUp(addPoint, MouseButton.Left);
+                window.MouseMove(new Point(1, 1));
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
+                await Assert.That(annotationPane.IsEffectivelyVisible).IsTrue();
+                await Assert.That(detailTitle.Bounds.Width > documentPane.Bounds.Width).IsTrue();
                 var commentItem = model.Browser.IssueAnnotationComments.Single();
                 await Assert.That(commentItem.Quote).Contains("Requirement");
                 await Assert.That(commentItem.SourceRevision).IsEqualTo(model.Browser.IssueDetailSource.Revision);
+                await Assert.That(commentItem.TextOffset).IsEqualTo(0);
                 var commentEditor = annotationPane.GetVisualDescendants().OfType<TextBox>()
                     .Single(item => item.Name == "IssueAnnotationCommentEditor");
                 commentEditor.Text = "Clarify the selected requirement.";
-                view.FindControl<Expander>("IssueGeneralAnnotation")!.IsExpanded = true;
+                var secondOffset = highlights.CaptureOffset("existing behavior", null, null);
+                var second = model.Browser.AddIssueAnnotationComment("existing behavior", secondOffset)!;
+                second.Markdown = "Keep the original behavior.";
                 Dispatcher.UIThread.RunJobs();
-                var editor = view.FindControl<TextBox>("IssueAnnotationEditor")!;
-                await Assert.That(editor.IsEffectivelyVisible).IsTrue();
-                await Assert.That(editor.PlaceholderText).IsEqualTo(Localization.Issues.AnnotationPlaceholder);
-                editor.Text = "Keep the original behavior.";
-                Dispatcher.UIThread.RunJobs();
-                var save = view.FindControl<Button>("SaveIssueAnnotationButton")!;
-                await Assert.That(save.Content).IsEqualTo(Localization.Issues.SaveAnnotation);
-                await Assert.That(save.IsEnabled).IsTrue();
+                window.UpdateLayout();
+                await Assert.That(highlights.HighlightCount).IsEqualTo(2);
+                await Assert.That(view.FindControl<Button>("SaveIssueAnnotationButton")).IsNull();
+                await Assert.That(annotationPane.GetVisualDescendants().OfType<Expander>().Any()).IsFalse();
                 await Assert.That(view.FindControl<SplitButton>("IssueDetailPrepareMenuButton")).IsNull();
-                await ((IAsyncRelayCommand)save.Command!).ExecuteAsync(null).ConfigureAwait(true);
-                await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Markdown).IsEqualTo("Keep the original behavior.");
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (model.Browser.HasUnsavedIssueAnnotation && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(20).ConfigureAwait(true);
+                }
+
                 await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Revision).IsEqualTo(1);
-                await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Comments?.Single().Markdown)
+                await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Comments?[0].Markdown)
                     .IsEqualTo("Clarify the selected requirement.");
                 await Assert.That(model.Browser.DetailIssue?.IsStale).IsTrue();
                 await Assert.That(model.Browser.HasUnsavedIssueAnnotation).IsFalse();
                 await Assert.That(model.Browser.IssueHistoryText.Contains("earlier-native-revision", StringComparison.Ordinal)).IsTrue();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
+                var highlight = highlights.AnnotationBounds(second.Id)!.Value;
+                var highlightPoint = highlights.TranslatePoint(highlight.Center, window)!.Value;
+                window.MouseDown(highlightPoint, MouseButton.Left);
+                window.MouseUp(highlightPoint, MouseButton.Left);
+                window.MouseMove(new Point(1, 1));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(second.IsSelected).IsTrue();
                 var locate = annotationPane.GetVisualDescendants().OfType<Button>()
-                    .Single(item => item.Name == "LocateIssueAnnotationButton");
+                    .Single(item => item.Name == "LocateIssueAnnotationButton" && item.DataContext == commentItem);
                 locate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await Assert.That(body.FindMatchCount).IsGreaterThan(0);
+                await Assert.That(commentItem.IsSelected).IsTrue();
+                await Assert.That(highlights.HighlightCount).IsEqualTo(2);
                 await Assert.That(view.FindControl<Button>("AnalyzeIssueDefinitionButton")).IsNull();
                 await Assert.That(window.FindControl<Button>("AnalyzeIssueFromChatButton")).IsNull();
 
@@ -580,6 +593,19 @@ internal sealed class IssueDesktopTests
                 await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(1);
                 await Assert.That(await model.Browser.NavigateToChatContextAsync(expected).ConfigureAwait(true)).IsTrue();
                 await Assert.That(model.Browser.IsIssueDetailOpen).IsTrue();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                await Assert.That(highlights.HighlightCount).IsEqualTo(2);
+                foreach (var item in model.Browser.IssueAnnotationComments.ToArray())
+                {
+                    model.Browser.RemoveIssueAnnotationCommentCommand.Execute(item);
+                }
+
+                await Assert.That(await model.Browser.FlushIssueAnnotationsAsync().ConfigureAwait(true)).IsTrue();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                await Assert.That(annotationPane.IsEffectivelyVisible).IsFalse();
+                await Assert.That(highlights.HighlightCount).IsEqualTo(0);
             }
             finally
             {

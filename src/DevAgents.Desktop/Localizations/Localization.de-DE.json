@@ -357,6 +357,7 @@
     "Updated": "Aktualisiert",
     "DescriptionTab": "Beschreibung",
     "Annotations": "Anmerkungen",
+    "AnnotationSaveFailed": "Einige Anmerkungen konnten nicht gespeichert werden. Öffnen Sie das Issue erneut und beheben Sie den Fehler.",
     "AddAnnotation": "Anmerkung hinzufügen",
     "AnnotationSelectionHint": "Wählen Sie eine Textstelle im Issue aus, um sie zu kommentieren.",
     "GeneralAnnotation": "Allgemeine Anmerkung",

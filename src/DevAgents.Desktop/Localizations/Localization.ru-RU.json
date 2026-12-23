@@ -357,6 +357,7 @@
     "Updated": "Обновлено",
     "DescriptionTab": "Описание",
     "Annotations": "Аннотации",
+    "AnnotationSaveFailed": "Не удалось сохранить некоторые аннотации. Откройте Issue снова и устраните ошибку.",
     "AddAnnotation": "Добавить аннотацию",
     "AnnotationSelectionHint": "Выделите фрагмент Issue, чтобы добавить аннотацию.",
     "GeneralAnnotation": "Общая аннотация",

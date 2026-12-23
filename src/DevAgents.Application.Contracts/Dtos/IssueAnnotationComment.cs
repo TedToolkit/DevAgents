@@ -5,6 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
-public sealed record IssueAnnotationComment(Guid Id, string SourceRevision, string Quote, string Markdown);
+public sealed record IssueAnnotationComment(Guid Id, string SourceRevision, string Quote, string Markdown,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TextOffset = null);

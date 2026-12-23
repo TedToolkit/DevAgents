@@ -647,49 +647,75 @@
                 <icons:MaterialIcon Kind="{Binding SelectedEntry.Icon}" Width="20" Height="20" />
             </Button>
         </Grid>
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="1" x:Name="IssueContentColumns">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="2*" MinWidth="120" />
-                <ColumnDefinition Width="6" />
-                <ColumnDefinition Width="*" MinWidth="140" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="0" />
             </Grid.ColumnDefinitions>
-            <Grid x:Name="IssueDocumentPane" Margin="0,0,10,0">
+            <Grid x:Name="IssueDocumentPane">
                 <views:MarkdownDocumentView x:Name="IssueBodyMarkdown" Markdown="{Binding IssueDetailSource.Issue.Body}"
-                                            BaseUri="{Binding IssueDetailSource.Issue.Url}" />
+                                            BaseUri="{Binding IssueDetailSource.Issue.Url}" IsVirtualizationEnabled="False" />
+                <views:IssueAnnotationHighlightLayer x:Name="IssueHighlights" IsHitTestVisible="False" ClipToBounds="True"
+                                                     Annotations="{Binding IssueAnnotationComments}" />
+                <Canvas x:Name="AnnotationSelectionPopup" IsVisible="False" ClipToBounds="True">
+                    <Button x:Name="AddIssueAnnotationButton" Classes="primary" Content="{DynamicResource Loc.Issues.AddAnnotation}"
+                            Click="AddIssueAnnotation" Focusable="False" />
+                </Canvas>
             </Grid>
-            <Border Grid.Column="1" Width="1" HorizontalAlignment="Center" Background="{DynamicResource PrototypeDividerBrush}" />
-            <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="Transparent" />
-            <Grid Grid.Column="2" x:Name="IssueAnnotationsPane" RowDefinitions="Auto,*,Auto" RowSpacing="12" Margin="10,0,0,0">
-                <StackPanel Spacing="6">
-                    <TextBlock x:Name="IssueAnnotationsTitle" Text="{DynamicResource Loc.Issues.Annotations}" FontSize="18"
-                               FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <Button x:Name="AddIssueAnnotationButton" Content="{DynamicResource Loc.Issues.AddAnnotation}" Click="AddIssueAnnotation"
-                            Focusable="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                        <Button.IsEnabled>
-                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                <Binding Path="CanEditIssueAnnotations" />
-                                <Binding Path="#IssueBodyMarkdown.HasSelection" />
-                            </MultiBinding>
-                        </Button.IsEnabled>
-                    </Button>
-                    <TextBlock Text="{DynamicResource Loc.Issues.AnnotationSelectionHint}" Classes="muted" TextWrapping="Wrap" />
-                </StackPanel>
+            <GridSplitter Grid.Column="1" x:Name="IssueAnnotationsSplitter" Width="10" ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext" Background="Transparent" IsVisible="{Binding HasIssueAnnotations}">
+                <GridSplitter.Template>
+                    <ControlTemplate>
+                        <Border Background="Transparent">
+                            <Border Width="1" HorizontalAlignment="Center" Background="{DynamicResource PrototypeDividerBrush}" />
+                        </Border>
+                    </ControlTemplate>
+                </GridSplitter.Template>
+            </GridSplitter>
+            <Grid Grid.Column="2" x:Name="IssueAnnotationsPane" RowDefinitions="Auto,*" RowSpacing="10" Margin="10,0,0,0"
+                  IsVisible="{Binding HasIssueAnnotations}">
+                <Grid.Styles>
+                    <Style Selector="Border.annotationCard.selected">
+                        <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
+                    </Style>
+                </Grid.Styles>
+                <TextBlock x:Name="IssueAnnotationsTitle" Text="{DynamicResource Loc.Issues.Annotations}" FontSize="18"
+                           FontWeight="SemiBold" />
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="12" Margin="0,0,4,0">
+                    <StackPanel Spacing="8" Margin="0,0,4,0">
+                        <Border IsVisible="{Binding HasGeneralIssueAnnotation}" BorderBrush="{DynamicResource PrototypeDividerBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="8">
+                            <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="{DynamicResource Loc.Issues.GeneralAnnotation}" Classes="muted" TextWrapping="Wrap" />
+                                    <Button Grid.Column="1" Classes="breadcrumb" Padding="4"
+                                            ToolTip.Tip="{DynamicResource Loc.Issues.RemoveAnnotation}"
+                                            Command="{Binding RemoveGeneralIssueAnnotationCommand}">
+                                        <icons:MaterialIcon Kind="Close" Width="16" Height="16" />
+                                    </Button>
+                                </Grid>
+                                <TextBox x:Name="IssueAnnotationEditor" Text="{Binding IssueAnnotationDraft}" AcceptsReturn="True" TextWrapping="Wrap"
+                                         MinHeight="62" VerticalContentAlignment="Top" IsEnabled="{Binding CanEditIssueAnnotations}"
+                                         PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}" />
+                            </StackPanel>
+                        </Border>
                         <ItemsControl ItemsSource="{Binding IssueAnnotationComments}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:IssueAnnotationCommentViewModel">
-                                    <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,8">
+                                    <Border x:Name="IssueAnnotationCard" Classes="annotationCard" Classes.selected="{Binding IsSelected}"
+                                            BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="1" CornerRadius="6"
+                                            Padding="8" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                                                 <Button x:Name="LocateIssueAnnotationButton" Classes="breadcrumb" Click="LocateIssueAnnotation"
                                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Top"
                                                         ToolTip.Tip="{DynamicResource Loc.Issues.LocateAnnotation}">
-                                                    <Border BorderBrush="{DynamicResource PrototypeLinkBrush}" BorderThickness="3,0,0,0" Padding="8,2">
-                                                        <TextBlock Text="{Binding Quote}" TextWrapping="Wrap" MaxLines="5" TextTrimming="CharacterEllipsis" />
+                                                    <Border BorderBrush="#E4C24D" BorderThickness="3,0,0,0" Padding="8,2">
+                                                        <TextBlock Text="{Binding Quote}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" />
                                                     </Border>
                                                 </Button>
-                                                <Button Grid.Column="1" Classes="breadcrumb" VerticalAlignment="Top" Padding="4"
+                                                <Button Grid.Column="1" x:Name="RemoveIssueAnnotationButton" Classes="breadcrumb" VerticalAlignment="Top" Padding="4"
                                                         ToolTip.Tip="{DynamicResource Loc.Issues.RemoveAnnotation}" AutomationProperties.Name="{DynamicResource Loc.Issues.RemoveAnnotation}"
                                                         Command="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).RemoveIssueAnnotationCommentCommand}"
                                                         CommandParameter="{Binding .}" IsEnabled="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditIssueAnnotations}">
@@ -701,77 +727,17 @@
                                             <TextBlock Text="{Binding LocationDiagnostic}" Classes="muted" TextWrapping="Wrap"
                                                        IsVisible="{Binding LocationDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                             <TextBox x:Name="IssueAnnotationCommentEditor" Text="{Binding Markdown}" AcceptsReturn="True" TextWrapping="Wrap"
-                                                     MinHeight="65" VerticalContentAlignment="Top" PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}"
+                                                     MinHeight="62" VerticalContentAlignment="Top" PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}"
                                                      IsEnabled="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditIssueAnnotations}" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Expander x:Name="IssueGeneralAnnotation" Header="{DynamicResource Loc.Issues.GeneralAnnotation}" IsExpanded="False">
-                            <TextBox x:Name="IssueAnnotationEditor" Text="{Binding IssueAnnotationDraft}" AcceptsReturn="True" TextWrapping="Wrap"
-                                     MinHeight="110" VerticalContentAlignment="Top" IsEnabled="{Binding CanEditIssueAnnotations}"
-                                     PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}" />
-                        </Expander>
-                        <Expander Header="{DynamicResource Loc.Issues.AnnotationHistory}" IsVisible="{Binding DetailIssue.CurrentAnnotation, Converter={x:Static ObjectConverters.IsNotNull}}">
-                            <ItemsControl ItemsSource="{Binding DetailIssue.AnnotationHistory}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="dto:IssueAnnotation">
-                                        <StackPanel Spacing="5" Margin="0,6">
-                                            <WrapPanel ItemSpacing="8">
-                                                <TextBlock Text="{Binding Revision, StringFormat='r{0}'}" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding SavedAt, StringFormat='{}{0:g}'}" Classes="muted" />
-                                            </WrapPanel>
-                                            <SelectableTextBlock Text="{Binding DisplayMarkdown}" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </Expander>
-                        <StackPanel Spacing="7" IsVisible="{Binding IssueLinkedTaskText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                            <TextBlock Text="{DynamicResource Loc.Issues.LinkedTasks}" Classes="section" />
-                            <ItemsControl ItemsSource="{Binding IssueLinkedTasks}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="dto:TaskOverview">
-                                        <Button Classes="breadcrumb" Click="OpenTask" HorizontalAlignment="Left" ToolTip.Tip="{Binding Task.Current.Title}">
-                                            <WrapPanel ItemSpacing="6">
-                                                <TextBlock Text="{Binding Task.Reference}" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding Task.Current.Title}" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding Status, Converter={StaticResource TaskPresentation}}" Classes="muted" />
-                                            </WrapPanel>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                        <Expander IsVisible="{Binding HasIssuePreparationRequests}" Header="{DynamicResource Loc.Tasks.Requests}" IsExpanded="False">
-                        <StackPanel Spacing="4">
-                            <ComboBox x:Name="PreparationRequests" ItemsSource="{Binding IssuePreparationRequests}" SelectedItem="{Binding SelectedPreparation}"
-                                      HorizontalAlignment="Stretch">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="models:TaskPreparationItem">
-                                        <TextBlock Text="{Binding ., Converter={StaticResource TaskPresentation}}" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <TextBlock Text="{Binding PreparationDetail}" TextWrapping="Wrap" />
-                            </ScrollViewer>
-                            <Button x:Name="RetryPreparationButton" Content="{DynamicResource Loc.Tasks.Retry}" Command="{Binding RetryPreparationCommand}" IsEnabled="{Binding CanRetryPreparation}" HorizontalAlignment="Left" />
-                        </StackPanel>
-                        </Expander>
-                        <Expander Header="{DynamicResource Loc.Issues.History}" IsVisible="{Binding IssueHistoryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                            <SelectableTextBlock Text="{Binding IssueHistoryText}" TextWrapping="Wrap" />
-                        </Expander>
+                        <TextBlock Text="{Binding IssueAnnotationDiagnostic}" Classes="muted" TextWrapping="Wrap"
+                                   IsVisible="{Binding IssueAnnotationDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
                 </ScrollViewer>
-                <StackPanel Grid.Row="2" Spacing="6">
-                    <TextBlock Text="{Binding IssueAnnotationDiagnostic}" Classes="muted" TextWrapping="Wrap"
-                               IsVisible="{Binding IssueAnnotationDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <TextBlock Text="{DynamicResource Loc.Issues.AnnotationLocalHint}" Classes="muted" TextWrapping="Wrap" />
-                    <Button x:Name="SaveIssueAnnotationButton" Classes="primary" Content="{DynamicResource Loc.Issues.SaveAnnotation}"
-                            HorizontalAlignment="Right" Command="{Binding SaveIssueAnnotationCommand}" IsEnabled="{Binding CanSaveIssueAnnotation}" />
-                </StackPanel>
             </Grid>
         </Grid>
     </Grid>

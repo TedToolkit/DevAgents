@@ -485,6 +485,21 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        var selectedRoot = RootDirectory;
+        var selectedProject = SelectedProject?.Registration;
+        var aggregate = IsAggregateScope;
+        if (!await FlushIssueAnnotationsAsync().ConfigureAwait(true))
+        {
+            SetPreparationMessage(Localization.Issues.AnnotationSaveFailed, DiagnosticSeverity.Error);
+            return;
+        }
+
+        if (TaskBusy || !SameWorkspacePath(selectedRoot, RootDirectory) || selectedProject != SelectedProject?.Registration
+            || aggregate != IsAggregateScope)
+        {
+            return;
+        }
+
         if (selected.Any(item => !item.Issue.IsOpen))
         {
             SetPreparationMessage(Localization.Tasks.PrepareOpenIssues, DiagnosticSeverity.Warning);

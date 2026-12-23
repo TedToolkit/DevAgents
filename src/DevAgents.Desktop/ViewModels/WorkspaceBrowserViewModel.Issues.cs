@@ -35,7 +35,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(CanOpenIssueChat))]
     [NotifyPropertyChangedFor(nameof(IssueDetailReference))]
     [NotifyPropertyChangedFor(nameof(IssueHistoryText))]
-    [NotifyPropertyChangedFor(nameof(CanSaveIssueAnnotation))]
     [NotifyPropertyChangedFor(nameof(CanEditIssueAnnotations))]
     public partial ManagedIssue? DetailIssue { get; set; }
 
@@ -223,7 +222,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ResetIssueDetail()
     {
-        SaveIssueAnnotationCommand.Cancel();
         _detailNativeId = null;
         IsIssueDetailOpen = false;
         DetailIssue = null;

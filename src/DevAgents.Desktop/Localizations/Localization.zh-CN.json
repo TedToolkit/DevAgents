@@ -357,6 +357,7 @@
     "Updated": "更新于",
     "DescriptionTab": "描述",
     "Annotations": "批注",
+    "AnnotationSaveFailed": "部分批注保存失败，请重新打开 Issue 并处理错误。",
     "AddAnnotation": "添加批注",
     "AnnotationSelectionHint": "选中 Issue 中的一行或一段文字，即可添加批注。",
     "GeneralAnnotation": "整篇批注",

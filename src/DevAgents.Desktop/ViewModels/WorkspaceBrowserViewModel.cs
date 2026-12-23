@@ -832,6 +832,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             CancelCatalogRefresh();
             await _catalogRefreshTask.ConfigureAwait(true);
             await _settingsSave.ConfigureAwait(true);
+            _ = await FlushIssueAnnotationsAsync().ConfigureAwait(true);
             await _workspace.CloseAsync(CancellationToken.None).ConfigureAwait(true);
         }
     }
@@ -851,6 +852,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         try
         {
             await _settingsSave.ConfigureAwait(true);
+            if (!await FlushIssueAnnotationsAsync().ConfigureAwait(true))
+            {
+                Status = Localization.Issues.AnnotationSaveFailed;
+                return;
+            }
+
             _workspaceGeneration++;
             if (_pendingNavigationItem is null)
             {
@@ -908,7 +915,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             _switching = false;
             OnPropertyChanged(nameof(CanPrepareIssues));
-            OnPropertyChanged(nameof(CanSaveIssueAnnotation));
             OnPropertyChanged(nameof(CanEditIssueAnnotations));
             OnPropertyChanged(nameof(CanChangeScopeSettings));
             OnPropertyChanged(nameof(CanQueueTask));
@@ -935,6 +941,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         try
         {
             await _settingsSave.ConfigureAwait(true);
+            if (!await FlushIssueAnnotationsAsync().ConfigureAwait(true))
+            {
+                Status = Localization.Issues.AnnotationSaveFailed;
+                return;
+            }
+
             _workspaceGeneration++;
             await RunAsync(() => _workspace.CloseAsync(cancellationToken)).ConfigureAwait(true);
             IsAtRoot = true;

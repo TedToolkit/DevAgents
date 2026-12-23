@@ -357,6 +357,7 @@
     "Updated": "Actualisé",
     "DescriptionTab": "Description",
     "Annotations": "Annotations",
+    "AnnotationSaveFailed": "Certaines annotations n’ont pas pu être enregistrées. Rouvrez l’Issue et corrigez l’erreur.",
     "AddAnnotation": "Ajouter une annotation",
     "AnnotationSelectionHint": "Sélectionnez un passage de l’Issue pour ajouter une annotation.",
     "GeneralAnnotation": "Annotation générale",

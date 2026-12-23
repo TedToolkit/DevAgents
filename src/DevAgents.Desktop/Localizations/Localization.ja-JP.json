@@ -357,6 +357,7 @@
     "Updated": "更新",
     "DescriptionTab": "説明",
     "Annotations": "注釈",
+    "AnnotationSaveFailed": "一部の注釈を保存できませんでした。Issue を開き直してエラーを解決してください。",
     "AddAnnotation": "注釈を追加",
     "AnnotationSelectionHint": "Issue の文章を選択して注釈を追加します。",
     "GeneralAnnotation": "全体への注釈",

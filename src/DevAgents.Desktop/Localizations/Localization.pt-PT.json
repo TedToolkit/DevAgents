@@ -357,6 +357,7 @@
     "Updated": "Atualizado",
     "DescriptionTab": "Descrição",
     "Annotations": "Anotações",
+    "AnnotationSaveFailed": "Não foi possível guardar algumas anotações. Volte a abrir o Issue e resolva o erro.",
     "AddAnnotation": "Adicionar anotação",
     "AnnotationSelectionHint": "Selecione uma passagem do Issue para adicionar uma anotação.",
     "GeneralAnnotation": "Anotação geral",

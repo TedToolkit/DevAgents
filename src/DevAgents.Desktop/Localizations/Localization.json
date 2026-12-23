@@ -357,6 +357,7 @@
     "Updated": "Updated",
     "DescriptionTab": "Description",
     "Annotations": "Annotations",
+    "AnnotationSaveFailed": "Some annotations could not be saved. Reopen the Issue and resolve the error.",
     "AddAnnotation": "Add annotation",
     "AnnotationSelectionHint": "Select a passage in the Issue to add an annotation.",
     "GeneralAnnotation": "General annotation",

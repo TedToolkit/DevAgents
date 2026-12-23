@@ -513,7 +513,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             CheckConnectionCommand, SignInCommand, InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
             ClarifyPreparationCommand, ApproveDecisionCommand, RejectDecisionCommand,
             RetryDecisionCommand, RefreshChatCommand,
-            OpenPendingDecisionCommand, Browser.SaveIssueAnnotationCommand, Browser.OpenObjectReferenceCommand,
+            OpenPendingDecisionCommand, Browser.OpenObjectReferenceCommand,
             Browser.DiscoverCommand, Browser.RefreshCommand, Browser.ConfigureRemoteCommand, Browser.LinkRepositoryCommand,
             Browser.ConnectCommand, Browser.ReconnectCommand, Browser.RenameConnectionCommand, Browser.RemoveConnectionCommand,
             Browser.ChooseProjectConnectionCommand,
@@ -529,6 +529,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         try
         {
             await Task.WhenAll(tasks).ConfigureAwait(true);
+            _ = await Browser.FlushIssueAnnotationsAsync().ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {

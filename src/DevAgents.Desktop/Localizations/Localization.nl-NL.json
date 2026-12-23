@@ -357,6 +357,7 @@
     "Updated": "Bijgewerkt",
     "DescriptionTab": "Beschrijving",
     "Annotations": "Annotaties",
+    "AnnotationSaveFailed": "Sommige annotaties konden niet worden opgeslagen. Open het Issue opnieuw en los de fout op.",
     "AddAnnotation": "Annotatie toevoegen",
     "AnnotationSelectionHint": "Selecteer een passage in het Issue om een annotatie toe te voegen.",
     "GeneralAnnotation": "Algemene annotatie",

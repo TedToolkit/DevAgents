@@ -208,6 +208,7 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
         return annotation is { Revision: > 0, Markdown: not null, } && annotation.SavedAt != default
             && (annotation.Comments is not { } comments || (!comments.Any(comment => comment is null || comment.Id == Guid.Empty
                 || string.IsNullOrWhiteSpace(comment.SourceRevision) || string.IsNullOrWhiteSpace(comment.Quote)
+                || comment.TextOffset is < 0
                 || string.IsNullOrWhiteSpace(comment.Markdown))
                 && comments.Select(comment => comment.Id).Distinct().Count() == comments.Count));
     }

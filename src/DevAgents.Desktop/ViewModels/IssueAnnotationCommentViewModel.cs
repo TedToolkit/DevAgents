@@ -19,6 +19,7 @@ internal sealed partial class IssueAnnotationCommentViewModel : ObservableObject
         SourceRevision = comment.SourceRevision;
         Quote = comment.Quote;
         Markdown = comment.Markdown;
+        TextOffset = comment.TextOffset;
     }
 
     public Guid Id { get; }
@@ -26,6 +27,8 @@ internal sealed partial class IssueAnnotationCommentViewModel : ObservableObject
     public string SourceRevision { get; }
 
     public string Quote { get; }
+
+    public int? TextOffset { get; }
 
     [ObservableProperty]
     public partial string Markdown { get; set; }
@@ -36,8 +39,11 @@ internal sealed partial class IssueAnnotationCommentViewModel : ObservableObject
     [ObservableProperty]
     public partial string LocationDiagnostic { get; set; } = "";
 
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+
     public IssueAnnotationComment ToComment()
     {
-        return new(Id, SourceRevision, Quote, Markdown);
+        return new(Id, SourceRevision, Quote, Markdown, TextOffset);
     }
 }
