@@ -6,7 +6,7 @@
 <!-- change-status: in-progress -->
 <!-- delivery-shape: single -->
 
-<!-- approval-source: Maintainer confirmed local-only annotations, Task workflow stages and implementation slices, approved the reviewed contract with explicit continuation, and subsequently specified the simple Issues-style Task list, retained cancellation history, aligned query composer, and local commits without further push in the 2026-12-23 Issue #50 conversation. -->
+<!-- approval-source: Maintainer confirmed local-only annotations, Task workflow stages and implementation slices, approved the reviewed contract with explicit continuation, and subsequently specified the simple Issues-style Task list, retained cancellation history, aligned query composer, side-by-side Issue content and annotations, and local commits without further push in the 2026-12-23 Issue #50 conversation. -->
 <!-- candidate-binding: none -->
 
 ## Goal and rationale
@@ -41,6 +41,11 @@ Scenario: Prepare selected Issues with local guidance
   Given the maintainer has selected fresh open Issues and saved local annotations
   When they choose Prepare only or Prepare & queue
   Then preparation captures current native source, discussion and annotations and admits only validated Tasks with complete or explicitly unresolved requirement coverage
+
+Scenario: Inspect native content alongside annotations
+  Given the maintainer opens a managed Issue
+  When the Issue detail page is displayed
+  Then its original Markdown and editable annotations are visible side by side, while its breadcrumb ends at the Issue reference
 ```
 
 <!-- acceptance-case: AC-02 -->
@@ -77,7 +82,7 @@ Scenario: Manage prepared Tasks from the list
 
 | Surface | Contents and interaction |
 | --- | --- |
-| Issue | Native Markdown, provider link and locally saved annotations; linked Tasks and the shared Prepare split action. Chat can clarify requirements. Issue analysis history remains available as preparation and source evidence. |
+| Issue | Original Markdown and the provider link occupy the left document pane; a resizable right pane places locally saved annotations directly alongside the Issue, with linked Tasks and preparation history below. The shared Prepare split action remains at the bottom, and the breadcrumb ends at the Issue reference. Chat can clarify requirements. Issue analysis history remains available as preparation and source evidence. |
 | Tasks list | Follow the Issues layout with the same search composer pattern above a full-height list. Align the empty search prompt with the first filter action and give active filter chips their own right margin. Search by Task reference, title, source Issue and relevant content; status filter and stable sorting. Each row displays `&` reference, title, status, sources, target branch and dependency or blocker summary; aggregate rows include the owning Project. Independent checkboxes select Tasks for Start, Pause and Cancel in the footer. Open the title to navigate to the Task. |
 | Preparation requests | Present in-progress, needs-input, failed and completed requests in their originating Issue context and scoped Chat, with clarification, rationale, created Tasks, verified checks and applicable retry. The Task Workflow includes the preparation history that produced the Task. |
 | Task header | `&` reference, title, target branch, current status and blocker or active stage, available queue operation and actual worktree branch when allocated. Breadcrumb: Project → Tasks → Task → active tab. |

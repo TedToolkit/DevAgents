@@ -275,6 +275,35 @@ internal sealed class DesktopAppearanceTests
         }
     }
 
+    /// <summary>Every localization resource referenced by a desktop view is available at runtime.</summary>
+    [Test]
+    public async Task DesktopMarkupUsesRegisteredLocalizationResourcesAsync()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "DevAgents.slnx")))
+        {
+            root = root.Parent ?? throw new DirectoryNotFoundException("Repository root not found.");
+        }
+
+        var desktop = Path.Combine(root.FullName, "src", "DevAgents.Desktop");
+        var files = Directory.EnumerateFiles(desktop, "*.axaml", SearchOption.AllDirectories)
+            .Where(file => Path.GetRelativePath(desktop, file).Split(Path.DirectorySeparatorChar)[0] is not ("bin" or "obj"));
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            var markup = await File.ReadAllTextAsync(file).ConfigureAwait(false);
+            keys.UnionWith(_localizedResourceRegex.Matches(markup).Select(match => match.Value));
+        }
+
+        await Assert.That(keys.Count).IsGreaterThan(0);
+        var resources = DesktopLocalizationResources.Build();
+        var missing = keys.Where(key => !resources.TryGetValue(key, out var value) || value is not string { Length: > 0, })
+            .Order(StringComparer.Ordinal).ToArray();
+        await Assert.That(missing).IsEmpty();
+    }
+
+    private static readonly Regex _localizedResourceRegex = new(@"\bLoc\.[A-Za-z0-9_.]+", RegexOptions.Compiled);
+
     private static readonly Regex _placeholderRegex = new(@"\{\{[^}]+\}\}", RegexOptions.Compiled);
 
     private static string[] ExtractPlaceholders(string value)

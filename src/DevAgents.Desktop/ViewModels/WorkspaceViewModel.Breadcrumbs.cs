@@ -72,10 +72,8 @@ internal sealed partial class WorkspaceViewModel
                 if (Browser.IsIssueDetailOpen)
                 {
                     crumbs.Add(new(Browser.DetailIssue?.Reference ?? Browser.IssueDetailNativeReference,
-                        new RelayCommand(() => Browser.IssueDetailTab = 0), MaterialIconKind.AlertCircleOutline,
+                        null, MaterialIconKind.AlertCircleOutline,
                         Siblings: () => IssueChoicesAsync(root, scope)));
-                    crumbs.Add(new(Browser.IssueDetailTab == 1 ? Localization.Issues.Annotations : Localization.Issues.DescriptionTab, null,
-                        MaterialIconKind.FileDocumentOutline));
                 }
 
                 if (Browser.IsTaskDetailOpen)

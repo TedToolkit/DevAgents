@@ -31,9 +31,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial bool IsIssueDetailOpen { get; set; }
 
     [ObservableProperty]
-    public partial int IssueDetailTab { get; set; }
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IssueChatContext))]
     [NotifyPropertyChangedFor(nameof(CanOpenIssueChat))]
     [NotifyPropertyChangedFor(nameof(IssueDetailReference))]
@@ -281,7 +278,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         ResetTaskDetail();
         _detailNativeId = nativeId;
-        IssueDetailTab = 0;
         UpdateIssueDetail(true);
         IsIssueDetailOpen = true;
         RecordNavigation();

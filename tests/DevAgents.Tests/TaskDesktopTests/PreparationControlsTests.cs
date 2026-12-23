@@ -290,7 +290,6 @@ internal sealed class PreparationControlsTests
 
                 model.SelectedIssue = model.VisibleIssues.Single();
                 model.OpenIssueDetailCommand.Execute(null);
-                model.IssueDetailTab = 1;
                 Dispatcher.UIThread.RunJobs();
                 browser.FindControl<ComboBox>("PreparationRequests")!.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();

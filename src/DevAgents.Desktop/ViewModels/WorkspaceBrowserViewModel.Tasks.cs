@@ -110,9 +110,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var source = ManagedIssues.FirstOrDefault(item => preparation.Request.Sources.Any(selected =>
             selected.IssueId == item.Source.Issue.Id));
-        if (source is not null && await NavigateToManagedIssueAsync(source.Id).ConfigureAwait(true))
+        if (source is not null)
         {
-            IssueDetailTab = 1;
+            await NavigateToManagedIssueAsync(source.Id).ConfigureAwait(true);
         }
 
         SelectedPreparation = preparation;

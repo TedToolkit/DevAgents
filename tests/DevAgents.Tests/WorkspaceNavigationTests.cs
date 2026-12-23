@@ -314,12 +314,12 @@ internal sealed class WorkspaceNavigationTests
 
                 model.SelectedProjectTab = 0;
                 await model.OpenScopeIssueAsync(model.VisibleIssues.Single()).ConfigureAwait(true);
-                model.IssueDetailTab = 1;
+                var issueReference = model.IssueDetailReference;
                 model.CloseIssueDetailCommand.Execute(null);
                 await Assert.That(model.IsIssueDetailOpen).IsFalse();
                 await model.NavigateBackCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.IsIssueDetailOpen).IsTrue();
-                await Assert.That(model.IssueDetailTab).IsEqualTo(1);
+                await Assert.That(model.IssueDetailReference).IsEqualTo(issueReference);
                 await model.NavigateForwardCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.IsIssueDetailOpen).IsFalse();
             }

@@ -42,12 +42,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        var detailTab = (IsIssueDetailOpen, IsTaskDetailOpen) switch
-        {
-            (true, _) => IssueDetailTab,
-            (_, true) => TaskDetailTab,
-            _ => 0,
-        };
+        var detailTab = IsTaskDetailOpen ? TaskDetailTab : 0;
         var location = new NavigationLocation(IsAtRoot ? null : RootDirectory, IsAtRoot ? null : SelectedGroup?.Key,
             IsAtRoot ? null : SelectedEntry?.RelativePath, SelectedProjectTab, IsIssueDetailOpen ? IssueDetailSource?.Issue.Url : null,
             IsIssueDetailOpen ? IssueDetailSource?.Issue.Id : null,
@@ -229,21 +224,13 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
-        if (!IsIssueDetailOpen || IssueDetailSource?.Issue.Url != url || IssueDetailSource?.Issue.Id != location.IssueId)
+        if (IsIssueDetailOpen && IssueDetailSource?.Issue.Url == url && IssueDetailSource?.Issue.Id == location.IssueId)
         {
-            ShowIssueDetail(source.Issue.Id);
+            return true;
         }
 
-        IssueDetailTab = location.DetailTab;
+        ShowIssueDetail(source.Issue.Id);
         return true;
-    }
-
-    partial void OnIssueDetailTabChanged(int value)
-    {
-        if (IsIssueDetailOpen)
-        {
-            RecordNavigation();
-        }
     }
 
     private sealed record NavigationLocation(string? Root, string? GroupKey, string? EntryPath, int Tab, Uri? IssueUrl,
