@@ -24,7 +24,8 @@ internal sealed record RuntimeStatusItem(
     string ObservedLabel,
     string? Diagnostic,
     IReadOnlyList<RuntimeUsageRow> Windows,
-    bool CanSignIn)
+    bool CanSignIn,
+    Guid? ProfileId = null)
 {
     public bool HasWindows
     {

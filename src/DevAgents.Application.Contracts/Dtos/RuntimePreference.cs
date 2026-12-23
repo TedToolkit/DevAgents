@@ -11,7 +11,9 @@ public sealed record RuntimePreference(
     RuntimeKind Runtime = RuntimeKind.Codex,
     string? ModelId = null,
     string? ReasoningEffort = null,
-    IReadOnlyDictionary<string, string>? DisplayNames = null)
+    IReadOnlyDictionary<string, string>? DisplayNames = null,
+    Guid? SelectedProfileId = null,
+    IReadOnlyList<RuntimeAccountProfile>? Profiles = null)
 {
     public string? GetDisplayName(RuntimeKind runtime)
     {

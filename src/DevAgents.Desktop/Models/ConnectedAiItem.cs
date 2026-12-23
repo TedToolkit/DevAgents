@@ -10,9 +10,22 @@ using DevAgents.Application.Contracts.Dtos;
 namespace DevAgents.Desktop.Models;
 
 internal sealed record ConnectedAiItem(
+    Guid ProfileId,
     RuntimeKind Runtime,
     string DisplayName,
     string DefaultName,
     string Subtitle,
+    string ConnectionLabel,
+    bool IsConnected,
+    bool CanReconnect,
     bool IsChecking,
-    bool CanRefresh);
+    bool CanRefresh)
+{
+    public string StatusLabel
+    {
+        get
+        {
+            return IsConnected ? Localization.Common.Connected : ConnectionLabel;
+        }
+    }
+}

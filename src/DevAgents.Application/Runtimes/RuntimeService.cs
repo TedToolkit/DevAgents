@@ -28,7 +28,9 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
     private readonly RuntimeKind[] _order;
 
-    private readonly Dictionary<RuntimeKind, RuntimeSnapshot> _snapshots = [];
+    private readonly List<RuntimeAccountProfile> _profiles = [];
+
+    private readonly Dictionary<Guid, RuntimeSnapshot> _snapshots = [];
 
     private readonly IRuntimePreferenceStore _store;
 
@@ -40,7 +42,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
     private readonly Channel<bool> _refreshRequests = Channel.CreateBounded<bool>(1);
 
-    private readonly HashSet<(RuntimeKind Runtime, string AccountKey)> _exhaustedAccounts = [];
+    private readonly HashSet<(Guid ProfileId, string AccountKey)> _exhaustedAccounts = [];
 
     private RuntimeSettingsState _state;
 
@@ -60,11 +62,6 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         }
 
         _order = _runtimes.Keys.ToArray();
-        foreach (var kind in _order)
-        {
-            _snapshots[kind] = UnknownSnapshot(kind);
-        }
-
         _store = store;
         _time = time;
         _logger = logger;
@@ -80,6 +77,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             error = "Could not read runtime settings. Select and save a runtime preference to recover.";
         }
 
+        InitializeProfiles(preference);
         _state = CreateState(preference, error);
         foreach (var runtime in _runtimes.Values)
         {
@@ -105,25 +103,52 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
     public async Task<RuntimeSettingsState> RefreshAsync(RuntimeKind runtime, CancellationToken cancellationToken)
     {
-        if (!_runtimes.TryGetValue(runtime, out var adapter))
-        {
-            return State;
-        }
-
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var snapshot = await InspectRuntimeAsync(adapter, Environment.CurrentDirectory, null, cancellationToken)
-                .ConfigureAwait(false);
-            var previous = _snapshots[runtime];
-            var merged = MergeObservations(previous, ApplyExhaustion(snapshot));
-            _snapshots[runtime] = merged;
-            LogObservation("Refresh", previous, merged);
+            var matching = _profiles.Where(profile => profile.Runtime == runtime).ToArray();
+            if (matching.Length == 0)
+            {
+                return State;
+            }
+
+            foreach (var profile in matching)
+            {
+                await InspectProfileLockedAsync(profile, Environment.CurrentDirectory, null, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             return Publish(CreateState(_state.Preference, _state.PreferenceError));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             LogRuntimeOperationFailed($"Refresh {runtime}", exception.GetType().Name);
+            throw;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<RuntimeSettingsState> RefreshProfileAsync(Guid profileId, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var profile = _profiles.FirstOrDefault(item => item.Id == profileId);
+            if (profile is null)
+            {
+                return State;
+            }
+
+            await InspectProfileLockedAsync(profile, Environment.CurrentDirectory, null, cancellationToken)
+                .ConfigureAwait(false);
+            return Publish(CreateState(_state.Preference, _state.PreferenceError));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogRuntimeOperationFailed($"Refresh {profileId}", exception.GetType().Name);
             throw;
         }
         finally
@@ -140,6 +165,23 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
     public async Task<RuntimeSettingsState> SignInAsync(
         RuntimeKind runtime, IProgress<Uri> browser, CancellationToken cancellationToken)
     {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var profile = _profiles.FirstOrDefault(item => item.Id == _state.Preference.SelectedProfileId && item.Runtime == runtime)
+                ?? _profiles.FirstOrDefault(item => item.Runtime == runtime)
+                ?? throw new InvalidOperationException($"Runtime {runtime} is unavailable.");
+            return await SignInProfileLockedAsync(profile, browser, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<RuntimeSettingsState> AddProfileAsync(
+        RuntimeKind runtime, string? displayName, IProgress<Uri> browser, CancellationToken cancellationToken)
+    {
         if (!_runtimes.TryGetValue(runtime, out var adapter))
         {
             throw new InvalidOperationException($"Runtime {runtime} is unavailable.");
@@ -148,17 +190,150 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var snapshot = await adapter.SignInAsync(browser, cancellationToken).ConfigureAwait(false);
-            var previous = _snapshots[runtime];
-            var next = ApplyExhaustion(snapshot);
-            _snapshots[runtime] = next;
-            LogObservation("Sign-in", previous, next);
-            return Publish(CreateState(_state.Preference, _state.PreferenceError));
+            var defaultUnconnected = _profiles.FirstOrDefault(item =>
+                item.Runtime == runtime && item.IsDefaultProfile
+                && _snapshots.TryGetValue(item.Id, out var existingSnapshot)
+                && existingSnapshot.Connection != RuntimeConnection.Connected);
+
+            RuntimeAccountProfile target;
+            var addedNew = false;
+            if (defaultUnconnected is not null)
+            {
+                target = string.IsNullOrWhiteSpace(displayName)
+                    ? defaultUnconnected
+                    : defaultUnconnected with { DisplayName = displayName.Trim(), };
+            }
+            else
+            {
+                var id = Guid.NewGuid();
+                var name = string.IsNullOrWhiteSpace(displayName) ? NextDefaultProfileName(runtime) : displayName.Trim();
+                var directory = CreateProfileDirectory(id);
+                target = new(id, runtime, name, directory, false);
+                addedNew = true;
+            }
+
+            var raw = await adapter.SignInAsync(browser, target.ProfileDirectory, cancellationToken).ConfigureAwait(false);
+            if (addedNew)
+            {
+                _profiles.Add(target);
+            }
+            else
+            {
+                ReplaceProfile(target);
+            }
+
+            var stamped = StampProfile(raw, target);
+            var previous = _snapshots.GetValueOrDefault(target.Id, UnknownSnapshot(target));
+            var next = ApplyExhaustion(target.Id, stamped);
+            _snapshots[target.Id] = next;
+            LogObservation("Add profile", previous, next);
+
+            var updatedPreference = _state.Preference with
+            {
+                Runtime = next.Connection == RuntimeConnection.Connected ? target.Runtime : _state.Preference.Runtime,
+                SelectedProfileId = next.Connection == RuntimeConnection.Connected ? target.Id : _state.Preference.SelectedProfileId,
+                Profiles = _profiles.ToArray(),
+            };
+            TryPersistPreference(updatedPreference);
+            return Publish(CreateState(updatedPreference, _state.PreferenceError));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            LogRuntimeOperationFailed("Sign-in", exception.GetType().Name);
+            LogRuntimeOperationFailed("Add profile", exception.GetType().Name);
             throw;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<RuntimeSettingsState> ReconnectProfileAsync(
+        Guid profileId, IProgress<Uri> browser, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var profile = _profiles.FirstOrDefault(item => item.Id == profileId)
+                ?? throw new InvalidOperationException("The selected AI profile is unavailable.");
+            return await SignInProfileLockedAsync(profile, browser, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<RuntimeSettingsState> RenameProfileAsync(
+        Guid profileId, string? displayName, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var profile = _profiles.FirstOrDefault(item => item.Id == profileId);
+            if (profile is null)
+            {
+                return State;
+            }
+
+            var updated = profile with
+            {
+                DisplayName = string.IsNullOrWhiteSpace(displayName)
+                    ? DefaultProfileName(profile.Runtime)
+                    : displayName.Trim(),
+            };
+            ReplaceProfile(updated);
+            if (_snapshots.TryGetValue(profileId, out var snapshot))
+            {
+                _snapshots[profileId] = StampProfile(snapshot, updated);
+            }
+
+            var preference = _state.Preference with { Profiles = _profiles.ToArray(), };
+            var writeError = TryPersistPreference(preference);
+            return Publish(CreateState(writeError is null ? preference : _state.Preference, writeError));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<RuntimeSettingsState> RemoveProfileAsync(Guid profileId, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var index = _profiles.FindIndex(item => item.Id == profileId);
+            if (index < 0)
+            {
+                return State;
+            }
+
+            var removed = _profiles[index];
+            _profiles.RemoveAt(index);
+            _snapshots.Remove(profileId);
+            DeleteProfileDirectory(removed);
+
+            if (_profiles.All(item => item.Runtime != removed.Runtime) && _runtimes.ContainsKey(removed.Runtime))
+            {
+                var fallback = CreateDefaultProfile(removed.Runtime, null);
+                _profiles.Add(fallback);
+                _snapshots[fallback.Id] = UnknownSnapshot(fallback);
+            }
+
+            var nextSelectedId = _state.Preference.SelectedProfileId == profileId
+                ? _profiles.FirstOrDefault(item => _snapshots[item.Id].Connection == RuntimeConnection.Connected)?.Id
+                    ?? _profiles.FirstOrDefault()?.Id
+                : _state.Preference.SelectedProfileId;
+            var nextRuntime = _profiles.FirstOrDefault(item => item.Id == nextSelectedId)?.Runtime ?? _state.Preference.Runtime;
+            var preference = _state.Preference with
+            {
+                Runtime = nextRuntime,
+                SelectedProfileId = nextSelectedId,
+                Profiles = _profiles.ToArray(),
+            };
+            var writeError = TryPersistPreference(preference);
+            return Publish(CreateState(writeError is null ? preference : _state.Preference, writeError));
         }
         finally
         {
@@ -177,10 +352,16 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 return Publish(CreateState(_state.Preference, "The selected runtime is not available."));
             }
 
+            var normalized = preference with
+            {
+                Profiles = preference.Profiles ?? _profiles.ToArray(),
+                SelectedProfileId = preference.SelectedProfileId ?? ResolveActiveProfile(preference).Id,
+            };
+
             try
             {
-                _store.Write(preference);
-                return Publish(CreateState(preference, null));
+                _store.Write(normalized);
+                return Publish(CreateState(normalized, null));
             }
             catch (Exception exception) when (IsSettingsFailure(exception))
             {
@@ -223,22 +404,27 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             throw new InvalidOperationException(state.DispatchDiagnostic ?? "Runtime execution is unavailable.");
         }
 
-        return new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey, true, schema, credentialVariable);
+        var activeProfile = ResolveActiveProfile(state.Preference);
+        return new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey,
+            true, schema, credentialVariable, activeProfile.ProfileDirectory);
     }
 
-    private async Task<RuntimeSettingsState> RefreshAsync(string directory, string? credentialVariable, CancellationToken cancellationToken)
+    private async Task<RuntimeSettingsState> RefreshAsync(
+        string directory, string? credentialVariable, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var tasks = _order.Select(kind => InspectRuntimeAsync(_runtimes[kind], directory, credentialVariable, cancellationToken))
+            var tasks = _profiles
+                .Select(profile => InspectProfileAsync(profile, directory, credentialVariable, cancellationToken))
                 .ToArray();
             var snapshots = await Task.WhenAll(tasks).ConfigureAwait(false);
-            foreach (var snapshot in snapshots)
+            foreach (var (profile, raw) in _profiles.Zip(snapshots))
             {
-                var previous = _snapshots[snapshot.Runtime];
-                var merged = MergeObservations(previous, ApplyExhaustion(snapshot));
-                _snapshots[snapshot.Runtime] = merged;
+                var stamped = StampProfile(raw, profile);
+                var previous = _snapshots[profile.Id];
+                var merged = MergeObservations(previous, ApplyExhaustion(profile.Id, stamped));
+                _snapshots[profile.Id] = merged;
                 LogObservation("Refresh", previous, merged);
             }
 
@@ -255,26 +441,201 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         }
     }
 
-    private async Task<RuntimeSnapshot> InspectRuntimeAsync(
-        IAgentRuntime runtime, string directory, string? credentialVariable, CancellationToken cancellationToken)
+    private async Task InspectProfileLockedAsync(
+        RuntimeAccountProfile profile, string directory, string? credentialVariable, CancellationToken cancellationToken)
     {
+        var raw = await InspectProfileAsync(profile, directory, credentialVariable, cancellationToken).ConfigureAwait(false);
+        var stamped = StampProfile(raw, profile);
+        var previous = _snapshots[profile.Id];
+        var merged = MergeObservations(previous, ApplyExhaustion(profile.Id, stamped));
+        _snapshots[profile.Id] = merged;
+        LogObservation("Refresh", previous, merged);
+    }
+
+    private async Task<RuntimeSnapshot> InspectProfileAsync(
+        RuntimeAccountProfile profile, string directory, string? credentialVariable, CancellationToken cancellationToken)
+    {
+        var adapter = _runtimes[profile.Runtime];
         try
         {
-            return await runtime.InspectAsync(directory, credentialVariable, cancellationToken).ConfigureAwait(false);
+            return await adapter.InspectAsync(directory, credentialVariable, profile.ProfileDirectory, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            LogRuntimeOperationFailed($"Inspect {runtime.Kind}", exception.GetType().Name);
-            if (_order.Length == 1)
+            LogRuntimeOperationFailed($"Inspect {profile.Runtime}", exception.GetType().Name);
+            if (_profiles.Count == 1)
             {
                 throw;
             }
 
-            return UnknownSnapshot(runtime.Kind) with
+            return UnknownSnapshot(profile) with
             {
                 Connection = RuntimeConnection.Failed,
-                Diagnostic = $"{runtime.Kind} inspection failed ({exception.GetType().Name}).",
+                Diagnostic = $"{profile.DisplayName} inspection failed ({exception.GetType().Name}).",
             };
+        }
+    }
+
+    private async Task<RuntimeSettingsState> SignInProfileLockedAsync(
+        RuntimeAccountProfile profile, IProgress<Uri> browser, CancellationToken cancellationToken)
+    {
+        var adapter = _runtimes[profile.Runtime];
+        try
+        {
+            var raw = await adapter.SignInAsync(browser, profile.ProfileDirectory, cancellationToken).ConfigureAwait(false);
+            var stamped = StampProfile(raw, profile);
+            var previous = _snapshots[profile.Id];
+            var next = ApplyExhaustion(profile.Id, stamped);
+            _snapshots[profile.Id] = next;
+            LogObservation("Sign-in", previous, next);
+            return Publish(CreateState(_state.Preference, _state.PreferenceError));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogRuntimeOperationFailed("Sign-in", exception.GetType().Name);
+            throw;
+        }
+    }
+
+    private void InitializeProfiles(RuntimePreference preference)
+    {
+        if (preference.Profiles is { Count: > 0, } saved)
+        {
+            foreach (var profile in saved)
+            {
+                if (_runtimes.ContainsKey(profile.Runtime) && _profiles.All(item => item.Id != profile.Id))
+                {
+                    _profiles.Add(profile);
+                    _snapshots[profile.Id] = UnknownSnapshot(profile);
+                }
+            }
+        }
+
+        foreach (var kind in _order)
+        {
+            if (_profiles.Any(item => item.Runtime == kind))
+            {
+                continue;
+            }
+
+            var profile = CreateDefaultProfile(kind, preference.GetDisplayName(kind));
+            _profiles.Add(profile);
+            _snapshots[profile.Id] = UnknownSnapshot(profile);
+        }
+    }
+
+    private void ReplaceProfile(RuntimeAccountProfile updated)
+    {
+        var index = _profiles.FindIndex(item => item.Id == updated.Id);
+        if (index < 0)
+        {
+            return;
+        }
+
+        _profiles[index] = updated;
+    }
+
+    private RuntimeAccountProfile ResolveActiveProfile(RuntimePreference preference)
+    {
+        if (preference.SelectedProfileId is { } selectedId
+            && _profiles.FirstOrDefault(item => item.Id == selectedId) is { } byId)
+        {
+            return byId;
+        }
+
+        return _profiles.FirstOrDefault(item => item.Runtime == preference.Runtime)
+            ?? _profiles.FirstOrDefault(item => item.Runtime == RuntimeKind.Codex)
+            ?? _profiles[0];
+    }
+
+    private string? TryPersistPreference(RuntimePreference preference)
+    {
+        try
+        {
+            _store.Write(preference);
+            return null;
+        }
+        catch (Exception exception) when (IsSettingsFailure(exception))
+        {
+            LogPreferenceWriteFailed(exception.GetType().Name);
+            return "Could not save runtime settings. Retry the selection.";
+        }
+    }
+
+    private string NextDefaultProfileName(RuntimeKind runtime)
+    {
+        var baseName = DefaultProfileName(runtime);
+        var count = _profiles.Count(item => item.Runtime == runtime) + 1;
+        var candidate = $"{baseName} {count}";
+        while (_profiles.Any(item => string.Equals(item.DisplayName, candidate, StringComparison.OrdinalIgnoreCase)))
+        {
+            count++;
+            candidate = $"{baseName} {count}";
+        }
+
+        return candidate;
+    }
+
+    private static RuntimeAccountProfile CreateDefaultProfile(RuntimeKind kind, string? customName)
+    {
+        return new(DefaultProfileId(kind), kind, customName ?? DefaultProfileName(kind), null, true);
+    }
+
+    private static Guid DefaultProfileId(RuntimeKind kind)
+    {
+        return kind switch
+        {
+            RuntimeKind.Codex => new("11111111-1111-1111-1111-111111111111"),
+            RuntimeKind.ClaudeCode => new("22222222-2222-2222-2222-222222222222"),
+            RuntimeKind.Antigravity => new("33333333-3333-3333-3333-333333333333"),
+            RuntimeKind.Gemini => new("44444444-4444-4444-4444-444444444444"),
+            _ => Guid.NewGuid(),
+        };
+    }
+
+    private static string DefaultProfileName(RuntimeKind kind)
+    {
+        return kind switch
+        {
+            RuntimeKind.ClaudeCode => "Claude Code",
+            _ => kind.ToString(),
+        };
+    }
+
+    private static string CreateProfileDirectory(in Guid id)
+    {
+        var root = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DevAgents",
+            "runtime-profiles",
+            id.ToString("N"));
+        Directory.CreateDirectory(root);
+        return root;
+    }
+
+    private static void DeleteProfileDirectory(RuntimeAccountProfile profile)
+    {
+        if (profile.IsDefaultProfile || string.IsNullOrWhiteSpace(profile.ProfileDirectory))
+        {
+            return;
+        }
+
+        try
+        {
+            var full = Path.GetFullPath(profile.ProfileDirectory);
+            if (Directory.Exists(full) && full.Contains("runtime-profiles", StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.Delete(full, true);
+            }
+        }
+        catch (IOException)
+        {
+            // Best-effort cleanup of isolated profile directory.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Best-effort cleanup of isolated profile directory.
         }
     }
 
@@ -317,13 +678,16 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
     private RuntimeSettingsState CreateState(RuntimePreference preference, string? error)
     {
-        return CreateState(_order.Select(kind => _snapshots[kind]).ToArray(), preference, error);
+        return CreateState(_profiles.Select(profile => _snapshots[profile.Id]).ToArray(), preference, error);
     }
 
     private RuntimeSettingsState CreateState(IReadOnlyList<RuntimeSnapshot> snapshots, RuntimePreference preference, string? error)
     {
         var aged = snapshots.Select(Age).ToArray();
-        var active = aged.FirstOrDefault(item => item.Runtime == preference.Runtime)
+        var active = (preference.SelectedProfileId is { } selectedId
+                ? aged.FirstOrDefault(item => item.ProfileId == selectedId)
+                : null)
+            ?? aged.FirstOrDefault(item => item.Runtime == preference.Runtime)
             ?? aged.FirstOrDefault(item => item.Runtime == RuntimeKind.Codex)
             ?? aged[0];
         var manual = RuntimeDispatchPolicy.Evaluate(active, preference, true, error);
@@ -341,12 +705,16 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            _exhaustedAccounts.Add((runtime, accountKey));
-            if (_snapshots.TryGetValue(runtime, out var snapshot) && snapshot.AccountKey == accountKey)
+            foreach (var profile in _profiles.Where(item => item.Runtime == runtime))
             {
-                _snapshots[runtime] = snapshot with { Usage = snapshot.Usage with { OrdinaryUsageAllowed = false, }, };
-                Publish(CreateState(_state.Preference, _state.PreferenceError));
+                if (_snapshots.TryGetValue(profile.Id, out var snapshot) && snapshot.AccountKey == accountKey)
+                {
+                    _exhaustedAccounts.Add((profile.Id, accountKey));
+                    _snapshots[profile.Id] = snapshot with { Usage = snapshot.Usage with { OrdinaryUsageAllowed = false, }, };
+                }
             }
+
+            Publish(CreateState(_state.Preference, _state.PreferenceError));
         }
         finally
         {
@@ -354,14 +722,14 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         }
     }
 
-    private RuntimeSnapshot ApplyExhaustion(RuntimeSnapshot snapshot)
+    private RuntimeSnapshot ApplyExhaustion(in Guid profileId, RuntimeSnapshot snapshot)
     {
         if (snapshot.AccountKey is not { } account)
         {
             return snapshot;
         }
 
-        var key = (snapshot.Runtime, account);
+        var key = (profileId, account);
         if (snapshot.Usage.OrdinaryUsageAllowed is false)
         {
             _exhaustedAccounts.Add(key);
@@ -430,10 +798,19 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         return current with { Usage = usage, };
     }
 
-    private static RuntimeSnapshot UnknownSnapshot(RuntimeKind kind)
+    private static RuntimeSnapshot StampProfile(RuntimeSnapshot snapshot, RuntimeAccountProfile profile)
     {
-        return new(kind, RuntimeConnection.Unknown, false, null, null, ObservationState.Unknown, null, [],
-            new RuntimeUsage(ObservationState.Unknown, null, [], null, false), null);
+        return snapshot with
+        {
+            ProfileId = profile.Id,
+            ProfileName = profile.DisplayName,
+        };
+    }
+
+    private static RuntimeSnapshot UnknownSnapshot(RuntimeAccountProfile profile)
+    {
+        return new(profile.Runtime, RuntimeConnection.Unknown, false, null, null, ObservationState.Unknown, null, [],
+            new RuntimeUsage(ObservationState.Unknown, null, [], null, false), null, profile.Id, profile.DisplayName);
     }
 
     private static bool IsSettingsFailure(Exception exception)

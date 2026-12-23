@@ -19,9 +19,22 @@ public interface IRuntimeService
 
     Task<RuntimeSettingsState> RefreshAsync(RuntimeKind runtime, CancellationToken cancellationToken);
 
+    Task<RuntimeSettingsState> RefreshProfileAsync(Guid profileId, CancellationToken cancellationToken);
+
     Task<RuntimeSettingsState> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken);
 
     Task<RuntimeSettingsState> SignInAsync(RuntimeKind runtime, IProgress<Uri> browser, CancellationToken cancellationToken);
+
+    Task<RuntimeSettingsState> AddProfileAsync(
+        RuntimeKind runtime, string? displayName, IProgress<Uri> browser, CancellationToken cancellationToken);
+
+    Task<RuntimeSettingsState> ReconnectProfileAsync(
+        Guid profileId, IProgress<Uri> browser, CancellationToken cancellationToken);
+
+    Task<RuntimeSettingsState> RenameProfileAsync(
+        Guid profileId, string? displayName, CancellationToken cancellationToken);
+
+    Task<RuntimeSettingsState> RemoveProfileAsync(Guid profileId, CancellationToken cancellationToken);
 
     Task<RuntimeSettingsState> SetPreferenceAsync(RuntimePreference preference, CancellationToken cancellationToken);
 

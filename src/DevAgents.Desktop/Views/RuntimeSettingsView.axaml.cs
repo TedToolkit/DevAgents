@@ -88,6 +88,30 @@ internal sealed partial class RuntimeSettingsView : UserControl
         ConnectAiButton.Flyout?.Hide();
     }
 
+    private async void OpenSetupGuideClicked(object? sender, RoutedEventArgs args)
+    {
+        await OpenSetupGuideAsync().ConfigureAwait(true);
+    }
+
+    private async void OpenGuideFromFlyoutClicked(object? sender, RoutedEventArgs args)
+    {
+        ConnectAiButton.Flyout?.Hide();
+        await OpenSetupGuideAsync().ConfigureAwait(true);
+    }
+
+    private async Task OpenSetupGuideAsync()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var initial = DataContext is WorkspaceViewModel viewModel
+            ? viewModel.ConnectDialogProvider
+            : Application.Contracts.Dtos.RuntimeKind.Codex;
+        await RuntimeSetupGuideWindow.ShowGuideAsync(owner, initial).ConfigureAwait(true);
+    }
+
     private void RenameAiClicked(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel
@@ -110,7 +134,11 @@ internal sealed partial class RuntimeSettingsView : UserControl
         save.Classes.Add("primary");
 
         var content = new StackPanel() { Spacing = 10, };
-        content.Children.Add(new TextBlock() { Text = Localization.Agents.RenameAi, FontWeight = FontOptions(item), });
+        content.Children.Add(new TextBlock()
+        {
+            Text = Localization.Agents.RenameAi,
+            FontWeight = Avalonia.Media.FontWeight.SemiBold,
+        });
         content.Children.Add(input);
         content.Children.Add(save);
 
@@ -126,7 +154,7 @@ internal sealed partial class RuntimeSettingsView : UserControl
         async Task CommitAsync()
         {
             flyout.Hide();
-            await viewModel.RenameRuntimeAsync(item.Runtime, input.Text).ConfigureAwait(true);
+            await viewModel.RenameAiProfileAsync(item.ProfileId, input.Text).ConfigureAwait(true);
         }
 
         save.Click += async (_, _) => await CommitAsync().ConfigureAwait(true);
@@ -147,9 +175,26 @@ internal sealed partial class RuntimeSettingsView : UserControl
         input.SelectAll();
     }
 
-    private static Avalonia.Media.FontWeight FontOptions(ConnectedAiItem item)
+    private async void RemoveAiClicked(object? sender, RoutedEventArgs args)
     {
-        _ = item;
-        return Avalonia.Media.FontWeight.SemiBold;
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not Button { DataContext: ConnectedAiItem item, }
+            || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var request = new ConfirmationRequest(
+            Localization.Agents.RemoveConfirmationTitle,
+            Localization.Agents.RemoveConfirmationMessage(item.DisplayName, item.Subtitle),
+            Localization.Connection.Remove,
+            Localization.Connection.CancelEditor,
+            true);
+        if (!await ConfirmationDialog.ConfirmAsync(owner, request).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        await viewModel.RemoveAiProfileAsync(item.ProfileId).ConfigureAwait(true);
     }
 }

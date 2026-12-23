@@ -1,0 +1,257 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:DevAgents.Desktop.Controls"
+        xmlns:icons="using:Material.Icons.Avalonia"
+        x:Class="DevAgents.Desktop.Views.RuntimeSetupGuideWindow"
+        Title="{DynamicResource Loc.Agents.GuideWindowTitle}"
+        Width="720" Height="560" MinWidth="620" MinHeight="460"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource PrototypeCanvasBrush}">
+    <Window.Styles>
+        <StyleInclude Source="avares://DevAgents.Desktop/Styles/WorkspaceShellStyles.axaml" />
+        <Style Selector="Border.stepBadge">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style Selector="Border.commandBox">
+            <Setter Property="Background" Value="{DynamicResource PrototypeInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,8" />
+        </Style>
+        <Style Selector="Button.guideTab">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="14,8" />
+        </Style>
+        <Style Selector="Button.guideTab:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+        </Style>
+        <Style Selector="Button.guideTab.active">
+            <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeAccentTextBrush}" />
+        </Style>
+    </Window.Styles>
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <!-- Header -->
+        <Border BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="0,0,0,1"
+                Background="{DynamicResource PrototypePanelBrush}" Padding="20,14">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <icons:MaterialIcon Kind="BookOpenPageVariantOutline" Width="22" Height="22"
+                                    Foreground="{DynamicResource PrototypeAccentTextBrush}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Text="{DynamicResource Loc.Agents.GuideWindowTitle}" FontSize="17" FontWeight="SemiBold" />
+                    <TextBlock Text="{DynamicResource Loc.Agents.GuideSubtitle}" Classes="muted" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="breadcrumb" Click="CloseClicked" IsCancel="True"
+                        ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"
+                        AutomationProperties.Name="{DynamicResource Loc.Settings.CloseName}">
+                    <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Provider Selector -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="20,14,20,0">
+            <Button x:Name="CodexTabButton" Classes="guideTab active" Click="CodexTabClicked">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:RuntimeBrandLogo Runtime="Codex" Width="16" Height="16" />
+                    <TextBlock Text="{DynamicResource Loc.Agents.Codex}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="GeminiTabButton" Classes="guideTab" Click="GeminiTabClicked">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:RuntimeBrandLogo Runtime="Gemini" Width="16" Height="16" />
+                    <TextBlock Text="{DynamicResource Loc.Agents.Gemini}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="ClaudeTabButton" Classes="guideTab" Click="ClaudeTabClicked">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:RuntimeBrandLogo Runtime="ClaudeCode" Width="16" Height="16" />
+                    <TextBlock Text="{DynamicResource Loc.Agents.ClaudeCode}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+
+        <!-- Body -->
+        <ScrollViewer Grid.Row="2" Margin="20,14,20,10" HorizontalScrollBarVisibility="Disabled">
+            <Grid>
+                <!-- Codex Guide -->
+                <StackPanel x:Name="CodexGuidePanel" Spacing="12">
+                    <Border Classes="panel">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Classes="stepBadge">
+                                <TextBlock Text="1" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeAccentTextBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="8">
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideCodexStep1Title}" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideCodexStep1Body}" Classes="muted" TextWrapping="Wrap" />
+                                <Button Classes="breadcrumb" HorizontalAlignment="Left" Tag="https://developers.openai.com/codex" Click="OpenDocsClicked">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <TextBlock Text="{DynamicResource Loc.Agents.OpenDocs}" />
+                                        <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Classes="panel">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Classes="stepBadge">
+                                <TextBlock Text="2" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeAccentTextBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="8">
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideCodexStep2Title}" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideCodexStep2Body}" Classes="muted" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Classes="panel">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Classes="stepBadge">
+                                <TextBlock Text="3" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeAccentTextBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="8">
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideCodexStep3Title}" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideCodexStep3Body}" Classes="muted" TextWrapping="Wrap" />
+                                <Border Classes="commandBox">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <SelectableTextBlock Text="DEVAGENTS_CODEX_EXECUTABLE" FontFamily="Consolas, Courier New, monospace"
+                                                             FontSize="13" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Classes="breadcrumb" Tag="DEVAGENTS_CODEX_EXECUTABLE" Click="CopyCommandClicked"
+                                                ToolTip.Tip="{DynamicResource Loc.Connection.CopyCode}">
+                                            <icons:MaterialIcon Kind="ContentCopy" Width="16" Height="16" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <!-- Gemini (Antigravity CLI) Guide -->
+                <StackPanel x:Name="GeminiGuidePanel" Spacing="12" IsVisible="False">
+                    <Border Classes="panel">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Classes="stepBadge">
+                                <TextBlock Text="1" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeAccentTextBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="8">
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep1Title}" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep1Body}" Classes="muted" TextWrapping="Wrap" />
+                                <TextBlock Text="Windows (PowerShell)" FontSize="12" FontWeight="SemiBold" />
+                                <Border Classes="commandBox">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <SelectableTextBlock Text="irm https://antigravity.google/cli/install.ps1 | iex"
+                                                             FontFamily="Consolas, Courier New, monospace" FontSize="13" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Classes="breadcrumb"
+                                                Tag="irm https://antigravity.google/cli/install.ps1 | iex"
+                                                Click="CopyCommandClicked"
+                                                ToolTip.Tip="{DynamicResource Loc.Connection.CopyCode}">
+                                            <icons:MaterialIcon Kind="ContentCopy" Width="16" Height="16" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="macOS / Linux" FontSize="12" FontWeight="SemiBold" />
+                                <Border Classes="commandBox">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <SelectableTextBlock Text="curl -fsSL https://antigravity.google/cli/install.sh | bash"
+                                                             FontFamily="Consolas, Courier New, monospace" FontSize="13" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Classes="breadcrumb"
+                                                Tag="curl -fsSL https://antigravity.google/cli/install.sh | bash"
+                                                Click="CopyCommandClicked"
+                                                ToolTip.Tip="{DynamicResource Loc.Connection.CopyCode}">
+                                            <icons:MaterialIcon Kind="ContentCopy" Width="16" Height="16" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                                <Button Classes="breadcrumb" HorizontalAlignment="Left" Tag="https://antigravity.google/docs/cli/reference" Click="OpenDocsClicked">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <TextBlock Text="{DynamicResource Loc.Agents.OpenDocs}" />
+                                        <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Classes="panel">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Classes="stepBadge">
+                                <TextBlock Text="2" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeAccentTextBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="8">
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep2Title}" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep2Body}" Classes="muted" TextWrapping="Wrap" />
+                                <Border Classes="commandBox">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <SelectableTextBlock Text="agy login" FontFamily="Consolas, Courier New, monospace"
+                                                             FontSize="13" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Classes="breadcrumb" Tag="agy login" Click="CopyCommandClicked"
+                                                ToolTip.Tip="{DynamicResource Loc.Connection.CopyCode}">
+                                            <icons:MaterialIcon Kind="ContentCopy" Width="16" Height="16" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Classes="panel">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Classes="stepBadge">
+                                <TextBlock Text="3" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeAccentTextBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="8">
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep3Title}" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep3Body}" Classes="muted" TextWrapping="Wrap" />
+                                <Border Classes="commandBox">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <SelectableTextBlock Text="agy usage --json" FontFamily="Consolas, Courier New, monospace"
+                                                             FontSize="13" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Classes="breadcrumb" Tag="agy usage --json" Click="CopyCommandClicked"
+                                                ToolTip.Tip="{DynamicResource Loc.Connection.CopyCode}">
+                                            <icons:MaterialIcon Kind="ContentCopy" Width="16" Height="16" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <!-- Claude Code Guide -->
+                <StackPanel x:Name="ClaudeGuidePanel" Spacing="12" IsVisible="False">
+                    <Border Classes="panel">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{DynamicResource Loc.Agents.ClaudeSetupTitle}" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock Text="{DynamicResource Loc.Agents.ClaudeSetupSteps}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <Border Grid.Row="3" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="0,1,0,0"
+                Background="{DynamicResource PrototypePanelBrush}" Padding="20,12">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="CopiedStatusText" Text="{DynamicResource Loc.Agents.Copied}"
+                           Foreground="{DynamicResource PrototypeConnectionSuccessBrush}"
+                           FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="False" />
+                <Button Grid.Column="1" Classes="primary" Content="{DynamicResource Loc.Common.Close}" Click="CloseClicked" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -48,8 +48,14 @@ public sealed partial class GeminiAgentRuntime(
         }
     }
 
-    public async Task<RuntimeSnapshot> InspectAsync(
+    public Task<RuntimeSnapshot> InspectAsync(
         string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+    {
+        return InspectAsync(workingDirectory, credentialVariable, null, cancellationToken);
+    }
+
+    public async Task<RuntimeSnapshot> InspectAsync(
+        string workingDirectory, string? credentialVariable, string? profileDirectory, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -61,21 +67,30 @@ public sealed partial class GeminiAgentRuntime(
         catch (Exception exception) when (IsMissingExecutable(exception))
         {
             return Unavailable(RuntimeConnection.MissingRuntime,
-                "Antigravity CLI (agy) or Gemini CLI was not found. Click ? for setup instructions, then refresh.");
+                "Antigravity CLI (agy) or Gemini CLI was not found. Click Setup guide for instructions, then refresh.");
         }
 
-        var configDirectory = GeminiInstallation.ResolveConfigDirectory(options.ConfigDirectoryOverride);
+        var configDirectory = GeminiInstallation.ResolveConfigDirectory(
+            string.IsNullOrWhiteSpace(profileDirectory) ? options.ConfigDirectoryOverride : profileDirectory);
         if (resolved.IsAntigravityCli)
         {
-            return await InspectAntigravityAsync(resolved.Path, configDirectory, workingDirectory, credentialVariable, timeout.Token)
+            return await InspectAntigravityAsync(
+                    resolved.Path, configDirectory, workingDirectory, credentialVariable, profileDirectory, timeout.Token)
                 .ConfigureAwait(false);
         }
 
-        return await InspectLegacyGeminiAsync(resolved.Path, configDirectory, workingDirectory, credentialVariable, timeout.Token)
+        return await InspectLegacyGeminiAsync(
+                resolved.Path, configDirectory, workingDirectory, credentialVariable, profileDirectory, timeout.Token)
             .ConfigureAwait(false);
     }
 
-    public async Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
+    public Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
+    {
+        return SignInAsync(browser, null, cancellationToken);
+    }
+
+    public async Task<RuntimeSnapshot> SignInAsync(
+        IProgress<Uri> browser, string? profileDirectory, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(browser);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -88,7 +103,7 @@ public sealed partial class GeminiAgentRuntime(
         catch (Exception exception) when (IsMissingExecutable(exception))
         {
             return Unavailable(RuntimeConnection.MissingRuntime,
-                "Antigravity CLI (agy) or Gemini CLI was not found. Click ? for setup instructions, then refresh.");
+                "Antigravity CLI (agy) or Gemini CLI was not found. Click Setup guide for instructions, then refresh.");
         }
 
         try
@@ -96,7 +111,7 @@ public sealed partial class GeminiAgentRuntime(
             IReadOnlyList<string> args = resolved.IsAntigravityCli
                 ? [.. options.PrefixArguments, "login",]
                 : [.. options.PrefixArguments,];
-            var startInfo = CreateStartInfo(resolved.Path, args, Environment.CurrentDirectory, null);
+            var startInfo = CreateStartInfo(resolved.Path, args, Environment.CurrentDirectory, null, profileDirectory);
             using var process = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Could not start Gemini CLI for sign-in.");
             var reported = false;
@@ -121,7 +136,7 @@ public sealed partial class GeminiAgentRuntime(
             var stderrTask = ReadLinesAsync(process.StandardError, ScanLine, timeout.Token);
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
             await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
-            return await InspectAsync(Environment.CurrentDirectory, null, timeout.Token).ConfigureAwait(false);
+            return await InspectAsync(Environment.CurrentDirectory, null, profileDirectory, timeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -145,7 +160,8 @@ public sealed partial class GeminiAgentRuntime(
         string? tempSchemaPath = null;
         try
         {
-            var snapshot = await InspectAsync(request.WorkingDirectory, request.CredentialVariable, timeout.Token)
+            var snapshot = await InspectAsync(
+                    request.WorkingDirectory, request.CredentialVariable, request.ProfileDirectory, timeout.Token)
                 .ConfigureAwait(false);
             var policyError = RuntimeDispatchPolicy.Evaluate(snapshot, request.Preference, request.IsInteractive);
             if (snapshot.AccountKey != request.AccountKey || policyError is not null)
@@ -203,7 +219,7 @@ public sealed partial class GeminiAgentRuntime(
             }
 
             var processResult = await RunProcessAsync(resolved.Path, args, request.WorkingDirectory,
-                request.CredentialVariable, timeout.Token).ConfigureAwait(false);
+                request.CredentialVariable, request.ProfileDirectory, timeout.Token).ConfigureAwait(false);
             var runResult = GeminiUsageMapping.ParseHeadlessResult(
                 processResult.Stdout, processResult.Stderr, processResult.ExitCode, request.Preference);
             if (!string.IsNullOrWhiteSpace(runResult.FinalResponse))
@@ -243,7 +259,7 @@ public sealed partial class GeminiAgentRuntime(
 
     private async Task<RuntimeSnapshot> InspectAntigravityAsync(
         string executable, string configDirectory, string workingDirectory, string? credentialVariable,
-        CancellationToken cancellationToken)
+        string? profileDirectory, CancellationToken cancellationToken)
     {
         if (GeminiUsageMapping.IsAgyMeteredProviderConfigured(configDirectory))
         {
@@ -255,12 +271,12 @@ public sealed partial class GeminiAgentRuntime(
         try
         {
             loginStatus = await RunProcessAsync(executable, [.. options.PrefixArguments, "login", "--status",],
-                workingDirectory, credentialVariable, cancellationToken).ConfigureAwait(false);
+                workingDirectory, credentialVariable, profileDirectory, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsMissingExecutable(exception))
         {
             return Unavailable(RuntimeConnection.MissingRuntime,
-                "Antigravity CLI (agy) was not found. Click ? for setup instructions, then refresh.");
+                "Antigravity CLI (agy) or Gemini CLI was not found. Click Setup guide for instructions, then refresh.");
         }
         catch (Exception exception) when (IsExecutionFailure(exception))
         {
@@ -283,7 +299,7 @@ public sealed partial class GeminiAgentRuntime(
         try
         {
             var usageResult = await RunProcessAsync(executable, [.. options.PrefixArguments, "usage", "--json",],
-                workingDirectory, credentialVariable, cancellationToken).ConfigureAwait(false);
+                workingDirectory, credentialVariable, profileDirectory, cancellationToken).ConfigureAwait(false);
             if (usageResult.ExitCode == 0 && !string.IsNullOrWhiteSpace(usageResult.Stdout))
             {
                 usageSnapshot = GeminiUsageMapping.MapAgyUsage(usageResult.Stdout, now);
@@ -298,7 +314,7 @@ public sealed partial class GeminiAgentRuntime(
         try
         {
             var modelsResult = await RunProcessAsync(executable, [.. options.PrefixArguments, "models",],
-                workingDirectory, credentialVariable, cancellationToken).ConfigureAwait(false);
+                workingDirectory, credentialVariable, profileDirectory, cancellationToken).ConfigureAwait(false);
             if (modelsResult.ExitCode == 0)
             {
                 var parsedModels = GeminiUsageMapping.ParseAgyModels(modelsResult.Stdout);
@@ -323,13 +339,13 @@ public sealed partial class GeminiAgentRuntime(
 
     private async Task<RuntimeSnapshot> InspectLegacyGeminiAsync(
         string executable, string configDirectory, string workingDirectory, string? credentialVariable,
-        CancellationToken cancellationToken)
+        string? profileDirectory, CancellationToken cancellationToken)
     {
         var auth = GeminiUsageMapping.ReadAuthState(configDirectory);
         if (auth.IsMetered)
         {
             return Unavailable(RuntimeConnection.UnsupportedAuthentication,
-                "Google account sign-in is required. Metered API-key and Vertex billing are not used.");
+                "Google account sign-in is required. Metered API-key and Vertex billing is not used.");
         }
 
         if (!auth.HasOAuthSession)
@@ -340,7 +356,7 @@ public sealed partial class GeminiAgentRuntime(
         try
         {
             var probe = await RunProcessAsync(executable, [.. options.PrefixArguments, "--version",], workingDirectory,
-                credentialVariable, cancellationToken).ConfigureAwait(false);
+                credentialVariable, profileDirectory, cancellationToken).ConfigureAwait(false);
             if (probe.ExitCode != 0)
             {
                 return Unavailable(RuntimeConnection.Failed, "Gemini CLI failed to respond.");
@@ -349,7 +365,7 @@ public sealed partial class GeminiAgentRuntime(
         catch (Exception exception) when (IsMissingExecutable(exception))
         {
             return Unavailable(RuntimeConnection.MissingRuntime,
-                "Antigravity CLI (agy) or Gemini CLI was not found. Click ? for setup instructions, then refresh.");
+                "Antigravity CLI (agy) or Gemini CLI was not found. Click Setup guide for instructions, then refresh.");
         }
         catch (Exception exception) when (IsExecutionFailure(exception))
         {
@@ -388,7 +404,8 @@ public sealed partial class GeminiAgentRuntime(
     }
 
     private static ProcessStartInfo CreateStartInfo(
-        string executable, IReadOnlyList<string> args, string workingDirectory, string? credentialVariable)
+        string executable, IReadOnlyList<string> args, string workingDirectory, string? credentialVariable,
+        string? profileDirectory = null)
     {
         var startInfo = new ProcessStartInfo(executable)
         {
@@ -417,14 +434,22 @@ public sealed partial class GeminiAgentRuntime(
             startInfo.Environment[credentialVariable] = "";
         }
 
+        if (!string.IsNullOrWhiteSpace(profileDirectory))
+        {
+            Directory.CreateDirectory(profileDirectory);
+            startInfo.Environment["GEMINI_CLI_HOME"] = profileDirectory;
+            startInfo.Environment["XDG_CONFIG_HOME"] = profileDirectory;
+            startInfo.Environment["AGY_CONFIG_DIR"] = Path.Combine(profileDirectory, "antigravity-cli");
+        }
+
         return startInfo;
     }
 
     private static async Task<(int ExitCode, string Stdout, string Stderr)> RunProcessAsync(
         string executable, IReadOnlyList<string> args, string workingDirectory, string? credentialVariable,
-        CancellationToken cancellationToken)
+        string? profileDirectory, CancellationToken cancellationToken)
     {
-        var startInfo = CreateStartInfo(executable, args, workingDirectory, credentialVariable);
+        var startInfo = CreateStartInfo(executable, args, workingDirectory, credentialVariable, profileDirectory);
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Could not start Gemini CLI.");
         var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
