@@ -432,7 +432,7 @@
                 <Button x:Name="RuntimeUsageButton" Grid.Column="2" Classes="breadcrumb usageIndicator"
                         AutomationProperties.Name="{DynamicResource Loc.StatusBar.SubscriptionUsage}"
                         VerticalAlignment="Center">
-                    <Grid>
+                    <Grid Height="24">
                         <ItemsControl x:Name="RuntimeUsageBar"
                                       ItemsSource="{Binding RuntimeUsageIndicatorGroups}"
                                       IsVisible="{Binding HasConnectedRuntimeIndicators}"
