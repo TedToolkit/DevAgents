@@ -328,6 +328,19 @@ internal sealed class DesktopUsageRingTests
 
         await Assert.That(popupSections[3].IndicatorState).IsEqualTo(UsageIndicatorState.Unavailable);
         await Assert.That(popupSections[3].HasEmptyMessage).IsTrue();
+        await Assert.That(popupSections[3].ProfileId).IsEqualTo(unavailableRegistered.ProfileId);
+        await Assert.That(popupSections[3].CanReconnect).IsTrue();
+        await Assert.That(popupSections[3].ShowOpenSettingsAction).IsFalse();
+
+        var missingRegistered = unavailableRegistered with
+        {
+            Connection = RuntimeConnection.MissingRuntime,
+            Diagnostic = "Antigravity CLI (agy) was not found.",
+        };
+        var missingPopup = RuntimeUsagePresenter.BuildPopupSections([missingRegistered,], now);
+        await Assert.That(missingPopup.Count).IsEqualTo(1);
+        await Assert.That(missingPopup[0].CanReconnect).IsFalse();
+        await Assert.That(missingPopup[0].ShowOpenSettingsAction).IsTrue();
 
         var geminiMultiPoolCredits = new RuntimeSnapshot(
             RuntimeKind.Gemini,

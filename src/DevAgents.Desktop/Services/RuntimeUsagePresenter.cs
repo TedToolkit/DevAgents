@@ -197,6 +197,8 @@ internal static class RuntimeUsagePresenter
             if (snapshot.Connection != RuntimeConnection.Connected)
             {
                 var connectionLabel = FormatConnectionLabel(snapshot);
+                var canReconnect = snapshot.ProfileId is { } id && id != Guid.Empty
+                    && snapshot.Connection is RuntimeConnection.SignInRequired or RuntimeConnection.Failed;
                 sections.Add(new(
                     snapshot.Runtime,
                     title,
@@ -204,7 +206,9 @@ internal static class RuntimeUsagePresenter
                     [],
                     snapshot.Diagnostic ?? connectionLabel,
                     UsageIndicatorState.Unavailable,
-                    connectionLabel));
+                    connectionLabel,
+                    ProfileId: snapshot.ProfileId,
+                    CanReconnect: canReconnect));
                 continue;
             }
 
@@ -213,7 +217,7 @@ internal static class RuntimeUsagePresenter
             if (snapshot.Usage.Windows.Count == 0)
             {
                 var emptyState = ResolveUsageState(snapshot.Usage, snapshot.Usage.Windows, isMultiBucket: false);
-                var emptyBadge = FormatAbnormalStatusBadge(emptyState);
+                var emptyBadge = FormatStatusBadge(emptyState, includeNormal: false);
                 sections.Add(new(
                     snapshot.Runtime,
                     title,
@@ -251,12 +255,12 @@ internal static class RuntimeUsagePresenter
                 var brandRuntime = isMultiBucket
                     ? ResolveBucketBrandRuntime(snapshot.Runtime, bucket.Key, firstWindowName)
                     : (RuntimeKind?)null;
-                var groupBadge = showGroupBadges ? FormatPoolStatusBadge(bucketState) : null;
+                var groupBadge = showGroupBadges ? FormatStatusBadge(bucketState, includeNormal: true) : null;
                 groups.Add(new(groupTitle, rows, brandRuntime, bucketState, groupBadge));
             }
 
             var sectionState = isMultiBucket ? UsageIndicatorState.Normal : bucketStates[0];
-            var statusBadge = isMultiBucket ? null : FormatAbnormalStatusBadge(sectionState);
+            var statusBadge = isMultiBucket ? null : FormatStatusBadge(sectionState, includeNormal: false);
 
             sections.Add(new(
                 snapshot.Runtime,
@@ -354,23 +358,14 @@ internal static class RuntimeUsagePresenter
             : UsageIndicatorState.Exhausted;
     }
 
-    private static string? FormatAbnormalStatusBadge(UsageIndicatorState state)
+    private static string? FormatStatusBadge(UsageIndicatorState state, bool includeNormal)
     {
         return state switch
         {
             UsageIndicatorState.UsingCredits => Localization.Agents.UsingCredits,
             UsageIndicatorState.Exhausted => Localization.Agents.LimitReached,
+            UsageIndicatorState.Normal when includeNormal => Localization.Common.Available,
             _ => null,
-        };
-    }
-
-    private static string FormatPoolStatusBadge(UsageIndicatorState state)
-    {
-        return state switch
-        {
-            UsageIndicatorState.UsingCredits => Localization.Agents.UsingCredits,
-            UsageIndicatorState.Exhausted => Localization.Agents.LimitReached,
-            _ => Localization.Common.Available,
         };
     }
 

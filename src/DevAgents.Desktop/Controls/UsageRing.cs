@@ -26,6 +26,40 @@ internal sealed class UsageRing : Control
 
     private const double LOWER_SPAN_DEGREES = 240.0 - (SPLIT_HALF_GAP_DEGREES * 2.0);
 
+    private static readonly DashStyle _unavailableDashStyle = new([2.4, 2.2,], 0);
+
+    private static readonly Pen _whiteGlyphPen = new(Brushes.White, 1.25, lineCap: PenLineCap.Round);
+
+    private static readonly SolidColorBrush _darkTrackBrush = new(Color.FromArgb(88, 174, 187, 208));
+
+    private static readonly SolidColorBrush _lightTrackBrush = new(Color.FromArgb(72, 101, 117, 139));
+
+    private static readonly SolidColorBrush _darkUnavailableBrush = new(Color.FromArgb(145, 174, 187, 208));
+
+    private static readonly SolidColorBrush _lightUnavailableBrush = new(Color.FromArgb(150, 101, 117, 139));
+
+    private static readonly SolidColorBrush _darkWashBrush = new(Color.FromArgb(20, 248, 113, 113));
+
+    private static readonly SolidColorBrush _lightWashBrush = new(Color.FromArgb(18, 220, 38, 38));
+
+    private static readonly SolidColorBrush _darkCreditsTrackBrush = new(Color.FromArgb(72, 167, 139, 250));
+
+    private static readonly SolidColorBrush _lightCreditsTrackBrush = new(Color.FromArgb(64, 124, 58, 237));
+
+    private static readonly SolidColorBrush _darkCutoutBrush = new(Color.FromRgb(22, 27, 34));
+
+    private static readonly SolidColorBrush _lightCutoutBrush = new(Color.FromRgb(248, 250, 252));
+
+    private static readonly SolidColorBrush _darkCreditsBadgeBrush = new(Color.FromRgb(139, 92, 246));
+
+    private static readonly SolidColorBrush _lightCreditsBadgeBrush = new(Color.FromRgb(124, 58, 237));
+
+    private static readonly SolidColorBrush _exhaustedBadgeBrush = new(Color.FromRgb(220, 38, 38));
+
+    private static readonly SolidColorBrush _darkUnavailableBadgeBrush = new(Color.FromRgb(245, 158, 11));
+
+    private static readonly SolidColorBrush _lightUnavailableBadgeBrush = new(Color.FromRgb(217, 119, 6));
+
     public static readonly StyledProperty<bool> IsSplitProperty =
         AvaloniaProperty.Register<UsageRing, bool>(nameof(IsSplit));
 
@@ -180,17 +214,16 @@ internal sealed class UsageRing : Control
 
         var center = new Point(Bounds.Width / 2.0, Bounds.Height / 2.0);
         var isDark = ActualThemeVariant == ThemeVariant.Dark;
-        var trackBrush = TrackBrush ?? new SolidColorBrush(isDark ? Color.FromArgb(88, 174, 187, 208) : Color.FromArgb(72, 101, 117, 139));
+        var trackBrush = TrackBrush ?? (isDark ? _darkTrackBrush : _lightTrackBrush);
         var trackPen = new Pen(trackBrush, thickness, lineCap: PenLineCap.Round);
         var fillOpacity = IsStale ? 0.65 : 1.0;
 
         if (State == UsageIndicatorState.Unavailable)
         {
-            var unavailableColor = isDark ? Color.FromArgb(145, 174, 187, 208) : Color.FromArgb(150, 101, 117, 139);
             var dashedPen = new Pen(
-                new SolidColorBrush(unavailableColor),
+                isDark ? _darkUnavailableBrush : _lightUnavailableBrush,
                 thickness,
-                dashStyle: new DashStyle([2.4, 2.2,], 0),
+                dashStyle: _unavailableDashStyle,
                 lineCap: PenLineCap.Round);
             context.DrawEllipse(null, dashedPen, center, radius, radius);
             if (diameter >= 19.0)
@@ -227,9 +260,8 @@ internal sealed class UsageRing : Control
     {
         if (State == UsageIndicatorState.Exhausted)
         {
-            var washColor = isDark ? Color.FromArgb(20, 248, 113, 113) : Color.FromArgb(18, 220, 38, 38);
             var depletedPen = CreateDepletedTrackPen(thickness, isDark, fillOpacity);
-            context.DrawEllipse(new SolidColorBrush(washColor), depletedPen, center, radius, radius);
+            context.DrawEllipse(isDark ? _darkWashBrush : _lightWashBrush, depletedPen, center, radius, radius);
             if (IsConnected && PrimaryPercent is > 0.05)
             {
                 var clamped = Math.Clamp(PrimaryPercent.Value, 0, 100);
@@ -275,8 +307,7 @@ internal sealed class UsageRing : Control
         var thickness = normalTrackPen.Thickness;
         if (State == UsageIndicatorState.UsingCredits && (!IsConnected || remainingPercent is null or <= 0.05))
         {
-            var creditsTrackColor = isDark ? Color.FromArgb(72, 167, 139, 250) : Color.FromArgb(64, 124, 58, 237);
-            var creditsTrackPen = new Pen(new SolidColorBrush(creditsTrackColor), thickness, lineCap: PenLineCap.Round);
+            var creditsTrackPen = new Pen(isDark ? _darkCreditsTrackBrush : _lightCreditsTrackBrush, thickness, lineCap: PenLineCap.Round);
             var creditsPen = CreateCreditsPen(thickness, isDark, fillOpacity);
             DrawArc(context, creditsTrackPen, center, radius, startDegrees, sweepDegrees);
             DrawArc(context, creditsPen, center, radius, startDegrees, sweepDegrees);
@@ -312,31 +343,43 @@ internal sealed class UsageRing : Control
     {
         const double badgeRadius = 3.8;
         var badgeCenter = new Point(Bounds.Width - badgeRadius - 0.3, Bounds.Height - badgeRadius - 0.3);
-        var cutoutBrush = new SolidColorBrush(isDark ? Color.FromRgb(22, 27, 34) : Color.FromRgb(248, 250, 252));
-        var badgeColor = state switch
+        var cutoutBrush = isDark ? _darkCutoutBrush : _lightCutoutBrush;
+        IBrush? badgeBrush = state switch
         {
-            UsageIndicatorState.UsingCredits => isDark ? Color.FromRgb(139, 92, 246) : Color.FromRgb(124, 58, 237),
-            UsageIndicatorState.Exhausted => isDark ? Color.FromRgb(220, 38, 38) : Color.FromRgb(220, 38, 38),
-            UsageIndicatorState.Unavailable => isDark ? Color.FromRgb(245, 158, 11) : Color.FromRgb(217, 119, 6),
-            _ => Colors.Transparent,
+            UsageIndicatorState.UsingCredits => isDark ? _darkCreditsBadgeBrush : _lightCreditsBadgeBrush,
+            UsageIndicatorState.Exhausted => _exhaustedBadgeBrush,
+            UsageIndicatorState.Unavailable => isDark ? _darkUnavailableBadgeBrush : _lightUnavailableBadgeBrush,
+            _ => null,
         };
 
-        context.DrawEllipse(new SolidColorBrush(badgeColor), new Pen(cutoutBrush, 1.3), badgeCenter, badgeRadius, badgeRadius);
+        if (badgeBrush is null)
+        {
+            return;
+        }
 
-        var glyphPen = new Pen(Brushes.White, 1.25, lineCap: PenLineCap.Round);
+        context.DrawEllipse(badgeBrush, new Pen(cutoutBrush, 1.3), badgeCenter, badgeRadius, badgeRadius);
+
         switch (state)
         {
             case UsageIndicatorState.UsingCredits:
-                context.DrawLine(glyphPen, new Point(badgeCenter.X - 1.8, badgeCenter.Y), new Point(badgeCenter.X + 1.8, badgeCenter.Y));
-                context.DrawLine(glyphPen, new Point(badgeCenter.X, badgeCenter.Y - 1.8), new Point(badgeCenter.X, badgeCenter.Y + 1.8));
+                context.DrawLine(_whiteGlyphPen,
+                    new Point(badgeCenter.X - 1.8, badgeCenter.Y),
+                    new Point(badgeCenter.X + 1.8, badgeCenter.Y));
+                context.DrawLine(_whiteGlyphPen,
+                    new Point(badgeCenter.X, badgeCenter.Y - 1.8),
+                    new Point(badgeCenter.X, badgeCenter.Y + 1.8));
                 break;
 
             case UsageIndicatorState.Exhausted:
-                context.DrawLine(glyphPen, new Point(badgeCenter.X - 1.8, badgeCenter.Y), new Point(badgeCenter.X + 1.8, badgeCenter.Y));
+                context.DrawLine(_whiteGlyphPen,
+                    new Point(badgeCenter.X - 1.8, badgeCenter.Y),
+                    new Point(badgeCenter.X + 1.8, badgeCenter.Y));
                 break;
 
             case UsageIndicatorState.Unavailable:
-                context.DrawLine(glyphPen, new Point(badgeCenter.X, badgeCenter.Y - 1.9), new Point(badgeCenter.X, badgeCenter.Y + 0.3));
+                context.DrawLine(_whiteGlyphPen,
+                    new Point(badgeCenter.X, badgeCenter.Y - 1.9),
+                    new Point(badgeCenter.X, badgeCenter.Y + 0.3));
                 context.DrawEllipse(Brushes.White, null, new Point(badgeCenter.X, badgeCenter.Y + 1.7), 0.7, 0.7);
                 break;
         }

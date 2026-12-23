@@ -17,7 +17,9 @@ internal sealed record RuntimeUsagePopupSection(
     string? EmptyMessage,
     UsageIndicatorState IndicatorState = UsageIndicatorState.Normal,
     string? StatusBadge = null,
-    RuntimeUsagePopupCredits? Credits = null)
+    RuntimeUsagePopupCredits? Credits = null,
+    Guid? ProfileId = null,
+    bool CanReconnect = false)
 {
     public bool HasAccountSubtitle
     {
@@ -64,6 +66,14 @@ internal sealed record RuntimeUsagePopupSection(
         get
         {
             return IndicatorState == UsageIndicatorState.Unavailable;
+        }
+    }
+
+    public bool ShowOpenSettingsAction
+    {
+        get
+        {
+            return IsUnavailable && !CanReconnect;
         }
     }
 

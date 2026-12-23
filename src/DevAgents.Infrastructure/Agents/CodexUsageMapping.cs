@@ -42,11 +42,12 @@ internal static class CodexUsageMapping
         RuntimeCredits? credits = null;
         if (result.RateLimitsByLimitId is { Count: > 0, } mapped)
         {
-            paidExcluded &= mapped.TryGetValue("codex", out var primary) && HasZeroSpendCap(primary)
+            var hasPrimary = mapped.TryGetValue("codex", out var primary);
+            paidExcluded &= hasPrimary && HasZeroSpendCap(primary)
                 && !mapped.Values.Any(bucket => HasConflictingPaidEvidence(bucket));
-            if (mapped.TryGetValue("codex", out var primaryBucket))
+            if (hasPrimary)
             {
-                credits = ReadCredits(primaryBucket);
+                credits = ReadCredits(primary);
             }
         }
 
@@ -140,13 +141,7 @@ internal static class CodexUsageMapping
 
     private static bool IsZero(in JsonElement amount)
     {
-        return amount.ValueKind switch
-        {
-            JsonValueKind.Number => amount.TryGetDecimal(out var number) && number == 0,
-            JsonValueKind.String => decimal.TryParse(amount.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number)
-                && number == 0,
-            _ => false,
-        };
+        return TryReadDecimal(amount) == 0m;
     }
 
     private static void AddWindows(List<UsageWindow> windows, string bucket, in JsonElement value)

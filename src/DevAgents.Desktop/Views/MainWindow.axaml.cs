@@ -297,6 +297,19 @@ internal sealed partial class MainWindow : SukiWindow
         ShowSettings(viewModel, RuntimeSettingsSection.Ai);
     }
 
+    private void ReconnectFromUsageFlyout(object? sender, RoutedEventArgs args)
+    {
+        RuntimeUsageButton.Flyout?.Hide();
+        if (sender is not Button { DataContext: RuntimeUsagePopupSection { ProfileId: { } profileId, CanReconnect: true, }, }
+            || DataContext is not WorkspaceViewModel viewModel
+            || !viewModel.ReconnectAiProfileCommand.CanExecute(profileId))
+        {
+            return;
+        }
+
+        viewModel.ReconnectAiProfileCommand.Execute(profileId);
+    }
+
     private void OpenConnections(object? sender, EventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel)
