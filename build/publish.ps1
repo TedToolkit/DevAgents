@@ -34,9 +34,16 @@ $licenses = @((Join-Path $repository 'COPYING'), (Join-Path $repository 'COPYING
 $archSuffix = $RuntimeIdentifier.Split('-', 2)[1]
 
 function Test-ApplicationVersion([string] $Executable) {
-    $actualVersion = & $Executable --version
-    if ($LASTEXITCODE -ne 0 -or $actualVersion -ne $Version) {
-        throw "Published executable reported '$actualVersion', expected '$Version'."
+    $previousExtractionDirectory = $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR
+    $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $stage ([guid]::NewGuid().ToString('N'))
+    try {
+        $actualVersion = & $Executable --version
+        if ($LASTEXITCODE -ne 0 -or $actualVersion -ne $Version) {
+            throw "Published executable reported '$actualVersion', expected '$Version'."
+        }
+    }
+    finally {
+        $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $previousExtractionDirectory
     }
 }
 
@@ -44,8 +51,11 @@ function Test-ApplicationVersion([string] $Executable) {
 try {
     Push-Location -LiteralPath $repository
     try {
+        $singleFile = if ($IsMacOS) { 'true' } else { 'false' }
+        $includeNative = if ($IsMacOS) { 'true' } else { 'false' }
         dotnet publish $project -c Release -r $RuntimeIdentifier --self-contained true `
-            -p:PublishSingleFile=false -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false `
+            -p:PublishSingleFile=$singleFile -p:IncludeNativeLibrariesForSelfExtract=$includeNative `
+            -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false `
             "-p:Version=$Version" -o $publish
         if ($LASTEXITCODE -ne 0) {
             throw "dotnet publish failed with exit code $LASTEXITCODE."
@@ -140,7 +150,7 @@ try {
         [void][IO.Directory]::CreateDirectory($macOsDir)
         [void][IO.Directory]::CreateDirectory($resourcesDir)
 
-        Copy-Item -Path (Join-Path $publish '*') -Destination $macOsDir -Recurse
+        Copy-Item -LiteralPath (Join-Path $publish 'DevAgents') -Destination (Join-Path $macOsDir 'DevAgents')
         Copy-Item -LiteralPath $licenses -Destination $resourcesDir
         $executable = Join-Path $macOsDir 'DevAgents'
         chmod +x $executable

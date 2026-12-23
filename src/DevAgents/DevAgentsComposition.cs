@@ -87,8 +87,21 @@ internal static class DevAgentsComposition
 
     private static IConfigurationRoot LoadConfiguration()
     {
-        return new ConfigurationBuilder()
-            .SetBasePath(AppContext.BaseDirectory)
+        var builder = new ConfigurationBuilder()
+            .SetBasePath(AppContext.BaseDirectory);
+        var assembly = typeof(DevAgentsComposition).Assembly;
+        var resourceName = assembly.GetManifestResourceNames()
+            .FirstOrDefault(name => name.EndsWith("appsettings.json", StringComparison.Ordinal));
+        if (resourceName is not null)
+        {
+            using var stream = assembly.GetManifestResourceStream(resourceName);
+            if (stream is not null)
+            {
+                builder.AddJsonStream(stream);
+            }
+        }
+
+        return builder
             .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
             .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
             .AddEnvironmentVariables("DEVAGENTS__")
