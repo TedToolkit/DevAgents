@@ -395,6 +395,13 @@ internal sealed class PopupCoordinatorTests
                 var labels = branch.Items.OfType<MenuItem>().Select(item => item.Header).OfType<TextBlock>()
                     .Where(text => text.Text?.StartsWith("Issue ", StringComparison.Ordinal) == true).Select(text => text.Text!).ToArray();
                 await Assert.That(labels).IsEquivalentTo(Enumerable.Range(10, 9).Select(index => $"Issue {index}"));
+                search.Text = " ";
+                Dispatcher.UIThread.RunJobs();
+                search.Text = "";
+                Dispatcher.UIThread.RunJobs();
+                var unchangedLabels = branch.Items.OfType<MenuItem>().Select(item => item.Header).OfType<TextBlock>()
+                    .Where(text => text.Text?.StartsWith("Issue ", StringComparison.Ordinal) == true).Select(text => text.Text!).ToArray();
+                await Assert.That(unchangedLabels).IsEquivalentTo(labels);
                 ClickControl(window, search);
                 window.KeyTextInput("Issue 17");
                 Dispatcher.UIThread.RunJobs();
@@ -437,7 +444,9 @@ internal sealed class PopupCoordinatorTests
 
     private static void ClickControl(Window window, Control control)
     {
-        var point = control.TranslatePoint(new Point(12, control.Bounds.Height / 2), window)!.Value;
+        window.UpdateLayout();
+        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(point);
         window.MouseDown(point, MouseButton.Left);
         window.MouseUp(point, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();

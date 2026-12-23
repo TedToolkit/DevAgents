@@ -88,6 +88,7 @@ internal sealed class BreadcrumbMenu
         var page = 0;
         var matches = choices;
         var searchGeneration = 0;
+        var currentQuery = "";
 
         void Render()
         {
@@ -129,8 +130,14 @@ internal sealed class BreadcrumbMenu
         };
         search.TextChanged += async (_, _) =>
         {
-            var generation = ++searchGeneration;
             var query = search.Text?.Trim() ?? "";
+            if (query == currentQuery)
+            {
+                return;
+            }
+
+            currentQuery = query;
+            var generation = ++searchGeneration;
             var filtered = choices;
             if (!string.IsNullOrEmpty(query))
             {
