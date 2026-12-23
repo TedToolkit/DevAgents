@@ -1386,7 +1386,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void SelectEntryCore(WorkspaceProjectEntry entry)
     {
-        if (!IsAtRoot && !ShowManagement && !IsIssueDetailOpen && ReferenceEquals(SelectedEntry, entry))
+        if (!IsAtRoot && !ShowManagement && ShowProjectOverview && ReferenceEquals(SelectedEntry, entry))
         {
             return;
         }
@@ -1395,6 +1395,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         if (IsIssueDetailOpen)
         {
             ResetIssueDetail();
+        }
+
+        if (IsTaskDetailOpen)
+        {
+            ResetTaskDetail();
         }
 
         WithNavigationSync(() =>
@@ -1560,6 +1565,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 }
 
                 TaskSearch = "";
+                TaskStatusFilter = null;
                 ReviewSearch = "";
                 PreparationSelection = [];
                 ClearTaskData();
@@ -1847,6 +1853,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     partial void OnSelectedProjectTabChanged(int value)
     {
+        if (value != 1 && IsTaskDetailOpen)
+        {
+            ResetTaskDetail();
+        }
+
         EnsureConnectedProjectTab();
         RecordNavigation();
     }
@@ -1861,6 +1872,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         if (IsIssueDetailOpen)
         {
             ResetIssueDetail();
+        }
+
+        if (IsTaskDetailOpen)
+        {
+            ResetTaskDetail();
         }
 
         if (SelectedProjectTab is < 0 or >= 3)

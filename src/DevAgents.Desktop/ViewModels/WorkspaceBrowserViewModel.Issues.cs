@@ -26,6 +26,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IssueChatContext))]
     [NotifyPropertyChangedFor(nameof(CanOpenIssueChat))]
+    [NotifyPropertyChangedFor(nameof(ShowProjectOverview))]
     public partial bool IsIssueDetailOpen { get; set; }
 
     [ObservableProperty]
@@ -419,6 +420,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ShowIssueDetail(long nativeId)
     {
+        ResetTaskDetail();
         _detailNativeId = nativeId;
         IssueDetailTab = 0;
         IssueAnalysisDiagnostic = "";

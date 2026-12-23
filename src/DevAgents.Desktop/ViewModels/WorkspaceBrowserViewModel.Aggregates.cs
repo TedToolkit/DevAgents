@@ -693,7 +693,12 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return;
             }
 
-            SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == id);
+            if (ProjectTasks.FirstOrDefault(item => item.Task.Id == id) is not { } task)
+            {
+                return;
+            }
+
+            OpenTaskDetail(task);
         });
     }
 

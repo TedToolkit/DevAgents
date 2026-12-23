@@ -114,9 +114,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         ResetIssueDetail();
         SelectedPreparation = null;
-        TaskSearch = "";
-        SelectedProjectTab = 1;
-        SelectedTask = task;
+        OpenTaskDetail(task);
         return true;
     }
 }

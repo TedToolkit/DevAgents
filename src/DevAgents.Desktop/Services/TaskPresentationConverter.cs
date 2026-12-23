@@ -22,6 +22,7 @@ internal sealed class TaskPresentationConverter : IValueConverter
         return value switch
         {
             PreparedTaskStatus status => WorkspaceBrowserViewModel.TaskStatusText(status),
+            PreparationStatus status => WorkspaceBrowserViewModel.PreparationStatusText(status),
             TaskPreparationItem item => WorkspaceBrowserViewModel.PreparationStatusText(item.Request.Status) + " · " + item.SourceLabel,
             _ => null,
         };

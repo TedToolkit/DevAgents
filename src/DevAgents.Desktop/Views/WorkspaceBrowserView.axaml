@@ -20,7 +20,7 @@
         <services:ConnectionOverrideChoiceConverter x:Key="ConnectionOverrideChoice" />
     </UserControl.Resources>
     <Panel>
-    <Grid x:Name="ProjectOverview" IsVisible="{Binding !IsIssueDetailOpen}" RowDefinitions="Auto,*" RowSpacing="12" Margin="20,20,20,15">
+    <Grid x:Name="ProjectOverview" IsVisible="{Binding ShowProjectOverview}" RowDefinitions="Auto,*" RowSpacing="12" Margin="20,20,20,15">
         <StackPanel Spacing="4" IsVisible="{Binding ShowScopeHeader}">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -452,41 +452,85 @@
                     </Grid>
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.Nav.Tasks}" IsEnabled="{Binding CanBrowseScope}">
-                    <Grid RowDefinitions="Auto,*" RowSpacing="8" Margin="0,9,0,0">
-                        <StackPanel Spacing="4">
-                            <TextBox Text="{Binding TaskSearch}" PlaceholderText="{DynamicResource Loc.Tasks.SearchPlaceholder}" />
-                            <Panel IsVisible="{Binding !ShowScopeHeader}">
-                                <TextBlock Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding PreparationMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                            </Panel>
-                        </StackPanel>
-                    <Grid Grid.Row="1">
-                        <ScrollViewer IsVisible="{Binding IsAggregateScope}" VerticalScrollBarVisibility="Auto">
+                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
+                        <Border Classes="composer">
+                            <StackPanel Spacing="5">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" MinHeight="38">
+                                    <Button Classes="queryChip" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{Binding TaskStatusFilter}"
+                                            IsVisible="{Binding TaskStatusFilter, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.Status}" Foreground="{DynamicResource PrototypeLinkBrush}" FontSize="12" />
+                                            <TextBlock Text="{Binding TaskStatusFilterText}" FontSize="12" />
+                                            <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBox Grid.Column="1" x:Name="TaskSearchBox" Classes="composerInput" Text="{Binding TaskSearch}"
+                                             PlaceholderText="{DynamicResource Loc.Tasks.SearchPlaceholder}" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                                    <Button Classes="breadcrumb" HorizontalAlignment="Left" IsVisible="{Binding HasProject}"
+                                            ToolTip.Tip="{DynamicResource Loc.Tasks.Status}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <icons:MaterialIcon Kind="FilterOutline" Width="17" Height="17" />
+                                            <icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" />
+                                        </StackPanel>
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Backlog}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Backlog}" />
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Ready}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Ready}" />
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Blocked}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Blocked}" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                    <Button Classes="breadcrumb clearAction" Grid.Column="1" Command="{Binding ClearTaskSearchCommand}"
+                                            ToolTip.Tip="{DynamicResource Loc.Issues.ClearSearch}">
+                                        <icons:MaterialIcon Kind="Close" Width="17" Height="17" />
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Grid Grid.Row="1">
+                        <ScrollViewer IsVisible="{Binding IsAggregateScope}" AllowAutoHide="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding VisibleAggregateTasks}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:AggregateTaskItem">
-                                        <Button Classes="nav" Command="{Binding Open}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
+                                        <Button Classes="nav" Command="{Binding Open}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0">
                                             <views:TaskListRow Task="{Binding Task}" ProjectPath="{Binding ProjectPath}" />
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
-                    <Grid IsVisible="{Binding HasProject}" RowDefinitions="*,Auto,Auto,*" RowSpacing="8">
-                        <ListBox x:Name="TaskList" ItemsSource="{Binding VisibleProjectTasks}" SelectedItem="{Binding SelectedTask}">
+                        <ListBox x:Name="TaskList" IsVisible="{Binding HasProject}" ItemsSource="{Binding VisibleProjectTasks}"
+                                 SelectedItem="{Binding SelectedTask}" BorderThickness="0" Padding="0"
+                                 ScrollViewer.AllowAutoHide="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.Styles>
+                                <Style Selector="ListBoxItem">
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Cursor" Value="Hand" />
+                                </Style>
+                            </ListBox.Styles>
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="dto:TaskOverview">
                                     <views:TaskListRow Task="{Binding Task}" Status="{Binding Status, Converter={StaticResource TaskPresentation}}" />
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10">
-                            <Button x:Name="QueueTaskButton" Content="{DynamicResource Loc.Tasks.Queue}" Command="{Binding QueueTaskCommand}" IsEnabled="{Binding CanQueueTask}" />
-                            <TextBlock Text="{DynamicResource Loc.Tasks.Requests}" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <StackPanel Grid.Row="2" Spacing="4">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.NoTasks}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="HasProject" />
+                                    <Binding Path="!HasVisibleProjectTasks" />
+                                </MultiBinding>
+                            </TextBlock.IsVisible>
+                        </TextBlock>
+                        </Grid>
+                        <Expander Grid.Row="2" IsVisible="{Binding HasProject}" Header="{DynamicResource Loc.Tasks.Requests}" IsExpanded="False">
+                        <StackPanel Spacing="4">
                             <ComboBox x:Name="PreparationRequests" ItemsSource="{Binding VisiblePreparationRequests}" SelectedItem="{Binding SelectedPreparation}"
                                       HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
@@ -500,11 +544,7 @@
                             </ScrollViewer>
                             <Button x:Name="RetryPreparationButton" Content="{DynamicResource Loc.Tasks.Retry}" Command="{Binding RetryPreparationCommand}" IsEnabled="{Binding CanRetryPreparation}" HorizontalAlignment="Left" />
                         </StackPanel>
-                        <ScrollViewer Grid.Row="3">
-                            <TextBlock x:Name="TaskDetail" Text="{Binding TaskDetail}" TextWrapping="Wrap" />
-                        </ScrollViewer>
-                    </Grid>
-                    </Grid>
+                        </Expander>
                     </Grid>
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.Nav.Reviews}" IsEnabled="{Binding CanBrowseScope}">
@@ -701,5 +741,6 @@
             </TabItem>
         </TabControl>
     </Grid>
+    <views:TaskDetailView x:Name="TaskDetailPage" IsVisible="{Binding IsTaskDetailOpen}" />
     </Panel>
 </UserControl>

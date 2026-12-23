@@ -316,6 +316,10 @@ internal sealed partial class WorkspaceViewModel
             {
                 OpenTaskChat();
             }
+            else if (!Browser.IsRestoringTaskSelection && _selectedChatTask is null && ChatScope?.TaskId is not null)
+            {
+                SelectChatScope(Browser.ProjectChatContext);
+            }
         }
         else if (property == nameof(Browser.SelectedPreparation))
         {

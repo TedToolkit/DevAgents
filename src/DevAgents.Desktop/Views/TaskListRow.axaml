@@ -1,12 +1,33 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              x:Class="DevAgents.Desktop.Views.TaskListRow" x:Name="Row">
-    <Grid ColumnDefinitions="80,*,Auto" ColumnSpacing="8" Margin="5">
-        <TextBlock Text="{Binding #Row.Task.Reference}" Classes="muted" />
-        <StackPanel Grid.Column="1" Spacing="3">
-            <TextBlock Text="{Binding #Row.Task.Current.Title}" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding #Row.ProjectPath}" Classes="muted" IsVisible="{Binding #Row.ProjectPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        </StackPanel>
-        <TextBlock Grid.Column="2" Text="{Binding #Row.Status}" IsVisible="{Binding #Row.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-    </Grid>
+    <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1" Padding="8,10">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <TextBlock Text="{Binding #Row.Task.Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" MinWidth="38" />
+            <StackPanel Grid.Column="1" Spacing="5">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="{Binding #Row.Task.Current.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding #Row.Task.Current.Title}" />
+                    <TextBlock Grid.Column="1" Text="{Binding #Row.Status}" Classes="muted"
+                               IsVisible="{Binding #Row.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </Grid>
+                <WrapPanel ItemSpacing="12" LineSpacing="4">
+                    <TextBlock Text="{Binding #Row.ProjectPath}" Classes="muted"
+                               IsVisible="{Binding #Row.ProjectPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="{Binding #Row.Task.Current.Kind}" Classes="muted" />
+                    <TextBlock Text="{Binding #Row.Task.Current.TargetBranch}" Classes="muted" />
+                    <ItemsControl ItemsSource="{Binding #Row.Task.Current.Sources}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="dto:TaskSource">
+                                <TextBlock Text="{Binding Definition.IssueId, StringFormat='#{0}'}" Classes="muted"
+                                           IsVisible="{Binding Definition, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </WrapPanel>
+            </StackPanel>
+        </Grid>
+    </Border>
 </UserControl>

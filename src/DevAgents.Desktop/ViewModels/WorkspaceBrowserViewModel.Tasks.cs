@@ -162,6 +162,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
+    [NotifyPropertyChangedFor(nameof(TaskPreparationHistory))]
     public partial IReadOnlyList<TaskPreparationItem> PreparationRequests { get; set; } = [];
 
     [ObservableProperty]
@@ -169,10 +170,40 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
     public partial string TaskSearch { get; set; } = "";
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TaskStatusFilterText))]
+    public partial PreparedTaskStatus? TaskStatusFilter { get; set; }
+
+    public string TaskStatusFilterText
+    {
+        get
+        {
+            return TaskStatusFilter is { } status ? TaskStatusText(status) : "";
+        }
+    }
+
+    [RelayCommand]
+    private void FilterTaskStatus(PreparedTaskStatus? status)
+    {
+        TaskStatusFilter = status == TaskStatusFilter ? null : status;
+    }
+
+    partial void OnTaskStatusFilterChanged(PreparedTaskStatus? value)
+    {
+        RefreshProjectTaskRows();
+    }
+
     partial void OnTaskSearchChanged(string value)
     {
         RefreshProjectTaskRows();
         RefreshAggregateTaskFilter();
+    }
+
+    [RelayCommand]
+    private void ClearTaskSearch()
+    {
+        TaskSearch = "";
+        TaskStatusFilter = null;
     }
 
     private void RefreshProjectTaskRows()
@@ -185,11 +216,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         var tasks = page.Tasks.Value?.Tasks ?? [];
         var requests = page.Tasks.Value?.Requests ?? [];
         var query = TaskSearch;
-        WorkspaceNavigationBuilder.Reconcile(page.VisibleTasks, string.IsNullOrWhiteSpace(query) ? tasks : tasks.Where(item =>
-            MatchesTask(item.Task, query) || TaskStatusText(item.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
+        WorkspaceNavigationBuilder.Reconcile(page.VisibleTasks, tasks.Where(item =>
+            (TaskStatusFilter is null || item.Status == TaskStatusFilter)
+            && (string.IsNullOrWhiteSpace(query) || MatchesTask(item.Task, query)
+                || TaskStatusText(item.Status).Contains(query, StringComparison.OrdinalIgnoreCase))).ToArray());
         WorkspaceNavigationBuilder.Reconcile(page.VisiblePreparations, string.IsNullOrWhiteSpace(query) ? requests
             : requests.Where(item => item.SourceLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || PreparationStatusText(item.Request.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
+        OnPropertyChanged(nameof(HasVisibleProjectTasks));
     }
 
     public IReadOnlyList<TaskOverview> VisibleProjectTasks
@@ -200,10 +234,22 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public bool HasVisibleProjectTasks
+    {
+        get
+        {
+            return VisibleProjectTasks.Count > 0;
+        }
+    }
+
     private static bool MatchesTask(PreparedTask task, string query)
     {
         return task.Reference.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || task.Current.Title.Contains(query, StringComparison.OrdinalIgnoreCase);
+            || task.Current.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || task.Current.Objective.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || task.Current.TargetBranch.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || task.Current.Sources.Any(source => source.Definition is { } definition
+                && $"#{definition.IssueId}".Contains(query, StringComparison.OrdinalIgnoreCase));
     }
 
     public IReadOnlyList<TaskPreparationItem> VisiblePreparationRequests
@@ -215,8 +261,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TaskDetail))]
     [NotifyPropertyChangedFor(nameof(CanQueueTask))]
+    [NotifyPropertyChangedFor(nameof(TaskPreparationHistory))]
+    [NotifyPropertyChangedFor(nameof(TaskDetailReference))]
     public partial TaskOverview? SelectedTask { get; set; }
 
     [ObservableProperty]
@@ -269,75 +316,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             return ProjectTasks.Where(task => task.Task.Current.Sources.Any(source => source.Source.IssueId == SelectedIssue?.Issue.Id))
                 .ToArray();
-        }
-    }
-
-    public string TaskDetail
-    {
-        get
-        {
-            if (SelectedTask is not { } selected)
-            {
-                return Localization.Tasks.SelectTask;
-            }
-
-            var task = selected.Task;
-            var definition = task.Current;
-            var text = new StringBuilder();
-            text.AppendLine(CultureInfo.CurrentCulture, $"{task.Reference} · {definition.Title}")
-                .AppendLine(CultureInfo.CurrentCulture, $"{TaskStatusText(selected.Status)} · {definition.Kind}")
-                .AppendLine(CultureInfo.CurrentCulture, $"{Localization.Tasks.Target}: {definition.TargetBranch}")
-                .AppendLine(CultureInfo.CurrentCulture, $"{Localization.Tasks.DefinitionRevision}: {definition.Revision}")
-                .AppendLine(CultureInfo.CurrentCulture, $"{Localization.Tasks.PlanningCommit}: {definition.PlanningRevision}")
-                .AppendLine(selected.Blocker).AppendLine()
-                .AppendLine(Localization.Tasks.Objective).AppendLine(definition.Objective).AppendLine()
-                .AppendLine(Localization.Tasks.Context)
-                .AppendLine(definition.Context).AppendLine().AppendLine(Localization.Tasks.Scope);
-            AppendItems(text, definition.Scope);
-            text.AppendLine().AppendLine(Localization.Tasks.Constraints);
-            AppendItems(text, definition.Constraints);
-            text.AppendLine().AppendLine(Localization.Tasks.PendingProof).AppendLine(Localization.Tasks.OutcomeCriteria);
-            AppendCriteria(text, definition.AcceptanceCriteria, TaskCriterionKind.Outcome);
-            text.AppendLine().AppendLine(Localization.Tasks.FrameCriteria);
-            AppendCriteria(text, definition.AcceptanceCriteria, TaskCriterionKind.Frame);
-
-            text.AppendLine().AppendLine(Localization.Tasks.Deliverable).AppendLine(definition.Deliverable).AppendLine()
-                .AppendLine(Localization.Tasks.Prerequisites);
-            foreach (var prerequisite in definition.Prerequisites)
-            {
-                var reference = ProjectTasks.FirstOrDefault(item => item.Task.Id == prerequisite.TaskId)?.Task.Reference
-                    ?? prerequisite.ExternalIssue ?? prerequisite.TaskId?.ToString(CultureInfo.InvariantCulture);
-                text.AppendLine(CultureInfo.CurrentCulture, $"• {reference}: {prerequisite.RequiredOutcome}");
-            }
-
-            text.AppendLine().AppendLine(Localization.Tasks.SourceIssues);
-            foreach (var source in definition.Sources)
-            {
-                if (!_issueSnapshots.TryGetValue(source.Source, out var snapshot)
-                    || !_requirementInventories.TryGetValue(source.Source, out var inventory))
-                {
-                    continue;
-                }
-
-                var issue = snapshot.Issue;
-                text.AppendLine(CultureInfo.CurrentCulture, $"#{issue.Number} · {issue.Title}").AppendLine(issue.Url.ToString())
-                    .AppendLine(snapshot.Revision).AppendLine(issue.Body)
-                    .AppendLine(CultureInfo.CurrentCulture, $"State: {issue.State} · Updated: {issue.UpdatedAt:g}")
-                    .AppendLine(CultureInfo.CurrentCulture, $"Assignees: {string.Join(", ", issue.Assignees.Select(item => item.Login))}")
-                    .AppendLine(CultureInfo.CurrentCulture, $"Labels: {string.Join(", ", issue.Labels.Select(item => item.Name))}")
-                    .AppendLine(CultureInfo.CurrentCulture, $"Milestone: {issue.Milestone?.Title}");
-                foreach (var coverage in source.Coverage)
-                {
-                    var criteria = definition.AcceptanceCriteria.Where(item => coverage.CriterionIds.Contains(item.Id))
-                        .Select(item => item.Outcome);
-                    var requirement = inventory.Requirements.FirstOrDefault(item => item.Id == coverage.RequirementId)?.Text;
-                    text.AppendLine(CultureInfo.CurrentCulture, $"• {requirement} → {string.Join("; ", criteria)}");
-                }
-
-                text.AppendLine();
-            }
-
-            return text.ToString();
         }
     }
 
@@ -674,13 +652,13 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         _issueSnapshots = data.IssueSnapshots;
         _requirementInventories = data.Inventories;
+        OnPropertyChanged(nameof(TaskDetailSources));
         if (ReferenceEquals(ProjectTasks, data.Tasks) && ReferenceEquals(PreparationRequests, data.Requests))
         {
             return;
         }
 
         RestoreTaskSelection(data.Tasks, data.Requests);
-        OnPropertyChanged(nameof(TaskDetail));
         OnPropertyChanged(nameof(PreparationDetail));
     }
 
@@ -693,6 +671,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         RefreshProjectTaskRows();
         SelectedTask = null;
         SelectedPreparation = null;
+        ResetTaskDetail();
     }
 
     partial void OnSelectedIssueChanged(ObservedIssue? value)
@@ -705,7 +684,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         PreparationChoices = [new(Localization.Tasks.PrepareAndQueue, true), new(Localization.Tasks.PrepareOnly, false),];
         OnPropertyChanged(nameof(PreparationSelectionText));
         RefreshProjectTaskRows();
-        OnPropertyChanged(nameof(TaskDetail));
+        OnPropertyChanged(nameof(TaskStatusFilterText));
         OnPropertyChanged(nameof(PreparationDetail));
     }
 
@@ -726,6 +705,13 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             IsRestoringTaskSelection = false;
         }
+
+        if (SelectedTask is not null)
+        {
+            return;
+        }
+
+        ResetTaskDetail();
     }
 
     internal static string TaskStatusText(PreparedTaskStatus status)
@@ -748,15 +734,6 @@ internal sealed partial class WorkspaceBrowserViewModel
             PreparationStatus.Interrupted => Localization.Tasks.Interrupted,
             _ => Localization.Tasks.Failed,
         };
-    }
-
-    private static void AppendCriteria(StringBuilder text, IReadOnlyList<TaskCriterion> criteria, TaskCriterionKind kind)
-    {
-        foreach (var criterion in criteria.Where(item => item.Kind == kind))
-        {
-            text.AppendLine(CultureInfo.CurrentCulture, $"• {criterion.Outcome}")
-                .AppendLine(CultureInfo.CurrentCulture, $"  {Localization.Tasks.Proof}: {criterion.Proof}");
-        }
     }
 
     private static string CheckText(PreparationCheck check)

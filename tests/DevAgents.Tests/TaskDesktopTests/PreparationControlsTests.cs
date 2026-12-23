@@ -136,15 +136,30 @@ internal sealed class PreparationControlsTests
                 await Assert.That(taskList.ItemCount).IsEqualTo(1);
                 taskList.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.TaskDetail.Contains("Observable result", StringComparison.Ordinal)).IsTrue();
-                await Assert.That(model.TaskDetail.Contains("Existing behavior stays intact", StringComparison.Ordinal)).IsTrue();
-                var queue = browser.FindControl<Button>("QueueTaskButton")!;
+                var detailPage = browser.FindControl<TaskDetailView>("TaskDetailPage")!;
+                await Assert.That(detailPage.IsEffectivelyVisible).IsTrue();
+                await Assert.That(model.IsTaskDetailOpen).IsTrue();
+                var detailTabs = detailPage.FindControl<TabControl>("TaskDetailTabs")!;
+                detailTabs.SelectedIndex = 2;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.TaskDetailTab).IsEqualTo(2);
+                var criterionText = detailPage.GetVisualDescendants().OfType<SelectableTextBlock>()
+                    .Select(item => item.Text).ToArray();
+                await Assert.That(criterionText.Contains("Observable result")).IsTrue();
+                await Assert.That(criterionText.Contains("Existing behavior stays intact")).IsTrue();
+                var queue = detailPage.FindControl<Button>("QueueTaskButton")!;
                 await Assert.That(queue.IsEnabled).IsTrue();
                 await ((IAsyncRelayCommand)queue.Command!).ExecuteAsync(null).ConfigureAwait(true);
                 var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(true);
                 await Assert.That(view.Tasks.Single().Task.Id).IsEqualTo(task.Id);
                 await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNotNull();
                 await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+
+                model.CloseTaskDetailCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.IsTaskDetailOpen).IsFalse();
+                await Assert.That(model.TaskSearch).IsEqualTo(task.Reference);
+                await Assert.That(taskList.ItemCount).IsEqualTo(1);
 
                 model.SelectedProjectTab = 0;
                 fixture.Issues = [original with { State = "closed", },];

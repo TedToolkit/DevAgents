@@ -3,10 +3,10 @@
 <!-- change-format: 3 -->
 <!-- workflow-profile: controlled -->
 <!-- change-kind: behavior-change -->
-<!-- change-status: draft -->
+<!-- change-status: in-progress -->
 <!-- delivery-shape: single -->
 
-<!-- approval-source: none -->
+<!-- approval-source: Maintainer confirmed local-only annotations, Task workflow stages and implementation slices, and approved the reviewed contract with explicit continuation in the 2026-12-23 Issue #50 conversation. -->
 <!-- candidate-binding: none -->
 
 ## Goal and rationale
@@ -19,7 +19,7 @@ Enable a maintainer to turn selected repository Issues into independently delive
 
 <!-- section: scope -->
 
-- Issue detail presents native content and editable, repository-local annotations for maintainer constraints, clarification and additional acceptance requirements. Prepare owns analysis and planning; it automatically captures validated Issue Definition revisions as internal planning and traceability evidence.
+- Issue detail presents native content and editable, repository-local annotations for maintainer constraints, clarification and additional acceptance requirements. Prepare owns analysis and planning; it automatically captures validated Issue Definition revisions as internal planning and traceability evidence. Retire the standalone Analyze/Reanalyze action from Issue detail and Issue-scoped Chat.
 - Project and aggregate Tasks lists share searchable Task rows and status filtering. Tasks have independent detail pages, navigable source Issues and dependencies, preparation results and scoped Chat.
 - Preserve Task and Issue identities, source snapshots, existing definition revisions, coverage, receipts and queue history when opening older local stores. Keep native Issue state and publication under the existing provider authority.
 - Expose evidence and actions from implemented application services. The separately planned dispatch, engineering-stage execution, review, delivery and merge-monitoring milestones supply future workflow evidence and controls.
@@ -29,7 +29,7 @@ Enable a maintainer to turn selected repository Issues into independently delive
 <!-- section: behavior-contract -->
 <!-- behavior-change: OB-01 -->
 
-| ID | Observable boundary | Current | Proposed | Preserved |
+| ID | Observable boundary | Current | Expected | Preserved |
 | --- | --- | --- | --- | --- |
 | OB-01 | Issue preparation and Task inspection | Issue analysis is a dedicated Task tab; Tasks are selected in a list with concatenated detail text | Annotate Issues, Prepare the selection in one action, and inspect each admitted Task through a dedicated structured page | Validated requirement coverage, permanent references, current-source checks, receipts and scoped authority |
 
@@ -63,12 +63,12 @@ Scenario: Reopen existing work after a source or annotation change
   Then historical Task revisions retain their original references and coverage, and changed inputs are detected before reuse or admission
 ```
 
-## Proposed interaction and data contract
+## Interaction and data contract
 
 | Surface | Contents and interaction |
 | --- | --- |
 | Issue | Native Markdown, provider link and locally saved annotations; linked Tasks and the shared Prepare split action. Chat can clarify requirements. Issue analysis history remains available as preparation and source evidence. |
-| Tasks list | Search by Task reference, title, source Issue and relevant content; status filter and stable sorting. Each row displays `&` reference, title, status, sources, target branch and dependency or blocker summary; aggregate rows include the owning Project. Open a row to navigate to the Task. |
+| Tasks list | Follow the Issues layout with the same search composer pattern above a full-height list. Search by Task reference, title, source Issue and relevant content; status filter and stable sorting. Each row displays `&` reference, title, status, sources, target branch and dependency or blocker summary; aggregate rows include the owning Project. Open a row to navigate to the Task. |
 | Preparation requests | Separate compact list of in-progress, needs-input, failed and completed requests, with source Issues, clarification, rationale, created Tasks, verified checks and applicable retry. |
 | Task header | `&` reference, title, target branch, current status and blocker or active stage, available queue operation and actual worktree branch when allocated. Breadcrumb: Project → Tasks → Task → active tab. |
 | Workflow | Preparation and execution history, actual stage and implementation-slice records, outcome, actor, attempt and evidence. Expand available subordinate records and show the selected record's details. |
@@ -77,11 +77,11 @@ Scenario: Reopen existing work after a source or annotation change
 | Delivery | Actual planning target, candidate and worktree information, delivery artifacts and integration evidence as supplied by the coordinator. |
 | Chat | Existing scoped conversation and revision/clarification paths, using the exact Project, Task or preparation identity. |
 
-One `&Task` owns one independently verifiable delivery and its revision history. An internal workflow stage or implementation slice belongs to that Task's execution history. The Planner splits multiple independently deliverable outcomes into separate Tasks, connected by explicit prerequisites where needed. This hierarchy is proposed for maintainer confirmation.
+One `&Task` owns one independently verifiable delivery and its revision history. An internal workflow stage or implementation slice belongs to that Task's execution history. The Planner splits multiple independently deliverable outcomes into separate Tasks, connected by explicit prerequisites where needed. The maintainer confirmed this hierarchy and local-only Issue annotations on 2026-12-23.
 
-Annotations are editable local guidance tied to the managed Issue. Prepare freezes their content and revision together with the current native Issue and discussion evidence. The Issue Definition produced inside preparation provides stable requirement and criterion identities and the input to coverage validation; Task Definition is the execution contract the maintainer works with. Reusing a compatible definition is permitted when all its input evidence is current. A change to annotations invalidates that compatibility, preserves the prior revision, and must be reconciled when existing Tasks cover the affected requirements.
+Annotations are an editable local Markdown note attached to the managed Issue, with immutable saved revisions. Prepare freezes their content and revision together with the current native Issue and discussion evidence. The Issue Definition produced inside preparation provides stable requirement and criterion identities and the input to coverage validation; Task Definition is the execution contract the maintainer works with. Reusing a compatible definition is permitted when all its input evidence is current. Saving the same note is idempotent. Clearing or changing a note creates a new revision and invalidates that compatibility, preserving the prior revision. When existing Tasks cover affected requirements, Prepare reports NeedsInput and the existing Task reports the applicable Blocked or unavailable queue state. The Task and its coverage remain available for historical inspection. The future source-coverage reconciliation capability owns resolution of material changes. An older store with no annotation history represents the original unannotated state and retains existing definition digests.
 
-The preparation request records the input snapshot, attempted analysis/planning, questions, admission outcome and resulting Task IDs. Independent complete requirements may proceed while unresolved requirements await clarification through the request or Chat. Prepare remains set-based within a Project, supports multiple related or unrelated Issues, tracks many-to-many source coverage, and creates Backlog or queued Tasks according to the selected action.
+The preparation request records the input snapshot, attempted analysis/planning, questions, admission outcome and resulting Task IDs. Repeating Prepare for the same native source set and effective target within a Project reuses the durable request history, and each new attempt records its own captured annotation and available Issue Definition evidence, including failed or unresolved analysis before admission. Conflicts among native requirements, discussion and local annotations become NeedsInput and affected requirements await explicit clarification through the request or Chat. Independent complete requirements may proceed. Prepare remains set-based within a Project, supports multiple related or unrelated Issues, tracks many-to-many source coverage, and creates Backlog or queued Tasks according to the selected action.
 
 ## Constraints and risks
 
@@ -112,12 +112,12 @@ Deliver the Task-centered preparation and inspection journey in one candidate. E
 
 | Contract | Role | Observable assertion | Command or bounded procedure |
 | --- | --- | --- | --- |
-| AC-01 | Primary | Controlled preparation captures annotation and native revisions, rejects stale inputs and retains valid coverage | Repository Targeted verification of Task preparation and admission tests |
-| AC-02 | Primary | Actual Avalonia controls open Project and aggregate Tasks, select detail tabs and navigate related records with the correct Chat context | Repository Targeted verification of Task desktop and Workspace navigation tests |
-| AC-03 | Primary | Legacy and revised persisted records reopen with stable IDs, historical evidence and current-source reconciliation | Repository Targeted verification of managed Issue and Task store tests |
+| AC-01 | Primary | Controlled preparation captures annotation and native revisions, reports unresolved conflicts, rejects a stale concurrent edit at admission or queue and retains valid coverage | Repository Targeted verification of Task preparation and admission tests |
+| AC-02 | Primary | Actual Avalonia controls search and filter Project and aggregate Tasks, open detail tabs, navigate related records and retry or clarify preparation with correct Chat context | Repository Targeted verification of Task desktop and Workspace navigation tests |
+| AC-03 | Primary | Legacy and revised records reopen with stable IDs, unchanged historical digests, exact annotation snapshots including unresolved attempts, idempotent saves and revisioned clearing, and changed annotations block existing queued or deferred coverage | Repository Targeted verification of managed Issue and Task store tests |
 | All | Conditional | Release solution and affected existing contracts remain green | `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1` |
 
 <!-- section: completion-criteria -->
 ## Completion
 
-Update the durable product and architecture documentation with the agreed behavior and data contract. Verify the exact candidate, review the migration and desktop interactions, and retain the applicable evidence. Keep the pull request in draft during design and development.
+Update the durable product and architecture documentation with the agreed behavior and data contract. Verify the exact candidate, review the migration and desktop interactions, and retain the applicable evidence. Use the prototype only as a visual reference while completing the real Task views. Remove the prototype after the Task experience is implemented and its production replacement is verified. Keep the pull request in draft during design and development.

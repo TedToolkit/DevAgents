@@ -59,7 +59,13 @@ internal sealed partial class WorkspaceViewModel
                 var tab = Browser.SelectedProjectTab;
                 if (TabLabel(tab) is { } label)
                 {
-                    crumbs.Add(new(label, Browser.IsIssueDetailOpen ? Browser.CloseIssueDetailCommand : null, TabIcon(tab),
+                    var navigate = (Browser.IsIssueDetailOpen, Browser.IsTaskDetailOpen) switch
+                    {
+                        (true, _) => Browser.CloseIssueDetailCommand,
+                        (_, true) => Browser.CloseTaskDetailCommand,
+                        _ => null,
+                    };
+                    crumbs.Add(new(label, navigate, TabIcon(tab),
                         Siblings: () => tab == 0 ? IssueNavigationChoicesAsync(root, scope) : ReadyChoicesAsync(TabChoices(root, scope))));
                 }
 
@@ -70,6 +76,19 @@ internal sealed partial class WorkspaceViewModel
                         Siblings: () => IssueChoicesAsync(root, scope)));
                     crumbs.Add(new(Browser.IssueDetailTab == 1 ? Localization.Chat.TaskScope : Localization.Issues.DescriptionTab, null,
                         Browser.IssueDetailTab == 1 ? TabIcon(1) : MaterialIconKind.FileDocumentOutline));
+                }
+
+                if (Browser.IsTaskDetailOpen)
+                {
+                    crumbs.Add(new(Browser.TaskDetailReference, new RelayCommand(() => Browser.TaskDetailTab = 0), TabIcon(1)));
+                    var detailTab = Browser.TaskDetailTab switch
+                    {
+                        1 => Localization.Tasks.Definition,
+                        2 => Localization.Tasks.AcceptanceCriteria,
+                        3 => Localization.Tasks.Delivery,
+                        _ => Localization.Tasks.Workflow,
+                    };
+                    crumbs.Add(new(detailTab, null, MaterialIconKind.FileDocumentOutline));
                 }
             }
 
