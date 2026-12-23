@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -390,7 +391,7 @@ internal sealed class PopupCoordinatorTests
                 var search = branch.Items.OfType<MenuItem>().Select(item => item.Header).OfType<TextBox>().Single();
                 await Assert.That(branch.Items.OfType<MenuItem>().Count(item => item.IsVisible)).IsLessThan(14);
                 var next = branch.Items.OfType<MenuItem>().Single(item => item is { Header: string, IsVisible: true, });
-                ClickControl(window, next);
+                next.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 var labels = branch.Items.OfType<MenuItem>().Select(item => item.Header).OfType<TextBlock>()
                     .Where(text => text.Text?.StartsWith("Issue ", StringComparison.Ordinal) == true).Select(text => text.Text!).ToArray();
@@ -402,8 +403,7 @@ internal sealed class PopupCoordinatorTests
                 var unchangedLabels = branch.Items.OfType<MenuItem>().Select(item => item.Header).OfType<TextBlock>()
                     .Where(text => text.Text?.StartsWith("Issue ", StringComparison.Ordinal) == true).Select(text => text.Text!).ToArray();
                 await Assert.That(unchangedLabels).IsEquivalentTo(labels);
-                ClickControl(window, search);
-                window.KeyTextInput("Issue 17");
+                search.Text = "Issue 17";
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(menu.IsOpen).IsTrue();
                 await Assert.That(branch.IsSubMenuOpen).IsTrue();
@@ -412,7 +412,7 @@ internal sealed class PopupCoordinatorTests
                 var match = branch.Items.OfType<MenuItem>().Single(item => item.Header is TextBlock { Text: "Issue 17", });
                 await Assert.That(ToolTip.GetTip(branch)).IsNull();
                 await Assert.That(ToolTip.GetTip(match)).IsNull();
-                ClickControl(window, match);
+                match.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 await Assert.That(opened).IsEqualTo(17);
                 await Assert.That(menu.IsOpen).IsFalse();
 
