@@ -228,7 +228,9 @@
     "UsageRefreshInterval": "Usage refresh interval (seconds)",
     "UsageRefreshIntervalDescription": "Automatic background polling interval for AI usage. Set to 0 to disable background polling.",
     "Refreshing": "Refreshing…",
-    "Connecting": "Connecting…"
+    "Connecting": "Connecting…",
+    "AgentExecutionTimeout": "Délai d'exécution de l'agent (minutes)",
+    "AgentExecutionTimeoutDescription": "Durée maximale en minutes avant expiration d'une exécution d'agent."
   },
   "EngineeringTools": {
     "Tab": "Outils d'ingénierie",
@@ -449,7 +451,9 @@
     "IssueRefreshInterval": "Intervalle d'actualisation des Issues (secondes)",
     "IssueRefreshIntervalDescription": "Temps en secondes entre les synchronisations automatiques des Issues.",
     "Assignee": "Responsable",
-    "Milestone": "Jalon"
+    "Milestone": "Jalon",
+    "DefaultIssueQuery": "Requête d'Issues par défaut",
+    "DefaultIssueQueryDescription": "Filtre d'Issues appliqué par défaut à l'ouverture de ce périmètre."
   },
   "Setup": {
     "Tab": "Configuration",
@@ -508,5 +512,31 @@
     "NeedsInput": "Informations requises",
     "Failed": "Échec",
     "Interrupted": "Interrompue"
+  },
+  "Updates": {
+    "AutoCheck": "Rechercher les mises à jour automatiquement",
+    "AutoCheckDescription": "Vérifier GitHub Releases au démarrage et une fois par jour.",
+    "AvailableVersion": "Version disponible",
+    "Channel": "Canal de publication",
+    "ChannelDescription": "Choisir entre les versions stables et préliminaires.",
+    "ChannelPrerelease": "Préversion",
+    "ChannelStable": "Stable",
+    "CheckForUpdates": "Rechercher des mises à jour",
+    "Checking": "Recherche de mises à jour...",
+    "CurrentVersion": "Version actuelle",
+    "Downloading": "Téléchargement de la mise à jour...",
+    "IndicatorAvailable": "Mise à jour {{version}}",
+    "IndicatorDownloading": "Téléchargement {{version}} ({{percent}}%)",
+    "IndicatorFailed": "Échec mise à jour {{version}}",
+    "IndicatorReady": "Redémarrer pour {{version}}",
+    "IndicatorRestarting": "Redémarrage vers {{version}}...",
+    "NoReleaseNotes": "Aucune note de version fournie.",
+    "OpenReleasePage": "Ouvrir la page de version",
+    "ReleaseNotes": "Notes de version",
+    "Restarting": "Redémarrage pour mise à jour...",
+    "RestartToUpdate": "Redémarrer pour mettre à jour",
+    "Retry": "Réessayer",
+    "Title": "Mises à jour de l'application",
+    "UpToDate": "DevAgents est à jour."
   }
 }

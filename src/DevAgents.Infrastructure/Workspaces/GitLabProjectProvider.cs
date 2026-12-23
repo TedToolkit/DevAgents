@@ -9,7 +9,10 @@ using System.Globalization;
 using System.Runtime.ExceptionServices;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Projects;
+
+using Microsoft.Extensions.Options;
 
 using NGitLab;
 using NGitLab.Models;
@@ -19,9 +22,9 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Infrastructure.Workspaces;
 
 [Singleton<IProjectProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-public sealed class GitLabProjectProvider : IProjectProvider
+public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? providerOptions = null) : IProjectProvider
 {
-    private const int ISSUE_STREAM_BATCH_SIZE = 20;
+    private readonly ProviderClientOptions _providerOptions = providerOptions?.Value ?? new();
 
     public RepositoryPlatform Platform
     {
@@ -149,10 +152,10 @@ public sealed class GitLabProjectProvider : IProjectProvider
         return StreamIssuesCoreAsync(apiBaseUri, id, token, IssueState.opened, cancellationToken);
     }
 
-    private static async IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamIssuesCoreAsync(Uri apiBaseUri, long id, string token,
+    private async IAsyncEnumerable<IReadOnlyList<NativeIssue>> StreamIssuesCoreAsync(Uri apiBaseUri, long id, string token,
         IssueState? state, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var client = CreateClient(apiBaseUri, token);
+        var client = CreateClient(apiBaseUri, token, _providerOptions.GitLabApiTimeout);
         var server = ResolveServerUrl(apiBaseUri);
         var labels = await ReadAsync(apiBaseUri, token, "list Issues",
             c => ListLabelsAsync(c, id, cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -160,7 +163,7 @@ public sealed class GitLabProjectProvider : IProjectProvider
         var labelMap = labels
             .GroupBy(label => label.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var batch = new List<NativeIssue>(ISSUE_STREAM_BATCH_SIZE);
+        var batch = new List<NativeIssue>(_providerOptions.GitLabIssueBatchSize);
         var enumerator = client.Issues.ForProjectAsync(id, new IssueQuery() { PerPage = 100, State = state, })
             .GetAsyncEnumerator(cancellationToken);
         await using var enumeratorLifetime = enumerator.ConfigureAwait(false);
@@ -173,7 +176,8 @@ public sealed class GitLabProjectProvider : IProjectProvider
             }
             catch (Exception exception) when (exception is GitLabException or HttpRequestException or OperationCanceledException)
             {
-                throw TranslateReadException(exception, "list Issues", server, null, cancellationToken);
+                throw TranslateReadException(exception, "list Issues", server, null,
+                    _providerOptions.RateLimitFallbackDelay, cancellationToken);
             }
 
             if (!hasNext)
@@ -188,7 +192,7 @@ public sealed class GitLabProjectProvider : IProjectProvider
             }
 
             batch.Add(issue);
-            if (batch.Count >= ISSUE_STREAM_BATCH_SIZE)
+            if (batch.Count >= _providerOptions.GitLabIssueBatchSize)
             {
                 yield return batch.ToArray();
                 batch.Clear();
@@ -285,7 +289,7 @@ public sealed class GitLabProjectProvider : IProjectProvider
         }
     }
 
-    private static async Task<T> ReadAsync<T>(Uri apiBaseUri, string token, string operation, Func<GitLabClient, Task<T>> read,
+    private async Task<T> ReadAsync<T>(Uri apiBaseUri, string token, string operation, Func<GitLabClient, Task<T>> read,
         CancellationToken cancellationToken, string? repositoryName = null)
     {
         ArgumentNullException.ThrowIfNull(apiBaseUri);
@@ -293,26 +297,27 @@ public sealed class GitLabProjectProvider : IProjectProvider
         cancellationToken.ThrowIfCancellationRequested();
 
         var server = ResolveServerUrl(apiBaseUri);
-        var client = CreateClient(apiBaseUri, token);
+        var client = CreateClient(apiBaseUri, token, _providerOptions.GitLabApiTimeout);
         try
         {
             return await read(client).WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is GitLabException or HttpRequestException or OperationCanceledException)
         {
-            throw TranslateReadException(exception, operation, server, repositoryName, cancellationToken);
+            throw TranslateReadException(exception, operation, server, repositoryName,
+                _providerOptions.RateLimitFallbackDelay, cancellationToken);
         }
     }
 
-    private static GitLabClient CreateClient(Uri apiBaseUri, string token)
+    private static GitLabClient CreateClient(Uri apiBaseUri, string token, in TimeSpan timeout)
     {
         var options = RequestOptions.Default;
-        options.HttpClientTimeout = TimeSpan.FromSeconds(30);
+        options.HttpClientTimeout = timeout;
         return new(ResolveServerUrl(apiBaseUri), token, options);
     }
 
     private static Exception TranslateReadException(Exception exception, string operation, string server, string? repositoryName,
-        in CancellationToken cancellationToken)
+        in TimeSpan rateLimitFallbackDelay, in CancellationToken cancellationToken)
     {
         var target = repositoryName is null ? operation : $"{operation} for {repositoryName}";
         if (exception is GitLabException gitLab)
@@ -321,7 +326,7 @@ public sealed class GitLabProjectProvider : IProjectProvider
             if (code == 429)
             {
                 return new ProviderReadException($"GitLab rate limit reached while attempting to {operation}.", false, true,
-                    DateTimeOffset.UtcNow.AddMinutes(1));
+                    DateTimeOffset.UtcNow.Add(rateLimitFallbackDelay));
             }
 
             var diagnostic = $"GitLab could not {target} (HTTP {code}).";

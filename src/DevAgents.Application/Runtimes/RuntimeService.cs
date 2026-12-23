@@ -9,9 +9,11 @@ using System.Text.Json;
 using System.Threading.Channels;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
@@ -36,6 +38,8 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
     private readonly ILogger<RuntimeService> _logger;
 
+    private readonly AgentRuntimeOptions _runtimeOptions;
+
     private readonly SemaphoreSlim _gate = new(1);
 
     private readonly Channel<bool> _refreshRequests = Channel.CreateBounded<bool>(1);
@@ -47,12 +51,17 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
     private int _disposed;
 
     public RuntimeService(
-        IEnumerable<IAgentRuntime> runtimes, IRuntimePreferenceStore store, TimeProvider time, ILogger<RuntimeService> logger)
+        IEnumerable<IAgentRuntime> runtimes,
+        IRuntimePreferenceStore store,
+        TimeProvider time,
+        ILogger<RuntimeService> logger,
+        IOptions<AgentRuntimeOptions>? runtimeOptions = null)
     {
         ArgumentNullException.ThrowIfNull(runtimes);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(logger);
+        _runtimeOptions = runtimeOptions?.Value ?? new();
         _runtimes = runtimes.ToDictionary(item => item.Kind);
         if (_runtimes.Count == 0)
         {
@@ -107,7 +116,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             var seconds = Volatile.Read(ref _state)?.Preference.EffectiveUsageRefreshIntervalSeconds
                 ?? RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS;
             var effective = seconds > 0 ? seconds : RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS;
-            return TimeSpan.FromSeconds(effective * 2L);
+            return TimeSpan.FromSeconds(effective * (long)_runtimeOptions.UsageStaleMultiplier);
         }
     }
 
@@ -310,6 +319,12 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             {
                 return Publish(CreateState(_state.Preference,
                     "Usage refresh interval must be 0 or a positive number of seconds."));
+            }
+
+            if (preference.AgentExecutionTimeoutMinutes is < 1)
+            {
+                return Publish(CreateState(_state.Preference,
+                    "Agent execution timeout must be at least 1 minute."));
             }
 
             var intervalChanged = _state.Preference.EffectiveUsageRefreshIntervalSeconds

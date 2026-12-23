@@ -83,6 +83,16 @@ internal sealed partial class RuntimeSettingsView : UserControl
         SelectConnections();
     }
 
+    private async void OpenUpdateReleasePageClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel { UpdateReleasesPageUri: { } pageUri, })
+        {
+            return;
+        }
+
+        await NavigationLinks.OpenExternalUriAsync(this, pageUri).ConfigureAwait(true);
+    }
+
     private void CloseClicked(object? sender, RoutedEventArgs args)
     {
         CloseRequested?.Invoke(this, EventArgs.Empty);

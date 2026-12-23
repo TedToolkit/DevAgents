@@ -5,8 +5,12 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Runtime.CompilerServices;
+
+using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EntryPoints;
 using DevAgents.Desktop;
+using DevAgents.Infrastructure.Updates;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -18,6 +22,19 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--veloapp-obsolete", ..] or ["--squirrel-obsolete", ..])
+        {
+            LeaveStartingFolder();
+            return 0;
+        }
+
+        return Start(args);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Start(string[] args)
+    {
+        WindowsInstallationHooks.RunStartupHooks(args);
         using var provider = CreateProvider();
         var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Program).FullName!);
         var version = args is ["--version"];
@@ -31,13 +48,16 @@ internal static partial class Program
                 Console.WriteLine(typeof(Program).Assembly.GetName().Version);
                 exitCode = 0;
             }
+            else if (commandLine)
+            {
+                exitCode = provider.GetRequiredService<CommandLineApplication>()
+                    .RunAsync(args, Console.Out, Console.Error, CancellationToken.None)
+                    .GetAwaiter().GetResult();
+            }
             else
             {
-                exitCode = commandLine
-                    ? provider.GetRequiredService<CommandLineApplication>()
-                        .RunAsync(args, Console.Out, Console.Error, CancellationToken.None)
-                        .GetAwaiter().GetResult()
-                    : DesktopLauncher.Run(provider, args);
+                exitCode = DesktopLauncher.Run(provider, args);
+                provider.GetRequiredService<IApplicationUpdateService>().InstallPendingOnExit();
             }
 
             LogStopped(logger, exitCode == 0 ? LogLevel.Information : LogLevel.Warning, exitCode);
@@ -47,6 +67,22 @@ internal static partial class Program
         {
             LogUnhandledFailure(logger, exception.GetType().Name);
             throw;
+        }
+    }
+
+    private static void LeaveStartingFolder()
+    {
+        try
+        {
+            Environment.CurrentDirectory = Environment.GetFolderPath(
+                Environment.SpecialFolder.UserProfile,
+                Environment.SpecialFolderOption.DoNotVerify);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Environment.CurrentDirectory = Path.GetPathRoot(Environment.SystemDirectory) is { Length: > 0, } root
+                ? root
+                : "/";
         }
     }
 

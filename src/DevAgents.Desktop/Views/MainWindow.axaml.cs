@@ -8,6 +8,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -62,6 +63,8 @@ internal sealed partial class MainWindow : SukiWindow
             viewModel.Browser.MonitorAsync(_monitorCancellation.Token), viewModel.MonitorChatAsync(_monitorCancellation.Token));
         viewModel.PropertyChanged += OnChatChanged;
         viewModel.Browser.ConnectionsRequested += OpenConnections;
+        viewModel.RestartToUpdateRequested += OnRestartToUpdateRequested;
+        viewModel.ExternalUpdateUriRequested += OnExternalUpdateUriRequested;
     }
 
     private void OnChatChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
@@ -142,8 +145,11 @@ internal sealed partial class MainWindow : SukiWindow
             await _monitorCancellation.CancelAsync().ConfigureAwait(true);
             if (DataContext is WorkspaceViewModel viewModel)
             {
+                viewModel.PrepareForWindowClose();
                 viewModel.PropertyChanged -= OnChatChanged;
                 viewModel.Browser.ConnectionsRequested -= OpenConnections;
+                viewModel.RestartToUpdateRequested -= OnRestartToUpdateRequested;
+                viewModel.ExternalUpdateUriRequested -= OnExternalUpdateUriRequested;
                 await viewModel.StopAsync().ConfigureAwait(true);
             }
 
@@ -305,6 +311,37 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         ShowSettings(viewModel, RuntimeSettingsSection.Connections);
+    }
+
+    private async void UpdateStatusClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        await viewModel.ActivateUpdateIndicatorCommand.ExecuteAsync(null).ConfigureAwait(true);
+    }
+
+    private void UpdateStatusRightTapped(object? sender, TappedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        ShowSettings(viewModel, RuntimeSettingsSection.General);
+    }
+
+    private void OnRestartToUpdateRequested(object? sender, EventArgs args)
+    {
+        Close();
+    }
+
+    private async void OnExternalUpdateUriRequested(object? sender, Uri uri)
+    {
+        await NavigationLinks.OpenExternalUriAsync(this, uri).ConfigureAwait(true);
     }
 
     private void ShowSettings(WorkspaceViewModel viewModel, RuntimeSettingsSection section)

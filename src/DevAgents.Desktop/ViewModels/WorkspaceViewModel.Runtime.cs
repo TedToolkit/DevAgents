@@ -84,6 +84,10 @@ internal sealed partial class WorkspaceViewModel
         .ToString(CultureInfo.InvariantCulture);
 
     [ObservableProperty]
+    public partial string AgentExecutionTimeoutText { get; set; } = RuntimePreference.DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES
+        .ToString(CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConnectedRuntimeIndicators))]
     public partial IReadOnlyList<RuntimeStatusItem> RuntimeUsageIndicators { get; set; } = [];
 
@@ -321,6 +325,33 @@ internal sealed partial class WorkspaceViewModel
         _preferenceSave = SaveUsageRefreshIntervalAsync(parsed);
     }
 
+    partial void OnAgentExecutionTimeoutTextChanged(string value)
+    {
+        if (_applyingState)
+        {
+            return;
+        }
+
+        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            || parsed < 1)
+        {
+            _applyingState = true;
+            try
+            {
+                AgentExecutionTimeoutText = _runtime.State.Preference.EffectiveAgentExecutionTimeoutMinutes
+                    .ToString(CultureInfo.InvariantCulture);
+            }
+            finally
+            {
+                _applyingState = false;
+            }
+
+            return;
+        }
+
+        _preferenceSave = SaveAgentExecutionTimeoutAsync(parsed);
+    }
+
     private void RuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
     {
         Dispatcher.UIThread.Post(() => ApplyState(_runtime.State));
@@ -372,6 +403,8 @@ internal sealed partial class WorkspaceViewModel
             SelectableRuntimes = selectable;
             SelectedRuntime = selectable.FirstOrDefault(item => item.Value == state.Preference.Runtime);
             UsageRefreshIntervalText = state.Preference.EffectiveUsageRefreshIntervalSeconds
+                .ToString(CultureInfo.InvariantCulture);
+            AgentExecutionTimeoutText = state.Preference.EffectiveAgentExecutionTimeoutMinutes
                 .ToString(CultureInfo.InvariantCulture);
 
             var models = new List<RuntimeOption>() { new(null, Localization.Agents.RuntimeDefault), };
@@ -563,12 +596,40 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
+    private async Task SaveAgentExecutionTimeoutAsync(int minutes)
+    {
+        IsRuntimeBusy = true;
+        try
+        {
+            var current = _runtime.State.Preference;
+            var storedValue = minutes == RuntimePreference.DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES
+                ? (int?)null
+                : minutes;
+            var next = current with { AgentExecutionTimeoutMinutes = storedValue, };
+            ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
+        {
+            DispatchStatus = exception.Message;
+        }
+        finally
+        {
+            IsRuntimeBusy = false;
+        }
+    }
+
     private TimeSpan GetPopupRefreshCooldown()
     {
         var interval = _runtime.State.Preference.EffectiveUsageRefreshIntervalSeconds;
-        return interval <= 0
-            ? TimeSpan.FromSeconds(5)
-            : TimeSpan.FromSeconds(Math.Clamp(interval / 4, 5, 30));
+        if (interval <= 0)
+        {
+            return _runtimeOptions.UsagePopupMinCooldown;
+        }
+
+        var divisor = Math.Max(1, _runtimeOptions.UsagePopupCooldownDivisor);
+        var minSeconds = _runtimeOptions.UsagePopupMinCooldown.TotalSeconds;
+        var maxSeconds = Math.Max(minSeconds, _runtimeOptions.UsagePopupMaxCooldown.TotalSeconds);
+        return TimeSpan.FromSeconds(Math.Clamp((double)interval / divisor, minSeconds, maxSeconds));
     }
 
     [RelayCommand]

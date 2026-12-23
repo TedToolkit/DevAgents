@@ -228,7 +228,9 @@
     "UsageRefreshInterval": "Usage refresh interval (seconds)",
     "UsageRefreshIntervalDescription": "Automatic background polling interval for AI usage. Set to 0 to disable background polling.",
     "Refreshing": "Refreshing…",
-    "Connecting": "Connecting…"
+    "Connecting": "Connecting…",
+    "AgentExecutionTimeout": "Agent-Ausführungszeitlimit (Minuten)",
+    "AgentExecutionTimeoutDescription": "Maximale Laufzeit eines Agent-Laufs in Minuten bis zum Zeitlimit."
   },
   "EngineeringTools": {
     "Tab": "Entwicklungswerkzeuge",
@@ -449,7 +451,9 @@
     "IssueRefreshInterval": "Issue-Aktualisierungsintervall (Sekunden)",
     "IssueRefreshIntervalDescription": "Zeit in Sekunden zwischen automatischen Issue-Synchronisierungen.",
     "Assignee": "Zugewiesene Person",
-    "Milestone": "Meilenstein"
+    "Milestone": "Meilenstein",
+    "DefaultIssueQuery": "Standard-Issue-Abfrage",
+    "DefaultIssueQueryDescription": "Standardmäßige Issue-Filterabfrage beim Öffnen dieses Bereichs."
   },
   "Setup": {
     "Tab": "Einrichtung",
@@ -508,5 +512,31 @@
     "NeedsInput": "Eingabe erforderlich",
     "Failed": "Fehlgeschlagen",
     "Interrupted": "Unterbrochen"
+  },
+  "Updates": {
+    "AutoCheck": "Automatisch nach Updates suchen",
+    "AutoCheckDescription": "Beim Start und einmal täglich nach GitHub Releases suchen.",
+    "AvailableVersion": "Verfügbare Version",
+    "Channel": "Release-Kanal",
+    "ChannelDescription": "Zwischen stabilen Versionen und Vorabversionen wählen.",
+    "ChannelPrerelease": "Vorabversion",
+    "ChannelStable": "Stabil",
+    "CheckForUpdates": "Nach Updates suchen",
+    "Checking": "Suche nach Updates...",
+    "CurrentVersion": "Aktuelle Version",
+    "Downloading": "Update wird heruntergeladen...",
+    "IndicatorAvailable": "Update {{version}}",
+    "IndicatorDownloading": "Lade {{version}} ({{percent}}%)",
+    "IndicatorFailed": "Update {{version}} fehlgeschlagen",
+    "IndicatorReady": "Neustart für {{version}}",
+    "IndicatorRestarting": "Neustart auf {{version}}...",
+    "NoReleaseNotes": "Keine Versionshinweise verfügbar.",
+    "OpenReleasePage": "Release-Seite öffnen",
+    "ReleaseNotes": "Versionshinweise",
+    "Restarting": "Neustart für Update...",
+    "RestartToUpdate": "Für Update neu starten",
+    "Retry": "Wiederholen",
+    "Title": "Anwendungsupdates",
+    "UpToDate": "DevAgents ist auf dem neuesten Stand."
   }
 }

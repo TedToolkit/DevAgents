@@ -20,9 +20,13 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private WorkspaceScopeOverrides _currentOverrides = new();
 
-    private WorkspaceScopeOverrides _effectiveOverrides = new(ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS);
+    private WorkspaceScopeOverrides _effectiveOverrides = new(
+        ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
+        DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY);
 
-    private WorkspaceScopeOverrides _parentOverrides = new(ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS);
+    private WorkspaceScopeOverrides _parentOverrides = new(
+        ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
+        DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY);
 
     private bool _applyingScopeSettings;
 
@@ -45,6 +49,10 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditScopeInterval))]
     public partial bool InheritInterval { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditDefaultIssueQuery))]
+    public partial bool InheritDefaultIssueQuery { get; set; } = true;
 
     public bool IsConnectionInherited
     {
@@ -84,6 +92,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return !InheritInterval || !CanInheritScopeSettings;
+        }
+    }
+
+    public bool CanEditDefaultIssueQuery
+    {
+        get
+        {
+            return !InheritDefaultIssueQuery || !CanInheritScopeSettings;
         }
     }
 
@@ -140,6 +156,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 InheritInterval = CanInheritScopeSettings && settings.Overrides.IssueSyncIntervalSeconds is null;
                 Interval = (settings.Effective.IssueSyncIntervalSeconds ?? ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS)
                     .ToString(CultureInfo.InvariantCulture);
+                InheritDefaultIssueQuery = CanInheritScopeSettings && settings.Overrides.DefaultIssueQuery is null;
+                DefaultIssueQuery = settings.Effective.DefaultIssueQuery ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
             }
             finally
             {
@@ -152,6 +170,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             OnPropertyChanged(nameof(FilteredProjectConnections));
             OnPropertyChanged(nameof(CanInheritScopeSettings));
             OnPropertyChanged(nameof(CanEditScopeInterval));
+            OnPropertyChanged(nameof(CanEditDefaultIssueQuery));
             OnPropertyChanged(nameof(IsConnectionInherited));
             OnPropertyChanged(nameof(InheritedConnection));
             OnPropertyChanged(nameof(ShowConnectionPrompt));
@@ -192,6 +211,41 @@ internal sealed partial class WorkspaceBrowserViewModel
                 IssueSyncIntervalSeconds = value ? null : effectiveInterval,
             });
         }
+    }
+
+    partial void OnInheritDefaultIssueQueryChanged(bool value)
+    {
+        if (!_applyingScopeSettings && !_applying && !_switching && CanInheritScopeSettings && CanChangeScopeSettings)
+        {
+            var effectiveQuery = (value ? _parentOverrides.DefaultIssueQuery : _effectiveOverrides.DefaultIssueQuery)
+                ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
+            _applyingScopeSettings = true;
+            try
+            {
+                _effectiveOverrides = _effectiveOverrides with { DefaultIssueQuery = effectiveQuery, };
+                DefaultIssueQuery = effectiveQuery;
+            }
+            finally
+            {
+                _applyingScopeSettings = false;
+            }
+
+            QueueScopeSettings(_currentOverrides with
+            {
+                DefaultIssueQuery = value ? null : effectiveQuery,
+            });
+        }
+    }
+
+    private void SaveDefaultIssueQuery(string query)
+    {
+        if (_applyingScopeSettings || _applying || _switching || !CanChangeScopeSettings || !CanEditDefaultIssueQuery)
+        {
+            return;
+        }
+
+        _effectiveOverrides = _effectiveOverrides with { DefaultIssueQuery = query, };
+        QueueScopeSettings(_currentOverrides with { DefaultIssueQuery = query, });
     }
 
     private void QueueScopeSettings(WorkspaceScopeOverrides overrides)

@@ -228,7 +228,9 @@
     "UsageRefreshInterval": "用量自动刷新间隔（秒）",
     "UsageRefreshIntervalDescription": "后台自动刷新 AI 用量的时间间隔，设为 0 可关闭后台自动刷新。",
     "Refreshing": "刷新中…",
-    "Connecting": "连接中…"
+    "Connecting": "连接中…",
+    "AgentExecutionTimeout": "Agent 执行超时（分钟）",
+    "AgentExecutionTimeoutDescription": "单次 Agent 运行在超时前允许执行的最大分钟数。"
   },
   "EngineeringTools": {
     "Tab": "工程工具",
@@ -449,7 +451,9 @@
     "IssueRefreshInterval": "Issue 刷新间隔（秒）",
     "IssueRefreshIntervalDescription": "两次自动同步 Issue 之间的时间间隔（秒）。",
     "Assignee": "指派人",
-    "Milestone": "里程碑"
+    "Milestone": "里程碑",
+    "DefaultIssueQuery": "默认 Issue 查询",
+    "DefaultIssueQueryDescription": "打开此作用域时默认应用的 Issue 筛选条件。"
   },
   "Setup": {
     "Tab": "配置",
@@ -508,5 +512,31 @@
     "NeedsInput": "需要补充信息",
     "Failed": "失败",
     "Interrupted": "已中断"
+  },
+  "Updates": {
+    "AutoCheck": "自动检查更新",
+    "AutoCheckDescription": "在启动时以及每天定期检查 GitHub Releases。",
+    "AvailableVersion": "可用版本",
+    "Channel": "发布通道",
+    "ChannelDescription": "选择稳定版本或预发布版本。",
+    "ChannelPrerelease": "预发布版",
+    "ChannelStable": "稳定版",
+    "CheckForUpdates": "检查更新",
+    "Checking": "正在检查更新...",
+    "CurrentVersion": "当前版本",
+    "Downloading": "正在下载更新...",
+    "IndicatorAvailable": "有新版本 {{version}}",
+    "IndicatorDownloading": "正在下载 {{version}} ({{percent}}%)",
+    "IndicatorFailed": "更新 {{version}} 失败",
+    "IndicatorReady": "重启更新至 {{version}}",
+    "IndicatorRestarting": "正在重启至 {{version}}...",
+    "NoReleaseNotes": "暂无发行说明。",
+    "OpenReleasePage": "打开发布页面",
+    "ReleaseNotes": "发行说明",
+    "Restarting": "正在重启以更新...",
+    "RestartToUpdate": "重启并更新",
+    "Retry": "重试",
+    "Title": "应用更新",
+    "UpToDate": "DevAgents 已是最新版本。"
   }
 }

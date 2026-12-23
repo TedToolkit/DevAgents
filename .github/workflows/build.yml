@@ -121,6 +121,10 @@ jobs:
           }
           "value=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-dotnet@v6
+        if: runner.os == 'Windows'
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Full verification
@@ -223,12 +227,21 @@ jobs:
           RELEASE_VERSION: ${{ needs.release-version.outputs.version }}
         run: |
           set -euo pipefail
-          prefix="DevAgents-$RELEASE_VERSION"
-          required=("$prefix-win-x64.exe" "$prefix-win-x64.zip" "$prefix-linux-x64.tar.gz"
-                    "$prefix-osx-arm64.tar.gz" "$prefix-osx-x64.tar.gz" COPYING COPYING.LESSER)
-          assets=()
+          win_feed="release/releases.win-x64.json"
+          test -s "$win_feed"
+          win_nupkg=$(jq -er '.Assets | select(length == 1 and .[0].Type == "Full" and (.[0].SHA256 | test("^[0-9A-Fa-f]{64}$"))) | .[0].FileName' "$win_feed")
+          required=("DevAgents-windows-x64.exe"
+                    "releases.win-x64.json" "$win_nupkg"
+                    "DevAgents-linux-x64.tar.gz"
+                    "DevAgents-macos-arm64.dmg"
+                    "DevAgents-macos-x64.dmg"
+                    COPYING COPYING.LESSER)
           for asset in "${required[@]}"; do
             test -s "release/$asset"
+          done
+          (cd release && sha256sum -- "${required[@]}" > SHA256SUMS)
+          assets=()
+          for asset in "${required[@]}" SHA256SUMS; do
             assets+=("release/$asset")
           done
 

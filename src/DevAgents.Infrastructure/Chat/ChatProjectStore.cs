@@ -10,9 +10,12 @@ using System.Text.Json;
 
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
 using DevAgents.Infrastructure.Workspaces;
+
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
@@ -23,14 +26,18 @@ public sealed partial class ChatProjectStore : IChatProjectStore
 {
     private readonly string _root;
 
-    public ChatProjectStore()
-        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "chat"))
+    private readonly FileLockOptions _fileLockOptions;
+
+    public ChatProjectStore(IOptions<FileLockOptions>? fileLockOptions = null)
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "chat"),
+            fileLockOptions?.Value)
     {
     }
 
-    internal ChatProjectStore(string root)
+    internal ChatProjectStore(string root, FileLockOptions? fileLockOptions = null)
     {
         _root = Path.GetFullPath(root);
+        _fileLockOptions = fileLockOptions ?? new();
     }
 
     public bool HasStoredConversation(Guid projectStateId, RepositoryIdentity project, string checkout)
@@ -82,7 +89,7 @@ public sealed partial class ChatProjectStore : IChatProjectStore
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The returned claim owns the stream; the failure path disposes it.")]
-    private static async Task<IChatProjectClaim> ClaimCoreAsync(string path, Guid workspaceId, RepositoryIdentity project,
+    private async Task<IChatProjectClaim> ClaimCoreAsync(string path, Guid workspaceId, RepositoryIdentity project,
         string? legacyPath, CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null,
         string? checkout = null)
     {
@@ -123,7 +130,7 @@ public sealed partial class ChatProjectStore : IChatProjectStore
         return Path.Combine(ProjectStoragePaths.SubdirectoryFor(checkout, "conversations"), "project.json");
     }
 
-    private static async Task MigrateAsync(string source, string destination, Guid projectStateId, RepositoryIdentity project,
+    private async Task MigrateAsync(string source, string destination, Guid projectStateId, RepositoryIdentity project,
         IReadOnlyDictionary<int, Guid>? legacyTaskIds, CancellationToken cancellationToken)
     {
         CheckFile(source);
@@ -491,7 +498,7 @@ public sealed partial class ChatProjectStore : IChatProjectStore
         }
     }
 
-    private static async Task<FileStream> AcquireAsync(string path, CancellationToken cancellationToken)
+    private async Task<FileStream> AcquireAsync(string path, CancellationToken cancellationToken)
     {
         while (true)
         {
@@ -502,7 +509,7 @@ public sealed partial class ChatProjectStore : IChatProjectStore
             }
             catch (IOException)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(_fileLockOptions.ProjectStoreRetryDelay, cancellationToken).ConfigureAwait(false);
             }
         }
     }
