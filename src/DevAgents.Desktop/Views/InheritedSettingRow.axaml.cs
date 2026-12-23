@@ -16,6 +16,9 @@ internal sealed partial class InheritedSettingRow : UserControl
 {
     public static readonly StyledProperty<string> LabelProperty = AvaloniaProperty.Register<InheritedSettingRow, string>(nameof(Label), "");
 
+    public static readonly StyledProperty<string?> DescriptionProperty =
+        AvaloniaProperty.Register<InheritedSettingRow, string?>(nameof(Description));
+
     public static readonly StyledProperty<bool> CanInheritProperty =
         AvaloniaProperty.Register<InheritedSettingRow, bool>(nameof(CanInherit));
 
@@ -53,6 +56,19 @@ internal sealed partial class InheritedSettingRow : UserControl
         set
         {
             SetValue(CanInheritProperty, value);
+        }
+    }
+
+    public string? Description
+    {
+        get
+        {
+            return GetValue(DescriptionProperty);
+        }
+
+        set
+        {
+            SetValue(DescriptionProperty, value);
         }
     }
 

@@ -1,4 +1,10 @@
 {
+  "Diagnostics": {
+    "Title": "メッセージ",
+    "Error": "エラー",
+    "Warning": "警告",
+    "Info": "情報"
+  },
   "Common": {
     "AppName": "DevAgents",
     "Available": "利用可能",
@@ -405,6 +411,7 @@
     "Connection": "接続",
     "RepositoryDefaultBranch": "リポジトリの既定ブランチ",
     "IssueRefreshInterval": "Issue 更新間隔（秒）",
+    "IssueRefreshIntervalDescription": "Issue の自動同期を行う間隔（秒）。",
     "Assignee": "担当者",
     "Milestone": "マイルストーン"
   },

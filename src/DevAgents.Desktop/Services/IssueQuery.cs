@@ -186,7 +186,9 @@ internal static class IssueQuery
             var qualifier = token.Qualifier.TrimStart('-');
             var value = token.Value;
             candidates = options.Where(option => SameQualifier(option.Qualifier, qualifier)
-                    && option.Value.Contains(value, StringComparison.OrdinalIgnoreCase))
+                    && (option.Value.Contains(value, StringComparison.OrdinalIgnoreCase)
+                        || option.DisplayValue.Contains(value, StringComparison.OrdinalIgnoreCase)
+                        || option.FullName?.Contains(value, StringComparison.OrdinalIgnoreCase) == true))
                 .Select(option => option with { Qualifier = negation + qualifier, });
         }
 
@@ -203,8 +205,11 @@ internal static class IssueQuery
     public static IReadOnlyList<IssueQueryChip> Chips(string query, IReadOnlyList<IssueQueryOption> options, bool commitTrailing = true)
     {
         return Tokenize(query).Where(token => IsQualifier(token.Qualifier) && IsComplete(token, query, commitTrailing))
-            .Select(token => new IssueQueryChip(token, options.FirstOrDefault(option =>
-                MatchesOption(token, option))?.Color)).ToArray();
+            .Select(token =>
+            {
+                var option = options.FirstOrDefault(item => MatchesOption(token, item));
+                return new IssueQueryChip(token, option?.Color, option?.DisplayOverride, option?.FullName);
+            }).ToArray();
     }
 
     public static bool IsObsoleteQualifier(string qualifier)

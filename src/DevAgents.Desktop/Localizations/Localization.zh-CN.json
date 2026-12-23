@@ -1,4 +1,10 @@
 {
+  "Diagnostics": {
+    "Title": "消息",
+    "Error": "错误",
+    "Warning": "警告",
+    "Info": "信息"
+  },
   "Common": {
     "AppName": "DevAgents",
     "Available": "可用",
@@ -405,6 +411,7 @@
     "Connection": "连接",
     "RepositoryDefaultBranch": "仓库默认分支",
     "IssueRefreshInterval": "Issue 刷新间隔（秒）",
+    "IssueRefreshIntervalDescription": "两次自动同步 Issue 之间的时间间隔（秒）。",
     "Assignee": "指派人",
     "Milestone": "里程碑"
   },

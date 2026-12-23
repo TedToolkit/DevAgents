@@ -234,7 +234,9 @@ internal sealed partial class IssueQueryEditor : UserControl
         var flyout = CreateFilterFlyout(panel);
         input.TextChanged += (_, _) =>
         {
-            var matches = options.Where(option => option.DisplayValue.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase))
+            var matches = options.Where(option => option.DisplayValue.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase)
+                    || option.Value.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase)
+                    || option.FullName?.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase) == true)
                 .ToArray();
             list.ItemsSource = matches;
             empty.IsVisible = matches.Length == 0;

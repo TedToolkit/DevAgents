@@ -409,7 +409,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         var managed = projects.SelectMany(project => (project.Preview?.ManagedIssues ?? []).Where(issue =>
             owners.GetValueOrDefault(IssueIdentity(issue.Source)) == project)).ToArray();
         var options = projects.SelectMany(project => IssueQuery.Options(project.Observation.Issues))
-            .Concat(IssueQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path)))
+            .Concat(IssueQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path,
+                DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
             .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
         var tasks = projects.SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
             new AggregateTaskItem(project.Path, task, new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task.Id))))).ToArray();
@@ -535,6 +536,18 @@ internal sealed partial class WorkspaceBrowserViewModel
     public string IssueProjectPath(ObservedIssue issue)
     {
         return IsAggregateScope && _issueOwners.TryGetValue(IssueIdentity(issue), out var owner) ? owner.Path : "";
+    }
+
+    public string IssueProjectName(ObservedIssue issue)
+    {
+        return _issueOwners.GetValueOrDefault(IssueIdentity(issue))?.Entry.DisplayName ?? "";
+    }
+
+    public string? IssueProjectTooltip(ObservedIssue issue)
+    {
+        var owner = _issueOwners.GetValueOrDefault(IssueIdentity(issue));
+        var fullName = owner?.Registration.LastKnownFullName;
+        return fullName == owner?.Entry.DisplayName ? null : fullName;
     }
 
     public ProjectObservation? IssueProject(ObservedIssue issue)

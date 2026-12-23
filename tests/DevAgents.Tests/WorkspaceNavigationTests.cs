@@ -196,6 +196,9 @@ internal sealed class WorkspaceNavigationTests
                 var projectPath = issueList.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "IssueScopeProjectPath");
                 await Assert.That(projectPath.IsEffectivelyVisible).IsTrue();
                 await Assert.That(projectPath.Text).IsEqualTo("repo");
+                var projectFilter = projectPath.FindAncestorOfType<Button>()!;
+                await Assert.That(projectFilter.CommandParameter).IsEqualTo("repo");
+                await Assert.That(ToolTip.GetTip(projectFilter)).IsEqualTo("owner/repo");
                 model.SelectEntryCommand.Execute(group.AllProjects.Single());
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();

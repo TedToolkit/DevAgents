@@ -12,7 +12,7 @@
                         IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                         Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
                 <TextBlock Text="{Binding DisplayValue}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           ToolTip.Tip="{Binding DisplayValue}" />
+                           ToolTip.Tip="{Binding Tooltip}" services:TrimmedTextTooltip.Enabled="{Binding !HasAdditionalTooltip}" />
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
@@ -32,7 +32,7 @@
                                 <Border Width="9" Height="9" CornerRadius="3" VerticalAlignment="Center"
                                         IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                         Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
-                                <TextBlock Text="{Binding Value}" FontSize="12" Foreground="{DynamicResource PrototypeDetailTextBrush}" />
+                                <TextBlock Text="{Binding DisplayValue}" ToolTip.Tip="{Binding Tooltip}" FontSize="12" Foreground="{DynamicResource PrototypeDetailTextBrush}" />
                                 <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
                             </StackPanel>
                         </Button>

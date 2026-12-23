@@ -1,4 +1,10 @@
 {
+  "Diagnostics": {
+    "Title": "Berichten",
+    "Error": "Fout",
+    "Warning": "Waarschuwing",
+    "Info": "Info"
+  },
   "Common": {
     "AppName": "DevAgents",
     "Available": "Beschikbaar",
@@ -405,6 +411,7 @@
     "Connection": "Verbinding",
     "RepositoryDefaultBranch": "Standaardbranch van repository",
     "IssueRefreshInterval": "Vernieuwingsinterval voor Issues (seconden)",
+    "IssueRefreshIntervalDescription": "Tijd in seconden tussen automatische synchronisaties van Issues.",
     "Assignee": "Toegewezen persoon",
     "Milestone": "Mijlpaal"
   },

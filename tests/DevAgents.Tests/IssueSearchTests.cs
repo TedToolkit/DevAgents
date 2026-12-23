@@ -32,6 +32,13 @@ internal sealed class IssueSearchTests
         await Assert.That(IssueSearch.Apply(issues, [], "project:group/one project:group/two", null, ProjectPath).Count).IsEqualTo(2);
         await Assert.That(IssueSearch.Apply(issues, [], "project:group/one project:group/two -project:group/one", null, ProjectPath)
             .Single().Issue.Id).IsEqualTo(2);
+        var option = new IssueQueryOption("project", "group/two", DisplayOverride: "two", FullName: "group/two");
+        var chip = IssueQuery.Chips("project:group/two", [option,]).Single();
+        await Assert.That(option.DisplayValue).IsEqualTo("two");
+        await Assert.That(option.Tooltip).IsEqualTo("group/two");
+        await Assert.That(chip.DisplayValue).IsEqualTo("two");
+        await Assert.That(chip.Value).IsEqualTo("group/two");
+        await Assert.That(chip.Tooltip).IsEqualTo("group/two");
     }
 
     [Test]

@@ -67,6 +67,7 @@ internal sealed class PopupCoordinatorTests
 
                 var interval = view.FindControl<TextBox>("IntervalInput")!;
                 var parentValue = model.Interval;
+                await Assert.That(model.InheritInterval).IsTrue();
                 await Assert.That(interval.IsEnabled).IsFalse();
                 ClickControl(window, inheritance);
                 Dispatcher.UIThread.RunJobs();
@@ -78,6 +79,20 @@ internal sealed class PopupCoordinatorTests
                 await Assert.That(model.InheritInterval).IsTrue();
                 await Assert.That(interval.IsEnabled).IsFalse();
                 await Assert.That(model.Interval).IsEqualTo(parentValue);
+
+                model.Status = "Connection error";
+                model.ObjectReferenceDiagnostic = "Reference warning";
+                model.PreparationMessage = "Preparation information";
+                var indicator = view.FindControl<ScopeDiagnosticsButton>("ProjectDiagnosticsIndicator")!;
+                var diagnostics = indicator.FindControl<Button>("DiagnosticsButton")!;
+                await Assert.That(model.ScopeDiagnostics.First().IsError).IsTrue();
+                await Assert.That(model.ScopeDiagnostics.Any(item => item.IsWarning && item.Message == "Reference warning")).IsTrue();
+                await Assert.That(model.ScopeDiagnostics.Any(item => item.IsInfo && item.Message == "Preparation information")).IsTrue();
+                diagnostics.Flyout!.ShowAt(diagnostics);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(diagnostics.Flyout.IsOpen).IsTrue();
+                ClickBlank(window, blank);
+                await Assert.That(diagnostics.Flyout.IsOpen).IsFalse();
             }
             finally
             {

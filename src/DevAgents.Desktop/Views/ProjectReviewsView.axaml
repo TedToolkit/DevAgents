@@ -9,7 +9,9 @@
     <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="0,9,0,0">
         <StackPanel Spacing="4">
             <TextBox Text="{Binding ReviewSearch}" PlaceholderText="{DynamicResource Loc.Reviews.SearchPlaceholder}" />
-            <TextBlock Text="{Binding ReviewDiagnostic}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ReviewDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Panel IsVisible="{Binding !ShowScopeHeader}">
+                <TextBlock Text="{Binding ReviewDiagnostic}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ReviewDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </Panel>
         </StackPanel>
         <Grid Grid.Row="1">
         <Grid IsVisible="{Binding IsAggregateScope}">

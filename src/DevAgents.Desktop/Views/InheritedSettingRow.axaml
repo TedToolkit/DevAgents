@@ -4,7 +4,7 @@
              x:Class="DevAgents.Desktop.Views.InheritedSettingRow" x:Name="Row">
     <Border Background="{DynamicResource PrototypePanelBrush}" CornerRadius="8" Padding="12,9">
         <Grid ColumnDefinitions="*,120,Auto" ColumnSpacing="6">
-            <TextBlock Text="{Binding #Row.Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding #Row.Label}" ToolTip.Tip="{Binding #Row.Description}" VerticalAlignment="Center" TextWrapping="Wrap" />
             <ContentControl Grid.Column="1" Content="{Binding #Row.Editor}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
             <Button x:Name="InheritanceSwitch" Grid.Column="2" Classes="breadcrumb" Click="ToggleInheritance" Width="34" Height="34"
                     Padding="5" IsVisible="{Binding #Row.CanInherit}" VerticalAlignment="Center"

@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.ScopeDiagnosticsButton" x:DataType="vm:WorkspaceBrowserViewModel"
+             IsVisible="{Binding HasScopeDiagnostics}">
+    <Button x:Name="DiagnosticsButton" Classes="breadcrumb" Padding="5" VerticalAlignment="Center"
+            ToolTip.Tip="{DynamicResource Loc.Diagnostics.Title}" AutomationProperties.Name="{DynamicResource Loc.Diagnostics.Title}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+            <Panel>
+                <icons:MaterialIcon Kind="AlertCircleOutline" Width="17" Height="17" Foreground="{DynamicResource PrototypeDangerTextBrush}" IsVisible="{Binding HasErrorDiagnostics}" />
+                <icons:MaterialIcon Kind="AlertOutline" Width="17" Height="17" Foreground="{DynamicResource PrototypeWarningTextBrush}" IsVisible="{Binding HasWarningDiagnostics}" />
+                <icons:MaterialIcon Kind="InformationOutline" Width="17" Height="17" Foreground="{DynamicResource PrototypeLinkBrush}" IsVisible="{Binding HasInfoDiagnostics}" />
+            </Panel>
+            <TextBlock Text="{Binding ScopeDiagnosticCount}" VerticalAlignment="Center" />
+        </StackPanel>
+        <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+                <Border Classes="panel" Padding="10" Width="380">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{DynamicResource Loc.Diagnostics.Title}" FontWeight="SemiBold" />
+                        <ScrollViewer MaxHeight="320" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding ScopeDiagnostics}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:ScopeDiagnostic">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" Margin="0,4">
+                                            <Panel VerticalAlignment="Top" Margin="0,2,0,0">
+                                                <icons:MaterialIcon Kind="AlertCircleOutline" Width="18" Height="18" Foreground="{DynamicResource PrototypeDangerTextBrush}" IsVisible="{Binding IsError}" />
+                                                <icons:MaterialIcon Kind="AlertOutline" Width="18" Height="18" Foreground="{DynamicResource PrototypeWarningTextBrush}" IsVisible="{Binding IsWarning}" />
+                                                <icons:MaterialIcon Kind="InformationOutline" Width="18" Height="18" Foreground="{DynamicResource PrototypeLinkBrush}" IsVisible="{Binding IsInfo}" />
+                                            </Panel>
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <Panel>
+                                                    <TextBlock Text="{DynamicResource Loc.Diagnostics.Error}" Foreground="{DynamicResource PrototypeDangerTextBrush}" FontWeight="SemiBold" IsVisible="{Binding IsError}" />
+                                                    <TextBlock Text="{DynamicResource Loc.Diagnostics.Warning}" Foreground="{DynamicResource PrototypeWarningTextBrush}" FontWeight="SemiBold" IsVisible="{Binding IsWarning}" />
+                                                    <TextBlock Text="{DynamicResource Loc.Diagnostics.Info}" Foreground="{DynamicResource PrototypeLinkBrush}" FontWeight="SemiBold" IsVisible="{Binding IsInfo}" />
+                                                </Panel>
+                                                <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
+            </Flyout>
+        </Button.Flyout>
+    </Button>
+</UserControl>

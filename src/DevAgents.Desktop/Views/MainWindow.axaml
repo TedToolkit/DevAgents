@@ -4,6 +4,7 @@
                  xmlns:views="using:DevAgents.Desktop.Views"
                  xmlns:models="using:DevAgents.Desktop.Models"
                  xmlns:controls="using:DevAgents.Desktop.Controls"
+                 xmlns:services="using:DevAgents.Desktop.Services"
                  xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
                  xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
                  xmlns:icons="using:Material.Icons.Avalonia"
@@ -227,7 +228,8 @@
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
                         <TextBlock x:Name="ChatScopeTitleText" Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding ChatScopeTitle}" />
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding ChatScopeTitle}"
+                                   services:TrimmedTextTooltip.Enabled="True" />
                         <Button Grid.Column="1" x:Name="ClearChatButton" Classes="breadcrumb danger" Click="ClearChatClicked"
                                 IsEnabled="{Binding CanClearChat}" ToolTip.Tip="{DynamicResource Loc.Chat.Clear}"
                                 AutomationProperties.Name="{DynamicResource Loc.Chat.Clear}" Padding="5">

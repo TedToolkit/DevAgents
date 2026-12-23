@@ -7,7 +7,7 @@
 
 namespace DevAgents.Desktop.Services;
 
-internal sealed record IssueQueryChip(IssueQueryToken Token, string? Color)
+internal sealed record IssueQueryChip(IssueQueryToken Token, string? Color, string? DisplayOverride = null, string? FullName = null)
 {
     public string Prefix
     {
@@ -22,6 +22,22 @@ internal sealed record IssueQueryChip(IssueQueryToken Token, string? Color)
         get
         {
             return Token.Value;
+        }
+    }
+
+    public string DisplayValue
+    {
+        get
+        {
+            return DisplayOverride ?? Value;
+        }
+    }
+
+    public string? Tooltip
+    {
+        get
+        {
+            return FullName != DisplayValue ? FullName : null;
         }
     }
 }

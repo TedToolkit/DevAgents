@@ -1,4 +1,10 @@
 {
+  "Diagnostics": {
+    "Title": "Сообщения",
+    "Error": "Ошибка",
+    "Warning": "Предупреждение",
+    "Info": "Информация"
+  },
   "Common": {
     "AppName": "DevAgents",
     "Available": "Доступно",
@@ -405,6 +411,7 @@
     "Connection": "Подключение",
     "RepositoryDefaultBranch": "Ветка репозитория по умолчанию",
     "IssueRefreshInterval": "Интервал обновления Issue (секунды)",
+    "IssueRefreshIntervalDescription": "Время в секундах между автоматическими синхронизациями Issue.",
     "Assignee": "Исполнитель",
     "Milestone": "Этап"
   },

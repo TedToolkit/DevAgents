@@ -7,7 +7,8 @@
 
 namespace DevAgents.Desktop.Services;
 
-internal sealed record IssueQueryOption(string Qualifier, string Value, string? Color = null)
+internal sealed record IssueQueryOption(string Qualifier, string Value, string? Color = null, string? DisplayOverride = null,
+    string? FullName = null)
 {
     public string Prefix
     {
@@ -34,7 +35,24 @@ internal sealed record IssueQueryOption(string Qualifier, string Value, string? 
                 "updated" => Localization.Issues.Updated,
                 _ => null,
             };
-            return name is null ? Value : name + ": " + Value;
+            var value = DisplayOverride ?? Value;
+            return name is null ? value : name + ": " + value;
+        }
+    }
+
+    public bool HasAdditionalTooltip
+    {
+        get
+        {
+            return FullName is not null && FullName != DisplayValue;
+        }
+    }
+
+    public string Tooltip
+    {
+        get
+        {
+            return HasAdditionalTooltip ? FullName! : DisplayValue;
         }
     }
 

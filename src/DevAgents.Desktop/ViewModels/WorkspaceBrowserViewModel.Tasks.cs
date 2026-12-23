@@ -445,7 +445,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             await _taskService.QueueAsync(project.Registration.Identity, task.Task.Id, cancellationToken).ConfigureAwait(true);
             if (SamePresentationScope(root, project.Registration.Identity))
             {
-                PreparationMessage = $"{task.Task.Reference} {Localization.Tasks.Queued}";
+                SetPreparationMessage($"{task.Task.Reference} {Localization.Tasks.Queued}", DiagnosticSeverity.Info);
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
@@ -453,7 +453,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (SamePresentationScope(root, project.Registration.Identity))
             {
-                PreparationMessage = exception.Message;
+                SetPreparationMessage(exception.Message, DiagnosticSeverity.Error);
             }
         }
         finally
@@ -473,7 +473,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (selected.Any(item => !item.Issue.IsOpen))
         {
-            PreparationMessage = Localization.Tasks.PrepareOpenIssues;
+            SetPreparationMessage(Localization.Tasks.PrepareOpenIssues, DiagnosticSeverity.Warning);
             return;
         }
 
@@ -491,13 +491,13 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (project.Issues.State != IssueSyncState.Fresh || selected.Any(item => !project.Issues.Issues.Any(source =>
                 source.Issue.Id == item.Issue.Id && source.Revision == item.Revision && source.Issue.IsOpen)))
         {
-            PreparationMessage = Localization.Tasks.PrepareRefreshIssues;
+            SetPreparationMessage(Localization.Tasks.PrepareRefreshIssues, DiagnosticSeverity.Warning);
             return;
         }
 
         var root = RootDirectory;
         TaskBusy = true;
-        PreparationMessage = Localization.Tasks.PreparingMessage;
+        SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
         try
         {
             var selection = selected.Select(source => new TaskIssueSelection(source.Issue.Id, source.Revision)).ToArray();
@@ -508,7 +508,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return;
             }
 
-            PreparationMessage = $"{PreparationStatusText(result.Status)} · {result.TaskIds.Count} {Localization.Tasks.CountLabel}";
+            SetPreparationMessage($"{PreparationStatusText(result.Status)} · {result.TaskIds.Count} {Localization.Tasks.CountLabel}",
+                PreparationSeverity(result.Status));
             await LoadTaskDataAsync().ConfigureAwait(true);
             if (SamePresentationScope(root, project.Registration.Identity))
             {
@@ -520,7 +521,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (SamePresentationScope(root, project.Registration.Identity))
             {
-                PreparationMessage = exception.Message;
+                SetPreparationMessage(exception.Message, DiagnosticSeverity.Error);
             }
         }
         finally
@@ -538,15 +539,16 @@ internal sealed partial class WorkspaceBrowserViewModel
         var owners = selected.GroupBy(issue => _issueOwners.GetValueOrDefault(IssueIdentity(issue))).ToArray();
         if (_taskService is null || owners.Any(batch => batch.Key?.Entry.Project is null))
         {
-            PreparationMessage = Localization.Tasks.PrepareRefreshIssues;
+            SetPreparationMessage(Localization.Tasks.PrepareRefreshIssues, DiagnosticSeverity.Warning);
             return;
         }
 
         var batches = owners.Select(batch => (Root: batch.Key!.Root.Path, batch.Key.Path,
             batch.Key.Registration, Issues: batch.Select(issue => issue.Reference).ToArray())).ToArray();
         TaskBusy = true;
-        PreparationMessage = Localization.Tasks.PreparingMessage;
+        SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
         var messages = new List<string>(batches.Length);
+        var severity = DiagnosticSeverity.Info;
         try
         {
             foreach (var batch in batches)
@@ -559,16 +561,18 @@ internal sealed partial class WorkspaceBrowserViewModel
                         .ConfigureAwait(true);
                     messages.Add($"{batch.Path}: {PreparationStatusText(result.Status)} · "
                         + $"{result.TaskIds.Count} {Localization.Tasks.CountLabel}");
+                    severity = (DiagnosticSeverity)Math.Min((int)severity, (int)PreparationSeverity(result.Status));
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
                     or ArgumentException or UnauthorizedAccessException or System.Text.Json.JsonException)
                 {
                     messages.Add($"{batch.Path}: {exception.Message}");
+                    severity = DiagnosticSeverity.Error;
                 }
 
                 if (CurrentSettingsScope() == scope)
                 {
-                    PreparationMessage = string.Join(Environment.NewLine, messages);
+                    SetPreparationMessage(string.Join(Environment.NewLine, messages), severity);
                 }
             }
         }
@@ -609,7 +613,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             var requests = result.Preparations.Select(request => new TaskPreparationItem(request,
                 string.Join(", ", request.Sources.Select(source => $"#{snapshots[source].Issue.Number}")))).ToArray();
             return new ProjectPageViewModel.TaskData(result.Tasks, requests, snapshots, inventories);
-        }, reuse, ApplyTaskData, exception => PreparationMessage = exception.Message);
+        }, reuse, ApplyTaskData, exception => SetPreparationMessage(exception.Message, DiagnosticSeverity.Error));
     }
 
     private void ApplyTaskData(ProjectPageViewModel.TaskData data)

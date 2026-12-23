@@ -18,7 +18,7 @@ namespace DevAgents.Desktop.Services;
 
 internal sealed class IssueProjectConverter : IMultiValueConverter
 {
-    public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
+    public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
         if (values is not [ObservedIssue issue, WorkspaceBrowserViewModel model, _])
         {
@@ -35,6 +35,11 @@ internal sealed class IssueProjectConverter : IMultiValueConverter
             };
         }
 
-        return model.IssueProjectPath(issue);
+        return parameter switch
+        {
+            "Name" => model.IssueProjectName(issue),
+            "Tooltip" => model.IssueProjectTooltip(issue),
+            _ => model.IssueProjectPath(issue),
+        };
     }
 }

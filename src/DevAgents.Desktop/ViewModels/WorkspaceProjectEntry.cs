@@ -111,11 +111,17 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
         }
     }
 
-    public string PresentationTooltip
+    public string? PresentationTooltip
     {
         get
         {
-            return string.IsNullOrWhiteSpace(Description) ? Tooltip : $"{Tooltip}\n{Description}";
+            var fullName = FullName ?? DisplayName;
+            if (!string.IsNullOrWhiteSpace(Description))
+            {
+                return $"{fullName}\n{Description}";
+            }
+
+            return fullName == DisplayName ? null : fullName;
         }
     }
 

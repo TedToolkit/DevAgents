@@ -363,6 +363,16 @@ internal sealed class IssueDesktopTests
                 await Assert.That(listTitle.Inlines!.OfType<Span>().Any(span => span.FontWeight == FontWeight.Bold)).IsTrue();
                 await Assert.That(listTitle.TextLayout.TextLines.Count).IsEqualTo(1);
                 await Assert.That(listTitle.TextLayout.TextLines[0].HasCollapsed).IsTrue();
+                var opening = new CancelRoutedEventArgs(ToolTip.ToolTipOpeningEvent, title);
+                title.RaiseEvent(opening);
+                await Assert.That(opening.Cancel).IsFalse();
+                var originalTitle = listTitle.Markdown;
+                listTitle.SetCurrentValue(MarkdownTitle.MarkdownProperty, "Short title");
+                window.UpdateLayout();
+                opening = new(ToolTip.ToolTipOpeningEvent, title);
+                title.RaiseEvent(opening);
+                await Assert.That(opening.Cancel).IsTrue();
+                listTitle.SetCurrentValue(MarkdownTitle.MarkdownProperty, originalTitle);
                 title.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
 

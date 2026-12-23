@@ -1505,6 +1505,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
         if (scopeChanged)
         {
+            Status = "";
+            ObjectReferenceDiagnostic = "";
             _issueFilterGeneration++;
             ProjectConnectionSearch = "";
             SelectedIssue = null;

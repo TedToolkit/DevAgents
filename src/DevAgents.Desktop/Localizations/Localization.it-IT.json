@@ -1,4 +1,10 @@
 {
+  "Diagnostics": {
+    "Title": "Messaggi",
+    "Error": "Errore",
+    "Warning": "Avviso",
+    "Info": "Informazioni"
+  },
   "Common": {
     "AppName": "DevAgents",
     "Available": "Disponibile",
@@ -405,6 +411,7 @@
     "Connection": "Connessione",
     "RepositoryDefaultBranch": "Branch predefinito del repository",
     "IssueRefreshInterval": "Intervallo aggiornamento Issue (secondi)",
+    "IssueRefreshIntervalDescription": "Tempo in secondi tra le sincronizzazioni automatiche delle Issue.",
     "Assignee": "Assegnatario",
     "Milestone": "Milestone"
   },
