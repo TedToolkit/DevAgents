@@ -16,6 +16,8 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
+    private readonly Dictionary<WorkspaceSettingsScope, string> _aggregateIssueQueries = [];
+
     private ScopeProject[] _scopeProjects = [];
 
     private ScopeProject[]? _aggregateInputs;
@@ -204,8 +206,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 (path, preview) => _workspace.ReadCatalogContentAsync(path, preview!, cancellation.Token),
                 false, generation, 4, cancellation.Token).ConfigureAwait(true);
 
-            var staleNodes = nodes.Where(node => node.LastSynchronized is null
-                || DateTimeOffset.UtcNow - node.LastSynchronized >= TimeSpan.FromMinutes(5)).ToArray();
+            var staleNodes = nodes.Where(node => node.NextSynchronizationAt is null
+                || node.NextSynchronizationAt <= DateTimeOffset.UtcNow).ToArray();
             await ReadCatalogStageAsync(staleNodes, (path, _) => _workspace.SynchronizeCatalogAsync(path, cancellation.Token),
                 true, generation, 2, cancellation.Token).ConfigureAwait(true);
         }
@@ -288,7 +290,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         node.Preview = preview;
         if (synchronize)
         {
-            node.LastSynchronized = DateTimeOffset.UtcNow;
+            node.NextSynchronizationAt = preview.NextSynchronizationAt ?? DateTimeOffset.UtcNow.AddMinutes(5);
         }
 
         if (!SameWorkspacePath(RootDirectory, node.Path))
@@ -314,13 +316,17 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private async Task MonitorCatalogAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var nextContentRead = DateTimeOffset.UtcNow.AddMinutes(1);
         try
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(true))
             {
-                if (!IsCatalogLoading)
+                var now = DateTimeOffset.UtcNow;
+                if (!IsCatalogLoading && (now >= nextContentRead || WorkspaceNodes.Any(node => node.Available
+                    && (node.NextSynchronizationAt is null || node.NextSynchronizationAt <= now))))
                 {
+                    nextContentRead = now.AddMinutes(1);
                     RequestCatalogRefresh();
                     await _catalogRefreshTask.ConfigureAwait(true);
                 }
@@ -490,11 +496,12 @@ internal sealed partial class WorkspaceBrowserViewModel
         _resettingIssueScope = true;
         try
         {
-            Search = "";
+            Search = AggregateIssueQuery();
             TaskSearch = "";
             ReviewSearch = "";
             PreparationSelection = [];
             SelectedIssue = null;
+            IssueStatus = "";
             VisibleIssues.Clear();
             ManagedIssues = [];
             AggregateTasks = [];
@@ -504,6 +511,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             _resettingIssueScope = false;
         }
+    }
+
+    private string AggregateIssueQuery()
+    {
+        return _aggregateIssueQueries.GetValueOrDefault(CurrentSettingsScope(), IssueQuery.DEFAULT_QUERY);
     }
 
     private IEnumerable<ScopeProject> GetScopeProjects()

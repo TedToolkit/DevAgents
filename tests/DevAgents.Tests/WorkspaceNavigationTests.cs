@@ -11,6 +11,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -469,6 +470,7 @@ internal sealed class WorkspaceNavigationTests
                     .First(border => border.Name == "SelectionBorder");
                 await Assert.That(selectionBorder.BorderThickness.Left).IsEqualTo(3);
                 await Assert.That(selectionBorder.Margin.Top).IsEqualTo(selectionBorder.Margin.Bottom);
+                await Assert.That(selectionBorder.Margin.Top).IsEqualTo(1);
                 await Assert.That(((ISolidColorBrush)selectionBorder.Background!).Color).IsEqualTo(Color.Parse("#DCE8FC"));
                 await Assert.That(((ISolidColorBrush)selectionBorder.BorderBrush!).Color).IsEqualTo(Color.Parse("#3769B9"));
                 await Assert.That(((ISolidColorBrush)selectedRow.Foreground!).Color).IsEqualTo(Color.Parse("#334762"));
@@ -734,12 +736,154 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(fixture.Service.State.Root).IsEqualTo(firstRoot);
                 await Assert.That(model.SelectedEntry).IsSameReferenceAs(entry);
                 await Assert.That(model.VisibleIssues).IsSameReferenceAs(rows);
+
+                fixture.DiscoveryStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                fixture.DiscoveryGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                opening = model.NavigateTreeItemAsync(otherNode);
+                await fixture.DiscoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                model.ShowApplicationHomeCommand.Execute(null);
+                await Assert.That(model.IsAtRoot).IsTrue();
+                fixture.DiscoveryGate.TrySetResult();
+                await opening.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+                await Assert.That(model.IsAtRoot).IsTrue();
+                await Assert.That(model.SelectedEntry).IsNull();
+                await Assert.That(model.SelectedNavigation).IsNull();
             }
             finally
             {
                 fixture.DiscoveryGate?.TrySetResult();
                 await cancellation.CancelAsync().ConfigureAwait(true);
                 await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ObsoleteProjectReadFailureCannotReplaceNewerContentAsync()
+    {
+        var slot = new ProjectPageViewModel.ReadSlot<string>();
+        var stale = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = slot.ReadAsync(() => stale.Task, false);
+        var second = await slot.ReadAsync(() => Task.FromResult("current"), false).ConfigureAwait(false);
+        stale.SetException(new IOException("obsolete failure"));
+        await Assert.That(await first.ConfigureAwait(false)).IsNull();
+        await Assert.That(second).IsEqualTo("current");
+        await Assert.That(slot.Value).IsEqualTo("current");
+        slot.MarkStale();
+        await Assert.That(await slot.ReadAsync(() => Task.FromResult("updated"), true).ConfigureAwait(false)).IsEqualTo("updated");
+    }
+
+    [Test]
+    public async Task IssuePagesDefaultToMyAssignmentsAndRetainIndependentSearchAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var assigned = fixture.Issues.Single();
+        fixture.Issues = [assigned, assigned with
+        {
+            Id = assigned.Id + 1, Number = assigned.Number + 1, Url = new("https://github.com/owner/repo/issues/2"), Assignees = [],
+        },];
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                var group = model.Groups.Single();
+                var entry = group.AllProjects.Single();
+                model.SelectEntryCommand.Execute(entry);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.IssueQueryChips.Single().Token.Value).IsEqualTo("@me");
+                await Assert.That(model.VisibleIssues.Single().Issue.Id).IsEqualTo(assigned.Id);
+                model.ClearIssueQuery();
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(2);
+                model.SelectGroupCommand.Execute(group);
+                await Assert.That(model.IssueQueryChips.Single().Token.Value).IsEqualTo("@me");
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
+                model.SelectEntryCommand.Execute(entry);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Search).IsEmpty();
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(2);
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task NavigationRetainsOnlyScrolledOffAncestorHeadersAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            static WorkspaceProjectGroup Group(string name)
+            {
+                var entries = Enumerable.Range(1, 40).Select(index => new WorkspaceProjectEntry($"Project {index}", name,
+                    $"{name}/repo{index}", null, null)).ToArray();
+                return new(name, name, RepositoryPlatform.GitLab, "gitlab.com", name, false, [], entries);
+            }
+
+            var first = Group("first");
+            var second = Group("second");
+            var root = new WorkspaceRootNode(new("Workspace", "workspace", true)) { Groups = [first, second,], };
+            root.ApplySearch("");
+            var tree = new TreeView()
+            {
+                ItemsSource = new WorkspaceRootNode[] { root, },
+                ItemTemplate = new FuncTreeDataTemplate<object>((item, _) => new NavigationNodeLabel() { DataContext = item, },
+                    item => item switch
+                    {
+                        WorkspaceRootNode node => node.Children,
+                        WorkspaceProjectGroup group => group.Children,
+                        _ => Array.Empty<object>(),
+                    }),
+            };
+            tree.ContainerPrepared += (_, args) =>
+            {
+                if (args.Container is not TreeViewItem item)
+                {
+                    return;
+                }
+
+                item.IsExpanded = true;
+            };
+            var headers = new NavigationStickyHeaders(tree);
+            var window = new Window() { Width = 280, Height = 320, Content = tree, };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                foreach (var item in tree.GetVisualDescendants().OfType<TreeViewItem>()
+                    .Where(item => item.DataContext is WorkspaceProjectGroup))
+                {
+                    item.IsExpanded = true;
+                }
+
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var scroll = tree.GetVisualDescendants().OfType<ScrollViewer>().First();
+                scroll.Offset = new(0, 160);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                headers.Invalidate();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(headers.Rows.Select(item => item.Node)).IsEquivalentTo(new object[] { root, first, });
+                scroll.Offset = default;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(headers.Rows).IsEmpty();
+            }
+            finally
+            {
+                window.Close();
             }
 
             return true;

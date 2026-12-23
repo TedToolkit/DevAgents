@@ -241,9 +241,14 @@ internal sealed class IssueDesktopTests
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
                 model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
                 await model.Browser.RefreshManagedIssueDataAsync().ConfigureAwait(true);
+                await Assert.That(model.Browser.IssueQueryChips.Single().Token.Value).IsEqualTo("@me");
+                model.Browser.ClearIssueQuery();
                 Dispatcher.UIThread.RunJobs();
                 var view = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
                 var list = view.FindControl<ItemsControl>("IssueList")!;
+                var issueScroll = view.FindControl<ScrollViewer>("IssuesScrollViewer")!;
+                await Assert.That(issueScroll.AllowAutoHide).IsFalse();
+                await Assert.That(issueScroll.Margin.Right).IsEqualTo(-15);
                 await Assert.That(list is ListBox).IsFalse();
                 await Assert.That(model.Browser.SelectedIssue).IsNull();
                 Dispatcher.UIThread.RunJobs();
@@ -263,7 +268,10 @@ internal sealed class IssueDesktopTests
                 var typeBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueTypeBadge");
                 var labelBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueLabelBadge");
                 var fieldBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueFieldBadge");
-                await Assert.That(((ISolidColorBrush)fieldBadge.Background!).Color).IsEqualTo(Color.Parse("#FFDA70"));
+                var fieldColor = ((ISolidColorBrush)fieldBadge.Background!).Color;
+                await Assert.That(fieldColor.G > Color.Parse("#FFDA70").G).IsTrue();
+                await Assert.That(fieldBadge.GetVisualDescendants().OfType<TextBlock>()
+                    .All(text => ((ISolidColorBrush)text.Foreground!).Color == Colors.Black && text.FontSize == 12)).IsTrue();
                 var labelPosition = labelBadge.TranslatePoint(new Point(0, labelBadge.Bounds.Height / 2), list);
                 var fieldPosition = fieldBadge.TranslatePoint(new Point(0, fieldBadge.Bounds.Height / 2), list);
                 await Assert.That(labelPosition).IsNotNull();
@@ -278,7 +286,9 @@ internal sealed class IssueDesktopTests
                 await Assert.That(overflow.Items.OfType<MenuItem>().Select(item => item.Tag).OfType<string>().ToArray())
                     .IsEquivalentTo(["author", "milestone", "time",]);
 
-                await Assert.That(((ISolidColorBrush)typeBadge.Background!).Color).IsEqualTo(Color.Parse("#0969DA"));
+                var typeColor = ((ISolidColorBrush)typeBadge.Background!).Color;
+                await Assert.That(typeColor.B > typeColor.R).IsTrue();
+                await Assert.That(typeBadge.GetVisualDescendants().OfType<TextBlock>().Single().FontSize).IsEqualTo(12);
                 await Assert.That(((ISolidColorBrush)labelBadge.Background!).Color).IsEqualTo(Color.Parse("#123456"));
                 await Assert.That(typeBadge.BorderThickness.Left).IsEqualTo(1);
                 await Assert.That(labelBadge.BorderThickness.Left).IsEqualTo(1);

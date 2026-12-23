@@ -101,5 +101,12 @@
         <Style Selector="FlyoutPresenter, MenuFlyoutPresenter">
             <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
         </Style>
+        <Style Selector="Border.workspaceActionPopup">
+            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="4" />
+        </Style>
     </Application.Styles>
 </Application>

@@ -246,6 +246,9 @@ internal sealed class PopupCoordinatorTests
                 Dispatcher.UIThread.RunJobs();
                 var actions = PopupCoordinator.Active!;
                 await Assert.That(actions.IsOpen).IsTrue();
+                var surface = (Border)((Flyout)actions).Content!;
+                await Assert.That(((ISolidColorBrush)surface.Background!).Color.A).IsEqualTo((byte)255);
+                await Assert.That(surface.BorderThickness.Left).IsEqualTo(1);
                 ClickBlank(window, blank);
                 await Assert.That(actions.IsOpen).IsFalse();
 

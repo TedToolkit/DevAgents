@@ -24,7 +24,9 @@ internal static class NavigationPopups
     public static void ShowWorkspaceActions(Window owner, Control anchor, WorkspaceBrowserViewModel model, RecentWorkspace workspace)
     {
         var actions = new StackPanel() { Orientation = Orientation.Horizontal, Spacing = 3, };
-        var flyout = new Flyout() { Content = actions, };
+        var surface = new Border() { Child = actions, };
+        surface.Classes.Add("workspaceActionPopup");
+        var flyout = new Flyout() { Content = surface, };
         var rename = IconButton(MaterialIconKind.PencilOutline, Localization.Welcome.RenameWorkspace);
         rename.Click += async (_, _) =>
         {

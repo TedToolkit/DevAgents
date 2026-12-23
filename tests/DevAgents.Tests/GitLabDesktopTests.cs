@@ -126,6 +126,8 @@ internal sealed class GitLabDesktopTests
 
                         await Assert.That(model.SelectedEntry).IsSameReferenceAs(entry);
                         await Assert.That(model.VisibleIssues).IsSameReferenceAs(entry.Content.Rows);
+                        await Assert.That(model.VisibleProjectTasks).IsSameReferenceAs(entry.Content.VisibleTasks);
+                        await Assert.That(model.VisibleReviews).IsSameReferenceAs(entry.Content.VisibleReviews);
                     }
 
                     await tasks.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
@@ -142,8 +144,10 @@ internal sealed class GitLabDesktopTests
                     await Assert.That(firstEntry.Content.Tasks.Value).IsNotNull();
                     await Assert.That(model.SelectedEntry).IsSameReferenceAs(secondEntry);
                     await Assert.That(model.ProjectTasks.Single().Task.Current.Title).IsEqualTo($"Task for {second.RepositoryId}");
+                    await Assert.That(model.VisibleProjectTasks.Single().Task.Current.Title).IsEqualTo($"Task for {second.RepositoryId}");
                     tree.SelectedItem = firstEntry;
                     await Assert.That(model.ProjectTasks.Single().Task.Current.Title).IsEqualTo($"Task for {first.RepositoryId}");
+                    await Assert.That(model.VisibleProjectTasks.Single().Task.Current.Title).IsEqualTo($"Task for {first.RepositoryId}");
                     await Assert.That(tasks.Reads).IsEqualTo(1);
                 }
                 finally
@@ -531,6 +535,8 @@ internal sealed class GitLabDesktopTests
                 await Assert.That(browser.FindControl<TextBlock>("ProjectDescriptionText")!.Text).IsEqualTo("Robotic welding software");
                 await Assert.That(browser.FindControl<Image>("ProjectAvatarImage")!.Source).IsNotNull();
                 await Assert.That(model.SelectedRepositoryUrl).IsEqualTo(new Uri("http://gitlab.roboticplus.com:2022/robimweld/lilith"));
+                await Assert.That(model.VisibleIssues).IsEmpty();
+                model.ClearIssueQuery();
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
                 await Assert.That(model.VisibleIssues[0].IsCandidate).IsTrue();
                 await Assert.That(model.SelectedIssue).IsNull();

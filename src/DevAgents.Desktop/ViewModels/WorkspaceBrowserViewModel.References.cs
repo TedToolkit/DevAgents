@@ -106,8 +106,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var registration = SelectedProject?.Registration;
         var root = RootDirectory;
         await LoadTaskDataAsync().ConfigureAwait(true);
-        if (registration is null || !SamePresentationScope(root, registration.Identity)
-            || SelectedProject?.Registration.ProjectStateId != registration.ProjectStateId
+        if (registration is null || !SamePresentationScope(root, registration)
             || ProjectTasks.FirstOrDefault(item => item.Task.Id == id) is not { } task)
         {
             return false;

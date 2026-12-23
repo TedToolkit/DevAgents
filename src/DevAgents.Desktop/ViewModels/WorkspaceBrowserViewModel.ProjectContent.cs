@@ -6,11 +6,14 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
 
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
+    private static readonly SemaphoreSlim _projectReadGate = new(4, 4);
+
     private void PublishCachedProjectContent()
     {
         if (_activeProjectPage is not { } page)
@@ -41,12 +44,13 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     private async Task ReadProjectContentAsync<T>(ProjectPageViewModel page, ProjectRegistration registration,
-        ProjectPageViewModel.ReadSlot<T> slot, Func<Task<T>> read, bool reuse, Action<T> publish, Action<Exception> report)
+        ProjectPageViewModel.ReadSlot<T> slot, string diagnosticSource, Func<Task<T>> read, bool reuse, Action<T> publish)
         where T : class
     {
         var root = RootDirectory;
         var workspaceGeneration = _workspaceGeneration;
         var authorityVersion = page.AuthorityVersion;
+        var entry = SelectedEntry;
         bool IsCurrentPage()
         {
             return ReferenceEquals(_activeProjectPage, page) && page.AuthorityVersion == authorityVersion
@@ -57,26 +61,57 @@ internal sealed partial class WorkspaceBrowserViewModel
                 && SelectedProject.Registration.ConnectionAccountId == registration.ConnectionAccountId;
         }
 
+        void RecordReadDiagnostic(string? message)
+        {
+            if (entry is null || page.AuthorityVersion != authorityVersion
+                || !page.Diagnostics.SetAction(diagnosticSource, message, DiagnosticSeverity.Error))
+            {
+                return;
+            }
+
+            entry.RefreshDiagnostics();
+            RefreshScopeDiagnostics();
+        }
+
+        var readVersion = slot.Version;
         try
         {
-            var result = await slot.ReadAsync(async () =>
+            var flight = slot.ReadAsync(async () =>
             {
-                RequireProjectReadScope(root, registration, workspaceGeneration);
-                var data = await read().ConfigureAwait(false);
-                RequireProjectReadScope(root, registration, workspaceGeneration);
-                return data;
-            }, reuse).ConfigureAwait(true);
-            if (result is not null && IsCurrentPage())
+                await _projectReadGate.WaitAsync(_windowCancellation).ConfigureAwait(false);
+                try
+                {
+                    RequireProjectReadScope(root, registration, workspaceGeneration);
+                    var data = await read().ConfigureAwait(false);
+                    RequireProjectReadScope(root, registration, workspaceGeneration);
+                    return data;
+                }
+                finally
+                {
+                    _projectReadGate.Release();
+                }
+            }, reuse);
+            readVersion = slot.Version;
+            var result = await flight.ConfigureAwait(true);
+            if (result is not null && readVersion == slot.Version)
             {
-                publish(result);
+                if (slot.SuccessfulVersion == readVersion)
+                {
+                    RecordReadDiagnostic(null);
+                }
+
+                if (IsCurrentPage())
+                {
+                    publish(result);
+                }
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException)
         {
-            if (IsCurrentPage() && workspaceGeneration == _workspaceGeneration)
+            if (readVersion == slot.Version && workspaceGeneration == _workspaceGeneration)
             {
-                report(exception);
+                RecordReadDiagnostic(exception.Message);
             }
         }
     }

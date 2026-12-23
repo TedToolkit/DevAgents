@@ -197,8 +197,9 @@
                 <TabItem Header="{DynamicResource Loc.Issues.Tab}" IsEnabled="{Binding CanBrowseScope}">
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
                         <views:IssueQueryEditor />
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <ItemsControl x:Name="IssueList" ItemsSource="{Binding VisibleIssues}">
+                        <ScrollViewer Grid.Row="1" x:Name="IssuesScrollViewer" Classes="issueListScroll" Margin="0,0,-15,0"
+                                      AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="IssueList" ItemsSource="{Binding VisibleIssues}" Margin="0,0,15,0">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
@@ -371,10 +372,10 @@
                                                 <Button Classes="breadcrumb issueLabel" Padding="0" Tag="type"
                                                         CommandParameter="{Binding Issue.IssueType}" Click="FilterIssueMetadata"
                                                         VerticalAlignment="Center" IsVisible="{Binding Issue.IssueType, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                                    <Border x:Name="IssueTypeBadge" Classes="issueBadge" CornerRadius="9" Padding="6,1" BorderThickness="1"
+                                                    <Border x:Name="IssueTypeBadge" Classes="issueBadge" CornerRadius="9" BorderThickness="1"
                                                             Background="{Binding Issue, Converter={StaticResource IssueLabelBrush}}"
                                                             BorderBrush="{Binding Issue, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}">
-                                                        <TextBlock Text="{Binding Issue.IssueType}" FontSize="11" VerticalAlignment="Center"
+                                                        <TextBlock Text="{Binding Issue.IssueType}" VerticalAlignment="Center"
                                                                    Foreground="{Binding Issue, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
                                                     </Border>
                                                 </Button>
@@ -385,10 +386,10 @@
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate x:DataType="dto:NativeLabel">
                                                             <Button Classes="breadcrumb issueLabel" Padding="0" Tag="label" CommandParameter="{Binding Name}" Click="FilterIssueMetadata">
-                                                                <Border x:Name="IssueLabelBadge" Classes="issueBadge" CornerRadius="9" Padding="6,1" BorderThickness="1"
+                                                                <Border x:Name="IssueLabelBadge" Classes="issueBadge" CornerRadius="9" BorderThickness="1"
                                                                         Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}"
                                                                         BorderBrush="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}">
-                                                                    <TextBlock Text="{Binding Name}" FontSize="11" VerticalAlignment="Center"
+                                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
                                                                                Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
                                                                 </Border>
                                                             </Button>
@@ -404,14 +405,14 @@
                                                             <Button Classes="breadcrumb issueLabel" Padding="0" Tag="{Binding Name, StringFormat='field.{0}'}"
                                                                 CommandParameter="{Binding Value}" Click="FilterIssueMetadata" ToolTip.Tip="{Binding Value}"
                                                                 services:TrimmedTextTooltip.Enabled="True">
-                                                                <Border x:Name="IssueFieldBadge" Classes="issueBadge" CornerRadius="9" Padding="6,1" BorderThickness="1"
+                                                                <Border x:Name="IssueFieldBadge" Classes="issueBadge" CornerRadius="9" BorderThickness="1"
                                                                     Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}"
                                                                     BorderBrush="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}">
                                                                     <StackPanel Orientation="Horizontal" Spacing="3" MaxWidth="260">
-                                                                        <TextBlock Text="{Binding Name, StringFormat='{}{0}:'}" FontSize="11" FontWeight="SemiBold"
+                                                                        <TextBlock Text="{Binding Name, StringFormat='{}{0}:'}" FontWeight="SemiBold"
                                                                                MaxWidth="100" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                                                                Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
-                                                                        <TextBlock Text="{Binding Value}" FontSize="11" MaxWidth="145" TextTrimming="CharacterEllipsis"
+                                                                        <TextBlock Text="{Binding Value}" MaxWidth="145" TextTrimming="CharacterEllipsis"
                                                                                VerticalAlignment="Center"
                                                                                Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
                                                                     </StackPanel>

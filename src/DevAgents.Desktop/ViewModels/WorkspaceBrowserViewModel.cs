@@ -724,7 +724,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial bool ShowManagement { get; set; } = true;
 
     [ObservableProperty]
-    public partial string Search { get; set; } = "";
+    public partial string Search { get; set; } = IssueQuery.DEFAULT_QUERY;
 
     public AvaloniaList<ObservedIssue> VisibleIssues
     {
@@ -843,6 +843,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
+        var homeNavigationVersion = _homeNavigationVersion;
         _switching = true;
         OnPropertyChanged(nameof(CanChangeScopeSettings));
         CancelCatalogRefresh();
@@ -860,7 +861,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             try
             {
                 await Task.Run(() => _workspace.OpenAsync(path, _windowCancellation)).ConfigureAwait(true);
-                IsAtRoot = false;
+                if (homeNavigationVersion == _homeNavigationVersion)
+                {
+                    IsAtRoot = false;
+                }
+
                 await ApplyOpenedWorkspaceAsync().ConfigureAwait(true);
             }
             catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
@@ -875,6 +880,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             await ReadRecentsAsync(_windowCancellation).ConfigureAwait(true);
+            if (homeNavigationVersion != _homeNavigationVersion)
+            {
+                return;
+            }
+
             var entries = AllEntries.ToArray();
             if (!selectSingleProject && _pendingNavigationItem is null)
             {
@@ -1404,6 +1414,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private async Task RefreshProjectIfDueCoreAsync(ProjectPageViewModel page, RepositoryIdentity identity)
     {
         var root = RootDirectory;
+        var authorityVersion = page.AuthorityVersion;
         try
         {
             await Task.Run(() => SameWorkspacePath(_workspace.State.Root, root)
@@ -1412,7 +1423,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         catch (Exception exception) when (exception is IOException or InvalidOperationException or OperationCanceledException
             or UnauthorizedAccessException or HttpRequestException)
         {
-            if (ReferenceEquals(_activeProjectPage, page) && SelectedProject?.Registration.Identity == identity)
+            if (ReferenceEquals(_activeProjectPage, page) && page.AuthorityVersion == authorityVersion
+                && SameWorkspacePath(RootDirectory, root) && SelectedProject?.Registration.Identity == identity)
             {
                 Status = exception.Message;
             }
@@ -1459,7 +1471,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         if (!ReferenceEquals(_activeProjectPage, page))
         {
             _activeProjectPage = page;
-            page?.Activate();
             _pageChanged = true;
         }
 
@@ -1522,7 +1533,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 _resettingIssueScope = true;
                 try
                 {
-                    Search = "";
+                    Search = _activeProjectPage?.Search ?? AggregateIssueQuery();
                 }
                 finally
                 {
@@ -1538,6 +1549,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 PreparationMessage = "";
                 PublishCachedProjectContent();
                 OnPropertyChanged(nameof(VisibleIssues));
+                OnPropertyChanged(nameof(VisibleProjectTasks));
+                OnPropertyChanged(nameof(VisiblePreparationRequests));
+                OnPropertyChanged(nameof(VisibleReviews));
+                OnPropertyChanged(nameof(HasVisibleReviews));
                 OnPropertyChanged(nameof(IsProjectRefreshing));
                 OnPropertyChanged(nameof(IsLoading));
             }
@@ -1698,7 +1713,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    public partial IReadOnlyList<IssueQueryChip> IssueQueryChips { get; set; } = [];
+    public partial IReadOnlyList<IssueQueryChip> IssueQueryChips { get; set; } = IssueQuery.Chips(IssueQuery.DEFAULT_QUERY,
+        IssueQuery.Options(null), true);
 
     [ObservableProperty]
     public partial string IssueQueryText { get; set; } = "";
@@ -1708,6 +1724,18 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         if (!_updatingIssueQuery)
         {
             SetIssueQuery(value, true);
+        }
+
+        if (!_resettingIssueScope)
+        {
+            if (_activeProjectPage is { } page)
+            {
+                page.Search = Search;
+            }
+            else
+            {
+                _aggregateIssueQueries[CurrentSettingsScope()] = Search;
+            }
         }
 
         FilterIssues();
@@ -1782,6 +1810,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> value)
     {
         EnsureConnectedProjectTab();
+        if (IsAggregateScope)
+        {
+            FilterIssues();
+        }
+        else
+        {
+            QueueProjectPresentation(false, true);
+        }
     }
 
     partial void OnSelectedProjectTabChanged(int value)
@@ -2233,18 +2269,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             if (page is not null)
             {
                 page.HasFilterResult = true;
-                if (string.IsNullOrWhiteSpace(query))
-                {
-                    page.UnfilteredRows = result.Issues;
-                }
-
                 if (!ReferenceEquals(page, _activeProjectPage))
                 {
-                    page.StoreInactiveRows(result.Issues, query);
+                    page.StoreInactiveRows(result.Issues);
                     return;
                 }
-
-                page.RowQuery = query;
             }
 
             ApplyFilteredIssues(result.OpenCount, result.Issues);
@@ -2287,7 +2316,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private void ApplyFilteredIssues(int openCount, IReadOnlyList<ObservedIssue> issues)
     {
         var selectedIdentity = SelectedIssue is { } selected ? IssueIdentity(selected) : ((Uri Url, long NativeId)?)null;
-        if (ReconcileIssueRows(issues))
+        if (ProjectPageViewModel.ReconcileIssueRows(VisibleIssues, issues))
         {
             var selectedReferences = PreparationSelection.Select(item => (item.Issue.Url, item.Reference)).ToHashSet();
             var selection = issues.Where(item => selectedReferences.Contains((item.Issue.Url, item.Reference))).ToArray();
@@ -2317,61 +2346,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         UpdateIssueStatus(project);
-    }
-
-    private bool ReconcileIssueRows(IReadOnlyList<ObservedIssue> issues)
-    {
-        var wanted = issues.Select(IssueIdentity).ToHashSet();
-        var changed = false;
-        for (var index = VisibleIssues.Count - 1; index >= 0; index--)
-        {
-            if (!wanted.Contains(IssueIdentity(VisibleIssues[index])))
-            {
-                VisibleIssues.RemoveAt(index);
-                changed = true;
-            }
-        }
-
-        for (var index = 0; index < issues.Count; index++)
-        {
-            if (index >= VisibleIssues.Count)
-            {
-                VisibleIssues.AddRange(issues.Skip(index));
-                return true;
-            }
-
-            var issue = issues[index];
-            if (IssueIdentity(VisibleIssues[index]) != IssueIdentity(issue))
-            {
-                var existing = VisibleIssues.FirstOrDefault(item => IssueIdentity(item) == IssueIdentity(issue));
-                if (existing is not null)
-                {
-                    VisibleIssues.Move(VisibleIssues.IndexOf(existing), index);
-                }
-                else
-                {
-                    VisibleIssues.Insert(index, issue);
-                }
-
-                changed = true;
-            }
-
-            var previous = VisibleIssues[index];
-            if (previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
-                && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
-                && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
-                && (previous.Issue.Fields ?? []).SequenceEqual(issue.Issue.Fields ?? [])
-                && previous.Issue.CreatedAt == issue.Issue.CreatedAt
-                && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees))
-            {
-                continue;
-            }
-
-            VisibleIssues[index] = issue;
-            changed = true;
-        }
-
-        return changed;
     }
 
     private static (Uri Url, long NativeId) IssueIdentity(ObservedIssue issue)

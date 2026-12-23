@@ -346,14 +346,20 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var root = RootDirectory;
         var identity = project.Registration.Identity;
-        var stateId = project.Registration.ProjectStateId;
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
         IssueAnalysisBusy = true;
         IssueAnalysisDiagnostic = "";
         try
         {
             var result = await _managedIssueService.AnalyzeAsync(identity, issue.Id,
                 string.IsNullOrWhiteSpace(IssueAnalysisGuidance) ? null : IssueAnalysisGuidance, cancellationToken).ConfigureAwait(true);
-            if (!SamePresentationScope(root, identity) || SelectedProject?.Registration.ProjectStateId != stateId)
+            if (page is not null && page.AuthorityVersion == authority)
+            {
+                page.ManagedIssues.MarkStale();
+            }
+
+            if (!SamePresentationScope(root, project.Registration))
             {
                 return;
             }
@@ -368,7 +374,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            if (SamePresentationScope(root, identity) && SelectedProject?.Registration.ProjectStateId == stateId)
+            if (SamePresentationScope(root, project.Registration))
             {
                 IssueAnalysisDiagnostic = exception.Message;
             }
@@ -400,8 +406,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var registration = SelectedProject?.Registration;
         var root = RootDirectory;
         await LoadManagedIssueDataAsync().ConfigureAwait(true);
-        if (!HasConnectedProject || registration is null || !SamePresentationScope(root, registration.Identity)
-            || SelectedProject?.Registration.ProjectStateId != registration.ProjectStateId
+        if (!HasConnectedProject || registration is null || !SamePresentationScope(root, registration)
             || ManagedIssues.FirstOrDefault(issue => issue.Id == id) is not { } issue)
         {
             return false;
@@ -431,7 +436,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return Task.CompletedTask;
         }
 
-        return ReadProjectContentAsync(page, project.Registration, page.ManagedIssues,
+        return ReadProjectContentAsync(page, project.Registration, page.ManagedIssues, nameof(page.ManagedIssues),
             () => _managedIssueService.ReadAsync(project.Registration.Identity, CancellationToken.None), reuse,
             issues =>
             {
@@ -443,7 +448,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 }
 
                 FilterIssues();
-            }, exception => IssueAnalysisDiagnostic = exception.Message);
+            });
     }
 
     private void UpdateIssueDetail(bool showCurrent)

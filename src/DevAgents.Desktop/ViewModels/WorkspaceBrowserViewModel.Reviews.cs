@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -50,14 +51,32 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnReviewSearchChanged(string value)
     {
+        RefreshProjectReviewRows();
         RefreshAggregateReviewFilter();
+    }
+
+    partial void OnReviewsChanged(IReadOnlyList<ManagedReview> value)
+    {
+        RefreshProjectReviewRows();
+    }
+
+    private void RefreshProjectReviewRows()
+    {
+        if (_activeProjectPage is not { } page)
+        {
+            return;
+        }
+
+        var reviews = page.Reviews.Value ?? [];
+        WorkspaceNavigationBuilder.Reconcile(page.VisibleReviews, string.IsNullOrWhiteSpace(ReviewSearch) ? reviews
+            : reviews.Where(item => MatchesReview(item, ReviewSearch)).ToArray());
     }
 
     public IReadOnlyList<ManagedReview> VisibleReviews
     {
         get
         {
-            return string.IsNullOrWhiteSpace(ReviewSearch) ? Reviews : Reviews.Where(item => MatchesReview(item, ReviewSearch)).ToArray();
+            return _activeProjectPage?.VisibleReviews ?? [];
         }
     }
 
@@ -85,7 +104,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return Task.CompletedTask;
         }
 
-        return ReadProjectContentAsync(page, selected.Registration, page.Reviews,
+        return ReadProjectContentAsync(page, selected.Registration, page.Reviews, nameof(page.Reviews),
             () => _managedIssueService.ReadReviewsAsync(selected.Registration.Identity, CancellationToken.None), reuse,
             reviews =>
             {
@@ -93,7 +112,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 Reviews = reviews;
                 SelectedReview = Reviews.FirstOrDefault(review => review.Id == selectedId);
                 ReviewDiagnostic = "";
-            }, exception => ReviewDiagnostic = exception.Message);
+            });
     }
 
     private void ClearReviewData()
@@ -108,8 +127,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var registration = SelectedProject?.Registration;
         var root = RootDirectory;
         await LoadReviewDataAsync().ConfigureAwait(true);
-        if (registration is null || !SamePresentationScope(root, registration.Identity)
-            || SelectedProject?.Registration.ProjectStateId != registration.ProjectStateId
+        if (registration is null || !SamePresentationScope(root, registration)
             || Reviews.FirstOrDefault(review => review.Id == id) is not { } review)
         {
             return false;

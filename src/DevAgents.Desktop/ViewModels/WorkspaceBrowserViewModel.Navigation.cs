@@ -14,6 +14,8 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
+    private long _homeNavigationVersion;
+
     private static StringComparer WorkspacePathComparer { get; } = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
@@ -76,6 +78,10 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private void ShowApplicationHome()
     {
+        _homeNavigationVersion++;
+        _requestedTreeNavigation = null;
+        _pendingNavigationItem = null;
+        _pendingNavigationRoot = null;
         IsAtRoot = true;
         ResetNavigation(false);
         NavigationActivated?.Invoke(this, EventArgs.Empty);
@@ -173,6 +179,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private async Task<bool> ActivateNavigationAsync(object? item, WorkspaceRootNode? ownerHint = null,
         ProjectRegistration? expectedProject = null)
     {
+        var homeNavigationVersion = _homeNavigationVersion;
         if (item is null || _switching)
         {
             return false;
@@ -210,7 +217,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 }
             }
 
-            if (_processingTreeNavigation || _requestedTreeNavigation is not null
+            if (homeNavigationVersion != _homeNavigationVersion || _processingTreeNavigation || _requestedTreeNavigation is not null
                 || !SameWorkspacePath(owner.Path, _workspace.State.Root))
             {
                 RebuildNavigationRoots();
@@ -308,13 +315,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             while (_requestedTreeNavigation is { } request && !_windowCancellation.IsCancellationRequested)
             {
+                var homeNavigationVersion = _homeNavigationVersion;
                 _requestedTreeNavigation = null;
                 if (!SameWorkspacePath(request.Owner.Path, _workspace.State.Root))
                 {
                     await OpenFolderAsync(request.Owner.Path, false).ConfigureAwait(true);
                 }
 
-                if (_requestedTreeNavigation is not null)
+                if (homeNavigationVersion != _homeNavigationVersion || _requestedTreeNavigation is not null)
                 {
                     continue;
                 }

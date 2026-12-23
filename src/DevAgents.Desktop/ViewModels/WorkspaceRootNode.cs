@@ -52,7 +52,7 @@ internal sealed partial class WorkspaceRootNode(RecentWorkspace workspace) : Obs
 
     public WorkspaceCatalogPreview? Preview { get; set; }
 
-    public DateTimeOffset? LastSynchronized { get; set; }
+    public DateTimeOffset? NextSynchronizationAt { get; set; }
 
     public ObservableCollection<WorkspaceProjectGroup> Children { get; } = [];
 

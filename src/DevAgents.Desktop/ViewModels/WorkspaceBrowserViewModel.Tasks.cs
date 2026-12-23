@@ -13,6 +13,7 @@ using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -170,15 +171,32 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnTaskSearchChanged(string value)
     {
+        RefreshProjectTaskRows();
         RefreshAggregateTaskFilter();
+    }
+
+    private void RefreshProjectTaskRows()
+    {
+        if (_activeProjectPage is not { } page)
+        {
+            return;
+        }
+
+        var tasks = page.Tasks.Value?.Tasks ?? [];
+        var requests = page.Tasks.Value?.Requests ?? [];
+        var query = TaskSearch;
+        WorkspaceNavigationBuilder.Reconcile(page.VisibleTasks, string.IsNullOrWhiteSpace(query) ? tasks : tasks.Where(item =>
+            MatchesTask(item.Task, query) || TaskStatusText(item.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
+        WorkspaceNavigationBuilder.Reconcile(page.VisiblePreparations, string.IsNullOrWhiteSpace(query) ? requests
+            : requests.Where(item => item.SourceLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || PreparationStatusText(item.Request.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
     }
 
     public IReadOnlyList<TaskOverview> VisibleProjectTasks
     {
         get
         {
-            return string.IsNullOrWhiteSpace(TaskSearch) ? ProjectTasks : ProjectTasks.Where(item => MatchesTask(item.Task, TaskSearch)
-                || TaskStatusText(item.Status).Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
+            return _activeProjectPage?.VisibleTasks ?? [];
         }
     }
 
@@ -192,9 +210,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return string.IsNullOrWhiteSpace(TaskSearch) ? PreparationRequests : PreparationRequests.Where(item =>
-                item.SourceLabel.Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)
-                || PreparationStatusText(item.Request.Status).Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
+            return _activeProjectPage?.VisiblePreparations ?? [];
         }
     }
 
@@ -439,11 +455,13 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         var root = RootDirectory;
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
         TaskBusy = true;
         try
         {
             await _taskService.QueueAsync(project.Registration.Identity, task.Task.Id, cancellationToken).ConfigureAwait(true);
-            if (SamePresentationScope(root, project.Registration.Identity))
+            if (SamePresentationScope(root, project.Registration))
             {
                 SetPreparationMessage($"{task.Task.Reference} {Localization.Tasks.Queued}", DiagnosticSeverity.Info);
             }
@@ -451,7 +469,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            if (SamePresentationScope(root, project.Registration.Identity))
+            if (SamePresentationScope(root, project.Registration))
             {
                 SetPreparationMessage(exception.Message, DiagnosticSeverity.Error);
             }
@@ -459,8 +477,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         finally
         {
             TaskBusy = false;
-            await LoadTaskDataAsync().ConfigureAwait(true);
-            await LoadManagedIssueDataAsync().ConfigureAwait(true);
+            await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
         }
     }
 
@@ -496,6 +513,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         var root = RootDirectory;
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
         TaskBusy = true;
         SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
         try
@@ -503,7 +522,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             var selection = selected.Select(source => new TaskIssueSelection(source.Issue.Id, source.Revision)).ToArray();
             var result = await _taskService.PrepareAsync(project.Registration.Identity, selection, queue, cancellationToken)
                 .ConfigureAwait(true);
-            if (!SamePresentationScope(root, project.Registration.Identity))
+            if (!SamePresentationScope(root, project.Registration))
             {
                 return;
             }
@@ -511,7 +530,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             SetPreparationMessage($"{PreparationStatusText(result.Status)} · {result.TaskIds.Count} {Localization.Tasks.CountLabel}",
                 PreparationSeverity(result.Status));
             await LoadTaskDataAsync().ConfigureAwait(true);
-            if (SamePresentationScope(root, project.Registration.Identity))
+            if (SamePresentationScope(root, project.Registration))
             {
                 SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == result.Id);
             }
@@ -519,7 +538,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            if (SamePresentationScope(root, project.Registration.Identity))
+            if (SamePresentationScope(root, project.Registration))
             {
                 SetPreparationMessage(exception.Message, DiagnosticSeverity.Error);
             }
@@ -527,8 +546,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         finally
         {
             TaskBusy = false;
-            await LoadTaskDataAsync().ConfigureAwait(true);
-            await LoadManagedIssueDataAsync().ConfigureAwait(true);
+            await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
         }
     }
 
@@ -585,16 +603,41 @@ internal sealed partial class WorkspaceBrowserViewModel
             TaskBusy = false;
             foreach (var node in WorkspaceNodes.Where(node => batches.Any(batch => SameWorkspacePath(batch.Root, node.Path))))
             {
-                node.LastSynchronized = null;
+                node.NextSynchronizationAt = null;
             }
 
             RequestCatalogRefresh();
         }
     }
 
-    private bool SamePresentationScope(string? root, RepositoryIdentity project)
+    private bool SamePresentationScope(string? root, ProjectRegistration registration)
     {
-        return RootDirectory == root && SelectedProject?.Registration.Identity == project;
+        return SameWorkspacePath(RootDirectory, root) && SelectedProject?.Registration is { } current
+            && current.Identity == registration.Identity && current.ProjectStateId == registration.ProjectStateId
+            && current.ConnectionId == registration.ConnectionId && current.ConnectionAccountId == registration.ConnectionAccountId;
+    }
+
+    private async Task RefreshOwningTaskContentAsync(ProjectPageViewModel? page, long? authorityVersion)
+    {
+        if (page is null || page.AuthorityVersion != authorityVersion)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(_activeProjectPage, page))
+        {
+            page.Tasks.MarkStale();
+            page.ManagedIssues.MarkStale();
+            return;
+        }
+
+        await LoadTaskDataAsync().ConfigureAwait(true);
+        if (!ReferenceEquals(_activeProjectPage, page) || page.AuthorityVersion != authorityVersion)
+        {
+            return;
+        }
+
+        await LoadManagedIssueDataAsync().ConfigureAwait(true);
     }
 
     private Task LoadTaskDataAsync(bool reuse = false)
@@ -605,7 +648,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return Task.CompletedTask;
         }
 
-        return ReadProjectContentAsync(page, project.Registration, page.Tasks, async () =>
+        return ReadProjectContentAsync(page, project.Registration, page.Tasks, nameof(page.Tasks), async () =>
         {
             var result = await _taskService.ReadAsync(project.Registration.Identity, CancellationToken.None).ConfigureAwait(false);
             var snapshots = result.IssueSnapshots.ToDictionary(item => item.Reference);
@@ -613,7 +656,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             var requests = result.Preparations.Select(request => new TaskPreparationItem(request,
                 string.Join(", ", request.Sources.Select(source => $"#{snapshots[source].Issue.Number}")))).ToArray();
             return new ProjectPageViewModel.TaskData(result.Tasks, requests, snapshots, inventories);
-        }, reuse, ApplyTaskData, exception => SetPreparationMessage(exception.Message, DiagnosticSeverity.Error));
+        }, reuse, ApplyTaskData);
     }
 
     private void ApplyTaskData(ProjectPageViewModel.TaskData data)
@@ -634,6 +677,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         _requirementInventories = [];
         ProjectTasks = [];
         PreparationRequests = [];
+        RefreshProjectTaskRows();
         SelectedTask = null;
         SelectedPreparation = null;
     }
@@ -647,7 +691,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         PreparationChoices = [new(Localization.Tasks.PrepareAndQueue, true), new(Localization.Tasks.PrepareOnly, false),];
         OnPropertyChanged(nameof(PreparationSelectionText));
-        RestoreTaskSelection(ProjectTasks.ToArray(), PreparationRequests.ToArray());
+        RefreshProjectTaskRows();
         OnPropertyChanged(nameof(TaskDetail));
         OnPropertyChanged(nameof(PreparationDetail));
     }
@@ -661,6 +705,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             ProjectTasks = tasks;
             PreparationRequests = requests;
+            RefreshProjectTaskRows();
             SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == taskId);
             SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == preparationId);
         }

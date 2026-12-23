@@ -134,41 +134,38 @@
                                     <icons:MaterialIcon Kind="FolderPlusOutline" Width="18" Height="18" />
                                 </Button>
                                 </Grid>
-                                <TreeView Grid.Row="1" x:Name="NavigationTree" Classes="navigationTree"
-                                          ItemsSource="{Binding Browser.NavigationRoots}" SelectedItem="{Binding Browser.SelectedNavigation}"
-                                          Background="Transparent" BorderThickness="0"
-                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                          ScrollViewer.AllowAutoHide="False"
-                                          ContainerPrepared="NavigationContainerPrepared"
-                                          Tapped="NavigationTreeTapped">
-                                    <TreeView.DataTemplates>
-                                        <TreeDataTemplate DataType="{x:Type vm:WorkspaceRootNode}" ItemsSource="{Binding Children}" x:DataType="vm:WorkspaceRootNode">
-                                            <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Path}" RightTapped="WorkspaceActionsRequested">
-                                                <icons:MaterialIcon Kind="FolderOutline" Width="16" Height="16" />
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                        </TreeDataTemplate>
-                                        <TreeDataTemplate DataType="{x:Type vm:WorkspaceProjectGroup}" ItemsSource="{Binding Children}" x:DataType="vm:WorkspaceProjectGroup">
-                                            <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Tooltip}">
-                                                <Grid Width="16" Height="16" VerticalAlignment="Center">
-                                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="15" Height="15" IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" />
-                                                    <Image Source="{Binding Avatar}" Stretch="Uniform" />
-                                                </Grid>
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                        </TreeDataTemplate>
-                                        <DataTemplate DataType="{x:Type vm:WorkspaceProjectEntry}" x:DataType="vm:WorkspaceProjectEntry">
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" ToolTip.Tip="{Binding PresentationTooltip}">
-                                                <Grid Width="16" Height="16" VerticalAlignment="Center">
-                                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="14" Height="14"
-                                                                        IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" />
-                                                    <Image Source="{Binding Avatar}" Stretch="Uniform" />
-                                                </Grid>
-                                                <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </TreeView.DataTemplates>
-                                </TreeView>
+                                <Grid Grid.Row="1" Margin="0,0,-7,0">
+                                    <TreeView x:Name="NavigationTree" Classes="navigationTree"
+                                              ItemsSource="{Binding Browser.NavigationRoots}" SelectedItem="{Binding Browser.SelectedNavigation}"
+                                              Background="Transparent" BorderThickness="0"
+                                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                              ScrollViewer.AllowAutoHide="False"
+                                              ContainerPrepared="NavigationContainerPrepared"
+                                              Tapped="NavigationTreeTapped">
+                                        <TreeView.DataTemplates>
+                                            <TreeDataTemplate DataType="{x:Type vm:WorkspaceRootNode}" ItemsSource="{Binding Children}" x:DataType="vm:WorkspaceRootNode">
+                                                <views:NavigationNodeLabel RightTapped="WorkspaceActionsRequested" />
+                                            </TreeDataTemplate>
+                                            <TreeDataTemplate DataType="{x:Type vm:WorkspaceProjectGroup}" ItemsSource="{Binding Children}" x:DataType="vm:WorkspaceProjectGroup">
+                                                <views:NavigationNodeLabel />
+                                            </TreeDataTemplate>
+                                            <DataTemplate DataType="{x:Type vm:WorkspaceProjectEntry}" x:DataType="vm:WorkspaceProjectEntry">
+                                                <views:NavigationNodeLabel />
+                                            </DataTemplate>
+                                        </TreeView.DataTemplates>
+                                    </TreeView>
+                                    <ItemsControl x:Name="StickyNavigationRows" Margin="0,0,9,0" VerticalAlignment="Top"
+                                                  PointerWheelChanged="StickyNavigationWheelChanged">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:StickyNavigationHeader">
+                                                <Button Classes="stickyNavigation" Padding="{Binding Indentation}" Click="StickyNavigationClicked"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                                    <views:NavigationNodeLabel DataContext="{Binding Node}" RightTapped="WorkspaceActionsRequested" />
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
                             </Grid>
                         </Border>
                         <Thumb x:Name="NavigationSplitter" HorizontalAlignment="Right" Classes="splitter"

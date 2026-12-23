@@ -27,6 +27,8 @@ internal sealed partial class MainWindow : SukiWindow
 
     private readonly SukiDialogManager _settingsDialogs = new();
 
+    private readonly NavigationStickyHeaders _stickyHeaders;
+
     private Task? _monitor;
 
     private bool _closing;
@@ -38,6 +40,9 @@ internal sealed partial class MainWindow : SukiWindow
     public MainWindow()
     {
         InitializeComponent();
+        _stickyHeaders = new(NavigationTree);
+        StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
+        NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
         PopupCoordinator.Register(MainMenuButton.Flyout);
         SettingsDialogHost.Manager = _settingsDialogs;
         Opened += OnOpened;
@@ -270,6 +275,23 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         viewModel.OpenTasksCommand.Execute(null);
+    }
+
+    private async void StickyNavigationClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel model || sender is not Button { DataContext: StickyNavigationHeader header, })
+        {
+            return;
+        }
+
+        model.OpenTasksCommand.Execute(null);
+        await model.Browser.NavigateTreeItemAsync(header.Node).ConfigureAwait(true);
+    }
+
+    private void StickyNavigationWheelChanged(object? sender, PointerWheelEventArgs args)
+    {
+        _stickyHeaders.Scroll(args.Delta);
+        args.Handled = true;
     }
 
     private void WorkspaceSurfaceSizeChanged(object? sender, SizeChangedEventArgs args)

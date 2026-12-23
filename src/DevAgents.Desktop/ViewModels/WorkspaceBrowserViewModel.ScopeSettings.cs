@@ -233,6 +233,12 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        foreach (var node in WorkspaceNodes.Where(node => scope.WorkspacePath is null || SameWorkspacePath(node.Path, scope.WorkspacePath)))
+        {
+            node.NextSynchronizationAt = null;
+        }
+
+        RequestCatalogRefresh();
         if (CurrentSettingsScope() != scope || generation != _scopeSettingsSaveGeneration)
         {
             return;
