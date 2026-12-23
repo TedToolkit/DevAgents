@@ -2,6 +2,11 @@ name: Build and test
 
 on:
   push:
+    branches:
+      - development
+      - main
+    tags:
+      - '**'
   pull_request:
   workflow_dispatch:
 
@@ -88,6 +93,10 @@ jobs:
             rid: osx-arm64
           - os: macos-15-intel
             rid: osx-x64
+    # A newer PR revision replaces obsolete native checks without competing for scarce hosted runners.
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && format('devagents-pr-verify-{0}-{1}', github.event.pull_request.number, matrix.os) || format('devagents-verify-{0}-{1}', github.run_id, matrix.os) }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

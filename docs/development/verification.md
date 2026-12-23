@@ -43,6 +43,8 @@ For a Red TDD step, assess the native nonzero result and the identity of the exp
 
 GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via the `solution` and `test-projects` workflow inputs), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`, and `macos-15-intel`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each target uploads its available evidence even when verification fails; failed required invocations fail the job. After verification succeeds on a runner, that runner builds, extracts and verifies its release archive.
 
+Feature branches run the complete workflow through their pull requests. Push-triggered runs are reserved for `development`, `main`, and tags; manual dispatch remains available. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners. Main release runs continue to queue through version allocation and publication.
+
 ## GitHub Releases
 
 `development` is the integration branch and `main` is the release branch. After successful build, format, cross-platform verification and packaging on the current `development` revision, CI uses TedToolkit's shared `maintain-release-pr` action to open a draft **Release** pull request from `development` to `main` if one is needed. Review and merge that pull request to publish a release. Use a merge commit for promotion so `main` retains the promoted development history.
