@@ -15,6 +15,7 @@ using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Repositories;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -22,6 +23,8 @@ namespace DevAgents.Tests;
 
 internal sealed class DesktopUsageRingTests
 {
+    private static readonly bool[] _splitModes = [false, true,];
+
     [Test]
     public async Task UsageRingLayoutSplitsFiveHourAndWeeklyWindowsAsync()
     {
@@ -220,6 +223,127 @@ internal sealed class DesktopUsageRingTests
             row.IsConnecting = false;
             await Assert.That(row.FindControl<Button>("ReconnectButton")!.IsVisible).IsTrue();
             return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task PresenterAndUsageRingDistinguishCreditsExhaustedAndUnavailableStatesAsync()
+    {
+        var now = RuntimeFixture.ObservedAt;
+        var exhaustedWindows = new[]
+        {
+            new UsageWindow("codex", "5h", 100, 300, now.AddHours(4)),
+            new UsageWindow("codex", "Weekly", 60, 10080, now.AddDays(5)),
+        };
+
+        var usingCreditsSnapshot = new RuntimeSnapshot(
+            RuntimeKind.Codex,
+            RuntimeConnection.Connected,
+            true,
+            "key-1",
+            "Plus",
+            ObservationState.Current,
+            now,
+            [],
+            new RuntimeUsage(
+                ObservationState.Current,
+                now,
+                exhaustedWindows,
+                false,
+                false,
+                now,
+                new RuntimeCredits(true, false, 100m, true)),
+            null,
+            AccountName: "dev@example.com");
+
+        var zeroCreditsSnapshot = usingCreditsSnapshot with
+        {
+            Usage = usingCreditsSnapshot.Usage with
+            {
+                Credits = new(false, false, 0m, true),
+            },
+        };
+
+        var overageDisabledSnapshot = usingCreditsSnapshot with
+        {
+            Usage = usingCreditsSnapshot.Usage with
+            {
+                Credits = new(true, false, 42m, false),
+            },
+        };
+
+        var unavailableRegistered = new RuntimeSnapshot(
+            RuntimeKind.Gemini,
+            RuntimeConnection.SignInRequired,
+            true,
+            null,
+            null,
+            ObservationState.Unknown,
+            null,
+            [],
+            new RuntimeUsage(ObservationState.Unknown, null, [], null, false),
+            "Sign in with Google to use Gemini.",
+            ProfileId: new Guid("22222222-2222-2222-2222-222222222222"),
+            IsRegistered: true);
+
+        var unregisteredDisconnected = unavailableRegistered with
+        {
+            ProfileId = new Guid("33333333-3333-3333-3333-333333333333"),
+            IsRegistered = false,
+        };
+
+        var creditsIndicators = RuntimeUsagePresenter.BuildStatusIndicators([usingCreditsSnapshot,]);
+        await Assert.That(creditsIndicators.Count).IsEqualTo(1);
+        await Assert.That(creditsIndicators[0].State).IsEqualTo(UsageIndicatorState.UsingCredits);
+        await Assert.That(creditsIndicators[0].LogoOpacity).IsEqualTo(1.0);
+
+        var zeroIndicators = RuntimeUsagePresenter.BuildStatusIndicators([zeroCreditsSnapshot,]);
+        await Assert.That(zeroIndicators.Count).IsEqualTo(1);
+        await Assert.That(zeroIndicators[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(zeroIndicators[0].IsExhausted).IsTrue();
+        await Assert.That(zeroIndicators[0].LogoOpacity).IsEqualTo(0.65);
+
+        var disabledIndicators = RuntimeUsagePresenter.BuildStatusIndicators([overageDisabledSnapshot,]);
+        await Assert.That(disabledIndicators[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
+
+        var unavailableIndicators = RuntimeUsagePresenter.BuildStatusIndicators([unavailableRegistered, unregisteredDisconnected,]);
+        await Assert.That(unavailableIndicators.Count).IsEqualTo(1);
+        await Assert.That(unavailableIndicators[0].State).IsEqualTo(UsageIndicatorState.Unavailable);
+        await Assert.That(unavailableIndicators[0].LogoOpacity).IsEqualTo(0.45);
+
+        var popupSections = RuntimeUsagePresenter.BuildPopupSections(
+            [usingCreditsSnapshot, zeroCreditsSnapshot, unavailableRegistered, unregisteredDisconnected,], now);
+        await Assert.That(popupSections.Count).IsEqualTo(3);
+        await Assert.That(popupSections[0].IndicatorState).IsEqualTo(UsageIndicatorState.UsingCredits);
+        await Assert.That(popupSections[0].Credits).IsNotNull();
+        await Assert.That(popupSections[0].Credits!.IsActive).IsTrue();
+        await Assert.That(popupSections[1].IndicatorState).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(popupSections[2].IndicatorState).IsEqualTo(UsageIndicatorState.Unavailable);
+        await Assert.That(popupSections[2].HasEmptyMessage).IsTrue();
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
+        {
+            foreach (var state in Enum.GetValues<UsageIndicatorState>())
+            {
+                foreach (var split in _splitModes)
+                {
+                    var ring = new UsageRing()
+                    {
+                        Width = 22,
+                        Height = 22,
+                        IsConnected = state != UsageIndicatorState.Unavailable,
+                        IsSplit = split,
+                        PrimaryPercent = 0,
+                        SecondaryPercent = split ? 40 : null,
+                        IsExhausted = state == UsageIndicatorState.Exhausted,
+                        State = state,
+                    };
+                    ring.Measure(new Size(22, 22));
+                    ring.Arrange(new Rect(0, 0, 22, 22));
+                }
+            }
+
+            return Task.FromResult(true);
         }, CancellationToken.None).ConfigureAwait(false);
     }
 

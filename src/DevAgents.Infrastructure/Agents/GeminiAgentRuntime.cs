@@ -257,10 +257,23 @@ public sealed partial class GeminiAgentRuntime(
         var now = time.GetUtcNow();
         var usageTask = ReadAgyUsageAsync(executable, workingDirectory, credentialVariable, profileDirectory, now, cancellationToken);
         var modelsTask = ReadAgyModelsAsync(executable, workingDirectory, credentialVariable, profileDirectory, cancellationToken);
-        await Task.WhenAll(usageTask, modelsTask).ConfigureAwait(false);
+        var creditsTask = ReadAgyCreditsAsync(
+            executable, configDirectory, workingDirectory, credentialVariable, profileDirectory, cancellationToken);
+        await Task.WhenAll(usageTask, modelsTask, creditsTask).ConfigureAwait(false);
 
         var usageSnapshot = await usageTask.ConfigureAwait(false);
         var models = await modelsTask.ConfigureAwait(false);
+        var credits = await creditsTask.ConfigureAwait(false);
+        var usage = usageSnapshot.Usage;
+        if (credits is not null)
+        {
+            usage = usage with { Credits = credits, };
+        }
+        else if (usage.Credits is { } existingCredits && existingCredits.OverageEnabled is null)
+        {
+            var g1Enabled = GeminiUsageMapping.IsAgyG1CreditsEnabled(configDirectory);
+            usage = usage with { Credits = existingCredits with { OverageEnabled = g1Enabled, }, };
+        }
 
         var statusIdentity = FirstNonEmptyLine(loginStatus.Stdout) ?? FirstNonEmptyLine(loginStatus.Stderr);
         var accountName = ExtractAccountName(statusIdentity);
@@ -268,7 +281,7 @@ public sealed partial class GeminiAgentRuntime(
         var accountKeySource = accountName ?? statusIdentity ?? plan;
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"agy\n{accountKeySource}")));
         return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key,
-            plan, ObservationState.Current, now, models, usageSnapshot.Usage, null, AccountName: accountName);
+            plan, ObservationState.Current, now, models, usage, null, AccountName: accountName);
     }
 
     private async Task<GeminiUsageMapping.AgyUsageSnapshot> ReadAgyUsageAsync(
@@ -290,6 +303,30 @@ public sealed partial class GeminiAgentRuntime(
         }
 
         return new(new RuntimeUsage(ObservationState.Unknown, null, [], true, true, now), null);
+    }
+
+    private async Task<RuntimeCredits?> ReadAgyCreditsAsync(
+        string executable, string configDirectory, string workingDirectory, string? credentialVariable,
+        string? profileDirectory, CancellationToken cancellationToken)
+    {
+        var g1Enabled = GeminiUsageMapping.IsAgyG1CreditsEnabled(configDirectory);
+        try
+        {
+            var creditsResult = await RunProcessAsync(
+                executable,
+                [.. options.PrefixArguments, "-p", "/credits", "--output-format", "json", "--no-server",],
+                workingDirectory, credentialVariable, profileDirectory, cancellationToken).ConfigureAwait(false);
+            if (creditsResult.ExitCode == 0 && !string.IsNullOrWhiteSpace(creditsResult.Stdout))
+            {
+                return GeminiUsageMapping.MapAgyCredits(creditsResult.Stdout, g1Enabled);
+            }
+        }
+        catch (Exception exception) when (IsExecutionFailure(exception) || exception is OperationCanceledException)
+        {
+            // Credits telemetry failure leaves Credits null without blocking connection.
+        }
+
+        return null;
     }
 
     private async Task<IReadOnlyList<RuntimeModel>> ReadAgyModelsAsync(

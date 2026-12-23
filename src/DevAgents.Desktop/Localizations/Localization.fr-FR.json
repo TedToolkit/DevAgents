@@ -228,7 +228,15 @@
     "UsageRefreshInterval": "Usage refresh interval (seconds)",
     "UsageRefreshIntervalDescription": "Automatic background polling interval for AI usage. Set to 0 to disable background polling.",
     "Refreshing": "Refreshing…",
-    "Connecting": "Connecting…"
+    "Connecting": "Connecting…",
+    "Credits": "Crédits",
+    "CreditsBalanceTooltip": "{{runtime}} · Crédits actifs ({{balance}})",
+    "CreditsExhausted": "0 restant",
+    "CreditsLeft": "{{amount}} restants",
+    "CreditsOverageOff": "Dépassement désactivé",
+    "CreditsUnlimited": "Illimité",
+    "LimitReached": "Limite atteinte",
+    "UsingCredits": "Crédits actifs"
   },
   "EngineeringTools": {
     "Tab": "Outils d'ingénierie",

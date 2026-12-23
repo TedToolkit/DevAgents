@@ -54,6 +54,33 @@ internal static class GeminiUsageMapping
             false);
     }
 
+    public static bool IsAgyG1CreditsEnabled(string configDirectory)
+    {
+        return TryReadJsonFile(
+            Path.Combine(configDirectory, "antigravity-cli", "settings.json"),
+            root => TryProperty(root, "useG1Credits", out var prop) && prop.ValueKind == JsonValueKind.True,
+            false);
+    }
+
+    public static RuntimeCredits? MapAgyCredits(string stdout, bool? overageEnabled = null)
+    {
+        if (string.IsNullOrWhiteSpace(stdout))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(stdout.Trim());
+            var data = UnwrapData(document.RootElement);
+            return ExtractCreditsFromObject(data, overageEnabled);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public static AgyUsageSnapshot MapAgyUsage(string stdout, in DateTimeOffset observedAt)
     {
         if (string.IsNullOrWhiteSpace(stdout))
@@ -106,8 +133,15 @@ internal static class GeminiUsageMapping
             }
 
             var ordinaryAllowed = ReadOrdinaryUsageAllowed(data, windows, inferFromFullWindows: true);
+            var inlineCredits = ExtractCreditsFromObject(data, null);
+            if (inlineCredits is null && TryAnyProperty(data, ["credits", "model_credits", "modelCredits",], out var creditsObj))
+            {
+                inlineCredits = ExtractCreditsFromObject(creditsObj, null);
+            }
+
             var state = windows.Count > 0 ? ObservationState.Current : ObservationState.Unknown;
-            return new(new RuntimeUsage(state, windows.Count > 0 ? observedAt : null, windows, ordinaryAllowed, true, observedAt), plan);
+            var timestamp = windows.Count > 0 ? observedAt : (DateTimeOffset?)null;
+            return new(new RuntimeUsage(state, timestamp, windows, ordinaryAllowed, true, observedAt, inlineCredits), plan);
         }
         catch (JsonException)
         {
@@ -430,6 +464,73 @@ internal static class GeminiUsageMapping
         }
 
         return null;
+    }
+
+    private static JsonElement UnwrapData(in JsonElement root)
+    {
+        if (TryProperty(root, "command", out var command) && TryProperty(command, "data", out var commandData))
+        {
+            return commandData;
+        }
+
+        return TryProperty(root, "data", out var nestedData) ? nestedData : root;
+    }
+
+    private static RuntimeCredits? ExtractCreditsFromObject(in JsonElement obj, bool? defaultOverageEnabled)
+    {
+        if (obj.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        decimal? balance = TryFirstDecimal(obj, out var parsedBalance, "remaining_credits", "remainingCredits", "balance")
+            ? parsedBalance
+            : null;
+        var hasUnlimitedProp = TryAnyProperty(obj, ["unlimited", "isUnlimited",], out var ulProp)
+            && ulProp.ValueKind is JsonValueKind.True or JsonValueKind.False;
+        var isUnlimited = hasUnlimitedProp && ulProp.GetBoolean();
+        var hasCreditsProp = TryAnyProperty(obj, ["hasCredits", "has_credits",], out var hcProp)
+            && hcProp.ValueKind is JsonValueKind.True or JsonValueKind.False;
+        var hasCreditsFlag = hasCreditsProp && hcProp.GetBoolean();
+
+        if (balance is null && !hasUnlimitedProp && !hasCreditsProp)
+        {
+            return null;
+        }
+
+        bool? parsedOverage = TryAnyProperty(obj, ["overage_enabled", "overageEnabled",], out var ovProp)
+            && ovProp.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? ovProp.GetBoolean()
+            : null;
+
+        var effectiveHasCredits = isUnlimited || (balance is { } b ? b > 0m : hasCreditsFlag);
+        var effectiveOverage = parsedOverage ?? defaultOverageEnabled;
+        return new(effectiveHasCredits, isUnlimited, balance, effectiveOverage);
+    }
+
+    private static bool TryFirstDecimal(in JsonElement element, out decimal value, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!TryProperty(element, name, out var prop))
+            {
+                continue;
+            }
+
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDecimal(out value))
+            {
+                return true;
+            }
+
+            if (prop.ValueKind == JsonValueKind.String
+                && decimal.TryParse(prop.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out value))
+            {
+                return true;
+            }
+        }
+
+        value = 0m;
+        return false;
     }
 
     private static bool TryFirstNumber(in JsonElement element, out double value, params string[] names)

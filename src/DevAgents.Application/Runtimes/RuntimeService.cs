@@ -801,6 +801,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 State = ObservationState.Stale,
                 ObservedAt = previous.Usage.ObservedAt,
                 Windows = previous.Usage.Windows,
+                Credits = usage.Credits ?? previous.Usage.Credits,
             };
         }
 
