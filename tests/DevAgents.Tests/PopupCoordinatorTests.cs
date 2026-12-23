@@ -329,11 +329,19 @@ internal sealed class PopupCoordinatorTests
                 await Assert.That(loaded).IsEqualTo(1);
                 var search = branch.Items.OfType<MenuItem>().Select(item => item.Header).OfType<TextBox>().Single();
                 await Assert.That(branch.Items.OfType<MenuItem>().Count(item => item.IsVisible)).IsLessThan(14);
+                var next = branch.Items.OfType<MenuItem>().Single(item => item is { Header: string, IsVisible: true, });
+                ClickControl(window, next);
+                Dispatcher.UIThread.RunJobs();
+                var labels = branch.Items.OfType<MenuItem>().Select(item => item.Header).OfType<TextBlock>()
+                    .Where(text => text.Text?.StartsWith("Issue ", StringComparison.Ordinal) == true).Select(text => text.Text!).ToArray();
+                await Assert.That(labels).IsEquivalentTo(Enumerable.Range(10, 9).Select(index => $"Issue {index}"));
                 ClickControl(window, search);
                 window.KeyTextInput("Issue 17");
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(menu.IsOpen).IsTrue();
                 await Assert.That(branch.IsSubMenuOpen).IsTrue();
+                await Assert.That(branch.Items.OfType<MenuItem>().Select(item => item.Header).OfType<TextBlock>()
+                    .Count(text => text.Text?.StartsWith("Issue ", StringComparison.Ordinal) == true)).IsEqualTo(1);
                 var match = branch.Items.OfType<MenuItem>().Single(item => item.Header is TextBlock { Text: "Issue 17", });
                 ClickControl(window, match);
                 await Assert.That(opened).IsEqualTo(17);

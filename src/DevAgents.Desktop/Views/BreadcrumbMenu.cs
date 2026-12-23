@@ -48,8 +48,8 @@ internal sealed class BreadcrumbMenu
                 return;
             }
 
-            Populate(Flyout.Items, choices);
             Flyout.Items.Remove(pending);
+            Populate(Flyout.Items, choices);
         };
     }
 
@@ -219,8 +219,8 @@ internal sealed class BreadcrumbMenu
                 return;
             }
 
-            Populate(item.Items, children);
             item.Items.Remove(pending);
+            Populate(item.Items, children);
         };
         return item;
     }
