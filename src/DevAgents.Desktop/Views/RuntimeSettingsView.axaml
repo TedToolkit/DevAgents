@@ -252,10 +252,6 @@
                                                                 </StackPanel>
                                                             </Button>
                                                         </Grid>
-                                                        <TextBox Text="{Binding NewAiProfileName}"
-                                                                 IsVisible="{Binding !IsConnectClaude}"
-                                                                 IsEnabled="{Binding !IsRuntimeBusy}"
-                                                                 PlaceholderText="{DynamicResource Loc.Agents.AccountNamePlaceholder}" />
                                                         <!-- Codex -->
                                                         <StackPanel Spacing="10" IsVisible="{Binding IsConnectCodex}">
                                                             <TextBlock x:Name="CodexAccountStatus" Text="{Binding AccountStatus}" Classes="muted" TextWrapping="Wrap" />
