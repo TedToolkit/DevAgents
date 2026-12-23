@@ -341,6 +341,37 @@ internal sealed class ApplicationConnectionsTests
             .Throws<InvalidDataException>();
     }
 
+    [Test]
+    public async Task RenewalsRemainAvailableWhenRepositoryIssuesAreDisabledAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var connection = fixture.Service.State.Connections.Single().Connection.Id;
+        fixture.DeviceCredential = new("access-one", false)
+        { RefreshToken = "refresh-one", ExpiresAt = DateTimeOffset.UtcNow.AddHours(8), };
+        await fixture.Service.SignInWithGitHubAsync(new Progress<GitHubDeviceSignInChallenge>(), true, connection, null,
+            CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        fixture.Repository = fixture.Repository with { HasIssues = false, };
+
+        fixture.RejectedAccountToken = "access-one";
+        fixture.RefreshedCredential = new("access-two", false)
+        { RefreshToken = "refresh-two", ExpiresAt = DateTimeOffset.UtcNow.AddHours(8), };
+        await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.Service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Unavailable);
+        await Assert.That(fixture.Service.State.Connections.Single().Connected).IsTrue();
+
+        fixture.RejectedAccountToken = "access-two";
+        fixture.RefreshedCredential = new("access-three", false)
+        { RefreshToken = "refresh-three", ExpiresAt = DateTimeOffset.UtcNow.AddHours(8), };
+        await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.CredentialRefreshCalls).IsEqualTo(2);
+        await Assert.That(fixture.Service.State.Connections.Single().Connected).IsTrue();
+        await Assert.That(fixture.Service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Unavailable);
+    }
+
     /// <summary>
     /// A rejected credential remains invalid across catalog reads until it is replaced by a successful reconnection.
     /// </summary>

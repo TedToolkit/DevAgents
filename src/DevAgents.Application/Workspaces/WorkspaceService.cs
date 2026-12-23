@@ -1100,6 +1100,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         var sessionOnly = false;
         var acquired = false;
         var metadataAcquired = false;
+        var completedProviderRead = false;
         var providerName = ProviderDisplayName(connection.Provider);
         try
         {
@@ -1231,6 +1232,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 observation = new(IssueSyncState.Fresh, observed, choices, startedAt, DateTimeOffset.UtcNow, null, null)
                 { AccountAvatars = prior.AccountAvatars, };
             }
+
+            completedProviderRead = true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1438,9 +1441,13 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
             slot.Observation = new(registration, guidance, currentObservation, localDiagnostic)
             { Presentation = slot.Observation.Presentation, };
-            if (observation.State == IssueSyncState.Fresh)
+            if (completedProviderRead)
             {
                 slot.RenewalRetried = false;
+            }
+
+            if (observation.State == IssueSyncState.Fresh)
+            {
                 LogSynchronizationCompleted(project.Identity.RepositoryId);
             }
 
