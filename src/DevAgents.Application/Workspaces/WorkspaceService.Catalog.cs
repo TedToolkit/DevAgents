@@ -26,6 +26,8 @@ public sealed partial class WorkspaceService
         {
             await _catalogSyncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             acquired = true;
+            root = await git.ResolveWorkspaceRootAsync(WorkspacePaths.Resolve(Path.GetFullPath(root), "."), cancellationToken)
+                .ConfigureAwait(false);
             if (MatchesCatalogRoot(State.Root, root))
             {
                 await SynchronizeOpenCatalogAsync(cancellationToken).ConfigureAwait(false);
@@ -38,7 +40,7 @@ public sealed partial class WorkspaceService
             {
                 await catalog.OpenCatalogAsync(root, cancellationToken).ConfigureAwait(false);
                 await catalog.SynchronizeOpenCatalogAsync(cancellationToken, includePresentation: true).ConfigureAwait(false);
-                return await catalog.ReadCatalogPreviewAsync(root, cancellationToken).ConfigureAwait(false);
+                return await catalog.ReadCatalogPreviewAsync(catalog.State.Root!, cancellationToken).ConfigureAwait(false);
             }
             finally
             {

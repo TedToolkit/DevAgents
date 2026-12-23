@@ -30,12 +30,13 @@ internal sealed class PrepareAsyncTests
         var other = Path.Combine(fixture.Root, "other-workspace");
         Directory.CreateDirectory(other);
         await fixture.Service.OpenAsync(other, CancellationToken.None).ConfigureAwait(false);
+        var openWorkspace = fixture.Service.State.Root;
 
         var result = await service.PrepareInWorkspaceAsync(fixture.Root, observation.Registration.ProjectStateId, project,
             [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
         await Assert.That(result.Queue).IsTrue();
-        await Assert.That(fixture.Service.State.Root).IsEqualTo(other);
+        await Assert.That(fixture.Service.State.Root).IsEqualTo(openWorkspace);
 
         await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         var tasks = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
