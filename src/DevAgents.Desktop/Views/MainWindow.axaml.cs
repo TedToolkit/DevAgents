@@ -278,6 +278,12 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         PopupCoordinator.Register(flyout);
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.TryRefreshUsageOnPopupOpen();
     }
 
     private void OpenSettingsFromUsageFlyout(object? sender, RoutedEventArgs args)

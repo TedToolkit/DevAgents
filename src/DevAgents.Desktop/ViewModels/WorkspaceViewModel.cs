@@ -30,6 +30,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 {
     private const double MINIMUM_CONTENT_WIDTH = 360;
 
+    private static readonly TimeSpan _popupRefreshCooldown = TimeSpan.FromSeconds(15);
+
     private readonly IRepositoryService _repositories;
 
     private readonly IChatService _chat;
@@ -61,6 +63,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private Task? _preferenceSave;
 
     private Task? _appearanceSave;
+
+    private DateTimeOffset _lastPopupRefreshTriggeredAt;
 
     public WorkspaceViewModel(IRepositoryService repositories, IChatService chat,
         IRuntimeService runtime, IEngineeringToolsService engineeringTools, IWorkspaceService workspace,
@@ -173,6 +177,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanRefreshCodex))]
     [NotifyPropertyChangedFor(nameof(ShowRuntimeLoadingIndicator))]
     [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
+    [NotifyPropertyChangedFor(nameof(ShowRuntimeProgressiveSpinner))]
     public partial bool IsCheckingCodex { get; set; } = true;
 
     [ObservableProperty]
@@ -181,6 +186,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanRefreshGemini))]
     [NotifyPropertyChangedFor(nameof(ShowRuntimeLoadingIndicator))]
     [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
+    [NotifyPropertyChangedFor(nameof(ShowRuntimeProgressiveSpinner))]
     public partial bool IsCheckingGemini { get; set; } = true;
 
     public bool IsCheckingRuntime
@@ -231,6 +237,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasConnectedRuntimeIndicators))]
     [NotifyPropertyChangedFor(nameof(ShowRuntimeLoadingIndicator))]
     [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
+    [NotifyPropertyChangedFor(nameof(ShowRuntimeProgressiveSpinner))]
     public partial IReadOnlyList<RuntimeStatusItem> RuntimeUsageIndicators { get; set; } = [];
 
     [ObservableProperty]
@@ -257,6 +264,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         get
         {
             return !HasConnectedRuntimeIndicators && !IsCheckingRuntime;
+        }
+    }
+
+    public bool ShowRuntimeProgressiveSpinner
+    {
+        get
+        {
+            return HasConnectedRuntimeIndicators && IsCheckingRuntime;
         }
     }
 
@@ -825,12 +840,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             ConnectionStatus = Localization.Agents.ConnectionStatusFormat(
                 FormatRuntimeName(snapshot.Runtime, state.Preference), FormatConnectionLabel(snapshot, snapshot.Runtime));
 
-            if (codex.Connection != RuntimeConnection.Unknown)
+            var codexSnapshots = snapshots.Where(item => item.Runtime == RuntimeKind.Codex).ToArray();
+            if (codexSnapshots.Length == 0 || codexSnapshots.All(item => item.Connection != RuntimeConnection.Unknown))
             {
                 IsCheckingCodex = false;
             }
 
-            if (gemini is null || gemini.Connection != RuntimeConnection.Unknown)
+            var geminiSnapshots = snapshots.Where(item => item.Runtime == RuntimeKind.Gemini).ToArray();
+            if (geminiSnapshots.Length == 0 || geminiSnapshots.All(item => item.Connection != RuntimeConnection.Unknown))
             {
                 IsCheckingGemini = false;
             }
@@ -1463,6 +1480,47 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         var passenger = _engineeringTools.InspectPassenger();
         PassengerStatus = passenger.Available ? Localization.Common.Available : Localization.Common.Missing;
         PassengerLocation = passenger.ExecutablePath ?? Localization.EngineeringTools.PassengerMissing;
+    }
+
+    public bool TryRefreshUsageOnPopupOpen(DateTimeOffset? now = null)
+    {
+        if (!CanRefreshRuntime)
+        {
+            return false;
+        }
+
+        var current = now ?? DateTimeOffset.UtcNow;
+        if (current - _lastPopupRefreshTriggeredAt < _popupRefreshCooldown)
+        {
+            return false;
+        }
+
+        var snapshots = _runtime.State.AllRuntimes;
+        var hasConnected = false;
+        var allFresh = true;
+        foreach (var item in snapshots)
+        {
+            if (item.Connection != RuntimeConnection.Connected)
+            {
+                continue;
+            }
+
+            hasConnected = true;
+            if (item.Usage.ObservedAt is not { } observed || current - observed >= _popupRefreshCooldown)
+            {
+                allFresh = false;
+                break;
+            }
+        }
+
+        if (hasConnected && allFresh)
+        {
+            return false;
+        }
+
+        _lastPopupRefreshTriggeredAt = current;
+        CheckConnectionCommand.Execute(null);
+        return true;
     }
 
     [RelayCommand]

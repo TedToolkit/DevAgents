@@ -138,6 +138,46 @@ internal sealed class DesktopUsageRingTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task TryRefreshUsageOnPopupOpenRespectsCooldownAndStalenessAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var fixture = new RuntimeFixture();
+            using var runtime = fixture.CreateService();
+            await runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(true);
+            using var appearance = new AppearanceFixture().CreateService();
+            using var workspace = new WorkspaceFixture();
+            var model = new WorkspaceViewModel(
+                new RepositoryCatalog([]),
+                new DesktopChatFixture(),
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                workspace.Service,
+                appearance);
+            await model.CheckConnectionCommand.ExecuteAsync(null).ConfigureAwait(true);
+            var baselineCalls = fixture.InspectCalls;
+
+            // Fresh observation within 15s cooldown does not re-trigger inspection.
+            var freshNow = RuntimeFixture.ObservedAt.AddSeconds(5);
+            await Assert.That(model.TryRefreshUsageOnPopupOpen(freshNow)).IsFalse();
+            await Assert.That(fixture.InspectCalls).IsEqualTo(baselineCalls);
+
+            // Stale observation (>= 15s) triggers a refresh, then immediate reopen is throttled.
+            var staleNow = RuntimeFixture.ObservedAt.AddSeconds(20);
+            await Assert.That(model.TryRefreshUsageOnPopupOpen(staleNow)).IsTrue();
+            if (model.CheckConnectionCommand.ExecutionTask is { } task)
+            {
+                await task.ConfigureAwait(true);
+            }
+
+            await Assert.That(fixture.InspectCalls).IsEqualTo(baselineCalls + 1);
+            await Assert.That(model.TryRefreshUsageOnPopupOpen(staleNow.AddSeconds(5))).IsFalse();
+            await Assert.That(fixture.InspectCalls).IsEqualTo(baselineCalls + 1);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class StubPassenger : IEngineeringToolLocator
     {
         public string FindPassenger()

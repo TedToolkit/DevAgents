@@ -421,19 +421,17 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         try
         {
             var tasks = _profiles
-                .Select(profile => InspectProfileAsync(profile, directory, credentialVariable, cancellationToken))
+                .Select(profile => InspectProfileWithKeyAsync(profile, directory, credentialVariable, cancellationToken))
                 .ToArray();
-            var snapshots = await Task.WhenAll(tasks).ConfigureAwait(false);
-            foreach (var (profile, raw) in _profiles.Zip(snapshots))
+            RuntimeSettingsState? latest = null;
+            await foreach (var completed in Task.WhenEach(tasks).ConfigureAwait(false))
             {
-                var stamped = StampProfile(raw, profile);
-                var previous = _snapshots[profile.Id];
-                var merged = MergeObservations(previous, ApplyExhaustion(profile.Id, stamped));
-                _snapshots[profile.Id] = merged;
-                LogObservation("Refresh", previous, merged);
+                var (profile, raw) = await completed.ConfigureAwait(false);
+                ApplyRefreshedProfileLocked(profile, raw);
+                latest = Publish(CreateState(_state.Preference, _state.PreferenceError));
             }
 
-            return Publish(CreateState(_state.Preference, _state.PreferenceError));
+            return latest ?? Publish(CreateState(_state.Preference, _state.PreferenceError));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -450,6 +448,18 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         RuntimeAccountProfile profile, string directory, string? credentialVariable, CancellationToken cancellationToken)
     {
         var raw = await InspectProfileAsync(profile, directory, credentialVariable, cancellationToken).ConfigureAwait(false);
+        ApplyRefreshedProfileLocked(profile, raw);
+    }
+
+    private async Task<(RuntimeAccountProfile Profile, RuntimeSnapshot Snapshot)> InspectProfileWithKeyAsync(
+        RuntimeAccountProfile profile, string directory, string? credentialVariable, CancellationToken cancellationToken)
+    {
+        var raw = await InspectProfileAsync(profile, directory, credentialVariable, cancellationToken).ConfigureAwait(false);
+        return (profile, raw);
+    }
+
+    private void ApplyRefreshedProfileLocked(RuntimeAccountProfile profile, RuntimeSnapshot raw)
+    {
         var stamped = StampProfile(raw, profile);
         var previous = _snapshots[profile.Id];
         var merged = MergeObservations(previous, ApplyExhaustion(profile.Id, stamped));

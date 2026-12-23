@@ -166,7 +166,41 @@ internal sealed class RuntimeServiceTests
         await Assert.That(switched.AllRuntimes.Select(item => item.Runtime)).Contains(RuntimeKind.Gemini);
     }
 
-    private sealed class SecondaryRuntime(RuntimeKind kind) : IAgentRuntime
+    [Test]
+    public async Task RefreshPublishesEachRuntimeAsItCompletesAsync()
+    {
+        var fixture = new RuntimeFixture();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini, gate);
+        using var service = fixture.CreateService(extraRuntimes: [gemini,]);
+
+        var firstReady = new TaskCompletionSource<RuntimeSettingsState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.Changed += (_, args) =>
+        {
+            var codex = args.State.AllRuntimes.FirstOrDefault(item => item.Runtime == RuntimeKind.Codex);
+            var gem = args.State.AllRuntimes.FirstOrDefault(item => item.Runtime == RuntimeKind.Gemini);
+            if (codex?.Connection != RuntimeConnection.Connected || gem?.Connection != RuntimeConnection.Unknown)
+            {
+                return;
+            }
+
+            firstReady.TrySetResult(args.State);
+        };
+
+        var refreshTask = service.RefreshAsync(CancellationToken.None);
+        var incrementalState = await firstReady.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(incrementalState.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Codex).Connection)
+            .IsEqualTo(RuntimeConnection.Connected);
+        await Assert.That(incrementalState.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Gemini).Connection)
+            .IsEqualTo(RuntimeConnection.Unknown);
+
+        gate.SetResult();
+        var finalState = await refreshTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(finalState.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Gemini).Connection)
+            .IsEqualTo(RuntimeConnection.Connected);
+    }
+
+    private sealed class SecondaryRuntime(RuntimeKind kind, TaskCompletionSource? inspectionGate = null) : IAgentRuntime
     {
         public event EventHandler? CapabilitiesChanged
         {
@@ -187,10 +221,15 @@ internal sealed class RuntimeServiceTests
             }
         }
 
-        public Task<RuntimeSnapshot> InspectAsync(
+        public async Task<RuntimeSnapshot> InspectAsync(
             string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
         {
-            return Task.FromResult(new RuntimeSnapshot(
+            if (inspectionGate is not null)
+            {
+                await inspectionGate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return new RuntimeSnapshot(
                 kind,
                 RuntimeConnection.Connected,
                 true,
@@ -202,7 +241,7 @@ internal sealed class RuntimeServiceTests
                 new RuntimeUsage(ObservationState.Current, RuntimeFixture.ObservedAt,
                     [new UsageWindow("gemini", "Daily Quota", 15, 1440, RuntimeFixture.ObservedAt.AddHours(12)),],
                     true, true, RuntimeFixture.ObservedAt),
-                null));
+                null);
         }
 
         public Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)

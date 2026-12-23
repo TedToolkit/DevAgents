@@ -294,15 +294,33 @@ public sealed partial class GeminiAgentRuntime(
         }
 
         var now = time.GetUtcNow();
-        var usageSnapshot = new GeminiUsageMapping.AgyUsageSnapshot(
-            new RuntimeUsage(ObservationState.Unknown, null, [], true, true, now), null);
+        var usageTask = ReadAgyUsageAsync(executable, workingDirectory, credentialVariable, profileDirectory, now, cancellationToken);
+        var modelsTask = ReadAgyModelsAsync(executable, workingDirectory, credentialVariable, profileDirectory, cancellationToken);
+        await Task.WhenAll(usageTask, modelsTask).ConfigureAwait(false);
+
+        var usageSnapshot = await usageTask.ConfigureAwait(false);
+        var models = await modelsTask.ConfigureAwait(false);
+
+        var statusIdentity = FirstNonEmptyLine(loginStatus.Stdout) ?? FirstNonEmptyLine(loginStatus.Stderr);
+        var accountName = ExtractAccountName(statusIdentity);
+        var plan = usageSnapshot.Plan ?? "Google AI";
+        var accountKeySource = accountName ?? statusIdentity ?? plan;
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"agy\n{accountKeySource}")));
+        return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key,
+            plan, ObservationState.Current, now, models, usageSnapshot.Usage, null, AccountName: accountName);
+    }
+
+    private async Task<GeminiUsageMapping.AgyUsageSnapshot> ReadAgyUsageAsync(
+        string executable, string workingDirectory, string? credentialVariable, string? profileDirectory,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
         try
         {
             var usageResult = await RunProcessAsync(executable, [.. options.PrefixArguments, "usage", "--json",],
                 workingDirectory, credentialVariable, profileDirectory, cancellationToken).ConfigureAwait(false);
             if (usageResult.ExitCode == 0 && !string.IsNullOrWhiteSpace(usageResult.Stdout))
             {
-                usageSnapshot = GeminiUsageMapping.MapAgyUsage(usageResult.Stdout, now);
+                return GeminiUsageMapping.MapAgyUsage(usageResult.Stdout, now);
             }
         }
         catch (Exception exception) when (IsExecutionFailure(exception) || exception is OperationCanceledException)
@@ -310,7 +328,13 @@ public sealed partial class GeminiAgentRuntime(
             // Usage telemetry failure leaves Usage in Unknown state without blocking connection.
         }
 
-        var models = _defaultAgyModels;
+        return new(new RuntimeUsage(ObservationState.Unknown, null, [], true, true, now), null);
+    }
+
+    private async Task<IReadOnlyList<RuntimeModel>> ReadAgyModelsAsync(
+        string executable, string workingDirectory, string? credentialVariable, string? profileDirectory,
+        CancellationToken cancellationToken)
+    {
         try
         {
             var modelsResult = await RunProcessAsync(executable, [.. options.PrefixArguments, "models",],
@@ -320,7 +344,7 @@ public sealed partial class GeminiAgentRuntime(
                 var parsedModels = GeminiUsageMapping.ParseAgyModels(modelsResult.Stdout);
                 if (parsedModels.Count > 0)
                 {
-                    models = parsedModels;
+                    return parsedModels;
                 }
             }
         }
@@ -329,13 +353,7 @@ public sealed partial class GeminiAgentRuntime(
             // Fall back to default model list when `agy models` fails.
         }
 
-        var statusIdentity = FirstNonEmptyLine(loginStatus.Stdout) ?? FirstNonEmptyLine(loginStatus.Stderr);
-        var accountName = ExtractAccountName(statusIdentity);
-        var plan = usageSnapshot.Plan ?? "Google AI";
-        var accountKeySource = accountName ?? statusIdentity ?? plan;
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"agy\n{accountKeySource}")));
-        return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key,
-            plan, ObservationState.Current, now, models, usageSnapshot.Usage, null, AccountName: accountName);
+        return _defaultAgyModels;
     }
 
     private async Task<RuntimeSnapshot> InspectLegacyGeminiAsync(
