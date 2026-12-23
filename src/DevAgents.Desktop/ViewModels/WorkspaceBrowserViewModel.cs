@@ -8,6 +8,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 
+using Avalonia.Collections;
 using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -30,7 +31,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private readonly IProjectObjectResolver? _projectObjectResolver;
 
-    private readonly Dictionary<Guid, DateTimeOffset> _projectRefreshTimes = [];
+    private readonly AvaloniaList<ObservedIssue> _aggregateIssueRows = [];
+
+    private readonly Dictionary<(string? Root, RepositoryIdentity Identity, Guid StateId), DateTimeOffset> _projectRefreshTimes = [];
 
     private int _workspaceUpdateQueued;
 
@@ -43,6 +46,28 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private bool _switching;
 
     private bool _synchronizingNavigation;
+
+    private WorkspaceState? _appliedNavigationState;
+
+    private string? _appliedNavigationCulture;
+
+    private long _issueFilterGeneration;
+
+    private Task _issueFilterWork = Task.CompletedTask;
+
+    private ProjectPageViewModel? _activeProjectPage;
+
+    private long _activeProjectAuthorityVersion;
+
+    private bool _pageChanged;
+
+    private bool _projectPresentationQueued;
+
+    private bool _projectOptionsPending;
+
+    private bool _projectFilterPending;
+
+    private bool _resettingIssueScope;
 
     private CancellationToken _windowCancellation;
 
@@ -58,6 +83,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         _managedIssueService = managedIssues;
         _projectObjectResolver = resolver;
         RefreshLocalization();
+        NavigationActivated += (_, _) => RecordNavigation();
+        RecordNavigation();
     }
 
     public event EventHandler? ContextChanging;
@@ -72,6 +99,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasRecentWorkspaces))]
+    [NotifyPropertyChangedFor(nameof(ShowWelcome))]
+    [NotifyPropertyChangedFor(nameof(HasScopeTabs))]
     public partial IReadOnlyList<RecentWorkspace> RecentWorkspaces { get; set; } = [];
 
     [ObservableProperty]
@@ -104,7 +133,23 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasObjectReferenceNavigation))]
     [NotifyPropertyChangedFor(nameof(CanOpenObjectReference))]
+    [NotifyPropertyChangedFor(nameof(IsViewingWorkspace))]
+    [NotifyPropertyChangedFor(nameof(ShowWelcome))]
+    [NotifyPropertyChangedFor(nameof(HasScopeTabs))]
     public partial bool IsOpen { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsViewingWorkspace))]
+    [NotifyPropertyChangedFor(nameof(ScopeTitle))]
+    public partial bool IsAtRoot { get; set; } = true;
+
+    public bool IsViewingWorkspace
+    {
+        get
+        {
+            return IsOpen && !IsAtRoot;
+        }
+    }
 
     [ObservableProperty]
     public partial string Status { get; set; } = "";
@@ -112,10 +157,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
     [NotifyPropertyChangedFor(nameof(IsConnectionEditorLoading))]
+    [NotifyPropertyChangedFor(nameof(CanChangeScopeSettings))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNoDiscoveredProjects))]
     [NotifyPropertyChangedFor(nameof(HasUnlinkedProject))]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
     public partial bool IsDiscovering { get; set; }
@@ -124,16 +169,21 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsLoading))]
     public partial bool IsInitializing { get; set; }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLoading))]
-    public partial bool IsProjectRefreshing { get; set; }
+    public bool IsProjectRefreshing
+    {
+        get
+        {
+            return _activeProjectPage?.IsRefreshing == true;
+        }
+    }
 
     public string ProjectRefreshTooltip
     {
         get
         {
             var last = SelectedProject?.Issues.FinishedAt;
-            if (SelectedProject is { } project && _projectRefreshTimes.TryGetValue(project.Registration.ProjectStateId, out var refresh)
+            if (SelectedProject is { } project && _projectRefreshTimes.TryGetValue((RootDirectory, project.Registration.Identity,
+                    project.Registration.ProjectStateId), out var refresh)
                 && (last is null || refresh > last))
             {
                 last = refresh;
@@ -262,19 +312,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial ConnectionObservation? SelectedConnection { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasProjects))]
-    [NotifyPropertyChangedFor(nameof(HasNoDiscoveredProjects))]
     [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     [NotifyPropertyChangedFor(nameof(CanRelink))]
     [NotifyPropertyChangedFor(nameof(ScopeTitle))]
-    [NotifyPropertyChangedFor(nameof(ScopeSubtitle))]
-    [NotifyPropertyChangedFor(nameof(ScopeSubgroups))]
-    [NotifyPropertyChangedFor(nameof(HasScopeSubgroups))]
-    [NotifyPropertyChangedFor(nameof(VisibleProjectGroups))]
     public partial IReadOnlyList<WorkspaceProjectGroup> Groups { get; set; } = [];
 
-    [ObservableProperty]
-    public partial object[] NavigationRoots { get; set; } = [];
+    public ObservableCollection<object> NavigationRoots { get; } = [];
 
     [ObservableProperty]
     public partial string NavigationSearch { get; set; } = "";
@@ -284,29 +327,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedGroup))]
+    [NotifyPropertyChangedFor(nameof(SelectedRepositoryUrl))]
+    [NotifyPropertyChangedFor(nameof(ScopeRepositoryIcon))]
     [NotifyPropertyChangedFor(nameof(ScopeTitle))]
-    [NotifyPropertyChangedFor(nameof(ScopeSubtitle))]
-    [NotifyPropertyChangedFor(nameof(ScopeSubgroups))]
-    [NotifyPropertyChangedFor(nameof(HasScopeSubgroups))]
-    [NotifyPropertyChangedFor(nameof(VisibleProjectGroups))]
     [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     public partial WorkspaceProjectGroup? SelectedGroup { get; set; }
-
-    public bool HasProjects
-    {
-        get
-        {
-            return Groups.Count > 0;
-        }
-    }
-
-    public bool HasNoDiscoveredProjects
-    {
-        get
-        {
-            return !IsDiscovering && !HasProjects;
-        }
-    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
@@ -318,12 +343,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanUseActiveContext))]
     [NotifyPropertyChangedFor(nameof(ActiveDirectory))]
     [NotifyPropertyChangedFor(nameof(SelectedRepositoryUrl))]
+    [NotifyPropertyChangedFor(nameof(ScopeRepositoryIcon))]
     [NotifyPropertyChangedFor(nameof(UnmanagedRemoteMessage))]
     [NotifyPropertyChangedFor(nameof(ScopeTitle))]
-    [NotifyPropertyChangedFor(nameof(ScopeSubtitle))]
-    [NotifyPropertyChangedFor(nameof(ScopeSubgroups))]
-    [NotifyPropertyChangedFor(nameof(HasScopeSubgroups))]
-    [NotifyPropertyChangedFor(nameof(VisibleProjectGroups))]
     public partial WorkspaceProjectEntry? SelectedEntry { get; set; }
 
     [ObservableProperty]
@@ -423,7 +445,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             if (SelectedProject is not { } project)
             {
-                return [];
+                return HasSelectedGroup ? Connections.Where(MatchesGroupConnection).ToArray() : [];
             }
 
             var identity = project.Registration.Identity;
@@ -451,9 +473,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         get
         {
-            return SelectedProject is { } project ? ProjectConnections.FirstOrDefault(item =>
-                item.Connection.Id == project.Registration.ConnectionId
-                && item.Connection.AccountId == project.Registration.ConnectionAccountId) : null;
+            var connectionId = SelectedProject?.Registration.ConnectionId ?? _effectiveOverrides.ConnectionId;
+            var accountId = SelectedProject is { } project
+                ? project.Registration.ConnectionAccountId : _effectiveOverrides.ConnectionAccountId;
+            return ProjectConnections.FirstOrDefault(item => item.Connection.Id == connectionId && item.Connection.AccountId == accountId);
         }
     }
 
@@ -461,7 +484,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         get
         {
-            return HeaderConnection?.Connected == true && SelectedProject?.Issues.State != IssueSyncState.Disconnected;
+            return SelectedProject is not null && HeaderConnection?.Connected == true
+                && SelectedProject.Issues.State != IssueSyncState.Disconnected;
         }
     }
 
@@ -474,6 +498,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             ConnectionProvider = project.Registration.Identity.Provider;
             ConnectionServerAddress = project.Registration.Identity.ApiBaseUri.AbsoluteUri;
         }
+        else if (SelectedGroup is { Provider: { } provider, } group)
+        {
+            ConnectionProvider = provider;
+            var connections = ProjectConnections;
+            ConnectionServerAddress = connections.Count == 0 ? $"https://{group.Server}" : connections[0].Connection.ApiBaseUri.AbsoluteUri;
+        }
 
         ConnectionsRequested?.Invoke(this, EventArgs.Empty);
     }
@@ -481,7 +511,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [RelayCommand]
     private async Task ChooseProjectConnectionAsync(ConnectionObservation? connection, CancellationToken cancellationToken)
     {
-        if (connection is null || SelectedProject is not { } project || _switching || !ProjectConnections.Contains(connection))
+        if (connection is null || !HasConnectionScope || _switching || !CanChangeScopeSettings || !ProjectConnections.Contains(connection))
         {
             return;
         }
@@ -493,18 +523,42 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
+        var scope = CurrentSettingsScope();
         await _settingsSave.ConfigureAwait(true);
-        if (SelectedProject is not { } current || current.Registration.Identity != project.Registration.Identity)
+        if (CurrentSettingsScope() != scope)
         {
             return;
         }
 
-        var registration = current.Registration with
+        var overrides = _currentOverrides with
         {
             ConnectionId = connection.Connection.Id,
             ConnectionAccountId = connection.Connection.AccountId,
         };
-        await RunAsync(() => _workspace.UpdateSettingsAsync(registration, cancellationToken)).ConfigureAwait(true);
+        if (SelectedProject is not { } project)
+        {
+            QueueScopeSettings(scope, overrides);
+            await _settingsSave.ConfigureAwait(true);
+            return;
+        }
+
+        var registration = project.Registration with
+        {
+            ConnectionId = connection.Connection.Id,
+            ConnectionAccountId = connection.Connection.AccountId,
+        };
+        var updated = false;
+        await RunAsync(async () =>
+        {
+            await _workspace.UpdateSettingsAsync(registration, cancellationToken).ConfigureAwait(true);
+            updated = true;
+        }).ConfigureAwait(true);
+        if (updated)
+        {
+            QueueScopeSettings(scope, overrides);
+            await _settingsSave.ConfigureAwait(true);
+        }
+
         if (!string.IsNullOrEmpty(Status) || !HasConnectedProject || SelectedProjectTab < 3)
         {
             return;
@@ -576,66 +630,13 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         get
         {
+            if (IsAtRoot)
+            {
+                return Localization.Common.AppName;
+            }
+
             return SelectedEntry is { RelativePath: ".", FullName: null, } ? Title
                 : SelectedEntry?.Name ?? (HasSelectedGroup ? SelectedGroup!.Name : Title);
-        }
-    }
-
-    public string ScopeSubtitle
-    {
-        get
-        {
-            if (HasSelectedGroup)
-            {
-                return $"{SelectedGroup!.Tooltip} · {FormatProjectCount(SelectedGroup.ProjectCount)}";
-            }
-
-            if (!HasSelection && HasProjects)
-            {
-                return FormatProjectCount(AllEntries.Count());
-            }
-
-            return "";
-        }
-    }
-
-    public IReadOnlyList<WorkspaceScopeChild> ScopeSubgroups
-    {
-        get
-        {
-            if (HasSelection)
-            {
-                return [];
-            }
-
-            var children = SelectedGroup?.Subgroups ?? Groups;
-            return children.Select(group => new WorkspaceScopeChild(group.Name, group.Icon,
-                $"{group.Tooltip} · {FormatProjectCount(group.ProjectCount)}",
-                new RelayCommand(() => SelectGroup(group)))).ToArray();
-        }
-    }
-
-    public bool HasScopeSubgroups
-    {
-        get
-        {
-            return ScopeSubgroups.Count > 0;
-        }
-    }
-
-    public IReadOnlyList<WorkspaceProjectGroup> VisibleProjectGroups
-    {
-        get
-        {
-            if (HasSelection)
-            {
-                return [];
-            }
-
-            var groups = SelectedGroup is not null
-                ? SelectedGroup.AllGroups
-                : Groups.SelectMany(group => group.AllGroups);
-            return groups.Where(group => group.Projects.Count > 0).ToArray();
         }
     }
 
@@ -702,11 +703,20 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
+    public Material.Icons.MaterialIconKind ScopeRepositoryIcon
+    {
+        get
+        {
+            return SelectedEntry?.Icon ?? SelectedGroup?.Icon ?? Material.Icons.MaterialIconKind.SourceRepository;
+        }
+    }
+
     public Uri? SelectedRepositoryUrl
     {
         get
         {
-            return WorkspaceNavigationBuilder.GetRepositoryUrl(SelectedEntry);
+            return SelectedEntry is not null ? WorkspaceNavigationBuilder.GetRepositoryUrl(SelectedEntry)
+                : WorkspaceNavigationBuilder.GetGroupUrl(SelectedGroup);
         }
     }
 
@@ -714,9 +724,15 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial bool ShowManagement { get; set; } = true;
 
     [ObservableProperty]
-    public partial string Search { get; set; } = "";
+    public partial string Search { get; set; } = IssueQuery.DEFAULT_QUERY;
 
-    public ObservableCollection<ObservedIssue> VisibleIssues { get; } = [];
+    public AvaloniaList<ObservedIssue> VisibleIssues
+    {
+        get
+        {
+            return _activeProjectPage?.Rows ?? _aggregateIssueRows;
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanOpenIssueDetail))]
@@ -765,10 +781,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             OnPropertyChanged(nameof(ScopeTitle));
-            OnPropertyChanged(nameof(ScopeSubtitle));
-            OnPropertyChanged(nameof(ScopeSubgroups));
-            OnPropertyChanged(nameof(HasScopeSubgroups));
-            OnPropertyChanged(nameof(VisibleProjectGroups));
             RefreshTaskLocalization();
             RefreshIssueLocalization();
         }
@@ -807,41 +819,68 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 Status = exception.Message;
             }
 
-            await _workspace.MonitorAsync(cancellationToken).ConfigureAwait(true);
+            await Task.WhenAll(_workspace.MonitorAsync(cancellationToken), MonitorCatalogAsync(cancellationToken)).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Closing the window also cancels initial connection and directory reads.
         }
         finally
         {
             _workspace.StateChanged -= OnWorkspaceChanged;
             _running = false;
+            CancelCatalogRefresh();
+            await _catalogRefreshTask.ConfigureAwait(true);
             await _settingsSave.ConfigureAwait(true);
             await _workspace.CloseAsync(CancellationToken.None).ConfigureAwait(true);
         }
     }
 
-    public async Task OpenFolderAsync(string path)
+    public async Task OpenFolderAsync(string path, bool selectSingleProject = true)
     {
         if (_switching)
         {
             return;
         }
 
+        var homeNavigationVersion = _homeNavigationVersion;
         _switching = true;
+        OnPropertyChanged(nameof(CanChangeScopeSettings));
+        CancelCatalogRefresh();
         ContextChanging?.Invoke(this, EventArgs.Empty);
         try
         {
             await _settingsSave.ConfigureAwait(true);
             _workspaceGeneration++;
-            ResetNavigation(true);
+            if (_pendingNavigationItem is null)
+            {
+                if (homeNavigationVersion == _homeNavigationVersion)
+                {
+                    IsAtRoot = false;
+                }
+
+                ResetNavigation(true);
+            }
+
             Status = "";
             try
             {
-                await _workspace.OpenAsync(path, _windowCancellation).ConfigureAwait(true);
-                ApplyState();
+                await Task.Run(() => _workspace.OpenAsync(path, _windowCancellation)).ConfigureAwait(true);
+                if (homeNavigationVersion == _homeNavigationVersion)
+                {
+                    IsAtRoot = false;
+                }
+
+                await ApplyOpenedWorkspaceAsync().ConfigureAwait(true);
             }
             catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
                 or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException or InvalidDataException)
             {
                 Status = exception.Message;
+                if (homeNavigationVersion == _homeNavigationVersion && _workspace.State.Root is null)
+                {
+                    IsAtRoot = true;
+                }
             }
 
             if (_windowCancellation.IsCancellationRequested)
@@ -850,8 +889,17 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             await ReadRecentsAsync(_windowCancellation).ConfigureAwait(true);
+            if (homeNavigationVersion != _homeNavigationVersion)
+            {
+                return;
+            }
+
             var entries = AllEntries.ToArray();
-            if (entries.Length == 1 && SelectedEntry is null && SelectedGroup is null)
+            if (!selectSingleProject && _pendingNavigationItem is null)
+            {
+                ResetNavigation(false);
+            }
+            else if (selectSingleProject && entries.Length == 1 && SelectedEntry is null && SelectedGroup is null)
             {
                 SelectEntry(entries[0]);
             }
@@ -859,6 +907,18 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         finally
         {
             _switching = false;
+            OnPropertyChanged(nameof(CanPrepareIssues));
+            OnPropertyChanged(nameof(CanPrepareDetailIssue));
+            OnPropertyChanged(nameof(CanAnalyzeIssue));
+            OnPropertyChanged(nameof(CanChangeScopeSettings));
+            OnPropertyChanged(nameof(CanQueueTask));
+            OnPropertyChanged(nameof(CanRetryPreparation));
+            if (selectSingleProject)
+            {
+                RecordNavigation();
+            }
+
+            _ = ProcessTreeNavigationAsync();
         }
     }
 
@@ -877,17 +937,34 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             await _settingsSave.ConfigureAwait(true);
             _workspaceGeneration++;
             await RunAsync(() => _workspace.CloseAsync(cancellationToken)).ConfigureAwait(true);
+            IsAtRoot = true;
             ResetNavigation(true);
         }
         finally
         {
             _switching = false;
+            RecordNavigation();
+            _ = ProcessTreeNavigationAsync();
         }
     }
 
     [RelayCommand]
     private async Task ForgetRecentAsync(RecentWorkspace recent, CancellationToken cancellationToken)
     {
+        if (_switching)
+        {
+            return;
+        }
+
+        if (SameWorkspacePath(RootDirectory, recent.Path))
+        {
+            await CloseWorkspaceAsync(cancellationToken).ConfigureAwait(true);
+            if (SameWorkspacePath(RootDirectory, recent.Path))
+            {
+                return;
+            }
+        }
+
         await RunAsync(() => _workspace.ForgetRecentWorkspaceAsync(recent.Path, cancellationToken)).ConfigureAwait(true);
         await ReadRecentsAsync(cancellationToken).ConfigureAwait(true);
     }
@@ -901,7 +978,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [RelayCommand]
     private void ManageWorkspace()
     {
+        IsAtRoot = false;
         ResetNavigation(false);
+        RequestCatalogRefresh();
+        NavigationActivated?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
@@ -947,8 +1027,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         try
         {
-            RecentWorkspaces = await _workspace.ReadRecentWorkspacesAsync(cancellationToken).ConfigureAwait(true);
+            RecentWorkspaces = await Task.Run(() => _workspace.ReadRecentWorkspacesAsync(cancellationToken)).ConfigureAwait(true);
             FilterRecents();
+            Title = ResolveWorkspaceTitle(RootDirectory);
+            RebuildNavigationRoots();
+            RefreshAggregateScope();
+            RequestCatalogRefresh();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
             or ArgumentException)
@@ -1180,7 +1264,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [RelayCommand]
     private Task RemoveAsync(CancellationToken cancellationToken)
     {
-        return SelectedProject is { } project
+        return !_switching && SameWorkspacePath(RootDirectory, _workspace.State.Root)
+            && SelectedProject is { IsStartupPreview: false, } project
             ? RunAsync(() => _workspace.RemoveAsync(project.Registration.Identity, cancellationToken))
             : Task.CompletedTask;
     }
@@ -1188,26 +1273,38 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [RelayCommand]
     private async Task RefreshAsync(CancellationToken cancellationToken)
     {
-        if (SelectedProject is not { } project)
+        if (_switching || !SameWorkspacePath(RootDirectory, _workspace.State.Root)
+            || SelectedProject is not { IsStartupPreview: false, } project || _activeProjectPage is not { } page)
         {
             return;
         }
 
-        var stateId = project.Registration.ProjectStateId;
-        IsProjectRefreshing = true;
+        var root = RootDirectory;
+        var authority = page.AuthorityVersion;
+        var refreshKey = (root, project.Registration.Identity, project.Registration.ProjectStateId);
+        bool IsCurrentPage()
+        {
+            return ReferenceEquals(_activeProjectPage, page) && page.AuthorityVersion == authority
+                && SamePresentationScope(root, project.Registration);
+        }
+
+        page.IsRefreshing = true;
+        OnPropertyChanged(nameof(IsProjectRefreshing));
+        OnPropertyChanged(nameof(IsLoading));
         try
         {
-            await _workspace.RefreshAsync(project.Registration.Identity, cancellationToken).ConfigureAwait(true);
-            ApplyState();
-            if (SelectedProject?.Registration.ProjectStateId != stateId)
+            await Task.Run(() => _workspace.RefreshAsync(project.Registration.Identity, cancellationToken), cancellationToken)
+                .ConfigureAwait(true);
+            await ApplyOpenedWorkspaceAsync().ConfigureAwait(true);
+            if (!IsCurrentPage())
             {
                 return;
             }
 
             await Task.WhenAll(LoadTaskDataAsync(), LoadManagedIssueDataAsync(), LoadReviewDataAsync()).ConfigureAwait(true);
-            if (!cancellationToken.IsCancellationRequested)
+            if (!cancellationToken.IsCancellationRequested && IsCurrentPage())
             {
-                _projectRefreshTimes[stateId] = DateTimeOffset.UtcNow;
+                _projectRefreshTimes[refreshKey] = DateTimeOffset.UtcNow;
                 OnPropertyChanged(nameof(ProjectRefreshTooltip));
                 Status = "";
             }
@@ -1215,14 +1312,22 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException or InvalidDataException)
         {
-            if (SelectedProject?.Registration.ProjectStateId == stateId && !cancellationToken.IsCancellationRequested)
+            if (IsCurrentPage() && !cancellationToken.IsCancellationRequested)
             {
                 Status = exception.Message;
             }
         }
         finally
         {
-            IsProjectRefreshing = false;
+            if (page.AuthorityVersion == authority)
+            {
+                page.IsRefreshing = false;
+                if (ReferenceEquals(_activeProjectPage, page))
+                {
+                    OnPropertyChanged(nameof(IsProjectRefreshing));
+                    OnPropertyChanged(nameof(IsLoading));
+                }
+            }
         }
     }
 
@@ -1261,21 +1366,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
-        switch (value)
-        {
-            case WorkspaceProjectGroup group:
-                SelectGroupCore(group);
-                NavigationActivated?.Invoke(this, EventArgs.Empty);
-                break;
-            case WorkspaceProjectEntry entry:
-                SelectEntryCore(entry);
-                NavigationActivated?.Invoke(this, EventArgs.Empty);
-                break;
-        }
+        _ = RequestTreeNavigationAsync(value);
     }
 
     private void SelectGroupCore(WorkspaceProjectGroup group)
     {
+        IsAtRoot = false;
         WithNavigationSync(() =>
         {
             SelectedEntry = null;
@@ -1283,13 +1379,22 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             SelectedNavigation = group;
         });
         ShowManagement = true;
+        ResetAggregateQuery();
+        RefreshAggregateScope();
+        RequestCatalogRefresh();
     }
 
     private void SelectEntryCore(WorkspaceProjectEntry entry)
     {
+        if (!IsAtRoot && !ShowManagement && !IsIssueDetailOpen && ReferenceEquals(SelectedEntry, entry))
+        {
+            return;
+        }
+
+        IsAtRoot = false;
         if (IsIssueDetailOpen)
         {
-            CloseIssueDetail();
+            ResetIssueDetail();
         }
 
         WithNavigationSync(() =>
@@ -1301,7 +1406,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         RemoteAddress = "";
         RemoteProvider = RepositoryPlatform.GitHub;
         ShowManagement = false;
-        if (SelectedProject is not { } project || !HasConnectedProject)
+        RefreshAggregateScope();
+        if (SelectedProject is not { IsStartupPreview: false, } project || !HasConnectedProject)
         {
             return;
         }
@@ -1309,16 +1415,35 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         _ = RefreshSelectedIfDueAsync(project.Registration.Identity);
     }
 
-    private async Task RefreshSelectedIfDueAsync(RepositoryIdentity identity)
+    private Task RefreshSelectedIfDueAsync(RepositoryIdentity identity)
     {
+        if (_activeProjectPage is not { } page)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (page.RefreshWork.IsCompleted)
+        {
+            page.RefreshWork = RefreshProjectIfDueCoreAsync(page, identity);
+        }
+
+        return page.RefreshWork;
+    }
+
+    private async Task RefreshProjectIfDueCoreAsync(ProjectPageViewModel page, RepositoryIdentity identity)
+    {
+        var root = RootDirectory;
+        var authorityVersion = page.AuthorityVersion;
         try
         {
-            await _workspace.RefreshIfDueAsync(identity, CancellationToken.None).ConfigureAwait(true);
+            await Task.Run(() => SameWorkspacePath(_workspace.State.Root, root)
+                ? _workspace.RefreshIfDueAsync(identity, CancellationToken.None) : Task.CompletedTask).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or OperationCanceledException
             or UnauthorizedAccessException or HttpRequestException)
         {
-            if (SelectedProject?.Registration.Identity == identity)
+            if (ReferenceEquals(_activeProjectPage, page) && page.AuthorityVersion == authorityVersion
+                && SameWorkspacePath(RootDirectory, root) && SelectedProject?.Registration.Identity == identity)
             {
                 Status = exception.Message;
             }
@@ -1351,7 +1476,36 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private void RefreshSelectedEntryState(WorkspaceProjectEntry? value, bool preserveRemote)
     {
         var previousRemote = preserveRemote ? SelectedRemote : null;
-        SelectedProject = value?.Project;
+        var previousProject = SelectedProject;
+        var nextProject = value?.Project;
+        if (nextProject is not null && (!SameWorkspacePath(RootDirectory, _workspace.State.Root)
+                || (_switching && _workspace.State.IsDiscovering)))
+        {
+            var issues = nextProject.Issues.State == IssueSyncState.Fresh
+                ? nextProject.Issues with { State = IssueSyncState.Stale, } : nextProject.Issues;
+            nextProject = nextProject with { IsStartupPreview = true, Issues = issues, };
+        }
+
+        var page = value?.Content;
+        if (!ReferenceEquals(_activeProjectPage, page))
+        {
+            _activeProjectPage = page;
+            _pageChanged = true;
+        }
+
+        var authorityVersion = page?.AuthorityVersion ?? 0;
+        if (_activeProjectAuthorityVersion != authorityVersion)
+        {
+            _pageChanged = true;
+            _activeProjectAuthorityVersion = authorityVersion;
+        }
+
+        SelectedProject = nextProject;
+        if (_pageChanged)
+        {
+            OnSelectedProjectChanged(previousProject, nextProject);
+        }
+
         var nextRemotes = value?.Checkout?.Remotes.ToArray() ?? Array.Empty<GitRemote>();
         if (!Remotes.SequenceEqual(nextRemotes))
         {
@@ -1377,22 +1531,56 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             ApplySettings(value);
         }
 
-        var scopeChanged = oldValue?.Registration.Identity != value?.Registration.Identity
+        var scopeChanged = _pageChanged || oldValue?.Registration.Identity != value?.Registration.Identity
             || oldValue?.Registration.ProjectStateId != value?.Registration.ProjectStateId;
+        _pageChanged = false;
+        if (scopeChanged || !ReferenceEquals(oldValue?.Issues.AccountAvatars, value?.Issues.AccountAvatars))
+        {
+            IssuePresentationRevision++;
+        }
+
         if (scopeChanged)
         {
-            RefreshCommand.Cancel();
-            ProjectConnectionSearch = "";
-            SelectedIssue = null;
-            VisibleIssues.Clear();
-            Search = "";
-            TaskSearch = "";
-            ReviewSearch = "";
-            PreparationSelection = [];
-            ClearTaskData();
-            ClearManagedIssueData();
-            ClearReviewData();
-            PreparationMessage = "";
+            _restoringScopeDiagnostics = true;
+            try
+            {
+                Status = "";
+                ObjectReferenceDiagnostic = "";
+                _issueFilterGeneration++;
+                ProjectConnectionSearch = "";
+                SelectedIssue = null;
+                _resettingIssueScope = true;
+                try
+                {
+                    SetIssueQuery(_activeProjectPage?.Search ?? AggregateIssueQuery(), true);
+                }
+                finally
+                {
+                    _resettingIssueScope = false;
+                }
+
+                TaskSearch = "";
+                ReviewSearch = "";
+                PreparationSelection = [];
+                ClearTaskData();
+                ClearManagedIssueData();
+                ClearReviewData();
+                PreparationMessage = "";
+                PublishCachedProjectContent();
+                OnPropertyChanged(nameof(VisibleIssues));
+                OnPropertyChanged(nameof(VisibleProjectTasks));
+                OnPropertyChanged(nameof(VisiblePreparationRequests));
+                OnPropertyChanged(nameof(VisibleReviews));
+                OnPropertyChanged(nameof(HasVisibleReviews));
+                OnPropertyChanged(nameof(IsProjectRefreshing));
+                OnPropertyChanged(nameof(IsLoading));
+            }
+            finally
+            {
+                _restoringScopeDiagnostics = false;
+            }
+
+            RefreshScopeDiagnostics();
         }
 
         EnsureConnectedProjectTab();
@@ -1406,23 +1594,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             _ = RefreshSelectedIfDueAsync(value.Registration.Identity);
         }
 
-        if (scopeChanged || !ReferenceEquals(oldValue?.Issues.Issues, value?.Issues.Issues)
-            || !ReferenceEquals(oldValue?.Issues.Choices, value?.Issues.Choices))
-        {
-            IssueQueryOptions = IssueQuery.Options(value?.Issues);
-            var updated = IssueQuery.Chips(Search, IssueQueryOptions).Where(chip =>
-                IssueQueryChips.Any(previous => previous.Token == chip.Token)).ToArray();
-            if (!IssueQueryChips.SequenceEqual(updated))
-            {
-                IssueQueryChips = updated;
-            }
-        }
-
-        if (scopeChanged || !ReferenceEquals(oldValue?.Issues, value?.Issues)
-            || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId)
-        {
-            FilterIssues();
-        }
+        QueueProjectPresentation(scopeChanged || !ReferenceEquals(oldValue?.Issues.Issues, value?.Issues.Issues)
+                || !ReferenceEquals(oldValue?.Issues.Choices, value?.Issues.Choices),
+            scopeChanged || !ReferenceEquals(oldValue?.Issues, value?.Issues)
+                || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId);
 
         OnPropertyChanged(nameof(CanPrepareIssues));
         OnPropertyChanged(nameof(CanQueueTask));
@@ -1430,23 +1605,124 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         var becameAuthoritative = oldValue?.IsStartupPreview == true && value?.IsStartupPreview == false;
         if ((scopeChanged || becameAuthoritative) && value?.IsStartupPreview != true)
         {
-            _ = LoadTaskDataAsync();
-            _ = LoadManagedIssueDataAsync();
-            _ = LoadReviewDataAsync();
+            var reuse = !becameAuthoritative && _activeProjectPage?.ContentObservationTime == value?.Issues.FinishedAt;
+            if (_activeProjectPage is { } page)
+            {
+                page.ContentObservationTime = value?.Issues.FinishedAt;
+            }
+
+            _ = LoadTaskDataAsync(reuse);
+            _ = LoadManagedIssueDataAsync(reuse);
+            _ = LoadReviewDataAsync(reuse);
         }
         else if (value?.IsStartupPreview != true && !IsProjectRefreshing
             && ((value?.Issues.FinishedAt is { } finishedAt && oldValue?.Issues.FinishedAt != finishedAt)
             || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId))
         {
+            if (_activeProjectPage is { } page)
+            {
+                page.ContentObservationTime = value?.Issues.FinishedAt;
+            }
+
             _ = LoadTaskDataAsync();
             _ = LoadManagedIssueDataAsync();
             _ = LoadReviewDataAsync();
         }
     }
 
+    private void QueueProjectPresentation(bool updateOptions, bool filter)
+    {
+        _projectOptionsPending |= updateOptions;
+        _projectFilterPending |= filter;
+        if (_projectPresentationQueued || (!_projectOptionsPending && !_projectFilterPending))
+        {
+            return;
+        }
+
+        _projectPresentationQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _projectPresentationQueued = false;
+            var pendingOptions = _projectOptionsPending;
+            var pendingFilter = _projectFilterPending;
+            _projectOptionsPending = false;
+            _projectFilterPending = false;
+            if (IsAggregateScope || _windowCancellation.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (pendingOptions)
+            {
+                UpdateProjectIssueOptions(SelectedProject?.Issues);
+            }
+
+            if (!pendingFilter)
+            {
+                return;
+            }
+
+            FilterIssues();
+        }, DispatcherPriority.Background);
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasIssueFields))]
     public partial IReadOnlyList<IssueQueryOption> IssueQueryOptions { get; set; } = IssueQuery.Options(null);
+
+    private void UpdateProjectIssueOptions(IssueObservation? observation)
+    {
+        if (_activeProjectPage is not { } page)
+        {
+            return;
+        }
+
+        if (ReferenceEquals(page.OptionsObservation, observation))
+        {
+            ApplyIssueOptions(page.Options);
+            return;
+        }
+
+        var generation = ++page.OptionsVersion;
+        void Publish(IReadOnlyList<IssueQueryOption> options)
+        {
+            page.OptionsObservation = observation;
+            page.Options = options;
+            if (!ReferenceEquals(_activeProjectPage, page))
+            {
+                return;
+            }
+
+            ApplyIssueOptions(options);
+        }
+
+        if (observation?.Issues.Count >= 128)
+        {
+            page.OptionsWork = ProjectLatestAsync(page.OptionsWork, () => generation == page.OptionsVersion,
+                () => IssueQuery.Options(observation), Publish);
+            return;
+        }
+
+        Publish(IssueQuery.Options(observation));
+    }
+
+    private void ApplyIssueOptions(IReadOnlyList<IssueQueryOption> options)
+    {
+        if (IssueQueryOptions.SequenceEqual(options))
+        {
+            return;
+        }
+
+        IssueQueryOptions = options;
+        var updated = IssueQuery.Chips(Search, IssueQueryOptions).Where(chip =>
+            IssueQueryChips.Any(previous => previous.Token == chip.Token)).ToArray();
+        if (IssueQueryChips.SequenceEqual(updated))
+        {
+            return;
+        }
+
+        IssueQueryChips = updated;
+    }
 
     public bool HasIssueFields
     {
@@ -1457,7 +1733,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    public partial IReadOnlyList<IssueQueryChip> IssueQueryChips { get; set; } = [];
+    public partial IReadOnlyList<IssueQueryChip> IssueQueryChips { get; set; } = IssueQuery.Chips(IssueQuery.DEFAULT_QUERY,
+        IssueQuery.Options(null), true);
 
     [ObservableProperty]
     public partial string IssueQueryText { get; set; } = "";
@@ -1467,6 +1744,18 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         if (!_updatingIssueQuery)
         {
             SetIssueQuery(value, true);
+        }
+
+        if (!_resettingIssueScope)
+        {
+            if (_activeProjectPage is { } page)
+            {
+                page.Search = Search;
+            }
+            else
+            {
+                _aggregateIssueQueries[CurrentSettingsScope()] = Search;
+            }
         }
 
         FilterIssues();
@@ -1538,14 +1827,28 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         SaveSettings();
     }
 
-    partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> value)
+    partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> oldValue, IReadOnlyList<ConnectionObservation> newValue)
     {
         EnsureConnectedProjectTab();
+        InvalidateChangedCatalogAuthority(oldValue, newValue);
+        if (IsAggregateScope)
+        {
+            _aggregateInputs = null;
+            if (!_applying)
+            {
+                RefreshAggregateScope();
+            }
+        }
+        else
+        {
+            QueueProjectPresentation(false, true);
+        }
     }
 
     partial void OnSelectedProjectTabChanged(int value)
     {
         EnsureConnectedProjectTab();
+        RecordNavigation();
     }
 
     private void EnsureConnectedProjectTab()
@@ -1557,7 +1860,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
         if (IsIssueDetailOpen)
         {
-            CloseIssueDetail();
+            ResetIssueDetail();
         }
 
         if (SelectedProjectTab is < 0 or >= 3)
@@ -1576,6 +1879,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         var generation = _workspaceGeneration;
+        var originalEntry = SelectedEntry;
         var progress = LinkProvider == RepositoryPlatform.GitLab
             ? Localization.Workspace.VerifyingGitLabAccess
             : Localization.Workspace.VerifyingGitHubAccess;
@@ -1589,7 +1893,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             var identity = await _workspace.RegisterAsync(Path.GetFullPath(entry.RelativePath, root), remote.Name,
                     connection.Connection.Id, relink, cancellationToken, selection)
                 .ConfigureAwait(true);
-            if (generation != _workspaceGeneration)
+            if (generation != _workspaceGeneration || !ReferenceEquals(SelectedEntry, originalEntry))
             {
                 return;
             }
@@ -1608,22 +1912,40 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private async Task RunAsync(Func<Task> action, string progress = "")
     {
+        var diagnosticOwner = CurrentDiagnosticState();
+        var entry = SelectedEntry;
         IsBusy = true;
-        Status = progress;
+        SetRunStatus(progress, DiagnosticSeverity.Info);
         try
         {
             await action().ConfigureAwait(true);
-            Status = "";
+            SetRunStatus("", DiagnosticSeverity.Info);
             ApplyState();
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException or InvalidDataException)
         {
-            Status = exception.Message;
+            SetRunStatus(exception.Message, DiagnosticSeverity.Error);
         }
         finally
         {
             IsBusy = false;
+        }
+
+        void SetRunStatus(string message, DiagnosticSeverity severity)
+        {
+            if (ReferenceEquals(diagnosticOwner, CurrentDiagnosticState()))
+            {
+                Status = message;
+            }
+
+            if (!diagnosticOwner.SetAction(nameof(Status), message, severity))
+            {
+                return;
+            }
+
+            entry?.RefreshDiagnostics();
+            RefreshScopeDiagnostics();
         }
     }
 
@@ -1634,36 +1956,120 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
-        Dispatcher.UIThread.Post(() =>
+        Dispatcher.UIThread.Post(() => _ = ApplyLatestStateAsync(), DispatcherPriority.Background);
+    }
+
+    private async Task ApplyLatestStateAsync()
+    {
+        WorkspaceState? applied = null;
+        try
         {
-            Interlocked.Exchange(ref _workspaceUpdateQueued, 0);
             if (!_running)
             {
                 return;
             }
 
-            ApplyState();
-        });
+            applied = await TryApplyCurrentNavigationStateAsync(true).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            Status = exception.Message;
+            applied = _workspace.State;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _workspaceUpdateQueued, 0);
+            if (_running && !ReferenceEquals(applied, _workspace.State))
+            {
+                OnWorkspaceChanged(this, EventArgs.Empty);
+            }
+        }
     }
 
-    private void ApplyState()
+    private bool NavigationChanged(WorkspaceState state, string culture)
+    {
+        return _appliedNavigationState is null || _appliedNavigationCulture != culture
+            || !SameNavigationInputs(_appliedNavigationState, state);
+    }
+
+    private async Task ApplyOpenedWorkspaceAsync()
+    {
+        while (!_windowCancellation.IsCancellationRequested)
+        {
+            if (await TryApplyCurrentNavigationStateAsync(false).ConfigureAwait(true) is not null)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task<WorkspaceState?> TryApplyCurrentNavigationStateAsync(bool requireRunning)
     {
         var state = _workspace.State;
+        if (_pendingNavigationRoot is not null && !SameWorkspacePath(state.Root, _pendingNavigationRoot))
+        {
+            return state;
+        }
+
+        var culture = TedToolkit.Localizations.LocalizationSettings.Culture;
+        var groups = NavigationChanged(state, culture)
+            ? await Task.Run(() => WorkspaceNavigationBuilder.BuildGroups(state.DiscoveredCheckouts, state.Projects))
+                .ConfigureAwait(true)
+            : null;
+        var latest = _workspace.State;
+        if ((requireRunning && !_running) || !SameNavigationInputs(state, latest)
+            || culture != TedToolkit.Localizations.LocalizationSettings.Culture)
+        {
+            return null;
+        }
+
+        if (!ReferenceEquals(_appliedNavigationState, latest) || _appliedNavigationCulture != culture)
+        {
+            ApplyState(latest, groups);
+        }
+
+        return latest;
+    }
+
+    private static bool SameNavigationInputs(WorkspaceState first, WorkspaceState second)
+    {
+        return first.IsDiscovering == second.IsDiscovering && SameWorkspacePath(first.Root, second.Root)
+            && first.DiscoveredCheckouts.SequenceEqual(second.DiscoveredCheckouts)
+            && first.Projects.Select(project => project.Registration)
+                .SequenceEqual(second.Projects.Select(project => project.Registration));
+    }
+
+    private void ApplyState(WorkspaceState? snapshot = null, IReadOnlyList<WorkspaceProjectGroup>? preparedGroups = null)
+    {
+        var state = snapshot ?? _workspace.State;
+        if (_pendingNavigationRoot is not null && !SameWorkspacePath(state.Root, _pendingNavigationRoot))
+        {
+            return;
+        }
+
+        var culture = TedToolkit.Localizations.LocalizationSettings.Culture;
+        var navigationChanged = NavigationChanged(state, culture);
+        var rootChanged = !SameWorkspacePath(RootDirectory, state.Root);
         var connectionId = SelectedConnection?.Connection.Id;
         var settingsConnectionId = SettingsConnection?.Connection.Id;
-        var selectedPath = SelectedEntry?.RelativePath;
-        var selectedGroupKey = SelectedEntry is null ? SelectedGroup?.Key : null;
+        var pending = SameWorkspacePath(state.Root, _pendingNavigationRoot) ? _pendingNavigationItem : null;
+        var selectedPath = (pending as WorkspaceProjectEntry)?.RelativePath ?? SelectedEntry?.RelativePath;
+        var selectedGroupKey = (pending as WorkspaceProjectGroup)?.Key ?? (SelectedEntry is null ? SelectedGroup?.Key : null);
         _applying = true;
         _synchronizingNavigation = true;
         try
         {
             RootDirectory = state.Root;
+            if (pending is not null)
+            {
+                IsAtRoot = false;
+            }
+
             IsOpen = state.Root is not null;
             IsDiscovering = state.IsDiscovering;
             IsInitializing = state.IsInitializing;
-            Title = state.Root is { } root
-                ? Path.GetFileName(Path.TrimEndingDirectorySeparator(root))
-                : Localization.Workspace.DefaultTitle;
+            Title = ResolveWorkspaceTitle(state.Root);
             var connectionsChanged = !Connections.SequenceEqual(state.Connections);
             if (connectionsChanged)
             {
@@ -1674,24 +2080,23 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             SelectedConnection = availableConnections.FirstOrDefault(item => item.Connection.Id == connectionId)
                 ?? (availableConnections.Count == 1 ? availableConnections[0] : null);
             SettingsConnection = Connections.FirstOrDefault(item => item.Connection.Id == settingsConnectionId);
-            var entries = state.DiscoveredCheckouts.Select(checkout =>
-            {
-                var project = state.Projects.FirstOrDefault(item => item.Registration.CheckoutPath == checkout.RelativePath);
-                return WorkspaceNavigationBuilder.CreateEntry(checkout, project);
-            }).ToList();
-            entries.AddRange(state.Projects.Where(project => entries.All(entry
-                => entry.Project?.Registration.Identity != project.Registration.Identity))
-                .Select(project => WorkspaceNavigationBuilder.CreateEntry(null, project)));
-            var rootGroups = WorkspaceNavigationBuilder.BuildGroups(entries);
-            if (WorkspaceNavigationBuilder.HasSameStructure(Groups, rootGroups))
+            var rootGroups = navigationChanged ? preparedGroups
+                ?? WorkspaceNavigationBuilder.BuildGroups(state.DiscoveredCheckouts, state.Projects)
+                : Groups;
+            if (!rootChanged && (!navigationChanged || WorkspaceNavigationBuilder.HasSameStructure(Groups, rootGroups)))
             {
                 var previousCheckout = SelectedEntry?.Checkout;
                 var previousProject = SelectedEntry?.Project;
-                WorkspaceNavigationBuilder.UpdateObservations(Groups, rootGroups);
+                if (WorkspaceNavigationBuilder.UpdateObservations(Groups, state.DiscoveredCheckouts, state.Projects, state.IsDiscovering))
+                {
+                    OnPropertyChanged(nameof(Groups));
+                    ActiveWorkspaceNode?.ApplySearch(NavigationSearch);
+                }
+
                 OnPropertyChanged(nameof(CanUseActiveContext));
                 OnPropertyChanged(nameof(CanRelink));
                 if (SelectedEntry is not null && (connectionsChanged || !Equals(previousCheckout, SelectedEntry.Checkout)
-                        || !Equals(previousProject, SelectedEntry.Project)))
+                        || !Equals(previousProject, SelectedEntry.Project) || !Equals(SelectedProject, SelectedEntry.Project)))
                 {
                     RefreshSelectedEntryState(SelectedEntry, true);
                     ApplySettings(SelectedProject);
@@ -1701,27 +2106,37 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 return;
             }
 
-            Groups = rootGroups;
-            var allEntries = rootGroups.SelectMany(group => group.AllProjects).ToArray();
+            var previousGroups = rootChanged ? ActiveWorkspaceNode?.Groups ?? [] : Groups;
+            if (state.IsDiscovering)
+            {
+                rootGroups = WorkspaceNavigationBuilder.RetainDiscoveredGroups(previousGroups, rootGroups);
+            }
+
+            Groups = WorkspaceNavigationBuilder.MergeGroups(previousGroups, rootGroups);
+            WorkspaceNavigationBuilder.UpdateObservations(Groups, state.DiscoveredCheckouts, state.Projects, state.IsDiscovering);
+            var allEntries = Groups.SelectMany(group => group.AllProjects).ToArray();
             var nextEntry = selectedPath is not null
                 ? allEntries.FirstOrDefault(item => string.Equals(item.RelativePath, selectedPath, StringComparison.Ordinal))
                 : null;
-            if (selectedPath is null && IsDiscovering && selectedGroupKey is null)
-            {
-                nextEntry = allEntries.FirstOrDefault(item => item.RelativePath == ".");
-            }
-
-            SelectedGroup = ResolveSelectedGroup(rootGroups, nextEntry, selectedGroupKey);
+            SelectedGroup = ResolveSelectedGroup(Groups, nextEntry, selectedGroupKey);
             SelectedEntry = nextEntry;
+            RefreshSelectedEntryState(nextEntry, true);
             RebuildNavigationRootsCore();
             ShowManagement = SelectedEntry is null;
+            if (rootChanged && IsAggregateScope && !IsAtRoot)
+            {
+                ResetAggregateQuery();
+            }
 
             ApplySettings(SelectedProject);
         }
         finally
         {
+            _appliedNavigationState = state;
+            _appliedNavigationCulture = culture;
             _synchronizingNavigation = false;
             _applying = false;
+            RefreshAggregateScope();
         }
     }
 
@@ -1741,13 +2156,16 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
             SelectedGroup = null;
             SelectedEntry = null;
-            SelectedNavigation = null;
+            SelectedNavigation = _pendingNavigationItem ?? (IsAtRoot ? null : ActiveWorkspaceNode);
         });
         ShowManagement = true;
+        ResetAggregateQuery();
+        RefreshAggregateScope();
     }
 
     private void WithNavigationSync(Action update)
     {
+        var previous = _synchronizingNavigation;
         _synchronizingNavigation = true;
         try
         {
@@ -1755,14 +2173,27 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
         finally
         {
-            _synchronizingNavigation = false;
+            _synchronizingNavigation = previous;
         }
     }
 
     private void RebuildNavigationRootsCore()
     {
-        var visibleGroups = WorkspaceNavigationBuilder.FilterGroups(Groups, NavigationSearch);
-        NavigationRoots = visibleGroups.Cast<object>().ToArray();
+        UpdateWorkspaceNodes();
+        var active = NavigationRoots.OfType<WorkspaceRootNode>().FirstOrDefault(node => SameWorkspacePath(node.Path, RootDirectory));
+        var visibleGroups = active?.Children ?? [];
+        if (_pendingNavigationItem is not null && !SameWorkspacePath(RootDirectory, _pendingNavigationRoot))
+        {
+            SelectedNavigation = _pendingNavigationItem;
+            return;
+        }
+
+        if (IsAtRoot)
+        {
+            SelectedNavigation = null;
+            return;
+        }
+
         if (SelectedEntry is { } entry)
         {
             SelectedNavigation = visibleGroups.SelectMany(group => group.AllProjects)
@@ -1777,7 +2208,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
-        SelectedNavigation = null;
+        SelectedNavigation = active;
     }
 
     private static WorkspaceProjectGroup? ResolveSelectedGroup(IReadOnlyList<WorkspaceProjectGroup> rootGroups,
@@ -1794,13 +2225,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             : null;
     }
 
-    private static string FormatProjectCount(int count)
-    {
-        return count == 1
-            ? Localization.Workspace.SingleProjectCount
-            : Localization.Workspace.MultipleProjectsCount(count.ToString(CultureInfo.CurrentCulture));
-    }
-
     private void ApplySettings(ProjectObservation? project)
     {
         if (project is null)
@@ -1813,7 +2237,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         try
         {
             var registration = project.Registration;
-            Interval = registration.IssueSyncIntervalSeconds.ToString(CultureInfo.InvariantCulture);
             GuidanceStatus = project.Guidance is { RevisionAvailable: true, } guidance
                 ? $"{guidance.Branch} · {guidance.Revision}"
                 : Localization.Setup.NeedsVerificationDetail(
@@ -1823,20 +2246,120 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             _applying = previous;
         }
-
-        FilterIssues();
     }
 
     private void FilterIssues()
     {
-        var id = SelectedIssue?.Issue.Id;
-        var openIssues = SelectedProject?.Issues.Issues.Where(item => item.Issue.IsOpen).ToArray() ?? Array.Empty<ObservedIssue>();
-        var issues = IssueSearch.Apply(openIssues, ManagedIssues, Search, HeaderConnection?.Connection.LastKnownLogin);
-        if (ReconcileIssueRows(issues))
+        if (_resettingIssueScope)
         {
-            var visibleReferences = issues.Select(item => item.Reference).ToHashSet();
-            var selection = PreparationSelection.Where(item => visibleReferences.Contains(item.Reference)).ToArray();
-            if (selection.Length != PreparationSelection.Count)
+            return;
+        }
+
+        var aggregate = IsAggregateScope;
+        var page = aggregate ? null : _activeProjectPage;
+        var sources = aggregate ? _scopeProjects.Select(project => project.Observation.Issues.Issues).ToArray()
+            : new[] { SelectedProject?.Issues.Issues ?? Array.Empty<ObservedIssue>(), };
+        var managed = ManagedIssues;
+        var query = Search;
+        var login = HeaderConnection?.Connection.LastKnownLogin;
+        var owners = _issueOwners;
+        var connections = Connections;
+
+        if (page is not null)
+        {
+            var observation = SelectedProject?.Issues;
+            var filterManaged = string.IsNullOrWhiteSpace(query) ? null : managed;
+            if (ReferenceEquals(page.FilterObservation, observation) && ReferenceEquals(page.FilterManaged, filterManaged)
+                && page.FilterQuery == query && page.FilterLogin == login && !page.FilterWork.IsFaulted && !page.FilterWork.IsCanceled)
+            {
+                return;
+            }
+
+            page.FilterObservation = observation;
+            page.FilterManaged = filterManaged;
+            page.FilterQuery = query;
+            page.FilterLogin = login;
+        }
+
+        var generation = page is null ? ++_issueFilterGeneration : ++page.FilterVersion;
+
+        string? OwnerLogin(ObservedIssue issue)
+        {
+            if (!owners.TryGetValue(IssueIdentity(issue), out var owner))
+            {
+                return null;
+            }
+
+            return connections.FirstOrDefault(item => item.Connected && item.Connection.Id == owner.Registration.ConnectionId
+                && item.Connection.AccountId == owner.Registration.ConnectionAccountId)?.Connection.LastKnownLogin;
+        }
+
+        (int OpenCount, IReadOnlyList<ObservedIssue> Issues) Compute()
+        {
+            var open = sources.SelectMany(source => source).DistinctBy(IssueIdentity).Where(issue => issue.Issue.IsOpen).ToArray();
+            var rows = IssueSearch.Apply(open, managed, query, login,
+                aggregate ? issue => owners.GetValueOrDefault(IssueIdentity(issue))?.Path : null,
+                aggregate ? OwnerLogin : null);
+            return (open.Length, rows);
+        }
+
+        void Publish((int OpenCount, IReadOnlyList<ObservedIssue> Issues) result)
+        {
+            if (page is not null)
+            {
+                page.HasFilterResult = true;
+                if (!ReferenceEquals(page, _activeProjectPage))
+                {
+                    page.StoreInactiveRows(result.Issues);
+                    return;
+                }
+            }
+
+            ApplyFilteredIssues(result.OpenCount, result.Issues);
+        }
+
+        if (sources.Sum(source => source.Count) >= 128)
+        {
+            if (page is null)
+            {
+                _issueFilterWork = ProjectLatestAsync(_issueFilterWork, () => generation == _issueFilterGeneration, Compute, Publish);
+            }
+            else
+            {
+                page.FilterWork = ProjectLatestAsync(page.FilterWork, () => generation == page.FilterVersion, Compute, Publish);
+            }
+        }
+        else
+        {
+            Publish(Compute());
+        }
+    }
+
+    private async Task ProjectLatestAsync<T>(Task previous, Func<bool> isCurrent, Func<T> compute, Action<T> apply)
+    {
+        await previous.ConfigureAwait(true);
+        if (!isCurrent() || _windowCancellation.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var result = await Task.Run(compute).ConfigureAwait(true);
+        if (!isCurrent() || _windowCancellation.IsCancellationRequested)
+        {
+            return;
+        }
+
+        apply(result);
+    }
+
+    private void ApplyFilteredIssues(int openCount, IReadOnlyList<ObservedIssue> issues)
+    {
+        var selectedIdentity = SelectedIssue is { } selected ? IssueIdentity(selected) : ((Uri Url, long NativeId)?)null;
+        if (ProjectPageViewModel.ReconcileIssueRows(VisibleIssues, issues))
+        {
+            var selectedReferences = PreparationSelection.Select(item => (item.Issue.Url, item.Reference)).ToHashSet();
+            var selection = issues.Where(item => selectedReferences.Contains((item.Issue.Url, item.Reference))).ToArray();
+            if (!selection.SequenceEqual(PreparationSelection))
             {
                 PreparationSelection = selection;
             }
@@ -1844,62 +2367,29 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             OnPropertyChanged(nameof(VisibleIssues));
         }
 
-        SelectedIssue = VisibleIssues.FirstOrDefault(item => item.Issue.Id == id);
+        SelectedIssue = VisibleIssues.FirstOrDefault(item => IssueIdentity(item) == selectedIdentity);
         if (SelectedProject is not { } project)
         {
+            if (IsAggregateScope)
+            {
+                IssueStatus = (IsCatalogLoading, openCount, issues.Count) switch
+                {
+                    (true, _, _) => Localization.Issues.SyncPending,
+                    (_, 0, _) => Localization.Issues.NoOpenIssues,
+                    (_, _, 0) => Localization.Issues.NoMatchingIssues,
+                    _ => "",
+                };
+            }
+
             return;
         }
 
         UpdateIssueStatus(project);
     }
 
-    private bool ReconcileIssueRows(IReadOnlyList<ObservedIssue> issues)
+    private static (Uri Url, long NativeId) IssueIdentity(ObservedIssue issue)
     {
-        var wanted = issues.Select(item => item.Issue.Id).ToHashSet();
-        var changed = false;
-        for (var index = VisibleIssues.Count - 1; index >= 0; index--)
-        {
-            if (!wanted.Contains(VisibleIssues[index].Issue.Id))
-            {
-                VisibleIssues.RemoveAt(index);
-                changed = true;
-            }
-        }
-
-        for (var index = 0; index < issues.Count; index++)
-        {
-            var issue = issues[index];
-            if (index >= VisibleIssues.Count || VisibleIssues[index].Issue.Id != issue.Issue.Id)
-            {
-                var existing = VisibleIssues.FirstOrDefault(item => item.Issue.Id == issue.Issue.Id);
-                if (existing is not null)
-                {
-                    VisibleIssues.Move(VisibleIssues.IndexOf(existing), index);
-                }
-                else
-                {
-                    VisibleIssues.Insert(index, issue);
-                }
-
-                changed = true;
-            }
-
-            var previous = VisibleIssues[index];
-            if (previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
-                && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
-                && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
-                && (previous.Issue.Fields ?? []).SequenceEqual(issue.Issue.Fields ?? [])
-                && previous.Issue.CreatedAt == issue.Issue.CreatedAt
-                && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees))
-            {
-                continue;
-            }
-
-            VisibleIssues[index] = issue;
-            changed = true;
-        }
-
-        return changed;
+        return (issue.Issue.Url, issue.Issue.Id);
     }
 
     private void UpdateIssueStatus(ProjectObservation project)
@@ -1916,24 +2406,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void SaveSettings()
     {
-        if (_switching || _applying || SelectedProject is not { } project || !HasConnectedProject
+        if (_switching || _applying || _applyingScopeSettings || !CanEditScopeInterval || !CanChangeScopeSettings
             || !int.TryParse(Interval, CultureInfo.InvariantCulture, out var interval) || interval <= 0)
         {
             return;
         }
 
-        var registration = project.Registration with { IssueSyncIntervalSeconds = interval, };
-        _settingsSave = SaveAfterAsync(_settingsSave, registration, _workspaceGeneration);
-    }
-
-    private async Task SaveAfterAsync(Task previous, ProjectRegistration registration, long generation)
-    {
-        await previous.ConfigureAwait(true);
-        if (generation != _workspaceGeneration)
-        {
-            return;
-        }
-
-        await RunAsync(() => _workspace.UpdateSettingsAsync(registration, CancellationToken.None)).ConfigureAwait(true);
+        QueueScopeSettings(_currentOverrides with { IssueSyncIntervalSeconds = interval, });
     }
 }

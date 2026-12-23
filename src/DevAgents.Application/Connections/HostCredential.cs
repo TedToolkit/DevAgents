@@ -12,4 +12,15 @@ public sealed class HostCredential(string token, bool sessionOnly)
     public string Token { get; } = token;
 
     public bool SessionOnly { get; } = sessionOnly;
+
+    public string? RefreshToken { get; init; }
+
+    public DateTimeOffset? ExpiresAt { get; init; }
+
+    public DateTimeOffset? RefreshExpiresAt { get; init; }
+
+    public HostCredential WithSessionOnly(bool value)
+    {
+        return new(Token, value) { RefreshToken = RefreshToken, ExpiresAt = ExpiresAt, RefreshExpiresAt = RefreshExpiresAt, };
+    }
 }

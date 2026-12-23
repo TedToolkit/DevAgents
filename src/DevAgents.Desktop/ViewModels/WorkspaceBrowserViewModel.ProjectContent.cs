@@ -1,0 +1,147 @@
+// -----------------------------------------------------------------------
+// <copyright file="WorkspaceBrowserViewModel.ProjectContent.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
+
+namespace DevAgents.Desktop.ViewModels;
+
+internal sealed partial class WorkspaceBrowserViewModel
+{
+    private static readonly SemaphoreSlim _projectReadGate = new(4, 4);
+
+    private static IReadOnlyList<T> RetainEquivalentRows<T, TKey>(IReadOnlyList<T>? previous, IReadOnlyList<T> current,
+        Func<T, TKey> key, JsonTypeInfo<T> type)
+        where T : class
+        where TKey : notnull
+    {
+        if (previous is not { Count: > 0, })
+        {
+            return current;
+        }
+
+        var existing = previous.ToDictionary(key);
+        return current.Select(item => existing.TryGetValue(key(item), out var old)
+            && (ReferenceEquals(old, item) || JsonSerializer.SerializeToUtf8Bytes(old, type).AsSpan()
+                .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(item, type))) ? old : item).ToArray();
+    }
+
+    private void PublishCachedProjectContent()
+    {
+        if (_activeProjectPage is not { } page)
+        {
+            return;
+        }
+
+        ApplyIssueOptions(page.Options);
+        if (page.Tasks.Value is { } tasks)
+        {
+            ApplyTaskData(tasks);
+        }
+
+        ManagedIssues = page.ManagedIssues.Value ?? [];
+        Reviews = page.Reviews.Value ?? [];
+        if (SelectedProject is not { } project)
+        {
+            return;
+        }
+
+        IssueStatus = page.HasFilterResult ? "" : Localization.Issues.SyncPending;
+        if (!page.HasFilterResult)
+        {
+            return;
+        }
+
+        UpdateIssueStatus(project);
+    }
+
+    private async Task ReadProjectContentAsync<T>(ProjectPageViewModel page, ProjectRegistration registration,
+        ProjectPageViewModel.ReadSlot<T> slot, string diagnosticSource, Func<Task<T>> read, bool reuse, Action<T> publish)
+        where T : class
+    {
+        var root = RootDirectory;
+        var workspaceGeneration = _workspaceGeneration;
+        var authorityVersion = page.AuthorityVersion;
+        var entry = SelectedEntry;
+        bool IsCurrentPage()
+        {
+            return IsCurrentProjectPage(page, authorityVersion, root, registration);
+        }
+
+        void RecordReadDiagnostic(string? message)
+        {
+            if (entry is null || page.AuthorityVersion != authorityVersion
+                || !page.Diagnostics.SetAction(diagnosticSource, message, DiagnosticSeverity.Error))
+            {
+                return;
+            }
+
+            entry.RefreshDiagnostics();
+            RefreshScopeDiagnostics();
+        }
+
+        var readVersion = slot.Version;
+        try
+        {
+            var flight = slot.ReadAsync(async () =>
+            {
+                await _projectReadGate.WaitAsync(_windowCancellation).ConfigureAwait(false);
+                try
+                {
+                    RequireProjectReadScope(root, registration, workspaceGeneration);
+                    var data = await read().ConfigureAwait(false);
+                    RequireProjectReadScope(root, registration, workspaceGeneration);
+                    return data;
+                }
+                finally
+                {
+                    _projectReadGate.Release();
+                }
+            }, reuse);
+            readVersion = slot.Version;
+            var result = await flight.ConfigureAwait(true);
+            if (result is not null && readVersion == slot.Version)
+            {
+                if (slot.SuccessfulVersion == readVersion)
+                {
+                    RecordReadDiagnostic(null);
+                }
+
+                if (IsCurrentPage())
+                {
+                    publish(result);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            if (readVersion == slot.Version && workspaceGeneration == _workspaceGeneration)
+            {
+                RecordReadDiagnostic(exception.Message);
+            }
+        }
+    }
+
+    private void RequireProjectReadScope(string? root, ProjectRegistration registration, long workspaceGeneration)
+    {
+        var state = _workspace.State;
+        if (workspaceGeneration == Interlocked.Read(ref _workspaceGeneration) && SameWorkspacePath(state.Root, root)
+            && state.Projects.Any(project => project.Registration.Identity == registration.Identity
+                && project.Registration.ProjectStateId == registration.ProjectStateId
+                && project.Registration.ConnectionId == registration.ConnectionId
+                && project.Registration.ConnectionAccountId == registration.ConnectionAccountId))
+        {
+            return;
+        }
+
+        throw new OperationCanceledException("The Project content scope changed.");
+    }
+}

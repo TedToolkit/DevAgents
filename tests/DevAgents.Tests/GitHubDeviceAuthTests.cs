@@ -35,7 +35,7 @@ internal sealed class GitHubDeviceAuthTests
         await Assert.That(codeContext.Request.Url!.AbsolutePath).IsEqualTo("/login/device/code");
         var codeBody = await ReadBodyAsync(codeContext.Request).ConfigureAwait(false);
         await Assert.That(codeBody).Contains("client_id=test-client-id");
-        await Assert.That(codeBody).Contains("scope=repo+read%3Aorg");
+        await Assert.That(codeBody).Contains("scope=repo+read%3Aorg+offline_access");
         await RespondAsync(codeContext,
             $$"""{"device_code":"secret-device-code","user_code":"WXYZ-1234","verification_uri":"{{address}}login/device","expires_in":900,"interval":5}""")
             .ConfigureAwait(false);
@@ -52,10 +52,16 @@ internal sealed class GitHubDeviceAuthTests
 
         var poll3 = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         await RespondAsync(poll3,
-            """{"access_token":"gho_test_token","token_type":"bearer","scope":"repo read:org"}""").ConfigureAwait(false);
+            """
+            {"access_token":"gho_test_token","token_type":"bearer","scope":"repo read:org",
+             "refresh_token":"refresh-one","expires_in":28800,"refresh_token_expires_in":15768000}
+            """)
+            .ConfigureAwait(false);
 
         var token = await operation.ConfigureAwait(false);
-        await Assert.That(token).IsEqualTo("gho_test_token");
+        await Assert.That(token.Token).IsEqualTo("gho_test_token");
+        await Assert.That(token.RefreshToken).IsEqualTo("refresh-one");
+        await Assert.That(token.ExpiresAt).IsNotNull();
         await Assert.That(challenges.Count).IsEqualTo(1);
         await Assert.That(challenges[0].UserCode).IsEqualTo("WXYZ-1234");
         await Assert.That(challenges[0].VerificationUri).IsEqualTo(new Uri(address, "login/device"));
@@ -64,6 +70,33 @@ internal sealed class GitHubDeviceAuthTests
         await Assert.That(time.RecordedDelays[0]).IsEqualTo(TimeSpan.FromSeconds(5));
         await Assert.That(time.RecordedDelays[1]).IsEqualTo(TimeSpan.FromSeconds(5));
         await Assert.That(time.RecordedDelays[2]).IsEqualTo(TimeSpan.FromSeconds(10));
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task RefreshesAndRotatesDeviceAuthorizationWithoutUserInteractionAsync()
+    {
+        var (address, listener) = StartListener();
+        using var listenerLifetime = listener;
+        using var client = new GitHubDeviceAuthClient(new GitHubDeviceAuthOptions("test-client-id") { OAuthBaseUri = address, },
+            TimeProvider.System);
+
+        var operation = client.RefreshAsync("refresh-one", CancellationToken.None);
+        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var body = await ReadBodyAsync(context.Request).ConfigureAwait(false);
+        await Assert.That(body).Contains("grant_type=refresh_token");
+        await Assert.That(body).Contains("refresh_token=refresh-one");
+        await RespondAsync(context,
+            """{"access_token":"access-two","token_type":"bearer","refresh_token":"refresh-two","expires_in":28800}""")
+            .ConfigureAwait(false);
+        var credential = await operation.ConfigureAwait(false);
+        await Assert.That(credential?.Token).IsEqualTo("access-two");
+        await Assert.That(credential?.RefreshToken).IsEqualTo("refresh-two");
+
+        var denied = client.RefreshAsync("refresh-two", CancellationToken.None);
+        context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await RespondAsync(context, """{"error":"bad_refresh_token"}""").ConfigureAwait(false);
+        await Assert.That(await denied.ConfigureAwait(false)).IsNull();
     }
 
     [Test]

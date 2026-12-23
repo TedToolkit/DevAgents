@@ -16,6 +16,8 @@ namespace DevAgents.Infrastructure.Chat;
     RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(ChatProjectData))]
+[JsonSerializable(typeof(AggregateChatHistory))]
+[JsonSerializable(typeof(AggregateChatScope))]
 [JsonSerializable(typeof(PendingIssuePublication[]))]
 [JsonSerializable(typeof(RepositoryIdentity))]
 [JsonSerializable(typeof(Dictionary<Guid, string>), TypeInfoPropertyName = "PublicationLocations")]

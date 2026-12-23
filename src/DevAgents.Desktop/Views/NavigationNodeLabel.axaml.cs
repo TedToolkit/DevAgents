@@ -1,14 +1,18 @@
 // -----------------------------------------------------------------------
-// <copyright file="WorkspaceScopeChild.cs" company="TedToolkit">
+// <copyright file="NavigationNodeLabel.axaml.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Windows.Input;
+using Avalonia.Controls;
 
-using Material.Icons;
+namespace DevAgents.Desktop.Views;
 
-namespace DevAgents.Desktop.Models;
-
-internal sealed record WorkspaceScopeChild(string Name, MaterialIconKind Icon, string Tooltip, ICommand Open);
+internal sealed partial class NavigationNodeLabel : UserControl
+{
+    public NavigationNodeLabel()
+    {
+        InitializeComponent();
+    }
+}

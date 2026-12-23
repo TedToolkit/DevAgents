@@ -79,6 +79,21 @@ public sealed class GitLabProjectProvider : IProjectProvider
         return ProjectAvatarReader.ReadGitLabAsync(apiBaseUri, repository, token, cancellationToken);
     }
 
+    public Task<byte[]?> ReadGroupAvatarAsync(Uri apiBaseUri, string groupPath, string token, in CancellationToken cancellationToken)
+    {
+        var cancellation = cancellationToken;
+        return ReadAsync<byte[]?>(apiBaseUri, token, "read group avatar", async client =>
+        {
+            var group = await client.Groups.GetByFullPathAsync(groupPath, cancellation).ConfigureAwait(false);
+            if (!Uri.TryCreate(group.AvatarUrl, UriKind.RelativeOrAbsolute, out var url))
+            {
+                return null;
+            }
+
+            return await ProjectAvatarReader.ReadGitLabAccountAsync(apiBaseUri, url, token, cancellation).ConfigureAwait(false);
+        }, cancellation, groupPath);
+    }
+
     public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(branch);

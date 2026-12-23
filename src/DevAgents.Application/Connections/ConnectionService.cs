@@ -13,7 +13,7 @@ using DevAgents.Application.Projects;
 namespace DevAgents.Application.Connections;
 
 internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCredentialStore credentials,
-    IEnumerable<IProjectProvider> providers)
+    IEnumerable<IProjectProvider> providers, IGitHubDeviceAuthClient? githubDeviceAuth)
 {
     private readonly Dictionary<RepositoryPlatform, IProjectProvider> _providers = providers.ToDictionary(item => item.Platform);
 
@@ -29,17 +29,36 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
         return store.ReadAsync(cancellationToken);
     }
 
-    public Task<IConnectionCatalogClaim> ClaimAsync(in CancellationToken cancellationToken)
+    public async Task<IConnectionCatalogClaim> ClaimAsync(CancellationToken cancellationToken)
     {
-        return store.ClaimAsync(cancellationToken);
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            try
+            {
+                return await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException exception)
+            {
+                // The ordinary catalog remains readable while another process owns its exclusive write claim.
+                _ = await store.ReadAsync(cancellationToken).ConfigureAwait(false);
+                if (DateTimeOffset.UtcNow >= deadline)
+                {
+                    throw new IOException("Connections are being updated by another DevAgents process. Try again shortly.", exception);
+                }
+
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
-    public async Task<(CatalogConnection Connection, ProjectRegistration? Project)> ConnectAsync(string token, bool allowSessionOnly,
-        Guid? reconnect, RepositoryPlatform provider, string? serverAddress, string? displayName,
+    public async Task<(CatalogConnection Connection, ProjectRegistration? Project)> ConnectAsync(HostCredential credential,
+        bool allowSessionOnly, Guid? reconnect, RepositoryPlatform provider, string? serverAddress, string? displayName,
         Func<CatalogConnection, Task<ProjectRegistration>>? verifySelection, CancellationToken cancellationToken)
     {
+        var token = credential.Token;
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        var claim = await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var previous = reconnect is { } id ? Find(claim.Catalog, id) : null;
         provider = previous?.Provider ?? provider;
@@ -56,13 +75,13 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
         { Profile = profile, };
         var project = verifySelection is null ? null : await verifySelection(connection).ConfigureAwait(false);
 
-        await PublishCredentialAsync(claim, connection, previous, token, allowSessionOnly, cancellationToken).ConfigureAwait(false);
+        await PublishCredentialAsync(claim, connection, previous, credential, allowSessionOnly, cancellationToken).ConfigureAwait(false);
         return (connection, project);
     }
 
     public async Task ImportLegacyAsync(ProviderConnection legacy, CancellationToken cancellationToken)
     {
-        var claim = await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         if (claim.Catalog.Connections.Any(item => item.Id == legacy.Id)
             || claim.Catalog.RemovedConnectionIds.Contains(legacy.Id)
@@ -97,7 +116,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
             DefaultName(null, account), Guid.NewGuid());
         try
         {
-            await PublishCredentialAsync(claim, connection, null, credential.Token, credential.SessionOnly, cancellationToken)
+            await PublishCredentialAsync(claim, connection, null, credential, credential.SessionOnly, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (HostCredentialUnavailableException)
@@ -108,7 +127,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
 
     public async Task<bool> HydrateProfileAsync(CatalogConnection connection, CancellationToken cancellationToken)
     {
-        var credential = await ReadCredentialAsync(connection, cancellationToken).ConfigureAwait(false);
+        var credential = await ReadUsableCredentialAsync(connection, cancellationToken).ConfigureAwait(false);
         if (credential is null)
         {
             return false;
@@ -164,7 +183,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
     public async Task RenameAsync(Guid id, string displayName, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
-        var claim = await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var connection = Find(claim.Catalog, id);
         await claim.WriteAsync(claim.Catalog with
@@ -176,7 +195,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
 
     public async Task RemoveAsync(Guid id, CancellationToken cancellationToken)
     {
-        var claim = await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var connection = Find(claim.Catalog, id);
         await claim.WriteAsync(claim.Catalog with
@@ -248,12 +267,111 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
         return await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<HostCredential?> ReadUsableCredentialAsync(CatalogConnection connection, CancellationToken cancellationToken,
+        IConnectionCatalogClaim? catalogClaim = null)
+    {
+        if (catalogClaim is not null && !Matches(catalogClaim.Catalog, connection))
+        {
+            return null;
+        }
+
+        var credential = catalogClaim is null
+            ? await ReadCredentialAsync(connection, cancellationToken).ConfigureAwait(false)
+            : await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+        if (credential?.ExpiresAt is { } expiresAt && expiresAt <= DateTimeOffset.UtcNow.AddMinutes(1)
+            && credential.RefreshToken is not null)
+        {
+            return await RenewCredentialAsync(connection, credential, cancellationToken, catalogClaim).ConfigureAwait(false);
+        }
+
+        return credential;
+    }
+
+    public async Task<HostCredential?> RenewCredentialAsync(CatalogConnection connection, HostCredential credential,
+        CancellationToken cancellationToken, IConnectionCatalogClaim? catalogClaim = null)
+    {
+        if (connection.Provider != RepositoryPlatform.GitHub || githubDeviceAuth?.IsConfigured != true
+            || credential.RefreshToken is null)
+        {
+            return null;
+        }
+
+        if (catalogClaim is not null)
+        {
+            return Matches(catalogClaim.Catalog, connection)
+                ? await RenewClaimedCredentialAsync(connection, credential, cancellationToken).ConfigureAwait(false) : null;
+        }
+
+        IConnectionCatalogClaim? claim;
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while ((claim = await TryClaimCurrentAsync(connection, cancellationToken).ConfigureAwait(false)) is null)
+        {
+            if (!await IsCurrentAsync(connection, cancellationToken).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            if (DateTimeOffset.UtcNow >= deadline)
+            {
+                throw new ProviderReadException("GitHub authorization renewal is busy. Refresh to retry.", false, true);
+            }
+
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var lifetime = claim.ConfigureAwait(false);
+        return await RenewClaimedCredentialAsync(connection, credential, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<HostCredential?> RenewClaimedCredentialAsync(CatalogConnection connection, HostCredential credential,
+        CancellationToken cancellationToken)
+    {
+        var latest = await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+        if (latest is null || latest.Token != credential.Token || latest.RefreshToken != credential.RefreshToken)
+        {
+            return latest;
+        }
+
+        if (latest.RefreshExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            return null;
+        }
+
+        HostCredential? renewed;
+        try
+        {
+            // GitHub rotates both tokens. Finish persisting the response independently of navigation cancellation.
+            renewed = await githubDeviceAuth!.RefreshAsync(latest.RefreshToken!, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            throw new ProviderReadException("GitHub could not renew the account authorization. Refresh to retry.", false, true);
+        }
+
+        if (renewed is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var sessionOnly = await credentials.SaveAsync(connection.CredentialId, renewed, latest.SessionOnly, CancellationToken.None)
+                .ConfigureAwait(false);
+            return renewed.WithSessionOnly(sessionOnly);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            throw new ProviderReadException("GitHub renewed the authorization but the credential could not be saved. Reconnect.",
+                true, false);
+        }
+    }
+
     private async Task PublishCredentialAsync(IConnectionCatalogClaim claim, CatalogConnection connection, CatalogConnection? previous,
-        string token, bool allowSessionOnly, CancellationToken cancellationToken)
+        HostCredential credential, bool allowSessionOnly, CancellationToken cancellationToken)
     {
         try
         {
-            await credentials.SaveAsync(connection.CredentialId, token, allowSessionOnly, cancellationToken).ConfigureAwait(false);
+            await credentials.SaveAsync(connection.CredentialId, credential, allowSessionOnly, cancellationToken).ConfigureAwait(false);
             await claim.WriteAsync(claim.Catalog with
             {
                 Connections = previous is null

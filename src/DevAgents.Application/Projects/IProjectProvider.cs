@@ -24,6 +24,11 @@ public interface IProjectProvider
 
     Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken);
 
+    Task<byte[]?> ReadGroupAvatarAsync(Uri apiBaseUri, string groupPath, string token, in CancellationToken cancellationToken)
+    {
+        return Task.FromResult<byte[]?>(null);
+    }
+
     Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token, in CancellationToken cancellationToken)
     {
         return Task.FromResult<byte[]?>(null);

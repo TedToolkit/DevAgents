@@ -6,10 +6,12 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
@@ -38,7 +40,7 @@ internal sealed partial class WorkspaceWelcomeView : UserControl
             return;
         }
 
-        await model.OpenFolderAsync(path).ConfigureAwait(true);
+        await model.OpenFolderAsync(path, false).ConfigureAwait(true);
     }
 
     private async void OpenFolder(object? sender, RoutedEventArgs args)
@@ -58,27 +60,31 @@ internal sealed partial class WorkspaceWelcomeView : UserControl
             return;
         }
 
-        await model.OpenFolderAsync(recent.Path).ConfigureAwait(true);
+        await model.OpenFolderAsync(recent.Path, false).ConfigureAwait(true);
     }
 
-    private async void RevealRecent(object? sender, RoutedEventArgs args)
+    private void WorkspaceActionsRequested(object? sender, TappedEventArgs args)
     {
-        if (sender is not MenuItem { DataContext: RecentWorkspace recent, } || !Directory.Exists(recent.Path)
-            || TopLevel.GetTopLevel(this) is not { } top)
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Control { DataContext: RecentWorkspace recent, } anchor
+            || TopLevel.GetTopLevel(this) is not MainWindow owner)
         {
             return;
         }
 
-        await top.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(recent.Path)).ConfigureAwait(true);
+        args.Handled = true;
+        owner.ShowWorkspaceActions(anchor, model, recent);
     }
 
-    private async void ForgetRecent(object? sender, RoutedEventArgs args)
+    internal static async Task RemoveWorkspaceAsync(Window owner, WorkspaceBrowserViewModel model, RecentWorkspace workspace)
     {
-        if (DataContext is not WorkspaceBrowserViewModel model || sender is not MenuItem { DataContext: RecentWorkspace recent, })
+        var request = new ConfirmationRequest(Localization.Welcome.RemoveWorkspaceConfirmationTitle,
+            Localization.Welcome.RemoveWorkspaceConfirmationMessage(workspace.Name, workspace.Path),
+            Localization.Connection.Remove, Localization.Connection.CancelEditor, true);
+        if (!await ConfirmationDialog.ConfirmAsync(owner, request).ConfigureAwait(true))
         {
             return;
         }
 
-        await model.ForgetRecentCommand.ExecuteAsync(recent).ConfigureAwait(true);
+        await model.ForgetRecentCommand.ExecuteAsync(workspace).ConfigureAwait(true);
     }
 }

@@ -12,8 +12,8 @@
         </StackPanel>
         <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding Connected}">
-                <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeSuccessTextBrush}" VerticalAlignment="Center" />
-                <TextBlock Text="{DynamicResource Loc.Common.Connected}" Foreground="{DynamicResource PrototypeSuccessTextBrush}" FontSize="11" />
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeConnectionSuccessBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{DynamicResource Loc.Common.Connected}" Foreground="{DynamicResource PrototypeConnectionSuccessBrush}" FontSize="11" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding !Connected}">
                 <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeDangerTextBrush}" VerticalAlignment="Center" />

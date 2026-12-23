@@ -11,13 +11,12 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private long _reviewReadGeneration;
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleReviews))]
     [NotifyPropertyChangedFor(nameof(HasVisibleReviews))]
@@ -50,16 +49,43 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(HasVisibleReviews))]
     public partial string ReviewSearch { get; set; } = "";
 
+    partial void OnReviewSearchChanged(string value)
+    {
+        RefreshProjectReviewRows();
+        RefreshAggregateReviewFilter();
+    }
+
+    partial void OnReviewsChanged(IReadOnlyList<ManagedReview> value)
+    {
+        RefreshProjectReviewRows();
+    }
+
+    private void RefreshProjectReviewRows()
+    {
+        if (_activeProjectPage is not { } page)
+        {
+            return;
+        }
+
+        var reviews = page.Reviews.Value ?? [];
+        WorkspaceNavigationBuilder.Reconcile(page.VisibleReviews, string.IsNullOrWhiteSpace(ReviewSearch) ? reviews
+            : reviews.Where(item => MatchesReview(item, ReviewSearch)).ToArray());
+    }
+
     public IReadOnlyList<ManagedReview> VisibleReviews
     {
         get
         {
-            return string.IsNullOrWhiteSpace(ReviewSearch) ? Reviews : Reviews.Where(item =>
-                item.Reference.Contains(ReviewSearch, StringComparison.OrdinalIgnoreCase)
-                || item.NativeNumber.ToString(CultureInfo.InvariantCulture).Contains(ReviewSearch, StringComparison.Ordinal)
-                || item.NativeUrl.AbsoluteUri.Contains(ReviewSearch, StringComparison.OrdinalIgnoreCase)
-                || item.CandidateRevisions.Any(revision => revision.Contains(ReviewSearch, StringComparison.OrdinalIgnoreCase))).ToArray();
+            return _activeProjectPage?.VisibleReviews ?? [];
         }
+    }
+
+    private static bool MatchesReview(ManagedReview review, string query)
+    {
+        return review.Reference.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || review.NativeNumber.ToString(CultureInfo.InvariantCulture).Contains(query, StringComparison.Ordinal)
+            || review.NativeUrl.AbsoluteUri.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || review.CandidateRevisions.Any(revision => revision.Contains(query, StringComparison.OrdinalIgnoreCase));
     }
 
     public bool HasVisibleReviews
@@ -70,46 +96,30 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    private async Task LoadReviewDataAsync()
+    private Task LoadReviewDataAsync(bool reuse = false)
     {
-        var generation = ++_reviewReadGeneration;
-        if (_managedIssueService is null || SelectedProject is not { } selected)
+        if (_managedIssueService is null || SelectedProject is not { } selected || _activeProjectPage is not { } page)
         {
             ClearReviewData();
-            return;
+            return Task.CompletedTask;
         }
 
-        var identity = selected.Registration.Identity;
-        var stateId = selected.Registration.ProjectStateId;
-        var root = RootDirectory;
-        try
-        {
-            var reviews = await _managedIssueService.ReadReviewsAsync(identity, CancellationToken.None).ConfigureAwait(true);
-            if (generation != _reviewReadGeneration || !SamePresentationScope(root, identity)
-                || SelectedProject?.Registration.ProjectStateId != stateId)
+        var previous = page.Reviews.Value;
+        return ReadProjectContentAsync(page, selected.Registration, page.Reviews, nameof(page.Reviews), async () =>
+            RetainEquivalentRows(previous,
+                await _managedIssueService.ReadReviewsAsync(selected.Registration.Identity, CancellationToken.None).ConfigureAwait(false),
+                item => item.Id, ProjectContentJsonContext.Default.ManagedReview), reuse,
+            reviews =>
             {
-                return;
-            }
-
-            var selectedId = SelectedReview?.Id;
-            Reviews = reviews;
-            SelectedReview = Reviews.FirstOrDefault(review => review.Id == selectedId);
-            ReviewDiagnostic = "";
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException or ArgumentException
-            or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            if (generation == _reviewReadGeneration && SamePresentationScope(root, identity)
-                && SelectedProject?.Registration.ProjectStateId == stateId)
-            {
-                ReviewDiagnostic = exception.Message;
-            }
-        }
+                var selectedId = SelectedReview?.Id;
+                Reviews = reviews;
+                SelectedReview = Reviews.FirstOrDefault(review => review.Id == selectedId);
+                ReviewDiagnostic = "";
+            });
     }
 
     private void ClearReviewData()
     {
-        ++_reviewReadGeneration;
         Reviews = [];
         SelectedReview = null;
         ReviewDiagnostic = "";
@@ -120,14 +130,13 @@ internal sealed partial class WorkspaceBrowserViewModel
         var registration = SelectedProject?.Registration;
         var root = RootDirectory;
         await LoadReviewDataAsync().ConfigureAwait(true);
-        if (registration is null || !SamePresentationScope(root, registration.Identity)
-            || SelectedProject?.Registration.ProjectStateId != registration.ProjectStateId
+        if (registration is null || !SamePresentationScope(root, registration)
             || Reviews.FirstOrDefault(review => review.Id == id) is not { } review)
         {
             return false;
         }
 
-        CloseIssueDetail();
+        ResetIssueDetail();
         SelectedTask = null;
         SelectedPreparation = null;
         ReviewSearch = "";

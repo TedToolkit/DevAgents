@@ -42,6 +42,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private bool _hasProjectBreadcrumb;
 
+    private bool _breadcrumbRefreshQueued;
+
     private bool _applyingState;
 
     private bool _applyingAppearance;
@@ -81,11 +83,16 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             var projectPresenceChanged = _hasProjectBreadcrumb != Browser.HasProject;
             _hasProjectBreadcrumb = Browser.HasProject;
             if (projectPresenceChanged || args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
-                or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen)
+                or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen) or nameof(Browser.IsAtRoot)
                 or nameof(Browser.IsIssueDetailOpen) or nameof(Browser.IssueDetailReference) or nameof(Browser.IssueDetailNativeReference)
                 or nameof(Browser.SelectedProjectTab) or nameof(Browser.IssueDetailTab))
             {
-                OnPropertyChanged(nameof(HeaderBreadcrumbs));
+                QueueBreadcrumbRefresh();
+            }
+
+            if (args.PropertyName == nameof(Browser.IsViewingWorkspace))
+            {
+                OnPropertyChanged(nameof(ShowWorkspaceChat));
             }
 
             OnBrowserChatScopeChanged(args.PropertyName);
@@ -95,9 +102,25 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ApplyState(runtime.State);
         RefreshEngineeringTools();
         RefreshChatScopeTitle();
+        SelectChatScope(null);
     }
 
     public WorkspaceBrowserViewModel Browser { get; }
+
+    private void QueueBreadcrumbRefresh()
+    {
+        if (_breadcrumbRefreshQueued)
+        {
+            return;
+        }
+
+        _breadcrumbRefreshQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _breadcrumbRefreshQueued = false;
+            OnPropertyChanged(nameof(HeaderBreadcrumbs));
+        }, DispatcherPriority.Normal);
+    }
 
     [ObservableProperty]
     public partial RepositoryPlatform Platform { get; set; } = RepositoryPlatform.GitHub;
@@ -252,7 +275,16 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial double NavigationPaneLength { get; set; } = 270;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowWorkspaceChat))]
     public partial bool ShowChat { get; set; } = true;
+
+    public bool ShowWorkspaceChat
+    {
+        get
+        {
+            return ShowChat;
+        }
+    }
 
     [ObservableProperty]
     public partial double ChatPaneLength { get; set; } = 390;
@@ -345,81 +377,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<WorkspaceBreadcrumb> HeaderBreadcrumbs
-    {
-        get
-        {
-            if (!Browser.IsOpen)
-            {
-                return [];
-            }
-
-            var crumbs = new List<(string Label, Action? Action)>();
-            if (Browser.SelectedGroup is { } selectedGroup)
-            {
-                foreach (var ancestor in Browser.GetAncestorGroups(selectedGroup))
-                {
-                    crumbs.Add((ancestor.Name, () =>
-                    {
-                        ClearSecondaryViews();
-                        Browser.SelectGroupCommand.Execute(ancestor);
-                    }
-                    ));
-                }
-            }
-
-            if (Browser.SelectedEntry is { } entry)
-            {
-                crumbs.Add((entry.DisplayName, () =>
-                {
-                    ClearSecondaryViews();
-                    Browser.SelectEntryCommand.Execute(entry);
-                    Browser.SelectedProjectTab = 0;
-                }
-                ));
-            }
-
-            if (ShowReviews)
-            {
-                crumbs.Add((Localization.Nav.Reviews, null));
-            }
-            else if (ShowRepository)
-            {
-                crumbs.Add((Localization.Menu.Repository, null));
-            }
-            else if (Browser.HasProject)
-            {
-                var tab = Browser.SelectedProjectTab switch
-                {
-                    0 => Localization.Issues.Tab,
-                    1 => Localization.Nav.Tasks,
-                    2 => Localization.Nav.Reviews,
-                    3 => Localization.ProjectSettings.Tab,
-                    4 => Localization.Setup.Tab,
-                    _ => null,
-                };
-                if (tab is not null)
-                {
-                    crumbs.Add((tab, Browser.IsIssueDetailOpen ? () => Browser.CloseIssueDetailCommand.Execute(null) : null));
-                }
-
-                if (Browser.IsIssueDetailOpen)
-                {
-                    crumbs.Add((Browser.DetailIssue?.Reference ?? Browser.IssueDetailNativeReference, () => Browser.IssueDetailTab = 0));
-                    crumbs.Add((Browser.IssueDetailTab == 1 ? Localization.Chat.TaskScope : Localization.Issues.DescriptionTab, null));
-                }
-            }
-
-            if (crumbs.Count == 0)
-            {
-                return [];
-            }
-
-            return crumbs.Select((item, index) => new WorkspaceBreadcrumb(item.Label,
-                index == crumbs.Count - 1 || item.Action is null ? null : new RelayCommand(item.Action))).ToArray();
-        }
-    }
-
     [RelayCommand]
     private void ToggleNavigation()
     {
@@ -437,6 +394,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         ClearSecondaryViews();
         Browser.ManageWorkspaceCommand.Execute(null);
+    }
+
+    [RelayCommand]
+    private void OpenApplicationHome()
+    {
+        ClearSecondaryViews();
+        Browser.ShowApplicationHomeCommand.Execute(null);
     }
 
     [RelayCommand]

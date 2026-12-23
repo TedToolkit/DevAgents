@@ -58,6 +58,12 @@
         <Style Selector="Button.breadcrumb:pointerover, Button.issueMetadata:pointerover, Button.queryChip:pointerover">
             <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
         </Style>
+        <Style Selector="Button.breadcrumb.clearAction">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeMutedTextBrush}" />
+        </Style>
+        <Style Selector="Button.breadcrumb.clearAction:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
+        </Style>
         <Style Selector="Button.issueTitle">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
@@ -71,7 +77,14 @@
             <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
         </Style>
         <Style Selector="Button.issueLabel:pointerover Border.issueBadge">
-            <Setter Property="Opacity" Value="0.82" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
+        </Style>
+        <Style Selector="Border.issueBadge">
+            <Setter Property="Padding" Value="6,2" />
+        </Style>
+        <Style Selector="Border.issueBadge TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="Button.queryChip">
             <Setter Property="Background" Value="{DynamicResource PrototypeBadgeSurfaceBrush}" />
@@ -108,6 +121,7 @@
             <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
         </Style>
         <Style Selector="TreeView.navigationTree TreeViewItem /template/ Border#SelectionBorder">
+            <Setter Property="Margin" Value="0,1" />
             <Setter Property="BorderThickness" Value="3,0,0,0" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="CornerRadius" Value="5" />
@@ -131,6 +145,18 @@
         </Style>
         <Style Selector="TreeView.navigationTree:pointerover">
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        </Style>
+        <Style Selector="Button.stickyNavigation">
+            <Setter Property="Background" Value="{DynamicResource PrototypeRaisedSurfaceBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="MinHeight" Value="27" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="Button.stickyNavigation:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
         </Style>
         <Style Selector=":is(Thumb).splitter">
             <Setter Property="Width" Value="5" />

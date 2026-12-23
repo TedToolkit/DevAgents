@@ -7,7 +7,11 @@
 
 using System.Text.Json.Serialization;
 
+using DevAgents.Application.Contracts.Dtos;
+
 namespace DevAgents.Infrastructure.Workspaces;
 
 [JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(WorkspaceHistoryEntry[]))]
+[JsonSerializable(typeof(Dictionary<string, WorkspaceScopeOverrides>))]
 internal sealed partial class WorkspaceHistoryJsonContext : JsonSerializerContext;

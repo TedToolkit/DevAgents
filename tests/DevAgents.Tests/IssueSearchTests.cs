@@ -17,6 +17,67 @@ namespace DevAgents.Tests;
 internal sealed class IssueSearchTests
 {
     [Test]
+    public async Task ProjectPathFiltersSelectMultipleOwningProjectsAsync()
+    {
+        var first = new NativeIssue(1, 1, "First", null, new("https://github.com/group/one/issues/1"),
+            "open", null, [], [], null, DateTimeOffset.UnixEpoch);
+        var second = first with { Id = 2, Title = "Second", Url = new("https://github.com/group/two/issues/1"), };
+        ObservedIssue[] issues = [new(first, "first", false), new(second, "second", false),];
+        string ProjectPath(ObservedIssue issue)
+        {
+            return issue.Issue.Id == 1 ? "group/one" : "group/two";
+        }
+
+        await Assert.That(IssueSearch.Apply(issues, [], "project:group/two", null, ProjectPath).Single().Issue.Id).IsEqualTo(2);
+        await Assert.That(IssueSearch.Apply(issues, [], "project:group/one project:group/two", null, ProjectPath).Count).IsEqualTo(2);
+        await Assert.That(IssueSearch.Apply(issues, [], "project:group/one project:group/two -project:group/one", null, ProjectPath)
+            .Single().Issue.Id).IsEqualTo(2);
+        var option = new IssueQueryOption("project", "group/two", DisplayOverride: "two", FullName: "group/two");
+        var chip = IssueQuery.Chips("project:group/two", [option,]).Single();
+        await Assert.That(option.DisplayValue).IsEqualTo("two");
+        await Assert.That(option.Tooltip).IsEqualTo("group/two");
+        await Assert.That(chip.DisplayValue).IsEqualTo("two");
+        await Assert.That(chip.Value).IsEqualTo("group/two");
+        await Assert.That(chip.Tooltip).IsEqualTo("group/two");
+    }
+
+    [Test]
+    public async Task FiltersPopulatedAndEmptyValuesAcrossIssueMetadataAsync()
+    {
+        var populated = new NativeIssue(1, 1, "Populated", null, new("https://github.com/group/project/issues/1"),
+            "open", null, [new(7, "owner"),], [new(8, "bug", "123456"),], new(9, 1, "Release", "open"),
+            DateTimeOffset.UnixEpoch, new(10, "author"))
+        { IssueType = "Bug", Fields = [new(11, "Priority", "text", "High"),], };
+        var empty = populated with
+        {
+            Id = 2,
+            Number = 2,
+            Assignees = [],
+            Labels = [],
+            Milestone = null,
+            Author = null,
+            IssueType = null,
+            Fields = [new(11, "Priority", "text", ""),],
+        };
+        ObservedIssue[] issues = [new(populated, "first", false), new(empty, "second", false),];
+        var options = IssueQuery.Options(new(IssueSyncState.Fresh, issues, new([], [], []), null, null, null, null));
+        foreach (var qualifier in new[] { "author", "assignee", "label", "milestone", "type", "field.Priority", })
+        {
+            var any = options.Single(option => option.Qualifier == qualifier && option.IsAny);
+            var none = options.Single(option => option.Qualifier == "no" && option.Value == qualifier);
+            await Assert.That(IssueSearch.Apply(issues, [], any.Term, null).Single().Issue.Id).IsEqualTo(1);
+            await Assert.That(IssueSearch.Apply(issues, [], none.Term, null).Single().Issue.Id).IsEqualTo(2);
+            await Assert.That(IssueQuery.Toggle(any.Term, none)).IsEqualTo(none.Term + " ");
+            await Assert.That(IssueQuery.Toggle(none.Term, any)).IsEqualTo(any.Term + " ");
+        }
+
+        await Assert.That(IssueQuery.Toggle("no:label assignee:*", new IssueQueryOption("assignee", "owner")))
+            .IsEqualTo("no:label assignee:owner ");
+        await Assert.That(IssueQuery.Toggle("label:bug", options.Single(option => option.Qualifier == "label" && option.IsAny)))
+            .IsEqualTo("label:* ");
+    }
+
+    [Test]
     public async Task CombinesTextLabelsTypesAndAccountQualifiersAsync()
     {
         var issue = new NativeIssue(91, 8, "Fix shared pipeline", "Build details", new("https://github.com/owner/repo/issues/8"),
@@ -29,6 +90,7 @@ internal sealed class IssueSearchTests
         await Assert.That(IssueSearch.Apply(issues, [], "   ", "owner").Count).IsEqualTo(2);
         var matching = IssueSearch.Apply(issues, [], "label:\"help wanted\" type:Bug assignee:@me \"shared pipeline\"", "owner");
         await Assert.That(matching.Single().Issue.Number).IsEqualTo(8);
+        await Assert.That(IssueSearch.Apply(issues, [], "assignee:@me", "owner", projectLogin: _ => null)).IsEmpty();
         await Assert.That(IssueSearch.Apply(issues, [], "no:assignee -type:Bug", "owner").Single().Issue.Number)
             .IsEqualTo(9);
         await Assert.That(IssueSearch.Apply(issues, [], "#8", "owner").Single().Issue.Number).IsEqualTo(8);
@@ -91,12 +153,12 @@ internal sealed class IssueSearchTests
         await Assert.That(IssueSearch.Apply(issues, [], "field.\"Target date\":>=2026-02-01 field.points:>5", null).Single().Issue.Id)
             .IsEqualTo(91);
         await Assert.That(IssueSearch.Apply(issues, [], "field.points:<=5", null)).IsEmpty();
-        var priority = options.Single(option => option.Qualifier == "field.Priority");
+        var priority = options.Single(option => option.Qualifier == "field.Priority" && option.Value == "Medium");
         await Assert.That(IssueQuery.Chips("priority:medium", options).Single().Color).IsEqualTo("yellow");
         await Assert.That(IssueQuery.Toggle("priority:medium", priority)).IsEqualTo("");
         const string prefix = "field.Tar";
         await Assert.That(IssueQuery.Suggest(prefix, prefix.Length, options).Single().Query).IsEqualTo("field.\"Target date\":");
-        var note = options.Single(option => option.Qualifier == "field.Note");
+        var note = options.Single(option => option.Qualifier == "field.Note" && !option.IsAny);
         await Assert.That(IssueSearch.Apply(issues, [], note.Term, null).Single().Issue.Id).IsEqualTo(91);
         await Assert.That(IssueQuery.Chips(note.Term, options).Single().Value).IsEqualTo(note.Value);
         await Assert.That(options.Any(option => option.Qualifier == "created" && option.Value == "2026-01-10")).IsTrue();

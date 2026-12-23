@@ -134,7 +134,7 @@ internal sealed class DesktopAppearanceTests
                     try
                     {
                         var welcomeTexts = welcomeView.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
-                        await Assert.That(welcomeTexts).Contains("打开文件夹");
+                        await Assert.That(welcomeTexts).Contains("添加工作区");
 
                         languageSelector.SelectedIndex = englishIndex;
                         await Task.Delay(50).ConfigureAwait(true);
@@ -144,7 +144,7 @@ internal sealed class DesktopAppearanceTests
                         await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
                         await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("Search issues");
                         welcomeTexts = welcomeView.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
-                        await Assert.That(welcomeTexts).Contains("Open Folder");
+                        await Assert.That(welcomeTexts).Contains("Add workspace");
                     }
                     finally
                     {

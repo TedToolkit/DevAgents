@@ -135,6 +135,21 @@ internal sealed class CommandLineApplicationTests
 
         public ChatIntent Intent { get; private set; }
 
+        public Task<AggregateChatSnapshot> ReadAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("The CLI must not read aggregate Chat.");
+        }
+
+        public Task<AggregateChatSnapshot> SendAggregateAsync(AggregateChatScope scope, string text, CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("The CLI must not send aggregate Chat.");
+        }
+
+        public Task<AggregateChatSnapshot> ClearAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("The CLI must not clear aggregate Chat.");
+        }
+
         public Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
         {
             return Task.FromResult(new ChatSnapshot(context, [], [], [], false));

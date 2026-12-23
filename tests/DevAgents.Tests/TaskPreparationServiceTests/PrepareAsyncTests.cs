@@ -15,6 +15,34 @@ namespace DevAgents.Tests.TaskPreparationServiceTests;
 
 internal sealed class PrepareAsyncTests
 {
+    [Test]
+    public async Task PreparesInAnotherRegisteredWorkspaceWithoutChangingTheOpenWorkspaceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.Issues = fixture.Issues.Select(issue => issue with { Assignees = [], }).ToArray();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var source = observation.Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(source);
+        using var runtime = runtimeFixture.CreateService();
+        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
+            runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+        var other = Path.Combine(fixture.Root, "other-workspace");
+        Directory.CreateDirectory(other);
+        await fixture.Service.OpenAsync(other, CancellationToken.None).ConfigureAwait(false);
+        var openWorkspace = fixture.Service.State.Root;
+
+        var result = await service.PrepareInWorkspaceAsync(fixture.Root, observation.Registration.ProjectStateId, project,
+            [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
+        await Assert.That(result.Queue).IsTrue();
+        await Assert.That(fixture.Service.State.Root).IsEqualTo(openWorkspace);
+
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var tasks = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(tasks.Tasks.Single().Task.QueueOrder).IsNotNull();
+    }
+
     /// <summary>
     /// Repeating a completed selection reuses the admitted Task and upgrades only its queue intent.
     /// </summary>

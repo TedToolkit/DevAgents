@@ -21,6 +21,28 @@ namespace DevAgents.Tests;
 internal sealed class WorkspaceDesktopTests
 {
     [Test]
+    public async Task ApplicationRootChatCanSendWithoutAnOpenWorkspaceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var chat = new DesktopChatFixture();
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new RepositoryCatalog([]), chat, runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
+            await Assert.That(model.ShowWorkspaceChat).IsTrue();
+            await Assert.That(model.CanUseChat).IsTrue();
+            await Assert.That(model.ChatScope).IsNull();
+            model.Prompt = "Discuss the entire workspace catalogue";
+            await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.SentDiscussionScope).IsEqualTo(new AggregateChatScope());
+            await Assert.That(model.ChatMessages.Single().Text).IsEqualTo("Discuss the entire workspace catalogue");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task RegisteredProjectExposesRealIssueAndSetupTabsAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -78,7 +100,8 @@ internal sealed class WorkspaceDesktopTests
             var welcome = window.FindControl<ContentControl>("WelcomeSurface")!;
             var work = window.FindControl<Grid>("OpenWorkspaceSurface")!;
             await Assert.That(welcome.IsVisible).IsTrue();
-            await Assert.That(work.IsVisible).IsFalse();
+            await Assert.That(work.IsVisible).IsTrue();
+            await Assert.That(window.FindControl<TextBox>("ChatPromptBox")!.IsEffectivelyVisible).IsTrue();
             var recentPanel = window.GetVisualDescendants().OfType<WorkspaceWelcomeView>().Single()
                 .FindControl<Border>("RecentPanel")!;
             await Assert.That(recentPanel.IsVisible).IsFalse();
@@ -93,6 +116,13 @@ internal sealed class WorkspaceDesktopTests
             await Assert.That(browser.FindControl<Border>("ProjectLinkPanel")!.IsVisible).IsTrue();
             await Assert.That(browser.FindControl<TabControl>("ProjectTabs")!.IsVisible).IsFalse();
             await Assert.That(model.Browser.CanUseActiveContext).IsFalse();
+            await Assert.That(window.FindControl<TextBox>("ChatPromptBox")!.IsEffectivelyVisible).IsTrue();
+            model.ToggleChatCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ShowWorkspaceChat).IsFalse();
+            model.ToggleChatCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ShowWorkspaceChat).IsTrue();
             await Assert.That(window.Title).IsEqualTo("");
 
             model.OpenReviewsCommand.Execute(null);
@@ -100,14 +130,15 @@ internal sealed class WorkspaceDesktopTests
             await model.Browser.CloseWorkspaceCommand.ExecuteAsync(null).ConfigureAwait(true);
             await Assert.That(model.ShowReviews).IsFalse();
             Dispatcher.UIThread.RunJobs();
-            await Assert.That(welcome.IsVisible).IsTrue();
-            await Assert.That(work.IsVisible).IsFalse();
+            await Assert.That(welcome.IsVisible).IsFalse();
+            await Assert.That(work.IsVisible).IsTrue();
             await Assert.That(recentPanel.IsVisible).IsTrue();
             model.Browser.RecentSearch = "no matching workspace";
             await Assert.That(recentPanel.IsVisible).IsTrue();
             await Assert.That(model.Browser.VisibleRecentWorkspaces.Count).IsEqualTo(0);
             await model.Browser.ForgetRecentCommand.ExecuteAsync(model.Browser.RecentWorkspaces.Single()).ConfigureAwait(true);
             await Assert.That(recentPanel.IsVisible).IsFalse();
+            await Assert.That(welcome.IsVisible).IsTrue();
             window.Close();
             await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
             return true;
@@ -323,6 +354,12 @@ internal sealed class WorkspaceDesktopTests
 
         public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection, bool queue,
             CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+            IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
         }

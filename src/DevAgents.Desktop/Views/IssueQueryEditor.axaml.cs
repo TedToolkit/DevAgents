@@ -27,6 +27,7 @@ internal sealed partial class IssueQueryEditor : UserControl
     {
         InitializeComponent();
         PopupCoordinator.Register(IssueMoreFilters.Flyout);
+        PopupCoordinator.RegisterInline(IssueSearchBox, QuerySuggestions);
         IssueSearchBox.AddHandler(KeyDownEvent, QueryKeyDown, RoutingStrategies.Tunnel);
     }
 
@@ -215,9 +216,17 @@ internal sealed partial class IssueQueryEditor : UserControl
 
         var options = model.IssueQueryOptions.Where(option => qualifier switch
         {
-            "field" => IssueQuery.IsFieldQualifier(option.Qualifier),
-            _ => option.Qualifier == qualifier,
-        }).OrderBy(option => option.DisplayValue, StringComparer.OrdinalIgnoreCase).ToArray();
+            "field" => IssueQuery.IsFieldQualifier(option.Qualifier)
+                || (option.Qualifier == "no" && IssueQuery.IsFieldQualifier(option.Value)),
+            _ => option.Qualifier == qualifier || (option.Qualifier == "no" && option.Value == qualifier),
+        }).OrderBy(option => IssueQuery.GetFieldName(option.Qualifier == "no" ? option.Value : option.Qualifier),
+            StringComparer.OrdinalIgnoreCase).ThenBy(option => option switch
+            {
+                { IsAny: true, } => 0,
+                { Qualifier: "no", } => 1,
+                _ => 2,
+            })
+            .ThenBy(option => option.DisplayValue, StringComparer.OrdinalIgnoreCase).ToArray();
         var input = new TextBox() { PlaceholderText = Localization.Issues.FilterSearch, };
         var list = new ListBox()
         {
@@ -225,15 +234,18 @@ internal sealed partial class IssueQueryEditor : UserControl
             ItemTemplate = (IDataTemplate)Resources["FilterOptionTemplate"]!,
             MaxHeight = 250,
         };
+        list.Classes.Add("issueFilterOptions");
         var empty = new TextBlock() { Text = Localization.Issues.NoFilterValues, IsVisible = options.Length == 0, };
-        var panel = new StackPanel() { Width = 240, Spacing = 6, };
+        var panel = new StackPanel() { Width = 240, Spacing = 4, };
         panel.Children.Add(input);
         panel.Children.Add(list);
         panel.Children.Add(empty);
         var flyout = CreateFilterFlyout(panel);
         input.TextChanged += (_, _) =>
         {
-            var matches = options.Where(option => option.DisplayValue.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase))
+            var matches = options.Where(option => option.DisplayValue.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase)
+                    || option.Value.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase)
+                    || option.FullName?.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase) == true)
                 .ToArray();
             list.ItemsSource = matches;
             empty.IsVisible = matches.Length == 0;
@@ -269,7 +281,7 @@ internal sealed partial class IssueQueryEditor : UserControl
     {
         var background = Avalonia.Application.Current?.TryGetResource("PrototypePanelBrush", ActualThemeVariant, out var value) == true
             && value is IBrush brush ? brush : Brushes.White;
-        var border = new Border() { Background = background, Padding = new(10), CornerRadius = new(8), Child = content, };
+        var border = new Border() { Background = background, Padding = new(6), CornerRadius = new(8), Child = content, };
         var flyout = new Flyout() { Content = border, Placement = PlacementMode.BottomEdgeAlignedRight, };
         PopupCoordinator.Register(flyout);
         return flyout;
@@ -283,11 +295,6 @@ internal sealed partial class IssueQueryEditor : UserControl
         }
 
         model.RemoveIssueQueryChip(chip);
-    }
-
-    private void SearchClicked(object? sender, RoutedEventArgs args)
-    {
-        ApplySearch();
     }
 
     private void ApplySearch()

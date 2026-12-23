@@ -546,6 +546,12 @@ internal sealed class GitLabWorkspaceTests
             throw new NotSupportedException();
         }
 
+        public Task<bool> FetchRevisionAsync(string checkout, Uri repository, string revision, RepositoryPlatform provider, string token,
+            CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
         public Task<IReadOnlyDictionary<string, string>> ReadGuidanceAsync(string checkout, string branch, string revision,
             CancellationToken cancellationToken)
         {

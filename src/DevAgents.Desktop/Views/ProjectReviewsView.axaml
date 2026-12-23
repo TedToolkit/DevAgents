@@ -2,33 +2,48 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:models="using:DevAgents.Desktop.Models"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ProjectReviewsView" x:DataType="vm:WorkspaceBrowserViewModel">
-    <Grid RowDefinitions="Auto,*,Auto,*" RowSpacing="10" Margin="0,9,0,0">
+    <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="0,9,0,0">
         <StackPanel Spacing="4">
             <TextBox Text="{Binding ReviewSearch}" PlaceholderText="{DynamicResource Loc.Reviews.SearchPlaceholder}" />
-            <TextBlock Text="{Binding ReviewDiagnostic}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ReviewDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Panel IsVisible="{Binding !ShowScopeHeader}">
+                <TextBlock Text="{Binding ReviewDiagnostic}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ReviewDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </Panel>
         </StackPanel>
-        <ListBox x:Name="ReviewList" Grid.Row="1" ItemsSource="{Binding VisibleReviews}" SelectedItem="{Binding SelectedReview}">
+        <Grid Grid.Row="1">
+        <Grid IsVisible="{Binding IsAggregateScope}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding VisibleAggregateReviews}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:AggregateReviewItem">
+                            <Button Classes="nav" Command="{Binding Open}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
+                                <views:ReviewListRow Review="{Binding Review}" ProjectPath="{Binding ProjectPath}" />
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <TextBlock Text="{DynamicResource Loc.Reviews.NoReviews}" IsVisible="{Binding !HasVisibleAggregateReviews}"
+                       Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Grid>
+        <Grid IsVisible="{Binding HasProject}" RowDefinitions="*,Auto,*" RowSpacing="10">
+        <ListBox x:Name="ReviewList" ItemsSource="{Binding VisibleReviews}" SelectedItem="{Binding SelectedReview}">
             <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="dto:ManagedReview">
-                    <Grid ColumnDefinitions="80,*" ColumnSpacing="10" Margin="5">
-                        <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Spacing="3">
-                            <WrapPanel Orientation="Horizontal">
-                                <TextBlock Text="{DynamicResource Loc.Reviews.NativeReference}" Classes="muted" Margin="0,0,8,0" />
-                                <TextBlock Text="{Binding NativeNumber}" FontWeight="SemiBold" />
-                            </WrapPanel>
-                            <TextBlock Text="{Binding CurrentCandidateRevision}" Classes="muted" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                    </Grid>
+                    <views:ReviewListRow Review="{Binding .}" />
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
-        <TextBlock Grid.Row="1" Text="{DynamicResource Loc.Reviews.NoReviews}" IsVisible="{Binding !HasVisibleReviews}"
+        <TextBlock Text="{DynamicResource Loc.Reviews.NoReviews}" IsVisible="{Binding !HasVisibleReviews}"
                    Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        <GridSplitter Grid.Row="2" Height="4" HorizontalAlignment="Stretch" />
-        <ScrollViewer Grid.Row="3" IsVisible="{Binding SelectedReview, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch" />
+        <ScrollViewer Grid.Row="2" IsVisible="{Binding SelectedReview, Converter={x:Static ObjectConverters.IsNotNull}}">
             <StackPanel Spacing="10">
                 <WrapPanel Orientation="Horizontal">
                     <TextBlock Text="{Binding SelectedReview.Reference}" FontSize="19" FontWeight="Bold" Margin="0,0,12,0" />
@@ -48,5 +63,7 @@
                 </ItemsControl>
             </StackPanel>
         </ScrollViewer>
+        </Grid>
+        </Grid>
     </Grid>
 </UserControl>

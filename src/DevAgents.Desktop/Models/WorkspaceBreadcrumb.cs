@@ -7,10 +7,32 @@
 
 using System.Windows.Input;
 
+using Avalonia.Media.Imaging;
+
+using Material.Icons;
+
 namespace DevAgents.Desktop.Models;
 
-internal sealed record WorkspaceBreadcrumb(string Label, ICommand? Navigate)
+internal sealed record WorkspaceBreadcrumb(string Label, ICommand? Navigate, MaterialIconKind? Icon = null, Bitmap? Avatar = null,
+    Func<Task<IReadOnlyList<WorkspaceBreadcrumb>>>? Siblings = null, Func<Task<IReadOnlyList<WorkspaceBreadcrumb>>>? Children = null,
+    string? SearchText = null)
 {
+    public bool HasIcon
+    {
+        get
+        {
+            return Icon is not null || Avatar is not null;
+        }
+    }
+
+    public MaterialIconKind DisplayIcon
+    {
+        get
+        {
+            return Icon ?? MaterialIconKind.FolderOutline;
+        }
+    }
+
     public bool IsLink
     {
         get

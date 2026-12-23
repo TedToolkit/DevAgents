@@ -12,7 +12,7 @@ public sealed record GitHubDeviceAuthOptions(string? ClientId = null, string Sco
     /// <summary>Set to the registered GitHub OAuth App client ID when enabling built-in browser sign-in.</summary>
     public const string DEFAULT_CLIENT_ID = "Ov23liIdMOvaowpPxz11";
 
-    public const string DEFAULT_SCOPE = "repo read:org";
+    public const string DEFAULT_SCOPE = "repo read:org offline_access";
 
     internal Uri OAuthBaseUri { get; init; } = new("https://github.com/");
 }

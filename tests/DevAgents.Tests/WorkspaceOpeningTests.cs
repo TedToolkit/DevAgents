@@ -15,6 +15,102 @@ namespace DevAgents.Tests;
 internal sealed class WorkspaceOpeningTests
 {
     [Test]
+    public async Task CatalogSynchronizesClosedWorkspaceWithoutChangingActiveScopeAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var root = fixture.Service.State.Root!;
+        await fixture.Service.UpdateScopeSettingsAsync(new(root), new(30), CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        fixture.DiscoverCheckout = true;
+        var preview = await fixture.Service.SynchronizeCatalogAsync(root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.Service.State.Root).IsNull();
+        await Assert.That(preview.Projects.Single().Project.Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        await Assert.That(preview.Projects.Single().Project.Issues.Issues.Count).IsEqualTo(1);
+        var synchronizedAt = preview.Projects.Single().Project.Issues.FinishedAt!.Value;
+        await Assert.That(preview.NextSynchronizationAt >= synchronizedAt.AddSeconds(30)).IsTrue();
+        await Assert.That(preview.NextSynchronizationAt < synchronizedAt.AddSeconds(90)).IsTrue();
+    }
+
+    [Test]
+    public async Task ClosedCatalogRetainsFreshEligibleIssuesUntilInheritedRefreshIsDueAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var root = fixture.Service.State.Root!;
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        using var cache = new DevAgents.Infrastructure.Workspaces.WorkspaceCacheStore(Path.Combine(fixture.Root, "cache"));
+        using var service = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache);
+        await service.OpenAsync(root, CancellationToken.None).ConfigureAwait(false);
+        await service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        var reads = fixture.Reads;
+        var directory = await service.ReadCatalogDirectoryAsync(root, CancellationToken.None).ConfigureAwait(false);
+        fixture.DiscoveryStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.DiscoveryGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cached = new TaskCompletionSource<ProjectObservation>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var progress = new Progress<ProjectObservation>(project =>
+        {
+            if (!project.IsStartupPreview || project.Issues.Issues.Count == 0)
+            {
+                return;
+            }
+
+            cached.TrySetResult(project);
+        });
+        var synchronization = service.SynchronizeCatalogAsync(root, CancellationToken.None, progress, directory);
+        try
+        {
+            await fixture.DiscoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            var cachedProject = await cached.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Assert.That(cachedProject.Issues.Issues.Count).IsEqualTo(1);
+            await Assert.That(synchronization.IsCompleted).IsFalse();
+        }
+        finally
+        {
+            fixture.DiscoveryGate.TrySetResult();
+        }
+
+        var preview = await synchronization.ConfigureAwait(false);
+        await Assert.That(fixture.Reads).IsEqualTo(reads);
+        await Assert.That(preview.Projects.Single().Project.Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        await Assert.That(preview.Projects.Single().Project.Issues.Issues.Single().IsCandidate).IsTrue();
+    }
+
+    [Test]
+    public async Task WorkspaceNameAndInheritedSettingsSurviveReopeningAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var root = fixture.Service.State.Root!;
+        var project = fixture.Service.State.Projects.Single().Registration;
+        var application = new WorkspaceSettingsScope(null);
+        var workspace = new WorkspaceSettingsScope(root);
+        var group = new WorkspaceSettingsScope(root, RepositoryPlatform.GitHub, "github.com", "owner");
+        var projectScope = group with { ProjectStateId = project.ProjectStateId, };
+        await fixture.Service.RenameRecentWorkspaceAsync(root, "My workspace", CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.UpdateScopeSettingsAsync(application, new(600), CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.UpdateScopeSettingsAsync(workspace, new(120), CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.UpdateScopeSettingsAsync(group, new(45), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That((await fixture.Service.ReadScopeSettingsAsync(projectScope, CancellationToken.None).ConfigureAwait(false))
+            .Effective.IssueSyncIntervalSeconds).IsEqualTo(45);
+
+        await fixture.Service.UpdateScopeSettingsAsync(projectScope, new(30), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That((await fixture.Service.ReadScopeSettingsAsync(projectScope, CancellationToken.None).ConfigureAwait(false))
+            .Effective.IssueSyncIntervalSeconds).IsEqualTo(30);
+        await fixture.Service.UpdateScopeSettingsAsync(projectScope, new(), CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.OpenAsync(root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That((await fixture.Service.ReadRecentWorkspacesAsync(CancellationToken.None).ConfigureAwait(false)).Single().Name)
+            .IsEqualTo("My workspace");
+        await Assert.That((await fixture.Service.ReadScopeSettingsAsync(projectScope, CancellationToken.None).ConfigureAwait(false))
+            .Effective.IssueSyncIntervalSeconds).IsEqualTo(45);
+        await fixture.Service.ForgetRecentWorkspaceAsync(root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(Directory.Exists(root)).IsTrue();
+    }
+
+    [Test]
     public async Task OpeningDiscoversCheckoutBeforeAnyRemoteConnectionAsync()
     {
         using var fixture = new WorkspaceFixture() { DiscoverCheckout = true, };

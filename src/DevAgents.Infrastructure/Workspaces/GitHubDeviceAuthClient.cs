@@ -62,7 +62,7 @@ public sealed class GitHubDeviceAuthClient : IGitHubDeviceAuthClient, IDisposabl
         }
     }
 
-    public async Task<string> SignInAsync(IProgress<GitHubDeviceSignInChallenge> challenge, CancellationToken cancellationToken)
+    public async Task<HostCredential> SignInAsync(IProgress<GitHubDeviceSignInChallenge> challenge, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(challenge);
         if (!IsConfigured)
@@ -96,7 +96,7 @@ public sealed class GitHubDeviceAuthClient : IGitHubDeviceAuthClient, IDisposabl
             if (!string.IsNullOrWhiteSpace(token.AccessToken)
                 && string.Equals(token.TokenType, "bearer", StringComparison.OrdinalIgnoreCase))
             {
-                return token.AccessToken;
+                return CreateCredential(token);
             }
 
             switch (token.Error)
@@ -124,6 +124,47 @@ public sealed class GitHubDeviceAuthClient : IGitHubDeviceAuthClient, IDisposabl
                     throw new InvalidOperationException("GitHub browser sign-in failed. Try again.");
             }
         }
+    }
+
+    public async Task<HostCredential?> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(refreshToken);
+        if (!IsConfigured)
+        {
+            return null;
+        }
+
+        var (succeeded, payload) = await PostFormAsync("login/oauth/access_token",
+            [
+                new("client_id", _clientId!),
+                new("grant_type", "refresh_token"),
+                new("refresh_token", refreshToken),
+            ], GitHubDeviceAuthJsonContext.Default.GitHubAccessTokenPayload,
+            "GitHub could not renew the account authorization. Try again.",
+            "GitHub authorization renewal timed out. Try again.", cancellationToken).ConfigureAwait(false);
+        if (payload?.Error is "bad_refresh_token" or "expired_token" or "incorrect_client_credentials")
+        {
+            return null;
+        }
+
+        if (!succeeded || string.IsNullOrWhiteSpace(payload?.AccessToken)
+            || !string.Equals(payload.TokenType, "bearer", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("GitHub could not renew the account authorization. Try again.");
+        }
+
+        return CreateCredential(payload);
+    }
+
+    private HostCredential CreateCredential(GitHubAccessTokenPayload payload)
+    {
+        var now = _time.GetUtcNow();
+        return new(payload.AccessToken!, false)
+        {
+            RefreshToken = payload.RefreshToken,
+            ExpiresAt = payload.ExpiresIn is > 0 ? now.AddSeconds(payload.ExpiresIn.Value) : null,
+            RefreshExpiresAt = payload.RefreshTokenExpiresIn is > 0 ? now.AddSeconds(payload.RefreshTokenExpiresIn.Value) : null,
+        };
     }
 
     public void Dispose()

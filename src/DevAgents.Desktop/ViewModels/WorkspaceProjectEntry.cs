@@ -10,6 +10,7 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
 using Material.Icons;
@@ -33,19 +34,19 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
         Project = project;
     }
 
-    public string Name { get; }
+    public string Name { get; private set; }
 
-    public string Group { get; }
+    public string Group { get; private set; }
 
     public string RelativePath { get; }
 
-    public RepositoryPlatform? Provider { get; }
+    public RepositoryPlatform? Provider { get; private set; }
 
-    public string? Server { get; }
+    public string? Server { get; private set; }
 
-    public string? FullName { get; }
+    public string? FullName { get; private set; }
 
-    public string? DisplayNameOverride { get; }
+    public string? DisplayNameOverride { get; private set; }
 
     public MaterialIconKind Icon
     {
@@ -64,10 +65,109 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
     public partial GitCheckout? Checkout { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Description))]
-    [NotifyPropertyChangedFor(nameof(Avatar))]
-    [NotifyPropertyChangedFor(nameof(PresentationTooltip))]
     public partial ProjectObservation? Project { get; set; }
+
+    internal ProjectPageViewModel Content { get; } = new();
+
+    public DiagnosticState Diagnostics
+    {
+        get
+        {
+            return Content.Diagnostics;
+        }
+    }
+
+    private ReadOnlyMemory<byte>? _avatarSource;
+
+    private IReadOnlyList<ScopeDiagnostic> _projectDiagnostics = [];
+
+    partial void OnProjectChanged(ProjectObservation? oldValue, ProjectObservation? newValue)
+    {
+        if (oldValue?.Registration.Identity != newValue?.Registration.Identity
+            || oldValue?.Registration.ProjectStateId != newValue?.Registration.ProjectStateId
+            || oldValue?.Registration.ConnectionId != newValue?.Registration.ConnectionId
+            || oldValue?.Registration.ConnectionAccountId != newValue?.Registration.ConnectionAccountId)
+        {
+            Content.InvalidateAuthority();
+        }
+
+        if (oldValue?.Presentation?.Description != newValue?.Presentation?.Description)
+        {
+            OnPropertyChanged(nameof(Description));
+            OnPropertyChanged(nameof(PresentationTooltip));
+        }
+
+        var avatar = newValue?.Presentation?.Avatar;
+        if (_avatarSource.HasValue != avatar.HasValue
+            || (_avatarSource.HasValue && avatar.HasValue && !_avatarSource.Value.Span.SequenceEqual(avatar.Value.Span)))
+        {
+            _avatarSource = avatar;
+            OnPropertyChanged(nameof(Avatar));
+        }
+
+        RefreshDiagnostics();
+    }
+
+    partial void OnCheckoutChanged(GitCheckout? value)
+    {
+        RefreshDiagnostics();
+    }
+
+    public IReadOnlyList<ScopeDiagnostic> ReadDiagnostics()
+    {
+        return _projectDiagnostics;
+    }
+
+    private List<ScopeDiagnostic> BuildDiagnostics()
+    {
+        var messages = new List<ScopeDiagnostic>(Diagnostics.Actions);
+        if (Project is { } project)
+        {
+            var severity = project.Issues.State switch
+            {
+                IssueSyncState.Disconnected or IssueSyncState.Unavailable => DiagnosticSeverity.Error,
+                IssueSyncState.Stale => DiagnosticSeverity.Warning,
+                _ => DiagnosticSeverity.Info,
+            };
+            var diagnostic = project.Issues.Diagnostic;
+            if (!project.IsStartupPreview && string.IsNullOrWhiteSpace(diagnostic))
+            {
+                diagnostic = project.Issues.State switch
+                {
+                    IssueSyncState.Disconnected => Localization.Workspace.SelectConnection,
+                    IssueSyncState.Stale => Localization.Issues.SyncStale,
+                    _ => null,
+                };
+            }
+
+            Add(diagnostic, severity);
+            Add(project.Diagnostic, DiagnosticSeverity.Warning);
+        }
+
+        Add(Checkout?.Diagnostic, DiagnosticSeverity.Warning);
+        return messages;
+
+        void Add(string? message, DiagnosticSeverity severity)
+        {
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                return;
+            }
+
+            messages.Add(new(severity, message));
+        }
+    }
+
+    public void RefreshDiagnostics()
+    {
+        var messages = BuildDiagnostics();
+        if (_projectDiagnostics.SequenceEqual(messages))
+        {
+            return;
+        }
+
+        _projectDiagnostics = messages;
+    }
 
     public string? Description
     {
@@ -81,15 +181,21 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
     {
         get
         {
-            return ProjectAvatarImages.Get(Project?.Presentation?.Avatar);
+            return ProjectAvatarImages.Get(_avatarSource);
         }
     }
 
-    public string PresentationTooltip
+    public string? PresentationTooltip
     {
         get
         {
-            return string.IsNullOrWhiteSpace(Description) ? Tooltip : $"{Tooltip}\n{Description}";
+            var fullName = FullName ?? DisplayName;
+            if (!string.IsNullOrWhiteSpace(Description))
+            {
+                return $"{fullName}\n{Description}";
+            }
+
+            return fullName == DisplayName ? null : fullName;
         }
     }
 
@@ -132,6 +238,31 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
     {
         Checkout = checkout;
         Project = project;
+    }
+
+    internal void UpdateFrom(WorkspaceProjectEntry incoming)
+    {
+        if (!HasSameStructure(incoming))
+        {
+            Name = incoming.Name;
+            Group = incoming.Group;
+            Provider = incoming.Provider;
+            Server = incoming.Server;
+            FullName = incoming.FullName;
+            DisplayNameOverride = incoming.DisplayNameOverride;
+            OnPropertyChanged(nameof(Name));
+            OnPropertyChanged(nameof(Group));
+            OnPropertyChanged(nameof(Provider));
+            OnPropertyChanged(nameof(Server));
+            OnPropertyChanged(nameof(FullName));
+            OnPropertyChanged(nameof(DisplayNameOverride));
+            OnPropertyChanged(nameof(DisplayName));
+            OnPropertyChanged(nameof(Icon));
+            OnPropertyChanged(nameof(Tooltip));
+            OnPropertyChanged(nameof(PresentationTooltip));
+        }
+
+        UpdateObservation(incoming.Checkout, incoming.Project);
     }
 
     public bool HasSameStructure(WorkspaceProjectEntry other)

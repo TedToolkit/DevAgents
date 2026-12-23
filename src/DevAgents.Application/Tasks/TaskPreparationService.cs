@@ -237,11 +237,18 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         return new(views.ToArray(), data.Preparations, data.IssueSnapshots, data.Inventories);
     }
 
-    public async Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
+    public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
         bool queue, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
         var location = ProjectLocation(workspace.State, project);
+        return PrepareAtLocationAsync(project, location, selection, queue, cancellationToken);
+    }
+
+    private async Task<TaskPreparation> PrepareAtLocationAsync(RepositoryIdentity project,
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
+        bool queue, CancellationToken cancellationToken)
+    {
         var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var context = await workspace.CaptureTaskContextAsync(project, selection, cancellationToken).ConfigureAwait(false);
@@ -251,6 +258,37 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         }
 
         return await PrepareClaimedAsync(claim, context, queue, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+        IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        var current = workspace.State;
+        if (string.Equals(root, current.Root, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+            && ProjectLocation(current, project) is var location && location.ProjectStateId == projectStateId)
+        {
+            return await PrepareAtLocationAsync(project, location, selection, queue, cancellationToken).ConfigureAwait(false);
+        }
+
+        using var catalog = workspace.CreateCatalogWorkspace();
+        try
+        {
+            await catalog.OpenCatalogAsync(root, cancellationToken).ConfigureAwait(false);
+            await catalog.SynchronizeOpenCatalogAsync(cancellationToken).ConfigureAwait(false);
+            if (ProjectLocation(catalog.State, project).ProjectStateId != projectStateId)
+            {
+                throw new InvalidOperationException("The selected Project changed. Refresh before preparing Issues.");
+            }
+
+            var service = new TaskPreparationService(catalog, store, agents, time, managedIssues?.ForWorkspace(catalog));
+            return await service.PrepareAsync(project, selection, queue, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await catalog.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
     private async Task<TaskPreparation> PrepareClaimedAsync(ITaskProjectClaim claim, TaskWorkspaceContext context,

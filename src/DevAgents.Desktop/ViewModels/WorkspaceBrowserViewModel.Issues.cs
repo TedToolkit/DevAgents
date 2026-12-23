@@ -18,8 +18,6 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private long _issueReadGeneration;
-
     private long? _detailNativeId;
 
     [ObservableProperty]
@@ -147,7 +145,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _managedIssueService is not null && DetailIssue is not null && !IssueAnalysisBusy && !TaskBusy
+            return _managedIssueService is not null && !_switching && DetailIssue is not null && !IssueAnalysisBusy && !TaskBusy
                 && SelectedProject?.Issues.State == IssueSyncState.Fresh;
         }
     }
@@ -156,7 +154,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && !IssueAnalysisBusy
+            return _taskService is not null && !_switching && !TaskBusy && !IssueAnalysisBusy
                 && (ViewedIssueDefinition is null || ViewedIssueDefinition.Version == DetailIssue?.Current?.Version)
                 && IssueDetailSource is { Issue.State: "open", } source && SelectedProject?.Issues.State == IssueSyncState.Fresh
                 && SelectedProject.Issues.Issues.Any(issue => issue.Reference == source.Reference && issue.Issue.State == "open");
@@ -322,6 +320,12 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private void CloseIssueDetail()
     {
+        ResetIssueDetail();
+        RecordNavigation();
+    }
+
+    private void ResetIssueDetail()
+    {
         AnalyzeIssueDefinitionCommand.Cancel();
         _detailNativeId = null;
         IsIssueDetailOpen = false;
@@ -342,14 +346,20 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var root = RootDirectory;
         var identity = project.Registration.Identity;
-        var stateId = project.Registration.ProjectStateId;
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
         IssueAnalysisBusy = true;
         IssueAnalysisDiagnostic = "";
         try
         {
             var result = await _managedIssueService.AnalyzeAsync(identity, issue.Id,
                 string.IsNullOrWhiteSpace(IssueAnalysisGuidance) ? null : IssueAnalysisGuidance, cancellationToken).ConfigureAwait(true);
-            if (!SamePresentationScope(root, identity) || SelectedProject?.Registration.ProjectStateId != stateId)
+            if (page is not null && page.AuthorityVersion == authority)
+            {
+                page.ManagedIssues.MarkStale();
+            }
+
+            if (!IsCurrentProjectPage(page, authority, root, project.Registration))
             {
                 return;
             }
@@ -364,7 +374,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            if (SamePresentationScope(root, identity) && SelectedProject?.Registration.ProjectStateId == stateId)
+            if (IsCurrentProjectPage(page, authority, root, project.Registration))
             {
                 IssueAnalysisDiagnostic = exception.Message;
             }
@@ -396,8 +406,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var registration = SelectedProject?.Registration;
         var root = RootDirectory;
         await LoadManagedIssueDataAsync().ConfigureAwait(true);
-        if (!HasConnectedProject || registration is null || !SamePresentationScope(root, registration.Identity)
-            || SelectedProject?.Registration.ProjectStateId != registration.ProjectStateId
+        if (!HasConnectedProject || registration is null || !SamePresentationScope(root, registration)
             || ManagedIssues.FirstOrDefault(issue => issue.Id == id) is not { } issue)
         {
             return false;
@@ -416,44 +425,30 @@ internal sealed partial class WorkspaceBrowserViewModel
         IssueAnalysisGuidance = "";
         UpdateIssueDetail(true);
         IsIssueDetailOpen = true;
+        RecordNavigation();
     }
 
-    private async Task LoadManagedIssueDataAsync()
+    private Task LoadManagedIssueDataAsync(bool reuse = false)
     {
-        var generation = ++_issueReadGeneration;
-        if (_managedIssueService is null || SelectedProject is not { } project)
+        if (_managedIssueService is null || SelectedProject is not { } project || _activeProjectPage is not { } page)
         {
             ManagedIssues = [];
-            return;
+            return Task.CompletedTask;
         }
 
-        var identity = project.Registration.Identity;
-        var root = RootDirectory;
-        var stateId = project.Registration.ProjectStateId;
-        try
-        {
-            var issues = await _managedIssueService.ReadAsync(identity, CancellationToken.None).ConfigureAwait(true);
-            if (generation != _issueReadGeneration || !SamePresentationScope(root, identity)
-                || SelectedProject?.Registration.ProjectStateId != stateId)
+        return ReadProjectContentAsync(page, project.Registration, page.ManagedIssues, nameof(page.ManagedIssues),
+            () => _managedIssueService.ReadAsync(project.Registration.Identity, CancellationToken.None), reuse,
+            issues =>
             {
-                return;
-            }
+                ManagedIssues = issues;
+                UpdateIssueDetail(false);
+                if (string.IsNullOrWhiteSpace(Search))
+                {
+                    return;
+                }
 
-            ManagedIssues = issues;
-            UpdateIssueDetail(false);
-            if (!string.IsNullOrWhiteSpace(Search))
-            {
                 FilterIssues();
-            }
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            if (generation == _issueReadGeneration && SamePresentationScope(root, identity))
-            {
-                IssueAnalysisDiagnostic = exception.Message;
-            }
-        }
+            });
     }
 
     private void UpdateIssueDetail(bool showCurrent)
@@ -478,9 +473,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ClearManagedIssueData()
     {
-        ++_issueReadGeneration;
         ManagedIssues = [];
-        CloseIssueDetail();
+        ResetIssueDetail();
     }
 
     private void RefreshIssueLocalization()

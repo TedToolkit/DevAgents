@@ -16,6 +16,26 @@ namespace DevAgents.Tests;
 
 internal sealed class ConnectionAuthorityTests
 {
+    [Test]
+    public async Task WaitsForACompetingCatalogWriterBeforeRenamingAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var connectionId = fixture.Service.State.Connections.Single().Connection.Id;
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        var held = await fixture.CatalogStore.ClaimAsync(CancellationToken.None).ConfigureAwait(false);
+        Task rename;
+        await using (held.ConfigureAwait(false))
+        {
+            rename = fixture.Service.RenameConnectionAsync(connectionId, "Renamed", CancellationToken.None);
+            await Task.Delay(100).ConfigureAwait(false);
+            await Assert.That(rename.IsCompleted).IsFalse();
+        }
+
+        await rename.ConfigureAwait(false);
+        await Assert.That(fixture.Service.State.Connections.Single().DisplayName).IsEqualTo("Renamed");
+    }
+
     /// <summary>
     /// A failed vault write or catalog publication preserves the committed generation; a cleanup failure cannot revive it.
     /// </summary>

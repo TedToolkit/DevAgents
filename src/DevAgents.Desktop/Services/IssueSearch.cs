@@ -14,14 +14,16 @@ namespace DevAgents.Desktop.Services;
 internal static class IssueSearch
 {
     public static IReadOnlyList<ObservedIssue> Apply(IReadOnlyList<ObservedIssue> observed, IReadOnlyList<ManagedIssue> managed,
-        string query, string? currentLogin)
+        string query, string? currentLogin, Func<ObservedIssue, string?>? projectPath = null,
+        Func<ObservedIssue, string?>? projectLogin = null)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
             return observed.OrderByDescending(item => item.Issue.Number).ToArray();
         }
 
-        var references = managed.ToDictionary(item => item.Source.Issue.Id, item => item.Reference);
+        var references = managed.GroupBy(item => (item.Source.Issue.Url, item.Source.Issue.Id))
+            .ToDictionary(group => group.Key, group => group.First().Reference);
         var terms = new List<SearchTerm>();
         var sort = SortOrder.Unspecified;
         foreach (var queryToken in IssueQuery.Tokenize(query))
@@ -44,8 +46,16 @@ internal static class IssueSearch
             terms.Add(new(queryToken));
         }
 
-        var matches = observed.Where(item => terms.All(term => term.Matches(item.Issue,
-            references.GetValueOrDefault(item.Issue.Id), currentLogin)));
+        var selectedProjects = terms.Where(term => term.IsPositiveProject).ToArray();
+        var constraints = terms.Where(term => !term.IsPositiveProject).ToArray();
+        var matches = observed.Where(item =>
+        {
+            var reference = references.GetValueOrDefault((item.Issue.Url, item.Issue.Id));
+            var login = projectLogin is null ? currentLogin : projectLogin(item);
+            var path = projectPath?.Invoke(item);
+            return constraints.All(term => term.Matches(item.Issue, reference, login, path))
+                && (selectedProjects.Length == 0 || selectedProjects.Any(term => term.Matches(item.Issue, reference, login, path)));
+        });
         return sort switch
         {
             SortOrder.Oldest => matches.OrderBy(item => item.Issue.CreatedAt ?? DateTimeOffset.MinValue)
@@ -93,6 +103,8 @@ internal static class IssueSearch
 
         private readonly bool _negated;
 
+        private readonly bool _anyValue;
+
         private readonly IReadOnlyList<(string Value, bool Quoted)> _fieldValues;
 
         private readonly string? _fieldName;
@@ -100,11 +112,12 @@ internal static class IssueSearch
         public SearchTerm(IssueQueryToken token)
         {
             _negated = token.Raw.Length > 1 && token.Raw[0] == '-';
+            _anyValue = token.IsAnyValue;
             var qualifier = token.Qualifier.TrimStart('-').ToUpperInvariant();
             _fieldName = IssueQuery.GetFieldName(qualifier);
             _fieldValues = _fieldName is not null ? token.FieldValues() : [];
             if ((_fieldName is not null || qualifier is "TYPE" or "LABEL" or "AUTHOR" or "ASSIGNEE" or "MILESTONE"
-                or "NO" or "CREATED" or "UPDATED") && token.Value.Length > 0)
+                or "NO" or "CREATED" or "UPDATED" or "PROJECT") && token.Value.Length > 0)
             {
                 _qualifier = qualifier;
                 _value = token.Value;
@@ -116,8 +129,21 @@ internal static class IssueSearch
             }
         }
 
-        public bool Matches(NativeIssue issue, string? reference, string? currentLogin)
+        public bool IsPositiveProject
         {
+            get
+            {
+                return _qualifier == "PROJECT" && !_negated;
+            }
+        }
+
+        public bool Matches(NativeIssue issue, string? reference, string? currentLogin, string? projectPath)
+        {
+            if (_anyValue && _fieldName is null && IssueQuery.SupportsPresence(_qualifier))
+            {
+                return HasValue(issue, _qualifier) != _negated;
+            }
+
             var match = _fieldName is not null ? MatchesField(issue) : _qualifier switch
             {
                 "TYPE" => Equal(issue.IssueType, _value),
@@ -127,6 +153,7 @@ internal static class IssueSearch
                 "MILESTONE" => Equal(issue.Milestone?.Title, _value),
                 "CREATED" => MatchesTimestamp(issue.CreatedAt),
                 "UPDATED" => MatchesTimestamp(issue.UpdatedAt),
+                "PROJECT" => Equal(projectPath, _value),
                 "NO" => MatchesMissingField(issue),
                 _ => MatchesText(issue, reference),
             };
@@ -135,20 +162,28 @@ internal static class IssueSearch
 
         private bool MatchesMissingField(NativeIssue issue)
         {
-            return _value.ToUpperInvariant() switch
+            return IssueQuery.SupportsPresence(_value) && !HasValue(issue, _value.ToUpperInvariant());
+        }
+
+        private static bool HasValue(NativeIssue issue, string qualifier)
+        {
+            return qualifier switch
             {
-                "ASSIGNEE" => issue.Assignees.Count == 0,
-                "LABEL" => issue.Labels.Count == 0,
-                "MILESTONE" => issue.Milestone is null,
-                "TYPE" => string.IsNullOrWhiteSpace(issue.IssueType),
-                _ => IssueQuery.GetFieldName(_value) is { } name && issue.Fields?.Any(field => Equal(field.Name, name)) != true,
+                "AUTHOR" => !string.IsNullOrWhiteSpace(issue.Author?.Login),
+                "ASSIGNEE" => issue.Assignees.Count > 0,
+                "LABEL" => issue.Labels.Count > 0,
+                "MILESTONE" => issue.Milestone is not null,
+                "TYPE" => !string.IsNullOrWhiteSpace(issue.IssueType),
+                _ => IssueQuery.GetFieldName(qualifier) is { } name && issue.Fields?.Any(field => Equal(field.Name, name)
+                    && !string.IsNullOrWhiteSpace(field.Value)) == true,
             };
         }
 
         private bool MatchesField(NativeIssue issue)
         {
             return issue.Fields?.Any(field => Equal(field.Name, _fieldName) && _fieldValues.Any(value =>
-                (!value.Quoted && value.Value == "*") || MatchesFieldValue(field, value.Value))) == true;
+                !value.Quoted && value.Value == "*" ? !string.IsNullOrWhiteSpace(field.Value)
+                    : MatchesFieldValue(field, value.Value))) == true;
         }
 
         private static bool MatchesFieldValue(NativeIssueField field, string value)
@@ -220,7 +255,7 @@ internal static class IssueSearch
 
         private bool MatchesLogin(string? login, string? currentLogin)
         {
-            return login is not null && (_value == "*" || Equal(login, Equal(_value, "@me") ? currentLogin : _value.TrimStart('@')));
+            return login is not null && Equal(login, Equal(_value, "@me") ? currentLogin : _value.TrimStart('@'));
         }
 
         private bool Contains(string? text)

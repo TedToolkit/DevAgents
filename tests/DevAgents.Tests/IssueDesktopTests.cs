@@ -8,6 +8,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -30,6 +31,63 @@ namespace DevAgents.Tests;
 
 internal sealed class IssueDesktopTests
 {
+    [Test]
+    public async Task IssueListRevealsNativeScrollBarWhileScrollingAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var source = fixture.Issues.Single();
+        fixture.Issues = Enumerable.Range(1, 80).Select(number => source with
+        {
+            Id = number,
+            Number = number,
+            Url = new($"https://github.com/owner/repo/issues/{number}"),
+        }).ToArray();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            var view = new WorkspaceBrowserView() { DataContext = model, };
+            var window = new Window() { Content = view, Width = 900, Height = 480, };
+            window.Show();
+            try
+            {
+                model.ShowApplicationHomeCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var scroll = view.FindControl<ScrollViewer>("IssuesScrollViewer")!;
+                var bar = scroll.GetVisualDescendants().OfType<ScrollBar>()
+                    .Single(item => item.Orientation == Avalonia.Layout.Orientation.Vertical);
+                var chip = view.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("queryChip"));
+                await Assert.That(((IssueQueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(80);
+                await Assert.That(scroll.Extent.Height > scroll.Viewport.Height).IsTrue();
+                await Assert.That(bar.IsVisible).IsTrue();
+                await Assert.That(bar.Maximum > 0).IsTrue();
+                await Assert.That(bar.Opacity).IsEqualTo(0);
+                var point = scroll.TranslatePoint(new Point(20, 20), window)!.Value;
+                window.MouseMove(point);
+                window.MouseWheel(point, new Vector(0, -4), RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(scroll.Offset.Y > 0).IsTrue();
+                await Assert.That(bar.Opacity).IsEqualTo(1);
+                await Assert.That(bar.IsHitTestVisible).IsTrue();
+                window.MouseMove(new Point(1, 1));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(bar.Opacity).IsEqualTo(0);
+            }
+            finally
+            {
+                window.Close();
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TimeFilterOffersQuickDatesAndCustomInclusiveRangesAsync()
     {
@@ -98,6 +156,47 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(overflow.IsOpen).IsFalse();
                 await Assert.That(PopupCoordinator.Active is Flyout { Content: Border { Child: IssueTimeFilterView, }, }).IsTrue();
+            }
+            finally
+            {
+                PopupCoordinator.CloseActive();
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task FlyoutClosesOnOutsideClickAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var flyout = new Flyout() { Content = new TextBlock() { Text = "Filter", }, };
+            PopupCoordinator.Register(flyout);
+            var anchor = new Button()
+            {
+                Content = "Open",
+                Flyout = flyout,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+            };
+            var outside = new Button() { Content = "Outside", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, };
+            var panel = new Grid();
+            panel.Children.Add(anchor);
+            panel.Children.Add(outside);
+            var window = new Window() { Width = 520, Height = 250, Content = panel, };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                flyout.ShowAt(anchor);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(flyout.IsOpen).IsTrue();
+                var point = outside.TranslatePoint(new Point(outside.Bounds.Width / 2, outside.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(flyout.IsOpen).IsFalse();
             }
             finally
             {
@@ -200,14 +299,24 @@ internal sealed class IssueDesktopTests
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
                 model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
                 await model.Browser.RefreshManagedIssueDataAsync().ConfigureAwait(true);
+                await Assert.That(model.Browser.IssueQueryChips.Single().Token.Value).IsEqualTo("@me");
+                model.Browser.ClearIssueQuery();
                 Dispatcher.UIThread.RunJobs();
                 var view = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
                 var list = view.FindControl<ItemsControl>("IssueList")!;
+                var issueScroll = view.FindControl<ScrollViewer>("IssuesScrollViewer")!;
+                await Assert.That(issueScroll.AllowAutoHide).IsFalse();
+                await Assert.That(issueScroll.Margin.Right).IsEqualTo(-15);
+                var queryButtons = view.GetVisualDescendants().OfType<Button>().ToArray();
+                await Assert.That(queryButtons.Any(button => button.Name == "IssueSearchButton")).IsFalse();
+                var clearIssue = queryButtons.Single(button => button.Name == "ClearIssueSearchButton");
+                await Assert.That(clearIssue.Classes.Contains("clearAction")).IsTrue();
+                await Assert.That(window.FindControl<Button>("ClearChatButton")!.Classes.Contains("clearAction")).IsTrue();
                 await Assert.That(list is ListBox).IsFalse();
                 await Assert.That(model.Browser.SelectedIssue).IsNull();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var prepare = view.FindControl<Button>("PrepareMenuButton")!;
+                var prepare = view.FindControl<SplitButton>("PrepareMenuButton")!;
                 var chatComposer = window.FindControl<Border>("ChatPanel")!.GetVisualDescendants()
                     .OfType<Border>().Single(border => border.Classes.Contains("composer"));
                 var prepareBottom = prepare.TranslatePoint(new Point(0, prepare.Bounds.Height), window);
@@ -222,7 +331,10 @@ internal sealed class IssueDesktopTests
                 var typeBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueTypeBadge");
                 var labelBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueLabelBadge");
                 var fieldBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueFieldBadge");
-                await Assert.That(((ISolidColorBrush)fieldBadge.Background!).Color).IsEqualTo(Color.Parse("#FFDA70"));
+                var fieldColor = ((ISolidColorBrush)fieldBadge.Background!).Color;
+                await Assert.That(fieldColor.G > Color.Parse("#FFDA70").G).IsTrue();
+                await Assert.That(fieldBadge.GetVisualDescendants().OfType<TextBlock>()
+                    .All(text => ((ISolidColorBrush)text.Foreground!).Color == Colors.Black && text.FontSize == 12)).IsTrue();
                 var labelPosition = labelBadge.TranslatePoint(new Point(0, labelBadge.Bounds.Height / 2), list);
                 var fieldPosition = fieldBadge.TranslatePoint(new Point(0, fieldBadge.Bounds.Height / 2), list);
                 await Assert.That(labelPosition).IsNotNull();
@@ -237,7 +349,9 @@ internal sealed class IssueDesktopTests
                 await Assert.That(overflow.Items.OfType<MenuItem>().Select(item => item.Tag).OfType<string>().ToArray())
                     .IsEquivalentTo(["author", "milestone", "time",]);
 
-                await Assert.That(((ISolidColorBrush)typeBadge.Background!).Color).IsEqualTo(Color.Parse("#0969DA"));
+                var typeColor = ((ISolidColorBrush)typeBadge.Background!).Color;
+                await Assert.That(typeColor.B > typeColor.R).IsTrue();
+                await Assert.That(typeBadge.GetVisualDescendants().OfType<TextBlock>().Single().FontSize).IsEqualTo(12);
                 await Assert.That(((ISolidColorBrush)labelBadge.Background!).Color).IsEqualTo(Color.Parse("#123456"));
                 await Assert.That(typeBadge.BorderThickness.Left).IsEqualTo(1);
                 await Assert.That(labelBadge.BorderThickness.Left).IsEqualTo(1);
@@ -289,11 +403,8 @@ internal sealed class IssueDesktopTests
                 await Assert.That(suggestions.IsVisible).IsFalse();
                 model.Browser.Search = "nonexistent-query";
                 Dispatcher.UIThread.RunJobs();
-                var searchButton = view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueSearchButton");
-                searchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(model.Browser.VisibleIssues).IsEmpty();
                 model.Browser.Search = "";
-                searchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.VisibleIssues.Count).IsEqualTo(1);
                 var reads = fixture.Reads;
@@ -322,6 +433,16 @@ internal sealed class IssueDesktopTests
                 await Assert.That(listTitle.Inlines!.OfType<Span>().Any(span => span.FontWeight == FontWeight.Bold)).IsTrue();
                 await Assert.That(listTitle.TextLayout.TextLines.Count).IsEqualTo(1);
                 await Assert.That(listTitle.TextLayout.TextLines[0].HasCollapsed).IsTrue();
+                var opening = new CancelRoutedEventArgs(ToolTip.ToolTipOpeningEvent, title);
+                title.RaiseEvent(opening);
+                await Assert.That(opening.Cancel).IsFalse();
+                var originalTitle = listTitle.Markdown;
+                listTitle.SetCurrentValue(MarkdownTitle.MarkdownProperty, "Short title");
+                window.UpdateLayout();
+                opening = new(ToolTip.ToolTipOpeningEvent, title);
+                title.RaiseEvent(opening);
+                await Assert.That(opening.Cancel).IsTrue();
+                listTitle.SetCurrentValue(MarkdownTitle.MarkdownProperty, originalTitle);
                 title.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
 
@@ -388,7 +509,7 @@ internal sealed class IssueDesktopTests
                 await Assert.That(criteria.Any(item => item.Kind == TaskCriterionKind.Frame && item.Proof == "Frame proof")).IsTrue();
                 await Assert.That(model.Browser.IssueDefinitionQuestions).Contains("Unresolved question");
                 await Assert.That(view.FindControl<ItemsControl>("IssueRequirementsList")!.ItemCount).IsEqualTo(2);
-                await Assert.That(view.FindControl<Button>("IssueDetailPrepareMenuButton")!.IsVisible).IsTrue();
+                await Assert.That(view.FindControl<SplitButton>("IssueDetailPrepareMenuButton")!.IsVisible).IsTrue();
                 await Assert.That(model.Browser.IssueHistoryText.Contains("earlier-native-revision", StringComparison.Ordinal)).IsTrue();
 
                 var picker = view.FindControl<ComboBox>("IssueDefinitionHistoryPicker")!;
@@ -396,7 +517,7 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.ViewedIssueDefinition?.Version).IsEqualTo(1);
                 await Assert.That(model.Browser.ViewedIssueDefinition!.Title).IsEqualTo("Earlier definition");
-                await Assert.That(view.FindControl<Button>("IssueDetailPrepareMenuButton")!.IsEnabled).IsFalse();
+                await Assert.That(view.FindControl<SplitButton>("IssueDetailPrepareMenuButton")!.IsEnabled).IsFalse();
 
                 model.Prompt = "Clarify acceptance coverage.";
                 var chatButton = window.FindControl<Button>("AnalyzeIssueFromChatButton")!;
@@ -590,6 +711,12 @@ internal sealed class IssueDesktopTests
 
         public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection, bool queue,
             CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+            IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
         }

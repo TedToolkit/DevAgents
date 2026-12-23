@@ -34,6 +34,25 @@ namespace DevAgents.Tests;
 
 internal sealed class ChatServiceTests
 {
+    [Test]
+    public async Task ApplicationChatDoesNotRequireOrReuseAProjectConversationAsync()
+    {
+        using var fixture = new Fixture();
+        var scope = new AggregateChatScope();
+        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "Root discussion response.", };
+        var response = await fixture.Chat.SendAggregateAsync(scope, "Discuss DevAgents", CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(response.Messages.Select(message => message.Text).ToArray())
+            .IsEquivalentTo(["Discuss DevAgents", "Root discussion response.",]);
+        await Assert.That(fixture.Workspace.Service.State.Root).IsNull();
+        await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
+        var project = await fixture.OpenAsync().ConfigureAwait(false);
+        await Assert.That((await fixture.Chat.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Messages).IsEmpty();
+        var reopened = await fixture.CreateChat().ReadAggregateAsync(scope, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened.Messages.Count).IsEqualTo(2);
+        await fixture.Chat.ClearAggregateAsync(scope, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That((await fixture.Chat.ReadAggregateAsync(scope, CancellationToken.None).ConfigureAwait(false)).Messages).IsEmpty();
+    }
+
     /// <summary>Keeps GitLab Project discussion available without granting GitHub publication authority.</summary>
     [Test]
     public async Task GitLabProjectChatPreservesProviderBoundaryAsync()

@@ -26,6 +26,10 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     private readonly List<string> _recent = [];
 
+    private readonly Dictionary<string, string> _workspaceNames = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, WorkspaceScopeOverrides> _scopeOverrides = new(StringComparer.Ordinal);
+
     private int _accountVerificationReads;
 
     public WorkspaceFixture(ILogger<WorkspaceService>? logger = null)
@@ -98,6 +102,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public ProviderReadException? AccountVerificationFailure { get; set; }
 
+    public string? RejectedAccountToken { get; set; }
+
     public InvalidOperationException? GuidanceFailure { get; set; }
 
     public string? FirstRequestedRepository { get; private set; }
@@ -115,6 +121,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     public bool IsConfigured { get; } = true;
 
     public string DeviceSignInToken { get; set; } = "fixture-token";
+
+    public HostCredential? DeviceCredential { get; set; }
+
+    public HostCredential? RefreshedCredential { get; set; }
+
+    public int CredentialRefreshCalls { get; private set; }
 
     public int DeviceSignInCalls { get; private set; }
 
@@ -135,6 +147,14 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     public string? TargetRevisionOverride { get; set; }
 
     public string? GuidanceTextOverride { get; set; }
+
+    public bool GuidanceRevisionAvailable { get; set; } = true;
+
+    public bool FetchRevisionSucceeds { get; set; }
+
+    public string? FetchedRevision { get; private set; }
+
+    public Uri? FetchedRepository { get; private set; }
 
     public TaskCompletionSource? DiscoveryGate { get; set; }
 
@@ -185,11 +205,18 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         _legacyGitHubTokens[id] = token;
     }
 
-    public Task<string> SignInAsync(IProgress<GitHubDeviceSignInChallenge> challenge, CancellationToken cancellationToken)
+    public Task<HostCredential> SignInAsync(IProgress<GitHubDeviceSignInChallenge> challenge, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         DeviceSignInCalls++;
-        return Task.FromResult(DeviceSignInToken);
+        return Task.FromResult(DeviceCredential ?? new(DeviceSignInToken, false));
+    }
+
+    public Task<HostCredential?> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        CredentialRefreshCalls++;
+        return Task.FromResult(RefreshedCredential);
     }
 
     public async Task<RepositoryIdentity> RegisterAsync()
@@ -245,12 +272,17 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public Task<bool> SaveAsync(Guid id, string token, bool allowSessionOnly, CancellationToken cancellationToken)
     {
+        return SaveAsync(id, new HostCredential(token, false), allowSessionOnly, cancellationToken);
+    }
+
+    public Task<bool> SaveAsync(Guid id, HostCredential credential, bool allowSessionOnly, CancellationToken cancellationToken)
+    {
         if (RejectCredentialSave)
         {
             throw new HostCredentialUnavailableException();
         }
 
-        _tokens[id] = new(token, allowSessionOnly);
+        _tokens[id] = credential.WithSessionOnly(allowSessionOnly);
         return Task.FromResult(allowSessionOnly);
     }
 
@@ -276,6 +308,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         if (AccountVerificationFailure is { } failure)
         {
             throw failure;
+        }
+
+        if (token == RejectedAccountToken)
+        {
+            throw new ProviderReadException("Controlled GitHub authorization rejected (HTTP 401).", true, false);
         }
 
         return Task.FromResult(new NativeAccount(AccountId, "owner") { DisplayName = AccountNickname, });
@@ -328,8 +365,10 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         CancellationToken cancellationToken)
     {
         Reads++;
+        var gate = IssueGate;
+        var issues = Issues;
         IssueStarted.TrySetResult();
-        if (IssueGate is { } gate)
+        if (gate is not null)
         {
             await gate.Task.ConfigureAwait(false);
         }
@@ -339,7 +378,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             throw failure;
         }
 
-        return Issues;
+        return issues;
     }
 
     public Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
@@ -387,7 +426,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     Task<IReadOnlyList<RecentWorkspace>> IWorkspaceHistoryStore.ReadAsync(CancellationToken cancellationToken)
     {
-        IReadOnlyList<RecentWorkspace> result = _recent.Select(path => new RecentWorkspace(Path.GetFileName(path), path, true)).ToArray();
+        IReadOnlyList<RecentWorkspace> result = _recent.Select(path => new RecentWorkspace(
+            _workspaceNames.GetValueOrDefault(path, Path.GetFileName(path)), path, true)).ToArray();
         return Task.FromResult(result);
     }
 
@@ -401,6 +441,29 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     public Task ForgetAsync(string path, CancellationToken cancellationToken)
     {
         _recent.Remove(path);
+        _workspaceNames.Remove(path);
+        return Task.CompletedTask;
+    }
+
+    public Task RenameAsync(string path, string name, CancellationToken cancellationToken)
+    {
+        if (_recent.Contains(path))
+        {
+            _workspaceNames[path] = name;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyDictionary<string, WorkspaceScopeOverrides>> ReadScopeOverridesAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyDictionary<string, WorkspaceScopeOverrides> values = new Dictionary<string, WorkspaceScopeOverrides>(_scopeOverrides);
+        return Task.FromResult(values);
+    }
+
+    public Task SaveScopeOverridesAsync(string key, WorkspaceScopeOverrides settings, CancellationToken cancellationToken)
+    {
+        _scopeOverrides[key] = settings;
         return Task.CompletedTask;
     }
 
@@ -464,7 +527,22 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             throw failure;
         }
 
-        return Task.FromResult(new GuidanceObservation(branch, revision, true, [new("docs/product/README.md", true),]));
+        return Task.FromResult(new GuidanceObservation(branch, revision, GuidanceRevisionAvailable,
+            GuidanceRevisionAvailable ? [new("docs/product/README.md", true),] : []));
+    }
+
+    public Task<bool> FetchRevisionAsync(string checkout, Uri repository, string revision, RepositoryPlatform provider, string token,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        FetchedRevision = revision;
+        FetchedRepository = repository;
+        if (FetchRevisionSucceeds)
+        {
+            GuidanceRevisionAvailable = true;
+        }
+
+        return Task.FromResult(FetchRevisionSucceeds);
     }
 
     public void Dispose()
@@ -488,7 +566,15 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
         public NativeRepository Repository { get; set; } = new(142, 103, "group/sub/repo", "main", true);
 
+        public Func<long, NativeRepository>? RepositoryById { get; set; }
+
+        public Func<long, IReadOnlyList<NativeIssue>>? IssuesByRepository { get; set; }
+
+        public Func<long, Task>? IssueGateByRepository { get; set; }
+
         public byte[]? Avatar { get; set; }
+
+        public Dictionary<string, byte[]> GroupAvatars { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public string? DeniedRepositoryToken { get; set; }
 
@@ -540,13 +626,18 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
                 throw new ProviderReadException("Repository is not accessible through this scope.", false, false);
             }
 
-            return Task.FromResult(Repository);
+            return Task.FromResult(RepositoryById?.Invoke(id) ?? Repository);
         }
 
         public Task<byte[]?> ReadAvatarAsync(Uri apiBaseUri, NativeRepository repository, string token,
             in CancellationToken cancellationToken)
         {
             return Task.FromResult(Avatar);
+        }
+
+        public Task<byte[]?> ReadGroupAvatarAsync(Uri apiBaseUri, string groupPath, string token, in CancellationToken cancellationToken)
+        {
+            return Task.FromResult(GroupAvatars.GetValueOrDefault(groupPath));
         }
 
         public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token,
@@ -556,11 +647,17 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             return Task.FromResult(new string('c', 40));
         }
 
-        public Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token,
+            CancellationToken cancellationToken)
         {
             LastApiBaseUri = apiBaseUri;
             owner.Reads++;
-            return Task.FromResult(Issues);
+            if (IssueGateByRepository?.Invoke(id) is { } gate)
+            {
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return IssuesByRepository?.Invoke(id) ?? Issues;
         }
 
         public Task<IReadOnlyList<NativeIssueComment>> ListIssueCommentsAsync(Uri apiBaseUri, long id, int issueNumber, string token,

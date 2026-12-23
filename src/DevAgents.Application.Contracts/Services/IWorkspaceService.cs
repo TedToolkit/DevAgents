@@ -19,6 +19,22 @@ public interface IWorkspaceService
 
     Task<IReadOnlyList<RecentWorkspace>> ReadRecentWorkspacesAsync(CancellationToken cancellationToken);
 
+    Task<WorkspaceCatalogPreview> ReadCatalogDirectoryAsync(string root, CancellationToken cancellationToken);
+
+    Task<WorkspaceCatalogPreview> ReadCatalogContentAsync(string root, WorkspaceCatalogPreview directory,
+        CancellationToken cancellationToken);
+
+    Task<WorkspaceCatalogPreview> ReadCatalogPreviewAsync(string root, CancellationToken cancellationToken);
+
+    Task<WorkspaceCatalogPreview> SynchronizeCatalogAsync(string root, CancellationToken cancellationToken,
+        IProgress<ProjectObservation>? progress = null, WorkspaceCatalogPreview? directory = null);
+
+    Task<WorkspaceScopeSettings> ReadScopeSettingsAsync(WorkspaceSettingsScope scope, CancellationToken cancellationToken);
+
+    Task UpdateScopeSettingsAsync(WorkspaceSettingsScope scope, WorkspaceScopeOverrides overrides, CancellationToken cancellationToken);
+
+    Task RenameRecentWorkspaceAsync(string path, string name, CancellationToken cancellationToken);
+
     Task ForgetRecentWorkspaceAsync(string path, CancellationToken cancellationToken);
 
     Task DiscoverAsync(CancellationToken cancellationToken);

@@ -13,5 +13,7 @@ public interface IGitHubDeviceAuthClient
 {
     bool IsConfigured { get; }
 
-    Task<string> SignInAsync(IProgress<GitHubDeviceSignInChallenge> challenge, CancellationToken cancellationToken);
+    Task<HostCredential> SignInAsync(IProgress<GitHubDeviceSignInChallenge> challenge, CancellationToken cancellationToken);
+
+    Task<HostCredential?> RefreshAsync(string refreshToken, CancellationToken cancellationToken);
 }

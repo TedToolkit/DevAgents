@@ -15,5 +15,11 @@ public interface IWorkspaceHistoryStore
 
     Task RememberAsync(string path, CancellationToken cancellationToken);
 
+    Task RenameAsync(string path, string name, CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<string, WorkspaceScopeOverrides>> ReadScopeOverridesAsync(CancellationToken cancellationToken);
+
+    Task SaveScopeOverridesAsync(string key, WorkspaceScopeOverrides settings, CancellationToken cancellationToken);
+
     Task ForgetAsync(string path, CancellationToken cancellationToken);
 }

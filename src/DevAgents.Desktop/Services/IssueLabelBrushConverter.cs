@@ -39,15 +39,19 @@ internal sealed class IssueLabelBrushConverter : IValueConverter
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         var color = ParseColor(value is NativeIssue issue ? TypeColor(issue) : value as string);
+        var useDarkText = Luminance(color) > 0.179;
         if (parameter is "Foreground")
         {
-            var luminance = (0.2126 * Linear(color.R)) + (0.7152 * Linear(color.G)) + (0.0722 * Linear(color.B));
-            return luminance > 0.179 ? Brushes.Black : Brushes.White;
+            return useDarkText ? Brushes.Black : Brushes.White;
         }
 
         if (parameter is "Border")
         {
             color = Color.FromRgb((byte)(color.R * 0.78), (byte)(color.G * 0.78), (byte)(color.B * 0.78));
+        }
+        else
+        {
+            color = ReadableBackground(color, useDarkText);
         }
 
         if (_brushes.TryGetValue(color, out var existing))
@@ -84,6 +88,36 @@ internal sealed class IssueLabelBrushConverter : IValueConverter
     {
         var ratio = value / 255d;
         return ratio <= 0.04045 ? ratio / 12.92 : Math.Pow((ratio + 0.055) / 1.055, 2.4);
+    }
+
+    private static double Luminance(in Color color)
+    {
+        return (0.2126 * Linear(color.R)) + (0.7152 * Linear(color.G)) + (0.0722 * Linear(color.B));
+    }
+
+    private static Color ReadableBackground(in Color original, bool useDarkText)
+    {
+        // Slightly soften light labels and keep a stronger contrast for compact badge text.
+        var color = original;
+        var target = useDarkText ? 255 : 0;
+        if (useDarkText)
+        {
+            color = Blend(color, target);
+        }
+
+        while (useDarkText ? Luminance(color) < 0.3 : Luminance(color) > 0.1)
+        {
+            color = Blend(color, target);
+        }
+
+        return color;
+    }
+
+    private static Color Blend(in Color color, int target)
+    {
+        return Color.FromRgb((byte)Math.Round((color.R * 0.85) + (target * 0.15)),
+            (byte)Math.Round((color.G * 0.85) + (target * 0.15)),
+            (byte)Math.Round((color.B * 0.85) + (target * 0.15)));
     }
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)

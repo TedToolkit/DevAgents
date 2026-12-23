@@ -18,5 +18,6 @@ internal sealed class App : Avalonia.Application
     {
         AvaloniaXamlLoader.Load(this);
         DesktopLocalizationResources.Apply(this);
+        PopupCoordinator.Initialize();
     }
 }

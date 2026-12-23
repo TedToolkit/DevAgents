@@ -17,6 +17,19 @@ public interface IGitCheckoutInspector
 
     Task<IReadOnlyList<GitCheckout>> PreviewAsync(string root, CancellationToken cancellationToken);
 
+    async Task<IReadOnlyList<GitCheckout>> PreviewAsync(string root, IProgress<GitCheckout> progress,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        var checkouts = await PreviewAsync(root, cancellationToken).ConfigureAwait(false);
+        foreach (var checkout in checkouts)
+        {
+            progress.Report(checkout);
+        }
+
+        return checkouts;
+    }
+
     async Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, IProgress<GitCheckout>? progress,
         CancellationToken cancellationToken)
     {
@@ -41,4 +54,7 @@ public interface IGitCheckoutInspector
         CancellationToken cancellationToken);
 
     Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision, CancellationToken cancellationToken);
+
+    Task<bool> FetchRevisionAsync(string checkout, Uri repository, string revision, RepositoryPlatform provider, string token,
+        CancellationToken cancellationToken);
 }

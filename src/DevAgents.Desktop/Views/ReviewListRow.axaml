@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="DevAgents.Desktop.Views.ReviewListRow" x:Name="Row">
+    <Grid ColumnDefinitions="80,*" ColumnSpacing="10" Margin="5">
+        <TextBlock Text="{Binding #Row.Review.Reference}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Spacing="3">
+            <WrapPanel Orientation="Horizontal">
+                <TextBlock Text="{DynamicResource Loc.Reviews.NativeReference}" Classes="muted" Margin="0,0,8,0" />
+                <TextBlock Text="{Binding #Row.Review.NativeNumber}" FontWeight="SemiBold" />
+            </WrapPanel>
+            <TextBlock Text="{Binding #Row.Review.CurrentCandidateRevision}" Classes="muted" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding #Row.ProjectPath}" Classes="muted" IsVisible="{Binding #Row.ProjectPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

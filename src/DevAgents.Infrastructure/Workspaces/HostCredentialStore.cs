@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.Concurrent;
+using System.Text.Json;
 
 using DevAgents.Application.Connections;
 
@@ -23,6 +24,8 @@ public sealed class HostCredentialStore : IHostCredentialStore
     private const string LEGACY_SERVICE = "DevAgents GitHub";
 
     private const string NAMESPACE = "com.tedtoolkit.devagents";
+
+    private const string OAUTH_CREDENTIAL_PREFIX = "devagents-oauth-v1:";
 
     private readonly ConcurrentDictionary<Guid, SessionCredential> _session = [];
 
@@ -48,7 +51,7 @@ public sealed class HostCredentialStore : IHostCredentialStore
             {
                 if (MatchesSession(id, session))
                 {
-                    return new(session.Token, true);
+                    return DecodeCredential(session.Token, true);
                 }
 
                 _session.TryRemove(id, out _);
@@ -61,7 +64,7 @@ public sealed class HostCredentialStore : IHostCredentialStore
 
             try
             {
-                return new(Keyring.GetPassword(NAMESPACE, SERVICE, id.ToString("D")), false);
+                return DecodeCredential(Keyring.GetPassword(NAMESPACE, SERVICE, id.ToString("D")), false);
             }
             catch (Exception exception) when (IsVaultUnavailable(exception))
             {
@@ -107,9 +110,17 @@ public sealed class HostCredentialStore : IHostCredentialStore
         }, cancellationToken);
     }
 
-    public async Task<bool> SaveAsync(Guid id, string token, bool allowSessionOnly, CancellationToken cancellationToken)
+    public Task<bool> SaveAsync(Guid id, string token, bool allowSessionOnly, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        return SaveAsync(id, new HostCredential(token, false), allowSessionOnly, cancellationToken);
+    }
+
+    public async Task<bool> SaveAsync(Guid id, HostCredential credential, bool allowSessionOnly, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(credential);
+        ArgumentException.ThrowIfNullOrWhiteSpace(credential.Token);
+        var token = credential.RefreshToken is null && credential.ExpiresAt is null ? credential.Token
+            : OAUTH_CREDENTIAL_PREFIX + JsonSerializer.Serialize(credential, GitHubDeviceAuthJsonContext.Default.HostCredential);
         var claim = await ClaimAsync(id, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         return await Task.Run(() =>
@@ -144,6 +155,30 @@ public sealed class HostCredentialStore : IHostCredentialStore
                 return true;
             }
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static HostCredential? DecodeCredential(string token, bool sessionOnly)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        if (!token.StartsWith(OAUTH_CREDENTIAL_PREFIX, StringComparison.Ordinal))
+        {
+            return new(token, sessionOnly);
+        }
+
+        try
+        {
+            var credential = JsonSerializer.Deserialize(token[OAUTH_CREDENTIAL_PREFIX.Length..],
+                GitHubDeviceAuthJsonContext.Default.HostCredential);
+            return string.IsNullOrWhiteSpace(credential?.Token) ? null : credential.WithSessionOnly(sessionOnly);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken)

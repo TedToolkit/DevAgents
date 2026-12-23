@@ -7,4 +7,7 @@
 
 namespace DevAgents.Application.Contracts.Dtos;
 
-public sealed record ProjectPresentation(string? Description, Uri? AvatarUrl, ReadOnlyMemory<byte>? Avatar);
+public sealed record ProjectPresentation(string? Description, Uri? AvatarUrl, ReadOnlyMemory<byte>? Avatar)
+{
+    public IReadOnlyDictionary<string, string>? GroupAvatars { get; init; }
+}

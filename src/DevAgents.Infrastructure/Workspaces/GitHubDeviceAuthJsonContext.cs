@@ -7,8 +7,11 @@
 
 using System.Text.Json.Serialization;
 
+using DevAgents.Application.Connections;
+
 namespace DevAgents.Infrastructure.Workspaces;
 
 [JsonSerializable(typeof(GitHubDeviceCodePayload))]
 [JsonSerializable(typeof(GitHubAccessTokenPayload))]
+[JsonSerializable(typeof(HostCredential))]
 internal sealed partial class GitHubDeviceAuthJsonContext : JsonSerializerContext;

@@ -17,5 +17,7 @@ public interface IHostCredentialStore
 
     Task<bool> SaveAsync(Guid id, string token, bool allowSessionOnly, CancellationToken cancellationToken);
 
+    Task<bool> SaveAsync(Guid id, HostCredential credential, bool allowSessionOnly, CancellationToken cancellationToken);
+
     Task DeleteAsync(Guid id, CancellationToken cancellationToken);
 }
