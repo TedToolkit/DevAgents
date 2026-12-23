@@ -13,6 +13,26 @@ namespace DevAgents.Tests;
 internal sealed class IssueSynchronizationTests
 {
     [Test]
+    public async Task FetchesMissingTargetRevisionBeforePublishingGuidanceStatusAsync()
+    {
+        using var fixture = new WorkspaceFixture() { GuidanceRevisionAvailable = false, FetchRevisionSucceeds = true, };
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        await Assert.That(observation.Guidance?.RevisionAvailable).IsTrue();
+        await Assert.That(fixture.FetchedRevision).IsEqualTo(observation.Guidance?.Revision);
+        await Assert.That(fixture.FetchedRepository).IsEqualTo(new Uri("https://github.com/owner/repo.git"));
+        await Assert.That(observation.Diagnostic).IsNull();
+
+        fixture.GuidanceRevisionAvailable = false;
+        fixture.FetchRevisionSucceeds = false;
+        await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        observation = fixture.Service.State.Projects.Single();
+        await Assert.That(observation.Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        await Assert.That(observation.Guidance?.RevisionAvailable).IsFalse();
+        await Assert.That(observation.Diagnostic).Contains("could not be fetched");
+    }
+
+    [Test]
     public async Task CompleteObservationSurvivesTemporaryFailureButCannotSupplyCurrentCandidatesAsync()
     {
         using var fixture = new WorkspaceFixture();

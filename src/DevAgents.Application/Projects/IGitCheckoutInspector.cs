@@ -41,4 +41,7 @@ public interface IGitCheckoutInspector
         CancellationToken cancellationToken);
 
     Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision, CancellationToken cancellationToken);
+
+    Task<bool> FetchRevisionAsync(string checkout, Uri repository, string revision, RepositoryPlatform provider, string token,
+        CancellationToken cancellationToken);
 }

@@ -15,6 +15,21 @@ public static class ProviderEndpoints
 
     public static Uri DefaultGitLabApiBaseUri { get; } = new("https://gitlab.com/api/v4/");
 
+    public static Uri RepositoryFetchUri(RepositoryIdentity identity, string fullName)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullName);
+        var segments = fullName.Split('/');
+        if (segments.Length < 2 || segments.Any(segment => string.IsNullOrWhiteSpace(segment) || segment is "." or ".."))
+        {
+            throw new InvalidOperationException("The provider returned an invalid repository path.");
+        }
+
+        var root = identity.Provider == RepositoryPlatform.GitHub
+            ? new Uri("https://github.com/") : new Uri(identity.ApiBaseUri, "../../");
+        return new(root, string.Join('/', segments.Select(Uri.EscapeDataString)) + ".git");
+    }
+
     public static Uri NormalizeApiBaseUri(RepositoryPlatform provider, string? address)
     {
         if (string.IsNullOrWhiteSpace(address))

@@ -7,6 +7,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text;
 using System.Text.RegularExpressions;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -549,6 +550,50 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         return new(branch, revision, true, files);
     }
 
+    public async Task<bool> FetchRevisionAsync(string checkout, Uri repository, string revision, RepositoryPlatform provider,
+        string token, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        if (!repository.IsAbsoluteUri || ReadRemote("verified", repository.AbsoluteUri) is null || !ShaPattern().IsMatch(revision))
+        {
+            return false;
+        }
+
+        var effectiveAddress = await RunAsync(checkout, ["ls-remote", "--get-url", "--", repository.AbsoluteUri,], cancellationToken)
+            .ConfigureAwait(false);
+        if (!string.Equals(effectiveAddress?.Trim(), repository.AbsoluteUri, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var environment = new Dictionary<string, string>()
+        {
+            ["GIT_TERMINAL_PROMPT"] = "0",
+            ["GCM_INTERACTIVE"] = "Never",
+        };
+        var arguments = new List<string>() { "-c", "http.followRedirects=false", "-c", "http.sslVerify=true", };
+        if (repository.Scheme == Uri.UriSchemeHttps && !string.IsNullOrWhiteSpace(token))
+        {
+            var username = provider == RepositoryPlatform.GitHub ? "x-access-token" : "oauth2";
+            var header = $"http.{repository.AbsoluteUri}.extraHeader";
+            environment["GIT_CONFIG_COUNT"] = "4";
+            environment["GIT_CONFIG_KEY_0"] = header;
+            environment["GIT_CONFIG_VALUE_0"] = "";
+            environment["GIT_CONFIG_KEY_1"] = header;
+            environment["GIT_CONFIG_VALUE_1"] = "Authorization: Basic "
+                + Convert.ToBase64String(Encoding.UTF8.GetBytes(username + ":" + token));
+            environment["GIT_CONFIG_KEY_2"] = $"http.{repository.AbsoluteUri}.followRedirects";
+            environment["GIT_CONFIG_VALUE_2"] = "false";
+            environment["GIT_CONFIG_KEY_3"] = $"http.{repository.AbsoluteUri}.sslVerify";
+            environment["GIT_CONFIG_VALUE_3"] = "true";
+            arguments.AddRange(["-c", "credential.helper=",]);
+        }
+
+        arguments.AddRange(["fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-prune",
+            "--no-auto-maintenance", "--refmap=", "--", repository.AbsoluteUri, revision,]);
+        return await RunWithInputAsync(checkout, arguments, null, cancellationToken, environment).ConfigureAwait(false) is not null;
+    }
+
     private static GitCheckout? TryInspectFast(string relative, string path)
     {
         var gitDir = new DirectoryInfo(Path.Combine(path, ".git"));
@@ -693,7 +738,7 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
     }
 
     private static async Task<string?> RunWithInputAsync(string checkout, IReadOnlyList<string> arguments, string? stdin,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environment = null)
     {
         if (!Directory.Exists(checkout))
         {
@@ -711,6 +756,14 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
         {
             start.Environment.Remove(key);
+        }
+
+        if (environment is not null)
+        {
+            foreach (var setting in environment)
+            {
+                start.Environment[setting.Key] = setting.Value;
+            }
         }
 
         if (arguments[0] is "cat-file" or "ls-tree")

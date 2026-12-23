@@ -148,6 +148,14 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public string? GuidanceTextOverride { get; set; }
 
+    public bool GuidanceRevisionAvailable { get; set; } = true;
+
+    public bool FetchRevisionSucceeds { get; set; }
+
+    public string? FetchedRevision { get; private set; }
+
+    public Uri? FetchedRepository { get; private set; }
+
     public TaskCompletionSource? DiscoveryGate { get; set; }
 
     public TaskCompletionSource DiscoveryStarted { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -519,7 +527,22 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             throw failure;
         }
 
-        return Task.FromResult(new GuidanceObservation(branch, revision, true, [new("docs/product/README.md", true),]));
+        return Task.FromResult(new GuidanceObservation(branch, revision, GuidanceRevisionAvailable,
+            GuidanceRevisionAvailable ? [new("docs/product/README.md", true),] : []));
+    }
+
+    public Task<bool> FetchRevisionAsync(string checkout, Uri repository, string revision, RepositoryPlatform provider, string token,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        FetchedRevision = revision;
+        FetchedRepository = repository;
+        if (FetchRevisionSucceeds)
+        {
+            GuidanceRevisionAvailable = true;
+        }
+
+        return Task.FromResult(FetchRevisionSucceeds);
     }
 
     public void Dispose()

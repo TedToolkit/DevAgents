@@ -1503,6 +1503,22 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 .GetTargetRevisionAsync(project.Identity.ApiBaseUri, repository.Id, branch, token, cancellationToken)
                 .ConfigureAwait(false);
             var guidance = await git.InspectGuidanceAsync(checkout, branch, revision, cancellationToken).ConfigureAwait(false);
+            if (!guidance.RevisionAvailable)
+            {
+                var fetchUri = ProviderEndpoints.RepositoryFetchUri(project.Identity, repository.FullName);
+                if (await git.FetchRevisionAsync(checkout, fetchUri, revision, project.Identity.Provider, token, cancellationToken)
+                    .ConfigureAwait(false))
+                {
+                    guidance = await git.InspectGuidanceAsync(checkout, branch, revision, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (!guidance.RevisionAvailable)
+                {
+                    return (guidance,
+                        "The remote target revision could not be fetched into the checkout. Check repository access and refresh.");
+                }
+            }
+
             return (guidance, null);
         }
         catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)
