@@ -20,15 +20,13 @@ namespace DevAgents.Application.Runtimes;
 [Singleton]
 public sealed partial class RuntimeService : IRuntimeService, IDisposable
 {
-    private static readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(60);
-
-    private static readonly TimeSpan _staleAfter = _pollInterval * 2;
-
     private readonly Dictionary<RuntimeKind, IAgentRuntime> _runtimes;
 
     private readonly RuntimeKind[] _order;
 
     private readonly List<RuntimeAccountProfile> _profiles = [];
+
+    private readonly Dictionary<Guid, RuntimeAccountProfile> _knownProfiles = [];
 
     private readonly Dictionary<Guid, RuntimeSnapshot> _snapshots = [];
 
@@ -77,6 +75,11 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             error = "Could not read runtime settings. Select and save a runtime preference to recover.";
         }
 
+        foreach (var known in store.ReadKnownProfiles())
+        {
+            _knownProfiles[known.Id] = known;
+        }
+
         InitializeProfiles(preference);
         _state = CreateState(preference, error);
         foreach (var runtime in _runtimes.Values)
@@ -86,6 +89,27 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
     }
 
     public event EventHandler<RuntimeStateChangedEventArgs>? Changed;
+
+    private TimeSpan? PollInterval
+    {
+        get
+        {
+            var seconds = Volatile.Read(ref _state)?.Preference.EffectiveUsageRefreshIntervalSeconds
+                ?? RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS;
+            return seconds > 0 ? TimeSpan.FromSeconds(seconds) : null;
+        }
+    }
+
+    private TimeSpan StaleAfter
+    {
+        get
+        {
+            var seconds = Volatile.Read(ref _state)?.Preference.EffectiveUsageRefreshIntervalSeconds
+                ?? RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS;
+            var effective = seconds > 0 ? seconds : RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS;
+            return TimeSpan.FromSeconds(effective * 2L);
+        }
+    }
 
     public RuntimeSettingsState State
     {
@@ -226,6 +250,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             var previous = _snapshots.GetValueOrDefault(target.Id, UnknownSnapshot(target));
             var next = ApplyExhaustion(target.Id, stamped);
             _snapshots[target.Id] = next;
+            RememberConnectedProfileLocked(target, next);
             LogObservation("Add profile", previous, next);
 
             var updatedPreference = _state.Preference with
@@ -312,6 +337,11 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             var removed = _profiles[index];
             _profiles.RemoveAt(index);
             _snapshots.Remove(profileId);
+            if (_knownProfiles.Remove(profileId))
+            {
+                _store.WriteKnownProfiles(_knownProfiles.Values.ToArray());
+            }
+
             DeleteProfileDirectory(removed);
 
             if (_profiles.All(item => item.Runtime != removed.Runtime) && _runtimes.ContainsKey(removed.Runtime))
@@ -352,6 +382,15 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 return Publish(CreateState(_state.Preference, "The selected runtime is not available."));
             }
 
+            if (preference.UsageRefreshIntervalSeconds is < 0)
+            {
+                return Publish(CreateState(_state.Preference,
+                    "Usage refresh interval must be 0 or a positive number of seconds."));
+            }
+
+            var intervalChanged = _state.Preference.EffectiveUsageRefreshIntervalSeconds
+                != preference.EffectiveUsageRefreshIntervalSeconds;
+
             var includeProfiles = preference.Profiles is not null
                 || preference.SelectedProfileId is not null
                 || HasCustomProfiles();
@@ -366,7 +405,13 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             try
             {
                 _store.Write(normalized);
-                return Publish(CreateState(normalized, null));
+                var published = Publish(CreateState(normalized, null));
+                if (intervalChanged)
+                {
+                    _refreshRequests.Writer.TryWrite(true);
+                }
+
+                return published;
             }
             catch (Exception exception) when (IsSettingsFailure(exception))
             {
@@ -385,15 +430,22 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         await RefreshAsync(cancellationToken).ConfigureAwait(false);
         while (!cancellationToken.IsCancellationRequested)
         {
-            using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            wait.CancelAfter(_pollInterval);
-            try
+            if (PollInterval is { } interval)
             {
-                await _refreshRequests.Reader.ReadAsync(wait.Token).ConfigureAwait(false);
+                using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                wait.CancelAfter(interval);
+                try
+                {
+                    await _refreshRequests.Reader.ReadAsync(wait.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // The poll interval elapsed without a native update.
+                }
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            else
             {
-                // The poll interval elapsed without a native update.
+                await _refreshRequests.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
             }
 
             await RefreshAsync(cancellationToken).ConfigureAwait(false);
@@ -464,6 +516,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         var previous = _snapshots[profile.Id];
         var merged = MergeObservations(previous, ApplyExhaustion(profile.Id, stamped));
         _snapshots[profile.Id] = merged;
+        RememberConnectedProfileLocked(profile, merged);
         LogObservation("Refresh", previous, merged);
     }
 
@@ -503,6 +556,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             var previous = _snapshots[profile.Id];
             var next = ApplyExhaustion(profile.Id, stamped);
             _snapshots[profile.Id] = next;
+            RememberConnectedProfileLocked(profile, next);
             LogObservation("Sign-in", previous, next);
             return Publish(CreateState(_state.Preference, _state.PreferenceError));
         }
@@ -522,7 +576,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 if (_runtimes.ContainsKey(profile.Runtime) && _profiles.All(item => item.Id != profile.Id))
                 {
                     _profiles.Add(profile);
-                    _snapshots[profile.Id] = UnknownSnapshot(profile);
+                    _snapshots[profile.Id] = SeedInitialSnapshot(profile);
                 }
             }
         }
@@ -536,8 +590,49 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
             var profile = CreateDefaultProfile(kind, preference.GetDisplayName(kind));
             _profiles.Add(profile);
-            _snapshots[profile.Id] = UnknownSnapshot(profile);
+            _snapshots[profile.Id] = SeedInitialSnapshot(profile);
         }
+    }
+
+    private RuntimeSnapshot SeedInitialSnapshot(RuntimeAccountProfile profile)
+    {
+        var hasCached = _knownProfiles.TryGetValue(profile.Id, out var cached);
+        return new(
+            profile.Runtime,
+            RuntimeConnection.Unknown,
+            false,
+            null,
+            cached?.Plan,
+            ObservationState.Unknown,
+            null,
+            [],
+            new RuntimeUsage(ObservationState.Unknown, null, [], null, false),
+            null,
+            profile.Id,
+            profile.DisplayName,
+            cached?.AccountName,
+            hasCached || !profile.IsDefaultProfile);
+    }
+
+    private void RememberConnectedProfileLocked(RuntimeAccountProfile profile, RuntimeSnapshot snapshot)
+    {
+        if (snapshot.Connection != RuntimeConnection.Connected)
+        {
+            return;
+        }
+
+        var next = profile with
+        {
+            AccountName = snapshot.AccountName ?? profile.AccountName,
+            Plan = snapshot.Plan ?? profile.Plan,
+        };
+        if (_knownProfiles.TryGetValue(profile.Id, out var existing) && existing == next)
+        {
+            return;
+        }
+
+        _knownProfiles[profile.Id] = next;
+        _store.WriteKnownProfiles(_knownProfiles.Values.ToArray());
     }
 
     private void ReplaceProfile(RuntimeAccountProfile updated)
@@ -756,7 +851,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             _exhaustedAccounts.Add(key);
         }
         else if (snapshot.Usage.OrdinaryUsageAllowed is true && snapshot.Usage.BillingObservedAt is { } observed
-            && _time.GetUtcNow() - observed < _staleAfter)
+            && _time.GetUtcNow() - observed < StaleAfter)
         {
             _exhaustedAccounts.Remove(key);
         }
@@ -771,16 +866,17 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
     private RuntimeSnapshot Age(RuntimeSnapshot snapshot)
     {
         var now = _time.GetUtcNow();
-        var catalog = snapshot.CatalogState == ObservationState.Current && now - snapshot.CatalogObservedAt >= _staleAfter
+        var staleAfter = StaleAfter;
+        var catalog = snapshot.CatalogState == ObservationState.Current && now - snapshot.CatalogObservedAt >= staleAfter
             ? ObservationState.Stale
             : snapshot.CatalogState;
         var usage = snapshot.Usage;
-        if (usage.State == ObservationState.Current && now - usage.ObservedAt >= _staleAfter)
+        if (usage.State == ObservationState.Current && now - usage.ObservedAt >= staleAfter)
         {
             usage = usage with { State = ObservationState.Stale, };
         }
 
-        if (usage.BillingObservedAt is not { } billingObservedAt || now - billingObservedAt >= _staleAfter)
+        if (usage.BillingObservedAt is not { } billingObservedAt || now - billingObservedAt >= staleAfter)
         {
             usage = usage with { PaidFallbackExcluded = false, };
         }
@@ -819,12 +915,16 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         return current with { Usage = usage, };
     }
 
-    private static RuntimeSnapshot StampProfile(RuntimeSnapshot snapshot, RuntimeAccountProfile profile)
+    private RuntimeSnapshot StampProfile(RuntimeSnapshot snapshot, RuntimeAccountProfile profile)
     {
+        var isRegistered = !profile.IsDefaultProfile
+            || _knownProfiles.ContainsKey(profile.Id)
+            || snapshot.Connection == RuntimeConnection.Connected;
         return snapshot with
         {
             ProfileId = profile.Id,
             ProfileName = profile.DisplayName,
+            IsRegistered = isRegistered,
         };
     }
 

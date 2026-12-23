@@ -30,8 +30,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 {
     private const double MINIMUM_CONTENT_WIDTH = 360;
 
-    private static readonly TimeSpan _popupRefreshCooldown = TimeSpan.FromSeconds(15);
-
     private readonly IRepositoryService _repositories;
 
     private readonly IChatService _chat;
@@ -234,6 +232,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial LocalizedOption<RuntimeKind>? SelectedRuntime { get; set; }
 
     [ObservableProperty]
+    public partial string UsageRefreshIntervalText { get; set; } = RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS
+        .ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConnectedRuntimeIndicators))]
     [NotifyPropertyChangedFor(nameof(ShowRuntimeLoadingIndicator))]
     [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
@@ -271,7 +273,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         get
         {
-            return HasConnectedRuntimeIndicators && IsCheckingRuntime;
+            return HasConnectedRuntimeIndicators
+                && IsCheckingRuntime
+                && RuntimeUsageIndicators.All(item => !item.IsLoading);
         }
     }
 
@@ -642,6 +646,34 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
+    partial void OnUsageRefreshIntervalTextChanged(string value)
+    {
+        if (_applyingState)
+        {
+            return;
+        }
+
+        if (!int.TryParse(value, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+            || parsed < 0)
+        {
+            _applyingState = true;
+            try
+            {
+                UsageRefreshIntervalText = _runtime.State.Preference.EffectiveUsageRefreshIntervalSeconds
+                    .ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+            finally
+            {
+                _applyingState = false;
+            }
+
+            return;
+        }
+
+        _preferenceSave = SaveUsageRefreshIntervalAsync(parsed);
+    }
+
     partial void OnSelectedLanguageChanged(LocalizedOption<AppearanceLanguage>? value)
     {
         if (!_applyingAppearance && value is not null)
@@ -869,6 +901,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
             SelectableRuntimes = selectable;
             SelectedRuntime = selectable.FirstOrDefault(item => item.Value == state.Preference.Runtime);
+            UsageRefreshIntervalText = state.Preference.EffectiveUsageRefreshIntervalSeconds
+                .ToString(System.Globalization.CultureInfo.InvariantCulture);
 
             CatalogStatus = Localization.Agents.CatalogStatus(snapshot.CatalogState.ToString(),
                 snapshot.Models.Count.ToString(System.Globalization.CultureInfo.CurrentCulture));
@@ -957,7 +991,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 ? profiles.FirstOrDefault(item => item.Id == id)
                 : null;
             var isIsolated = profile is { IsDefaultProfile: false, };
-            if (snapshot.Connection != RuntimeConnection.Connected && !isIsolated)
+            if (snapshot.Connection != RuntimeConnection.Connected && !snapshot.IsRegistered && !isIsolated)
             {
                 continue;
             }
@@ -995,6 +1029,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             }
 
             var isChecking = _checkingProfiles.Contains(profileId)
+                || snapshot.Connection == RuntimeConnection.Unknown
                 || (snapshot.Runtime == RuntimeKind.Gemini ? IsCheckingGemini : IsCheckingCodex);
             var isConnected = snapshot.Connection == RuntimeConnection.Connected;
             items.Add(new(
@@ -1033,11 +1068,36 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         IReadOnlyList<RuntimeSnapshot> snapshots, RuntimePreference preference)
     {
         var items = new List<RuntimeStatusItem>(snapshots.Count);
-        foreach (var snapshot in snapshots.Where(item => item.Connection == RuntimeConnection.Connected))
+        foreach (var snapshot in snapshots.Where(item =>
+            item.Connection == RuntimeConnection.Connected
+            || (item.IsRegistered && item.Connection == RuntimeConnection.Unknown)))
         {
             var kind = snapshot.Runtime;
             var name = FormatSnapshotName(snapshot, preference);
             var connectionLabel = FormatConnectionLabel(snapshot, kind);
+            if (snapshot.Connection != RuntimeConnection.Connected)
+            {
+                items.Add(new(
+                    kind,
+                    name,
+                    connectionLabel,
+                    IsConnected: false,
+                    IsAvailableRuntime: true,
+                    IsStale: false,
+                    IsExhausted: false,
+                    IsSplit: false,
+                    PrimaryPercent: null,
+                    SecondaryPercent: null,
+                    Tooltip: $"{name} · {connectionLabel}",
+                    ObservedLabel: Localization.Common.NotChecked,
+                    Diagnostic: snapshot.Diagnostic,
+                    Windows: [],
+                    CanSignIn: false,
+                    ProfileId: snapshot.ProfileId,
+                    IsLoading: true));
+                continue;
+            }
+
             var observed = snapshot.Usage.ObservedAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture);
             var observedLabel = Localization.Agents.UsageObserved(snapshot.Usage.State.ToString(), observed ?? Localization.Common.Unknown);
             var buckets = OrderBuckets(snapshot.Usage.Windows);
@@ -1455,13 +1515,35 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         try
         {
             var current = _runtime.State.Preference;
-            var next = new RuntimePreference(
-                runtime,
-                model,
-                effort,
-                current.DisplayNames,
-                selectedProfileId ?? current.SelectedProfileId,
-                current.Profiles);
+            var next = current with
+            {
+                Runtime = runtime,
+                ModelId = model,
+                ReasoningEffort = effort,
+                SelectedProfileId = selectedProfileId ?? current.SelectedProfileId,
+            };
+            ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
+        {
+            DispatchStatus = exception.Message;
+        }
+        finally
+        {
+            IsRuntimeBusy = false;
+        }
+    }
+
+    private async Task SaveUsageRefreshIntervalAsync(int seconds)
+    {
+        IsRuntimeBusy = true;
+        try
+        {
+            var current = _runtime.State.Preference;
+            var storedValue = seconds == RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS
+                ? (int?)null
+                : seconds;
+            var next = current with { UsageRefreshIntervalSeconds = storedValue, };
             ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
@@ -1489,8 +1571,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             return false;
         }
 
+        var cooldown = GetPopupRefreshCooldown();
         var current = now ?? DateTimeOffset.UtcNow;
-        if (current - _lastPopupRefreshTriggeredAt < _popupRefreshCooldown)
+        if (current - _lastPopupRefreshTriggeredAt < cooldown)
         {
             return false;
         }
@@ -1506,7 +1589,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             }
 
             hasConnected = true;
-            if (item.Usage.ObservedAt is not { } observed || current - observed >= _popupRefreshCooldown)
+            if (item.Usage.ObservedAt is not { } observed || current - observed >= cooldown)
             {
                 allFresh = false;
                 break;
@@ -1521,6 +1604,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _lastPopupRefreshTriggeredAt = current;
         CheckConnectionCommand.Execute(null);
         return true;
+    }
+
+    private TimeSpan GetPopupRefreshCooldown()
+    {
+        var interval = _runtime.State.Preference.EffectiveUsageRefreshIntervalSeconds;
+        return interval <= 0
+            ? TimeSpan.FromSeconds(5)
+            : TimeSpan.FromSeconds(Math.Clamp(interval / 4, 5, 30));
     }
 
     [RelayCommand]

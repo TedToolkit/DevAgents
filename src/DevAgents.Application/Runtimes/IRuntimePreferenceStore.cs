@@ -14,4 +14,13 @@ public interface IRuntimePreferenceStore
     RuntimePreference Read();
 
     void Write(RuntimePreference preference);
+
+    IReadOnlyList<RuntimeAccountProfile> ReadKnownProfiles()
+    {
+        return [];
+    }
+
+    void WriteKnownProfiles(IReadOnlyList<RuntimeAccountProfile> profiles)
+    {
+    }
 }

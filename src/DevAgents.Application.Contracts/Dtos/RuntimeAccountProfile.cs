@@ -12,4 +12,6 @@ public sealed record RuntimeAccountProfile(
     RuntimeKind Runtime,
     string DisplayName,
     string? ProfileDirectory = null,
-    bool IsDefaultProfile = false);
+    bool IsDefaultProfile = false,
+    string? AccountName = null,
+    string? Plan = null);

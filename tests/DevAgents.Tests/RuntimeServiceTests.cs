@@ -200,6 +200,43 @@ internal sealed class RuntimeServiceTests
             .IsEqualTo(RuntimeConnection.Connected);
     }
 
+    [Test]
+    public async Task UsageRefreshIntervalIsConfigurableAndRejectsNegativeValuesAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var service = fixture.CreateService();
+        var updated = await service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Codex, UsageRefreshIntervalSeconds: 120),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(updated.PreferenceError).IsNull();
+        await Assert.That(updated.Preference.EffectiveUsageRefreshIntervalSeconds).IsEqualTo(120);
+
+        var invalid = await service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Codex, UsageRefreshIntervalSeconds: -1),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(invalid.PreferenceError).IsNotNull();
+        await Assert.That(invalid.Preference.EffectiveUsageRefreshIntervalSeconds).IsEqualTo(120);
+    }
+
+    [Test]
+    public async Task CachedKnownProfilesAppearAsRegisteredLoadingBeforeRefreshAsync()
+    {
+        var codexId = new Guid("11111111-1111-1111-1111-111111111111");
+        var fixture = new RuntimeFixture()
+        {
+            KnownProfiles =
+            [
+                new RuntimeAccountProfile(codexId, RuntimeKind.Codex, "Codex", null, true, "user@example.com", "prolite"),
+            ],
+        };
+        using var service = fixture.CreateService();
+        var initial = service.State.AllRuntimes.Single(item => item.ProfileId == codexId);
+        await Assert.That(initial.Connection).IsEqualTo(RuntimeConnection.Unknown);
+        await Assert.That(initial.IsRegistered).IsTrue();
+        await Assert.That(initial.AccountName).IsEqualTo("user@example.com");
+        await Assert.That(initial.Plan).IsEqualTo("prolite");
+    }
+
     private sealed class SecondaryRuntime(RuntimeKind kind, TaskCompletionSource? inspectionGate = null) : IAgentRuntime
     {
         public event EventHandler? CapabilitiesChanged

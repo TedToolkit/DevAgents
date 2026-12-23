@@ -76,11 +76,70 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
         }
     }
 
+    public IReadOnlyList<RuntimeAccountProfile> ReadKnownProfiles()
+    {
+        try
+        {
+            var path = KnownProfilesPath();
+            if (!File.Exists(path))
+            {
+                return [];
+            }
+
+            using var stream = File.OpenRead(path);
+            var profiles = JsonSerializer.Deserialize<RuntimeAccountProfile[]>(stream, _jsonOptions);
+            return profiles is null
+                ? []
+                : profiles
+                    .Where(profile => profile.Id != Guid.Empty
+                        && Enum.IsDefined(profile.Runtime)
+                        && !string.IsNullOrWhiteSpace(profile.DisplayName))
+                    .ToArray();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return [];
+        }
+    }
+
+    public void WriteKnownProfiles(IReadOnlyList<RuntimeAccountProfile> profiles)
+    {
+        ArgumentNullException.ThrowIfNull(profiles);
+        try
+        {
+            var destination = KnownProfilesPath();
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(stream, profiles, _jsonOptions);
+                    stream.Flush(true);
+                }
+
+                File.Move(temporary, destination, true);
+            }
+            finally
+            {
+                if (File.Exists(temporary))
+                {
+                    File.Delete(temporary);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort cache write.
+        }
+    }
+
     private static void Validate(RuntimePreference preference)
     {
         if (Enum.IsDefined(preference.Runtime)
             && (preference.ModelId is null || !string.IsNullOrWhiteSpace(preference.ModelId))
             && (preference.ReasoningEffort is null || !string.IsNullOrWhiteSpace(preference.ReasoningEffort))
+            && preference.UsageRefreshIntervalSeconds is null or >= 0
             && preference.DisplayNames?.All(
                 pair => !string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value)) != false
             && preference.Profiles?.All(
@@ -92,5 +151,10 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
         }
 
         throw new JsonException("The runtime preference is invalid.");
+    }
+
+    private string KnownProfilesPath()
+    {
+        return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(options.Path))!, "runtime-profiles-cache.json");
     }
 }

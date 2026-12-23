@@ -50,6 +50,8 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
 
     public RuntimePreference Preference { get; set; } = new();
 
+    public IReadOnlyList<RuntimeAccountProfile> KnownProfiles { get; set; } = [];
+
     public bool FailRead { get; set; }
 
     public bool FailWrite { get; set; }
@@ -120,5 +122,15 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
         }
 
         Preference = preference;
+    }
+
+    public IReadOnlyList<RuntimeAccountProfile> ReadKnownProfiles()
+    {
+        return KnownProfiles;
+    }
+
+    public void WriteKnownProfiles(IReadOnlyList<RuntimeAccountProfile> profiles)
+    {
+        KnownProfiles = profiles;
     }
 }

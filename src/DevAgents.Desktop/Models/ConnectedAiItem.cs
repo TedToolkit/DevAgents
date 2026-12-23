@@ -22,10 +22,39 @@ internal sealed record ConnectedAiItem(
     bool CanRefresh,
     string? ProviderDetail = null)
 {
+    public bool ShowLoadingStatus
+    {
+        get
+        {
+            return IsChecking;
+        }
+    }
+
+    public bool ShowConnectedStatus
+    {
+        get
+        {
+            return !IsChecking && IsConnected;
+        }
+    }
+
+    public bool ShowDisconnectedStatus
+    {
+        get
+        {
+            return !IsChecking && !IsConnected;
+        }
+    }
+
     public string StatusLabel
     {
         get
         {
+            if (IsChecking)
+            {
+                return IsConnected ? Localization.Agents.Refreshing : Localization.Agents.Connecting;
+            }
+
             return IsConnected ? Localization.Common.Connected : ConnectionLabel;
         }
     }

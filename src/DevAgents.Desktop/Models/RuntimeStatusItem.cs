@@ -25,7 +25,8 @@ internal sealed record RuntimeStatusItem(
     string? Diagnostic,
     IReadOnlyList<RuntimeUsageRow> Windows,
     bool CanSignIn,
-    Guid? ProfileId = null)
+    Guid? ProfileId = null,
+    bool IsLoading = false)
 {
     public bool HasWindows
     {

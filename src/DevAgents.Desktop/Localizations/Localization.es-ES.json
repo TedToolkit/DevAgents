@@ -228,7 +228,11 @@
     "ConnectGeminiStep2": "2. Sign in with Google, or click Connect below",
     "ClaudeDocs": "Claude Code docs",
     "GeminiDocs": "Antigravity CLI docs",
-    "CodexDocs": "Codex docs"
+    "CodexDocs": "Codex docs",
+    "UsageRefreshInterval": "Usage refresh interval (seconds)",
+    "UsageRefreshIntervalDescription": "Automatic background polling interval for AI usage. Set to 0 to disable background polling.",
+    "Refreshing": "Refreshing…",
+    "Connecting": "Connecting…"
   },
   "EngineeringTools": {
     "Tab": "Herramientas de ingeniería",

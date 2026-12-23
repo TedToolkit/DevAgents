@@ -13,8 +13,19 @@ public sealed record RuntimePreference(
     string? ReasoningEffort = null,
     IReadOnlyDictionary<string, string>? DisplayNames = null,
     Guid? SelectedProfileId = null,
-    IReadOnlyList<RuntimeAccountProfile>? Profiles = null)
+    IReadOnlyList<RuntimeAccountProfile>? Profiles = null,
+    int? UsageRefreshIntervalSeconds = null)
 {
+    public const int DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS = 60;
+
+    public int EffectiveUsageRefreshIntervalSeconds
+    {
+        get
+        {
+            return UsageRefreshIntervalSeconds ?? DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS;
+        }
+    }
+
     public string? GetDisplayName(RuntimeKind runtime)
     {
         if (DisplayNames is null)

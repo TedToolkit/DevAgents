@@ -178,6 +178,40 @@ internal sealed class DesktopUsageRingTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task RegisteredCachedProfilesShowLoadingIndicatorsBeforeInspectionCompletesAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var codexId = new Guid("11111111-1111-1111-1111-111111111111");
+            var fixture = new RuntimeFixture()
+            {
+                KnownProfiles =
+                [
+                    new RuntimeAccountProfile(codexId, RuntimeKind.Codex, "Codex", null, true, "user@example.com", "prolite"),
+                ],
+            };
+            using var runtime = fixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            using var workspace = new WorkspaceFixture();
+            var model = new WorkspaceViewModel(
+                new RepositoryCatalog([]),
+                new DesktopChatFixture(),
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                workspace.Service,
+                appearance);
+
+            await Assert.That(model.RuntimeUsageIndicators.Count).IsEqualTo(1);
+            await Assert.That(model.RuntimeUsageIndicators[0].IsLoading).IsTrue();
+            await Assert.That(model.RuntimeUsageIndicators[0].Runtime).IsEqualTo(RuntimeKind.Codex);
+            await Assert.That(model.ConnectedAiItems.Count).IsEqualTo(1);
+            await Assert.That(model.ConnectedAiItems[0].ShowLoadingStatus).IsTrue();
+            await Assert.That(model.ConnectedAiItems[0].DisplayName).IsEqualTo("user@example.com");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class StubPassenger : IEngineeringToolLocator
     {
         public string FindPassenger()
