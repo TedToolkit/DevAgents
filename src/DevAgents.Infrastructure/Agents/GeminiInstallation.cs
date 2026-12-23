@@ -9,7 +9,14 @@ namespace DevAgents.Infrastructure.Agents;
 
 internal static class GeminiInstallation
 {
+    internal sealed record ResolvedGeminiExecutable(string Path, bool IsAntigravityCli);
+
     public static string Resolve(string? executable)
+    {
+        return ResolveExecutable(executable).Path;
+    }
+
+    public static ResolvedGeminiExecutable ResolveExecutable(string? executable)
     {
         if (!string.IsNullOrWhiteSpace(executable))
         {
@@ -18,38 +25,23 @@ internal static class GeminiInstallation
                 throw new FileNotFoundException("The configured Gemini CLI executable was not found.");
             }
 
-            return executable;
+            var isAgy = Path.GetFileNameWithoutExtension(executable).Contains("agy", StringComparison.OrdinalIgnoreCase);
+            return new(executable, isAgy);
         }
 
-        string[] commandNames = OperatingSystem.IsWindows()
-            ? ["gemini.cmd", "gemini.exe", "gemini",]
-            : ["gemini",];
-
-        var path = Environment.GetEnvironmentVariable("PATH");
-        if (!string.IsNullOrWhiteSpace(path))
+        string[] agyNames = OperatingSystem.IsWindows() ? ["agy.exe", "agy.cmd", "agy",] : ["agy",];
+        if (FindOnPathOrCandidates(agyNames, CandidateAgyInstallPaths()) is { } agyPath)
         {
-            foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            {
-                foreach (var name in commandNames)
-                {
-                    var candidate = Path.Combine(directory.Trim(), name);
-                    if (File.Exists(candidate))
-                    {
-                        return candidate;
-                    }
-                }
-            }
+            return new(agyPath, true);
         }
 
-        foreach (var candidate in CandidateInstallPaths())
+        string[] geminiNames = OperatingSystem.IsWindows() ? ["gemini.cmd", "gemini.exe", "gemini",] : ["gemini",];
+        if (FindOnPathOrCandidates(geminiNames, CandidateGeminiInstallPaths()) is { } geminiPath)
         {
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
+            return new(geminiPath, false);
         }
 
-        throw new FileNotFoundException("Gemini CLI executable was not found.");
+        throw new FileNotFoundException("Antigravity CLI (agy) or Gemini CLI executable was not found.");
     }
 
     public static string ResolveConfigDirectory(string? overrideDirectory)
@@ -59,7 +51,67 @@ internal static class GeminiInstallation
             : Path.GetFullPath(overrideDirectory);
     }
 
-    private static IEnumerable<string> CandidateInstallPaths()
+    private static string? FindOnPathOrCandidates(string[] commandNames, IEnumerable<string> candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        var path = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            foreach (var name in commandNames)
+            {
+                var candidate = Path.Combine(directory.Trim(), name);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<string> CandidateAgyInstallPaths()
+    {
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (OperatingSystem.IsWindows())
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(localAppData))
+            {
+                yield return Path.Combine(localAppData, "agy", "bin", "agy.exe");
+            }
+
+            if (!string.IsNullOrWhiteSpace(userProfile))
+            {
+                yield return Path.Combine(userProfile, ".local", "bin", "agy.exe");
+            }
+
+            yield break;
+        }
+
+        yield return "/usr/local/bin/agy";
+        yield return "/opt/homebrew/bin/agy";
+        if (string.IsNullOrWhiteSpace(userProfile))
+        {
+            yield break;
+        }
+
+        yield return Path.Combine(userProfile, ".local", "bin", "agy");
+    }
+
+    private static IEnumerable<string> CandidateGeminiInstallPaths()
     {
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (OperatingSystem.IsWindows())

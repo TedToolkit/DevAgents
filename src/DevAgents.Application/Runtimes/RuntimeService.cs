@@ -103,6 +103,35 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         return RefreshAsync(Environment.CurrentDirectory, null, cancellationToken);
     }
 
+    public async Task<RuntimeSettingsState> RefreshAsync(RuntimeKind runtime, CancellationToken cancellationToken)
+    {
+        if (!_runtimes.TryGetValue(runtime, out var adapter))
+        {
+            return State;
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var snapshot = await InspectRuntimeAsync(adapter, Environment.CurrentDirectory, null, cancellationToken)
+                .ConfigureAwait(false);
+            var previous = _snapshots[runtime];
+            var merged = MergeObservations(previous, ApplyExhaustion(snapshot));
+            _snapshots[runtime] = merged;
+            LogObservation("Refresh", previous, merged);
+            return Publish(CreateState(_state.Preference, _state.PreferenceError));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogRuntimeOperationFailed($"Refresh {runtime}", exception.GetType().Name);
+            throw;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public Task<RuntimeSettingsState> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
     {
         return SignInAsync(_state.Preference.Runtime, browser, cancellationToken);

@@ -23,21 +23,22 @@ internal sealed record UsageRingLayout(
             return new(false, null, null, null, null);
         }
 
-        if (windows.Count == 1)
+        var bucketWindows = SelectPrimaryBucketWindows(windows);
+        if (bucketWindows.Count == 1)
         {
-            var single = windows[0];
+            var single = bucketWindows[0];
             return new(false, RemainingPercent(single.UsedPercent), null, single, null);
         }
 
-        var fiveHour = windows
+        var fiveHour = bucketWindows
             .Where(window => window.DurationMinutes is >= 240 and <= 360)
             .OrderBy(window => window.DurationMinutes ?? int.MaxValue)
             .FirstOrDefault()
-            ?? windows
+            ?? bucketWindows
                 .OrderBy(window => window.DurationMinutes ?? int.MaxValue)
                 .First();
 
-        var secondary = windows
+        var secondary = bucketWindows
             .Where(window => !ReferenceEquals(window, fiveHour))
             .OrderByDescending(window => window.DurationMinutes ?? -1)
             .First();
@@ -50,5 +51,20 @@ internal sealed record UsageRingLayout(
         return usedPercent is { } used && double.IsFinite(used)
             ? Math.Clamp(100.0 - used, 0, 100)
             : null;
+    }
+
+    private static IReadOnlyList<UsageWindow> SelectPrimaryBucketWindows(IReadOnlyList<UsageWindow> windows)
+    {
+        var buckets = windows.GroupBy(window => window.Bucket, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (buckets.Length <= 1)
+        {
+            return windows;
+        }
+
+        var preferred = buckets.FirstOrDefault(group =>
+            group.Key.Contains("gemini", StringComparison.OrdinalIgnoreCase)
+            || group.Key.Contains("codex", StringComparison.OrdinalIgnoreCase))
+            ?? buckets[0];
+        return preferred.ToArray();
     }
 }

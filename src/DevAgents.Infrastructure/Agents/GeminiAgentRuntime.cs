@@ -9,6 +9,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -30,6 +31,13 @@ public sealed partial class GeminiAgentRuntime(
         new("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite", [], null, false),
     ];
 
+    private static readonly IReadOnlyList<RuntimeModel> _defaultAgyModels =
+    [
+        new("gemini-4-neon", "Gemini 4 Neon", ["low", "medium", "high", "xhigh",], "high", true),
+        new("gemini-4-carbon", "Gemini 4 Carbon", [], null, false),
+        new("gemini-4-hydrogen", "Gemini 4 Hydrogen", [], null, false),
+    ];
+
     public event EventHandler? CapabilitiesChanged;
 
     public RuntimeKind Kind
@@ -45,59 +53,26 @@ public sealed partial class GeminiAgentRuntime(
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
-        string executable;
+        GeminiInstallation.ResolvedGeminiExecutable resolved;
         try
         {
-            executable = GeminiInstallation.Resolve(options.Executable);
+            resolved = GeminiInstallation.ResolveExecutable(options.Executable);
         }
         catch (Exception exception) when (IsMissingExecutable(exception))
         {
             return Unavailable(RuntimeConnection.MissingRuntime,
-                "Gemini CLI was not found. Install @google/gemini-cli or configure DEVAGENTS_GEMINI_EXECUTABLE, then refresh.");
+                "Antigravity CLI (agy) or Gemini CLI was not found. Click ? for setup instructions, then refresh.");
         }
 
         var configDirectory = GeminiInstallation.ResolveConfigDirectory(options.ConfigDirectoryOverride);
-        var auth = GeminiUsageMapping.ReadAuthState(configDirectory);
-        if (auth.IsMetered)
+        if (resolved.IsAntigravityCli)
         {
-            return Unavailable(RuntimeConnection.UnsupportedAuthentication,
-                "Google account sign-in is required. Metered API-key and Vertex billing are not used.");
+            return await InspectAntigravityAsync(resolved.Path, configDirectory, workingDirectory, credentialVariable, timeout.Token)
+                .ConfigureAwait(false);
         }
 
-        if (!auth.HasOAuthSession)
-        {
-            return Unavailable(RuntimeConnection.SignInRequired, "Sign in with Google in Gemini CLI to use Gemini.");
-        }
-
-        try
-        {
-            var probe = await RunProcessAsync(executable, [.. options.PrefixArguments, "--version",], workingDirectory,
-                credentialVariable, timeout.Token).ConfigureAwait(false);
-            if (probe.ExitCode != 0)
-            {
-                return Unavailable(RuntimeConnection.Failed, "Gemini CLI failed to respond.");
-            }
-        }
-        catch (Exception exception) when (IsMissingExecutable(exception))
-        {
-            return Unavailable(RuntimeConnection.MissingRuntime,
-                "Gemini CLI was not found. Install @google/gemini-cli or configure DEVAGENTS_GEMINI_EXECUTABLE, then refresh.");
-        }
-        catch (Exception exception) when (IsExecutionFailure(exception))
-        {
-            return Unavailable(RuntimeConnection.Failed, "Gemini CLI connection failed. Check the installed runtime and try again.");
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return Unavailable(RuntimeConnection.Failed, "Gemini CLI connection timed out.");
-        }
-
-        var accountIdentity = auth.AccountEmail ?? "google-oauth";
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"gemini\n{accountIdentity}")));
-        var now = time.GetUtcNow();
-        var usage = new RuntimeUsage(ObservationState.Unknown, null, [], true, true, now);
-        return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key,
-            auth.AccountEmail ?? "Google OAuth", ObservationState.Current, now, _defaultModels, usage, null);
+        return await InspectLegacyGeminiAsync(resolved.Path, configDirectory, workingDirectory, credentialVariable, timeout.Token)
+            .ConfigureAwait(false);
     }
 
     public async Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
@@ -105,20 +80,23 @@ public sealed partial class GeminiAgentRuntime(
         ArgumentNullException.ThrowIfNull(browser);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
-        string executable;
+        GeminiInstallation.ResolvedGeminiExecutable resolved;
         try
         {
-            executable = GeminiInstallation.Resolve(options.Executable);
+            resolved = GeminiInstallation.ResolveExecutable(options.Executable);
         }
         catch (Exception exception) when (IsMissingExecutable(exception))
         {
             return Unavailable(RuntimeConnection.MissingRuntime,
-                "Gemini CLI was not found. Install @google/gemini-cli or configure DEVAGENTS_GEMINI_EXECUTABLE, then refresh.");
+                "Antigravity CLI (agy) or Gemini CLI was not found. Click ? for setup instructions, then refresh.");
         }
 
         try
         {
-            var startInfo = CreateStartInfo(executable, [.. options.PrefixArguments,], Environment.CurrentDirectory, null);
+            IReadOnlyList<string> args = resolved.IsAntigravityCli
+                ? [.. options.PrefixArguments, "login",]
+                : [.. options.PrefixArguments,];
+            var startInfo = CreateStartInfo(resolved.Path, args, Environment.CurrentDirectory, null);
             using var process = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Could not start Gemini CLI for sign-in.");
             var reported = false;
@@ -151,7 +129,10 @@ public sealed partial class GeminiAgentRuntime(
         }
         catch (Exception exception) when (IsExecutionFailure(exception))
         {
-            return Unavailable(RuntimeConnection.Failed, "Gemini sign-in failed. Run `gemini` in a terminal to complete Google sign-in.");
+            return Unavailable(RuntimeConnection.Failed,
+                resolved.IsAntigravityCli
+                    ? "Sign-in failed. Run `agy login` in a terminal or sign in to Antigravity App."
+                    : "Gemini sign-in failed. Run `gemini` in a terminal to complete Google sign-in.");
         }
     }
 
@@ -161,6 +142,7 @@ public sealed partial class GeminiAgentRuntime(
         ArgumentNullException.ThrowIfNull(request);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
+        string? tempSchemaPath = null;
         try
         {
             var snapshot = await InspectAsync(request.WorkingDirectory, request.CredentialVariable, timeout.Token)
@@ -172,23 +154,55 @@ public sealed partial class GeminiAgentRuntime(
                     AgentRunStatus.Failed, true, null, [], policyError ?? "The runtime account changed before dispatch.");
             }
 
-            var executable = GeminiInstallation.Resolve(options.Executable);
-            var args = new List<string>(options.PrefixArguments)
+            var resolved = GeminiInstallation.ResolveExecutable(options.Executable);
+            var args = new List<string>(options.PrefixArguments);
+            if (resolved.IsAntigravityCli)
             {
-                "--output-format",
-                "json",
-                "--approval-mode",
-                "plan",
-                "-p",
-                request.Prompt,
-            };
-            if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))
+                args.Add("-p");
+                args.Add(request.Prompt);
+                args.Add("--output-format");
+                args.Add("json");
+                args.Add("--mode");
+                args.Add("plan");
+                args.Add("--settings");
+                args.Add("{\"useG1Credits\":false,\"modelProvider\":\"\"}");
+                if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))
+                {
+                    args.Add("--model");
+                    args.Add(request.Preference.ModelId);
+                }
+
+                if (!string.IsNullOrWhiteSpace(request.Preference.ReasoningEffort))
+                {
+                    args.Add("--effort");
+                    args.Add(request.Preference.ReasoningEffort);
+                }
+
+                if (request.OutputSchema is { } schema)
+                {
+                    tempSchemaPath = Path.Combine(Path.GetTempPath(), $"devagents-schema-{Guid.NewGuid():N}.json");
+                    await File.WriteAllTextAsync(tempSchemaPath, JsonSerializer.Serialize(schema), timeout.Token)
+                        .ConfigureAwait(false);
+                    args.Add("--json-schema");
+                    args.Add(tempSchemaPath);
+                }
+            }
+            else
             {
-                args.Add("--model");
-                args.Add(request.Preference.ModelId);
+                args.Add("--output-format");
+                args.Add("json");
+                args.Add("--approval-mode");
+                args.Add("plan");
+                args.Add("-p");
+                args.Add(request.Prompt);
+                if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))
+                {
+                    args.Add("--model");
+                    args.Add(request.Preference.ModelId);
+                }
             }
 
-            var processResult = await RunProcessAsync(executable, args, request.WorkingDirectory,
+            var processResult = await RunProcessAsync(resolved.Path, args, request.WorkingDirectory,
                 request.CredentialVariable, timeout.Token).ConfigureAwait(false);
             var runResult = GeminiUsageMapping.ParseHeadlessResult(
                 processResult.Stdout, processResult.Stderr, processResult.ExitCode, request.Preference);
@@ -211,8 +225,166 @@ public sealed partial class GeminiAgentRuntime(
         }
         finally
         {
+            if (tempSchemaPath is not null && File.Exists(tempSchemaPath))
+            {
+                try
+                {
+                    File.Delete(tempSchemaPath);
+                }
+                catch (IOException)
+                {
+                    // Best-effort temp schema cleanup.
+                }
+            }
+
             CapabilitiesChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    private async Task<RuntimeSnapshot> InspectAntigravityAsync(
+        string executable, string configDirectory, string workingDirectory, string? credentialVariable,
+        CancellationToken cancellationToken)
+    {
+        if (GeminiUsageMapping.IsAgyMeteredProviderConfigured(configDirectory))
+        {
+            return Unavailable(RuntimeConnection.UnsupportedAuthentication,
+                "Google account sign-in is required. Metered Gemini API key billing is not used.");
+        }
+
+        (int ExitCode, string Stdout, string Stderr) loginStatus;
+        try
+        {
+            loginStatus = await RunProcessAsync(executable, [.. options.PrefixArguments, "login", "--status",],
+                workingDirectory, credentialVariable, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsMissingExecutable(exception))
+        {
+            return Unavailable(RuntimeConnection.MissingRuntime,
+                "Antigravity CLI (agy) was not found. Click ? for setup instructions, then refresh.");
+        }
+        catch (Exception exception) when (IsExecutionFailure(exception))
+        {
+            return Unavailable(RuntimeConnection.Failed, "Antigravity CLI connection failed. Check the installed runtime and try again.");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Unavailable(RuntimeConnection.Failed, "Antigravity CLI connection timed out.");
+        }
+
+        if (loginStatus.ExitCode != 0)
+        {
+            return Unavailable(RuntimeConnection.SignInRequired,
+                "Sign in with Google using Antigravity App or `agy login`, then refresh.");
+        }
+
+        var now = time.GetUtcNow();
+        var usageSnapshot = new GeminiUsageMapping.AgyUsageSnapshot(
+            new RuntimeUsage(ObservationState.Unknown, null, [], true, true, now), null);
+        try
+        {
+            var usageResult = await RunProcessAsync(executable, [.. options.PrefixArguments, "usage", "--json",],
+                workingDirectory, credentialVariable, cancellationToken).ConfigureAwait(false);
+            if (usageResult.ExitCode == 0 && !string.IsNullOrWhiteSpace(usageResult.Stdout))
+            {
+                usageSnapshot = GeminiUsageMapping.MapAgyUsage(usageResult.Stdout, now);
+            }
+        }
+        catch (Exception exception) when (IsExecutionFailure(exception) || exception is OperationCanceledException)
+        {
+            // Usage telemetry failure leaves Usage in Unknown state without blocking connection.
+        }
+
+        var models = _defaultAgyModels;
+        try
+        {
+            var modelsResult = await RunProcessAsync(executable, [.. options.PrefixArguments, "models",],
+                workingDirectory, credentialVariable, cancellationToken).ConfigureAwait(false);
+            if (modelsResult.ExitCode == 0)
+            {
+                var parsedModels = GeminiUsageMapping.ParseAgyModels(modelsResult.Stdout);
+                if (parsedModels.Count > 0)
+                {
+                    models = parsedModels;
+                }
+            }
+        }
+        catch (Exception exception) when (IsExecutionFailure(exception) || exception is OperationCanceledException)
+        {
+            // Fall back to default model list when `agy models` fails.
+        }
+
+        var statusIdentity = FirstNonEmptyLine(loginStatus.Stdout) ?? FirstNonEmptyLine(loginStatus.Stderr);
+        var plan = usageSnapshot.Plan ?? statusIdentity ?? "Google AI";
+        var accountKeySource = statusIdentity ?? plan;
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"agy\n{accountKeySource}")));
+        return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key,
+            plan, ObservationState.Current, now, models, usageSnapshot.Usage, null);
+    }
+
+    private async Task<RuntimeSnapshot> InspectLegacyGeminiAsync(
+        string executable, string configDirectory, string workingDirectory, string? credentialVariable,
+        CancellationToken cancellationToken)
+    {
+        var auth = GeminiUsageMapping.ReadAuthState(configDirectory);
+        if (auth.IsMetered)
+        {
+            return Unavailable(RuntimeConnection.UnsupportedAuthentication,
+                "Google account sign-in is required. Metered API-key and Vertex billing are not used.");
+        }
+
+        if (!auth.HasOAuthSession)
+        {
+            return Unavailable(RuntimeConnection.SignInRequired, "Sign in with Google in Gemini CLI to use Gemini.");
+        }
+
+        try
+        {
+            var probe = await RunProcessAsync(executable, [.. options.PrefixArguments, "--version",], workingDirectory,
+                credentialVariable, cancellationToken).ConfigureAwait(false);
+            if (probe.ExitCode != 0)
+            {
+                return Unavailable(RuntimeConnection.Failed, "Gemini CLI failed to respond.");
+            }
+        }
+        catch (Exception exception) when (IsMissingExecutable(exception))
+        {
+            return Unavailable(RuntimeConnection.MissingRuntime,
+                "Antigravity CLI (agy) or Gemini CLI was not found. Click ? for setup instructions, then refresh.");
+        }
+        catch (Exception exception) when (IsExecutionFailure(exception))
+        {
+            return Unavailable(RuntimeConnection.Failed, "Gemini CLI connection failed. Check the installed runtime and try again.");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Unavailable(RuntimeConnection.Failed, "Gemini CLI connection timed out.");
+        }
+
+        var accountIdentity = auth.AccountEmail ?? "google-oauth";
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"gemini\n{accountIdentity}")));
+        var now = time.GetUtcNow();
+        var usage = new RuntimeUsage(ObservationState.Unknown, null, [], true, true, now);
+        return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key,
+            auth.AccountEmail ?? "Google OAuth", ObservationState.Current, now, _defaultModels, usage, null);
+    }
+
+    private static string? FirstNonEmptyLine(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        foreach (var raw in text.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var trimmed = raw.Trim();
+            if (!string.IsNullOrWhiteSpace(trimmed))
+            {
+                return trimmed;
+            }
+        }
+
+        return null;
     }
 
     private static ProcessStartInfo CreateStartInfo(

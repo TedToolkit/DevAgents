@@ -6,9 +6,10 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 
-using DevAgents.Desktop.ViewModels;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.Views;
 
@@ -29,5 +30,15 @@ internal sealed partial class RuntimeSettingsView : UserControl
     private void CloseClicked(object? sender, RoutedEventArgs args)
     {
         CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void HelpFlyoutOpening(object? sender, EventArgs args)
+    {
+        if (sender is not FlyoutBase flyout)
+        {
+            return;
+        }
+
+        PopupCoordinator.Register(flyout);
     }
 }

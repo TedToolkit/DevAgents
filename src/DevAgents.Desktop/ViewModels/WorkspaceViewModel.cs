@@ -161,17 +161,51 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
+    [NotifyPropertyChangedFor(nameof(CanRefreshCodex))]
+    [NotifyPropertyChangedFor(nameof(CanRefreshGemini))]
     public partial bool IsRuntimeBusy { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCheckingRuntime))]
     [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
-    public partial bool IsCheckingRuntime { get; set; } = true;
+    [NotifyPropertyChangedFor(nameof(CanRefreshCodex))]
+    public partial bool IsCheckingCodex { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCheckingRuntime))]
+    [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
+    [NotifyPropertyChangedFor(nameof(CanRefreshGemini))]
+    public partial bool IsCheckingGemini { get; set; } = true;
+
+    public bool IsCheckingRuntime
+    {
+        get
+        {
+            return IsCheckingCodex || IsCheckingGemini;
+        }
+    }
 
     public bool CanRefreshRuntime
     {
         get
         {
             return !IsRuntimeBusy && !IsCheckingRuntime;
+        }
+    }
+
+    public bool CanRefreshCodex
+    {
+        get
+        {
+            return !IsRuntimeBusy && !IsCheckingCodex;
+        }
+    }
+
+    public bool CanRefreshGemini
+    {
+        get
+        {
+            return !IsRuntimeBusy && !IsCheckingGemini;
         }
     }
 
@@ -568,7 +602,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _chatGeneration++;
         var commands = new IAsyncRelayCommand[]
         {
-            CheckConnectionCommand, SignInCommand, SignInGeminiCommand, SignInRuntimeCommand,
+            CheckConnectionCommand, RefreshCodexCommand, RefreshGeminiCommand,
+            SignInCommand, SignInGeminiCommand, SignInRuntimeCommand,
             InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
             ClarifyPreparationCommand, AnalyzeIssueFromChatCommand, ApproveDecisionCommand, RejectDecisionCommand,
             RetryDecisionCommand, RefreshChatCommand,
@@ -719,9 +754,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             ConnectionStatus = Localization.Agents.ConnectionStatusFormat(
                 FormatRuntimeName(snapshot.Runtime), FormatConnectionLabel(snapshot, snapshot.Runtime));
 
-            if (snapshots.All(item => item.Connection != RuntimeConnection.Unknown))
+            if (codex.Connection != RuntimeConnection.Unknown)
             {
-                IsCheckingRuntime = false;
+                IsCheckingCodex = false;
+            }
+
+            if (gemini is null || gemini.Connection != RuntimeConnection.Unknown)
+            {
+                IsCheckingGemini = false;
             }
 
             var selectable = new List<LocalizedOption<RuntimeKind>>();
@@ -1021,7 +1061,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private async Task CheckConnectionAsync(CancellationToken cancellationToken)
     {
-        IsCheckingRuntime = true;
+        IsCheckingCodex = true;
+        IsCheckingGemini = true;
         IsRuntimeBusy = true;
         try
         {
@@ -1038,14 +1079,69 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
         finally
         {
-            IsCheckingRuntime = false;
+            IsCheckingCodex = false;
+            IsCheckingGemini = false;
+            IsRuntimeBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshCodexAsync(CancellationToken cancellationToken)
+    {
+        IsCheckingCodex = true;
+        IsRuntimeBusy = true;
+        try
+        {
+            var state = await Task.Run(() => _runtime.RefreshAsync(RuntimeKind.Codex, cancellationToken), cancellationToken)
+                .ConfigureAwait(true);
+            ApplyState(state);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The next refresh supplies current state.
+        }
+        catch (Exception exception) when (IsRuntimeCheckFailure(exception))
+        {
+            ReportRuntimeCheckFailure();
+        }
+        finally
+        {
+            IsCheckingCodex = false;
+            IsRuntimeBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshGeminiAsync(CancellationToken cancellationToken)
+    {
+        IsCheckingGemini = true;
+        IsRuntimeBusy = true;
+        try
+        {
+            var state = await Task.Run(() => _runtime.RefreshAsync(RuntimeKind.Gemini, cancellationToken), cancellationToken)
+                .ConfigureAwait(true);
+            ApplyState(state);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The next refresh supplies current state.
+        }
+        catch (Exception exception) when (IsRuntimeCheckFailure(exception))
+        {
+            GeminiAccountStatus = Localization.Agents.ConnectionFailed;
+            GeminiAccountDiagnostic = Localization.Agents.CheckFailureDiagnostic;
+        }
+        finally
+        {
+            IsCheckingGemini = false;
             IsRuntimeBusy = false;
         }
     }
 
     private void ReportRuntimeCheckFailure()
     {
-        IsCheckingRuntime = false;
+        IsCheckingCodex = false;
+        IsCheckingGemini = false;
         AccountStatus = Localization.Agents.ConnectionFailed;
         ConnectionStatus = Localization.Agents.ConnectionStatusFormat(nameof(RuntimeKind.Codex), AccountStatus);
         AccountDiagnostic = Localization.Agents.CheckFailureDiagnostic;

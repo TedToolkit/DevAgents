@@ -55,9 +55,24 @@
                                                 IsVisible="{Binding CanSignIn}" IsEnabled="{Binding !IsRuntimeBusy}" />
                                                 <Button Classes="danger" Content="{DynamicResource Loc.Agents.CancelSignIn}" Command="{Binding SignInCancelCommand}"
                                                 IsVisible="{Binding SignInCommand.IsRunning}" />
-                                                <Button Command="{Binding CheckConnectionCommand}" IsEnabled="{Binding CanRefreshRuntime}"
+                                                <Button Command="{Binding RefreshCodexCommand}" IsEnabled="{Binding CanRefreshCodex}"
                                                 ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}" AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">
                                                     <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                                                </Button>
+                                                <Button Classes="breadcrumb"
+                                                        ToolTip.Tip="{DynamicResource Loc.Agents.SetupHelpTooltip}"
+                                                        AutomationProperties.Name="{DynamicResource Loc.Agents.SetupHelpTooltip}">
+                                                    <icons:MaterialIcon Kind="HelpCircleOutline" Width="18" Height="18" />
+                                                    <Button.Flyout>
+                                                        <Flyout Placement="BottomEdgeAlignedRight" Opening="HelpFlyoutOpening">
+                                                            <Border Classes="panel" Width="340" Padding="14,12">
+                                                                <StackPanel Spacing="8">
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.CodexSetupTitle}" FontWeight="SemiBold" FontSize="14" />
+                                                                    <SelectableTextBlock Text="{DynamicResource Loc.Agents.CodexSetupSteps}" Classes="muted" TextWrapping="Wrap" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </Flyout>
+                                                    </Button.Flyout>
                                                 </Button>
                                             </StackPanel>
                                         </Grid>
@@ -68,7 +83,7 @@
                                             <Button Grid.Column="1" Content="{DynamicResource Loc.Agents.OpenBrowser}" Command="{Binding OpenSignInBrowserCommand}"
                                                     IsVisible="{Binding HasSignInUri}" />
                                         </Grid>
-                                        <StackPanel Spacing="5" IsVisible="{Binding IsCheckingRuntime}">
+                                        <StackPanel Spacing="5" IsVisible="{Binding IsCheckingCodex}">
                                             <ProgressBar IsIndeterminate="True" Height="4" HorizontalAlignment="Stretch" />
                                             <TextBlock Text="{DynamicResource Loc.Agents.CheckingRuntime}" Classes="muted" />
                                         </StackPanel>
@@ -90,14 +105,33 @@
                                                         IsVisible="{Binding CanSignInGemini}" IsEnabled="{Binding !IsRuntimeBusy}" />
                                                 <Button Classes="danger" Content="{DynamicResource Loc.Agents.CancelSignIn}" Command="{Binding SignInGeminiCancelCommand}"
                                                         IsVisible="{Binding SignInGeminiCommand.IsRunning}" />
-                                                <Button Command="{Binding CheckConnectionCommand}" IsEnabled="{Binding CanRefreshRuntime}"
+                                                <Button Command="{Binding RefreshGeminiCommand}" IsEnabled="{Binding CanRefreshGemini}"
                                                         ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}" AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">
                                                     <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                                                </Button>
+                                                <Button Classes="breadcrumb"
+                                                        ToolTip.Tip="{DynamicResource Loc.Agents.SetupHelpTooltip}"
+                                                        AutomationProperties.Name="{DynamicResource Loc.Agents.SetupHelpTooltip}">
+                                                    <icons:MaterialIcon Kind="HelpCircleOutline" Width="18" Height="18" />
+                                                    <Button.Flyout>
+                                                        <Flyout Placement="BottomEdgeAlignedRight" Opening="HelpFlyoutOpening">
+                                                            <Border Classes="panel" Width="360" Padding="14,12">
+                                                                <StackPanel Spacing="8">
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.GeminiSetupTitle}" FontWeight="SemiBold" FontSize="14" />
+                                                                    <SelectableTextBlock Text="{DynamicResource Loc.Agents.GeminiSetupSteps}" Classes="muted" TextWrapping="Wrap" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </Flyout>
+                                                    </Button.Flyout>
                                                 </Button>
                                             </StackPanel>
                                         </Grid>
                                         <TextBlock Text="{Binding GeminiAccountDiagnostic}" Classes="muted" TextWrapping="Wrap"
                                                    IsVisible="{Binding HasGeminiAccountDiagnostic}" />
+                                        <StackPanel Spacing="5" IsVisible="{Binding IsCheckingGemini}">
+                                            <ProgressBar IsIndeterminate="True" Height="4" HorizontalAlignment="Stretch" />
+                                            <TextBlock Text="{DynamicResource Loc.Agents.CheckingRuntime}" Classes="muted" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
                                 <Border Classes="panel" Padding="16,12">
@@ -107,7 +141,24 @@
                                                 <controls:RuntimeBrandLogo Runtime="ClaudeCode" Width="21" Height="21" />
                                             </Border>
                                             <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Agents.ClaudeCode}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{DynamicResource Loc.Common.Unavailable}" Classes="muted" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource Loc.Common.Unavailable}" Classes="muted" VerticalAlignment="Center" />
+                                                <Button Classes="breadcrumb"
+                                                        ToolTip.Tip="{DynamicResource Loc.Agents.SetupHelpTooltip}"
+                                                        AutomationProperties.Name="{DynamicResource Loc.Agents.SetupHelpTooltip}">
+                                                    <icons:MaterialIcon Kind="HelpCircleOutline" Width="18" Height="18" />
+                                                    <Button.Flyout>
+                                                        <Flyout Placement="BottomEdgeAlignedRight" Opening="HelpFlyoutOpening">
+                                                            <Border Classes="panel" Width="320" Padding="14,12">
+                                                                <StackPanel Spacing="8">
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.ClaudeSetupTitle}" FontWeight="SemiBold" FontSize="14" />
+                                                                    <SelectableTextBlock Text="{DynamicResource Loc.Agents.ClaudeSetupSteps}" Classes="muted" TextWrapping="Wrap" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </Flyout>
+                                                    </Button.Flyout>
+                                                </Button>
+                                            </StackPanel>
                                         </Grid>
                                     </StackPanel>
                                 </Border>

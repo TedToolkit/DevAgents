@@ -467,75 +467,77 @@
                     </Grid>
                     <Button.Flyout>
                         <Flyout Placement="TopEdgeAlignedRight" Opening="UsageFlyoutOpening">
-                            <StackPanel Width="290" Spacing="12" Margin="4,2">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                    <TextBlock Text="{DynamicResource Loc.StatusBar.UsageTitle}"
-                                               FontSize="13" Foreground="{DynamicResource PrototypeMutedTextBrush}"
-                                               VerticalAlignment="Center" />
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                                        <Button Classes="breadcrumb" Command="{Binding CheckConnectionCommand}"
-                                                IsEnabled="{Binding CanRefreshRuntime}"
-                                                ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
-                                                AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}"
-                                                Padding="4">
-                                            <icons:MaterialIcon Kind="Refresh" Width="15" Height="15" />
-                                        </Button>
-                                        <Button Classes="breadcrumb" Click="OpenSettingsFromUsageFlyout"
-                                                ToolTip.Tip="{DynamicResource Loc.StatusBar.OpenAgentSettings}"
-                                                AutomationProperties.Name="{DynamicResource Loc.StatusBar.OpenAgentSettings}"
-                                                Padding="4">
-                                            <icons:MaterialIcon Kind="CogOutline" Width="15" Height="15" />
-                                        </Button>
-                                    </StackPanel>
-                                </Grid>
-                                <ItemsControl ItemsSource="{Binding UsagePopupSections}" IsVisible="{Binding HasUsagePopupSections}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="models:RuntimeUsagePopupSection">
-                                            <StackPanel Spacing="6" Margin="0,2,0,10">
-                                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                    <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="14" Height="14" VerticalAlignment="Center" />
-                                                    <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
-                                                               Foreground="{DynamicResource PrototypeHeadingBrush}" VerticalAlignment="Center" />
+                            <Border Classes="panel" Width="300" Padding="14,12">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Text="{DynamicResource Loc.StatusBar.UsageTitle}"
+                                                   FontSize="13" Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                            <Button Classes="breadcrumb" Command="{Binding CheckConnectionCommand}"
+                                                    IsEnabled="{Binding CanRefreshRuntime}"
+                                                    ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
+                                                    AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}"
+                                                    Padding="4">
+                                                <icons:MaterialIcon Kind="Refresh" Width="15" Height="15" />
+                                            </Button>
+                                            <Button Classes="breadcrumb" Click="OpenSettingsFromUsageFlyout"
+                                                    ToolTip.Tip="{DynamicResource Loc.StatusBar.OpenAgentSettings}"
+                                                    AutomationProperties.Name="{DynamicResource Loc.StatusBar.OpenAgentSettings}"
+                                                    Padding="4">
+                                                <icons:MaterialIcon Kind="CogOutline" Width="15" Height="15" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding UsagePopupSections}" IsVisible="{Binding HasUsagePopupSections}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:RuntimeUsagePopupSection">
+                                                <StackPanel Spacing="6" Margin="0,2,0,10">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                        <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="14" Height="14" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource PrototypeHeadingBrush}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasRows}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:RuntimeUsagePopupRow">
+                                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,3,0,5">
+                                                                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding Label}" FontSize="13"
+                                                                                   Foreground="{DynamicResource PrototypeSecondaryTextBrush}" />
+                                                                        <TextBlock Text="{Binding ResetLabel}" IsVisible="{Binding HasResetLabel}"
+                                                                                   FontSize="12" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
+                                                                    </StackPanel>
+                                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                                                                        <TextBlock Text="{Binding RemainingLabel}" FontSize="13"
+                                                                                   Foreground="{DynamicResource PrototypeSecondaryTextBrush}"
+                                                                                   VerticalAlignment="Center" />
+                                                                        <controls:UsageRing Width="18" Height="18"
+                                                                                            StrokeThickness="2.2"
+                                                                                            IsSplit="False"
+                                                                                            IsConnected="True"
+                                                                                            PrimaryPercent="{Binding RemainingPercent}"
+                                                                                            IsStale="{Binding IsStale}"
+                                                                                            IsExhausted="{Binding IsExhausted}"
+                                                                                            VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock Text="{Binding EmptyMessage}" IsVisible="{Binding HasEmptyMessage}"
+                                                               Classes="muted" TextWrapping="Wrap" />
                                                 </StackPanel>
-                                                <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasRows}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate x:DataType="models:RuntimeUsagePopupRow">
-                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,3,0,5">
-                                                                <StackPanel Spacing="2" VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding Label}" FontSize="13"
-                                                                               Foreground="{DynamicResource PrototypeSecondaryTextBrush}" />
-                                                                    <TextBlock Text="{Binding ResetLabel}" IsVisible="{Binding HasResetLabel}"
-                                                                               FontSize="12" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
-                                                                </StackPanel>
-                                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                                                                    <TextBlock Text="{Binding RemainingLabel}" FontSize="13"
-                                                                               Foreground="{DynamicResource PrototypeSecondaryTextBrush}"
-                                                                               VerticalAlignment="Center" />
-                                                                    <controls:UsageRing Width="18" Height="18"
-                                                                                        StrokeThickness="2.2"
-                                                                                        IsSplit="False"
-                                                                                        IsConnected="True"
-                                                                                        PrimaryPercent="{Binding RemainingPercent}"
-                                                                                        IsStale="{Binding IsStale}"
-                                                                                        IsExhausted="{Binding IsExhausted}"
-                                                                                        VerticalAlignment="Center" />
-                                                                </StackPanel>
-                                                            </Grid>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                                <TextBlock Text="{Binding EmptyMessage}" IsVisible="{Binding HasEmptyMessage}"
-                                                           Classes="muted" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <StackPanel Spacing="8" IsVisible="{Binding !HasUsagePopupSections}">
-                                    <TextBlock Text="{DynamicResource Loc.StatusBar.NoConnectedRuntimes}" Classes="muted" TextWrapping="Wrap" />
-                                    <Button Content="{DynamicResource Loc.StatusBar.OpenAgentSettings}"
-                                            Click="OpenSettingsFromUsageFlyout" HorizontalAlignment="Left" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel Spacing="8" IsVisible="{Binding !HasUsagePopupSections}">
+                                        <TextBlock Text="{DynamicResource Loc.StatusBar.NoConnectedRuntimes}" Classes="muted" TextWrapping="Wrap" />
+                                        <Button Content="{DynamicResource Loc.StatusBar.OpenAgentSettings}"
+                                                Click="OpenSettingsFromUsageFlyout" HorizontalAlignment="Left" />
+                                    </StackPanel>
                                 </StackPanel>
-                            </StackPanel>
+                            </Border>
                         </Flyout>
                     </Button.Flyout>
                 </Button>

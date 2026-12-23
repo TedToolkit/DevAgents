@@ -208,7 +208,14 @@
     "DailyLimit": "1日の上限",
     "WeeklyLimit": "週間上限",
     "PercentLeft": "残り {{percent}}%",
-    "ResetsIn": "{{duration}}後にリセット"
+    "ResetsIn": "{{duration}}後にリセット",
+    "SetupHelpTooltip": "セットアップ手順",
+    "CodexSetupTitle": "Codex セットアップ",
+    "CodexSetupSteps": "1. Install the official Codex app or CLI and sign in with your ChatGPT subscription.\n2. DevAgents automatically detects Codex (including Windows Store installs).\n3. Optional: set DEVAGENTS_CODEX_EXECUTABLE to a custom codex binary path, then click Refresh.",
+    "GeminiSetupTitle": "Gemini (Antigravity CLI) セットアップ",
+    "GeminiSetupSteps": "1. Install Antigravity CLI (agy):\n   Windows PowerShell: irm https://antigravity.google/cli/install.ps1 | iex\n   macOS / Linux: curl -fsSL https://antigravity.google/cli/install.sh | bash\n2. Sign in with Google: agy shares your Antigravity App login automatically, or run \u0007gy login in a terminal.\n3. Optional: @google/gemini-cli is also supported, or set DEVAGENTS_GEMINI_EXECUTABLE, then click Refresh.",
+    "ClaudeSetupTitle": "Claude Code セットアップ",
+    "ClaudeSetupSteps": "Claude Code runtime integration is planned for a future update. Stay tuned."
   },
   "EngineeringTools": {
     "Tab": "エンジニアリングツール",
