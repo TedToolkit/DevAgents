@@ -19,9 +19,11 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Application.Agents;
 
 [Singleton]
-public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService settings,
+public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, RuntimeService settings,
     ILogger<AgentWorkflow> logger) : IAgentService
 {
+    private readonly Dictionary<RuntimeKind, IAgentRuntime> _runtimes = runtimes.ToDictionary(item => item.Kind);
+
     private readonly Channel<bool> _interactiveSlot = CreateInteractiveSlot();
 
     public bool InteractiveBusy
@@ -81,15 +83,21 @@ public sealed partial class AgentWorkflow(IAgentRuntime runtime, RuntimeService 
     private async Task<AgentRunResult> RunAsync(string fullPath, string prompt, IProgress<AgentRunEvent>? progress,
         JsonElement? outputSchema, string? credentialVariable, CancellationToken cancellationToken)
     {
-        LogAnalysisStarted(runtime.Kind);
+        var preferredRuntime = settings.State.Preference.Runtime;
+        LogAnalysisStarted(preferredRuntime);
         try
         {
             var request = await settings.PrepareRunAsync(fullPath, prompt, outputSchema, credentialVariable, cancellationToken)
                 .ConfigureAwait(false);
+            if (!_runtimes.TryGetValue(request.Preference.Runtime, out var runtime))
+            {
+                throw new InvalidOperationException($"Runtime {request.Preference.Runtime} is unavailable.");
+            }
+
             var result = await runtime.RunReadOnlyAsync(request, progress, cancellationToken).ConfigureAwait(false);
             if (result.Status == AgentRunStatus.UsageLimited)
             {
-                await settings.RecordUsageLimitAsync(request.AccountKey).ConfigureAwait(false);
+                await settings.RecordUsageLimitAsync(request.Preference.Runtime, request.AccountKey).ConfigureAwait(false);
             }
 
             LogAnalysisFinished((result.Status is AgentRunStatus.Completed or AgentRunStatus.Canceled) && !result.IsPartial

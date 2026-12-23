@@ -41,7 +41,6 @@
             </ItemsControl>
             <TextBox x:Name="IssueSearchBox" Classes="composerInput" Text="{Binding IssueQueryText, Mode=OneWay}" Grid.Column="1" MinWidth="105" VerticalAlignment="Center"
                      PlaceholderText="{DynamicResource Loc.Issues.SearchQueryPlaceholder}"
-                     ToolTip.Tip="{DynamicResource Loc.Issues.SearchHelp}"
                      TextChanged="QueryTextChanged" GotFocus="QueryFocused" LostFocus="QueryLostFocus" />
             </Grid>
             <ListBox x:Name="QuerySuggestions" Classes="issueFilterOptions" IsVisible="False" MaxHeight="165"

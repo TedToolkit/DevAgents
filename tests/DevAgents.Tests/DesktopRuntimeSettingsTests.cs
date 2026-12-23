@@ -42,11 +42,10 @@ internal sealed class DesktopRuntimeSettingsTests
             var monitor = model.MonitorAsync(monitorCancellation.Token);
             try
             {
-                var tabs = settings.FindControl<TabControl>("SettingsTabs")!;
                 await Assert.That(model.IsCheckingRuntime).IsTrue();
                 await Assert.That(model.CanRefreshRuntime).IsFalse();
-                await Assert.That(settings.FindControl<TextBlock>("CodexAccountStatus")!.Text).IsEqualTo("Checking Codex...");
-                tabs.SelectedIndex = 1;
+                await Assert.That(model.AccountStatus).IsEqualTo("Checking Codex...");
+                settings.SelectGeneral();
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(settings.FindControl<TextBlock>("PassengerAvailability")!.Text).IsEqualTo("Available");
 
@@ -62,9 +61,9 @@ internal sealed class DesktopRuntimeSettingsTests
                 };
                 gate.SetResult();
                 await updated.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
-                tabs.SelectedIndex = 0;
+                settings.SelectAi();
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(settings.FindControl<TextBlock>("CodexAccountStatus")!.Text).IsEqualTo("Connected · test");
+                await Assert.That(model.AccountStatus).IsEqualTo("Connected · test");
                 await Assert.That(model.CanRefreshRuntime).IsTrue();
                 await Assert.That(model.ModelOptions.Count).IsEqualTo(2);
                 await Assert.That(model.PassengerStatus).IsEqualTo("Available");
@@ -102,7 +101,7 @@ internal sealed class DesktopRuntimeSettingsTests
                 await Assert.That(workspace.State.Connections.Single().DisplayName).IsEqualTo("Renamed");
                 Dispatcher.UIThread.RunJobs();
                 var remove = connections.GetVisualDescendants().OfType<Button>()
-                    .Single(button => Equals(button.Content, "Remove") && button.IsEffectivelyVisible);
+                    .Single(button => button.Name == "RemoveConnectionButton" && button.IsEffectivelyVisible);
                 remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 var confirmation = window.OwnedWindows.OfType<ConfirmationDialog>().Single();

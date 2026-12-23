@@ -14,4 +14,6 @@ public enum RuntimeKind
     ClaudeCode = 1,
 
     Antigravity = 2,
+
+    Gemini = 3,
 }

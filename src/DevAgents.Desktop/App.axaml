@@ -45,6 +45,8 @@
                     <SolidColorBrush x:Key="PrototypeSuccessDeepBrush" Color="#30684B" />
                     <SolidColorBrush x:Key="PrototypeSuccessSurfaceBrush" Color="#E3EDE8" />
                     <SolidColorBrush x:Key="PrototypeSuccessBadgeBrush" Color="#E5F1EA" />
+                    <SolidColorBrush x:Key="PrototypeTextSelectionBrush" Color="#BBD6FE" />
+                    <SolidColorBrush x:Key="PrototypeTextSelectionForegroundBrush" Color="#111827" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="PrototypePanelBrush" Color="#222936" />
@@ -84,6 +86,8 @@
                     <SolidColorBrush x:Key="PrototypeSuccessDeepBrush" Color="#9DDCB7" />
                     <SolidColorBrush x:Key="PrototypeSuccessSurfaceBrush" Color="#2D493D" />
                     <SolidColorBrush x:Key="PrototypeSuccessBadgeBrush" Color="#2D493D" />
+                    <SolidColorBrush x:Key="PrototypeTextSelectionBrush" Color="#2E5AA8" />
+                    <SolidColorBrush x:Key="PrototypeTextSelectionForegroundBrush" Color="#FFFFFF" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
@@ -100,6 +104,14 @@
         </Style>
         <Style Selector="FlyoutPresenter, MenuFlyoutPresenter">
             <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="SelectionBrush" Value="{DynamicResource PrototypeTextSelectionBrush}" />
+            <Setter Property="SelectionForegroundBrush" Value="{DynamicResource PrototypeTextSelectionForegroundBrush}" />
+        </Style>
+        <Style Selector="SelectableTextBlock">
+            <Setter Property="SelectionBrush" Value="{DynamicResource PrototypeTextSelectionBrush}" />
+            <Setter Property="SelectionForegroundBrush" Value="{DynamicResource PrototypeTextSelectionForegroundBrush}" />
         </Style>
         <Style Selector="ListBox.issueFilterOptions ListBoxItem, MenuItem.issueFilterMenuItem">
             <Setter Property="MinHeight" Value="25" />

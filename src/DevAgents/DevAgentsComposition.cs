@@ -22,25 +22,29 @@ internal static class DevAgentsComposition
     public static ServiceProvider CreateDefault()
     {
         var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE");
+        var geminiExecutable = Environment.GetEnvironmentVariable("DEVAGENTS_GEMINI_EXECUTABLE");
         var clientId = Environment.GetEnvironmentVariable("DEVAGENTS_GITHUB_OAUTH_CLIENT_ID");
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents");
         return Create(
             new CodexRuntimeOptions(executable),
             new RuntimePreferenceStoreOptions(Path.Combine(root, "runtime.json")),
             appearance: new AppearancePreferenceStoreOptions(Path.Combine(root, "appearance.json")),
-            githubAuth: new(string.IsNullOrWhiteSpace(clientId) ? GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID : clientId.Trim()));
+            githubAuth: new(string.IsNullOrWhiteSpace(clientId) ? GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID : clientId.Trim()),
+            gemini: new GeminiRuntimeOptions(geminiExecutable));
     }
 
     public static ServiceProvider Create(
         CodexRuntimeOptions runtime,
         RuntimePreferenceStoreOptions preferences,
         TimeProvider? time = null,
-        AppearancePreferenceStoreOptions? appearance = null, GitHubDeviceAuthOptions? githubAuth = null)
+        AppearancePreferenceStoreOptions? appearance = null, GitHubDeviceAuthOptions? githubAuth = null,
+        GeminiRuntimeOptions? gemini = null)
     {
         var appearanceOptions = appearance ?? new(
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!, "appearance.json"));
         var services = new ServiceCollection();
         services.AddSingleton(runtime);
+        services.AddSingleton(gemini ?? new());
         services.AddSingleton(preferences);
         services.AddSingleton(appearanceOptions);
         services.AddSingleton(githubAuth ?? new(GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID));

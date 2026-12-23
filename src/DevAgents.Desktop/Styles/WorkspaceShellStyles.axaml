@@ -58,6 +58,18 @@
         <Style Selector="Button.breadcrumb:pointerover, Button.issueMetadata:pointerover, Button.queryChip:pointerover">
             <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
         </Style>
+        <Style Selector="Button.usageIndicator">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="Button.usageIndicator:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+        </Style>
         <Style Selector="Button.breadcrumb.clearAction">
             <Setter Property="Foreground" Value="{DynamicResource PrototypeMutedTextBrush}" />
         </Style>
@@ -202,5 +214,31 @@
             <Setter Property="Transitions">
                 <Transitions />
             </Setter>
+        </Style>
+        <Style Selector="Button.addListRow">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,9" />
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeAccentTextBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.addListRow:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+        </Style>
+        <Style Selector="Border.codeBlock">
+            <Setter Property="Background" Value="{DynamicResource PrototypeInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="Border.codeBlockHeader">
+            <Setter Property="Background" Value="{DynamicResource PrototypeRaisedSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="10,5" />
         </Style>
 </Styles>

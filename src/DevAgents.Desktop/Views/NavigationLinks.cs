@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Runtime.InteropServices;
+
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 
@@ -16,6 +18,33 @@ internal static class NavigationLinks
     {
         return repository is not null && TopLevel.GetTopLevel(anchor) is { } top
             ? top.Launcher.LaunchUriAsync(repository) : Task.CompletedTask;
+    }
+
+    public static async Task OpenExternalUrlAsync(Control anchor, string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return;
+        }
+
+        await OpenExternalUriAsync(anchor, uri).ConfigureAwait(true);
+    }
+
+    public static async Task OpenExternalUriAsync(Control anchor, Uri? uri)
+    {
+        if (uri is null || TopLevel.GetTopLevel(anchor) is not { } top)
+        {
+            return;
+        }
+
+        try
+        {
+            await top.Launcher.LaunchUriAsync(uri).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is ExternalException or InvalidOperationException or NotSupportedException)
+        {
+            // Ignore launcher unavailability; the visible link remains accessible.
+        }
     }
 
     public static async Task OpenFolderAsync(Control anchor, string? directory)

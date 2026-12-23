@@ -62,8 +62,7 @@ internal sealed class DesktopAppearanceTests
 
                 try
                 {
-                    var tabs = settings.FindControl<TabControl>("SettingsTabs")!;
-                    tabs.SelectedIndex = 2;
+                    settings.SelectGeneral();
                     Dispatcher.UIThread.RunJobs();
 
                     var languageSelector = settings.FindControl<ComboBox>("LanguageSelector")!;
@@ -72,8 +71,8 @@ internal sealed class DesktopAppearanceTests
                     await Assert.That(themeSelector.ItemCount).IsEqualTo(3);
                     await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("Search issues");
 
-                    var appearanceTab = (TabItem)tabs.Items[2]!;
-                    var appearanceTexts = ((Control)appearanceTab.Content!).GetVisualDescendants()
+                    var generalPanel = settings.FindControl<Control>("GeneralPanel")!;
+                    var appearanceTexts = generalPanel.GetVisualDescendants()
                         .OfType<TextBlock>()
                         .Select(text => text.Text)
                         .ToArray();

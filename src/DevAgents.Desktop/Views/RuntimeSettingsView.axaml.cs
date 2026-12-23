@@ -6,8 +6,11 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
@@ -19,15 +22,117 @@ internal sealed partial class RuntimeSettingsView : UserControl
     public RuntimeSettingsView()
     {
         InitializeComponent();
+        if (!OperatingSystem.IsWindows())
+        {
+            GeminiQuickInstallBlock.Label = "macOS / Linux";
+            GeminiQuickInstallBlock.Command = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
+        }
+
+        SelectGeneral();
+    }
+
+    public void SelectGeneral()
+    {
+        SelectSection(RuntimeSettingsSection.General);
+    }
+
+    public void SelectAi()
+    {
+        SelectSection(RuntimeSettingsSection.Ai);
     }
 
     public void SelectConnections()
     {
-        SettingsTabs.SelectedItem = ConnectionsTab;
+        SelectSection(RuntimeSettingsSection.Connections);
+    }
+
+    public void SelectSection(RuntimeSettingsSection section)
+    {
+        var (panel, activeNav) = section switch
+        {
+            RuntimeSettingsSection.Ai => ((Control)AiPanel, AiNavButton),
+            RuntimeSettingsSection.Connections => (ConnectionsPanel, ConnectionsNavButton),
+            _ => (GeneralPanel, GeneralNavButton),
+        };
+        ShowSection(panel, activeNav);
+    }
+
+    private void ShowSection(Control panel, Button activeNav)
+    {
+        GeneralPanel.IsVisible = ReferenceEquals(panel, GeneralPanel);
+        AiPanel.IsVisible = ReferenceEquals(panel, AiPanel);
+        ConnectionsPanel.IsVisible = ReferenceEquals(panel, ConnectionsPanel);
+
+        GeneralNavButton.Classes.Set("active", ReferenceEquals(activeNav, GeneralNavButton));
+        AiNavButton.Classes.Set("active", ReferenceEquals(activeNav, AiNavButton));
+        ConnectionsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ConnectionsNavButton));
+    }
+
+    private void GeneralNavClicked(object? sender, RoutedEventArgs args)
+    {
+        SelectGeneral();
+    }
+
+    private void AiNavClicked(object? sender, RoutedEventArgs args)
+    {
+        SelectAi();
+    }
+
+    private void ConnectionsNavClicked(object? sender, RoutedEventArgs args)
+    {
+        SelectConnections();
     }
 
     private void CloseClicked(object? sender, RoutedEventArgs args)
     {
         CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void PopupFlyoutOpening(object? sender, EventArgs args)
+    {
+        if (sender is not FlyoutBase flyout)
+        {
+            return;
+        }
+
+        PopupCoordinator.Register(flyout);
+    }
+
+    private void CloseConnectAiFlyout(object? sender, RoutedEventArgs args)
+    {
+        ConnectAiButton.Flyout?.Hide();
+    }
+
+    private async void OpenDocsClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { Tag: string url, })
+        {
+            return;
+        }
+
+        await NavigationLinks.OpenExternalUrlAsync(this, url).ConfigureAwait(true);
+    }
+
+    private async void RemoveAiClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not Button { DataContext: ConnectedAiItem item, }
+            || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var request = new ConfirmationRequest(
+            Localization.Agents.RemoveConfirmationTitle,
+            Localization.Agents.RemoveConfirmationMessage(item.DisplayName, item.Subtitle),
+            Localization.Connection.Remove,
+            Localization.Connection.CancelEditor,
+            true);
+        if (!await ConfirmationDialog.ConfirmAsync(owner, request).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        await viewModel.RemoveAiProfileAsync(item.ProfileId).ConfigureAwait(true);
     }
 }

@@ -394,10 +394,10 @@
                 </SplitView.Content>
             </SplitView>
         </Grid>
-        <Border Grid.Row="1" IsVisible="{Binding Browser.IsOpen}" Background="{DynamicResource PrototypeFooterBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
-                BorderThickness="0,1,0,0" Padding="15,7">
+        <Border Grid.Row="1" Background="{DynamicResource PrototypeFooterBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                BorderThickness="0,1,0,0" Padding="12,2">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding Browser.IsOpen}">
                     <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.StatusBar.BacklogTasks}">
                         <icons:MaterialIcon Kind="InboxOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
                     </StackPanel>
@@ -429,25 +429,184 @@
                         <icons:MaterialIcon Kind="CloseCircleOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
                     </StackPanel>
                 </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="9">
-                    <Button Classes="breadcrumb" Command="{Binding TogglePendingDecisionsCommand}"
-                            ToolTip.Tip="{DynamicResource Loc.Chat.PendingDecisions}" AutomationProperties.Name="{DynamicResource Loc.Chat.PendingDecisions}">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="16" Height="16" />
-                            <TextBlock Text="{Binding PendingDecisionCount}" FontSize="12" />
-                        </StackPanel>
-                    </Button>
-                    <Button Classes="breadcrumb" Click="OpenSettings" ToolTip.Tip="{Binding UsageTooltip}" AutomationProperties.Name="{DynamicResource Loc.StatusBar.SubscriptionUsage}">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <icons:MaterialIcon Kind="Gauge" Width="16" Height="16" />
-                            <TextBlock Text="{Binding UsageStatus}" FontSize="12" />
-                        </StackPanel>
-                    </Button>
-                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" ToolTip.Tip="{Binding RunStatus}">
-                        <icons:MaterialIcon Kind="RobotOutline" Width="16" Height="16" />
-                    </StackPanel>
-                    <icons:MaterialIcon Kind="Monitor" Width="15" Height="15" Foreground="{DynamicResource PrototypeMutedTextBrush}" ToolTip.Tip="{DynamicResource Loc.StatusBar.LocalRuntime}" />
-                </StackPanel>
+                <Button x:Name="RuntimeUsageButton" Grid.Column="2" Classes="breadcrumb usageIndicator"
+                        IsVisible="{Binding HasConnectedRuntimeIndicators}"
+                        AutomationProperties.Name="{DynamicResource Loc.StatusBar.SubscriptionUsage}"
+                        VerticalAlignment="Center">
+                    <Grid Height="24">
+                        <ItemsControl x:Name="RuntimeUsageBar"
+                                      ItemsSource="{Binding RuntimeUsageIndicatorGroups}"
+                                      VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:RuntimeStatusGroup">
+                                    <Panel>
+                                        <Panel IsVisible="{Binding IsSingleRing}">
+                                            <Grid Width="22" Height="22" VerticalAlignment="Center" UseLayoutRounding="False"
+                                                  DataContext="{Binding SingleRing}"
+                                                  x:DataType="models:RuntimeStatusItem">
+                                                <controls:UsageRing Width="22" Height="22"
+                                                                    IsVisible="{Binding !IsLoading}"
+                                                                    IsSplit="{Binding IsSplit}"
+                                                                    PrimaryPercent="{Binding PrimaryPercent}"
+                                                                    SecondaryPercent="{Binding SecondaryPercent}"
+                                                                    IsConnected="{Binding IsConnected}"
+                                                                    IsStale="{Binding IsStale}"
+                                                                    IsExhausted="{Binding IsExhausted}"
+                                                                    StrokeThickness="2.0" />
+                                                <suki:CircleProgressBar Width="22" Height="22" StrokeWidth="2.0"
+                                                                        IsIndeterminate="True"
+                                                                        IsVisible="{Binding IsLoading}" />
+                                                <controls:RuntimeBrandLogo Runtime="{Binding Runtime}"
+                                                                           Width="14" Height="14"
+                                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Panel>
+                                        <Border IsVisible="{Binding IsMultiRing}"
+                                                Background="{DynamicResource PrototypeInsetBrush}"
+                                                BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="12"
+                                                Padding="3,1"
+                                                VerticalAlignment="Center">
+                                            <ItemsControl ItemsSource="{Binding Rings}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" Spacing="3" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:RuntimeStatusItem">
+                                                        <Grid Width="20" Height="20" VerticalAlignment="Center" UseLayoutRounding="False">
+                                                            <controls:UsageRing Width="20" Height="20"
+                                                                                IsVisible="{Binding !IsLoading}"
+                                                                                IsSplit="{Binding IsSplit}"
+                                                                                PrimaryPercent="{Binding PrimaryPercent}"
+                                                                                SecondaryPercent="{Binding SecondaryPercent}"
+                                                                                IsConnected="{Binding IsConnected}"
+                                                                                IsStale="{Binding IsStale}"
+                                                                                IsExhausted="{Binding IsExhausted}"
+                                                                                StrokeThickness="1.9" />
+                                                            <suki:CircleProgressBar Width="20" Height="20" StrokeWidth="1.9"
+                                                                                    IsIndeterminate="True"
+                                                                                    IsVisible="{Binding IsLoading}" />
+                                                            <controls:RuntimeBrandLogo Runtime="{Binding Runtime}"
+                                                                                       Width="12" Height="12"
+                                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Border>
+                                    </Panel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                    <Button.Flyout>
+                        <Flyout Placement="TopEdgeAlignedRight" Opening="UsageFlyoutOpening">
+                            <Border Classes="panel" Width="360" Padding="14,12">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Text="{DynamicResource Loc.StatusBar.UsageTitle}"
+                                                   FontSize="13" Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                            <Button Classes="breadcrumb" Command="{Binding CheckConnectionCommand}"
+                                                    IsEnabled="{Binding CanRefreshRuntime}"
+                                                    ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
+                                                    AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}"
+                                                    Padding="4">
+                                                <icons:MaterialIcon Kind="Refresh" Width="15" Height="15" />
+                                            </Button>
+                                            <Button Classes="breadcrumb" Click="OpenSettingsFromUsageFlyout"
+                                                    ToolTip.Tip="{DynamicResource Loc.StatusBar.OpenAgentSettings}"
+                                                    AutomationProperties.Name="{DynamicResource Loc.StatusBar.OpenAgentSettings}"
+                                                    Padding="4">
+                                                <icons:MaterialIcon Kind="CogOutline" Width="15" Height="15" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding UsagePopupSections}" IsVisible="{Binding HasUsagePopupSections}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:RuntimeUsagePopupSection">
+                                                <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}"
+                                                        BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                                                        BorderThickness="1" CornerRadius="8" Padding="11,9" Margin="0,0,0,8">
+                                                    <StackPanel Spacing="8">
+                                                        <!-- Level 1: Software / Account Header -->
+                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                            <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="16" Height="16"
+                                                                                       VerticalAlignment="Center" />
+                                                            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource PrototypeHeadingBrush}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding AccountSubtitle}" IsVisible="{Binding HasAccountSubtitle}"
+                                                                           Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <Separator IsVisible="{Binding HasGroups}" />
+                                                        <!-- Level 2: Quota / Billing Pools -->
+                                                        <ItemsControl ItemsSource="{Binding Groups}" IsVisible="{Binding HasGroups}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="models:RuntimeUsagePopupGroup">
+                                                                    <StackPanel Spacing="4" Margin="0,0,0,6">
+                                                                        <TextBlock Text="{Binding Title}" IsVisible="{Binding HasTitle}"
+                                                                                   FontSize="12" FontWeight="SemiBold"
+                                                                                   Foreground="{DynamicResource PrototypeDetailTextBrush}"
+                                                                                   Margin="0,2,0,2" />
+                                                                        <ItemsControl ItemsSource="{Binding Rows}">
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate x:DataType="models:RuntimeUsagePopupRow">
+                                                                                    <Grid ColumnDefinitions="86,*,Auto" ColumnSpacing="8" Margin="0,3,0,3">
+                                                                                        <TextBlock Text="{Binding Label}" FontSize="12.5"
+                                                                                                   Foreground="{DynamicResource PrototypeSecondaryTextBrush}"
+                                                                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                                                        <TextBlock Grid.Column="1" Text="{Binding ResetLabel}" IsVisible="{Binding HasResetLabel}"
+                                                                                                   FontSize="11.5" Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                                                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                                                                            <TextBlock Text="{Binding RemainingLabel}" MinWidth="54" TextAlignment="Right"
+                                                                                                       FontSize="12.5"
+                                                                                                       Foreground="{DynamicResource PrototypeSecondaryTextBrush}"
+                                                                                                       VerticalAlignment="Center" />
+                                                                                            <controls:UsageRing Width="17" Height="17"
+                                                                                                                StrokeThickness="2.1"
+                                                                                                                IsSplit="False"
+                                                                                                                IsConnected="True"
+                                                                                                                PrimaryPercent="{Binding RemainingPercent}"
+                                                                                                                IsStale="{Binding IsStale}"
+                                                                                                                IsExhausted="{Binding IsExhausted}"
+                                                                                                                VerticalAlignment="Center" />
+                                                                                        </StackPanel>
+                                                                                    </Grid>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                    </StackPanel>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <TextBlock Text="{Binding EmptyMessage}" IsVisible="{Binding HasEmptyMessage}"
+                                                                   Classes="muted" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{DynamicResource Loc.StatusBar.NoConnectedRuntimes}"
+                                               IsVisible="{Binding !HasUsagePopupSections}"
+                                               Classes="muted" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
             </Grid>
         </Border>
     </Grid>

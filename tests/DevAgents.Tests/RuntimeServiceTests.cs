@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Runtimes;
 
 namespace DevAgents.Tests;
 
@@ -143,6 +144,154 @@ internal sealed class RuntimeServiceTests
         fixture.Snapshot = RuntimeFixture.Available();
         state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(state.CanRunManually).IsTrue();
+    }
+
+    /// <summary>Discovers multiple registered runtimes and switches active preference cleanly between them.</summary>
+    [Test]
+    public async Task MultipleRuntimesRefreshAndSwitchPreferenceAsync()
+    {
+        var codex = new RuntimeFixture();
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini);
+        using var service = codex.CreateService(extraRuntimes: [gemini,]);
+
+        var initial = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(initial.AllRuntimes.Count).IsEqualTo(2);
+        await Assert.That(initial.Snapshot.Runtime).IsEqualTo(RuntimeKind.Codex);
+
+        var switched = await service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Gemini, "gemini-2.5-pro"), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(switched.Snapshot.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(switched.CanRunManually).IsTrue();
+        await Assert.That(switched.AllRuntimes.Select(item => item.Runtime)).Contains(RuntimeKind.Codex);
+        await Assert.That(switched.AllRuntimes.Select(item => item.Runtime)).Contains(RuntimeKind.Gemini);
+    }
+
+    [Test]
+    public async Task RefreshPublishesEachRuntimeAsItCompletesAsync()
+    {
+        var fixture = new RuntimeFixture();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini, gate);
+        using var service = fixture.CreateService(extraRuntimes: [gemini,]);
+
+        var firstReady = new TaskCompletionSource<RuntimeSettingsState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.Changed += (_, args) =>
+        {
+            var codex = args.State.AllRuntimes.FirstOrDefault(item => item.Runtime == RuntimeKind.Codex);
+            var gem = args.State.AllRuntimes.FirstOrDefault(item => item.Runtime == RuntimeKind.Gemini);
+            if (codex?.Connection != RuntimeConnection.Connected || gem?.Connection != RuntimeConnection.Unknown)
+            {
+                return;
+            }
+
+            firstReady.TrySetResult(args.State);
+        };
+
+        var refreshTask = service.RefreshAsync(CancellationToken.None);
+        var incrementalState = await firstReady.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(incrementalState.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Codex).Connection)
+            .IsEqualTo(RuntimeConnection.Connected);
+        await Assert.That(incrementalState.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Gemini).Connection)
+            .IsEqualTo(RuntimeConnection.Unknown);
+
+        gate.SetResult();
+        var finalState = await refreshTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(finalState.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Gemini).Connection)
+            .IsEqualTo(RuntimeConnection.Connected);
+    }
+
+    [Test]
+    public async Task UsageRefreshIntervalIsConfigurableAndRejectsNegativeValuesAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var service = fixture.CreateService();
+        var updated = await service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Codex, UsageRefreshIntervalSeconds: 120),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(updated.PreferenceError).IsNull();
+        await Assert.That(updated.Preference.EffectiveUsageRefreshIntervalSeconds).IsEqualTo(120);
+
+        var invalid = await service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Codex, UsageRefreshIntervalSeconds: -1),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(invalid.PreferenceError).IsNotNull();
+        await Assert.That(invalid.Preference.EffectiveUsageRefreshIntervalSeconds).IsEqualTo(120);
+    }
+
+    [Test]
+    public async Task CachedKnownProfilesAppearAsRegisteredLoadingBeforeRefreshAsync()
+    {
+        var codexId = new Guid("11111111-1111-1111-1111-111111111111");
+        var fixture = new RuntimeFixture()
+        {
+            KnownProfiles =
+            [
+                new RuntimeAccountProfile(codexId, RuntimeKind.Codex, null, true, "user@example.com", "prolite"),
+            ],
+        };
+        using var service = fixture.CreateService();
+        var initial = service.State.AllRuntimes.Single(item => item.ProfileId == codexId);
+        await Assert.That(initial.Connection).IsEqualTo(RuntimeConnection.Unknown);
+        await Assert.That(initial.IsRegistered).IsTrue();
+        await Assert.That(initial.AccountName).IsEqualTo("user@example.com");
+        await Assert.That(initial.Plan).IsEqualTo("prolite");
+    }
+
+    private sealed class SecondaryRuntime(RuntimeKind kind, TaskCompletionSource? inspectionGate = null) : IAgentRuntime
+    {
+        public event EventHandler? CapabilitiesChanged
+        {
+            add
+            {
+            }
+
+            remove
+            {
+            }
+        }
+
+        public RuntimeKind Kind
+        {
+            get
+            {
+                return kind;
+            }
+        }
+
+        public async Task<RuntimeSnapshot> InspectAsync(
+            string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+        {
+            if (inspectionGate is not null)
+            {
+                await inspectionGate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return new RuntimeSnapshot(
+                kind,
+                RuntimeConnection.Connected,
+                true,
+                "gemini-account",
+                "dev@example.com",
+                ObservationState.Current,
+                RuntimeFixture.ObservedAt,
+                [new RuntimeModel("gemini-2.5-pro", "Gemini 2.5 Pro", [], null, true),],
+                new RuntimeUsage(ObservationState.Current, RuntimeFixture.ObservedAt,
+                    [new UsageWindow("gemini", "Daily Quota", 15, 1440, RuntimeFixture.ObservedAt.AddHours(12)),],
+                    true, true, RuntimeFixture.ObservedAt),
+                null);
+        }
+
+        public Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
+        {
+            return InspectAsync(Environment.CurrentDirectory, null, cancellationToken);
+        }
+
+        public Task<AgentRunResult> RunReadOnlyAsync(
+            AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new AgentRunResult(kind, request.Preference.ModelId, null, "gem-session", "turn-1",
+                AgentRunStatus.Completed, false, "ok", [], null));
+        }
     }
 
     private sealed class CapturedBrowser : IProgress<Uri>

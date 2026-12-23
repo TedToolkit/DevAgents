@@ -59,7 +59,10 @@ internal sealed class DependencyRegistrationTests
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(provider.GetRequiredService<IEngineeringToolsService>()).IsNotNull();
-        await Assert.That(provider.GetRequiredService<IAgentRuntime>()).IsNotNull();
+        var runtimes = provider.GetServices<IAgentRuntime>().Select(item => item.Kind).ToArray();
+        await Assert.That(runtimes).Contains(RuntimeKind.Codex);
+        await Assert.That(runtimes).Contains(RuntimeKind.Gemini);
+        await Assert.That(runtimes.Length).IsEqualTo(2);
         await Assert.That(provider.GetRequiredService<CommandLineApplication>()).IsNotNull();
         var runtime = provider.GetRequiredService<IRuntimeService>();
         await Assert.That(ReferenceEquals(runtime, provider.GetRequiredService<RuntimeService>())).IsTrue();

@@ -267,7 +267,34 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        ShowSettings(viewModel, false);
+        ShowSettings(viewModel, RuntimeSettingsSection.General);
+    }
+
+    private void UsageFlyoutOpening(object? sender, EventArgs args)
+    {
+        if (sender is not FlyoutBase flyout)
+        {
+            return;
+        }
+
+        PopupCoordinator.Register(flyout);
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.TryRefreshUsageOnPopupOpen();
+    }
+
+    private void OpenSettingsFromUsageFlyout(object? sender, RoutedEventArgs args)
+    {
+        RuntimeUsageButton.Flyout?.Hide();
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ShowSettings(viewModel, RuntimeSettingsSection.Ai);
     }
 
     private void OpenConnections(object? sender, EventArgs args)
@@ -277,17 +304,13 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        ShowSettings(viewModel, true);
+        ShowSettings(viewModel, RuntimeSettingsSection.Connections);
     }
 
-    private void ShowSettings(WorkspaceViewModel viewModel, bool connections)
+    private void ShowSettings(WorkspaceViewModel viewModel, RuntimeSettingsSection section)
     {
         var settings = new RuntimeSettingsView() { DataContext = viewModel, };
-        if (connections)
-        {
-            settings.SelectConnections();
-        }
-
+        settings.SelectSection(section);
         settings.CloseRequested += (_, _) => _dialogs.DismissDialog();
         if (!ShowOverlay(settings))
         {
