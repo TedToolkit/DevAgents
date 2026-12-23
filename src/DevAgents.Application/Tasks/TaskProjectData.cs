@@ -406,8 +406,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         {
             if (attempt.CapturedAt == default || attempt.Sources?.Any(source => source is null
                     || source.IssueId <= 0 || source.Source is null || source.Discussion is null
-                    || source.Annotation is { Revision: <= 0, } || source.Annotation is { Markdown: null, }
-                    || (source.Annotation is { SavedAt: var savedAt, } && savedAt == default)) != false
+                    || (source.Annotation is { } annotation && !ManagedProjectData.IsValidAnnotation(annotation))) != false
                 || attempt.Sources.Count != preparation.Sources.Count
                 || !attempt.Sources.Select(source => source.Source).ToHashSet().SetEquals(preparation.Sources)
                 || attempt.Sources.Select(source => source.IssueId).Distinct().Count() != attempt.Sources.Count)

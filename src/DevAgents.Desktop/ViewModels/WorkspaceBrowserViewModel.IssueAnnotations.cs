@@ -8,33 +8,45 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
+
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private int _loadedAnnotationRevision;
-
-    private string _loadedAnnotationMarkdown = "";
+    private IssueAnnotation? _loadedAnnotation;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUnsavedIssueAnnotation))]
     [NotifyPropertyChangedFor(nameof(CanSaveIssueAnnotation))]
-    [NotifyPropertyChangedFor(nameof(CanPrepareDetailIssue))]
     public partial string IssueAnnotationDraft { get; set; } = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveIssueAnnotation))]
-    [NotifyPropertyChangedFor(nameof(CanPrepareDetailIssue))]
+    [NotifyPropertyChangedFor(nameof(CanEditIssueAnnotations))]
     public partial bool IssueAnnotationBusy { get; set; }
 
     [ObservableProperty]
     public partial string IssueAnnotationDiagnostic { get; set; } = "";
 
+    [ObservableProperty]
+    public partial IReadOnlyList<IssueAnnotationCommentItem> IssueAnnotationComments { get; set; } = [];
+
+    public bool CanEditIssueAnnotations
+    {
+        get
+        {
+            return _managedIssueService is not null && DetailIssue is not null && !_switching && !IssueAnnotationBusy;
+        }
+    }
+
     public bool HasUnsavedIssueAnnotation
     {
         get
         {
-            return IssueAnnotationDraft != _loadedAnnotationMarkdown;
+            return IssueAnnotationDraft != (_loadedAnnotation?.Markdown ?? "")
+                || !(_loadedAnnotation?.Comments ?? []).SequenceEqual(IssueAnnotationComments.Select(item => item.ToComment()));
         }
     }
 
@@ -42,25 +54,86 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _managedIssueService is not null && DetailIssue is not null && !_switching && !IssueAnnotationBusy
-                && HasUnsavedIssueAnnotation;
+            return CanEditIssueAnnotations && HasUnsavedIssueAnnotation
+                && IssueAnnotationComments.All(item => !string.IsNullOrWhiteSpace(item.Markdown));
         }
+    }
+
+    internal IssueAnnotationCommentItem? AddIssueAnnotationComment(string quote)
+    {
+        if (!CanEditIssueAnnotations || IssueDetailSource is not { } source || string.IsNullOrWhiteSpace(quote))
+        {
+            return null;
+        }
+
+        var item = new IssueAnnotationCommentItem(new(Guid.NewGuid(), source.Revision, quote.Trim(), ""));
+        item.PropertyChanged += AnnotationCommentChanged;
+        IssueAnnotationComments = [.. IssueAnnotationComments, item,];
+        NotifyAnnotationChanged();
+        return item;
+    }
+
+    [RelayCommand]
+    private void RemoveIssueAnnotationComment(IssueAnnotationCommentItem? item)
+    {
+        if (!CanEditIssueAnnotations || item is null || !IssueAnnotationComments.Contains(item))
+        {
+            return;
+        }
+
+        item.PropertyChanged -= AnnotationCommentChanged;
+        IssueAnnotationComments = IssueAnnotationComments.Where(comment => comment != item).ToArray();
+        NotifyAnnotationChanged();
+    }
+
+    private void AnnotationCommentChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(IssueAnnotationCommentItem.Markdown))
+        {
+            return;
+        }
+
+        NotifyAnnotationChanged();
+    }
+
+    private void NotifyAnnotationChanged()
+    {
+        OnPropertyChanged(nameof(HasUnsavedIssueAnnotation));
+        OnPropertyChanged(nameof(CanSaveIssueAnnotation));
     }
 
     private void LoadIssueAnnotation(bool reset)
     {
         if (!reset && HasUnsavedIssueAnnotation)
         {
+            RefreshAnnotationSourceRevisions();
             return;
         }
 
-        var annotation = DetailIssue?.CurrentAnnotation;
-        _loadedAnnotationRevision = annotation?.Revision ?? 0;
-        _loadedAnnotationMarkdown = annotation?.Markdown ?? "";
-        IssueAnnotationDraft = _loadedAnnotationMarkdown;
-        OnPropertyChanged(nameof(HasUnsavedIssueAnnotation));
-        OnPropertyChanged(nameof(CanSaveIssueAnnotation));
-        OnPropertyChanged(nameof(CanPrepareDetailIssue));
+        foreach (var item in IssueAnnotationComments)
+        {
+            item.PropertyChanged -= AnnotationCommentChanged;
+        }
+
+        _loadedAnnotation = DetailIssue?.CurrentAnnotation;
+        IssueAnnotationComments = (_loadedAnnotation?.Comments ?? []).Select(comment => new IssueAnnotationCommentItem(comment)).ToArray();
+        foreach (var item in IssueAnnotationComments)
+        {
+            item.PropertyChanged += AnnotationCommentChanged;
+        }
+
+        IssueAnnotationDraft = _loadedAnnotation?.Markdown ?? "";
+        RefreshAnnotationSourceRevisions();
+        NotifyAnnotationChanged();
+    }
+
+    private void RefreshAnnotationSourceRevisions()
+    {
+        foreach (var item in IssueAnnotationComments)
+        {
+            item.IsEarlierRevision = item.SourceRevision != IssueDetailSource?.Revision;
+            item.LocationDiagnostic = "";
+        }
     }
 
     [RelayCommand]
@@ -78,8 +151,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         IssueAnnotationDiagnostic = "";
         try
         {
-            var updated = await _managedIssueService.SaveAnnotationAsync(project.Registration.Identity, issue.Id, _loadedAnnotationRevision,
-                IssueAnnotationDraft, cancellationToken).ConfigureAwait(true);
+            var comments = IssueAnnotationComments.Select(item => item.ToComment()).ToArray();
+            var updated = await _managedIssueService.SaveAnnotationAsync(project.Registration.Identity, issue.Id,
+                _loadedAnnotation?.Revision ?? 0, IssueAnnotationDraft, cancellationToken, comments).ConfigureAwait(true);
             if (page is not null && page.AuthorityVersion == authority)
             {
                 page.ManagedIssues.MarkStale();

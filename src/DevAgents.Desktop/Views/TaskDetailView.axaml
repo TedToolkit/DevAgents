@@ -89,7 +89,7 @@
                                                                                 <TextBlock Text="{Binding IssueId, StringFormat='#{0}'}" FontWeight="SemiBold" />
                                                                                 <TextBlock Text="{Binding Annotation.Revision, StringFormat='r{0}'}" Classes="muted" IsVisible="{Binding Annotation, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                                                             </WrapPanel>
-                                                                            <SelectableTextBlock Text="{Binding Annotation.Markdown}" TextWrapping="Wrap" />
+                                                                            <SelectableTextBlock Text="{Binding Annotation.DisplayMarkdown}" TextWrapping="Wrap" />
                                                                         </StackPanel>
                                                                     </DataTemplate>
                                                                 </ItemsControl.ItemTemplate>
@@ -207,7 +207,7 @@
                                                 <TextBlock Text="{DynamicResource Loc.Issues.Annotations}" Classes="muted" />
                                                 <TextBlock Text="{Binding Annotation.Revision, StringFormat='r{0}'}" Classes="muted" />
                                             </WrapPanel>
-                                            <SelectableTextBlock Text="{Binding Annotation.Markdown}" TextWrapping="Wrap" />
+                                            <SelectableTextBlock Text="{Binding Annotation.DisplayMarkdown}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </StackPanel>
                                 </DataTemplate>

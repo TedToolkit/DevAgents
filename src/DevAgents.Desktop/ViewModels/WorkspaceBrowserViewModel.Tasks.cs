@@ -162,7 +162,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
     [NotifyPropertyChangedFor(nameof(CanQueueTask))]
     [NotifyPropertyChangedFor(nameof(CanRetryPreparation))]
-    [NotifyPropertyChangedFor(nameof(CanPrepareDetailIssue))]
     [NotifyPropertyChangedFor(nameof(CanStartSelectedTasks))]
     [NotifyPropertyChangedFor(nameof(CanPauseSelectedTasks))]
     [NotifyPropertyChangedFor(nameof(CanCancelSelectedTasks))]
@@ -416,13 +415,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     private Task PrepareCurrentActionAsync(CancellationToken cancellationToken)
     {
         return CanPrepareIssues ? PrepareSelectedAsync(QueuePreparedTasks, PreparationSelection, cancellationToken) : Task.CompletedTask;
-    }
-
-    [RelayCommand]
-    private Task PrepareCurrentDetailActionAsync(CancellationToken cancellationToken)
-    {
-        return CanPrepareDetailIssue && IssueDetailSource is { } source
-            ? PrepareSelectedAsync(QueuePreparedTasks, [source,], cancellationToken) : Task.CompletedTask;
     }
 
     [RelayCommand]

@@ -22,7 +22,7 @@ public interface IManagedIssueService
     Task<ManagedIssue> AnalyzeAsync(RepositoryIdentity project, int issueId, string? guidance, CancellationToken cancellationToken);
 
     Task<ManagedIssue> SaveAnnotationAsync(RepositoryIdentity project, int issueId, int expectedRevision, string markdown,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, IReadOnlyList<IssueAnnotationComment>? comments = null);
 
     Task<IReadOnlyList<ManagedReview>> ReadReviewsAsync(RepositoryIdentity project, CancellationToken cancellationToken);
 

@@ -24,6 +24,13 @@ internal sealed class IssueReferenceConverter : IMultiValueConverter
 
         var managed = issues.FirstOrDefault(issue => issue.Source.Issue.Url == source.Issue.Url
             && issue.Source.Issue.Id == source.Issue.Id);
+        if (parameter is "AnnotationCount")
+        {
+            var annotation = managed?.CurrentAnnotation;
+            var count = (annotation?.Comments?.Count ?? 0) + (string.IsNullOrWhiteSpace(annotation?.Markdown) ? 0 : 1);
+            return count > 0 ? count.ToString(culture) : null;
+        }
+
         return managed?.Reference;
     }
 }

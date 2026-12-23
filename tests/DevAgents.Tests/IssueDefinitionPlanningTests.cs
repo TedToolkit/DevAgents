@@ -102,6 +102,25 @@ internal sealed class IssueDefinitionPlanningTests
             .ConfigureAwait(false);
         await Assert.That(duplicate.AnnotationHistory!.Count).IsEqualTo(1);
 
+        var comment = new IssueAnnotationComment(Guid.NewGuid(), source.Revision, source.Issue.Body!, "Clarify this paragraph.");
+        var secondComment = new IssueAnnotationComment(Guid.NewGuid(), source.Revision, "Description", "Add a verification step.");
+        await Assert.That(() => issues.SaveAnnotationAsync(project, original.Id, 1, annotation.Markdown, CancellationToken.None,
+            [comment with { SourceRevision = "unknown", },])).Throws<ArgumentException>();
+        var anchored = await issues.SaveAnnotationAsync(project, original.Id, 1, annotation.Markdown, CancellationToken.None,
+            [comment, secondComment,])
+            .ConfigureAwait(false);
+        annotation = anchored.CurrentAnnotation!;
+        await Assert.That(annotation.Revision).IsEqualTo(2);
+        var savedComments = annotation.Comments!;
+        await Assert.That(savedComments.Count).IsEqualTo(2);
+        await Assert.That(savedComments[0]).IsEqualTo(comment);
+        await Assert.That(savedComments[1]).IsEqualTo(secondComment);
+        await Assert.That(annotation.DisplayMarkdown).Contains(comment.Quote);
+        await Assert.That(annotation.DisplayMarkdown).Contains(comment.Markdown);
+        var duplicateComments = await issues.SaveAnnotationAsync(project, original.Id, 1, annotation.Markdown, CancellationToken.None,
+            [comment with { }, secondComment with { },]).ConfigureAwait(false);
+        await Assert.That(duplicateComments.AnnotationHistory!.Count).IsEqualTo(2);
+
         var result = await tasks.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
         var prepared = (await issues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
@@ -115,9 +134,12 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(task.CanQueue).IsTrue();
 
         var (reopenedIssues, reopenedTasks) = Services(fixture, runtimeFixture, runtime);
-        var cleared = await reopenedIssues.SaveAnnotationAsync(project, original.Id, 1, "", CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(cleared.CurrentAnnotation!.Revision).IsEqualTo(2);
-        await Assert.That(cleared.AnnotationHistory![0]).IsEqualTo(annotation);
+        var cleared = await reopenedIssues.SaveAnnotationAsync(project, original.Id, 2, "", CancellationToken.None, [])
+            .ConfigureAwait(false);
+        await Assert.That(cleared.CurrentAnnotation!.Revision).IsEqualTo(3);
+        await Assert.That(cleared.CurrentAnnotation.Comments).IsNull();
+        await Assert.That(cleared.AnnotationHistory![1]).IsEqualTo(annotation);
+        await Assert.That(cleared.AnnotationHistory[0].Comments).IsNull();
         await Assert.That(cleared.IsStale).IsTrue();
         await Assert.That(IssueDefinitionAnalysis.Digest(cleared.Current!)).IsEqualTo(digest);
         await Assert.That(() => reopenedIssues.SaveAnnotationAsync(project, original.Id, 1, "Stale editor", CancellationToken.None))

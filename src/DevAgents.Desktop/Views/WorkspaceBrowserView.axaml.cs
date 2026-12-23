@@ -5,14 +5,19 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
+
+using MarkView.Avalonia;
 
 namespace DevAgents.Desktop.Views;
 
@@ -24,6 +29,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         PopupCoordinator.Register(ProjectConnectionPicker.Flyout);
         PopupCoordinator.Register(TaskStatusFilterButton.Flyout);
         ScrollBarAutoReveal.Attach(IssuesScrollViewer);
+        IssueDetailPage.PropertyChanged += ClearIssueHighlightsWhenClosed;
     }
 
     internal static bool CanOpenIssueUrl(Uri? url, ProjectObservation? project)
@@ -135,6 +141,64 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
         args.Handled = true;
         await model.OpenScopeIssueAsync(issue).ConfigureAwait(true);
+    }
+
+    private void AddIssueAnnotation(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model
+            || model.AddIssueAnnotationComment(IssueBodyMarkdown.GetSelectedText()) is not { } item)
+        {
+            return;
+        }
+
+        HighlightIssueAnnotation(item);
+        Dispatcher.UIThread.Post(() =>
+        {
+            var editor = IssueAnnotationsPane.GetVisualDescendants().OfType<TextBox>()
+                .FirstOrDefault(control => control.Name == "IssueAnnotationCommentEditor" && control.DataContext == item);
+            editor?.BringIntoView();
+            editor?.Focus();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void ClearIssueHighlightsWhenClosed(object? sender, AvaloniaPropertyChangedEventArgs args)
+    {
+        if (args.Property != IsVisibleProperty || IssueDetailPage.IsVisible)
+        {
+            return;
+        }
+
+        IssueBodyMarkdown.ClearSelection();
+        IssueBodyMarkdown.ClearFind();
+    }
+
+    private void LocateIssueAnnotation(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: IssueAnnotationCommentItem item, })
+        {
+            return;
+        }
+
+        HighlightIssueAnnotation(item);
+    }
+
+    private void HighlightIssueAnnotation(IssueAnnotationCommentItem item)
+    {
+        IssueBodyMarkdown.ClearFind();
+        var matches = IssueBodyMarkdown.Find(item.Quote, MarkdownFindOptions.MatchCase);
+        if (matches == 0 && item.Quote.Contains('\n', StringComparison.Ordinal)
+            && item.Quote.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .FirstOrDefault() is { } firstLine)
+        {
+            matches = IssueBodyMarkdown.Find(firstLine, MarkdownFindOptions.MatchCase);
+        }
+
+        item.LocationDiagnostic = matches switch
+        {
+            0 => Localization.Issues.AnnotationTextNotFound,
+            > 1 => Localization.Issues.AnnotationMultipleMatches,
+            _ => "",
+        };
     }
 
     private void OpenTask(object? sender, RoutedEventArgs args)

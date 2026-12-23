@@ -36,6 +36,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(IssueDetailReference))]
     [NotifyPropertyChangedFor(nameof(IssueHistoryText))]
     [NotifyPropertyChangedFor(nameof(CanSaveIssueAnnotation))]
+    [NotifyPropertyChangedFor(nameof(CanEditIssueAnnotations))]
     public partial ManagedIssue? DetailIssue { get; set; }
 
     [ObservableProperty]
@@ -44,7 +45,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(IssueLinkedTaskText))]
     [NotifyPropertyChangedFor(nameof(IssuePreparationRequests))]
     [NotifyPropertyChangedFor(nameof(HasIssuePreparationRequests))]
-    [NotifyPropertyChangedFor(nameof(CanPrepareDetailIssue))]
     public partial ObservedIssue? IssueDetailSource { get; set; }
 
     public bool CanOpenIssueDetail
@@ -77,16 +77,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             return IssueDetailSource is { Issue: { } issue, }
                 ? $"#{issue.Number.ToString(CultureInfo.InvariantCulture)}" : "—";
-        }
-    }
-
-    public bool CanPrepareDetailIssue
-    {
-        get
-        {
-            return _taskService is not null && !_switching && !TaskBusy && !IssueAnnotationBusy && !HasUnsavedIssueAnnotation
-                && IssueDetailSource is { Issue.State: "open", } source && SelectedProject?.Issues.State == IssueSyncState.Fresh
-                && SelectedProject.Issues.Issues.Any(issue => issue.Reference == source.Reference && issue.Issue.State == "open");
         }
     }
 
@@ -242,22 +232,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         LoadIssueAnnotation(true);
     }
 
-#pragma warning disable RCS1231 // Generated command signatures require value parameters.
-    [RelayCommand]
-    private Task PrepareDetailIssueAsync(CancellationToken cancellationToken)
-    {
-        return CanPrepareDetailIssue && IssueDetailSource is { } source
-            ? PrepareSelectedAsync(false, [source,], cancellationToken) : Task.CompletedTask;
-    }
-
-    [RelayCommand]
-    private Task PrepareAndQueueDetailIssueAsync(CancellationToken cancellationToken)
-    {
-        return CanPrepareDetailIssue && IssueDetailSource is { } source
-            ? PrepareSelectedAsync(true, [source,], cancellationToken) : Task.CompletedTask;
-    }
-#pragma warning restore RCS1231
-
     internal async Task<bool> NavigateToManagedIssueAsync(int id)
     {
         var registration = SelectedProject?.Registration;
@@ -318,7 +292,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         LoadIssueAnnotation(showCurrent);
         OnPropertyChanged(nameof(IssueLinkedTasks));
         OnPropertyChanged(nameof(IssueLinkedTaskText));
-        OnPropertyChanged(nameof(CanPrepareDetailIssue));
     }
 
     private void ClearManagedIssueData()

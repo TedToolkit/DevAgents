@@ -908,8 +908,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             _switching = false;
             OnPropertyChanged(nameof(CanPrepareIssues));
-            OnPropertyChanged(nameof(CanPrepareDetailIssue));
             OnPropertyChanged(nameof(CanSaveIssueAnnotation));
+            OnPropertyChanged(nameof(CanEditIssueAnnotations));
             OnPropertyChanged(nameof(CanChangeScopeSettings));
             OnPropertyChanged(nameof(CanQueueTask));
             OnPropertyChanged(nameof(CanRetryPreparation));

@@ -63,7 +63,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
     }
 
     public async Task<ManagedIssue> SaveAnnotationAsync(RepositoryIdentity project, int issueId, int expectedRevision, string markdown,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyList<IssueAnnotationComment>? comments = null)
     {
         ArgumentNullException.ThrowIfNull(markdown);
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
@@ -75,7 +75,22 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         var current = issue.CurrentAnnotation;
         RequireLocation(project, location);
         var normalized = string.IsNullOrWhiteSpace(markdown) ? "" : markdown;
-        if (normalized == (current?.Markdown ?? ""))
+        var savedComments = comments is null ? current?.Comments : comments.ToArray();
+        if (savedComments is { Count: 0, })
+        {
+            savedComments = null;
+        }
+
+        var annotation = new IssueAnnotation(checked((current?.Revision ?? 0) + 1), normalized, time.GetUtcNow(), savedComments);
+        if (!ManagedProjectData.IsValidAnnotation(annotation) || (savedComments ?? []).Any(comment =>
+                issue.Observations.All(source => source.Revision != comment.SourceRevision)))
+        {
+            throw new ArgumentException("An Issue annotation must contain nonempty comments tied to an observed source revision.",
+                nameof(comments));
+        }
+
+        if (current?.HasSameContent(normalized, savedComments) == true
+            || (current is null && normalized.Length == 0 && savedComments is null))
         {
             return issue;
         }
@@ -87,7 +102,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
 
         var updated = issue with
         {
-            AnnotationHistory = [.. issue.AnnotationHistory ?? [], new(checked(expectedRevision + 1), normalized, time.GetUtcNow()),],
+            AnnotationHistory = [.. issue.AnnotationHistory ?? [], annotation,],
         };
         await claim.WriteAsync(claim.Data.WithIssue(updated), cancellationToken).ConfigureAwait(false);
         return updated;
@@ -416,8 +431,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
             Verified repository guidance:
             {string.Join("\n", projectGuidance.Select(item => $"{item.Key}:\n{item.Value}"))}
 
-            Local maintainer annotation:
-            {issue.CurrentAnnotation?.Markdown}
+            Local maintainer annotation (each quoted comment records the source revision it refers to):
+            {JsonSerializer.Serialize(issue.CurrentAnnotation, IssueDefinitionJsonContext.Default.IssueAnnotation)}
 
             Owner guidance:
             {ownerGuidance}
