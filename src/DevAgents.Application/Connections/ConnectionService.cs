@@ -29,9 +29,27 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
         return store.ReadAsync(cancellationToken);
     }
 
-    public Task<IConnectionCatalogClaim> ClaimAsync(in CancellationToken cancellationToken)
+    public async Task<IConnectionCatalogClaim> ClaimAsync(CancellationToken cancellationToken)
     {
-        return store.ClaimAsync(cancellationToken);
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            try
+            {
+                return await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException exception)
+            {
+                // The ordinary catalog remains readable while another process owns its exclusive write claim.
+                _ = await store.ReadAsync(cancellationToken).ConfigureAwait(false);
+                if (DateTimeOffset.UtcNow >= deadline)
+                {
+                    throw new IOException("Connections are being updated by another DevAgents process. Try again shortly.", exception);
+                }
+
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     public async Task<(CatalogConnection Connection, ProjectRegistration? Project)> ConnectAsync(HostCredential credential,
@@ -40,7 +58,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
     {
         var token = credential.Token;
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        var claim = await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var previous = reconnect is { } id ? Find(claim.Catalog, id) : null;
         provider = previous?.Provider ?? provider;
@@ -63,7 +81,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
 
     public async Task ImportLegacyAsync(ProviderConnection legacy, CancellationToken cancellationToken)
     {
-        var claim = await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         if (claim.Catalog.Connections.Any(item => item.Id == legacy.Id)
             || claim.Catalog.RemovedConnectionIds.Contains(legacy.Id)
@@ -165,7 +183,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
     public async Task RenameAsync(Guid id, string displayName, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
-        var claim = await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var connection = Find(claim.Catalog, id);
         await claim.WriteAsync(claim.Catalog with
@@ -177,7 +195,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
 
     public async Task RemoveAsync(Guid id, CancellationToken cancellationToken)
     {
-        var claim = await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var connection = Find(claim.Catalog, id);
         await claim.WriteAsync(claim.Catalog with
