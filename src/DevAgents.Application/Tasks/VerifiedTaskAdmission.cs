@@ -108,6 +108,31 @@ public sealed class VerifiedTaskAdmission
         return new(candidate, StateDigest(previous));
     }
 
+    internal static VerifiedTaskAdmission CreateHumanRevision(TaskProjectData previous, PreparedTask task, TaskDefinition definition,
+        ChatContext scope, string contextDigest, in DateTimeOffset editedAt)
+    {
+        if (scope.Project != previous.Project || scope.WorkspaceId != previous.WorkspaceId || scope.TaskId != task.Id
+            || scope.IssueId is not null || scope.PreparationId is not null)
+        {
+            throw new InvalidOperationException("The owner edit does not identify its owning Task.");
+        }
+
+        TaskDefinitionEditing.ValidateHumanRevision(task.Current, definition);
+        TaskProjectData.ValidateRevisionCandidate(previous, task, definition);
+        var receipt = new TaskRevisionReceipt(scope, Guid.Empty, 0, task.Current.Revision, definition.Revision,
+            DefinitionDigest(task.Current), DefinitionDigest(definition), "", contextDigest, editedAt, null, HumanEdited: true);
+        receipt = receipt with { PayloadDigest = TaskRevisionProof.ReceiptDigest(receipt), };
+        var candidate = previous with
+        {
+            Tasks = previous.Tasks.Select(item => item.Id == task.Id
+                ? item with { Revisions = [.. item.Revisions, definition,], }
+                : item).ToArray(),
+            RevisionReceipts = [.. previous.RevisionReceipts ?? [], receipt,],
+        };
+        TaskProjectData.Validate(candidate, previous.WorkspaceId, previous.Project);
+        return new(candidate, StateDigest(previous));
+    }
+
     public void VerifyPrior(TaskProjectData current)
     {
         ArgumentNullException.ThrowIfNull(current);

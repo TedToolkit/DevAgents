@@ -199,8 +199,10 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         {
             if (receipt?.Scope is not { TaskId: { } taskId, PreparationId: null, } scope
                 || scope.Project != data.Project || scope.WorkspaceId == Guid.Empty
-                || receipt.ProposalId == Guid.Empty || receipt.ProposalRevision <= 0 || receipt.ApprovedAt == default
-                || !approvals.Add((receipt.ProposalId, receipt.ProposalRevision))
+                || receipt.ApprovedAt == default
+                || (receipt.HumanEdited ? receipt.ProposalId != Guid.Empty || receipt.ProposalRevision != 0
+                    : receipt.ProposalId == Guid.Empty || receipt.ProposalRevision <= 0
+                        || !approvals.Add((receipt.ProposalId, receipt.ProposalRevision)))
                 || !tasks.TryGetValue(taskId, out var task) || !revised.Add((taskId, receipt.DefinitionRevision))
                 || receipt.PreviousRevision <= 0 || receipt.DefinitionRevision != receipt.PreviousRevision + 1
                 || receipt.DefinitionRevision > task.Revisions.Count || string.IsNullOrWhiteSpace(receipt.ContextDigest))
@@ -211,8 +213,24 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             var previous = task.Revisions[receipt.PreviousRevision - 1];
             var definition = task.Revisions[receipt.DefinitionRevision - 1];
             RequireSameAllocation(previous, definition);
+            if (receipt.HumanEdited)
+            {
+                TaskDefinitionEditing.ValidateHumanRevision(previous, definition);
+                if (receipt.Attempt is not null || receipt.LegacyIdentity || scope.IssueId is not null
+                    || scope.WorkspaceId != data.WorkspaceId
+                    || receipt.PreviousDefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(previous)
+                    || receipt.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition)
+                    || receipt.PayloadDigest != TaskRevisionProof.ReceiptDigest(receipt with { PayloadDigest = "", }))
+                {
+                    throw new InvalidDataException("The owner edit receipt does not bind to its immutable definitions.");
+                }
+
+                continue;
+            }
+
+            var attempt = receipt.Attempt ?? throw new InvalidDataException("The Planner revision receipt is missing its attempt.");
             var draft = new TaskRevisionDraft(scope, receipt.PreviousRevision, definition, receipt.PayloadDigest, receipt.ContextDigest,
-                receipt.Attempt, receipt.LegacyIdentity ? LegacyTaskState.LegacyIds(data) : null);
+                attempt, receipt.LegacyIdentity ? LegacyTaskState.LegacyIds(data) : null);
             if (receipt.PreviousDefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(previous, draft.LegacyTaskIds)
                 || receipt.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition, draft.LegacyTaskIds)
                 || receipt.PayloadDigest != TaskRevisionProof.PayloadDigest(draft))

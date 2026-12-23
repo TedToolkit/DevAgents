@@ -370,38 +370,43 @@
         <Border Grid.Row="1" Background="{DynamicResource PrototypeFooterBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
                 BorderThickness="0,1,0,0" Padding="12,2">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding Browser.IsOpen}">
-                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.StatusBar.BacklogTasks}">
-                        <icons:MaterialIcon Kind="InboxOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
+                <Button x:Name="TaskStatusSummaryButton" Classes="breadcrumb usageIndicator" IsVisible="{Binding Browser.IsOpen}"
+                        AutomationProperties.Name="{DynamicResource Loc.Nav.Tasks}" ToolTip.Tip="{DynamicResource Loc.Nav.Tasks}" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                        <icons:MaterialIcon Kind="ClipboardListOutline" Width="18" Height="18" />
+                        <TextBlock Text="{Binding Browser.TaskSummaryTotal}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <ItemsControl ItemsSource="{Binding Browser.TaskStatusHighlights}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="7" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:TaskStatusChoice">
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" ToolTip.Tip="{Binding Label}">
+                                        <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="15" Height="15" />
+                                        <TextBlock Text="{Binding Count}" FontSize="12" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <icons:MaterialIcon Kind="ChevronUp" Width="12" Height="12" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.StatusBar.ReadyTasks}">
-                        <icons:MaterialIcon Kind="ClockOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.StatusBar.RunningTasks}">
-                        <icons:MaterialIcon Kind="PlayCircleOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.StatusBar.BlockedTasks}">
-                        <icons:MaterialIcon Kind="LockOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.StatusBar.TasksInReview}">
-                        <icons:MaterialIcon Kind="EyeOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.StatusBar.TasksAwaitingMerge}">
-                        <icons:MaterialIcon Kind="SourceMerge" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.StatusBar.PausedTasks}">
-                        <icons:MaterialIcon Kind="PauseCircleOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.StatusBar.CompletedTasks}">
-                        <icons:MaterialIcon Kind="CheckCircleOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.StatusBar.FailedTasks}">
-                        <icons:MaterialIcon Kind="AlertCircleOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.StatusBar.CanceledTasks}">
-                        <icons:MaterialIcon Kind="CloseCircleOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
-                    </StackPanel>
-                </StackPanel>
+                    <Button.Flyout>
+                        <Flyout Placement="TopEdgeAlignedLeft">
+                            <StackPanel Spacing="6" MinWidth="220">
+                                <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontWeight="SemiBold" />
+                                <ItemsControl ItemsSource="{Binding Browser.TaskStatusSummary}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="models:TaskStatusChoice">
+                                            <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8" Margin="0,3">
+                                                <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="16" Height="16" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Label}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Count}" FontWeight="SemiBold" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
                 <Button x:Name="RuntimeUsageButton" Grid.Column="2" Classes="breadcrumb usageIndicator"
                         IsVisible="{Binding HasConnectedRuntimeIndicators}"
                         AutomationProperties.Name="{DynamicResource Loc.StatusBar.SubscriptionUsage}"

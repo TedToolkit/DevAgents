@@ -85,4 +85,57 @@ internal sealed class ApplyRevisionAsyncTests
         await Assert.That(() => store.ReadAsync(projectStateId, project, fixture.Checkout,
             CancellationToken.None)).Throws<InvalidDataException>();
     }
+
+    [Test]
+    public async Task HumanEditPreservesCoverageAndRequiresPausedOrBacklogAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = PrepareAsyncTests.CreateRuntime(source);
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var path = Path.Combine(fixture.Root, "task-state");
+        var store = new TaskProjectStore(path);
+        var service = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System);
+        var prepared = await service.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var original = (await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false)).Tasks.Single();
+        var current = original.Current;
+        var edit = new TaskDefinitionEdit("Owner-confirmed change", current.Objective, current.Context,
+            current.Scope, current.Constraints, current.AcceptanceCriteria, current.Deliverable);
+        await Assert.That(() => service.EditDefinitionAsync(fixture.Root, projectStateId, project, original.Id, 1,
+            edit, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await service.ControlAsync(project, original.Id, TaskControlAction.Pause, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => service.EditDefinitionAsync(fixture.Root, Guid.NewGuid(), project, original.Id, 1, edit,
+            CancellationToken.None)).Throws<InvalidOperationException>();
+        await Assert.That(() => service.EditDefinitionAsync(fixture.Root, projectStateId, project, original.Id, 1,
+            edit with { AcceptanceCriteria = [], }, CancellationToken.None)).Throws<InvalidDataException>();
+        await service.EditDefinitionAsync(fixture.Root, projectStateId, project, original.Id, 1, edit, CancellationToken.None)
+            .ConfigureAwait(false);
+        var reopened = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
+        await Assert.That(() => reopened.EditDefinitionAsync(fixture.Root, projectStateId, project, original.Id, 1,
+            edit, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await reopened.EditDefinitionAsync(fixture.Root, projectStateId, project, original.Id, 2, edit, CancellationToken.None)
+            .ConfigureAwait(false);
+        var updated = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var task = updated.Tasks.Single();
+        await Assert.That(task.Revisions.Count).IsEqualTo(2);
+        await Assert.That(task.Current.Title).IsEqualTo(edit.Title);
+        await Assert.That(task.Current.Sources.Single().Source).IsEqualTo(current.Sources.Single().Source);
+        await Assert.That(task.LastControlAction).IsEqualTo(TaskControlAction.Pause);
+        await Assert.That(updated.RevisionReceipts!.Single().HumanEdited).IsTrue();
+        await Assert.That(updated.RevisionReceipts!.Single().Attempt).IsNull();
+        await Assert.That(updated.Preparations.Single().Receipts!.Single().Id).IsEqualTo(prepared.Receipts!.Single().Id);
+        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
+        var node = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(file, CancellationToken.None)
+            .ConfigureAwait(false))!;
+        node["revisionReceipts"]![0]!["payloadDigest"] = "changed";
+        await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidDataException>();
+    }
 }

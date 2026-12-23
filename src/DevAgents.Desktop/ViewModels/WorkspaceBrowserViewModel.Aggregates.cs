@@ -111,6 +111,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     partial void OnAggregateTasksChanged(IReadOnlyList<AggregateTaskItem> value)
     {
         RefreshAggregateTaskFilter();
+        RefreshTaskStatusSummary();
         RefreshTaskControlAvailability();
         OnPropertyChanged(nameof(TaskBranchOptions));
     }
@@ -145,7 +146,6 @@ internal sealed partial class WorkspaceBrowserViewModel
                 || TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(item.Task))
                     .Contains(query, StringComparison.OrdinalIgnoreCase),
             () => generation == _aggregateTaskFilterGeneration, rows => VisibleAggregateTasks = rows);
-        OnPropertyChanged(nameof(TaskStatusChoices));
     }
 
     public bool HasVisibleAggregateTasks
@@ -470,6 +470,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (previous?.Aggregate != availability.IsAggregateScope)
         {
             OnPropertyChanged(nameof(IsAggregateScope));
+            RefreshTaskStatusSummary();
         }
 
         if (previous?.Header != availability.ShowScopeHeader)
@@ -621,7 +622,6 @@ internal sealed partial class WorkspaceBrowserViewModel
             TaskSearch = "";
             TaskStatusFilter = null;
             TaskBranchFilter = null;
-            TaskSelection = [];
             ReviewSearch = "";
             PreparationSelection = [];
             SelectedIssue = null;

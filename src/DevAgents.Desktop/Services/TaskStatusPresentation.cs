@@ -71,6 +71,18 @@ internal static class TaskStatusPresentation
         };
     }
 
+    internal static TaskControlAction PrimaryAction(object? row)
+    {
+        var task = row switch
+        {
+            TaskOverview overview => overview.Task,
+            AggregateTaskItem aggregate => aggregate.Task,
+            _ => null,
+        };
+        return task?.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
+            ? TaskControlAction.Start : TaskControlAction.Pause;
+    }
+
     internal static string Text(TaskDisplayStatus? status)
     {
         return status switch

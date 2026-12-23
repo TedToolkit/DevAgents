@@ -160,12 +160,14 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
-    [NotifyPropertyChangedFor(nameof(CanQueueTask))]
+    [NotifyPropertyChangedFor(nameof(CanEditTaskDefinition))]
     [NotifyPropertyChangedFor(nameof(CanRetryPreparation))]
-    [NotifyPropertyChangedFor(nameof(CanStartSelectedTasks))]
-    [NotifyPropertyChangedFor(nameof(CanPauseSelectedTasks))]
-    [NotifyPropertyChangedFor(nameof(CanCancelSelectedTasks))]
     public partial bool TaskBusy { get; set; }
+
+    partial void OnTaskBusyChanged(bool value)
+    {
+        RefreshTaskControlAvailability();
+    }
 
     [ObservableProperty]
     public partial string PreparationMessage { get; set; } = "";
@@ -177,6 +179,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(VisibleProjectTasks))]
     [NotifyPropertyChangedFor(nameof(TaskDetailDependencies), nameof(HasTaskDetailDependencies))]
     public partial IReadOnlyList<TaskOverview> ProjectTasks { get; set; } = [];
+
+    partial void OnProjectTasksChanged(IReadOnlyList<TaskOverview> value)
+    {
+        RefreshTaskStatusSummary();
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
@@ -254,21 +261,39 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    public IReadOnlyList<TaskStatusChoice> TaskStatusChoices
+    public IReadOnlyList<TaskStatusChoice> TaskStatusSummary
     {
         get
         {
-            var states = IsAggregateScope
-                ? AggregateTasks.Where(item => MatchesTaskFilters(item.Task, TaskStatusPresentation.Resolve(item.Task), item.ProjectPath))
-                    .Select(item => TaskStatusPresentation.Resolve(item.Task))
-                : ProjectTasks.Where(item => MatchesTaskFilters(item.Task, TaskStatusPresentation.Resolve(item), ""))
-                    .Select(TaskStatusPresentation.Resolve);
+            var states = IsAggregateScope ? AggregateTasks.Select(item => TaskStatusPresentation.Resolve(item.Task))
+                : ProjectTasks.Select(TaskStatusPresentation.Resolve);
             var counts = states.GroupBy(status => status).ToDictionary(group => group.Key, group => group.Count());
-            var active = counts.Where(item => item.Key != TaskDisplayStatus.Cancelled).Sum(item => item.Value);
-            return [new(null, active, TaskStatusFilter is null),
-                .. Enum.GetValues<TaskDisplayStatus>().Where(status => counts.ContainsKey(status) || TaskStatusFilter == status)
-                    .Select(status => new TaskStatusChoice(status, counts.GetValueOrDefault(status), TaskStatusFilter == status)),];
+            return Enum.GetValues<TaskDisplayStatus>().Select(status =>
+                new TaskStatusChoice(status, counts.GetValueOrDefault(status))).ToArray();
         }
+    }
+
+    public IReadOnlyList<TaskStatusChoice> TaskStatusHighlights
+    {
+        get
+        {
+            return TaskStatusSummary.Where(item => item.Count > 0).ToArray();
+        }
+    }
+
+    public int TaskSummaryTotal
+    {
+        get
+        {
+            return TaskStatusSummary.Sum(item => item.Count);
+        }
+    }
+
+    private void RefreshTaskStatusSummary()
+    {
+        OnPropertyChanged(nameof(TaskStatusSummary));
+        OnPropertyChanged(nameof(TaskStatusHighlights));
+        OnPropertyChanged(nameof(TaskSummaryTotal));
     }
 
     [RelayCommand]
@@ -316,7 +341,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(HasVisibleProjectTasks));
         OnPropertyChanged(nameof(DependencyGraph));
         OnPropertyChanged(nameof(TaskBranchOptions));
-        OnPropertyChanged(nameof(TaskStatusChoices));
         RefreshTaskControlAvailability();
     }
 
@@ -393,7 +417,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanQueueTask))]
+    [NotifyPropertyChangedFor(nameof(CanEditTaskDefinition))]
     [NotifyPropertyChangedFor(nameof(TaskPreparationHistory))]
     [NotifyPropertyChangedFor(nameof(TaskDetailReference))]
     [NotifyPropertyChangedFor(nameof(HasDefinitionHistory), nameof(IsViewingHistoricalDefinition))]
@@ -410,16 +434,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             return _taskService is not null && !_switching && !TaskBusy && PreparationSelection.Count > 0
                 && (IsAggregateScope || (HasConnectedProject && SelectedProject?.IsStartupPreview == false));
-        }
-    }
-
-    public bool CanQueueTask
-    {
-        get
-        {
-            return _taskService is not null && !_switching && !TaskBusy && SelectedTask?.CanQueue == true
-                && SelectedProject is { IsStartupPreview: false, } project
-                && (SelectedTask.IsSample || project.Issues.State == IssueSyncState.Fresh);
         }
     }
 
@@ -550,41 +564,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         return PrepareSelectedAsync(request.Queue, selected, cancellationToken);
     }
 #pragma warning restore RCS1231
-
-    [RelayCommand]
-    private async Task QueueTaskAsync(CancellationToken cancellationToken)
-    {
-        if (!CanQueueTask || _taskService is null || SelectedTask is not { } task || SelectedProject is not { } project)
-        {
-            return;
-        }
-
-        var root = RootDirectory;
-        var page = _activeProjectPage;
-        var authority = page?.AuthorityVersion;
-        TaskBusy = true;
-        try
-        {
-            await _taskService.QueueAsync(project.Registration.Identity, task.Task.Id, cancellationToken).ConfigureAwait(true);
-            if (IsCurrentProjectPage(page, authority, root, project.Registration))
-            {
-                SetPreparationMessage($"{task.Task.Reference} {Localization.Tasks.Queued}", DiagnosticSeverity.Info);
-            }
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
-        {
-            if (IsCurrentProjectPage(page, authority, root, project.Registration))
-            {
-                SetPreparationMessage(exception.Message, DiagnosticSeverity.Error);
-            }
-        }
-        finally
-        {
-            TaskBusy = false;
-            await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
-        }
-    }
 
     private async Task PrepareSelectedAsync(bool queue, IReadOnlyList<ObservedIssue> selected, CancellationToken cancellationToken)
     {
@@ -837,7 +816,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(PreparationSelectionText));
         RefreshProjectTaskRows();
         OnPropertyChanged(nameof(TaskStatusFilterText));
-        OnPropertyChanged(nameof(TaskStatusChoices));
+        RefreshTaskStatusSummary();
         OnPropertyChanged(nameof(PreparationDetail));
     }
 

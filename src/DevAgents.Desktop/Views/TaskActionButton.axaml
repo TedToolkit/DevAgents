@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.TaskActionButton" x:Name="Action">
+    <UserControl.Resources>
+        <services:TaskDisplayStatusConverter x:Key="TaskDisplayStatus" />
+    </UserControl.Resources>
+    <Border IsVisible="{Binding #Action.Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Active}"
+            BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="6" VerticalAlignment="Center">
+        <Grid ColumnDefinitions="Auto,Auto">
+            <Button x:Name="PrimaryTaskActionButton" Classes="breadcrumb" Padding="8,4" MinWidth="70"
+                    Command="{Binding #Action.Browser.ApplyPrimaryTaskActionCommand}" CommandParameter="{Binding #Action.Row}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <icons:MaterialIcon Kind="{Binding #Action.Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=PrimaryIcon}" Width="15" Height="15" />
+                    <TextBlock Text="{Binding #Action.Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=PrimaryText}" />
+                </StackPanel>
+            </Button>
+            <Border Grid.Column="1" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1,0,0,0">
+                <Button x:Name="TaskActionsMenuButton" Classes="breadcrumb" Padding="3,4" IsEnabled="{Binding !#Action.Browser.TaskBusy}"
+                        ToolTip.Tip="{DynamicResource Loc.Tasks.CancelTask}">
+                    <icons:MaterialIcon Kind="ChevronDown" Width="15" Height="15" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Header="{DynamicResource Loc.Tasks.CancelTask}" Click="CancelTask">
+                                <MenuItem.Icon><icons:MaterialIcon Kind="CloseCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

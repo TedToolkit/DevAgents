@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.TaskDefinitionEditorView" x:DataType="models:TaskDefinitionEditor">
+    <StackPanel Spacing="10">
+        <TextBlock Text="{DynamicResource Loc.Tasks.Title}" Classes="section" />
+        <TextBox Text="{Binding Title, Mode=TwoWay}" />
+        <TextBlock Text="{DynamicResource Loc.Tasks.Objective}" Classes="section" />
+        <TextBox Text="{Binding Objective, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" />
+        <TextBlock Text="{DynamicResource Loc.Tasks.Context}" Classes="section" />
+        <TextBox Text="{Binding Context, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" />
+        <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{DynamicResource Loc.Tasks.Scope}" Classes="section" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding AddScopeCommand}" ToolTip.Tip="{DynamicResource Loc.Tasks.AddItem}">
+                <icons:MaterialIcon Kind="Plus" Width="16" Height="16" />
+            </Button>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Scope}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="models:TaskBulletEditor">
+                    <Grid ColumnDefinitions="12,*,Auto" ColumnSpacing="5" Margin="0,2">
+                        <TextBlock Text="•" VerticalAlignment="Center"/>
+                        <TextBox Grid.Column="1" Text="{Binding Text, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="True" />
+                        <Button Grid.Column="2" Classes="breadcrumb" ToolTip.Tip="{DynamicResource Loc.Tasks.RemoveItem}"
+                                Command="{Binding $parent[views:TaskDefinitionEditorView].((models:TaskDefinitionEditor)DataContext).RemoveScopeCommand}" CommandParameter="{Binding .}">
+                            <icons:MaterialIcon Kind="Close" Width="16" Height="16" />
+                        </Button>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{DynamicResource Loc.Tasks.Constraints}" Classes="section" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding AddConstraintCommand}" ToolTip.Tip="{DynamicResource Loc.Tasks.AddItem}">
+                <icons:MaterialIcon Kind="Plus" Width="16" Height="16" />
+            </Button>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Constraints}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="models:TaskBulletEditor">
+                    <Grid ColumnDefinitions="12,*,Auto" ColumnSpacing="5" Margin="0,2">
+                        <TextBlock Text="•" VerticalAlignment="Center"/>
+                        <TextBox Grid.Column="1" Text="{Binding Text, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="True" />
+                        <Button Grid.Column="2" Classes="breadcrumb" ToolTip.Tip="{DynamicResource Loc.Tasks.RemoveItem}"
+                                Command="{Binding $parent[views:TaskDefinitionEditorView].((models:TaskDefinitionEditor)DataContext).RemoveConstraintCommand}" CommandParameter="{Binding .}">
+                            <icons:MaterialIcon Kind="Close" Width="16" Height="16" />
+                        </Button>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{DynamicResource Loc.Tasks.Deliverable}" Classes="section" />
+        <TextBox Text="{Binding Deliverable, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" />
+        <TextBlock Text="{DynamicResource Loc.Tasks.AcceptanceCriteria}" Classes="section" />
+        <ItemsControl ItemsSource="{Binding Criteria}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="models:TaskCriterionEditor">
+                    <StackPanel Spacing="4" Margin="0,5,0,9">
+                        <TextBlock Text="{Binding Id}" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding Outcome, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" />
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Proof}" Classes="muted" />
+                        <TextBox Text="{Binding Proof, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" />
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

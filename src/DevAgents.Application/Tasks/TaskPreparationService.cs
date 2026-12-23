@@ -521,6 +521,41 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             cancellation => claim.WriteAsync(updated, cancellation), cancellationToken, Discussions(definitions)).ConfigureAwait(false);
     }
 
+    public async Task EditDefinitionAsync(string root, Guid projectStateId, RepositoryIdentity project, int id, int expectedRevision,
+        TaskDefinitionEdit edit,
+        CancellationToken cancellationToken)
+    {
+        var location = ProjectLocation(workspace.State, project);
+        if (location.ProjectStateId != projectStateId || !string.Equals(root, workspace.State.Root,
+                OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The selected Project changed. Reopen the Task before editing.");
+        }
+
+        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
+            ?? throw new InvalidOperationException("The selected Task no longer exists.");
+        var definition = TaskDefinitionEditing.Apply(task, expectedRevision, edit);
+        if (!TaskDefinitionEditing.HasChanges(task.Current, definition))
+        {
+            return;
+        }
+
+        var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
+        RequireCurrentTarget(task, branch);
+        var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, claim.Data, true, cancellationToken)
+            .ConfigureAwait(false);
+        var definitionLease = managedIssues is null || definitions is null ? Stream.Null
+            : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken).ConfigureAwait(false);
+        await using var definitionLifetime = definitionLease.ConfigureAwait(false);
+        var scope = new ChatContext(location.ProjectStateId, project, TaskId: id);
+        await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
+            cancellation => claim.AdmitAsync(VerifiedTaskAdmission.CreateHumanRevision(claim.Data, task, definition, scope,
+                TaskRevisionProof.ContextDigest(context, task, branch), time.GetUtcNow()), cancellation),
+            cancellationToken, Discussions(definitions)).ConfigureAwait(false);
+    }
+
     public async Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken)
     {
         if (action == TaskControlAction.Start)

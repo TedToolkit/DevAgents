@@ -335,7 +335,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             Browser.ConnectCommand, Browser.ReconnectCommand, Browser.RenameConnectionCommand, Browser.RemoveConnectionCommand,
             Browser.ChooseProjectConnectionCommand, Browser.InheritScopeConnectionCommand,
             Browser.RelinkCommand, Browser.RemoveCommand, Browser.PrepareOnlyCommand, Browser.PrepareAndQueueCommand,
-            Browser.RetryPreparationCommand, Browser.QueueTaskCommand,
+            Browser.RetryPreparationCommand, Browser.ApplyPrimaryTaskActionCommand,
+            Browser.CancelTaskCommand, Browser.SaveTaskDefinitionCommand,
         };
         foreach (var command in commands)
         {

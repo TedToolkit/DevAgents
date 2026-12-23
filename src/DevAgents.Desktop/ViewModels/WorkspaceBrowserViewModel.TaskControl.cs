@@ -5,57 +5,16 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Globalization;
-
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TaskSelectionCountText))]
-    [NotifyPropertyChangedFor(nameof(CanStartSelectedTasks))]
-    [NotifyPropertyChangedFor(nameof(CanPauseSelectedTasks))]
-    [NotifyPropertyChangedFor(nameof(CanCancelSelectedTasks))]
-    public partial IReadOnlyList<TaskSelectionKey> TaskSelection { get; set; } = [];
-
-    public string TaskSelectionCountText
-    {
-        get
-        {
-            return Localization.Issues.SelectionCount(TaskSelection.Count.ToString(CultureInfo.CurrentCulture));
-        }
-    }
-
-    public bool CanStartSelectedTasks
-    {
-        get
-        {
-            return CanControlSelected(TaskControlAction.Start);
-        }
-    }
-
-    public bool CanPauseSelectedTasks
-    {
-        get
-        {
-            return CanControlSelected(TaskControlAction.Pause);
-        }
-    }
-
-    public bool CanCancelSelectedTasks
-    {
-        get
-        {
-            return CanControlSelected(TaskControlAction.Cancel);
-        }
-    }
-
     internal TaskSelectionKey? SelectionKey(object row)
     {
         if (row is AggregateTaskItem aggregate)
@@ -67,27 +26,34 @@ internal sealed partial class WorkspaceBrowserViewModel
             ? new(root, owner.ProjectStateId, owner.Identity, overview.Task.Id) : null;
     }
 
-    internal void SetTaskChecked(object row, bool isChecked)
+    internal bool CanControlRow(object? row, TaskControlAction action)
     {
-        if (SelectionKey(row) is not { } key)
-        {
-            return;
-        }
-
-        var remaining = TaskSelection.Where(item => item != key);
-        TaskSelection = isChecked ? remaining.Append(key).ToArray() : remaining.ToArray();
+        return row is not null && _taskService is not null && !_switching && !TaskBusy && DefinitionEditor is null
+            && (IsAggregateScope ? AggregateTasks.Any(item => ReferenceEquals(item, row))
+                : ProjectTasks.Any(item => ReferenceEquals(item, row)))
+            && SelectionKey(row) is { } key && CanControlTask(key, action);
     }
 
-    [RelayCommand]
-    private void ClearTaskSelection()
+    [RelayCommand(CanExecute = nameof(CanApplyPrimaryTaskAction))]
+    private async Task ApplyPrimaryTaskActionAsync(object? row, CancellationToken cancellationToken)
     {
-        TaskSelection = [];
+        await ControlTaskAsync(row, TaskStatusPresentation.PrimaryAction(row), cancellationToken).ConfigureAwait(true);
     }
 
-    private bool CanControlSelected(TaskControlAction action)
+    private bool CanApplyPrimaryTaskAction(object? row)
     {
-        return _taskService is not null && !_switching && !TaskBusy && TaskSelection.Count > 0
-            && TaskSelection.All(key => CanControlTask(key, action));
+        return CanControlRow(row, TaskStatusPresentation.PrimaryAction(row));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCancelTask))]
+    private async Task CancelTaskAsync(object? row, CancellationToken cancellationToken)
+    {
+        await ControlTaskAsync(row, TaskControlAction.Cancel, cancellationToken).ConfigureAwait(true);
+    }
+
+    private bool CanCancelTask(object? row)
+    {
+        return CanControlRow(row, TaskControlAction.Cancel);
     }
 
     private bool CanControlTask(TaskSelectionKey selection, TaskControlAction action)
@@ -125,15 +91,13 @@ internal sealed partial class WorkspaceBrowserViewModel
         };
     }
 
-    [RelayCommand]
-    private async Task ControlSelectedTasksAsync(TaskControlAction action, CancellationToken cancellationToken)
+    private async Task ControlTaskAsync(object? row, TaskControlAction action, CancellationToken cancellationToken)
     {
-        if (!CanControlSelected(action) || _taskService is null)
+        if (!CanControlRow(row, action) || _taskService is null || row is null || SelectionKey(row) is not { } key)
         {
             return;
         }
 
-        var selection = TaskSelection.ToArray();
         var page = _activeProjectPage;
         var authority = page?.AuthorityVersion;
         var aggregate = IsAggregateScope;
@@ -141,18 +105,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         TaskBusy = true;
         try
         {
-            foreach (var key in selection)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await _taskService.ControlInWorkspaceAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId, action,
-                        cancellationToken)
-                    .ConfigureAwait(true);
-
-                if (CurrentSettingsScope() == scope)
-                {
-                    TaskSelection = TaskSelection.Where(item => item != key).ToArray();
-                }
-            }
+            await _taskService.ControlInWorkspaceAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId, action,
+                    cancellationToken).ConfigureAwait(true);
 
             if (CurrentSettingsScope() == scope)
             {
@@ -169,22 +123,28 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         finally
         {
-            TaskBusy = false;
-            if (aggregate)
+            try
             {
-                RequestCatalogRefresh();
+                if (aggregate)
+                {
+                    RequestCatalogRefresh();
+                }
+                else
+                {
+                    await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+                }
             }
-            else
+            finally
             {
-                await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+                TaskBusy = false;
             }
         }
     }
 
     private void RefreshTaskControlAvailability()
     {
-        OnPropertyChanged(nameof(CanStartSelectedTasks));
-        OnPropertyChanged(nameof(CanPauseSelectedTasks));
-        OnPropertyChanged(nameof(CanCancelSelectedTasks));
+        ApplyPrimaryTaskActionCommand.NotifyCanExecuteChanged();
+        CancelTaskCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanEditTaskDefinition));
     }
 }

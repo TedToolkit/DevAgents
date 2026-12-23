@@ -13,7 +13,7 @@ using Material.Icons;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed record TaskStatusChoice(TaskDisplayStatus? Status, int Count, bool Selected)
+internal sealed record TaskStatusChoice(TaskDisplayStatus Status, int Count)
 {
     public string Label
     {

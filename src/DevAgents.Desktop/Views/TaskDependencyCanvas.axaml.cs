@@ -80,13 +80,27 @@ internal sealed partial class TaskDependencyCanvas : UserControl
 
     private void CanvasWheelChanged(object? sender, PointerWheelEventArgs args)
     {
-        var point = args.GetPosition(TaskGraphViewport);
+        ZoomAt(args.GetPosition(TaskGraphViewport), Math.Pow(1.15, args.Delta.Y));
+        args.Handled = true;
+    }
+
+    private void ZoomOut(object? sender, RoutedEventArgs args)
+    {
+        ZoomAt(TaskGraphViewport.Bounds.Center, 1 / 1.15);
+    }
+
+    private void ZoomIn(object? sender, RoutedEventArgs args)
+    {
+        ZoomAt(TaskGraphViewport.Bounds.Center, 1.15);
+    }
+
+    private void ZoomAt(in Point point, double factor)
+    {
         var previous = _zoom;
-        _zoom = Math.Clamp(previous * Math.Pow(1.15, args.Delta.Y), 0.25, 3);
+        _zoom = Math.Clamp(previous * factor, 0.25, 3);
         var ratio = _zoom / previous;
         _offset = new(point.X - ((point.X - _offset.X) * ratio), point.Y - ((point.Y - _offset.Y) * ratio));
         ApplyTransform();
-        args.Handled = true;
     }
 
     private void FitCanvas(object? sender, RoutedEventArgs args)

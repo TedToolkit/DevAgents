@@ -69,6 +69,23 @@ public sealed class SampleTaskService(WorkspaceService workspace, TaskPreparatio
         return await GenerateGroupedAsync(root, observation, selection, queue, cancellationToken).ConfigureAwait(false);
     }
 
+    public Task EditDefinitionAsync(string root, Guid projectStateId, RepositoryIdentity project, int id, int expectedRevision,
+        TaskDefinitionEdit edit,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var registration = CurrentProject(project).Registration;
+        if (registration.ProjectStateId != projectStateId || !string.Equals(root, workspace.State.Root,
+                OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The selected Project changed. Reopen the Task before editing.");
+        }
+
+        return previews.TryEdit(registration.ProjectStateId, project, id, expectedRevision, edit)
+            ? Task.CompletedTask
+            : admittedTasks.EditDefinitionAsync(root, projectStateId, project, id, expectedRevision, edit, cancellationToken);
+    }
+
     public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
     {
         return ControlAsync(project, id, TaskControlAction.Start, cancellationToken);

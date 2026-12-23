@@ -6,7 +6,7 @@
 <!-- change-status: in-progress -->
 <!-- delivery-shape: single -->
 
-<!-- approval-source: Maintainer confirmed local-only annotations, Task workflow stages and implementation slices, approved the reviewed contract with explicit continuation, and subsequently specified the simple Issues-style Task list, retained cancellation history, aligned query composer, side-by-side Issue content and annotations, full-width Issue title, passage annotations, list annotation indicators, persistent passage highlights, selection popup, automatically saved deletable annotation cards, a collapsed empty annotation pane, one Prepare agent run per Project and Issue target branch with a first structured Task definition version, and local commits without further push in the 2026-12-23 Issue #50 conversation. -->
+<!-- approval-source: Maintainer confirmed local-only annotations, Task workflow stages and implementation slices, approved the reviewed contract with explicit continuation, and subsequently specified the simple Issues-style Task list, retained cancellation history, aligned query composer, side-by-side Issue content and annotations, full-width Issue title, passage annotations, list annotation indicators, persistent passage highlights, selection popup, automatically saved deletable annotation cards, a collapsed empty annotation pane, one Prepare agent run per Project and Issue target branch with a first structured Task definition version, and local commits without further push in the 2026-12-23 Issue #50 conversation. Subsequent maintainer feedback approved the Task Definition fields and requested direct human editing, a single action control per Task, status and branch filters, a compact dependency canvas and real status totals. The maintainer specified the Definition, Acceptance Criteria, Workflow and Delivery tab order. -->
 <!-- candidate-binding: none -->
 
 ## Goal and rationale
@@ -20,7 +20,7 @@ Enable a maintainer to turn selected repository Issues into independently delive
 <!-- section: scope -->
 
 - Issue detail presents native content and editable, repository-local annotations for maintainer constraints, clarification and additional acceptance requirements. Prepare owns analysis and planning; it automatically captures validated Issue Definition revisions as internal planning and traceability evidence. Retire the standalone Analyze/Reanalyze action from Issue detail and Issue-scoped Chat.
-- Project and aggregate Tasks lists share searchable Task rows, independent selection, and simple Start, Pause and Cancel operations. Tasks have independent detail pages, navigable source Issues and dependencies, preparation evidence and scoped Chat. Preparation requests and clarification are available from the originating Issue and Chat.
+- Project and aggregate Tasks lists share searchable Task rows and one contextual Start/Pause control with Cancel for each Task. Tasks have independent detail pages, navigable source Issues and dependencies, preparation evidence and scoped Chat. Preparation requests and clarification are available from the originating Issue and Chat.
 - Preserve Task and Issue identities, source snapshots, existing definition revisions, coverage, receipts and queue history when opening older local stores. Keep native Issue state and publication under the existing provider authority.
 - Expose evidence and actions from implemented application services. The separately planned dispatch, engineering-stage execution, review, delivery and merge-monitoring milestones supply future workflow evidence and controls.
 
@@ -80,13 +80,29 @@ Scenario: Reopen existing work after a source or annotation change
 ```
 
 <!-- acceptance-case: AC-04 -->
-### AC-04 — Control selected Tasks
+### AC-04 — Control individual Tasks
 
 ```gherkin
 Scenario: Manage prepared Tasks from the list
   Given Tasks are available in the selected Project or aggregate scope
-  When the maintainer checks eligible Tasks and starts, pauses, resumes or cancels them
-  Then Task state reflects the authorized operation, cancelled Tasks leave the active list and their identity, definitions, source coverage and control history remain inspectable
+  When the maintainer uses an eligible Task row’s contextual Start/Pause action or Cancel menu
+  Then that Task state reflects the authorized operation, cancelled Tasks leave the active list and their identity, definitions, source coverage and control history remain inspectable
+```
+
+<!-- acceptance-case: AC-05 -->
+### AC-05 — Edit a Task Definition
+
+```gherkin
+Scenario: Revise a prepared or paused Task directly
+  Given the maintainer opens the current definition of an unqueued or paused Task
+  When they edit its title, objective, context, scope or constraint points, deliverable or existing acceptance outcomes and proofs
+  Then saving revalidates its exact Project, target, sources, expected revision and editable field boundary
+  And a new human-authored immutable revision preserves the Task identity, existing criterion identities, source coverage, prerequisites and historical evidence
+
+Scenario: Reject a stale or ineligible edit
+  Given the Task is queued, cancelled, its definition changed, or the editor's owning Workspace or Project changed
+  When saving the editor
+  Then the application rejects the edit without changing another Task or rewriting prior evidence
 ```
 
 ## Interaction and data contract
@@ -94,18 +110,20 @@ Scenario: Manage prepared Tasks from the list
 | Surface | Contents and interaction |
 | --- | --- |
 | Issue | A full-width title and provider link span the document and annotation panes. Original Markdown occupies the full body until a passage annotation is added by the floating selection action. The right pane shows editable and deletable current annotations; original passages remain highlighted and navigate to their corresponding cards. Changes save automatically. The breadcrumb ends at the Issue reference. The Issues list shows saved annotation counts, actionable preparation status links to scoped Chat and the shared Prepare action for single or multiple selected Issues. Chat can clarify requirements. Issue analysis history remains available as preparation and source evidence. |
-| Tasks list | Follow the Issues layout with the same search composer pattern above a full-height list. Align the empty search prompt with the first filter action and give active filter chips their own right margin. Search by Task reference, title, source Issue and relevant content; status filter and stable sorting. Each row displays `&` reference, title, status, sources, target branch and dependency or blocker summary; aggregate rows include the owning Project. Independent checkboxes select Tasks for Start, Pause and Cancel in the footer. Open the title to navigate to the Task. |
+| Tasks list | Follow the Issues layout with the same search composer pattern above a full-height list. Align the empty search prompt with the first filter action and give active filter chips their own right margin. Search by Task reference, title, source Issue and relevant content; status filter and stable sorting. Each row displays `&` reference, title, status, sources, target branch and dependency or blocker summary; aggregate rows include the owning Project. The title retains the normal Issue font size with bold weight; source and dependency counts appear beside it. Each row has a contextual Start/Pause action and a Cancel menu. The status dropdown precedes the branch dropdown, and List/Canvas is aligned right. The window status area shows live counts for the current scope. Open the title to navigate to the Task. |
 | Preparation requests | Present in-progress, needs-input, failed and completed requests in their originating Issue context and scoped Chat, with clarification, rationale, created Tasks, verified checks and applicable retry. The Task Workflow includes the preparation history that produced the Task. |
-| Task header | `&` reference, title, target branch, current status and blocker or active stage, available queue operation and actual worktree branch when allocated. Breadcrumb: Project → Tasks → Task → active tab. |
-| Workflow | Preparation and execution history, actual stage and implementation-slice records, outcome, actor, attempt and evidence. Expand available subordinate records and show the selected record's details. |
-| Definition | Revision selector, kind, objective, context, scope, constraints, deliverable, linked source Issues, source definition and annotation provenance, prerequisites and coverage. |
-| Acceptance | Requirement-linked acceptance criteria, required proof and observed verification when available, preserving the distinction between assessed and verified evidence. |
+| Task header | `&` reference, title, target branch, current status and blocker or active stage, the same contextual Task action and actual worktree branch when allocated. Breadcrumb: Project → Tasks → Task → active tab. |
+| Definition | Collapsible objective, context, scope, constraints, deliverable, dependencies and related Issues. The current Backlog or Paused task exposes an editor with individual scope and constraint inputs. |
+| Acceptance Criteria | Requirement-linked acceptance criteria, required proof and observed verification when available. |
+| Workflow | Preparation and execution history, actual stage and implementation-slice records, outcome, actor, attempt and evidence. Expand available subordinate records. Definition history is available when multiple revisions exist. |
 | Delivery | Actual planning target, candidate and worktree information, delivery artifacts and integration evidence as supplied by the coordinator. |
 | Chat | Existing scoped conversation and revision/clarification paths, using the exact Project, Task or preparation identity. |
 
 One `&Task` owns one independently verifiable delivery and its revision history. An internal workflow stage or implementation slice belongs to that Task's execution history. The Planner splits multiple independently deliverable outcomes into separate Tasks, connected by explicit prerequisites where needed. The maintainer confirmed this hierarchy and local-only Issue annotations on 2026-12-23.
 
 Task controls apply to existing stable identities. Start admits backlog Tasks to the queue or resumes a paused queue entry. Pause suspends a queued Task while retaining its queue order. Cancel terminates eligibility, removes it from the default active list, and preserves its identity, source coverage, definition history and durable control events. Existing cancelled coverage awaits explicit reconciliation before new overlapping preparation. The Cancelled filter and source Issue links expose historical Tasks. The maintainer confirmed cancellation with retained history and no physical deletion on 2026-12-23.
+
+Human edits apply to the current definition of an unqueued or paused Task only. The save command binds the owning Workspace, Project, Task and expected revision, validates the current source and planning target, preserves existing requirement allocations, criterion identities and kinds, and retains prerequisites. A human revision receipt identifies the previous and new immutable definition digests and verified context. Earlier workflow evidence remains bound to its earlier revision. Sample preparation uses code-change Tasks and the same editing and lifecycle presentation, with session-local preview state.
 
 Annotations comprise an optional general Markdown note and independent passage comments attached to the managed Issue, with immutable saved revisions. A passage comment has a stable identity, the selected quotation, its observed source revision, an optional rendered text offset and its explanatory Markdown. Prepare freezes their content and revision together with the current native Issue and discussion evidence. The Issue Definition produced inside preparation provides stable requirement and criterion identities and the input to coverage validation; Task Definition is the execution contract the maintainer works with. Reusing a compatible definition is permitted when all its input evidence is current. Saving identical annotations is idempotent. Clearing or changing annotations creates a new revision and invalidates that compatibility, preserving the prior revision. When existing Tasks cover affected requirements, Prepare reports NeedsInput and the existing Task reports the applicable Blocked or unavailable queue state. The Task and its coverage remain available for historical inspection. The future source-coverage reconciliation capability owns resolution of material changes. Older stores with a general note or no annotation history retain their original annotation content and existing definition digests.
 
@@ -138,13 +156,15 @@ Deliver the Task-centered preparation and inspection journey in one candidate. E
 <!-- primary-proof: AC-02 purpose=acceptance shape=component -->
 <!-- primary-proof: AC-03 purpose=acceptance shape=integration -->
 <!-- primary-proof: AC-04 purpose=acceptance shape=component -->
+<!-- primary-proof: AC-05 purpose=acceptance shape=integration -->
 
 | Contract | Role | Observable assertion | Command or bounded procedure |
 | --- | --- | --- | --- |
 | AC-01 | Primary | Controlled preparation captures annotation and native revisions, reports unresolved conflicts, rejects a stale concurrent edit at admission or queue and retains valid coverage | Repository Targeted verification of Task preparation and admission tests |
 | AC-02 | Primary | Actual Avalonia controls search and filter Project and aggregate Tasks, open detail tabs, navigate related records and retry or clarify preparation with correct Chat context | Repository Targeted verification of Task desktop and Workspace navigation tests |
 | AC-03 | Primary | Legacy and revised records reopen with stable IDs, unchanged historical digests, exact annotation snapshots including unresolved attempts, idempotent saves and revisioned clearing, and changed annotations block existing queued or deferred coverage | Repository Targeted verification of managed Issue and Task store tests |
-| AC-04 | Primary | Selected Tasks start, pause, resume and cancel while preserving their identities, queue history and source coverage | Repository Targeted verification of Task preparation and desktop control tests |
+| AC-04 | Primary | Individual Task row actions start, pause, resume and cancel while preserving their identities, queue history and source coverage | Repository Targeted verification of Task preparation and desktop control tests |
+| AC-05 | Primary | Actual Definition editor persists an immutable owner revision, retains the source and criterion mapping, rejects a stale or ineligible edit, and checks the revision receipt when reopening | Repository Targeted verification of PreparationControlsTests, SamplePreparationTests and ApplyRevisionAsyncTests |
 | All | Conditional | Release solution and affected existing contracts remain green | `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1` |
 
 <!-- section: completion-criteria -->

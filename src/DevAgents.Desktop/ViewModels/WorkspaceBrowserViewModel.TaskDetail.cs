@@ -25,8 +25,120 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskDetailSources))]
     [NotifyPropertyChangedFor(nameof(TaskDetailDependencies), nameof(HasTaskDetailDependencies), nameof(TaskDetailAcceptance),
-        nameof(IsViewingHistoricalDefinition))]
+        nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition))]
     public partial TaskDefinition? ViewedTaskDefinition { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition))]
+    public partial TaskDefinitionEditor? DefinitionEditor { get; set; }
+
+    [ObservableProperty]
+    public partial string DefinitionEditMessage { get; set; } = "";
+
+    partial void OnDefinitionEditorChanged(TaskDefinitionEditor? value)
+    {
+        RefreshTaskControlAvailability();
+    }
+
+    public bool IsEditingTaskDefinition
+    {
+        get
+        {
+            return DefinitionEditor is not null;
+        }
+    }
+
+    public bool CanEditTaskDefinition
+    {
+        get
+        {
+            return _taskService is not null && !_switching && !TaskBusy && DefinitionEditor is null
+                && HasConnectedProject && SelectedProject is { IsStartupPreview: false, }
+                && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
+                && task.LastControlAction != TaskControlAction.Cancel
+                && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause);
+        }
+    }
+
+    [RelayCommand]
+    private void BeginTaskDefinitionEdit()
+    {
+        if (!CanEditTaskDefinition || ViewedTaskDefinition is not { } definition || SelectedTask is not { } selected
+            || SelectionKey(selected) is not { } key)
+        {
+            return;
+        }
+
+        DefinitionEditMessage = "";
+        DefinitionEditor = new(key, definition);
+    }
+
+    [RelayCommand]
+    private void CancelTaskDefinitionEdit()
+    {
+        DefinitionEditor = null;
+        DefinitionEditMessage = "";
+    }
+
+    [RelayCommand]
+    private async Task SaveTaskDefinitionAsync(CancellationToken cancellationToken)
+    {
+        if (_taskService is null || _switching || TaskBusy || DefinitionEditor is not { } editor || SelectedTask is not { } selected
+            || !HasConnectedProject || SelectedProject is not { IsStartupPreview: false, } || SelectionKey(selected) != editor.Key)
+        {
+            return;
+        }
+
+        if (ViewedTaskDefinition?.Revision != editor.ExpectedRevision || selected.Task.Current.Revision != editor.ExpectedRevision)
+        {
+            DefinitionEditMessage = Localization.Tasks.DefinitionEditStale;
+            return;
+        }
+
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
+        TaskBusy = true;
+        DefinitionEditMessage = "";
+        try
+        {
+            await _taskService.EditDefinitionAsync(editor.Key.Root, editor.Key.ProjectStateId, editor.Key.Project, editor.Key.TaskId,
+                editor.ExpectedRevision, editor.CreateEdit(), cancellationToken).ConfigureAwait(true);
+            if (ReferenceEquals(DefinitionEditor, editor))
+            {
+                CancelTaskDefinitionEdit();
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+        {
+            if (ReferenceEquals(DefinitionEditor, editor))
+            {
+                DefinitionEditMessage = exception.Message;
+            }
+        }
+        finally
+        {
+            try
+            {
+                await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+            }
+            finally
+            {
+                TaskBusy = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void ViewTaskDefinition(TaskDefinition definition)
+    {
+        if (IsEditingTaskDefinition || SelectedTask?.Task.Revisions.Any(item => ReferenceEquals(item, definition)) != true)
+        {
+            return;
+        }
+
+        ViewedTaskDefinition = definition;
+    }
 
     public bool HasDefinitionHistory
     {
@@ -122,6 +234,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (newValue is null)
         {
+            CancelTaskDefinitionEdit();
             IsTaskDetailOpen = false;
             ViewedTaskDefinition = null;
             return;
@@ -162,6 +275,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ShowTaskDetail(TaskOverview task)
     {
+        CancelTaskDefinitionEdit();
         ResetIssueDetail();
         IsTaskDetailOpen = false;
         TaskDetailTab = 0;
@@ -179,6 +293,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ResetTaskDetail()
     {
+        CancelTaskDefinitionEdit();
         IsTaskDetailOpen = false;
         SelectedTask = null;
         ViewedTaskDefinition = null;

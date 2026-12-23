@@ -923,7 +923,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             OnPropertyChanged(nameof(CanPrepareIssues));
             OnPropertyChanged(nameof(CanEditIssueAnnotations));
             OnPropertyChanged(nameof(CanChangeScopeSettings));
-            OnPropertyChanged(nameof(CanQueueTask));
+            RefreshTaskControlAvailability();
             OnPropertyChanged(nameof(CanRetryPreparation));
             if (selectSingleProject)
             {
@@ -1584,7 +1584,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 TaskSearch = "";
                 TaskStatusFilter = null;
                 TaskBranchFilter = null;
-                TaskSelection = [];
                 ReviewSearch = "";
                 PreparationSelection = [];
                 ClearTaskData();
@@ -1625,7 +1624,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId);
 
         OnPropertyChanged(nameof(CanPrepareIssues));
-        OnPropertyChanged(nameof(CanQueueTask));
         RefreshTaskControlAvailability();
         OnPropertyChanged(nameof(CanRetryPreparation));
         var becameAuthoritative = oldValue?.IsStartupPreview == true && value?.IsStartupPreview == false;

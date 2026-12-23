@@ -16,13 +16,13 @@ internal sealed record TaskDependencyGraph(IReadOnlyList<TaskGraphNode> Nodes, I
 {
     internal const double NODE_WIDTH = 240;
 
-    internal const double NODE_HEIGHT = 100;
+    internal const double NODE_HEIGHT = 68;
 
-    private const double COLUMN_GAP = 76;
+    private const double COLUMN_GAP = 48;
 
-    private const double ROW_GAP = 16;
+    private const double ROW_GAP = 8;
 
-    private const double PADDING = 18;
+    private const double PADDING = 10;
 
     internal static TaskDependencyGraph Empty { get; } = new([], [], 400, 300);
 

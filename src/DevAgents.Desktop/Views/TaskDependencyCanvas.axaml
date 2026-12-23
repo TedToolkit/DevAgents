@@ -2,16 +2,19 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:icons="using:Material.Icons.Avalonia"
              xmlns:controls="using:DevAgents.Desktop.Controls"
              x:Class="DevAgents.Desktop.Views.TaskDependencyCanvas" x:DataType="vm:WorkspaceBrowserViewModel">
-    <Border Classes="panel" Padding="8">
+    <Border>
         <Grid RowDefinitions="Auto,*" RowSpacing="8">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                <TextBlock Text="{DynamicResource Loc.Tasks.CanvasHint}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <Button Grid.Column="1" x:Name="FitTaskCanvasButton" Classes="breadcrumb" Content="{DynamicResource Loc.Tasks.FitCanvas}" Click="FitCanvas" />
-                <Button Grid.Column="2" x:Name="TaskCanvasZoomButton" Classes="breadcrumb" Content="100%" Click="ResetCanvas" />
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
+                <Panel />
+                <Button Grid.Column="1" x:Name="FitTaskCanvasButton" Classes="breadcrumb" ToolTip.Tip="{DynamicResource Loc.Tasks.FitCanvas}" Click="FitCanvas"><icons:MaterialIcon Kind="FitToScreenOutline" Width="18" Height="18" /></Button>
+                <Button Grid.Column="2" Classes="breadcrumb" Click="ZoomOut"><icons:MaterialIcon Kind="Minus" Width="16" Height="16" /></Button>
+                <Button Grid.Column="3" x:Name="TaskCanvasZoomButton" Classes="breadcrumb" Content="100%" Click="ResetCanvas" />
+                <Button Grid.Column="4" Classes="breadcrumb" Click="ZoomIn"><icons:MaterialIcon Kind="Plus" Width="16" Height="16" /></Button>
             </Grid>
-            <Canvas Grid.Row="1" x:Name="TaskGraphViewport" Background="{DynamicResource PrototypeAltSurfaceBrush}" ClipToBounds="True"
+            <Canvas Grid.Row="1" x:Name="TaskGraphViewport" Background="Transparent" ClipToBounds="True"
                     PointerPressed="CanvasPressed" PointerMoved="CanvasMoved" PointerReleased="CanvasReleased"
                     PointerCaptureLost="CanvasCaptureLost" PointerWheelChanged="CanvasWheelChanged">
                 <Grid x:Name="TaskGraphContent" Width="{Binding DependencyGraph.Width}" Height="{Binding DependencyGraph.Height}"
@@ -29,16 +32,14 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="models:TaskGraphNode">
-                                <Border Width="240" Height="100" Background="{DynamicResource PrototypeRaisedSurfaceBrush}"
-                                        BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="7">
-                                    <Button Command="{Binding Open}" Classes="nav" Padding="10,7" VerticalAlignment="Stretch"
+                                <Border Width="240" Height="68" BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1">
+                                    <Button Command="{Binding Open}" Classes="nav" Padding="6,3" VerticalAlignment="Stretch"
                                             HorizontalContentAlignment="Stretch" ToolTip.Tip="{Binding Title}">
-                                        <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="2">
-                                            <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" />
+                                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="2">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6"><TextBlock Text="{Binding Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" /><TextBlock Grid.Column="1" Text="{Binding Status}" Classes="muted" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" /></Grid>
                                             <TextBlock Grid.Row="1" Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap"
                                                        TextTrimming="CharacterEllipsis" MaxLines="2" FontSize="12" />
                                             <TextBlock Grid.Row="2" Text="{Binding Context}" Classes="muted" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Grid.Row="3" Text="{Binding Status}" Classes="muted" TextTrimming="CharacterEllipsis" />
                                         </Grid>
                                     </Button>
                                 </Border>

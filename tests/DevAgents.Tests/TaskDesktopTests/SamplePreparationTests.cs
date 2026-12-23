@@ -70,7 +70,7 @@ internal sealed class SamplePreparationTests
                 await Assert.That(definition.Scope.Count).IsGreaterThan(0);
                 await Assert.That(definition.Constraints.Count).IsGreaterThan(0);
                 await Assert.That(first.Task.WorkflowRevisions!.Single().Slices.Count).IsEqualTo(2);
-                await Assert.That(definition.Kind).IsEqualTo("Investigation");
+                await Assert.That(definition.Kind).IsEqualTo("Development");
                 await Assert.That(model.ProjectTasks[1].Task.Current.Prerequisites.Single().TaskId).IsEqualTo(first.Task.Id);
                 var selected = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
                 await Assert.That(definition.Sources.Single().Source).IsEqualTo(selected);
@@ -80,7 +80,7 @@ internal sealed class SamplePreparationTests
                 window.UpdateLayout();
                 var list = browser.FindControl<ItemsControl>("TaskList")!;
                 await Assert.That(list.ItemCount).IsEqualTo(model.ProjectTasks.Count);
-                await Assert.That(model.TaskStatusChoices.Single(item => item.Status == TaskDisplayStatus.Backlog).Count)
+                await Assert.That(model.TaskStatusSummary.Single(item => item.Status == TaskDisplayStatus.Backlog).Count)
                     .IsEqualTo(model.ProjectTasks.Count);
                 var rowTitle = list.GetVisualDescendants().OfType<MarkdownTitle>().First(item => item.Name == "TaskListTitle");
                 await Assert.That(rowTitle.FontWeight).IsEqualTo(FontWeight.Bold);
@@ -123,8 +123,19 @@ internal sealed class SamplePreparationTests
                 await Assert.That(model.TaskDetailSources.Single().Snapshot!.Issue.Title).IsEqualTo("Work");
                 await Assert.That(model.TaskDetailAcceptance.All(item => item.Sources.Count > 0)).IsTrue();
                 await Assert.That(model.HasDefinitionHistory).IsFalse();
+                await Assert.That(((TabItem)tab.Items[1]!).Header).IsEqualTo(Localization.Tasks.AcceptanceCriteria);
+                await Assert.That(((TabItem)tab.Items[2]!).Header).IsEqualTo(Localization.Tasks.Workflow);
+                await Assert.That(((TabItem)tab.Items[3]!).Header).IsEqualTo(Localization.Tasks.Delivery);
+                await Assert.That(model.TaskSummaryTotal).IsEqualTo(model.ProjectTasks.Count);
+                await Assert.That(model.ProjectTasks.All(item => item.Task.Current.Kind == "Development")).IsTrue();
 
                 model.OpenTaskDetail(model.ProjectTasks[1]);
+                model.BeginTaskDefinitionEditCommand.Execute(null);
+                model.DefinitionEditor!.Objective = "Owner-edited sample objective.";
+                await model.SaveTaskDefinitionCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.SelectedTask!.Task.Current.Objective).IsEqualTo("Owner-edited sample objective.");
+                await Assert.That(model.SelectedTask.Task.Current.Revision).IsEqualTo(2);
+                await Assert.That(model.TaskDetailAcceptance.All(item => item.Sources.Count > 0)).IsTrue();
                 var dependency = model.TaskDetailDependencies.Single();
                 await Assert.That(dependency.CanOpen).IsTrue();
                 model.OpenTaskPrerequisiteCommand.Execute(dependency.Prerequisite);
