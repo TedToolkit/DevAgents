@@ -57,6 +57,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private ProjectPageViewModel? _activeProjectPage;
 
+    private long _activeProjectAuthorityVersion;
+
     private bool _pageChanged;
 
     private bool _projectPresentationQueued;
@@ -1455,6 +1457,13 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             _pageChanged = true;
         }
 
+        var authorityVersion = page?.AuthorityVersion ?? 0;
+        if (_activeProjectAuthorityVersion != authorityVersion)
+        {
+            _pageChanged = true;
+            _activeProjectAuthorityVersion = authorityVersion;
+        }
+
         SelectedProject = nextProject;
         if (_pageChanged)
         {
@@ -1791,6 +1800,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         var generation = _workspaceGeneration;
+        var originalEntry = SelectedEntry;
         var progress = LinkProvider == RepositoryPlatform.GitLab
             ? Localization.Workspace.VerifyingGitLabAccess
             : Localization.Workspace.VerifyingGitHubAccess;
@@ -1804,7 +1814,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             var identity = await _workspace.RegisterAsync(Path.GetFullPath(entry.RelativePath, root), remote.Name,
                     connection.Connection.Id, relink, cancellationToken, selection)
                 .ConfigureAwait(true);
-            if (generation != _workspaceGeneration)
+            if (generation != _workspaceGeneration || !ReferenceEquals(SelectedEntry, originalEntry))
             {
                 return;
             }

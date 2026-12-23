@@ -5,8 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using Material.Icons;
-
 namespace DevAgents.Desktop.Models;
 
-internal sealed record MenuChoice(string Label, object Value, MaterialIconKind? Icon = null);
+internal sealed record MenuChoice(string Label, object Value);

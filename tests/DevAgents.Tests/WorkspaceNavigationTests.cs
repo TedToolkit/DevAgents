@@ -296,6 +296,8 @@ internal sealed class WorkspaceNavigationTests
             root.ApplySearch("");
             var originalGroup = root.Children.Single();
             var rowCollection = originalGroup.Children;
+            var page = repo.Content;
+            var issueRows = page.Rows;
             var partial = WorkspaceNavigationBuilder.RetainDiscoveredGroups(root.Groups, []);
             root.Groups = WorkspaceNavigationBuilder.MergeGroups(root.Groups, partial);
             root.ApplySearch("");
@@ -313,6 +315,13 @@ internal sealed class WorkspaceNavigationTests
             root.ApplySearch("repo");
             await Assert.That(root.Children.Single()).IsSameReferenceAs(filtered);
             await Assert.That(filtered.Projects.Single()).IsSameReferenceAs(repo);
+            var moved = WorkspaceNavigationBuilder.CreateEntry(new("repo", [new("origin", "other-owner/repo", RepositoryPlatform.GitHub,
+                "https://github.com/other-owner/repo.git"),]), null);
+            root.Groups = WorkspaceNavigationBuilder.MergeGroups(root.Groups, WorkspaceNavigationBuilder.BuildGroups([moved, other,]));
+            var retained = root.Groups.SelectMany(group => group.AllProjects).Single(project => project.RelativePath == "repo");
+            await Assert.That(retained).IsSameReferenceAs(repo);
+            await Assert.That(retained.Content).IsSameReferenceAs(page);
+            await Assert.That(retained.Content.Rows).IsSameReferenceAs(issueRows);
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

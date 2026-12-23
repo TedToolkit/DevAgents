@@ -58,7 +58,7 @@
                 <Button Grid.Column="1" x:Name="ProjectConnectionPicker" IsVisible="{Binding HasConnectionScope}" IsEnabled="{Binding CanChangeScopeSettings}"
                         Padding="8,5" ToolTip.Tip="{DynamicResource Loc.ProjectSettings.Connection}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <views:ConnectionAvatarView Width="22" Height="22" DataContext="{Binding HeaderConnection}" VerticalAlignment="Center" />
+                        <views:ConnectionAvatarView Width="22" Height="22" ShowStatus="True" DataContext="{Binding HeaderConnection}" VerticalAlignment="Center" />
                         <TextBlock Text="{DynamicResource Loc.ProjectSettings.Inherited}" Classes="muted" IsVisible="{Binding IsConnectionInherited}"
                                    VerticalAlignment="Center" />
                         <TextBlock Text="{Binding HeaderConnection.DisplayName}" MaxWidth="140" TextTrimming="CharacterEllipsis"
@@ -134,6 +134,8 @@
                        IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Text="{Binding SelectedProject.Diagnostic}" Classes="muted" TextWrapping="Wrap"
                        IsVisible="{Binding SelectedProject.Diagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+            <TextBlock Text="{Binding SelectedProject.Issues.Diagnostic}" Foreground="{DynamicResource PrototypeDangerTextBrush}" TextWrapping="Wrap"
+                       IsVisible="{Binding NeedsReconnect}" />
         </StackPanel>
         <Grid Grid.Row="1">
             <Border x:Name="ProjectLinkPanel" Classes="panel" MaxWidth="490" Padding="24"

@@ -254,20 +254,18 @@ internal static partial class WorkspaceNavigationBuilder
     public static IReadOnlyList<WorkspaceProjectGroup> MergeGroups(IReadOnlyList<WorkspaceProjectGroup> existing,
         IReadOnlyList<WorkspaceProjectGroup> incoming)
     {
-        var byKey = existing.ToDictionary(group => group.Key, StringComparer.OrdinalIgnoreCase);
+        var byKey = existing.SelectMany(group => group.AllGroups).ToDictionary(group => group.Key, StringComparer.OrdinalIgnoreCase);
+        var projects = existing.SelectMany(group => group.AllProjects)
+            .ToDictionary(project => project.RelativePath, StringComparer.Ordinal);
+        return MergeGroupTree(incoming, byKey, projects);
+    }
+
+    private static WorkspaceProjectGroup[] MergeGroupTree(IReadOnlyList<WorkspaceProjectGroup> incoming,
+        IReadOnlyDictionary<string, WorkspaceProjectGroup> groups, IReadOnlyDictionary<string, WorkspaceProjectEntry> projects)
+    {
         return incoming.Select(group =>
         {
-            if (!byKey.TryGetValue(group.Key, out var current))
-            {
-                foreach (var descendant in group.AllGroups)
-                {
-                    descendant.RefreshPresentation();
-                }
-
-                return group;
-            }
-
-            var projects = current.Projects.ToDictionary(project => project.RelativePath, StringComparer.Ordinal);
+            var current = groups.GetValueOrDefault(group.Key) ?? group;
             var updated = group.Projects.Select(project =>
             {
                 if (!projects.TryGetValue(project.RelativePath, out var previous))
@@ -279,7 +277,7 @@ internal static partial class WorkspaceNavigationBuilder
                 return previous;
             }).ToArray();
             current.UpdateName(group.Name);
-            current.UpdateChildren(MergeGroups(current.Subgroups, group.Subgroups), updated);
+            current.UpdateChildren(MergeGroupTree(group.Subgroups, groups, projects), updated);
             return current;
         }).ToArray();
     }

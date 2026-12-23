@@ -46,11 +46,15 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         var root = RootDirectory;
         var workspaceGeneration = _workspaceGeneration;
+        var authorityVersion = page.AuthorityVersion;
         bool IsCurrentPage()
         {
-            return ReferenceEquals(_activeProjectPage, page) && SameWorkspacePath(RootDirectory, root)
+            return ReferenceEquals(_activeProjectPage, page) && page.AuthorityVersion == authorityVersion
+                && SameWorkspacePath(RootDirectory, root)
                 && SelectedProject?.Registration.Identity == registration.Identity
-                && SelectedProject.Registration.ProjectStateId == registration.ProjectStateId;
+                && SelectedProject.Registration.ProjectStateId == registration.ProjectStateId
+                && SelectedProject.Registration.ConnectionId == registration.ConnectionId
+                && SelectedProject.Registration.ConnectionAccountId == registration.ConnectionAccountId;
         }
 
         try

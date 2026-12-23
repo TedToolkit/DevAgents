@@ -7,7 +7,6 @@
 
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Layout;
 
 using CommunityToolkit.Mvvm.Input;
 
@@ -44,7 +43,7 @@ internal sealed class CheckedChoiceMenu
             {
                 var item = new MenuItem()
                 {
-                    Header = CreateHeader(choice),
+                    Header = choice.Label,
                     Icon = new MaterialIcon() { Kind = MaterialIconKind.Check, Width = 16, Height = 16, },
                     Command = new RelayCommand(() =>
                     {
@@ -69,24 +68,5 @@ internal sealed class CheckedChoiceMenu
                 icon.Opacity = Equals(_choices[index].Value, selectedValue) ? 1 : 0;
             }
         }
-    }
-
-    private static object CreateHeader(MenuChoice choice)
-    {
-        if (choice.Icon is not { } icon)
-        {
-            return choice.Label;
-        }
-
-        return new StackPanel()
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            Children =
-            {
-                new MaterialIcon() { Kind = icon, Width = 16, Height = 16, },
-                new TextBlock() { Text = choice.Label, VerticalAlignment = VerticalAlignment.Center, },
-            },
-        };
     }
 }

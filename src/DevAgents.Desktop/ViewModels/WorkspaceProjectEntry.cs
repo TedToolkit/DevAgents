@@ -66,7 +66,9 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
     [ObservableProperty]
     public partial ProjectObservation? Project { get; set; }
 
-    internal ProjectPageViewModel Content { get; private set; } = new();
+    internal ProjectPageViewModel Content { get; } = new();
+
+    private ReadOnlyMemory<byte>? _avatarSource;
 
     partial void OnProjectChanged(ProjectObservation? oldValue, ProjectObservation? newValue)
     {
@@ -75,7 +77,7 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
             || oldValue?.Registration.ConnectionId != newValue?.Registration.ConnectionId
             || oldValue?.Registration.ConnectionAccountId != newValue?.Registration.ConnectionAccountId)
         {
-            Content = new();
+            Content.InvalidateAuthority();
         }
 
         if (oldValue?.Presentation?.Description != newValue?.Presentation?.Description)
@@ -84,8 +86,11 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
             OnPropertyChanged(nameof(PresentationTooltip));
         }
 
-        if (!Nullable.Equals(oldValue?.Presentation?.Avatar, newValue?.Presentation?.Avatar))
+        var avatar = newValue?.Presentation?.Avatar;
+        if (_avatarSource.HasValue != avatar.HasValue
+            || (_avatarSource.HasValue && avatar.HasValue && !_avatarSource.Value.Span.SequenceEqual(avatar.Value.Span)))
         {
+            _avatarSource = avatar;
             OnPropertyChanged(nameof(Avatar));
         }
     }
@@ -102,7 +107,7 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
     {
         get
         {
-            return ProjectAvatarImages.Get(Project?.Presentation?.Avatar);
+            return ProjectAvatarImages.Get(_avatarSource);
         }
     }
 

@@ -16,7 +16,9 @@ namespace DevAgents.Desktop.ViewModels;
 /// <summary>Owns the presentation and independent content reads of one registered checkout.</summary>
 internal sealed class ProjectPageViewModel
 {
-    public AvaloniaList<ObservedIssue> Rows { get; private set; } = [];
+    public AvaloniaList<ObservedIssue> Rows { get; } = [];
+
+    public long AuthorityVersion { get; private set; }
 
     public string RowQuery { get; set; } = "";
 
@@ -63,15 +65,44 @@ internal sealed class ProjectPageViewModel
             return;
         }
 
-        Rows = [.. UnfilteredRows,];
-        RowQuery = "";
+        StoreInactiveRows(UnfilteredRows, "");
         FilterVersion++;
     }
 
     public void StoreInactiveRows(IReadOnlyList<ObservedIssue> rows, string query)
     {
-        Rows = [.. rows,];
+        if (!Rows.SequenceEqual(rows))
+        {
+            Rows.Clear();
+            Rows.AddRange(rows);
+        }
+
         RowQuery = query;
+    }
+
+    public void InvalidateAuthority()
+    {
+        AuthorityVersion++;
+        FilterVersion++;
+        OptionsVersion++;
+        Rows.Clear();
+        RowQuery = "";
+        UnfilteredRows = [];
+        OptionsObservation = null;
+        Options = IssueQuery.Options(null);
+        FilterObservation = null;
+        FilterManaged = null;
+        FilterQuery = null;
+        FilterLogin = null;
+        HasFilterResult = false;
+        FilterWork = Task.CompletedTask;
+        OptionsWork = Task.CompletedTask;
+        RefreshWork = Task.CompletedTask;
+        IsRefreshing = false;
+        ContentObservationTime = null;
+        Tasks.Invalidate();
+        ManagedIssues.Invalidate();
+        Reviews.Invalidate();
     }
 
     public sealed record TaskData(IReadOnlyList<TaskOverview> Tasks, IReadOnlyList<TaskPreparationItem> Requests,
@@ -86,6 +117,13 @@ internal sealed class ProjectPageViewModel
         private long _version;
 
         public T? Value { get; private set; }
+
+        public void Invalidate()
+        {
+            _version++;
+            _flight = null;
+            Value = null;
+        }
 
         public Task<T?> ReadAsync(Func<Task<T>> read, bool reuse)
         {

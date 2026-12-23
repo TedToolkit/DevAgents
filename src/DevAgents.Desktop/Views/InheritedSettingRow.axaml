@@ -1,29 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.InheritedSettingRow" x:Name="Row">
-    <StackPanel Spacing="6">
-        <TextBlock Text="{Binding #Row.Label}" />
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
-            <Button x:Name="ModeButton" Classes="breadcrumb" Width="50" Height="34" Padding="5" IsVisible="{Binding #Row.CanInherit}">
-                <ToolTip.Tip>
-                    <StackPanel>
-                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.Inherited}" IsVisible="{Binding #Row.IsInherited}" />
-                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.Custom}" IsVisible="{Binding !#Row.IsInherited}" />
-                    </StackPanel>
-                </ToolTip.Tip>
-                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                    <Panel>
-                        <icons:MaterialIcon Kind="LinkVariant" Width="18" Height="18" IsVisible="{Binding #Row.IsInherited}" />
-                        <icons:MaterialIcon Kind="PencilOutline" Width="18" Height="18" IsVisible="{Binding !#Row.IsInherited}" />
-                    </Panel>
-                    <StackPanel VerticalAlignment="Center">
-                        <icons:MaterialIcon Kind="ChevronUp" Width="11" Height="8" />
-                        <icons:MaterialIcon Kind="ChevronDown" Width="11" Height="8" />
-                    </StackPanel>
-                </StackPanel>
-            </Button>
+    <Border Background="{DynamicResource PrototypePanelBrush}" CornerRadius="8" Padding="12,9">
+        <Grid ColumnDefinitions="*,120,Auto" ColumnSpacing="12">
+            <TextBlock Text="{Binding #Row.Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
             <ContentControl Grid.Column="1" Content="{Binding #Row.Editor}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
+            <ToggleSwitch x:Name="InheritanceSwitch" Grid.Column="2" IsChecked="{Binding #Row.IsInherited, Mode=TwoWay}"
+                          IsVisible="{Binding #Row.CanInherit}" OnContent="" OffContent="" VerticalAlignment="Center"
+                          ToolTip.Tip="{DynamicResource Loc.ProjectSettings.Inherited}" AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.Inherited}" />
         </Grid>
-    </StackPanel>
+    </Border>
 </UserControl>

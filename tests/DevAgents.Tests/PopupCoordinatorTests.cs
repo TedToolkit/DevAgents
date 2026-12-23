@@ -19,15 +19,12 @@ using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
-using Material.Icons;
-using Material.Icons.Avalonia;
-
 namespace DevAgents.Tests;
 
 internal sealed class PopupCoordinatorTests
 {
     [Test]
-    public async Task SettingsConnectionAndInheritancePopupsDismissFromEmptySpaceAsync()
+    public async Task SettingsConnectionPopupDismissesAndInheritanceSwitchUpdatesEditorAsync()
     {
         using var workspace = new WorkspaceFixture();
         await workspace.RegisterAsync().ConfigureAwait(false);
@@ -52,24 +49,13 @@ internal sealed class PopupCoordinatorTests
                 window.UpdateLayout();
                 var picker = view.FindControl<Button>("ProjectConnectionPicker")!;
                 var connection = (Flyout)picker.Flyout!;
-                var inheritance = view.FindControl<InheritedSettingRow>("IntervalInheritanceMode")!.FindControl<Button>("ModeButton")!;
-                var inheritanceMenu = (MenuFlyout)inheritance.Flyout!;
+                var setting = view.FindControl<InheritedSettingRow>("IntervalInheritanceMode")!;
+                var inheritance = setting.FindControl<ToggleSwitch>("InheritanceSwitch")!;
                 connection.ShowAt(picker);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(connection.IsOpen).IsTrue();
                 await Assert.That(window.OpenedPopups.Single(popup => popup.IsOpen).ShouldUseOverlayLayer).IsFalse();
 
-                ClickControl(window, inheritance);
-                await Assert.That(inheritanceMenu.IsOpen).IsTrue();
-                await Assert.That(connection.IsOpen).IsFalse();
-                ClickBlank(window, blank);
-                await Assert.That(inheritanceMenu.IsOpen).IsFalse();
-
-                inheritanceMenu.ShowAt(inheritance);
-                Dispatcher.UIThread.RunJobs();
-                ClickControl(window, picker);
-                await Assert.That(connection.IsOpen).IsTrue();
-                await Assert.That(inheritanceMenu.IsOpen).IsFalse();
                 ClickBlank(window, blank);
                 await Assert.That(connection.IsOpen).IsFalse();
 
@@ -82,17 +68,12 @@ internal sealed class PopupCoordinatorTests
                 var interval = view.FindControl<TextBox>("IntervalInput")!;
                 var parentValue = model.Interval;
                 await Assert.That(interval.IsEnabled).IsFalse();
-                inheritanceMenu.ShowAt(inheritance);
-                Dispatcher.UIThread.RunJobs();
-                var options = inheritanceMenu.Items.OfType<MenuItem>().ToArray();
-                await Assert.That(options[0].Icon is MaterialIcon { Kind: MaterialIconKind.Check, Opacity: 1, }).IsTrue();
-                options[1].Command!.Execute(null);
+                ClickControl(window, inheritance);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.InheritInterval).IsFalse();
                 await Assert.That(interval.IsEnabled).IsTrue();
                 model.Interval = "42";
-                inheritanceMenu.ShowAt(inheritance);
-                options[0].Command!.Execute(null);
+                ClickControl(window, inheritance);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.InheritInterval).IsTrue();
                 await Assert.That(interval.IsEnabled).IsFalse();
