@@ -48,6 +48,8 @@ internal sealed partial class WorkspaceRootNode(RecentWorkspace workspace) : Obs
 
     public IReadOnlyList<WorkspaceProjectGroup> Groups { get; set; } = [];
 
+    public DiagnosticState Diagnostics { get; } = new();
+
     public WorkspaceCatalogPreview? Preview { get; set; }
 
     public DateTimeOffset? LastSynchronized { get; set; }

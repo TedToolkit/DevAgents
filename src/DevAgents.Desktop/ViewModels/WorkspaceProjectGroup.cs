@@ -38,6 +38,8 @@ internal sealed class WorkspaceProjectGroup(string key, string name, RepositoryP
 
     public IReadOnlyList<WorkspaceProjectEntry> Projects { get; private set; } = projects;
 
+    public DiagnosticState Diagnostics { get; } = new();
+
     /// <summary>
     /// Mixed navigation nodes that support item lookup across sibling collections.
     /// </summary>

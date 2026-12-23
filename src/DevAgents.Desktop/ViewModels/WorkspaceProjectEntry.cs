@@ -10,6 +10,7 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
 using Material.Icons;
@@ -68,7 +69,17 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
 
     internal ProjectPageViewModel Content { get; } = new();
 
+    public DiagnosticState Diagnostics
+    {
+        get
+        {
+            return Content.Diagnostics;
+        }
+    }
+
     private ReadOnlyMemory<byte>? _avatarSource;
+
+    private IReadOnlyList<ScopeDiagnostic> _projectDiagnostics = [];
 
     partial void OnProjectChanged(ProjectObservation? oldValue, ProjectObservation? newValue)
     {
@@ -93,6 +104,69 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
             _avatarSource = avatar;
             OnPropertyChanged(nameof(Avatar));
         }
+
+        RefreshDiagnostics();
+    }
+
+    partial void OnCheckoutChanged(GitCheckout? value)
+    {
+        RefreshDiagnostics();
+    }
+
+    public IReadOnlyList<ScopeDiagnostic> ReadDiagnostics()
+    {
+        return _projectDiagnostics;
+    }
+
+    private List<ScopeDiagnostic> BuildDiagnostics()
+    {
+        var messages = new List<ScopeDiagnostic>(Diagnostics.Actions);
+        if (Project is { } project)
+        {
+            var severity = project.Issues.State switch
+            {
+                IssueSyncState.Disconnected or IssueSyncState.Unavailable => DiagnosticSeverity.Error,
+                IssueSyncState.Stale => DiagnosticSeverity.Warning,
+                _ => DiagnosticSeverity.Info,
+            };
+            var diagnostic = project.Issues.Diagnostic;
+            if (!project.IsStartupPreview && string.IsNullOrWhiteSpace(diagnostic))
+            {
+                diagnostic = project.Issues.State switch
+                {
+                    IssueSyncState.Disconnected => Localization.Workspace.SelectConnection,
+                    IssueSyncState.Stale => Localization.Issues.SyncStale,
+                    _ => null,
+                };
+            }
+
+            Add(diagnostic, severity);
+            Add(project.Diagnostic, DiagnosticSeverity.Warning);
+        }
+
+        Add(Checkout?.Diagnostic, DiagnosticSeverity.Warning);
+        return messages;
+
+        void Add(string? message, DiagnosticSeverity severity)
+        {
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                return;
+            }
+
+            messages.Add(new(severity, message));
+        }
+    }
+
+    public void RefreshDiagnostics()
+    {
+        var messages = BuildDiagnostics();
+        if (_projectDiagnostics.SequenceEqual(messages))
+        {
+            return;
+        }
+
+        _projectDiagnostics = messages;
     }
 
     public string? Description

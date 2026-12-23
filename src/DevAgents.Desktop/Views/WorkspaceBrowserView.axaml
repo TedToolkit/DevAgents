@@ -9,10 +9,6 @@
              xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.WorkspaceBrowserView" x:DataType="vm:WorkspaceBrowserViewModel">
-    <UserControl.Styles>
-        <Style Selector="Grid#ProjectOverview"><Setter Property="Margin" Value="20,20,20,15" /></Style>
-        <Style Selector="Grid#ProjectOverview.noHeader"><Setter Property="Margin" Value="20,32,20,15" /></Style>
-    </UserControl.Styles>
     <UserControl.Resources>
         <services:TaskPresentationConverter x:Key="TaskPresentation" />
         <services:IssueReferenceConverter x:Key="IssueReference" />
@@ -24,11 +20,20 @@
         <services:ConnectionOverrideChoiceConverter x:Key="ConnectionOverrideChoice" />
     </UserControl.Resources>
     <Panel>
-    <Grid x:Name="ProjectOverview" IsVisible="{Binding !IsIssueDetailOpen}" RowDefinitions="Auto,*" RowSpacing="12"
-          Classes.noHeader="{Binding !ShowScopeHeader}">
+    <Grid x:Name="ProjectOverview" IsVisible="{Binding !IsIssueDetailOpen}" RowDefinitions="Auto,*" RowSpacing="12" Margin="20,20,20,15">
         <StackPanel Spacing="4" IsVisible="{Binding ShowScopeHeader}">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <controls:DevAgentsLogo Width="28" Height="28" IsVisible="{Binding IsAtRoot}" VerticalAlignment="Center" />
+                    <icons:MaterialIcon Kind="FolderOutline" Width="27" Height="27" VerticalAlignment="Center">
+                        <icons:MaterialIcon.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="!IsAtRoot" />
+                                <Binding Path="IsAggregateScope" />
+                                <Binding Path="!HasSelectedGroup" />
+                            </MultiBinding>
+                        </icons:MaterialIcon.IsVisible>
+                    </icons:MaterialIcon>
                     <Border Width="38" Height="38" CornerRadius="7" ClipToBounds="True" IsVisible="{Binding HasSelectedGroup}">
                         <Panel>
                             <icons:MaterialIcon Kind="{Binding SelectedGroup.Icon}" Width="27" Height="27"
@@ -46,7 +51,10 @@
                                    IsVisible="{Binding SelectedEntry.Avatar, Converter={x:Static ObjectConverters.IsNotNull}}" />
                         </Panel>
                     </Border>
-                    <TextBlock Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <views:ScopeDiagnosticsButton x:Name="ProjectDiagnosticsIndicator" VerticalAlignment="Top" />
+                    </StackPanel>
                     <Grid Width="30" Height="30" VerticalAlignment="Center" IsVisible="{Binding HasProject}">
                         <Panel IsVisible="{Binding !IsLoading}">
                             <Button x:Name="ProjectRefreshButton" Classes="breadcrumb" Command="{Binding RefreshCommand}" IsVisible="{Binding HasProject}"
@@ -59,7 +67,6 @@
                                                 IsIndeterminate="{Binding IsLoading}" IsVisible="{Binding IsLoading}"
                                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
-                    <views:ScopeDiagnosticsButton x:Name="ProjectDiagnosticsIndicator" VerticalAlignment="Center" />
                 </StackPanel>
                 <Button Grid.Column="1" x:Name="ProjectConnectionPicker" IsVisible="{Binding HasConnectionScope}" IsEnabled="{Binding CanChangeScopeSettings}"
                         Padding="8,5" ToolTip.Tip="{DynamicResource Loc.ProjectSettings.Connection}">

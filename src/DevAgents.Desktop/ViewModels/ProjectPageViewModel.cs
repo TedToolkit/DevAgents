@@ -18,6 +18,8 @@ internal sealed class ProjectPageViewModel
 {
     public AvaloniaList<ObservedIssue> Rows { get; } = [];
 
+    public DiagnosticState Diagnostics { get; } = new();
+
     public long AuthorityVersion { get; private set; }
 
     public string RowQuery { get; set; } = "";
@@ -83,6 +85,7 @@ internal sealed class ProjectPageViewModel
     public void InvalidateAuthority()
     {
         AuthorityVersion++;
+        Diagnostics.Clear();
         FilterVersion++;
         OptionsVersion++;
         Rows.Clear();

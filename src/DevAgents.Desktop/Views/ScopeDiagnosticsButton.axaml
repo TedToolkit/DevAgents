@@ -5,45 +5,49 @@
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ScopeDiagnosticsButton" x:DataType="vm:WorkspaceBrowserViewModel"
              IsVisible="{Binding HasScopeDiagnostics}">
-    <Button x:Name="DiagnosticsButton" Classes="breadcrumb" Padding="5" VerticalAlignment="Center"
+    <UserControl.Styles>
+        <Style Selector="icons|MaterialIcon.scopeDiagnostic">
+            <Setter Property="Kind" Value="AlertCircleOutline" />
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.scopeDiagnostic.error">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeDangerTextBrush}" />
+            <Setter Property="ToolTip.Tip" Value="{DynamicResource Loc.Diagnostics.Error}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.scopeDiagnostic.warning">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeWarningTextBrush}" />
+            <Setter Property="ToolTip.Tip" Value="{DynamicResource Loc.Diagnostics.Warning}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.scopeDiagnostic.info">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeLinkBrush}" />
+            <Setter Property="ToolTip.Tip" Value="{DynamicResource Loc.Diagnostics.Info}" />
+        </Style>
+    </UserControl.Styles>
+    <Button x:Name="DiagnosticsButton" Classes="breadcrumb" Padding="1" Width="20" Height="20" MinWidth="0" MinHeight="0" VerticalAlignment="Top"
             ToolTip.Tip="{DynamicResource Loc.Diagnostics.Title}" AutomationProperties.Name="{DynamicResource Loc.Diagnostics.Title}">
-        <StackPanel Orientation="Horizontal" Spacing="4">
-            <Panel>
-                <icons:MaterialIcon Kind="AlertCircleOutline" Width="17" Height="17" Foreground="{DynamicResource PrototypeDangerTextBrush}" IsVisible="{Binding HasErrorDiagnostics}" />
-                <icons:MaterialIcon Kind="AlertOutline" Width="17" Height="17" Foreground="{DynamicResource PrototypeWarningTextBrush}" IsVisible="{Binding HasWarningDiagnostics}" />
-                <icons:MaterialIcon Kind="InformationOutline" Width="17" Height="17" Foreground="{DynamicResource PrototypeLinkBrush}" IsVisible="{Binding HasInfoDiagnostics}" />
-            </Panel>
-            <TextBlock Text="{Binding ScopeDiagnosticCount}" VerticalAlignment="Center" />
-        </StackPanel>
+        <icons:MaterialIcon Classes="scopeDiagnostic" Classes.error="{Binding HasErrorDiagnostics}"
+                            Classes.warning="{Binding HasWarningDiagnostics}" Classes.info="{Binding HasInfoDiagnostics}" />
         <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedRight">
-                <Border Classes="panel" Padding="10" Width="380">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="{DynamicResource Loc.Diagnostics.Title}" FontWeight="SemiBold" />
-                        <ScrollViewer MaxHeight="320" HorizontalScrollBarVisibility="Disabled">
+            <Flyout Placement="BottomEdgeAlignedLeft">
+                <Border Classes="panel" Padding="5" Width="360">
+                        <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding ScopeDiagnostics}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:ScopeDiagnostic">
-                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" Margin="0,4">
-                                            <Panel VerticalAlignment="Top" Margin="0,2,0,0">
-                                                <icons:MaterialIcon Kind="AlertCircleOutline" Width="18" Height="18" Foreground="{DynamicResource PrototypeDangerTextBrush}" IsVisible="{Binding IsError}" />
-                                                <icons:MaterialIcon Kind="AlertOutline" Width="18" Height="18" Foreground="{DynamicResource PrototypeWarningTextBrush}" IsVisible="{Binding IsWarning}" />
-                                                <icons:MaterialIcon Kind="InformationOutline" Width="18" Height="18" Foreground="{DynamicResource PrototypeLinkBrush}" IsVisible="{Binding IsInfo}" />
-                                            </Panel>
-                                            <StackPanel Grid.Column="1" Spacing="2">
-                                                <Panel>
-                                                    <TextBlock Text="{DynamicResource Loc.Diagnostics.Error}" Foreground="{DynamicResource PrototypeDangerTextBrush}" FontWeight="SemiBold" IsVisible="{Binding IsError}" />
-                                                    <TextBlock Text="{DynamicResource Loc.Diagnostics.Warning}" Foreground="{DynamicResource PrototypeWarningTextBrush}" FontWeight="SemiBold" IsVisible="{Binding IsWarning}" />
-                                                    <TextBlock Text="{DynamicResource Loc.Diagnostics.Info}" Foreground="{DynamicResource PrototypeLinkBrush}" FontWeight="SemiBold" IsVisible="{Binding IsInfo}" />
-                                                </Panel>
-                                                <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" />
-                                            </StackPanel>
+                                        <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="7" Margin="5,5">
+                                            <icons:MaterialIcon Classes="scopeDiagnostic" Classes.error="{Binding IsError}"
+                                                                Classes.warning="{Binding IsWarning}" Classes.info="{Binding IsInfo}"
+                                                                VerticalAlignment="Top" Margin="0,1,0,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding SourceName}" MaxWidth="100" FontSize="12" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource PrototypeSecondaryTextBrush}" TextTrimming="CharacterEllipsis"
+                                                       ToolTip.Tip="{Binding SourceTooltip}" IsVisible="{Binding SourceName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            <SelectableTextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap" />
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
-                    </StackPanel>
                 </Border>
             </Flyout>
         </Button.Flyout>

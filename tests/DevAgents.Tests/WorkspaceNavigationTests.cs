@@ -154,9 +154,31 @@ internal sealed class WorkspaceNavigationTests
                 await model.OpenScopeIssueAsync(model.VisibleIssues.Single()).ConfigureAwait(true);
                 await Assert.That(model.SelectedProject?.Registration.Identity).IsEqualTo(identity);
                 await Assert.That(model.IsIssueDetailOpen).IsTrue();
+                model.Status = "Project error";
+                model.ObjectReferenceDiagnostic = "Project warning";
+                var entry = model.SelectedEntry!;
+                await Assert.That(entry.ReadDiagnostics().Any(item => item.IsError && item.Message == "Project error")).IsTrue();
+                model.SelectGroupCommand.Execute(model.Groups.Single(group => group.Name == "owner"));
+                await Assert.That(model.ScopeDiagnostics.Any(item => item.IsError && item.SourceName == "repo"
+                    && item.Message == "Project error")).IsTrue();
                 model.ShowApplicationHomeCommand.Execute(null);
                 await Assert.That(model.IsAtRoot).IsTrue();
+                await Assert.That(model.ShowScopeHeader).IsTrue();
+                await Assert.That(model.ScopeTitle).IsEqualTo("DevAgents");
+                await Assert.That(model.ScopeDiagnostics.Any(item => item.IsWarning && item.Message == "Project warning")).IsTrue();
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
+
+                fixture.Failure = new("Child repository authorization rejected (HTTP 401).", true, false);
+                await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(true);
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (!model.ScopeDiagnostics.Any(item => item.Message.Contains("HTTP 401", StringComparison.Ordinal))
+                       && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+
+                await Assert.That(model.ScopeDiagnostics.Any(item => item.IsError && item.SourceName == "repo"
+                    && item.Message.Contains("HTTP 401", StringComparison.Ordinal))).IsTrue();
             }
             finally
             {

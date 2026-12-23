@@ -140,6 +140,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsViewingWorkspace))]
+    [NotifyPropertyChangedFor(nameof(ScopeTitle))]
     public partial bool IsAtRoot { get; set; } = true;
 
     public bool IsViewingWorkspace
@@ -629,6 +630,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         get
         {
+            if (IsAtRoot)
+            {
+                return Localization.Common.AppName;
+            }
+
             return SelectedEntry is { RelativePath: ".", FullName: null, } ? Title
                 : SelectedEntry?.Name ?? (HasSelectedGroup ? SelectedGroup!.Name : Title);
         }
@@ -1505,32 +1511,42 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
         if (scopeChanged)
         {
-            Status = "";
-            ObjectReferenceDiagnostic = "";
-            _issueFilterGeneration++;
-            ProjectConnectionSearch = "";
-            SelectedIssue = null;
-            _resettingIssueScope = true;
+            _restoringScopeDiagnostics = true;
             try
             {
-                Search = "";
+                Status = "";
+                ObjectReferenceDiagnostic = "";
+                _issueFilterGeneration++;
+                ProjectConnectionSearch = "";
+                SelectedIssue = null;
+                _resettingIssueScope = true;
+                try
+                {
+                    Search = "";
+                }
+                finally
+                {
+                    _resettingIssueScope = false;
+                }
+
+                TaskSearch = "";
+                ReviewSearch = "";
+                PreparationSelection = [];
+                ClearTaskData();
+                ClearManagedIssueData();
+                ClearReviewData();
+                PreparationMessage = "";
+                PublishCachedProjectContent();
+                OnPropertyChanged(nameof(VisibleIssues));
+                OnPropertyChanged(nameof(IsProjectRefreshing));
+                OnPropertyChanged(nameof(IsLoading));
             }
             finally
             {
-                _resettingIssueScope = false;
+                _restoringScopeDiagnostics = false;
             }
 
-            TaskSearch = "";
-            ReviewSearch = "";
-            PreparationSelection = [];
-            ClearTaskData();
-            ClearManagedIssueData();
-            ClearReviewData();
-            PreparationMessage = "";
-            PublishCachedProjectContent();
-            OnPropertyChanged(nameof(VisibleIssues));
-            OnPropertyChanged(nameof(IsProjectRefreshing));
-            OnPropertyChanged(nameof(IsLoading));
+            RefreshScopeDiagnostics();
         }
 
         EnsureConnectedProjectTab();
@@ -1835,22 +1851,40 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private async Task RunAsync(Func<Task> action, string progress = "")
     {
+        var diagnosticOwner = CurrentDiagnosticState();
+        var entry = SelectedEntry;
         IsBusy = true;
-        Status = progress;
+        SetRunStatus(progress, DiagnosticSeverity.Info);
         try
         {
             await action().ConfigureAwait(true);
-            Status = "";
+            SetRunStatus("", DiagnosticSeverity.Info);
             ApplyState();
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException or InvalidDataException)
         {
-            Status = exception.Message;
+            SetRunStatus(exception.Message, DiagnosticSeverity.Error);
         }
         finally
         {
             IsBusy = false;
+        }
+
+        void SetRunStatus(string message, DiagnosticSeverity severity)
+        {
+            if (ReferenceEquals(diagnosticOwner, CurrentDiagnosticState()))
+            {
+                Status = message;
+            }
+
+            if (!diagnosticOwner.SetAction(nameof(Status), message, severity))
+            {
+                return;
+            }
+
+            entry?.RefreshDiagnostics();
+            RefreshScopeDiagnostics();
         }
     }
 

@@ -7,7 +7,8 @@
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed record ScopeDiagnostic(DiagnosticSeverity Severity, string Message)
+internal sealed record ScopeDiagnostic(DiagnosticSeverity Severity, string Message, string? SourceName = null,
+    string? SourceFullName = null)
 {
     public bool IsError
     {
@@ -30,6 +31,14 @@ internal sealed record ScopeDiagnostic(DiagnosticSeverity Severity, string Messa
         get
         {
             return Severity == DiagnosticSeverity.Info;
+        }
+    }
+
+    public string? SourceTooltip
+    {
+        get
+        {
+            return SourceFullName == SourceName ? null : SourceFullName;
         }
     }
 }

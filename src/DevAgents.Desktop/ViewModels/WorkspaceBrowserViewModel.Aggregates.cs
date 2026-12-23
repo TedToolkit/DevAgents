@@ -64,7 +64,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return HasSelection || HasSelectedGroup;
+            return HasSelection || HasSelectedGroup || HasScopeTabs;
         }
     }
 
@@ -334,6 +334,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void RefreshAggregateScope()
     {
+        RefreshScopeDiagnostics();
         var availability = (IsAggregateScope, ShowScopeHeader, HasScopeTabs, ShowWelcome, CanBrowseScope);
         var previous = _scopeAvailability;
         _scopeAvailability = availability;
