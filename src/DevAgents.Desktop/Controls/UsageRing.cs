@@ -208,22 +208,27 @@ internal sealed class UsageRing : Control
         }
 
         // Upper 1/3 arc: 5-hour window (sweeps clockwise left-to-right across the top).
-        DrawArc(context, trackPen, center, radius, UPPER_START_DEGREES, UPPER_SPAN_DEGREES);
-        if (IsConnected && PrimaryPercent is { } upperPercent && upperPercent > 0)
-        {
-            var clamped = Math.Clamp(upperPercent, 0, 100);
-            var upperPen = new Pen(CreateFillBrush(clamped, IsExhausted, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
-            DrawArc(context, upperPen, center, radius, UPPER_START_DEGREES, UPPER_SPAN_DEGREES * clamped / 100.0);
-        }
+        DrawSegment(context, trackPen, center, radius, UPPER_START_DEGREES, UPPER_SPAN_DEGREES,
+            PrimaryPercent, isDark, fillOpacity);
 
         // Lower 2/3 arc: weekly / secondary window (sweeps counter-clockwise left-to-right across the bottom).
-        DrawArc(context, trackPen, center, radius, LOWER_START_DEGREES, -LOWER_SPAN_DEGREES);
-        if (IsConnected && SecondaryPercent is { } lowerPercent && lowerPercent > 0)
+        DrawSegment(context, trackPen, center, radius, LOWER_START_DEGREES, -LOWER_SPAN_DEGREES,
+            SecondaryPercent, isDark, fillOpacity);
+    }
+
+    private void DrawSegment(
+        DrawingContext context, Pen trackPen, in Point center, double radius,
+        double startDegrees, double sweepDegrees, double? remainingPercent, bool isDark, double fillOpacity)
+    {
+        DrawArc(context, trackPen, center, radius, startDegrees, sweepDegrees);
+        if (!IsConnected || remainingPercent is not { } percent || percent <= 0)
         {
-            var clamped = Math.Clamp(lowerPercent, 0, 100);
-            var lowerPen = new Pen(CreateFillBrush(clamped, IsExhausted, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
-            DrawArc(context, lowerPen, center, radius, LOWER_START_DEGREES, -LOWER_SPAN_DEGREES * clamped / 100.0);
+            return;
         }
+
+        var clamped = Math.Clamp(percent, 0, 100);
+        var pen = new Pen(CreateFillBrush(clamped, IsExhausted, isDark, fillOpacity), trackPen.Thickness, lineCap: PenLineCap.Round);
+        DrawArc(context, pen, center, radius, startDegrees, sweepDegrees * clamped / 100.0);
     }
 
     private static SolidColorBrush CreateFillBrush(double remainingPercent, bool exhausted, bool isDark, double opacity)

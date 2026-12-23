@@ -125,36 +125,6 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         return RefreshAsync(Environment.CurrentDirectory, null, cancellationToken);
     }
 
-    public async Task<RuntimeSettingsState> RefreshAsync(RuntimeKind runtime, CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var matching = _profiles.Where(profile => profile.Runtime == runtime).ToArray();
-            if (matching.Length == 0)
-            {
-                return State;
-            }
-
-            foreach (var profile in matching)
-            {
-                await InspectProfileLockedAsync(profile, Environment.CurrentDirectory, null, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            return Publish(CreateState(_state.Preference, _state.PreferenceError));
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            LogRuntimeOperationFailed($"Refresh {runtime}", exception.GetType().Name);
-            throw;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
     public async Task<RuntimeSettingsState> RefreshProfileAsync(Guid profileId, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -181,17 +151,12 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         }
     }
 
-    public Task<RuntimeSettingsState> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
-    {
-        return SignInAsync(_state.Preference.Runtime, browser, cancellationToken);
-    }
-
-    public async Task<RuntimeSettingsState> SignInAsync(
-        RuntimeKind runtime, IProgress<Uri> browser, CancellationToken cancellationToken)
+    public async Task<RuntimeSettingsState> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var runtime = _state.Preference.Runtime;
             var profile = _profiles.FirstOrDefault(item => item.Id == _state.Preference.SelectedProfileId && item.Runtime == runtime)
                 ?? _profiles.FirstOrDefault(item => item.Runtime == runtime)
                 ?? throw new InvalidOperationException($"Runtime {runtime} is unavailable.");
@@ -741,11 +706,6 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         var manual = RuntimeDispatchPolicy.Evaluate(active, preference, true, error);
         var automatic = RuntimeDispatchPolicy.Evaluate(active, preference, false, error);
         return new(active, preference, manual is null, automatic is null, manual ?? automatic, error, aged);
-    }
-
-    internal Task RecordUsageLimitAsync(string accountKey)
-    {
-        return RecordUsageLimitAsync(_state.Preference.Runtime, accountKey);
     }
 
     internal async Task RecordUsageLimitAsync(RuntimeKind runtime, string accountKey)

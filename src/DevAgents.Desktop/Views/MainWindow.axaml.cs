@@ -267,7 +267,7 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        ShowSettings(viewModel, false);
+        ShowSettings(viewModel, RuntimeSettingsSection.General);
     }
 
     private void UsageFlyoutOpening(object? sender, EventArgs args)
@@ -294,7 +294,7 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        ShowSettings(viewModel, connections: false, ai: true);
+        ShowSettings(viewModel, RuntimeSettingsSection.Ai);
     }
 
     private void OpenConnections(object? sender, EventArgs args)
@@ -304,21 +304,13 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        ShowSettings(viewModel, true);
+        ShowSettings(viewModel, RuntimeSettingsSection.Connections);
     }
 
-    private void ShowSettings(WorkspaceViewModel viewModel, bool connections, bool ai = false)
+    private void ShowSettings(WorkspaceViewModel viewModel, RuntimeSettingsSection section)
     {
         var settings = new RuntimeSettingsView() { DataContext = viewModel, };
-        if (connections)
-        {
-            settings.SelectConnections();
-        }
-        else if (ai)
-        {
-            settings.SelectAi();
-        }
-
+        settings.SelectSection(section);
         settings.CloseRequested += (_, _) => _dialogs.DismissDialog();
         if (!ShowOverlay(settings))
         {

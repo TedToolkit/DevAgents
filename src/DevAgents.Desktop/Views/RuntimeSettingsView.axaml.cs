@@ -33,17 +33,28 @@ internal sealed partial class RuntimeSettingsView : UserControl
 
     public void SelectGeneral()
     {
-        ShowSection(GeneralPanel, GeneralNavButton);
+        SelectSection(RuntimeSettingsSection.General);
     }
 
     public void SelectAi()
     {
-        ShowSection(AiPanel, AiNavButton);
+        SelectSection(RuntimeSettingsSection.Ai);
     }
 
     public void SelectConnections()
     {
-        ShowSection(ConnectionsPanel, ConnectionsNavButton);
+        SelectSection(RuntimeSettingsSection.Connections);
+    }
+
+    public void SelectSection(RuntimeSettingsSection section)
+    {
+        var (panel, activeNav) = section switch
+        {
+            RuntimeSettingsSection.Ai => ((Control)AiPanel, AiNavButton),
+            RuntimeSettingsSection.Connections => (ConnectionsPanel, ConnectionsNavButton),
+            _ => (GeneralPanel, GeneralNavButton),
+        };
+        ShowSection(panel, activeNav);
     }
 
     private void ShowSection(Control panel, Button activeNav)

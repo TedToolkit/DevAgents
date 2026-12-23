@@ -189,8 +189,6 @@ internal static class DesktopLocalizationResources
             ["Loc.Agents.CheckingRuntime"] = Localization.Agents.CheckingRuntime,
             ["Loc.Agents.DefaultExecution"] = Localization.Agents.DefaultExecution,
             ["Loc.Agents.DefaultRuntime"] = Localization.Agents.DefaultRuntime,
-            ["Loc.Agents.DefaultAi"] = Localization.Agents.DefaultAi,
-            ["Loc.Agents.ConnectAi"] = Localization.Agents.ConnectAi,
             ["Loc.Agents.NoConnectedAi"] = Localization.Agents.NoConnectedAi,
             ["Loc.Agents.DefaultRuntimeHint"] = Localization.Agents.DefaultRuntimeHint,
             ["Loc.Agents.Model"] = Localization.Agents.Model,
