@@ -8,6 +8,7 @@
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Projects;
+using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
 using DevAgents.Infrastructure.Connections;
 using DevAgents.Infrastructure.Workspaces;
@@ -32,12 +33,13 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     private int _accountVerificationReads;
 
-    public WorkspaceFixture(ILogger<WorkspaceService>? logger = null)
-        : this(RepositoryPlatform.GitHub, logger)
+    public WorkspaceFixture(ILogger<WorkspaceService>? logger = null, TaskPreviewStore? taskPreviews = null)
+        : this(RepositoryPlatform.GitHub, logger, taskPreviews)
     {
     }
 
-    public WorkspaceFixture(RepositoryPlatform remotePlatform, ILogger<WorkspaceService>? logger = null)
+    public WorkspaceFixture(RepositoryPlatform remotePlatform, ILogger<WorkspaceService>? logger = null,
+        TaskPreviewStore? taskPreviews = null)
     {
         RemotePlatform = remotePlatform;
         Directory.CreateDirectory(Root);
@@ -47,7 +49,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         Store = new(this, Relinks);
         GitLabProvider = new(RepositoryPlatform.GitLab, this);
         Service = new(Store, this, [this, GitLabProvider,], this, this, logger ?? NullLogger<WorkspaceService>.Instance, CatalogStore,
-            githubDeviceAuth: this);
+            githubDeviceAuth: this, taskPreviews: taskPreviews);
     }
 
     public RepositoryPlatform Platform

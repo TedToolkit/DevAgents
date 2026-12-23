@@ -311,7 +311,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _taskService is not null && !_switching && !TaskBusy && SelectedTask?.CanQueue == true
-                && SelectedProject is { IsStartupPreview: false, Issues.State: IssueSyncState.Fresh, };
+                && SelectedProject is { IsStartupPreview: false, } project
+                && (SelectedTask.IsSample || project.Issues.State == IssueSyncState.Fresh);
         }
     }
 
@@ -500,7 +501,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        if (selected.Any(item => !item.Issue.IsOpen))
+        if (!_taskService.IsPreview && selected.Any(item => !item.Issue.IsOpen))
         {
             SetPreparationMessage(Localization.Tasks.PrepareOpenIssues, DiagnosticSeverity.Warning);
             return;
@@ -517,8 +518,9 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        if (project.Issues.State != IssueSyncState.Fresh || selected.Any(item => !project.Issues.Issues.Any(source =>
-                source.Issue.Id == item.Issue.Id && source.Revision == item.Revision && source.Issue.IsOpen)))
+        if (!_taskService.IsPreview && (project.Issues.State != IssueSyncState.Fresh
+            || selected.Any(item => !project.Issues.Issues.Any(source =>
+                source.Issue.Id == item.Issue.Id && source.Revision == item.Revision && source.Issue.IsOpen))))
         {
             SetPreparationMessage(Localization.Tasks.PrepareRefreshIssues, DiagnosticSeverity.Warning);
             return;

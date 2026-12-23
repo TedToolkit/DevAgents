@@ -24,7 +24,8 @@ namespace DevAgents.Application.Chat;
 [Singleton<IChatService>]
 internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskProjectStore taskStore,
     TaskPreparationService tasks, AgentWorkflow agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
-    TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver) : IChatService
+    TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null)
+    : IChatService
 {
     public async Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
     {
@@ -678,6 +679,13 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     private ChatContext CanonicalScope(ChatContext context)
     {
         var project = RequireContext(context).Projects.Single(item => item.Identity == context.Project);
+        if (taskPreviews?.Read(project.ProjectStateId, project.Identity) is { } sample
+            && (sample.Tasks.Any(item => item.Task.Id == context.TaskId)
+                || sample.Preparations.Any(item => item.Id == context.PreparationId)))
+        {
+            throw new InvalidOperationException("Sample previews do not have agent Chat sessions.");
+        }
+
         return context with { WorkspaceId = project.ProjectStateId, };
     }
 

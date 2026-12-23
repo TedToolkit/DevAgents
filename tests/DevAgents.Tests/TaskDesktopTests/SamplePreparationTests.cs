@@ -1,0 +1,112 @@
+// -----------------------------------------------------------------------
+// <copyright file="SamplePreparationTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using CommunityToolkit.Mvvm.Input;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Tasks;
+using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.ViewModels;
+using DevAgents.Desktop.Views;
+using DevAgents.Infrastructure.Tasks;
+
+namespace DevAgents.Tests.TaskDesktopTests;
+
+internal sealed class SamplePreparationTests
+{
+    [Test]
+    public async Task PrepareShowsSampleTasksWithoutAgentOrBranchVerificationAsync()
+    {
+        var previews = new TaskPreviewStore();
+        using var fixture = new WorkspaceFixture(taskPreviews: previews);
+        fixture.Issues = [fixture.Issues.Single() with { Body = "Target branch: preview-missing", },];
+        fixture.UnavailableBranch = "preview-missing";
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var admitted = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+        var service = new SampleTaskService(fixture.Service, admitted, store, previews, TimeProvider.System);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service, tasks: service);
+            var browser = new WorkspaceBrowserView() { DataContext = model, };
+            var window = new Window() { Content = browser, };
+            window.Show();
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                model.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+                Dispatcher.UIThread.RunJobs();
+                var issueList = browser.FindControl<ItemsControl>("IssueList")!;
+                var check = issueList.GetVisualDescendants().OfType<CheckBox>().Single();
+                check.IsChecked = true;
+                check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var prepare = browser.FindControl<ChoiceSplitButton>("PrepareMenuButton")!;
+                await ((IAsyncRelayCommand)prepare.Command!).ExecuteAsync(null).ConfigureAwait(true);
+
+                await Assert.That(model.ProjectTasks.Count is 2 or 3).IsTrue();
+                var first = model.ProjectTasks[0];
+                var definition = first.Task.Current;
+                await Assert.That(definition.TargetBranch).IsEqualTo("preview-missing");
+                await Assert.That(definition.Title.StartsWith("[Sample]", StringComparison.Ordinal)).IsTrue();
+                await Assert.That(definition.AcceptanceCriteria.Count).IsEqualTo(3);
+                await Assert.That(definition.Scope.Count).IsGreaterThan(0);
+                await Assert.That(definition.Constraints.Count).IsGreaterThan(0);
+                await Assert.That(first.Task.WorkflowRevisions!.Single().Slices.Count).IsEqualTo(2);
+                await Assert.That(definition.Kind).IsEqualTo("Investigation");
+                await Assert.That(model.ProjectTasks[1].Task.Current.Prerequisites.Single().TaskId).IsEqualTo(first.Task.Id);
+                var selected = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
+                await Assert.That(definition.Sources.Single().Source).IsEqualTo(selected);
+
+                browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var list = browser.FindControl<ItemsControl>("TaskList")!;
+                await Assert.That(list.ItemCount).IsEqualTo(model.ProjectTasks.Count);
+                var title = list.GetVisualDescendants().OfType<Button>().First(button => button.Name == "TaskTitleButton");
+                title.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.IsTaskDetailOpen).IsTrue();
+                await Assert.That(model.TaskDetailSources.Single().Snapshot!.Issue.Title).IsEqualTo("Work");
+
+                await service.QueueAsync(project, first.Task.Id, cancellation.Token).ConfigureAwait(true);
+                await service.ControlAsync(project, first.Task.Id, TaskControlAction.Pause, cancellation.Token).ConfigureAwait(true);
+                var paused = await service.ReadAsync(project, cancellation.Token).ConfigureAwait(true);
+                await Assert.That(paused.Tasks.Single(item => item.Task.Id == first.Task.Id).Status).IsEqualTo(PreparedTaskStatus.Paused);
+                await service.ControlAsync(project, first.Task.Id, TaskControlAction.Cancel, cancellation.Token).ConfigureAwait(true);
+                var catalog = await fixture.Service.ReadCatalogPreviewAsync(fixture.Root, cancellation.Token).ConfigureAwait(true);
+                await Assert.That(catalog.Projects.Single().Tasks.Count).IsEqualTo(model.ProjectTasks.Count);
+                await Assert.That(catalog.Projects.Single().Tasks.Single(item => item.Id == first.Task.Id).LastControlAction)
+                    .IsEqualTo(TaskControlAction.Cancel);
+                await Assert.That((await admitted.ReadAsync(project, cancellation.Token).ConfigureAwait(true)).Tasks).IsEmpty();
+                var again = await service.PrepareGroupedInWorkspaceAsync(fixture.Root,
+                    fixture.Service.State.Projects.Single().Registration.ProjectStateId, project, [selected,], true, cancellation.Token)
+                    .ConfigureAwait(true);
+                var after = await service.ReadAsync(project, cancellation.Token).ConfigureAwait(true);
+                await Assert.That(after.Tasks.Count).IsEqualTo(catalog.Projects.Single().Tasks.Count + again.Single().TaskIds.Count);
+                await Assert.That(after.Tasks.Where(item => again.Single().TaskIds.Contains(item.Task.Id))
+                    .All(item => item.Status is PreparedTaskStatus.Ready or PreparedTaskStatus.Blocked)).IsTrue();
+                await Assert.That(runtimeFixture.RunCalls).IsEqualTo(0);
+                return true;
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+                window.Close();
+            }
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+}

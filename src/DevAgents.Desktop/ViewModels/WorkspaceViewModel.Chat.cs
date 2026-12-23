@@ -207,7 +207,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return Browser.ProjectChatContext is not null && Browser.SelectedTask is not null;
+            return Browser.ProjectChatContext is not null && Browser.SelectedTask is { IsSample: false, };
         }
     }
 
@@ -215,7 +215,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return Browser.ProjectChatContext is not null && Browser.SelectedPreparation is not null;
+            return Browser.ProjectChatContext is not null && Browser.SelectedPreparation?.Request is { IsSample: false, };
         }
     }
 
@@ -304,7 +304,8 @@ internal sealed partial class WorkspaceViewModel
             {
                 OpenTaskChat();
             }
-            else if (!Browser.IsRestoringTaskSelection && _selectedChatTask is null && ChatScope?.TaskId is not null)
+            else if (!Browser.IsRestoringTaskSelection && _selectedChatTask is null
+                && (ChatScope?.TaskId is not null || (previous is not null && ChatScope is null)))
             {
                 SelectChatScope(Browser.ProjectChatContext);
             }
@@ -322,6 +323,11 @@ internal sealed partial class WorkspaceViewModel
                 && _selectedChatPreparation is not null && previous != _selectedChatPreparation)
             {
                 OpenPreparationChat();
+            }
+            else if (!Browser.IsRestoringTaskSelection && _selectedChatPreparation is null && previous is not null
+                && ChatScope is null)
+            {
+                SelectChatForProjectTab();
             }
         }
 
@@ -468,6 +474,12 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private void OpenTaskChat()
     {
+        if (Browser.SelectedTask?.IsSample == true)
+        {
+            SelectChatScopeCore(null, null, false);
+            return;
+        }
+
         if (Browser.ProjectChatContext is not { } scope || Browser.SelectedTask is not { } task)
         {
             return;
@@ -479,6 +491,12 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private void OpenPreparationChat()
     {
+        if (Browser.SelectedPreparation?.Request.IsSample == true)
+        {
+            SelectChatScopeCore(null, null, false);
+            return;
+        }
+
         if (Browser.ProjectChatContext is not { } scope || Browser.SelectedPreparation is not { } preparation)
         {
             return;

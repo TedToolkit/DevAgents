@@ -11,6 +11,14 @@ namespace DevAgents.Application.Contracts.Services;
 
 public interface ITaskService
 {
+    bool IsPreview
+    {
+        get
+        {
+            return false;
+        }
+    }
+
     Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken);
 
     Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,

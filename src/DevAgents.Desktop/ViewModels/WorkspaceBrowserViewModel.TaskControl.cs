@@ -117,7 +117,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         return action switch
         {
-            TaskControlAction.Start => projectTask.CanQueue && SelectedProject?.Issues.State == IssueSyncState.Fresh,
+            TaskControlAction.Start => projectTask.CanQueue
+                && (projectTask.IsSample || SelectedProject?.Issues.State == IssueSyncState.Fresh),
             TaskControlAction.Pause => projectTask.CanPause,
             TaskControlAction.Cancel => projectTask.CanCancel,
             _ => false,

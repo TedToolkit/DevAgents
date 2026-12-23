@@ -14,6 +14,7 @@ using DevAgents.Application.EntryPoints;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Repositories;
 using DevAgents.Application.Runtimes;
+using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
 using DevAgents.Infrastructure.Agents;
 
@@ -24,6 +25,17 @@ namespace DevAgents.Tests;
 
 internal sealed class DependencyRegistrationTests
 {
+    [Test]
+    public async Task PreviewCompositionResolvesLocalPreparationAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"devagents-{Guid.NewGuid():N}", "runtime.json");
+        var provider = DevAgentsComposition.Create(new CodexRuntimeOptions("codex"), new RuntimePreferenceStoreOptions(path),
+            previewTasks: true);
+        await using var lifetime = provider.ConfigureAwait(false);
+        await Assert.That(provider.GetRequiredService<ITaskService>()).IsTypeOf<SampleTaskService>();
+        await Assert.That(provider.GetRequiredService<ITaskService>().IsPreview).IsTrue();
+    }
+
     /// <summary>Resolves the client-facing services and both repository providers from the real composition root.</summary>
     [Test]
     public async Task GeneratedModulesResolveBothRepositoryProvidersAsync()

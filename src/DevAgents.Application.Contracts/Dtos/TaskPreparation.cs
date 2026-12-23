@@ -14,4 +14,5 @@ public sealed record TaskPreparation(Guid Id, IReadOnlyList<TaskIssueSelection> 
     IReadOnlyList<int> TaskIds, IReadOnlyList<PreparationQuestion> Questions, string? Rationale, string? Diagnostic,
     string? PlanningRevision = null, Guid? ConnectionId = null, IReadOnlyList<PreparationReceipt>? Receipts = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PreparationClarification>? Clarifications = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PreparationInputAttempt>? InputAttempts = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PreparationInputAttempt>? InputAttempts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsSample = false);

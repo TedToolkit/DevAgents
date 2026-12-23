@@ -28,7 +28,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     IEnumerable<IProjectProvider> providers, IGitCheckoutInspector git, IWorkspaceHistoryStore history,
     ILogger<WorkspaceService> logger, IConnectionCatalogStore catalogStore, IWorkspaceCacheStore? cache = null,
     IManagedProjectStore? managedObjects = null, IGitHubDeviceAuthClient? githubDeviceAuth = null,
-    ITaskProjectStore? catalogTasks = null)
+    ITaskProjectStore? catalogTasks = null, TaskPreviewStore? taskPreviews = null)
     : IWorkspaceService, IDisposable
 {
     private readonly ConnectionService _connections = new(catalogStore, credentials, providers, githubDeviceAuth);

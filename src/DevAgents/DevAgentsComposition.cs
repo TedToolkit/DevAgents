@@ -6,6 +6,8 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application;
+using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Tasks;
 using DevAgents.Desktop;
 using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Appearance;
@@ -30,7 +32,7 @@ internal static class DevAgentsComposition
             new RuntimePreferenceStoreOptions(Path.Combine(root, "runtime.json")),
             appearance: new AppearancePreferenceStoreOptions(Path.Combine(root, "appearance.json")),
             githubAuth: new(string.IsNullOrWhiteSpace(clientId) ? GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID : clientId.Trim()),
-            gemini: new GeminiRuntimeOptions(geminiExecutable));
+            gemini: new GeminiRuntimeOptions(geminiExecutable), previewTasks: true);
     }
 
     public static ServiceProvider Create(
@@ -38,7 +40,7 @@ internal static class DevAgentsComposition
         RuntimePreferenceStoreOptions preferences,
         TimeProvider? time = null,
         AppearancePreferenceStoreOptions? appearance = null, GitHubDeviceAuthOptions? githubAuth = null,
-        GeminiRuntimeOptions? gemini = null)
+        GeminiRuntimeOptions? gemini = null, bool previewTasks = false)
     {
         var appearanceOptions = appearance ?? new(
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!, "appearance.json"));
@@ -51,6 +53,12 @@ internal static class DevAgentsComposition
         services.AddSingleton(time ?? TimeProvider.System);
         services.AddLogging(ConfigureLogging);
         services.AddDevAgentsModule();
+        if (previewTasks)
+        {
+            services.AddSingleton<TaskPreviewStore>();
+            services.AddSingleton<ITaskService, SampleTaskService>();
+        }
+
         return services.BuildServiceProvider(new ServiceProviderOptions() { ValidateOnBuild = true, ValidateScopes = true, });
     }
 
