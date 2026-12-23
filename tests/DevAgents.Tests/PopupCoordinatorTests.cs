@@ -19,10 +19,65 @@ using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
+using Material.Icons;
+using Material.Icons.Avalonia;
+
 namespace DevAgents.Tests;
 
 internal sealed class PopupCoordinatorTests
 {
+    [Test]
+    public async Task TreeRightClickOpensActionsWithoutChangingSelectionAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            string[] entries = ["first", "second",];
+            var tree = new TreeView() { ItemsSource = entries, SelectedItem = "first", };
+            object? clicked = null;
+            NavigationTreeInput.Attach(tree, (anchor, node) =>
+            {
+                clicked = node;
+                NavigationPopups.ShowRepositoryActions(anchor, MaterialIconKind.Github, new Uri("https://github.com/owner/repo"),
+                    workspace.Root);
+            });
+            var window = new Window() { Content = tree, Width = 400, Height = 300, };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var target = tree.GetVisualDescendants().OfType<TreeViewItem>().Single(item => Equals(item.DataContext, "second"));
+                var label = target.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "second");
+                var point = label.TranslatePoint(new Point(12, label.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Right);
+                window.MouseUp(point, MouseButton.Right);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(clicked).IsEqualTo("second");
+                await Assert.That(tree.SelectedItem).IsEqualTo("first");
+                var menu = (Flyout)PopupCoordinator.Active!;
+                var surface = (Border)menu.Content!;
+                var icons = ((StackPanel)surface.Child!).Children.OfType<Button>()
+                    .Select(button => ((MaterialIcon)button.Content!).Kind!.Value);
+                await Assert.That(icons.ToArray()).IsEquivalentTo([MaterialIconKind.Github, MaterialIconKind.FolderOpenOutline,]);
+                await Assert.That(menu.IsOpen).IsTrue();
+                PopupCoordinator.CloseActive();
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(tree.SelectedItem).IsEqualTo("second");
+            }
+            finally
+            {
+                PopupCoordinator.CloseActive();
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task SettingsConnectionPopupDismissesAndInheritanceSwitchUpdatesEditorAsync()
     {
@@ -243,11 +298,16 @@ internal sealed class PopupCoordinatorTests
             window.Show();
             try
             {
-                NavigationPopups.ShowWorkspaceActions(window, anchor, model, new("Workspace", workspace.Root, true));
+                NavigationPopups.ShowWorkspaceActions(anchor, workspace.Root, () => { }, () => Task.CompletedTask);
                 Dispatcher.UIThread.RunJobs();
                 var actions = PopupCoordinator.Active!;
                 await Assert.That(actions.IsOpen).IsTrue();
                 var surface = (Border)((Flyout)actions).Content!;
+                var icons = ((StackPanel)surface.Child!).Children.OfType<Button>()
+                    .Select(button => ((MaterialIcon)button.Content!).Kind!.Value);
+                await Assert.That(icons.ToArray()).IsEquivalentTo([
+                    MaterialIconKind.FolderOpenOutline, MaterialIconKind.PencilOutline, MaterialIconKind.DeleteOutline,
+                ]);
                 await Assert.That(((ISolidColorBrush)surface.Background!).Color.A).IsEqualTo((byte)255);
                 await Assert.That(surface.BorderThickness.Left).IsEqualTo(1);
                 ClickBlank(window, blank);
@@ -343,6 +403,8 @@ internal sealed class PopupCoordinatorTests
                 await Assert.That(branch.Items.OfType<MenuItem>().Select(item => item.Header).OfType<TextBlock>()
                     .Count(text => text.Text?.StartsWith("Issue ", StringComparison.Ordinal) == true)).IsEqualTo(1);
                 var match = branch.Items.OfType<MenuItem>().Single(item => item.Header is TextBlock { Text: "Issue 17", });
+                await Assert.That(ToolTip.GetTip(branch)).IsNull();
+                await Assert.That(ToolTip.GetTip(match)).IsNull();
                 ClickControl(window, match);
                 await Assert.That(opened).IsEqualTo(17);
                 await Assert.That(menu.IsOpen).IsFalse();

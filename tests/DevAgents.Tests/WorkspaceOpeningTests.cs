@@ -46,7 +46,33 @@ internal sealed class WorkspaceOpeningTests
         await service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         var reads = fixture.Reads;
-        var preview = await service.SynchronizeCatalogAsync(root, CancellationToken.None).ConfigureAwait(false);
+        var directory = await service.ReadCatalogDirectoryAsync(root, CancellationToken.None).ConfigureAwait(false);
+        fixture.DiscoveryStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.DiscoveryGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cached = new TaskCompletionSource<ProjectObservation>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var progress = new Progress<ProjectObservation>(project =>
+        {
+            if (!project.IsStartupPreview || project.Issues.Issues.Count == 0)
+            {
+                return;
+            }
+
+            cached.TrySetResult(project);
+        });
+        var synchronization = service.SynchronizeCatalogAsync(root, CancellationToken.None, progress, directory);
+        try
+        {
+            await fixture.DiscoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            var cachedProject = await cached.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Assert.That(cachedProject.Issues.Issues.Count).IsEqualTo(1);
+            await Assert.That(synchronization.IsCompleted).IsFalse();
+        }
+        finally
+        {
+            fixture.DiscoveryGate.TrySetResult();
+        }
+
+        var preview = await synchronization.ConfigureAwait(false);
         await Assert.That(fixture.Reads).IsEqualTo(reads);
         await Assert.That(preview.Projects.Single().Project.Issues.State).IsEqualTo(IssueSyncState.Fresh);
         await Assert.That(preview.Projects.Single().Project.Issues.Issues.Single().IsCandidate).IsTrue();

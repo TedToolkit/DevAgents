@@ -101,7 +101,11 @@
         <Style Selector="FlyoutPresenter, MenuFlyoutPresenter">
             <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
         </Style>
-        <Style Selector="Border.workspaceActionPopup">
+        <Style Selector="ListBox.issueFilterOptions ListBoxItem, MenuItem.issueFilterMenuItem">
+            <Setter Property="MinHeight" Value="25" />
+            <Setter Property="Padding" Value="4,2" />
+        </Style>
+        <Style Selector="Border.navigationActionPopup">
             <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
             <Setter Property="BorderThickness" Value="1" />

@@ -7,7 +7,7 @@
     <UserControl.Resources>
         <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
         <DataTemplate x:Key="FilterOptionTemplate" x:DataType="services:IssueQueryOption">
-            <StackPanel Orientation="Horizontal" Spacing="7" Margin="4">
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="2,0">
                 <Border Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center"
                         IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                         Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
@@ -44,11 +44,11 @@
                      ToolTip.Tip="{DynamicResource Loc.Issues.SearchHelp}"
                      TextChanged="QueryTextChanged" GotFocus="QueryFocused" LostFocus="QueryLostFocus" />
             </Grid>
-            <ListBox x:Name="QuerySuggestions" IsVisible="False" MaxHeight="165"
+            <ListBox x:Name="QuerySuggestions" Classes="issueFilterOptions" IsVisible="False" MaxHeight="165"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" LostFocus="QueryLostFocus">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="services:IssueQuerySuggestion">
-                        <Button Classes="nav" Click="ChooseSuggestion" Padding="6,4">
+                        <Button Classes="nav" Click="ChooseSuggestion" Padding="4,1" MinHeight="24">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <TextBlock Text="{Binding Option.Prefix}" Foreground="{DynamicResource PrototypeLinkBrush}" FontWeight="SemiBold" />
                                 <Border Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center"
@@ -84,9 +84,9 @@
                         <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="FilterPlusOutline" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                <MenuItem Header="{DynamicResource Loc.Issues.FilterAuthors}" Tag="author" Click="OpenMoreFilter" />
-                                <MenuItem Header="{DynamicResource Loc.Issues.FilterMilestones}" Tag="milestone" Click="OpenMoreFilter" />
-                                <MenuItem Header="{DynamicResource Loc.Issues.FilterTime}" Tag="time" Click="OpenMoreFilter" />
+                                <MenuItem Classes="issueFilterMenuItem" Header="{DynamicResource Loc.Issues.FilterAuthors}" Tag="author" Click="OpenMoreFilter" />
+                                <MenuItem Classes="issueFilterMenuItem" Header="{DynamicResource Loc.Issues.FilterMilestones}" Tag="milestone" Click="OpenMoreFilter" />
+                                <MenuItem Classes="issueFilterMenuItem" Header="{DynamicResource Loc.Issues.FilterTime}" Tag="time" Click="OpenMoreFilter" />
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>

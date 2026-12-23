@@ -16,7 +16,8 @@ public sealed partial class WorkspaceService
 
     private readonly CancellationTokenSource _catalogLifetime = new();
 
-    public async Task<WorkspaceCatalogPreview> SynchronizeCatalogAsync(string root, CancellationToken cancellationToken)
+    public async Task<WorkspaceCatalogPreview> SynchronizeCatalogAsync(string root, CancellationToken cancellationToken,
+        IProgress<ProjectObservation>? progress = null, WorkspaceCatalogPreview? directory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         var acquired = false;
@@ -36,9 +37,16 @@ public sealed partial class WorkspaceService
 
             // An independent read/synchronization projection keeps the selected Workspace and its operation claims intact.
             using var catalog = CreateCatalogWorkspace();
+            var reported = new Dictionary<RepositoryIdentity, ProjectObservation>();
+            if (progress is not null)
+            {
+                catalog.StateChanged += (_, _) => ReportCatalogProjects(catalog.State, reported, progress);
+            }
+
             try
             {
-                await catalog.OpenCatalogAsync(root, cancellationToken, honorCachedInterval: true).ConfigureAwait(false);
+                await catalog.OpenCatalogAsync(root, cancellationToken, honorCachedInterval: true, directory: directory)
+                    .ConfigureAwait(false);
                 await catalog.SynchronizeOpenCatalogAsync(cancellationToken, includePresentation: true).ConfigureAwait(false);
                 return await catalog.ReadScheduledCatalogPreviewAsync(catalog.State.Root!, cancellationToken).ConfigureAwait(false);
             }
@@ -64,6 +72,22 @@ public sealed partial class WorkspaceService
                     // Disposing the service cancels any outstanding catalog projection.
                 }
             }
+        }
+    }
+
+    private static void ReportCatalogProjects(WorkspaceState state, Dictionary<RepositoryIdentity, ProjectObservation> reported,
+        IProgress<ProjectObservation> progress)
+    {
+        foreach (var project in state.Projects)
+        {
+            if (project.Issues is { State: IssueSyncState.Pending, Issues.Count: 0, }
+                || ReferenceEquals(reported.GetValueOrDefault(project.Registration.Identity), project))
+            {
+                continue;
+            }
+
+            reported[project.Registration.Identity] = project;
+            progress.Report(project);
         }
     }
 

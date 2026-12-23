@@ -36,6 +36,20 @@ namespace DevAgents.Tests;
 
 internal sealed class WorkspaceNavigationTests
 {
+    [Test]
+    public async Task GroupFolderUsesTheCommonWorkspaceDirectoryAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "devagents-group-directory");
+        var first = new WorkspaceProjectEntry("one", "group", Path.Combine("group", "a", "one"), null, null);
+        var second = new WorkspaceProjectEntry("two", "group", Path.Combine("group", "b", "two"), null, null);
+        var third = new WorkspaceProjectEntry("three", "group", Path.Combine("other", "three"), null, null);
+        var group = new WorkspaceProjectGroup("group", "group", RepositoryPlatform.GitLab, "gitlab.com", "group", false,
+            [], [first, second,]);
+        await Assert.That(WorkspaceNavigationBuilder.GetGroupDirectory(group, root)).IsEqualTo(Path.Combine(root, "group"));
+        group.UpdateChildren([], [first, second, third,]);
+        await Assert.That(WorkspaceNavigationBuilder.GetGroupDirectory(group, root)).IsEqualTo(root);
+    }
+
     private static readonly string[] _projectTabLabels = ["Issues", "Tasks", "Reviews", "Settings", "Setup",];
 
     [Test]
@@ -813,6 +827,14 @@ internal sealed class WorkspaceNavigationTests
                 model.SelectGroupCommand.Execute(group);
                 await Assert.That(model.IssueQueryChips.Single().Token.Value).IsEqualTo("@me");
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
+                model.ManageWorkspaceCommand.Execute(null);
+                await Assert.That(model.Search).IsEqualTo(IssueQuery.DEFAULT_QUERY);
+                await Assert.That(model.IssueQueryChips.Single().Token.Value).IsEqualTo("@me");
+                await Assert.That(model.VisibleIssues.Single().Issue.Id).IsEqualTo(assigned.Id);
+                model.ShowApplicationHomeCommand.Execute(null);
+                await Assert.That(model.Search).IsEqualTo(IssueQuery.DEFAULT_QUERY);
+                await Assert.That(model.IssueQueryChips.Single().Token.Value).IsEqualTo("@me");
+                await Assert.That(model.VisibleIssues.Single().Issue.Id).IsEqualTo(assigned.Id);
                 model.SelectEntryCommand.Execute(entry);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Search).IsEmpty();
@@ -822,6 +844,69 @@ internal sealed class WorkspaceNavigationTests
             {
                 await cancellation.CancelAsync().ConfigureAwait(true);
                 await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task WorkspaceRenameUsesTheMainWindowDialogHostAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new RepositoryCatalog([]), new DesktopChatFixture(), runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                var workspace = model.Browser.RecentWorkspaces.Single();
+                window.ShowWorkspaceRename(model.Browser, workspace);
+                await Task.Delay(150).ConfigureAwait(true);
+                var rename = window.GetVisualDescendants().OfType<WorkspaceRenameDialog>().Single();
+                var name = rename.FindControl<TextBox>("WorkspaceNameInput")!;
+                await Assert.That(window.OwnedWindows).IsEmpty();
+                await Assert.That(name.Text).IsEqualTo(workspace.Name);
+                name.Text = "";
+                await Task.Delay(20).ConfigureAwait(true);
+                await Assert.That(rename.FindControl<Button>("RenameButton")!.IsEnabled).IsFalse();
+                var point = new Point(25, window.Bounds.Height - 25);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (rename.IsAttachedToVisualTree() && rename.IsEffectivelyVisible && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+
+                await Assert.That(rename.IsAttachedToVisualTree() && rename.IsEffectivelyVisible).IsFalse();
+                await Assert.That(model.Browser.RecentWorkspaces.Single().Name).IsEqualTo(workspace.Name);
+                window.ShowWorkspaceRename(model.Browser, workspace);
+                await Task.Delay(150).ConfigureAwait(true);
+                rename = window.GetVisualDescendants().OfType<WorkspaceRenameDialog>().Single(item => item.IsEffectivelyVisible);
+                rename.FindControl<TextBox>("WorkspaceNameInput")!.Text = "Renamed Workspace";
+                await Task.Delay(20).ConfigureAwait(true);
+                rename.FindControl<Button>("RenameButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (model.Browser.RecentWorkspaces.Single().Name != "Renamed Workspace" && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+
+                await Assert.That(model.Browser.RecentWorkspaces.Single().Name).IsEqualTo("Renamed Workspace");
+            }
+            finally
+            {
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
             }
 
             return true;

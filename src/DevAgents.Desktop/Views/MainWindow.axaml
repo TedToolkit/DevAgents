@@ -18,7 +18,7 @@
         <StyleInclude Source="avares://DevAgents.Desktop/Styles/WorkspaceShellStyles.axaml" />
     </suki:SukiWindow.Styles>
     <suki:SukiWindow.Hosts>
-        <suki:SukiDialogHost x:Name="SettingsDialogHost" />
+        <suki:SukiDialogHost x:Name="DialogHost" />
     </suki:SukiWindow.Hosts>
     <suki:SukiWindow.LogoContent>
         <StackPanel Orientation="Horizontal" Spacing="5" Margin="6,0">
@@ -144,7 +144,7 @@
                                               Tapped="NavigationTreeTapped">
                                         <TreeView.DataTemplates>
                                             <TreeDataTemplate DataType="{x:Type vm:WorkspaceRootNode}" ItemsSource="{Binding Children}" x:DataType="vm:WorkspaceRootNode">
-                                                <views:NavigationNodeLabel RightTapped="WorkspaceActionsRequested" />
+                                                <views:NavigationNodeLabel />
                                             </TreeDataTemplate>
                                             <TreeDataTemplate DataType="{x:Type vm:WorkspaceProjectGroup}" ItemsSource="{Binding Children}" x:DataType="vm:WorkspaceProjectGroup">
                                                 <views:NavigationNodeLabel />
@@ -160,7 +160,7 @@
                                             <DataTemplate x:DataType="models:StickyNavigationHeader">
                                                 <Button Classes="stickyNavigation" Padding="{Binding Indentation}" Click="StickyNavigationClicked"
                                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                                                    <views:NavigationNodeLabel DataContext="{Binding Node}" RightTapped="WorkspaceActionsRequested" />
+                                                    <views:NavigationNodeLabel DataContext="{Binding Node}" RightTapped="NavigationActionsRequested" />
                                                 </Button>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>

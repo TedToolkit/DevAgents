@@ -52,6 +52,31 @@ internal static partial class WorkspaceNavigationBuilder
             .FirstOrDefault(url => url is not null) : null;
     }
 
+    public static string GetGroupDirectory(WorkspaceProjectGroup group, string root)
+    {
+        root = Path.GetFullPath(root);
+        var parents = group.AllProjects.Select(entry =>
+            Path.GetDirectoryName(Path.GetFullPath(entry.RelativePath, root)) is { } parent && ContainsDirectory(root, parent)
+                ? parent : root).ToArray();
+        var common = parents.FirstOrDefault() ?? root;
+        foreach (var parent in parents.Skip(1))
+        {
+            while (!ContainsDirectory(common, parent))
+            {
+                common = Path.GetDirectoryName(common) ?? root;
+            }
+        }
+
+        return common;
+    }
+
+    private static bool ContainsDirectory(string root, string directory)
+    {
+        var relative = Path.GetRelativePath(root, directory);
+        return relative != ".." && !Path.IsPathRooted(relative)
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
     private static Uri? GetRepositoryUrl(WorkspaceProjectEntry entry, string fullName)
     {
         if (string.IsNullOrWhiteSpace(fullName))

@@ -35,7 +35,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private readonly SemaphoreSlim _gate = new(1);
 
-    private readonly SemaphoreSlim _refreshConcurrency = new(2, 2);
+    private readonly SemaphoreSlim _refreshConcurrency = new(4, 4);
 
     private readonly SemaphoreSlim _metadataConcurrency = new(4, 4);
 
@@ -92,12 +92,14 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         return OpenCoreAsync(root, true, cancellationToken);
     }
 
-    internal Task OpenCatalogAsync(string root, in CancellationToken cancellationToken, bool honorCachedInterval = false)
+    internal Task OpenCatalogAsync(string root, in CancellationToken cancellationToken, bool honorCachedInterval = false,
+        WorkspaceCatalogPreview? directory = null)
     {
-        return OpenCoreAsync(root, false, cancellationToken, honorCachedInterval);
+        return OpenCoreAsync(root, false, cancellationToken, honorCachedInterval, directory);
     }
 
-    private async Task OpenCoreAsync(string root, bool remember, CancellationToken cancellationToken, bool honorCachedInterval = false)
+    private async Task OpenCoreAsync(string root, bool remember, CancellationToken cancellationToken, bool honorCachedInterval = false,
+        WorkspaceCatalogPreview? directory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         root = WorkspacePaths.Resolve(Path.GetFullPath(root), ".");
@@ -119,8 +121,6 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 _workspaceCancellation.Token);
             _isDiscovering = true;
             Publish();
-            await LoadStartupPreviewAsync(root, openingCancellation.Token).ConfigureAwait(false);
-
             var progress = new DiscoveryProgress(checkout =>
             {
                 if (_discovered.Contains(checkout))
@@ -131,10 +131,15 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 _discovered = [.. _discovered.Where(item => item.RelativePath != checkout.RelativePath), checkout,];
                 Publish();
             });
+            if (remember || directory is not null)
+            {
+                await LoadStartupPreviewAsync(root, progress, directory, openingCancellation.Token).ConfigureAwait(false);
+            }
+
             var document = await OpenProjectionAsync(root, openingCancellation.Token, progress).ConfigureAwait(false);
             _document = document;
             _discovered = document.Checkouts;
-            await InitializeSlotsAsync(document, openingCancellation.Token).ConfigureAwait(false);
+            await InitializeSlotsAsync(document.Manifest.Projects, openingCancellation.Token).ConfigureAwait(false);
             if (honorCachedInterval)
             {
                 foreach (var slot in _slots.Values.Where(item => item.Observation.Issues.FinishedAt is not null
@@ -207,18 +212,35 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         return document;
     }
 
-    private async Task LoadStartupPreviewAsync(string root, CancellationToken cancellationToken)
+    private async Task LoadStartupPreviewAsync(string root, IProgress<GitCheckout> progress, WorkspaceCatalogPreview? directory,
+        CancellationToken cancellationToken)
     {
         try
         {
-            if (await manifests.PreviewAsync(root, cancellationToken).ConfigureAwait(false) is not { } preview)
+            IReadOnlyList<ProjectRegistration> projects;
+            if (directory is not null)
+            {
+                _discovered = directory.Checkouts;
+                projects = directory.Projects.Select(item => item.Project.Registration).ToArray();
+            }
+            else
+            {
+                if (await manifests.PreviewAsync(root, progress, cancellationToken).ConfigureAwait(false) is not { } preview)
+                {
+                    return;
+                }
+
+                _discovered = preview.Checkouts;
+                projects = preview.Manifest.Projects;
+            }
+
+            Publish();
+            if (projects.Count == 0)
             {
                 return;
             }
 
-            _discovered = preview.Checkouts;
-            Publish();
-            await InitializeSlotsAsync(preview, cancellationToken, true).ConfigureAwait(false);
+            await InitializeSlotsAsync(projects, cancellationToken, true).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
             or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -227,7 +249,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
     }
 
-    private async Task InitializeSlotsAsync(WorkspaceDocument document, CancellationToken cancellationToken, bool startupPreview = false)
+    private async Task InitializeSlotsAsync(IReadOnlyList<ProjectRegistration> projects, CancellationToken cancellationToken,
+        bool startupPreview = false)
     {
         var authority = await WaitForCatalogClaimAsync(cancellationToken).ConfigureAwait(false);
         ConnectionCatalog? snapshot;
@@ -247,7 +270,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         _slots.Clear();
         var cacheReads = new List<(RefreshSlot Slot, CatalogConnection Connection)>();
-        foreach (var project in document.Manifest.Projects)
+        foreach (var project in projects)
         {
             var connection = BoundConnection(project);
             var slot = new RefreshSlot(project, _workspaceCancellation?.Token ?? CancellationToken.None);

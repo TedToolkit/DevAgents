@@ -159,7 +159,6 @@ internal sealed class BreadcrumbMenu
             item.Icon = new Image() { Source = choice.Avatar, Width = 15, Height = 15, };
         }
 
-        ToolTip.SetTip(item, choice.SearchText ?? choice.Label);
         if (choice.Children is null)
         {
             AttachNavigation(item, choice);

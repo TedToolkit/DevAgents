@@ -26,6 +26,97 @@ namespace DevAgents.Tests;
 internal sealed class GitLabDesktopTests
 {
     [Test]
+    public async Task RootDisplaysDirectoryAndEachCompletedProjectBeforeSlowSiblingAsync()
+    {
+        using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("group-test-token", true, null, CancellationToken.None, null, RepositoryPlatform.GitLab,
+            "https://gitlab.com").ConfigureAwait(false);
+        var connection = fixture.Service.State.Connections.Single().Connection;
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        fixture.DiscoveredCheckouts =
+        [
+            new("repo", [new("origin", "group/sub/repo", RepositoryPlatform.GitLab, "https://gitlab.com/group/sub/repo.git"),]),
+            new("other", [new("origin", "group/sub/other", RepositoryPlatform.GitLab, "https://gitlab.com/group/sub/other.git"),]),
+        ];
+        var first = new RepositoryIdentity(RepositoryPlatform.GitLab, connection.ApiBaseUri, 142);
+        var second = new RepositoryIdentity(RepositoryPlatform.GitLab, connection.ApiBaseUri, 143);
+        await fixture.WriteLegacyManifestAsync(new(1, Guid.NewGuid(),
+        [
+            new(first, connection.Id, 103, "group/sub/repo", "main", "repo", "origin", null, IssueIntakeRule.Default, 60),
+            new(second, connection.Id, 103, "group/sub/other", "main", "other", "origin", null, IssueIntakeRule.Default, 60),
+        ], [connection,]), CancellationToken.None).ConfigureAwait(false);
+        fixture.GitLabProvider.RepositoryById = id => fixture.GitLabProvider.Repository with
+        {
+            Id = id,
+            FullName = id == first.RepositoryId ? "group/sub/repo" : "group/sub/other",
+        };
+        fixture.GitLabProvider.IssuesByRepository = id =>
+        [
+            fixture.GitLabProvider.Issues.Single() with
+            {
+                Id = id + 1000,
+                Url = new(id == first.RepositoryId ? "https://gitlab.com/group/sub/repo/-/issues/1"
+                    : "https://gitlab.com/group/sub/other/-/issues/1"),
+            },
+        ];
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        var releaseSlowProject = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slowProjectStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.GitLabProvider.IssueGateByRepository = id =>
+        {
+            if (id != second.RepositoryId)
+            {
+                return Task.CompletedTask;
+            }
+
+            slowProjectStarted.TrySetResult();
+            return releaseSlowProject.Task;
+        };
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                await slowProjectStarted.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+                var projects = model.RegisteredWorkspaceNodes.Single().Groups.SelectMany(group => group.AllProjects).ToArray();
+                await Assert.That(projects.Length).IsEqualTo(2);
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+                while (model.VisibleIssues.Count == 0 && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+
+                await Assert.That(model.VisibleIssues.Single().Issue.Id).IsEqualTo(first.RepositoryId + 1000);
+                await Assert.That(model.IsCatalogLoading).IsTrue();
+                releaseSlowProject.TrySetResult();
+                deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+                while (model.VisibleIssues.Count < 2 && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(2);
+                await Assert.That(model.RegisteredWorkspaceNodes.Single().Groups.SelectMany(group => group.AllProjects).ToArray())
+                    .IsEquivalentTo(projects);
+                await Assert.That(fixture.Service.State.Root).IsNull();
+            }
+            finally
+            {
+                releaseSlowProject.TrySetResult();
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task GroupAggregatesDistinctLegacyProjectsSharingAStateIdAsync()
     {
         using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);

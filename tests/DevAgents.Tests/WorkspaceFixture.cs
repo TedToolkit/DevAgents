@@ -570,6 +570,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
         public Func<long, IReadOnlyList<NativeIssue>>? IssuesByRepository { get; set; }
 
+        public Func<long, Task>? IssueGateByRepository { get; set; }
+
         public byte[]? Avatar { get; set; }
 
         public Dictionary<string, byte[]> GroupAvatars { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -645,11 +647,17 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             return Task.FromResult(new string('c', 40));
         }
 
-        public Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token,
+            CancellationToken cancellationToken)
         {
             LastApiBaseUri = apiBaseUri;
             owner.Reads++;
-            return Task.FromResult(IssuesByRepository?.Invoke(id) ?? Issues);
+            if (IssueGateByRepository?.Invoke(id) is { } gate)
+            {
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return IssuesByRepository?.Invoke(id) ?? Issues;
         }
 
         public Task<IReadOnlyList<NativeIssueComment>> ListIssueCommentsAsync(Uri apiBaseUri, long id, int issueNumber, string token,

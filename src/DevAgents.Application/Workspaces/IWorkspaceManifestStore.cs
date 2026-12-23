@@ -15,6 +15,18 @@ public interface IWorkspaceManifestStore
 
     Task<WorkspaceDocument?> PreviewAsync(string root, CancellationToken cancellationToken);
 
+    async Task<WorkspaceDocument?> PreviewAsync(string root, IProgress<GitCheckout> progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        var document = await PreviewAsync(root, cancellationToken).ConfigureAwait(false);
+        foreach (var checkout in document?.Checkouts ?? [])
+        {
+            progress.Report(checkout);
+        }
+
+        return document;
+    }
+
     async Task<WorkspaceDocument> OpenAsync(string root, IProgress<GitCheckout> progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(progress);

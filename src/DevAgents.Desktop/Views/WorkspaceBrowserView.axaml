@@ -203,8 +203,8 @@
                 <TabItem Header="{DynamicResource Loc.Issues.Tab}" IsEnabled="{Binding CanBrowseScope}">
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
                         <views:IssueQueryEditor />
-                        <ScrollViewer Grid.Row="1" x:Name="IssuesScrollViewer" Classes="issueListScroll" Margin="0,0,-15,0"
-                                      AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled">
+                        <ScrollViewer Grid.Row="1" x:Name="IssuesScrollViewer" Margin="0,0,-15,0"
+                                      AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="IssueList" ItemsSource="{Binding VisibleIssues}" Margin="0,0,15,0">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>

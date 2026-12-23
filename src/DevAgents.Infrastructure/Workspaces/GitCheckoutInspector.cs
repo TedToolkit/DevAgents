@@ -87,10 +87,16 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
 
     public Task<IReadOnlyList<GitCheckout>> PreviewAsync(string root, CancellationToken cancellationToken)
     {
+        return PreviewAsync(root, null, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<GitCheckout>> PreviewAsync(string root, IProgress<GitCheckout>? progress, CancellationToken cancellationToken)
+    {
         return Task.Run<IReadOnlyList<GitCheckout>>(() =>
         {
             var checkoutRoot = WorkspacePaths.Resolve(root, ".");
-            return FindCheckouts(checkoutRoot, cancellationToken).Select(directory => TryPreviewCheckout(checkoutRoot, directory))
+            return FindCheckouts(checkoutRoot, cancellationToken).Select(directory => progress is null
+                    ? TryPreviewCheckout(checkoutRoot, directory) : PreviewCheckout(checkoutRoot, directory, progress))
                 .OfType<GitCheckout>().ToArray();
         }, cancellationToken);
     }

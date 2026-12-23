@@ -181,7 +181,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         var before = previous.ToDictionary(item => item.Connection.Id);
         var after = current.ToDictionary(item => item.Connection.Id);
-        var changed = before.Keys.Concat(after.Keys).Where(id =>
+        var changed = before.Keys.Where(id =>
         {
             var old = before.GetValueOrDefault(id);
             var updated = after.GetValueOrDefault(id);
@@ -190,6 +190,16 @@ internal sealed partial class WorkspaceBrowserViewModel
         }).ToHashSet();
         if (changed.Count == 0)
         {
+            if (after.Keys.Any(id => !before.ContainsKey(id)))
+            {
+                foreach (var node in WorkspaceNodes)
+                {
+                    node.NextSynchronizationAt = null;
+                }
+
+                RequestCatalogRefresh();
+            }
+
             return;
         }
 
@@ -248,19 +258,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             var nodes = WorkspaceNodes.Where(item => item.Available).ToArray();
             var pendingDirectories = nodes.Where(node => node.Preview is null).ToArray();
-            await ReadCatalogStageAsync(pendingDirectories, (path, _) => _workspace.ReadCatalogDirectoryAsync(path, cancellation.Token),
+            await ReadCatalogStageAsync(pendingDirectories, (path, _, _) => _workspace.ReadCatalogDirectoryAsync(path, cancellation.Token),
                 false, generation, 4, cancellation.Token).ConfigureAwait(true);
 
-            var contentNodes = nodes.Where(node => node.Preview is not null && (pendingDirectories.Contains(node)
-                || SameWorkspacePath(node.Path, RootDirectory))).ToArray();
-            await ReadCatalogStageAsync(contentNodes,
-                (path, preview) => _workspace.ReadCatalogContentAsync(path, preview!, cancellation.Token),
-                false, generation, 4, cancellation.Token).ConfigureAwait(true);
-
-            var staleNodes = nodes.Where(node => node.NextSynchronizationAt is null
-                || node.NextSynchronizationAt <= DateTimeOffset.UtcNow).ToArray();
-            await ReadCatalogStageAsync(staleNodes, (path, _) => _workspace.SynchronizeCatalogAsync(path, cancellation.Token),
-                true, generation, 2, cancellation.Token).ConfigureAwait(true);
+            var activeNodes = nodes.Where(node => node.Preview is not null && SameWorkspacePath(node.Path, RootDirectory)).ToArray();
+            var staleNodes = nodes.Where(node => !SameWorkspacePath(node.Path, RootDirectory) && (node.NextSynchronizationAt is null
+                || node.NextSynchronizationAt <= DateTimeOffset.UtcNow)).ToArray();
+            await Task.WhenAll(
+                ReadCatalogStageAsync(activeNodes,
+                    (path, preview, _) => _workspace.ReadCatalogContentAsync(path, preview!, cancellation.Token),
+                    false, generation, 4, cancellation.Token),
+                ReadCatalogStageAsync(staleNodes,
+                    (path, preview, progress) => _workspace.SynchronizeCatalogAsync(path, cancellation.Token, progress, preview),
+                    true, generation, 2, cancellation.Token)).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -286,7 +296,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     private async Task ReadCatalogStageAsync(IEnumerable<WorkspaceRootNode> nodes,
-        Func<string, WorkspaceCatalogPreview?, Task<WorkspaceCatalogPreview>> read, bool synchronize, long generation, int concurrency,
+        Func<string, WorkspaceCatalogPreview?, IProgress<ProjectObservation>?, Task<WorkspaceCatalogPreview>> read,
+        bool synchronize, long generation, int concurrency,
         CancellationToken cancellationToken)
     {
         using var gate = new SemaphoreSlim(concurrency, concurrency);
@@ -305,16 +316,26 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     private async Task UpdateCatalogNodeAsync(WorkspaceRootNode node,
-        Func<string, WorkspaceCatalogPreview?, Task<WorkspaceCatalogPreview>> read,
+        Func<string, WorkspaceCatalogPreview?, IProgress<ProjectObservation>?, Task<WorkspaceCatalogPreview>> read,
         bool synchronize, long generation, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var path = node.Path;
         var previous = node.Preview;
+        var receiving = true;
+        IProgress<ProjectObservation>? progress = synchronize ? new Progress<ProjectObservation>(observation =>
+        {
+            if (!receiving || generation != _catalogPreviewGeneration || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            ApplyCatalogProject(node, observation);
+        }) : null;
         WorkspaceCatalogPreview preview;
         try
         {
-            preview = await Task.Run(() => read(path, previous), cancellationToken).ConfigureAwait(true);
+            preview = await Task.Run(() => read(path, previous, progress), cancellationToken).ConfigureAwait(true);
             cancellationToken.ThrowIfCancellationRequested();
         }
         catch (ObjectDisposedException)
@@ -332,16 +353,14 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             return;
         }
+        finally
+        {
+            receiving = false;
+        }
 
         if (generation != _catalogPreviewGeneration || !WorkspaceNodes.Contains(node))
         {
             return;
-        }
-
-        node.Preview = preview;
-        if (synchronize)
-        {
-            node.NextSynchronizationAt = preview.NextSynchronizationAt ?? DateTimeOffset.UtcNow.AddMinutes(5);
         }
 
         if (!SameWorkspacePath(RootDirectory, node.Path))
@@ -362,6 +381,30 @@ internal sealed partial class WorkspaceBrowserViewModel
             WithNavigationSync(UpdateVisibleWorkspaceRoots);
         }
 
+        node.Preview = preview;
+        if (synchronize || SameWorkspacePath(RootDirectory, node.Path))
+        {
+            node.NextSynchronizationAt = preview.NextSynchronizationAt ?? DateTimeOffset.UtcNow.AddMinutes(synchronize ? 5 : 1);
+        }
+
+        RefreshAggregateScope();
+    }
+
+    private void ApplyCatalogProject(WorkspaceRootNode node, ProjectObservation observation)
+    {
+        if (SameWorkspacePath(RootDirectory, node.Path) || !WorkspaceNodes.Contains(node))
+        {
+            return;
+        }
+
+        var entry = node.Groups.SelectMany(group => group.AllProjects).FirstOrDefault(item =>
+            item.RelativePath == observation.Registration.CheckoutPath);
+        if (entry is null || Equals(entry.Project, observation))
+        {
+            return;
+        }
+
+        entry.UpdateObservation(entry.Checkout, observation);
         RefreshAggregateScope();
     }
 
@@ -509,10 +552,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             ManagedIssues = projection.ManagedIssues;
         }
 
-        if (!IssueQueryOptions.SequenceEqual(projection.Options))
-        {
-            IssueQueryOptions = projection.Options;
-        }
+        ApplyIssueOptions(projection.Options);
 
         if (!sameProjects || !AggregateTasks.Select(item => (item.ProjectPath, item.Task))
                 .SequenceEqual(projection.Tasks.Select(item => (item.ProjectPath, item.Task))))
@@ -547,7 +587,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         _resettingIssueScope = true;
         try
         {
-            Search = AggregateIssueQuery();
+            SetIssueQuery(AggregateIssueQuery(), true);
             TaskSearch = "";
             ReviewSearch = "";
             PreparationSelection = [];

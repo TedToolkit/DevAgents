@@ -348,7 +348,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private sealed record TreeNavigationRequest(WorkspaceRootNode Owner, object Item);
 
-    private WorkspaceRootNode? FindNavigationOwner(object item)
+    internal WorkspaceRootNode? FindNavigationOwner(object item)
     {
         var active = ActiveWorkspaceNode;
         return active?.Contains(item) == true ? active

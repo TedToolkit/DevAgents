@@ -12,6 +12,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
@@ -25,7 +26,7 @@ internal sealed partial class MainWindow : SukiWindow
 {
     private readonly CancellationTokenSource _monitorCancellation = new();
 
-    private readonly SukiDialogManager _settingsDialogs = new();
+    private readonly SukiDialogManager _dialogs = new();
 
     private readonly NavigationStickyHeaders _stickyHeaders;
 
@@ -43,8 +44,9 @@ internal sealed partial class MainWindow : SukiWindow
         _stickyHeaders = new(NavigationTree);
         StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
+        NavigationTreeInput.Attach(NavigationTree, ShowNavigationActions);
         PopupCoordinator.Register(MainMenuButton.Flyout);
-        SettingsDialogHost.Manager = _settingsDialogs;
+        DialogHost.Manager = _dialogs;
         Opened += OnOpened;
         Closing += OnClosing;
     }
@@ -181,16 +183,49 @@ internal sealed partial class MainWindow : SukiWindow
         await WorkspaceWelcomeView.OpenFolderAsync(this, viewModel.Browser).ConfigureAwait(true);
     }
 
-    private void WorkspaceActionsRequested(object? sender, TappedEventArgs args)
+    private void NavigationActionsRequested(object? sender, TappedEventArgs args)
     {
-        if (DataContext is not WorkspaceViewModel viewModel
-            || sender is not Control { DataContext: WorkspaceRootNode node, } anchor)
+        if (sender is not Control anchor)
         {
             return;
         }
 
         args.Handled = true;
-        NavigationPopups.ShowWorkspaceActions(this, anchor, viewModel.Browser, node.Workspace);
+        ShowNavigationActions(anchor, anchor.DataContext);
+    }
+
+    internal void ShowWorkspaceActions(Control anchor, WorkspaceBrowserViewModel model, RecentWorkspace workspace)
+    {
+        NavigationPopups.ShowWorkspaceActions(anchor, workspace.Path, () => ShowWorkspaceRename(model, workspace),
+            () => WorkspaceWelcomeView.RemoveWorkspaceAsync(this, model, workspace));
+    }
+
+    private void ShowNavigationActions(Control anchor, object? node)
+    {
+        if (DataContext is not WorkspaceViewModel model)
+        {
+            return;
+        }
+
+        switch (node)
+        {
+            case WorkspaceRootNode root:
+                ShowWorkspaceActions(anchor, model.Browser, root.Workspace);
+                break;
+
+            case WorkspaceProjectEntry project:
+                var owner = model.Browser.FindNavigationOwner(project);
+                var directory = owner is null ? null : Path.GetFullPath(project.RelativePath, owner.Path);
+                NavigationPopups.ShowRepositoryActions(anchor, project.Icon, WorkspaceNavigationBuilder.GetRepositoryUrl(project),
+                    directory);
+                break;
+
+            case WorkspaceProjectGroup group:
+                var groupOwner = model.Browser.FindNavigationOwner(group);
+                var groupDirectory = groupOwner is null ? null : WorkspaceNavigationBuilder.GetGroupDirectory(group, groupOwner.Path);
+                NavigationPopups.ShowRepositoryActions(anchor, group.Icon, WorkspaceNavigationBuilder.GetGroupUrl(group), groupDirectory);
+                break;
+        }
     }
 
     private void WorkspaceBreadcrumbRightTapped(object? sender, TappedEventArgs args)
@@ -253,14 +288,30 @@ internal sealed partial class MainWindow : SukiWindow
             settings.SelectConnections();
         }
 
-        settings.CloseRequested += (_, _) => _settingsDialogs.DismissDialog();
-        if (!_settingsDialogs.CreateDialog().WithContent(settings).ShowCardBackground(false)
-            .Dismiss().ByClickingBackground().TryShow())
+        settings.CloseRequested += (_, _) => _dialogs.DismissDialog();
+        if (!ShowOverlay(settings))
         {
             return;
         }
 
         viewModel.RefreshEngineeringToolsCommand.Execute(null);
+    }
+
+    internal void ShowWorkspaceRename(WorkspaceBrowserViewModel model, RecentWorkspace workspace)
+    {
+        var rename = new WorkspaceRenameDialog(workspace.Name);
+        rename.CloseRequested += (_, _) => _dialogs.DismissDialog();
+        rename.RenameRequested += async (_, name) =>
+        {
+            _dialogs.DismissDialog();
+            await model.RenameWorkspaceAsync(workspace, name).ConfigureAwait(true);
+        };
+        ShowOverlay(rename);
+    }
+
+    private bool ShowOverlay(Control content)
+    {
+        return _dialogs.CreateDialog().WithContent(content).ShowCardBackground(false).Dismiss().ByClickingBackground().TryShow();
     }
 
     private void NavigationTreeTapped(object? sender, TappedEventArgs args)

@@ -6,28 +6,32 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 
 namespace DevAgents.Desktop.Views;
 
-internal sealed partial class WorkspaceRenameDialog : Window
+internal sealed partial class WorkspaceRenameDialog : UserControl
 {
     public WorkspaceRenameDialog()
     {
         InitializeComponent();
     }
 
-    public static Task<string?> ShowAsync(Window owner, string name)
+    public WorkspaceRenameDialog(string name)
+        : this()
     {
-        var dialog = new WorkspaceRenameDialog();
-        dialog.WorkspaceNameInput.Text = name;
-        dialog.Opened += (_, _) =>
+        WorkspaceNameInput.Text = name;
+        Loaded += (_, _) =>
         {
-            dialog.WorkspaceNameInput.Focus();
-            dialog.WorkspaceNameInput.SelectAll();
+            WorkspaceNameInput.Focus();
+            WorkspaceNameInput.SelectAll();
         };
-        return dialog.ShowDialog<string?>(owner);
     }
+
+    public event EventHandler? CloseRequested;
+
+    public event EventHandler<string>? RenameRequested;
 
     private void NameChanged(object? sender, TextChangedEventArgs args)
     {
@@ -41,16 +45,35 @@ internal sealed partial class WorkspaceRenameDialog : Window
 
     private void RenameClicked(object? sender, RoutedEventArgs args)
     {
+        Rename();
+    }
+
+    private void Rename()
+    {
         if (string.IsNullOrWhiteSpace(WorkspaceNameInput.Text))
         {
             return;
         }
 
-        Close(WorkspaceNameInput.Text.Trim());
+        RenameRequested?.Invoke(this, WorkspaceNameInput.Text.Trim());
     }
 
     private void CancelClicked(object? sender, RoutedEventArgs args)
     {
-        Close(null);
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void DialogKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Enter)
+        {
+            Rename();
+            args.Handled = true;
+        }
+        else if (args.Key == Key.Escape)
+        {
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+            args.Handled = true;
+        }
     }
 }

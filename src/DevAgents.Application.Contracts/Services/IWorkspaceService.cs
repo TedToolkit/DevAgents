@@ -26,7 +26,8 @@ public interface IWorkspaceService
 
     Task<WorkspaceCatalogPreview> ReadCatalogPreviewAsync(string root, CancellationToken cancellationToken);
 
-    Task<WorkspaceCatalogPreview> SynchronizeCatalogAsync(string root, CancellationToken cancellationToken);
+    Task<WorkspaceCatalogPreview> SynchronizeCatalogAsync(string root, CancellationToken cancellationToken,
+        IProgress<ProjectObservation>? progress = null, WorkspaceCatalogPreview? directory = null);
 
     Task<WorkspaceScopeSettings> ReadScopeSettingsAsync(WorkspaceSettingsScope scope, CancellationToken cancellationToken);
 

@@ -8,6 +8,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -30,6 +31,63 @@ namespace DevAgents.Tests;
 
 internal sealed class IssueDesktopTests
 {
+    [Test]
+    public async Task IssueListRevealsNativeScrollBarWhileScrollingAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var source = fixture.Issues.Single();
+        fixture.Issues = Enumerable.Range(1, 80).Select(number => source with
+        {
+            Id = number,
+            Number = number,
+            Url = new($"https://github.com/owner/repo/issues/{number}"),
+        }).ToArray();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            var view = new WorkspaceBrowserView() { DataContext = model, };
+            var window = new Window() { Content = view, Width = 900, Height = 480, };
+            window.Show();
+            try
+            {
+                model.ShowApplicationHomeCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var scroll = view.FindControl<ScrollViewer>("IssuesScrollViewer")!;
+                var bar = scroll.GetVisualDescendants().OfType<ScrollBar>()
+                    .Single(item => item.Orientation == Avalonia.Layout.Orientation.Vertical);
+                var chip = view.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("queryChip"));
+                await Assert.That(((IssueQueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(80);
+                await Assert.That(scroll.Extent.Height > scroll.Viewport.Height).IsTrue();
+                await Assert.That(bar.IsVisible).IsTrue();
+                await Assert.That(bar.Maximum > 0).IsTrue();
+                await Assert.That(bar.Opacity).IsEqualTo(0);
+                var point = scroll.TranslatePoint(new Point(20, 20), window)!.Value;
+                window.MouseMove(point);
+                window.MouseWheel(point, new Vector(0, -4), RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(scroll.Offset.Y > 0).IsTrue();
+                await Assert.That(bar.Opacity).IsEqualTo(1);
+                await Assert.That(bar.IsHitTestVisible).IsTrue();
+                window.MouseMove(new Point(1, 1));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(bar.Opacity).IsEqualTo(0);
+            }
+            finally
+            {
+                window.Close();
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task TimeFilterOffersQuickDatesAndCustomInclusiveRangesAsync()
     {

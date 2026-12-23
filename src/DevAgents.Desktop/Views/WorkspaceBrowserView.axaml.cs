@@ -22,6 +22,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
     {
         InitializeComponent();
         PopupCoordinator.Register(ProjectConnectionPicker.Flyout);
+        ScrollBarAutoReveal.Attach(IssuesScrollViewer);
     }
 
     internal static bool CanOpenIssueUrl(Uri? url, ProjectObservation? project)
@@ -93,24 +94,13 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
     private async void OpenProjectRepository(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel { SelectedRepositoryUrl: { } url, }
-            || TopLevel.GetTopLevel(this) is not { } top)
-        {
-            return;
-        }
-
-        await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
+        await NavigationLinks.OpenRepositoryAsync(this, (DataContext as WorkspaceBrowserViewModel)?.SelectedRepositoryUrl)
+            .ConfigureAwait(true);
     }
 
     private async void OpenProjectFolder(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel { ActiveDirectory: { } directory, }
-            || !Directory.Exists(directory) || TopLevel.GetTopLevel(this) is not { } top)
-        {
-            return;
-        }
-
-        await top.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(directory)).ConfigureAwait(true);
+        await NavigationLinks.OpenFolderAsync(this, (DataContext as WorkspaceBrowserViewModel)?.ActiveDirectory).ConfigureAwait(true);
     }
 
     private void ToggleIssueSelection(object? sender, RoutedEventArgs args)

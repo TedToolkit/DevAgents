@@ -66,24 +66,13 @@ internal sealed partial class WorkspaceWelcomeView : UserControl
     private void WorkspaceActionsRequested(object? sender, TappedEventArgs args)
     {
         if (DataContext is not WorkspaceBrowserViewModel model || sender is not Control { DataContext: RecentWorkspace recent, } anchor
-            || TopLevel.GetTopLevel(this) is not Window owner)
+            || TopLevel.GetTopLevel(this) is not MainWindow owner)
         {
             return;
         }
 
         args.Handled = true;
-        NavigationPopups.ShowWorkspaceActions(owner, anchor, model, recent);
-    }
-
-    internal static async Task RenameWorkspaceAsync(Window owner, WorkspaceBrowserViewModel model, RecentWorkspace workspace)
-    {
-        var name = await WorkspaceRenameDialog.ShowAsync(owner, workspace.Name).ConfigureAwait(true);
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return;
-        }
-
-        await model.RenameWorkspaceAsync(workspace, name).ConfigureAwait(true);
+        owner.ShowWorkspaceActions(anchor, model, recent);
     }
 
     internal static async Task RemoveWorkspaceAsync(Window owner, WorkspaceBrowserViewModel model, RecentWorkspace workspace)

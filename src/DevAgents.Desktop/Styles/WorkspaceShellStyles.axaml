@@ -140,10 +140,10 @@
         <Style Selector="TreeView.navigationTree TreeViewItem:disabled /template/ Border#SelectionBorder">
             <Setter Property="Cursor" Value="Arrow" />
         </Style>
-        <Style Selector="TreeView.navigationTree, ScrollViewer.issueListScroll">
+        <Style Selector="TreeView.navigationTree">
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
         </Style>
-        <Style Selector="TreeView.navigationTree:pointerover, ScrollViewer.issueListScroll:pointerover">
+        <Style Selector="TreeView.navigationTree:pointerover">
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
         </Style>
         <Style Selector="Button.stickyNavigation">

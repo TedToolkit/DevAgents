@@ -234,8 +234,9 @@ internal sealed partial class IssueQueryEditor : UserControl
             ItemTemplate = (IDataTemplate)Resources["FilterOptionTemplate"]!,
             MaxHeight = 250,
         };
+        list.Classes.Add("issueFilterOptions");
         var empty = new TextBlock() { Text = Localization.Issues.NoFilterValues, IsVisible = options.Length == 0, };
-        var panel = new StackPanel() { Width = 240, Spacing = 6, };
+        var panel = new StackPanel() { Width = 240, Spacing = 4, };
         panel.Children.Add(input);
         panel.Children.Add(list);
         panel.Children.Add(empty);
@@ -280,7 +281,7 @@ internal sealed partial class IssueQueryEditor : UserControl
     {
         var background = Avalonia.Application.Current?.TryGetResource("PrototypePanelBrush", ActualThemeVariant, out var value) == true
             && value is IBrush brush ? brush : Brushes.White;
-        var border = new Border() { Background = background, Padding = new(10), CornerRadius = new(8), Child = content, };
+        var border = new Border() { Background = background, Padding = new(6), CornerRadius = new(8), Child = content, };
         var flyout = new Flyout() { Content = border, Placement = PlacementMode.BottomEdgeAlignedRight, };
         PopupCoordinator.Register(flyout);
         return flyout;

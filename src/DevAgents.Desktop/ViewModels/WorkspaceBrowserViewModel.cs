@@ -854,6 +854,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             _workspaceGeneration++;
             if (_pendingNavigationItem is null)
             {
+                if (homeNavigationVersion == _homeNavigationVersion)
+                {
+                    IsAtRoot = false;
+                }
+
                 ResetNavigation(true);
             }
 
@@ -872,6 +877,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException or InvalidDataException)
             {
                 Status = exception.Message;
+                if (homeNavigationVersion == _homeNavigationVersion && _workspace.State.Root is null)
+                {
+                    IsAtRoot = true;
+                }
             }
 
             if (_windowCancellation.IsCancellationRequested)
@@ -1543,7 +1552,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 _resettingIssueScope = true;
                 try
                 {
-                    Search = _activeProjectPage?.Search ?? AggregateIssueQuery();
+                    SetIssueQuery(_activeProjectPage?.Search ?? AggregateIssueQuery(), true);
                 }
                 finally
                 {
@@ -1670,7 +1679,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
         if (ReferenceEquals(page.OptionsObservation, observation))
         {
-            ApplyProjectIssueOptions(page.Options);
+            ApplyIssueOptions(page.Options);
             return;
         }
 
@@ -1684,7 +1693,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 return;
             }
 
-            ApplyProjectIssueOptions(options);
+            ApplyIssueOptions(options);
         }
 
         if (observation?.Issues.Count >= 128)
@@ -1697,13 +1706,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         Publish(IssueQuery.Options(observation));
     }
 
-    private void ApplyProjectIssueOptions(IReadOnlyList<IssueQueryOption> options)
+    private void ApplyIssueOptions(IReadOnlyList<IssueQueryOption> options)
     {
-        if (!IssueQueryOptions.SequenceEqual(options))
+        if (IssueQueryOptions.SequenceEqual(options))
         {
-            IssueQueryOptions = options;
+            return;
         }
 
+        IssueQueryOptions = options;
         var updated = IssueQuery.Chips(Search, IssueQueryOptions).Where(chip =>
             IssueQueryChips.Any(previous => previous.Token == chip.Token)).ToArray();
         if (IssueQueryChips.SequenceEqual(updated))
@@ -2113,6 +2123,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             RefreshSelectedEntryState(nextEntry, true);
             RebuildNavigationRootsCore();
             ShowManagement = SelectedEntry is null;
+            if (rootChanged && IsAggregateScope && !IsAtRoot)
+            {
+                ResetAggregateQuery();
+            }
 
             ApplySettings(SelectedProject);
         }
