@@ -1005,7 +1005,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 subtitle,
                 FormatConnectionLabel(snapshot, snapshot.Runtime),
                 isConnected,
-                !isConnected && !IsRuntimeBusy,
+                !isConnected && !isChecking && !IsRuntimeBusy,
                 isChecking,
                 !IsRuntimeBusy && !isChecking,
                 providerDetailLine));

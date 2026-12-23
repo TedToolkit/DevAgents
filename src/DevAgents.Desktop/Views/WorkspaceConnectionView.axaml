@@ -13,20 +13,27 @@
                 <ItemsControl x:Name="ConnectionSelector" ItemsSource="{Binding Connections}" IsVisible="{Binding HasConnections}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="dto:ConnectionObservation">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="6,5">
-                                <views:ConnectionAccountView />
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <Button Classes="breadcrumb" Content="{DynamicResource Loc.Common.Reconnect}" IsVisible="{Binding !Connected}"
-                                            Command="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).EditConnectionCommand}"
-                                            CommandParameter="{Binding}" />
+                            <views:AccountStatusRow PrimaryText="{Binding DisplayName}"
+                                                    SecondaryText="{Binding AccountHandle}"
+                                                    TertiaryText="{Binding ServerLabel}"
+                                                    IsConnected="{Binding Connected}"
+                                                    IsConnecting="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IsBusy}"
+                                                    StatusFootnote="{DynamicResource Loc.Connection.SessionOnly}"
+                                                    ShowStatusFootnote="{Binding SessionOnly}"
+                                                    ReconnectCommand="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).EditConnectionCommand}"
+                                                    ReconnectCommandParameter="{Binding}">
+                                <views:AccountStatusRow.LeadingContent>
+                                    <views:ConnectionAvatarView Width="36" Height="36" />
+                                </views:AccountStatusRow.LeadingContent>
+                                <views:AccountStatusRow.TrailingActions>
                                     <Button x:Name="RemoveConnectionButton" Classes="breadcrumb danger" Padding="6"
                                             Click="RemoveConnectionClicked"
                                             ToolTip.Tip="{DynamicResource Loc.Connection.Remove}"
                                             AutomationProperties.Name="{DynamicResource Loc.Connection.Remove}">
                                         <icons:MaterialIcon Kind="DeleteOutline" Width="18" Height="18" />
                                     </Button>
-                                </StackPanel>
-                            </Grid>
+                                </views:AccountStatusRow.TrailingActions>
+                            </views:AccountStatusRow>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

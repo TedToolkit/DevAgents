@@ -22,30 +22,6 @@ internal sealed record ConnectedAiItem(
     bool CanRefresh,
     string? ProviderDetail = null)
 {
-    public bool ShowLoadingStatus
-    {
-        get
-        {
-            return IsChecking;
-        }
-    }
-
-    public bool ShowConnectedStatus
-    {
-        get
-        {
-            return !IsChecking && IsConnected;
-        }
-    }
-
-    public bool ShowDisconnectedStatus
-    {
-        get
-        {
-            return !IsChecking && !IsConnected;
-        }
-    }
-
     public string StatusLabel
     {
         get
@@ -56,14 +32,6 @@ internal sealed record ConnectedAiItem(
             }
 
             return IsConnected ? Localization.Common.Connected : ConnectionLabel;
-        }
-    }
-
-    public bool HasProviderDetail
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(ProviderDetail);
         }
     }
 }

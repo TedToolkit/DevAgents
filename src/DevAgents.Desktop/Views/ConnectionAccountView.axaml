@@ -2,24 +2,19 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              xmlns:views="using:DevAgents.Desktop.Views"
-             x:Name="AccountRow" x:Class="DevAgents.Desktop.Views.ConnectionAccountView" x:DataType="dto:ConnectionObservation">
-    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="2,4">
-        <views:ConnectionAvatarView Width="36" Height="36" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-            <TextBlock Text="{Binding AccountHandle}" Classes="muted" TextTrimming="CharacterEllipsis" />
-            <TextBlock Text="{Binding ServerLabel}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" IsVisible="{Binding #AccountRow.ShowProviderDetails}" />
-        </StackPanel>
-        <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding Connected}">
-                <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeConnectionSuccessBrush}" VerticalAlignment="Center" />
-                <TextBlock Text="{DynamicResource Loc.Common.Connected}" Foreground="{DynamicResource PrototypeConnectionSuccessBrush}" FontSize="11" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding !Connected}">
-                <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeDangerTextBrush}" VerticalAlignment="Center" />
-                <TextBlock Text="{DynamicResource Loc.Connection.ReconnectRequired}" Foreground="{DynamicResource PrototypeDangerTextBrush}" FontSize="11" />
-            </StackPanel>
-            <TextBlock Text="{DynamicResource Loc.Connection.SessionOnly}" IsVisible="{Binding SessionOnly}" Classes="muted" FontSize="11" />
-        </StackPanel>
-    </Grid>
+             x:Name="AccountRow"
+             x:Class="DevAgents.Desktop.Views.ConnectionAccountView"
+             x:DataType="dto:ConnectionObservation">
+    <views:AccountStatusRow Margin="0"
+                            PrimaryText="{Binding DisplayName}"
+                            SecondaryText="{Binding AccountHandle}"
+                            TertiaryText="{Binding ServerLabel}"
+                            ShowTertiaryText="{Binding #AccountRow.ShowProviderDetails}"
+                            IsConnected="{Binding Connected}"
+                            StatusFootnote="{DynamicResource Loc.Connection.SessionOnly}"
+                            ShowStatusFootnote="{Binding SessionOnly}">
+        <views:AccountStatusRow.LeadingContent>
+            <views:ConnectionAvatarView Width="36" Height="36" />
+        </views:AccountStatusRow.LeadingContent>
+    </views:AccountStatusRow>
 </UserControl>

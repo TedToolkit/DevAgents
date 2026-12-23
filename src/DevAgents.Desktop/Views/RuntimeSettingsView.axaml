@@ -155,59 +155,45 @@
                                     <ItemsControl ItemsSource="{Binding ConnectedAiItems}" IsVisible="{Binding HasConnectedAiItems}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="models:ConnectedAiItem">
-                                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Margin="6,5">
-                                                    <Border Classes="settingIcon" VerticalAlignment="Center">
-                                                        <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="19" Height="19"
-                                                                                   IconBrush="{DynamicResource PrototypeAccentTextBrush}" />
-                                                    </Border>
-                                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding Subtitle}" Classes="muted" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding ProviderDetail}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis"
-                                                                   IsVisible="{Binding HasProviderDetail}" />
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
-                                                        <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding ShowLoadingStatus}">
-                                                            <suki:CircleProgressBar Width="13" Height="13" StrokeWidth="2"
-                                                                                    IsIndeterminate="True" VerticalAlignment="Center" />
-                                                            <TextBlock Text="{Binding StatusLabel}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                                <views:AccountStatusRow PrimaryText="{Binding DisplayName}"
+                                                                        SecondaryText="{Binding Subtitle}"
+                                                                        TertiaryText="{Binding ProviderDetail}"
+                                                                        IsConnected="{Binding IsConnected}"
+                                                                        IsConnecting="{Binding IsChecking}"
+                                                                        StatusText="{Binding StatusLabel}"
+                                                                        ReconnectCommand="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).ReconnectAiProfileCommand}"
+                                                                        ReconnectCommandParameter="{Binding ProfileId}">
+                                                    <views:AccountStatusRow.LeadingContent>
+                                                        <Border Classes="settingIcon">
+                                                            <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="19" Height="19"
+                                                                                       IconBrush="{DynamicResource PrototypeAccentTextBrush}" />
+                                                        </Border>
+                                                    </views:AccountStatusRow.LeadingContent>
+                                                    <views:AccountStatusRow.TrailingActions>
+                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                            <Button Classes="breadcrumb" Padding="6"
+                                                                    IsEnabled="{Binding CanRefresh}"
+                                                                    Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RefreshAiProfileCommand}"
+                                                                    CommandParameter="{Binding ProfileId}"
+                                                                    ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
+                                                                    AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">
+                                                                <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                                                            </Button>
+                                                            <Button Classes="breadcrumb" Padding="6"
+                                                                    Click="RenameAiClicked"
+                                                                    ToolTip.Tip="{DynamicResource Loc.Agents.RenameAi}"
+                                                                    AutomationProperties.Name="{DynamicResource Loc.Agents.RenameAi}">
+                                                                <icons:MaterialIcon Kind="PencilOutline" Width="18" Height="18" />
+                                                            </Button>
+                                                            <Button Classes="breadcrumb danger" Padding="6"
+                                                                    Click="RemoveAiClicked"
+                                                                    ToolTip.Tip="{DynamicResource Loc.Connection.Remove}"
+                                                                    AutomationProperties.Name="{DynamicResource Loc.Connection.Remove}">
+                                                                <icons:MaterialIcon Kind="DeleteOutline" Width="18" Height="18" />
+                                                            </Button>
                                                         </StackPanel>
-                                                        <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding ShowConnectedStatus}">
-                                                            <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeConnectionSuccessBrush}" VerticalAlignment="Center" />
-                                                            <TextBlock Text="{Binding StatusLabel}" Foreground="{DynamicResource PrototypeConnectionSuccessBrush}" FontSize="11" />
-                                                        </StackPanel>
-                                                        <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding ShowDisconnectedStatus}">
-                                                            <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeDangerTextBrush}" VerticalAlignment="Center" />
-                                                            <TextBlock Text="{Binding StatusLabel}" Foreground="{DynamicResource PrototypeDangerTextBrush}" FontSize="11" />
-                                                        </StackPanel>
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                        <Button Classes="breadcrumb" Content="{DynamicResource Loc.Common.Reconnect}"
-                                                                IsVisible="{Binding CanReconnect}"
-                                                                Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).ReconnectAiProfileCommand}"
-                                                                CommandParameter="{Binding ProfileId}" />
-                                                        <Button Classes="breadcrumb" Padding="6"
-                                                                IsEnabled="{Binding CanRefresh}"
-                                                                Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RefreshAiProfileCommand}"
-                                                                CommandParameter="{Binding ProfileId}"
-                                                                ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
-                                                                AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">
-                                                            <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
-                                                        </Button>
-                                                        <Button Classes="breadcrumb" Padding="6"
-                                                                Click="RenameAiClicked"
-                                                                ToolTip.Tip="{DynamicResource Loc.Agents.RenameAi}"
-                                                                AutomationProperties.Name="{DynamicResource Loc.Agents.RenameAi}">
-                                                            <icons:MaterialIcon Kind="PencilOutline" Width="18" Height="18" />
-                                                        </Button>
-                                                        <Button Classes="breadcrumb danger" Padding="6"
-                                                                Click="RemoveAiClicked"
-                                                                ToolTip.Tip="{DynamicResource Loc.Connection.Remove}"
-                                                                AutomationProperties.Name="{DynamicResource Loc.Connection.Remove}">
-                                                            <icons:MaterialIcon Kind="DeleteOutline" Width="18" Height="18" />
-                                                        </Button>
-                                                    </StackPanel>
-                                                </Grid>
+                                                    </views:AccountStatusRow.TrailingActions>
+                                                </views:AccountStatusRow>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>

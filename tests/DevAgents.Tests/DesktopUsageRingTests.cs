@@ -206,8 +206,20 @@ internal sealed class DesktopUsageRingTests
             await Assert.That(model.RuntimeUsageIndicators[0].IsLoading).IsTrue();
             await Assert.That(model.RuntimeUsageIndicators[0].Runtime).IsEqualTo(RuntimeKind.Codex);
             await Assert.That(model.ConnectedAiItems.Count).IsEqualTo(1);
-            await Assert.That(model.ConnectedAiItems[0].ShowLoadingStatus).IsTrue();
+            await Assert.That(model.ConnectedAiItems[0].IsChecking).IsTrue();
+            await Assert.That(model.ConnectedAiItems[0].CanReconnect).IsFalse();
             await Assert.That(model.ConnectedAiItems[0].DisplayName).IsEqualTo("user@example.com");
+
+            var row = new AccountStatusRow()
+            {
+                PrimaryText = model.ConnectedAiItems[0].DisplayName,
+                IsConnected = false,
+                IsConnecting = true,
+                ReconnectCommand = model.ReconnectAiProfileCommand,
+            };
+            await Assert.That(row.FindControl<Button>("ReconnectButton")!.IsVisible).IsFalse();
+            row.IsConnecting = false;
+            await Assert.That(row.FindControl<Button>("ReconnectButton")!.IsVisible).IsTrue();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }
