@@ -10,11 +10,13 @@ using System.Runtime.InteropServices;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
@@ -22,6 +24,8 @@ namespace DevAgents.Desktop.Views;
 internal sealed partial class WorkspaceConnectionView : UserControl
 {
     private WorkspaceBrowserViewModel? _viewModel;
+
+    private bool _flyoutOpen;
 
     public WorkspaceConnectionView()
     {
@@ -66,14 +70,64 @@ internal sealed partial class WorkspaceConnectionView : UserControl
 
     private async void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName != nameof(WorkspaceBrowserViewModel.DeviceChallenge) || !IsEffectivelyVisible
-            || _viewModel?.DeviceChallenge is null)
+        if (_viewModel is not { } model || !IsEffectivelyVisible)
+        {
+            return;
+        }
+
+        if (args.PropertyName == nameof(WorkspaceBrowserViewModel.ShowConnectionEditor))
+        {
+            if (AddConnectionButton.Flyout is not FlyoutBase flyout)
+            {
+                return;
+            }
+
+            if (model.ShowConnectionEditor && !_flyoutOpen)
+            {
+                flyout.ShowAt(AddConnectionButton);
+            }
+            else if (!model.ShowConnectionEditor && _flyoutOpen)
+            {
+                flyout.Hide();
+            }
+
+            return;
+        }
+
+        if (args.PropertyName != nameof(WorkspaceBrowserViewModel.DeviceChallenge) || model.DeviceChallenge is null)
         {
             return;
         }
 
         await CopyCodeAsync().ConfigureAwait(true);
         await OpenBrowserAsync().ConfigureAwait(true);
+    }
+
+    private void EditorFlyoutOpening(object? sender, EventArgs args)
+    {
+        _flyoutOpen = true;
+        if (sender is FlyoutBase flyout)
+        {
+            PopupCoordinator.Register(flyout);
+        }
+
+        if (_viewModel is not { ShowConnectionEditor: false, })
+        {
+            return;
+        }
+
+        _viewModel.NewConnectionCommand.Execute(null);
+    }
+
+    private void EditorFlyoutClosed(object? sender, EventArgs args)
+    {
+        _flyoutOpen = false;
+        if (_viewModel is not { ShowConnectionEditor: true, IsBusy: false, })
+        {
+            return;
+        }
+
+        _viewModel.CancelConnectionEditorCommand.Execute(null);
     }
 
     private async void RemoveConnectionClicked(object? sender, RoutedEventArgs args)
