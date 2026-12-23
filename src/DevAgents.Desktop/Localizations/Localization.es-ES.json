@@ -143,7 +143,9 @@
     "CanceledTasks": "Tareas canceladas",
     "SubscriptionUsage": "Uso de la suscripción",
     "LocalRuntime": "Entorno local",
-    "QuotaNotChecked": "Cuota sin comprobar."
+    "QuotaNotChecked": "Cuota sin comprobar.",
+    "OpenAgentSettings": "Configuración de agentes",
+    "RuntimeUnavailable": "Este entorno de ejecución de IA aún no está disponible."
   },
   "Settings": {
     "Title": "Configuración de la aplicación",
@@ -166,7 +168,7 @@
     "CheckingRuntime": "Comprobando cuenta, modelos y uso...",
     "DefaultExecution": "Ejecución predeterminada",
     "DefaultRuntime": "Entorno predeterminado",
-    "DefaultRuntimeHint": "Actualmente se admite Codex.",
+    "DefaultRuntimeHint": "Selecciona el entorno de ejecución de IA predeterminado.",
     "Model": "Modelo",
     "ReasoningEffort": "Nivel de razonamiento",
     "SubscriptionUsage": "Uso de la suscripción",
@@ -196,7 +198,10 @@
     "StartingSignIn": "Iniciando sesión en Codex...",
     "ContinueSignInInBrowser": "Continúa iniciando sesión con ChatGPT en tu navegador.",
     "OpenBrowserFailed": "No se pudo abrir el navegador. Usa Abrir navegador para reintentar o cancela el inicio de sesión.",
-    "ConnectionStatusFormat": "{{runtime}} · {{status}}"
+    "ConnectionStatusFormat": "{{runtime}} · {{status}}",
+    "Gemini": "Gemini",
+    "CheckingGemini": "Comprobando Gemini...",
+    "StartingGeminiSignIn": "Iniciando sesión en Gemini..."
   },
   "EngineeringTools": {
     "Tab": "Herramientas de ingeniería",

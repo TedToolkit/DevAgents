@@ -9,4 +9,13 @@ namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record RuntimeSettingsState(
     RuntimeSnapshot Snapshot, RuntimePreference Preference, bool CanRunManually, bool CanRunAutomatically,
-    string? DispatchDiagnostic, string? PreferenceError);
+    string? DispatchDiagnostic, string? PreferenceError, IReadOnlyList<RuntimeSnapshot>? Runtimes = null)
+{
+    public IReadOnlyList<RuntimeSnapshot> AllRuntimes
+    {
+        get
+        {
+            return Runtimes ?? [Snapshot,];
+        }
+    }
+}

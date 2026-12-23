@@ -143,7 +143,9 @@
     "CanceledTasks": "Abgebrochene Aufgaben",
     "SubscriptionUsage": "Abonnementnutzung",
     "LocalRuntime": "Lokale Laufzeit",
-    "QuotaNotChecked": "Kontingent nicht geprüft."
+    "QuotaNotChecked": "Kontingent nicht geprüft.",
+    "OpenAgentSettings": "Agent-Einstellungen",
+    "RuntimeUnavailable": "Diese KI-Laufzeit ist noch nicht verfügbar."
   },
   "Settings": {
     "Title": "Anwendungseinstellungen",
@@ -166,7 +168,7 @@
     "CheckingRuntime": "Konto, Modelle und Nutzung werden geprüft...",
     "DefaultExecution": "Standardausführung",
     "DefaultRuntime": "Standardlaufzeit",
-    "DefaultRuntimeHint": "Codex wird derzeit unterstützt.",
+    "DefaultRuntimeHint": "Standard-KI-Laufzeit für Agent-Ausführungen auswählen.",
     "Model": "Modell",
     "ReasoningEffort": "Denktiefe",
     "SubscriptionUsage": "Abonnementnutzung",
@@ -196,7 +198,10 @@
     "StartingSignIn": "Codex-Anmeldung wird gestartet...",
     "ContinueSignInInBrowser": "Setzen Sie die Anmeldung mit ChatGPT in Ihrem Browser fort.",
     "OpenBrowserFailed": "Der Browser konnte nicht geöffnet werden. Nutzen Sie „Browser öffnen“, um es erneut zu versuchen, oder brechen Sie die Anmeldung ab.",
-    "ConnectionStatusFormat": "{{runtime}} · {{status}}"
+    "ConnectionStatusFormat": "{{runtime}} · {{status}}",
+    "Gemini": "Gemini",
+    "CheckingGemini": "Gemini wird überprüft...",
+    "StartingGeminiSignIn": "Gemini-Anmeldung wird gestartet..."
   },
   "EngineeringTools": {
     "Tab": "Entwicklungswerkzeuge",

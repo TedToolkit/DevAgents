@@ -58,6 +58,18 @@
         <Style Selector="Button.breadcrumb:pointerover, Button.issueMetadata:pointerover, Button.queryChip:pointerover">
             <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
         </Style>
+        <Style Selector="Button.usageIndicator">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="Button.usageIndicator:pointerover">
+            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+        </Style>
         <Style Selector="Button.breadcrumb.clearAction">
             <Setter Property="Foreground" Value="{DynamicResource PrototypeMutedTextBrush}" />
         </Style>

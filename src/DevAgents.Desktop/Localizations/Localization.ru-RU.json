@@ -143,7 +143,9 @@
     "CanceledTasks": "Отмененные задачи",
     "SubscriptionUsage": "Использование подписки",
     "LocalRuntime": "Локальная среда",
-    "QuotaNotChecked": "Квота не проверена."
+    "QuotaNotChecked": "Квота не проверена.",
+    "OpenAgentSettings": "Настройки агентов",
+    "RuntimeUnavailable": "Эта среда выполнения ИИ пока недоступна."
   },
   "Settings": {
     "Title": "Настройки приложения",
@@ -166,7 +168,7 @@
     "CheckingRuntime": "Проверка аккаунта, моделей и использования...",
     "DefaultExecution": "Выполнение по умолчанию",
     "DefaultRuntime": "Среда по умолчанию",
-    "DefaultRuntimeHint": "В настоящее время поддерживается Codex.",
+    "DefaultRuntimeHint": "Выберите среду выполнения ИИ по умолчанию.",
     "Model": "Модель",
     "ReasoningEffort": "Глубина рассуждений",
     "SubscriptionUsage": "Использование подписки",
@@ -196,7 +198,10 @@
     "StartingSignIn": "Запуск входа в Codex...",
     "ContinueSignInInBrowser": "Продолжите вход с ChatGPT в браузере.",
     "OpenBrowserFailed": "Не удалось открыть браузер. Нажмите «Открыть браузер» для повтора или отмените вход.",
-    "ConnectionStatusFormat": "{{runtime}} · {{status}}"
+    "ConnectionStatusFormat": "{{runtime}} · {{status}}",
+    "Gemini": "Gemini",
+    "CheckingGemini": "Проверка Gemini...",
+    "StartingGeminiSignIn": "Запуск входа в Gemini..."
   },
   "EngineeringTools": {
     "Tab": "Инструменты разработки",

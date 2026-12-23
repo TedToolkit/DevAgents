@@ -179,6 +179,18 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial bool CanSignIn { get; set; }
 
     [ObservableProperty]
+    public partial bool CanSignInGemini { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<LocalizedOption<RuntimeKind>> SelectableRuntimes { get; set; } = [];
+
+    [ObservableProperty]
+    public partial LocalizedOption<RuntimeKind>? SelectedRuntime { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<RuntimeStatusItem> RuntimeUsageIndicators { get; set; } = [];
+
+    [ObservableProperty]
     public partial string UsageStatus { get; set; } = Localization.Common.Unknown;
 
     [ObservableProperty]
@@ -196,6 +208,21 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAccountDiagnostic))]
     public partial string? AccountDiagnostic { get; set; }
+
+    [ObservableProperty]
+    public partial string GeminiAccountStatus { get; set; } = Localization.Common.NotChecked;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasGeminiAccountDiagnostic))]
+    public partial string? GeminiAccountDiagnostic { get; set; }
+
+    public bool HasGeminiAccountDiagnostic
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(GeminiAccountDiagnostic);
+        }
+    }
 
     [ObservableProperty]
     public partial string SignInStatus { get; set; } = "";
@@ -448,11 +475,19 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ApiAddress = _repositories.DefaultApiAddress(value);
     }
 
+    partial void OnSelectedRuntimeChanged(LocalizedOption<RuntimeKind>? value)
+    {
+        if (!_applyingState && value is not null)
+        {
+            _preferenceSave = SavePreferenceAsync(value.Value, null, null);
+        }
+    }
+
     partial void OnSelectedModelChanged(RuntimeOption? value)
     {
         if (!_applyingState && value is not null)
         {
-            _preferenceSave = SavePreferenceAsync(value.Id, null);
+            _preferenceSave = SavePreferenceAsync(SelectedRuntime?.Value ?? RuntimeKind.Codex, value.Id, null);
         }
     }
 
@@ -460,7 +495,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         if (!_applyingState && value is not null)
         {
-            _preferenceSave = SavePreferenceAsync(SelectedModel?.Id, value.Id);
+            _preferenceSave = SavePreferenceAsync(SelectedRuntime?.Value ?? RuntimeKind.Codex, SelectedModel?.Id, value.Id);
         }
     }
 
@@ -509,7 +544,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _chatGeneration++;
         var commands = new IAsyncRelayCommand[]
         {
-            CheckConnectionCommand, SignInCommand, InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
+            CheckConnectionCommand, SignInCommand, SignInGeminiCommand, SignInRuntimeCommand,
+            InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
             ClarifyPreparationCommand, AnalyzeIssueFromChatCommand, ApproveDecisionCommand, RejectDecisionCommand,
             RetryDecisionCommand, RefreshChatCommand,
             OpenPendingDecisionCommand, Browser.AnalyzeIssueDefinitionCommand, Browser.OpenObjectReferenceCommand,
@@ -644,25 +680,43 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _applyingState = true;
         try
         {
+            var snapshots = state.AllRuntimes;
             var snapshot = state.Snapshot;
-            AccountStatus = snapshot.Connection switch
-            {
-                RuntimeConnection.Unknown => Localization.Agents.CheckingCodex,
-                RuntimeConnection.Connected => Localization.Agents.ConnectedPlan(snapshot.Plan ?? Localization.Agents.UnknownPlan),
-                RuntimeConnection.SignInRequired => Localization.Agents.SignInRequired,
-                RuntimeConnection.UnsupportedAuthentication => Localization.Agents.UnsupportedAuth,
-                RuntimeConnection.MissingRuntime => Localization.Agents.RuntimeUnavailable,
-                _ => Localization.Agents.ConnectionFailed,
-            };
-            ConnectionStatus = Localization.Agents.ConnectionStatusFormat(snapshot.Runtime.ToString(), AccountStatus);
-            AccountDiagnostic = snapshot.Diagnostic;
-            if (snapshot.Connection != RuntimeConnection.Unknown)
+            var codex = snapshots.FirstOrDefault(item => item.Runtime == RuntimeKind.Codex) ?? snapshot;
+            AccountStatus = FormatConnectionLabel(codex, RuntimeKind.Codex);
+            AccountDiagnostic = codex.Diagnostic;
+            CanSignIn = CanOfferSignIn(codex);
+
+            var gemini = snapshots.FirstOrDefault(item => item.Runtime == RuntimeKind.Gemini);
+            GeminiAccountStatus = gemini is null ? Localization.Common.Unavailable : FormatConnectionLabel(gemini, RuntimeKind.Gemini);
+            GeminiAccountDiagnostic = gemini?.Diagnostic;
+            CanSignInGemini = gemini is not null && CanOfferSignIn(gemini);
+
+            ConnectionStatus = Localization.Agents.ConnectionStatusFormat(
+                FormatRuntimeName(snapshot.Runtime), FormatConnectionLabel(snapshot, snapshot.Runtime));
+
+            if (snapshots.All(item => item.Connection != RuntimeConnection.Unknown))
             {
                 IsCheckingRuntime = false;
             }
 
-            CanSignIn = snapshot.Connection is RuntimeConnection.SignInRequired
-                or RuntimeConnection.UnsupportedAuthentication or RuntimeConnection.Failed;
+            var selectable = new List<LocalizedOption<RuntimeKind>>();
+            foreach (var item in snapshots)
+            {
+                if (selectable.All(existing => existing.Value != item.Runtime))
+                {
+                    selectable.Add(new LocalizedOption<RuntimeKind>(item.Runtime, FormatRuntimeName(item.Runtime)));
+                }
+            }
+
+            if (selectable.All(existing => existing.Value != state.Preference.Runtime))
+            {
+                selectable.Add(new LocalizedOption<RuntimeKind>(state.Preference.Runtime, FormatRuntimeName(state.Preference.Runtime)));
+            }
+
+            SelectableRuntimes = selectable;
+            SelectedRuntime = selectable.FirstOrDefault(item => item.Value == state.Preference.Runtime);
+
             CatalogStatus = Localization.Agents.CatalogStatus(snapshot.CatalogState.ToString(),
                 snapshot.Models.Count.ToString(System.Globalization.CultureInfo.CurrentCulture));
             var models = new List<RuntimeOption>() { new(null, Localization.Agents.RuntimeDefault), };
@@ -683,6 +737,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             UsageWindows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
             UsageTooltip = string.Join(Environment.NewLine,
                 UsageWindows.Select(row => $"{row.Name} · {row.Percentage} · {row.Detail}").Append(UsageObserved));
+            RuntimeUsageIndicators = BuildRuntimeIndicators(snapshots);
             DispatchStatus = state.PreferenceError ?? state.DispatchDiagnostic ?? Localization.Agents.DispatchAvailable;
             CanRun = state.CanRunManually;
         }
@@ -690,6 +745,106 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             _applyingState = false;
         }
+    }
+
+    private static bool CanOfferSignIn(RuntimeSnapshot snapshot)
+    {
+        return snapshot.Connection is RuntimeConnection.SignInRequired
+            or RuntimeConnection.UnsupportedAuthentication or RuntimeConnection.Failed;
+    }
+
+    private static string FormatRuntimeName(RuntimeKind kind)
+    {
+        return kind switch
+        {
+            RuntimeKind.Codex => Localization.Agents.Codex,
+            RuntimeKind.ClaudeCode => Localization.Agents.ClaudeCode,
+            RuntimeKind.Gemini => Localization.Agents.Gemini,
+            RuntimeKind.Antigravity => Localization.Agents.Antigravity,
+            _ => kind.ToString(),
+        };
+    }
+
+    private static string FormatConnectionLabel(RuntimeSnapshot snapshot, RuntimeKind kind)
+    {
+        return snapshot.Connection switch
+        {
+            RuntimeConnection.Unknown => kind == RuntimeKind.Gemini
+                ? Localization.Agents.CheckingGemini
+                : Localization.Agents.CheckingCodex,
+            RuntimeConnection.Connected => Localization.Agents.ConnectedPlan(snapshot.Plan ?? Localization.Agents.UnknownPlan),
+            RuntimeConnection.SignInRequired => Localization.Agents.SignInRequired,
+            RuntimeConnection.UnsupportedAuthentication => Localization.Agents.UnsupportedAuth,
+            RuntimeConnection.MissingRuntime => Localization.Agents.RuntimeUnavailable,
+            _ => Localization.Agents.ConnectionFailed,
+        };
+    }
+
+    private static List<RuntimeStatusItem> BuildRuntimeIndicators(IReadOnlyList<RuntimeSnapshot> snapshots)
+    {
+        RuntimeKind[] order = [RuntimeKind.Codex, RuntimeKind.ClaudeCode, RuntimeKind.Gemini,];
+        var items = new List<RuntimeStatusItem>(order.Length);
+        foreach (var kind in order)
+        {
+            var snapshot = snapshots.FirstOrDefault(item => item.Runtime == kind);
+            var name = FormatRuntimeName(kind);
+            if (snapshot is null)
+            {
+                items.Add(new(
+                    kind,
+                    name,
+                    Localization.Common.Unavailable,
+                    IsConnected: false,
+                    IsAvailableRuntime: false,
+                    IsStale: false,
+                    IsExhausted: false,
+                    IsSplit: false,
+                    PrimaryPercent: null,
+                    SecondaryPercent: null,
+                    Tooltip: $"{name} · {Localization.Common.Unavailable}",
+                    ObservedLabel: Localization.StatusBar.QuotaNotChecked,
+                    Diagnostic: Localization.StatusBar.RuntimeUnavailable,
+                    Windows: [],
+                    CanSignIn: false));
+                continue;
+            }
+
+            var layout = UsageRingLayout.FromWindows(snapshot.Usage.Windows);
+            var rows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
+            var connectionLabel = FormatConnectionLabel(snapshot, kind);
+            var observed = snapshot.Usage.ObservedAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture);
+            var observedLabel = Localization.Agents.UsageObserved(snapshot.Usage.State.ToString(), observed ?? Localization.Common.Unknown);
+            var tooltipLines = new List<string>() { $"{name} · {connectionLabel}", };
+            foreach (var row in rows)
+            {
+                tooltipLines.Add($"{row.Name} · {row.Percentage} · {row.Detail}");
+            }
+
+            if (rows.Length == 0 && !string.IsNullOrWhiteSpace(snapshot.Diagnostic))
+            {
+                tooltipLines.Add(snapshot.Diagnostic);
+            }
+
+            tooltipLines.Add(observedLabel);
+            items.Add(new(
+                kind,
+                name,
+                connectionLabel,
+                IsConnected: snapshot.Connection == RuntimeConnection.Connected,
+                IsAvailableRuntime: true,
+                IsStale: snapshot.Usage.State == ObservationState.Stale,
+                IsExhausted: snapshot.Usage.OrdinaryUsageAllowed is false,
+                IsSplit: layout.IsSplit,
+                PrimaryPercent: layout.PrimaryPercent,
+                SecondaryPercent: layout.SecondaryPercent,
+                Tooltip: string.Join(Environment.NewLine, tooltipLines),
+                ObservedLabel: observedLabel,
+                Diagnostic: snapshot.Diagnostic,
+                Windows: rows,
+                CanSignIn: CanOfferSignIn(snapshot)));
+        }
+
+        return items;
     }
 
     private void ApplyEfforts(RuntimeSnapshot snapshot, RuntimePreference preference)
@@ -723,12 +878,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             used is not null, Localization.Agents.UsageWindowDetail(duration, reset));
     }
 
-    private async Task SavePreferenceAsync(string? model, string? effort)
+    private async Task SavePreferenceAsync(RuntimeKind runtime, string? model, string? effort)
     {
         IsRuntimeBusy = true;
         try
         {
-            ApplyState(await _runtime.SetPreferenceAsync(new RuntimePreference(RuntimeKind.Codex, model, effort), CancellationToken.None)
+            ApplyState(await _runtime.SetPreferenceAsync(new RuntimePreference(runtime, model, effort), CancellationToken.None)
                 .ConfigureAwait(true));
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
@@ -795,13 +950,32 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [RelayCommand(IncludeCancelCommand = true)]
     private async Task SignInAsync(CancellationToken cancellationToken)
     {
+        await SignInForRuntimeAsync(RuntimeKind.Codex, cancellationToken).ConfigureAwait(true);
+    }
+
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task SignInGeminiAsync(CancellationToken cancellationToken)
+    {
+        await SignInForRuntimeAsync(RuntimeKind.Gemini, cancellationToken).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task SignInRuntimeAsync(RuntimeKind runtime, CancellationToken cancellationToken)
+    {
+        await SignInForRuntimeAsync(runtime, cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task SignInForRuntimeAsync(RuntimeKind runtime, CancellationToken cancellationToken)
+    {
         IsRuntimeBusy = true;
-        SignInStatus = Localization.Agents.StartingSignIn;
+        SignInStatus = runtime == RuntimeKind.Gemini
+            ? Localization.Agents.StartingGeminiSignIn
+            : Localization.Agents.StartingSignIn;
         try
         {
             var browser = new Progress<Uri>(uri =>
             {
-                if (cancellationToken.IsCancellationRequested || !SignInCommand.IsRunning)
+                if (cancellationToken.IsCancellationRequested)
                 {
                     return;
                 }
@@ -809,7 +983,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 SignInUri = uri;
                 OpenSignInBrowser();
             });
-            ApplyState(await _runtime.SignInAsync(browser, cancellationToken).ConfigureAwait(true));
+            ApplyState(await _runtime.SignInAsync(runtime, browser, cancellationToken).ConfigureAwait(true));
         }
         catch (OperationCanceledException)
         {

@@ -270,6 +270,22 @@ internal sealed partial class MainWindow : SukiWindow
         ShowSettings(viewModel, false);
     }
 
+    private void UsageFlyoutOpening(object? sender, EventArgs args)
+    {
+        if (sender is not FlyoutBase flyout)
+        {
+            return;
+        }
+
+        PopupCoordinator.Register(flyout);
+    }
+
+    private void OpenSettingsFromUsageFlyout(object? sender, RoutedEventArgs args)
+    {
+        (sender as Control)?.FindAncestorOfType<FlyoutPresenter>()?.FindAncestorOfType<Popup>()?.Close();
+        OpenSettings(sender, args);
+    }
+
     private void OpenConnections(object? sender, EventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel)

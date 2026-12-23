@@ -3,6 +3,7 @@
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:models="using:DevAgents.Desktop.Models"
              xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.RuntimeSettingsView"
              x:DataType="vm:WorkspaceViewModel"
@@ -42,8 +43,8 @@
                                     <StackPanel Spacing="12">
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                             <Border Classes="settingIcon">
-                                                <icons:MaterialIcon Kind="Console" Width="23" Height="23"
-                                                            Foreground="{DynamicResource PrototypeAccentTextBrush}" />
+                                                <controls:RuntimeBrandLogo Runtime="Codex" Width="21" Height="21"
+                                                                           IconBrush="{DynamicResource PrototypeAccentTextBrush}" />
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource Loc.Agents.Codex}" FontSize="15" FontWeight="SemiBold" />
@@ -73,21 +74,39 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
+                                <Border Classes="panel">
+                                    <StackPanel Spacing="12">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <Border Classes="settingIcon">
+                                                <controls:RuntimeBrandLogo Runtime="Gemini" Width="21" Height="21"
+                                                                           IconBrush="{DynamicResource PrototypeAccentTextBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource Loc.Agents.Gemini}" FontSize="15" FontWeight="SemiBold" />
+                                                <TextBlock x:Name="GeminiAccountStatus" Text="{Binding GeminiAccountStatus}" Classes="muted" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <Button Classes="primary" Content="{DynamicResource Loc.Agents.SignIn}" Command="{Binding SignInGeminiCommand}"
+                                                        IsVisible="{Binding CanSignInGemini}" IsEnabled="{Binding !IsRuntimeBusy}" />
+                                                <Button Classes="danger" Content="{DynamicResource Loc.Agents.CancelSignIn}" Command="{Binding SignInGeminiCancelCommand}"
+                                                        IsVisible="{Binding SignInGeminiCommand.IsRunning}" />
+                                                <Button Command="{Binding CheckConnectionCommand}" IsEnabled="{Binding CanRefreshRuntime}"
+                                                        ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}" AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">
+                                                    <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock Text="{Binding GeminiAccountDiagnostic}" Classes="muted" TextWrapping="Wrap"
+                                                   IsVisible="{Binding HasGeminiAccountDiagnostic}" />
+                                    </StackPanel>
+                                </Border>
                                 <Border Classes="panel" Padding="16,12">
                                     <StackPanel Spacing="12">
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                             <Border Classes="settingIcon">
-                                                <icons:MaterialIcon Kind="Creation" Width="23" Height="23" />
+                                                <controls:RuntimeBrandLogo Runtime="ClaudeCode" Width="21" Height="21" />
                                             </Border>
                                             <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Agents.ClaudeCode}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{DynamicResource Loc.Common.Unavailable}" Classes="muted" VerticalAlignment="Center" />
-                                        </Grid>
-                                        <Separator />
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                            <Border Classes="settingIcon">
-                                                <icons:MaterialIcon Kind="Orbit" Width="21" Height="21" />
-                                            </Border>
-                                            <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Agents.Antigravity}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="2" Text="{DynamicResource Loc.Common.Unavailable}" Classes="muted" VerticalAlignment="Center" />
                                         </Grid>
                                     </StackPanel>
@@ -97,14 +116,17 @@
                                 <TextBlock Text="{DynamicResource Loc.Agents.DefaultExecution}" Classes="section" />
                                 <Border Classes="panel">
                                     <StackPanel Spacing="12">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <Grid ColumnDefinitions="*,220" ColumnSpacing="10">
                                             <StackPanel Spacing="3">
                                                 <TextBlock Text="{DynamicResource Loc.Agents.DefaultRuntime}" FontWeight="SemiBold" />
                                                 <TextBlock Text="{DynamicResource Loc.Agents.DefaultRuntimeHint}" Classes="muted" TextWrapping="Wrap" />
                                             </StackPanel>
-                                            <Border Grid.Column="1" Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="5" Padding="12,6">
-                                                <TextBlock Text="{DynamicResource Loc.Agents.Codex}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            </Border>
+                                            <ComboBox x:Name="DefaultRuntimeSelector" Grid.Column="1"
+                                                      ItemsSource="{Binding SelectableRuntimes}"
+                                                      SelectedItem="{Binding SelectedRuntime}"
+                                                      IsEnabled="{Binding !IsRuntimeBusy}"
+                                                      HorizontalAlignment="Stretch"
+                                                      AutomationProperties.Name="{DynamicResource Loc.Agents.DefaultRuntime}" />
                                         </Grid>
                                         <Separator />
                                         <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsEnabled="{Binding !IsRuntimeBusy}">

@@ -143,7 +143,9 @@
     "CanceledTasks": "已取消任务",
     "SubscriptionUsage": "订阅用量",
     "LocalRuntime": "本地运行时",
-    "QuotaNotChecked": "尚未检查配额。"
+    "QuotaNotChecked": "尚未检查配额。",
+    "OpenAgentSettings": "Agent 设置",
+    "RuntimeUnavailable": "此 AI 运行时尚不可用。"
   },
   "Settings": {
     "Title": "应用设置",
@@ -166,7 +168,7 @@
     "CheckingRuntime": "正在检查账号、模型和用量...",
     "DefaultExecution": "默认执行配置",
     "DefaultRuntime": "默认运行时",
-    "DefaultRuntimeHint": "当前支持 Codex。",
+    "DefaultRuntimeHint": "选择 Agent 运行使用的默认 AI 运行时。",
     "Model": "模型",
     "ReasoningEffort": "推理强度",
     "SubscriptionUsage": "订阅用量",
@@ -196,7 +198,10 @@
     "StartingSignIn": "正在启动 Codex 登录...",
     "ContinueSignInInBrowser": "请在浏览器中继续使用 ChatGPT 登录。",
     "OpenBrowserFailed": "无法打开浏览器，请点击“打开浏览器”重试或取消登录。",
-    "ConnectionStatusFormat": "{{runtime}} · {{status}}"
+    "ConnectionStatusFormat": "{{runtime}} · {{status}}",
+    "Gemini": "Gemini",
+    "CheckingGemini": "正在检查 Gemini...",
+    "StartingGeminiSignIn": "正在启动 Gemini 登录..."
   },
   "EngineeringTools": {
     "Tab": "工程工具",

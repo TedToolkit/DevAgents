@@ -143,7 +143,9 @@
     "CanceledTasks": "Tâches annulées",
     "SubscriptionUsage": "Utilisation de l'abonnement",
     "LocalRuntime": "Exécution locale",
-    "QuotaNotChecked": "Quota non vérifié."
+    "QuotaNotChecked": "Quota non vérifié.",
+    "OpenAgentSettings": "Paramètres des agents",
+    "RuntimeUnavailable": "Ce moteur d'exécution IA n'est pas encore disponible."
   },
   "Settings": {
     "Title": "Paramètres de l'application",
@@ -166,7 +168,7 @@
     "CheckingRuntime": "Vérification du compte, des modèles et de l'utilisation...",
     "DefaultExecution": "Exécution par défaut",
     "DefaultRuntime": "Environnement par défaut",
-    "DefaultRuntimeHint": "Codex est actuellement pris en charge.",
+    "DefaultRuntimeHint": "Sélectionnez le moteur d'exécution IA par défaut.",
     "Model": "Modèle",
     "ReasoningEffort": "Effort de raisonnement",
     "SubscriptionUsage": "Utilisation de l'abonnement",
@@ -196,7 +198,10 @@
     "StartingSignIn": "Démarrage de la connexion Codex...",
     "ContinueSignInInBrowser": "Poursuivez la connexion avec ChatGPT dans votre navigateur.",
     "OpenBrowserFailed": "Impossible d'ouvrir le navigateur. Utilisez Ouvrir le navigateur pour réessayer ou annulez la connexion.",
-    "ConnectionStatusFormat": "{{runtime}} · {{status}}"
+    "ConnectionStatusFormat": "{{runtime}} · {{status}}",
+    "Gemini": "Gemini",
+    "CheckingGemini": "Vérification de Gemini...",
+    "StartingGeminiSignIn": "Démarrage de la connexion Gemini..."
   },
   "EngineeringTools": {
     "Tab": "Outils d'ingénierie",

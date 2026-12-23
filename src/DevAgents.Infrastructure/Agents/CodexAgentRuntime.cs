@@ -26,7 +26,7 @@ using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Infrastructure.Agents;
 
-[Singleton<IAgentRuntime>]
+[Singleton<IAgentRuntime>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
 public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider time, IEngineeringToolLocator tools) : IAgentRuntime
 {
     private const string PROVIDER = "openai";

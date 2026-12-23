@@ -24,7 +24,11 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
     private static readonly TimeSpan _staleAfter = _pollInterval * 2;
 
-    private readonly IAgentRuntime _runtime;
+    private readonly Dictionary<RuntimeKind, IAgentRuntime> _runtimes;
+
+    private readonly RuntimeKind[] _order;
+
+    private readonly Dictionary<RuntimeKind, RuntimeSnapshot> _snapshots = [];
 
     private readonly IRuntimePreferenceStore _store;
 
@@ -36,19 +40,31 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
     private readonly Channel<bool> _refreshRequests = Channel.CreateBounded<bool>(1);
 
-    private readonly HashSet<string> _exhaustedAccounts = new(StringComparer.Ordinal);
+    private readonly HashSet<(RuntimeKind Runtime, string AccountKey)> _exhaustedAccounts = [];
 
     private RuntimeSettingsState _state;
 
     private int _disposed;
 
-    public RuntimeService(IAgentRuntime runtime, IRuntimePreferenceStore store, TimeProvider time, ILogger<RuntimeService> logger)
+    public RuntimeService(
+        IEnumerable<IAgentRuntime> runtimes, IRuntimePreferenceStore store, TimeProvider time, ILogger<RuntimeService> logger)
     {
-        ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(runtimes);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(logger);
-        _runtime = runtime;
+        _runtimes = runtimes.ToDictionary(item => item.Kind);
+        if (_runtimes.Count == 0)
+        {
+            throw new ArgumentException("At least one agent runtime is required.", nameof(runtimes));
+        }
+
+        _order = _runtimes.Keys.ToArray();
+        foreach (var kind in _order)
+        {
+            _snapshots[kind] = UnknownSnapshot(kind);
+        }
+
         _store = store;
         _time = time;
         _logger = logger;
@@ -64,8 +80,11 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             error = "Could not read runtime settings. Select and save a runtime preference to recover.";
         }
 
-        _state = CreateState(UnknownSnapshot(runtime.Kind), preference, error);
-        _runtime.CapabilitiesChanged += RuntimeCapabilitiesChanged;
+        _state = CreateState(preference, error);
+        foreach (var runtime in _runtimes.Values)
+        {
+            runtime.CapabilitiesChanged += RuntimeCapabilitiesChanged;
+        }
     }
 
     public event EventHandler<RuntimeStateChangedEventArgs>? Changed;
@@ -75,7 +94,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         get
         {
             var state = Volatile.Read(ref _state);
-            return CreateState(state.Snapshot, state.Preference, state.PreferenceError);
+            return CreateState(state.AllRuntimes, state.Preference, state.PreferenceError);
         }
     }
 
@@ -84,14 +103,28 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         return RefreshAsync(Environment.CurrentDirectory, null, cancellationToken);
     }
 
-    public async Task<RuntimeSettingsState> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
+    public Task<RuntimeSettingsState> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
     {
+        return SignInAsync(_state.Preference.Runtime, browser, cancellationToken);
+    }
+
+    public async Task<RuntimeSettingsState> SignInAsync(
+        RuntimeKind runtime, IProgress<Uri> browser, CancellationToken cancellationToken)
+    {
+        if (!_runtimes.TryGetValue(runtime, out var adapter))
+        {
+            throw new InvalidOperationException($"Runtime {runtime} is unavailable.");
+        }
+
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var snapshot = await _runtime.SignInAsync(browser, cancellationToken).ConfigureAwait(false);
-            LogObservation("Sign-in", snapshot);
-            return Publish(CreateState(ApplyExhaustion(snapshot), _state.Preference, _state.PreferenceError));
+            var snapshot = await adapter.SignInAsync(browser, cancellationToken).ConfigureAwait(false);
+            var previous = _snapshots[runtime];
+            var next = ApplyExhaustion(snapshot);
+            _snapshots[runtime] = next;
+            LogObservation("Sign-in", previous, next);
+            return Publish(CreateState(_state.Preference, _state.PreferenceError));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -110,20 +143,20 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (preference.Runtime != _runtime.Kind)
+            if (!_runtimes.ContainsKey(preference.Runtime))
             {
-                return Publish(CreateState(_state.Snapshot, _state.Preference, "The selected runtime is not available."));
+                return Publish(CreateState(_state.Preference, "The selected runtime is not available."));
             }
 
             try
             {
                 _store.Write(preference);
-                return Publish(CreateState(_state.Snapshot, preference, null));
+                return Publish(CreateState(preference, null));
             }
             catch (Exception exception) when (IsSettingsFailure(exception))
             {
                 LogPreferenceWriteFailed(exception.GetType().Name);
-                return Publish(CreateState(_state.Snapshot, _state.Preference, "Could not save runtime settings. Retry the selection."));
+                return Publish(CreateState(_state.Preference, "Could not save runtime settings. Retry the selection."));
             }
         }
         finally
@@ -169,10 +202,18 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var snapshot = await _runtime.InspectAsync(directory, credentialVariable, cancellationToken).ConfigureAwait(false);
-            var merged = MergeObservations(_state.Snapshot, ApplyExhaustion(snapshot));
-            LogObservation("Refresh", merged);
-            return Publish(CreateState(merged, _state.Preference, _state.PreferenceError));
+            var tasks = _order.Select(kind => InspectRuntimeAsync(_runtimes[kind], directory, credentialVariable, cancellationToken))
+                .ToArray();
+            var snapshots = await Task.WhenAll(tasks).ConfigureAwait(false);
+            foreach (var snapshot in snapshots)
+            {
+                var previous = _snapshots[snapshot.Runtime];
+                var merged = MergeObservations(previous, ApplyExhaustion(snapshot));
+                _snapshots[snapshot.Runtime] = merged;
+                LogObservation("Refresh", previous, merged);
+            }
+
+            return Publish(CreateState(_state.Preference, _state.PreferenceError));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -182,6 +223,29 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         finally
         {
             _gate.Release();
+        }
+    }
+
+    private async Task<RuntimeSnapshot> InspectRuntimeAsync(
+        IAgentRuntime runtime, string directory, string? credentialVariable, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await runtime.InspectAsync(directory, credentialVariable, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogRuntimeOperationFailed($"Inspect {runtime.Kind}", exception.GetType().Name);
+            if (_order.Length == 1)
+            {
+                throw;
+            }
+
+            return UnknownSnapshot(runtime.Kind) with
+            {
+                Connection = RuntimeConnection.Failed,
+                Diagnostic = $"{runtime.Kind} inspection failed ({exception.GetType().Name}).",
+            };
         }
     }
 
@@ -197,9 +261,8 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         return state;
     }
 
-    private void LogObservation(string operation, RuntimeSnapshot snapshot)
+    private void LogObservation(string operation, RuntimeSnapshot previous, RuntimeSnapshot snapshot)
     {
-        var previous = _state.Snapshot;
         var healthy = snapshot.Connection == RuntimeConnection.Connected && snapshot.PassengerAvailable
             && snapshot.CatalogState == ObservationState.Current && snapshot.Usage.State == ObservationState.Current;
         var changed = previous.Connection != snapshot.Connection || previous.PassengerAvailable != snapshot.PassengerAvailable
@@ -223,25 +286,37 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
     [LoggerMessage(Level = LogLevel.Warning, Message = "Runtime {Operation} could not complete ({ExceptionType}).")]
     private partial void LogRuntimeOperationFailed(string operation, string exceptionType);
 
-    private RuntimeSettingsState CreateState(RuntimeSnapshot snapshot, RuntimePreference preference, string? error)
+    private RuntimeSettingsState CreateState(RuntimePreference preference, string? error)
     {
-        snapshot = Age(snapshot);
-        var manual = RuntimeDispatchPolicy.Evaluate(snapshot, preference, true, error);
-        var automatic = RuntimeDispatchPolicy.Evaluate(snapshot, preference, false, error);
-        return new(snapshot, preference, manual is null, automatic is null, manual ?? automatic, error);
+        return CreateState(_order.Select(kind => _snapshots[kind]).ToArray(), preference, error);
     }
 
-    internal async Task RecordUsageLimitAsync(string accountKey)
+    private RuntimeSettingsState CreateState(IReadOnlyList<RuntimeSnapshot> snapshots, RuntimePreference preference, string? error)
+    {
+        var aged = snapshots.Select(Age).ToArray();
+        var active = aged.FirstOrDefault(item => item.Runtime == preference.Runtime)
+            ?? aged.FirstOrDefault(item => item.Runtime == RuntimeKind.Codex)
+            ?? aged[0];
+        var manual = RuntimeDispatchPolicy.Evaluate(active, preference, true, error);
+        var automatic = RuntimeDispatchPolicy.Evaluate(active, preference, false, error);
+        return new(active, preference, manual is null, automatic is null, manual ?? automatic, error, aged);
+    }
+
+    internal Task RecordUsageLimitAsync(string accountKey)
+    {
+        return RecordUsageLimitAsync(_state.Preference.Runtime, accountKey);
+    }
+
+    internal async Task RecordUsageLimitAsync(RuntimeKind runtime, string accountKey)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            _exhaustedAccounts.Add(accountKey);
-            var snapshot = _state.Snapshot;
-            if (snapshot.AccountKey == accountKey)
+            _exhaustedAccounts.Add((runtime, accountKey));
+            if (_snapshots.TryGetValue(runtime, out var snapshot) && snapshot.AccountKey == accountKey)
             {
-                snapshot = snapshot with { Usage = snapshot.Usage with { OrdinaryUsageAllowed = false, }, };
-                Publish(CreateState(snapshot, _state.Preference, _state.PreferenceError));
+                _snapshots[runtime] = snapshot with { Usage = snapshot.Usage with { OrdinaryUsageAllowed = false, }, };
+                Publish(CreateState(_state.Preference, _state.PreferenceError));
             }
         }
         finally
@@ -257,16 +332,17 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             return snapshot;
         }
 
+        var key = (snapshot.Runtime, account);
         if (snapshot.Usage.OrdinaryUsageAllowed is false)
         {
-            _exhaustedAccounts.Add(account);
+            _exhaustedAccounts.Add(key);
         }
         else if (snapshot.Usage.OrdinaryUsageAllowed is true && snapshot.Usage.BillingObservedAt is { } observed
             && _time.GetUtcNow() - observed < _staleAfter)
         {
-            _exhaustedAccounts.Remove(account);
+            _exhaustedAccounts.Remove(key);
         }
-        else if (_exhaustedAccounts.Contains(account))
+        else if (_exhaustedAccounts.Contains(key))
         {
             return snapshot with { Usage = snapshot.Usage with { OrdinaryUsageAllowed = false, }, };
         }
@@ -343,7 +419,11 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             return;
         }
 
-        _runtime.CapabilitiesChanged -= RuntimeCapabilitiesChanged;
+        foreach (var runtime in _runtimes.Values)
+        {
+            runtime.CapabilitiesChanged -= RuntimeCapabilitiesChanged;
+        }
+
         _gate.Dispose();
     }
 

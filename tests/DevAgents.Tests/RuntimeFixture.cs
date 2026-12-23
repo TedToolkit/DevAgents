@@ -18,14 +18,17 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
 {
     public static readonly DateTimeOffset ObservedAt = new(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
 
-    public RuntimeService CreateService(TimeProvider? time = null, ILogger<RuntimeService>? logger = null)
+    public RuntimeService CreateService(
+        TimeProvider? time = null, ILogger<RuntimeService>? logger = null, params IAgentRuntime[] extraRuntimes)
     {
-        return new(this, this, time ?? new RuntimeTestClock(ObservedAt), logger ?? NullLogger<RuntimeService>.Instance);
+        return new([this, .. extraRuntimes,], this, time ?? new RuntimeTestClock(ObservedAt),
+            logger ?? NullLogger<RuntimeService>.Instance);
     }
 
-    public AgentWorkflow CreateWorkflow(RuntimeService service, ILogger<AgentWorkflow>? logger = null)
+    public AgentWorkflow CreateWorkflow(
+        RuntimeService service, ILogger<AgentWorkflow>? logger = null, params IAgentRuntime[] extraRuntimes)
     {
-        return new(this, service, logger ?? NullLogger<AgentWorkflow>.Instance);
+        return new([this, .. extraRuntimes,], service, logger ?? NullLogger<AgentWorkflow>.Instance);
     }
 
     public event EventHandler? CapabilitiesChanged;

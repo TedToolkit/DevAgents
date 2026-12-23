@@ -19,6 +19,8 @@ public interface IRuntimeService
 
     Task<RuntimeSettingsState> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken);
 
+    Task<RuntimeSettingsState> SignInAsync(RuntimeKind runtime, IProgress<Uri> browser, CancellationToken cancellationToken);
+
     Task<RuntimeSettingsState> SetPreferenceAsync(RuntimePreference preference, CancellationToken cancellationToken);
 
     Task MonitorAsync(CancellationToken cancellationToken);

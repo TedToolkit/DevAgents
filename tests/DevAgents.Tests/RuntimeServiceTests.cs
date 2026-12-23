@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Runtimes;
 
 namespace DevAgents.Tests;
 
@@ -143,6 +144,78 @@ internal sealed class RuntimeServiceTests
         fixture.Snapshot = RuntimeFixture.Available();
         state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(state.CanRunManually).IsTrue();
+    }
+
+    /// <summary>Discovers multiple registered runtimes and switches active preference cleanly between them.</summary>
+    [Test]
+    public async Task MultipleRuntimesRefreshAndSwitchPreferenceAsync()
+    {
+        var codex = new RuntimeFixture();
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini);
+        using var service = codex.CreateService(extraRuntimes: [gemini,]);
+
+        var initial = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(initial.AllRuntimes.Count).IsEqualTo(2);
+        await Assert.That(initial.Snapshot.Runtime).IsEqualTo(RuntimeKind.Codex);
+
+        var switched = await service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Gemini, "gemini-2.5-pro"), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(switched.Snapshot.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(switched.CanRunManually).IsTrue();
+        await Assert.That(switched.AllRuntimes.Select(item => item.Runtime)).Contains(RuntimeKind.Codex);
+        await Assert.That(switched.AllRuntimes.Select(item => item.Runtime)).Contains(RuntimeKind.Gemini);
+    }
+
+    private sealed class SecondaryRuntime(RuntimeKind kind) : IAgentRuntime
+    {
+        public event EventHandler? CapabilitiesChanged
+        {
+            add
+            {
+            }
+
+            remove
+            {
+            }
+        }
+
+        public RuntimeKind Kind
+        {
+            get
+            {
+                return kind;
+            }
+        }
+
+        public Task<RuntimeSnapshot> InspectAsync(
+            string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new RuntimeSnapshot(
+                kind,
+                RuntimeConnection.Connected,
+                true,
+                "gemini-account",
+                "dev@example.com",
+                ObservationState.Current,
+                RuntimeFixture.ObservedAt,
+                [new RuntimeModel("gemini-2.5-pro", "Gemini 2.5 Pro", [], null, true),],
+                new RuntimeUsage(ObservationState.Current, RuntimeFixture.ObservedAt,
+                    [new UsageWindow("gemini", "Daily Quota", 15, 1440, RuntimeFixture.ObservedAt.AddHours(12)),],
+                    true, true, RuntimeFixture.ObservedAt),
+                null));
+        }
+
+        public Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
+        {
+            return InspectAsync(Environment.CurrentDirectory, null, cancellationToken);
+        }
+
+        public Task<AgentRunResult> RunReadOnlyAsync(
+            AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new AgentRunResult(kind, request.Preference.ModelId, null, "gem-session", "turn-1",
+                AgentRunStatus.Completed, false, "ok", [], null));
+        }
     }
 
     private sealed class CapturedBrowser : IProgress<Uri>

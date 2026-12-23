@@ -143,7 +143,9 @@
     "CanceledTasks": "Geannuleerde taken",
     "SubscriptionUsage": "Abonnementsgebruik",
     "LocalRuntime": "Lokale runtime",
-    "QuotaNotChecked": "Quotum niet gecontroleerd."
+    "QuotaNotChecked": "Quotum niet gecontroleerd.",
+    "OpenAgentSettings": "Agentinstellingen",
+    "RuntimeUnavailable": "Deze AI-runtime is nog niet beschikbaar."
   },
   "Settings": {
     "Title": "Toepassingsinstellingen",
@@ -166,7 +168,7 @@
     "CheckingRuntime": "Account, modellen en gebruik controleren...",
     "DefaultExecution": "Standaarduitvoering",
     "DefaultRuntime": "Standaardruntime",
-    "DefaultRuntimeHint": "Codex wordt momenteel ondersteund.",
+    "DefaultRuntimeHint": "Selecteer de standaard AI-runtime voor agentuitvoering.",
     "Model": "Model",
     "ReasoningEffort": "Redeneerniveau",
     "SubscriptionUsage": "Abonnementsgebruik",
@@ -196,7 +198,10 @@
     "StartingSignIn": "Aanmelding bij Codex starten...",
     "ContinueSignInInBrowser": "Ga verder met aanmelden bij ChatGPT in je browser.",
     "OpenBrowserFailed": "Kan de browser niet openen. Gebruik Browser openen om opnieuw te proberen of annuleer het aanmelden.",
-    "ConnectionStatusFormat": "{{runtime}} · {{status}}"
+    "ConnectionStatusFormat": "{{runtime}} · {{status}}",
+    "Gemini": "Gemini",
+    "CheckingGemini": "Gemini controleren...",
+    "StartingGeminiSignIn": "Aanmelden bij Gemini starten..."
   },
   "EngineeringTools": {
     "Tab": "Ontwikkeltools",

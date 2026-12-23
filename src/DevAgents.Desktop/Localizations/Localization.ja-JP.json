@@ -143,7 +143,9 @@
     "CanceledTasks": "キャンセル済みタスク",
     "SubscriptionUsage": "サブスクリプション使用状況",
     "LocalRuntime": "ローカルランタイム",
-    "QuotaNotChecked": "クォータは未確認です。"
+    "QuotaNotChecked": "クォータは未確認です。",
+    "OpenAgentSettings": "エージェント設定",
+    "RuntimeUnavailable": "この AI ランタイムはまだ利用できません。"
   },
   "Settings": {
     "Title": "アプリケーション設定",
@@ -166,7 +168,7 @@
     "CheckingRuntime": "アカウント、モデル、使用状況を確認中...",
     "DefaultExecution": "既定の実行設定",
     "DefaultRuntime": "既定のランタイム",
-    "DefaultRuntimeHint": "現在は Codex に対応しています。",
+    "DefaultRuntimeHint": "エージェント実行の既定の AI ランタイムを選択します。",
     "Model": "モデル",
     "ReasoningEffort": "推論レベル",
     "SubscriptionUsage": "サブスクリプション使用状況",
@@ -196,7 +198,10 @@
     "StartingSignIn": "Codex のサインインを開始しています...",
     "ContinueSignInInBrowser": "ブラウザーで ChatGPT へのサインインを続行してください。",
     "OpenBrowserFailed": "ブラウザーを開けませんでした。「ブラウザーを開く」で再試行するか、サインインをキャンセルしてください。",
-    "ConnectionStatusFormat": "{{runtime}} · {{status}}"
+    "ConnectionStatusFormat": "{{runtime}} · {{status}}",
+    "Gemini": "Gemini",
+    "CheckingGemini": "Gemini を確認しています...",
+    "StartingGeminiSignIn": "Gemini サインインを開始しています..."
   },
   "EngineeringTools": {
     "Tab": "エンジニアリングツール",
