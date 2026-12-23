@@ -17,7 +17,20 @@ public interface IAgentRuntime
 
     Task<RuntimeSnapshot> InspectAsync(string workingDirectory, string? credentialVariable, CancellationToken cancellationToken);
 
+#pragma warning disable RCS1231
+    Task<RuntimeSnapshot> InspectAsync(
+        string workingDirectory, string? credentialVariable, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        return InspectAsync(workingDirectory, credentialVariable, cancellationToken);
+    }
+
     Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken);
+
+    Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        return SignInAsync(browser, cancellationToken);
+    }
+#pragma warning restore RCS1231
 
     Task<AgentRunResult> RunReadOnlyAsync(AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken);
 }

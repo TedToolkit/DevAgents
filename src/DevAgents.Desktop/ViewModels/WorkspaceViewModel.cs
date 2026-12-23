@@ -5,7 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
 using Avalonia.Controls;
@@ -44,8 +43,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private bool _breadcrumbRefreshQueued;
 
-    private bool _applyingState;
-
     private bool _applyingAppearance;
 
     private bool _hasCustomRunStatus;
@@ -55,8 +52,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private bool _stopping;
 
     private double _workspaceSurfaceWidth;
-
-    private Task? _preferenceSave;
 
     private Task? _appearanceSave;
 
@@ -136,9 +131,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial string CredentialVariable { get; set; } = "";
 
     [ObservableProperty]
-    public partial string ConnectionStatus { get; set; } = Localization.Common.NotChecked;
-
-    [ObservableProperty]
     public partial string RepositoryStatus { get; set; } = Localization.Repository.NoRepositoryInspected;
 
     [ObservableProperty]
@@ -149,86 +141,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial string RunStatus { get; set; } = Localization.Common.Idle;
 
     [ObservableProperty]
-    public partial IReadOnlyList<RuntimeOption> ModelOptions { get; set; } = [];
-
-    [ObservableProperty]
-    public partial RuntimeOption? SelectedModel { get; set; }
-
-    [ObservableProperty]
-    public partial IReadOnlyList<RuntimeOption> EffortOptions { get; set; } = [];
-
-    [ObservableProperty]
-    public partial RuntimeOption? SelectedEffort { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
-    public partial bool IsRuntimeBusy { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
-    public partial bool IsCheckingRuntime { get; set; } = true;
-
-    public bool CanRefreshRuntime
-    {
-        get
-        {
-            return !IsRuntimeBusy && !IsCheckingRuntime;
-        }
-    }
-
-    [ObservableProperty]
-    public partial bool CanSignIn { get; set; }
-
-    [ObservableProperty]
-    public partial string UsageStatus { get; set; } = Localization.Common.Unknown;
-
-    [ObservableProperty]
-    public partial string UsageTooltip { get; set; } = Localization.StatusBar.QuotaNotChecked;
-
-    [ObservableProperty]
-    public partial string DispatchStatus { get; set; } = "";
-
-    [ObservableProperty]
-    public partial bool CanRun { get; set; }
-
-    [ObservableProperty]
-    public partial string AccountStatus { get; set; } = Localization.Common.NotChecked;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasAccountDiagnostic))]
-    public partial string? AccountDiagnostic { get; set; }
-
-    [ObservableProperty]
-    public partial string SignInStatus { get; set; } = "";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSignInUri))]
-    public partial Uri? SignInUri { get; set; }
-
-    public bool HasAccountDiagnostic
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(AccountDiagnostic);
-        }
-    }
-
-    public bool HasSignInUri
-    {
-        get
-        {
-            return SignInUri is not null;
-        }
-    }
-
-    [ObservableProperty]
     public partial string PassengerStatus { get; set; } = Localization.Common.NotChecked;
 
     [ObservableProperty]
     public partial string PassengerLocation { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string UsageObserved { get; set; } = Localization.Common.Unknown;
 
     [ObservableProperty]
     public partial IReadOnlyList<LocalizedOption<AppearanceLanguage>> LanguageOptions { get; set; } = [];
@@ -254,18 +170,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         get
         {
             return !string.IsNullOrWhiteSpace(AppearanceStatus);
-        }
-    }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasUsageWindows))]
-    public partial IReadOnlyList<RuntimeUsageRow> UsageWindows { get; set; } = [];
-
-    public bool HasUsageWindows
-    {
-        get
-        {
-            return UsageWindows.Count > 0;
         }
     }
 
@@ -310,9 +214,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             return !ShowRepository && !ShowReviews;
         }
     }
-
-    [ObservableProperty]
-    public partial string CatalogStatus { get; set; } = "Model catalog · Unknown";
 
     public void ResizeNavigation(double delta)
     {
@@ -449,22 +350,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ApiAddress = _repositories.DefaultApiAddress(value);
     }
 
-    partial void OnSelectedModelChanged(RuntimeOption? value)
-    {
-        if (!_applyingState && value is not null)
-        {
-            _preferenceSave = SavePreferenceAsync(value.Id, null);
-        }
-    }
-
-    partial void OnSelectedEffortChanged(RuntimeOption? value)
-    {
-        if (!_applyingState && value is not null)
-        {
-            _preferenceSave = SavePreferenceAsync(SelectedModel?.Id, value.Id);
-        }
-    }
-
     partial void OnSelectedLanguageChanged(LocalizedOption<AppearanceLanguage>? value)
     {
         if (!_applyingAppearance && value is not null)
@@ -510,7 +395,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _chatGeneration++;
         var commands = new IAsyncRelayCommand[]
         {
-            CheckConnectionCommand, SignInCommand, InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
+            CheckConnectionCommand,
+            RefreshAiProfileCommand, AddAiProfileCommand, ReconnectAiProfileCommand,
+            InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
             ClarifyPreparationCommand, ApproveDecisionCommand, RejectDecisionCommand,
             RetryDecisionCommand, RefreshChatCommand,
             OpenPendingDecisionCommand, Browser.OpenObjectReferenceCommand,
@@ -535,11 +422,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             // All command tasks are settled by WhenAll.
         }
-    }
-
-    private void RuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
-    {
-        Dispatcher.UIThread.Post(() => ApplyState(_runtime.State));
     }
 
     private void AppearanceChanged(object? sender, AppearanceStateChangedEventArgs args)
@@ -640,210 +522,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    private void ApplyState(RuntimeSettingsState state)
-    {
-        _applyingState = true;
-        try
-        {
-            var snapshot = state.Snapshot;
-            AccountStatus = snapshot.Connection switch
-            {
-                RuntimeConnection.Unknown => Localization.Agents.CheckingCodex,
-                RuntimeConnection.Connected => Localization.Agents.ConnectedPlan(snapshot.Plan ?? Localization.Agents.UnknownPlan),
-                RuntimeConnection.SignInRequired => Localization.Agents.SignInRequired,
-                RuntimeConnection.UnsupportedAuthentication => Localization.Agents.UnsupportedAuth,
-                RuntimeConnection.MissingRuntime => Localization.Agents.RuntimeUnavailable,
-                _ => Localization.Agents.ConnectionFailed,
-            };
-            ConnectionStatus = Localization.Agents.ConnectionStatusFormat(snapshot.Runtime.ToString(), AccountStatus);
-            AccountDiagnostic = snapshot.Diagnostic;
-            if (snapshot.Connection != RuntimeConnection.Unknown)
-            {
-                IsCheckingRuntime = false;
-            }
-
-            CanSignIn = snapshot.Connection is RuntimeConnection.SignInRequired
-                or RuntimeConnection.UnsupportedAuthentication or RuntimeConnection.Failed;
-            CatalogStatus = Localization.Agents.CatalogStatus(snapshot.CatalogState.ToString(),
-                snapshot.Models.Count.ToString(System.Globalization.CultureInfo.CurrentCulture));
-            var models = new List<RuntimeOption>() { new(null, Localization.Agents.RuntimeDefault), };
-            models.AddRange(snapshot.Models.Select(model => new RuntimeOption(model.Id, model.DisplayName)));
-            if (state.Preference.ModelId is { } saved && models.All(model => model.Id != saved))
-            {
-                models.Add(new RuntimeOption(saved, Localization.Agents.OptionUnavailable(saved)));
-            }
-
-            ModelOptions = models;
-            SelectedModel = models.FirstOrDefault(model => model.Id == state.Preference.ModelId);
-            ApplyEfforts(snapshot, state.Preference);
-            var percentages = snapshot.Usage.Windows.Select(
-                window => window.UsedPercent is { } used ? $"{used:0.#}%" : Localization.Common.Unknown);
-            UsageStatus = Localization.Agents.UsageStatus(snapshot.Usage.State.ToString(), string.Join(" · ", percentages));
-            var observed = snapshot.Usage.ObservedAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture);
-            UsageObserved = Localization.Agents.UsageObserved(snapshot.Usage.State.ToString(), observed ?? Localization.Common.Unknown);
-            UsageWindows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
-            UsageTooltip = string.Join(Environment.NewLine,
-                UsageWindows.Select(row => $"{row.Name} · {row.Percentage} · {row.Detail}").Append(UsageObserved));
-            DispatchStatus = state.PreferenceError ?? state.DispatchDiagnostic ?? Localization.Agents.DispatchAvailable;
-            CanRun = state.CanRunManually;
-        }
-        finally
-        {
-            _applyingState = false;
-        }
-    }
-
-    private void ApplyEfforts(RuntimeSnapshot snapshot, RuntimePreference preference)
-    {
-        var model = preference.ModelId is null ? snapshot.Models.FirstOrDefault(item => item.IsDefault)
-            : snapshot.Models.FirstOrDefault(item => item.Id == preference.ModelId);
-        var efforts = new List<RuntimeOption>() { new(null, Localization.Agents.RuntimeDefault), };
-        if (model is not null)
-        {
-            efforts.AddRange(model.ReasoningEfforts.Select(value => new RuntimeOption(value, value)));
-        }
-
-        if (preference.ReasoningEffort is { } saved && efforts.All(effort => effort.Id != saved))
-        {
-            efforts.Add(new RuntimeOption(saved, Localization.Agents.OptionUnavailable(saved)));
-        }
-
-        EffortOptions = efforts;
-        SelectedEffort = efforts.FirstOrDefault(effort => effort.Id == preference.ReasoningEffort);
-    }
-
-    private static RuntimeUsageRow FormatWindow(UsageWindow window)
-    {
-        var used = window.UsedPercent?.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
-        var duration = window.DurationMinutes is { } minutes
-            ? Localization.Agents.DurationMinutes(minutes.ToString(System.Globalization.CultureInfo.CurrentCulture))
-            : Localization.Agents.UnknownDuration;
-        var reset = window.ResetsAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)
-            ?? Localization.Common.Unknown;
-        return new(window.Name, used is null ? Localization.Common.Unknown : Localization.Agents.UsageUsed(used), window.UsedPercent ?? 0,
-            used is not null, Localization.Agents.UsageWindowDetail(duration, reset));
-    }
-
-    private async Task SavePreferenceAsync(string? model, string? effort)
-    {
-        IsRuntimeBusy = true;
-        try
-        {
-            ApplyState(await _runtime.SetPreferenceAsync(new RuntimePreference(RuntimeKind.Codex, model, effort), CancellationToken.None)
-                .ConfigureAwait(true));
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
-        {
-            DispatchStatus = exception.Message;
-        }
-        finally
-        {
-            IsRuntimeBusy = false;
-        }
-    }
-
     [RelayCommand]
     private void RefreshEngineeringTools()
     {
         var passenger = _engineeringTools.InspectPassenger();
         PassengerStatus = passenger.Available ? Localization.Common.Available : Localization.Common.Missing;
         PassengerLocation = passenger.ExecutablePath ?? Localization.EngineeringTools.PassengerMissing;
-    }
-
-    [RelayCommand]
-    private async Task CheckConnectionAsync(CancellationToken cancellationToken)
-    {
-        IsCheckingRuntime = true;
-        IsRuntimeBusy = true;
-        try
-        {
-            var state = await Task.Run(() => _runtime.RefreshAsync(cancellationToken), cancellationToken).ConfigureAwait(true);
-            ApplyState(state);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // The next refresh supplies current state.
-        }
-        catch (Exception exception) when (IsRuntimeCheckFailure(exception))
-        {
-            ReportRuntimeCheckFailure();
-        }
-        finally
-        {
-            IsCheckingRuntime = false;
-            IsRuntimeBusy = false;
-        }
-    }
-
-    private void ReportRuntimeCheckFailure()
-    {
-        IsCheckingRuntime = false;
-        AccountStatus = Localization.Agents.ConnectionFailed;
-        ConnectionStatus = Localization.Agents.ConnectionStatusFormat(nameof(RuntimeKind.Codex), AccountStatus);
-        AccountDiagnostic = Localization.Agents.CheckFailureDiagnostic;
-        DispatchStatus = AccountDiagnostic;
-        CanRun = false;
-        CanSignIn = false;
-    }
-
-    internal static bool IsRuntimeCheckFailure(Exception exception)
-    {
-        return exception is IOException or InvalidOperationException or UnauthorizedAccessException or ArgumentException
-            or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or NotSupportedException or TimeoutException
-            or OperationCanceledException or EntryPointNotFoundException or DllNotFoundException;
-    }
-
-    [RelayCommand(IncludeCancelCommand = true)]
-    private async Task SignInAsync(CancellationToken cancellationToken)
-    {
-        IsRuntimeBusy = true;
-        SignInStatus = Localization.Agents.StartingSignIn;
-        try
-        {
-            var browser = new Progress<Uri>(uri =>
-            {
-                if (cancellationToken.IsCancellationRequested || !SignInCommand.IsRunning)
-                {
-                    return;
-                }
-
-                SignInUri = uri;
-                OpenSignInBrowser();
-            });
-            ApplyState(await _runtime.SignInAsync(browser, cancellationToken).ConfigureAwait(true));
-        }
-        catch (OperationCanceledException)
-        {
-            if (!_stopping)
-            {
-                ApplyState(await _runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(true));
-            }
-        }
-        finally
-        {
-            SignInUri = null;
-            SignInStatus = "";
-            IsRuntimeBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private void OpenSignInBrowser()
-    {
-        if (SignInUri is not { } uri)
-        {
-            return;
-        }
-
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true, });
-            SignInStatus = Localization.Agents.ContinueSignInInBrowser;
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            SignInStatus = Localization.Agents.OpenBrowserFailed;
-        }
     }
 
     [RelayCommand]

@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
+             x:Class="DevAgents.Desktop.Views.AccountStatusRow"
+             x:Name="Row">
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Margin="6,5">
+        <ContentControl Content="{Binding #Row.LeadingContent}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding #Row.PrimaryText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding #Row.SecondaryText}" Classes="muted" TextTrimming="CharacterEllipsis"
+                       IsVisible="{Binding #Row.SecondaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock x:Name="TertiaryTextBlock" Text="{Binding #Row.TertiaryText}" Classes="muted"
+                       FontSize="11" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
+            <StackPanel x:Name="LoadingStatusPanel" Orientation="Horizontal" Spacing="5">
+                <suki:CircleProgressBar Width="13" Height="13" StrokeWidth="2"
+                                        IsIndeterminate="True" VerticalAlignment="Center" />
+                <TextBlock x:Name="LoadingStatusText" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel x:Name="ConnectedStatusPanel" Orientation="Horizontal" Spacing="5">
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeConnectionSuccessBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="ConnectedStatusText" Foreground="{DynamicResource PrototypeConnectionSuccessBrush}" FontSize="11" />
+            </StackPanel>
+            <StackPanel x:Name="DisconnectedStatusPanel" Orientation="Horizontal" Spacing="5">
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeDangerTextBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="DisconnectedStatusText" Foreground="{DynamicResource PrototypeDangerTextBrush}" FontSize="11" />
+            </StackPanel>
+            <TextBlock x:Name="StatusFootnoteText" Text="{Binding #Row.StatusFootnote}" Classes="muted" FontSize="11" />
+        </StackPanel>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <Button x:Name="ReconnectButton" Classes="breadcrumb"
+                    Content="{DynamicResource Loc.Common.Reconnect}"
+                    Command="{Binding #Row.ReconnectCommand}"
+                    CommandParameter="{Binding #Row.ReconnectCommandParameter}" />
+            <ContentControl Content="{Binding #Row.TrailingActions}" VerticalAlignment="Center" />
+        </StackPanel>
+    </Grid>
+</UserControl>

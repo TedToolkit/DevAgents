@@ -1,0 +1,494 @@
+// -----------------------------------------------------------------------
+// <copyright file="GeminiUsageMapping.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Globalization;
+using System.Text.Json;
+
+using DevAgents.Application.Contracts.Dtos;
+
+namespace DevAgents.Infrastructure.Agents;
+
+internal static class GeminiUsageMapping
+{
+    internal sealed record GeminiAuthState(bool IsMetered, bool HasOAuthSession, string? AccountEmail, string? AuthType);
+
+    internal sealed record AgyUsageSnapshot(RuntimeUsage Usage, string? Plan);
+
+    public static GeminiAuthState ReadAuthState(string configDirectory)
+    {
+        var selectedType = TryReadJsonFile(
+            Path.Combine(configDirectory, "settings.json"),
+            root => ReadString(root, "selectedAuthType")
+                ?? (TryProperty(root, "security", out var security) && TryProperty(security, "auth", out var auth)
+                    ? ReadString(auth, "selectedType")
+                    : null),
+            default(string?));
+        var isMetered = IsMeteredAuthType(selectedType)
+            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GEMINI_API_KEY"))
+            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GOOGLE_API_KEY"));
+
+        var accountEmail = TryReadJsonFile(
+            Path.Combine(configDirectory, "google_accounts.json"),
+            root => ReadString(root, "active"),
+            default(string?));
+        var hasOAuthCreds = TryReadJsonFile(
+            Path.Combine(configDirectory, "oauth_creds.json"),
+            root => root.ValueKind == JsonValueKind.Object && root.EnumerateObject().Any(),
+            false);
+        var isOAuthSelected = string.IsNullOrWhiteSpace(selectedType)
+            || selectedType.Contains("oauth", StringComparison.OrdinalIgnoreCase);
+
+        var hasOAuth = !isMetered && isOAuthSelected && (hasOAuthCreds || !string.IsNullOrWhiteSpace(accountEmail));
+        return new(isMetered, hasOAuth, accountEmail, selectedType);
+    }
+
+    public static bool IsAgyMeteredProviderConfigured(string configDirectory)
+    {
+        return TryReadJsonFile(
+            Path.Combine(configDirectory, "antigravity-cli", "settings.json"),
+            root => string.Equals(ReadString(root, "modelProvider"), "gemini", StringComparison.OrdinalIgnoreCase),
+            false);
+    }
+
+    public static AgyUsageSnapshot MapAgyUsage(string stdout, in DateTimeOffset observedAt)
+    {
+        if (string.IsNullOrWhiteSpace(stdout))
+        {
+            return new(new RuntimeUsage(ObservationState.Unknown, null, [], null, true, observedAt), null);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(stdout.Trim());
+            var root = document.RootElement;
+            var data = root;
+            if (TryProperty(root, "command", out var command) && TryProperty(command, "data", out var commandData))
+            {
+                data = commandData;
+            }
+            else if (TryProperty(root, "data", out var nestedData))
+            {
+                data = nestedData;
+            }
+
+            var plan = ReadFirstString(data, "plan", "plan_name", "tier");
+            if (plan is null && TryProperty(data, "plan", out var planObj))
+            {
+                plan = ReadFirstString(planObj, "name", "tier");
+            }
+
+            var windows = new List<UsageWindow>();
+            if (TryProperty(data, "groups", out var groups) && groups.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var group in groups.EnumerateArray())
+                {
+                    var groupName = ReadFirstString(group, "name", "label", "title", "display_name", "id") ?? "Gemini";
+                    if (TryAnyProperty(group, ["buckets", "windows",], out var groupWindows)
+                        && groupWindows.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var bucket in groupWindows.EnumerateArray())
+                        {
+                            AddWindow(windows, bucket, groupName, inferDurationFromName: true);
+                        }
+                    }
+                }
+            }
+            else if (TryProperty(data, "buckets", out var flatBuckets) && flatBuckets.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var bucket in flatBuckets.EnumerateArray())
+                {
+                    AddWindow(windows, bucket, "Gemini", inferDurationFromName: true);
+                }
+            }
+
+            var ordinaryAllowed = ReadOrdinaryUsageAllowed(data, windows, inferFromFullWindows: true);
+            var state = windows.Count > 0 ? ObservationState.Current : ObservationState.Unknown;
+            return new(new RuntimeUsage(state, windows.Count > 0 ? observedAt : null, windows, ordinaryAllowed, true, observedAt), plan);
+        }
+        catch (JsonException)
+        {
+            return new(new RuntimeUsage(ObservationState.Unknown, null, [], null, true, observedAt), null);
+        }
+    }
+
+    public static IReadOnlyList<RuntimeModel> ParseAgyModels(string stdout)
+    {
+        if (string.IsNullOrWhiteSpace(stdout))
+        {
+            return [];
+        }
+
+        var trimmed = stdout.Trim();
+        var models = new List<RuntimeModel>();
+        if (trimmed[0] is '[' or '{')
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(trimmed);
+                JsonElement array = default;
+                if (document.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    array = document.RootElement;
+                }
+                else if (TryProperty(document.RootElement, "models", out var nested) && nested.ValueKind == JsonValueKind.Array)
+                {
+                    array = nested;
+                }
+
+                if (array.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in array.EnumerateArray())
+                    {
+                        var id = item.ValueKind == JsonValueKind.String
+                            ? item.GetString()
+                            : ReadFirstString(item, "id", "model", "name");
+                        if (string.IsNullOrWhiteSpace(id))
+                        {
+                            continue;
+                        }
+
+                        var displayName = item.ValueKind == JsonValueKind.Object
+                            ? ReadFirstString(item, "displayName", "label", "name") ?? id
+                            : id;
+                        var isDefault = item.ValueKind == JsonValueKind.Object
+                            && TryProperty(item, "isDefault", out var def) && def.ValueKind == JsonValueKind.True;
+                        models.Add(new(id, displayName, [], null, isDefault));
+                    }
+
+                    return models;
+                }
+            }
+            catch (JsonException)
+            {
+                // Fall back to line-based parsing below.
+            }
+        }
+
+        foreach (var rawLine in trimmed.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            if (string.IsNullOrWhiteSpace(line)
+                || line[0] is '#' or '-'
+                || line.StartsWith("Available", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith("Model", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var token = line.Split([' ', '\t',], StringSplitOptions.RemoveEmptyEntries)[0];
+            if (string.IsNullOrWhiteSpace(token)
+                || models.Any(item => string.Equals(item.Id, token, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            models.Add(new(token, token, [], null, models.Count == 0));
+        }
+
+        return models;
+    }
+
+    public static RuntimeUsage MapUsage(in JsonElement root, in DateTimeOffset observedAt)
+    {
+        var windows = new List<UsageWindow>();
+        var container = root;
+        if (TryProperty(root, "_meta", out var meta) && TryProperty(meta, "quota", out var quota))
+        {
+            container = quota;
+        }
+        else if (TryProperty(root, "quota", out var nestedQuota))
+        {
+            container = nestedQuota;
+        }
+
+        if (TryAnyProperty(container, ["windows", "buckets",], out var windowArray)
+            && windowArray.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in windowArray.EnumerateArray())
+            {
+                AddWindow(windows, item, defaultBucket: null, inferDurationFromName: false);
+            }
+        }
+
+        var ordinaryAllowed = ReadOrdinaryUsageAllowed(container, windows, inferFromFullWindows: false);
+        var state = windows.Count > 0 ? ObservationState.Current : ObservationState.Unknown;
+        return new(state, windows.Count > 0 ? observedAt : null, windows, ordinaryAllowed, true, observedAt);
+    }
+
+    public static AgentRunResult ParseHeadlessResult(
+        string stdout, string stderr, int exitCode, RuntimePreference preference)
+    {
+        var text = stdout.Trim();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            var usageLimited = IsUsageLimitText(stderr);
+            var status = usageLimited ? AgentRunStatus.UsageLimited : AgentRunStatus.Failed;
+            return new(RuntimeKind.Gemini, preference.ModelId, preference.ReasoningEffort, null, null,
+                status, true, null, [], string.IsNullOrWhiteSpace(stderr) ? "Gemini CLI returned no output." : stderr.Trim());
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            var response = ReadFirstString(root, "response", "text") ?? "";
+            var sessionId = ReadFirstString(root, "conversation_id", "session_id", "sessionId");
+            var model = ReadString(root, "model") ?? preference.ModelId;
+            var envelopeStatus = ReadString(root, "status");
+            string? errorText = null;
+            if (TryProperty(root, "error", out var error))
+            {
+                errorText = error.ValueKind == JsonValueKind.String
+                    ? error.GetString()
+                    : ReadString(error, "message") ?? error.GetRawText();
+            }
+
+            if (IsUsageLimitText(errorText) || IsUsageLimitText(stderr))
+            {
+                return new(RuntimeKind.Gemini, model, preference.ReasoningEffort, sessionId, null,
+                    AgentRunStatus.UsageLimited, true, response, [], errorText ?? "Gemini usage limit reached.");
+            }
+
+            var envelopeFailed = string.Equals(envelopeStatus, "ERROR", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(envelopeStatus, "FAILED", StringComparison.OrdinalIgnoreCase);
+            if (exitCode != 0 || envelopeFailed || !string.IsNullOrWhiteSpace(errorText))
+            {
+                return new(RuntimeKind.Gemini, model, preference.ReasoningEffort, sessionId, null,
+                    AgentRunStatus.Failed, true, response, [], errorText ?? (string.IsNullOrWhiteSpace(stderr)
+                        ? $"Gemini CLI exited with code {exitCode}." : stderr.Trim()));
+            }
+
+            return new(RuntimeKind.Gemini, model, preference.ReasoningEffort, sessionId, null,
+                AgentRunStatus.Completed, false, response, [], null);
+        }
+        catch (JsonException)
+        {
+            if (IsUsageLimitText(stdout) || IsUsageLimitText(stderr))
+            {
+                return new(RuntimeKind.Gemini, preference.ModelId, preference.ReasoningEffort, null, null,
+                    AgentRunStatus.UsageLimited, true, null, [], "Gemini usage limit reached.");
+            }
+
+            return exitCode == 0
+                ? new(RuntimeKind.Gemini, preference.ModelId, preference.ReasoningEffort, null, null,
+                    AgentRunStatus.Completed, false, text, [], null)
+                : new(RuntimeKind.Gemini, preference.ModelId, preference.ReasoningEffort, null, null,
+                    AgentRunStatus.Failed, true, text, [],
+                    string.IsNullOrWhiteSpace(stderr) ? $"Gemini CLI exited with code {exitCode}." : stderr.Trim());
+        }
+    }
+
+    internal static bool IsUsageLimitText(string? value)
+    {
+        return !string.IsNullOrWhiteSpace(value)
+            && (value.Contains("RESOURCE_EXHAUSTED", StringComparison.OrdinalIgnoreCase)
+                || value.Contains("rateLimitExceeded", StringComparison.OrdinalIgnoreCase)
+                || value.Contains("quota exceeded", StringComparison.OrdinalIgnoreCase)
+                || value.Contains("429", StringComparison.Ordinal));
+    }
+
+    private static bool? ReadOrdinaryUsageAllowed(
+        in JsonElement container, List<UsageWindow> windows, bool inferFromFullWindows)
+    {
+        if (TryProperty(container, "ordinaryUsageAllowed", out var allowed)
+            && allowed.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            return allowed.GetBoolean();
+        }
+
+        if (TryProperty(container, "exhausted", out var exhausted) && exhausted.ValueKind == JsonValueKind.True)
+        {
+            return false;
+        }
+
+        return inferFromFullWindows && windows.Count > 0
+            ? !windows.Any(window => window.UsedPercent is >= 99.9)
+            : null;
+    }
+
+    private static void AddWindow(
+        List<UsageWindow> windows, in JsonElement element, string? defaultBucket, bool inferDurationFromName)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        var bucket = defaultBucket ?? ReadFirstString(element, "bucket", "modelId") ?? "gemini";
+        var id = ReadFirstString(element, "id", "name", "label") ?? bucket;
+        var label = ReadFirstString(element, "label", "name") ?? id;
+
+        double? used = null;
+        if (TryFirstNumber(element, out var remFrac, "remaining_fraction", "remainingFraction"))
+        {
+            used = Math.Clamp((1.0 - remFrac) * 100.0, 0, 100);
+        }
+        else if (TryFirstNumber(element, out var remPct, "remaining_percent", "remainingPercent"))
+        {
+            used = Math.Clamp(100.0 - remPct, 0, 100);
+        }
+        else if (TryFirstNumber(element, out var usedPct, "used_percent", "usedPercent") && usedPct >= 0)
+        {
+            used = Math.Clamp(usedPct, 0, 100);
+        }
+
+        int? minutes = null;
+        if (TryFirstInt(element, out var mins, "window_duration_mins", "windowDurationMins") && mins > 0)
+        {
+            minutes = mins;
+        }
+        else if (TryFirstInt(element, out var secs, "window_seconds", "windowSeconds") && secs > 0)
+        {
+            minutes = Math.Max(1, secs / 60);
+        }
+        else if (inferDurationFromName)
+        {
+            minutes = InferDurationMinutes(id, label);
+        }
+
+        var resetsAt = TryAnyProperty(element, ["reset_time", "resetTime", "resets_at", "resetsAt",], out var resetElement)
+            ? ParseTimestamp(resetElement)
+            : null;
+        windows.Add(new(bucket, label, used, minutes, resetsAt));
+    }
+
+    private static int? InferDurationMinutes(string id, string label)
+    {
+        var combined = $"{id} {label}";
+        if (combined.Contains("5h", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("5-h", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("five", StringComparison.OrdinalIgnoreCase))
+        {
+            return 300;
+        }
+
+        if (combined.Contains("week", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("7d", StringComparison.OrdinalIgnoreCase))
+        {
+            return 10080;
+        }
+
+        return combined.Contains("day", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("daily", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("24h", StringComparison.OrdinalIgnoreCase)
+            ? 1440
+            : null;
+    }
+
+    private static DateTimeOffset? ParseTimestamp(in JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out var unix)
+            && unix is >= -62135596800 and <= 253402300799)
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(unix);
+        }
+
+        return element.ValueKind == JsonValueKind.String
+            && DateTimeOffset.TryParse(element.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
+            ? parsed
+            : null;
+    }
+
+    private static T TryReadJsonFile<T>(string path, Func<JsonElement, T> read, T fallback)
+    {
+        if (!File.Exists(path))
+        {
+            return fallback;
+        }
+
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var document = JsonDocument.Parse(stream);
+            return read(document.RootElement);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return fallback;
+        }
+    }
+
+    private static bool IsMeteredAuthType(string? selectedType)
+    {
+        return !string.IsNullOrWhiteSpace(selectedType)
+            && (selectedType.Contains("api-key", StringComparison.OrdinalIgnoreCase)
+                || selectedType.Contains("vertex", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string? ReadFirstString(in JsonElement value, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (ReadString(value, name) is { } text)
+            {
+                return text;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryFirstNumber(in JsonElement element, out double value, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (TryProperty(element, name, out var prop)
+                && prop.ValueKind == JsonValueKind.Number
+                && prop.TryGetDouble(out value)
+                && double.IsFinite(value))
+            {
+                return true;
+            }
+        }
+
+        value = 0;
+        return false;
+    }
+
+    private static bool TryFirstInt(in JsonElement element, out int value, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (TryProperty(element, name, out var prop)
+                && prop.ValueKind == JsonValueKind.Number
+                && prop.TryGetInt32(out value))
+            {
+                return true;
+            }
+        }
+
+        value = 0;
+        return false;
+    }
+
+    private static bool TryAnyProperty(in JsonElement value, in ReadOnlySpan<string> names, out JsonElement property)
+    {
+        foreach (var name in names)
+        {
+            if (TryProperty(value, name, out property))
+            {
+                return true;
+            }
+        }
+
+        property = default;
+        return false;
+    }
+
+    private static string? ReadString(in JsonElement value, string name)
+    {
+        return TryProperty(value, name, out var property) && property.ValueKind == JsonValueKind.String
+            ? property.GetString()
+            : null;
+    }
+
+    private static bool TryProperty(in JsonElement value, string name, out JsonElement property)
+    {
+        property = default;
+        return value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out property);
+    }
+}

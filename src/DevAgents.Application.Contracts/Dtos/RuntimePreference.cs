@@ -7,4 +7,21 @@
 
 namespace DevAgents.Application.Contracts.Dtos;
 
-public sealed record RuntimePreference(RuntimeKind Runtime = RuntimeKind.Codex, string? ModelId = null, string? ReasoningEffort = null);
+public sealed record RuntimePreference(
+    RuntimeKind Runtime = RuntimeKind.Codex,
+    string? ModelId = null,
+    string? ReasoningEffort = null,
+    Guid? SelectedProfileId = null,
+    IReadOnlyList<RuntimeAccountProfile>? Profiles = null,
+    int? UsageRefreshIntervalSeconds = null)
+{
+    public const int DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS = 60;
+
+    public int EffectiveUsageRefreshIntervalSeconds
+    {
+        get
+        {
+            return UsageRefreshIntervalSeconds ?? DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS;
+        }
+    }
+}

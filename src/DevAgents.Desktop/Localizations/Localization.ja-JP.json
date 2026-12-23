@@ -143,12 +143,18 @@
     "CanceledTasks": "キャンセル済みタスク",
     "SubscriptionUsage": "サブスクリプション使用状況",
     "LocalRuntime": "ローカルランタイム",
-    "QuotaNotChecked": "クォータは未確認です。"
+    "QuotaNotChecked": "クォータは未確認です。",
+    "OpenAgentSettings": "エージェント設定",
+    "RuntimeUnavailable": "この AI ランタイムはまだ利用できません。",
+    "UsageTitle": "使用状況",
+    "NoConnectedRuntimes": "AI ランタイムが接続されていません。"
   },
   "Settings": {
     "Title": "アプリケーション設定",
     "CloseTooltip": "設定を閉じる",
-    "CloseName": "設定を閉じる"
+    "CloseName": "設定を閉じる",
+    "GeneralTab": "一般",
+    "AiTab": "AI"
   },
   "Agents": {
     "Tab": "エージェント",
@@ -166,7 +172,7 @@
     "CheckingRuntime": "アカウント、モデル、使用状況を確認中...",
     "DefaultExecution": "既定の実行設定",
     "DefaultRuntime": "既定のランタイム",
-    "DefaultRuntimeHint": "現在は Codex に対応しています。",
+    "DefaultRuntimeHint": "エージェント実行の既定の AI ランタイムを選択します。",
     "Model": "モデル",
     "ReasoningEffort": "推論レベル",
     "SubscriptionUsage": "サブスクリプション使用状況",
@@ -196,7 +202,33 @@
     "StartingSignIn": "Codex のサインインを開始しています...",
     "ContinueSignInInBrowser": "ブラウザーで ChatGPT へのサインインを続行してください。",
     "OpenBrowserFailed": "ブラウザーを開けませんでした。「ブラウザーを開く」で再試行するか、サインインをキャンセルしてください。",
-    "ConnectionStatusFormat": "{{runtime}} · {{status}}"
+    "ConnectionStatusFormat": "{{runtime}} · {{status}}",
+    "Gemini": "Gemini",
+    "CheckingGemini": "Gemini を確認しています...",
+    "StartingGeminiSignIn": "Gemini サインインを開始しています...",
+    "FiveHourLimit": "5時間上限",
+    "DailyLimit": "1日の上限",
+    "WeeklyLimit": "週間上限",
+    "PercentLeft": "残り {{percent}}%",
+    "ResetsIn": "{{duration}}後にリセット",
+    "ClaudeSetupTitle": "Claude Code セットアップ",
+    "ClaudeSetupSteps": "Claude Code runtime integration is planned for a future update. Stay tuned.",
+    "NoConnectedAi": "接続された AI ランタイムはありません。「AI を接続」から Codex または Gemini を設定してください。",
+    "RemoveConfirmationTitle": "Remove AI account?",
+    "AddAi": "Add AI",
+    "RemoveConfirmationMessage": "Remove {{name}} ({{details}}) from DevAgents? Its isolated session profile will be removed.",
+    "CopiedShort": "Copied",
+    "CopyCommand": "Copy",
+    "ConnectGeminiStep1": "1. Install Antigravity CLI (agy)",
+    "ConnectCodexHint": "Sign in with your ChatGPT subscription in the browser. If Codex CLI is not installed yet:",
+    "ConnectGeminiStep2": "2. Sign in with Google, or click Connect below",
+    "ClaudeDocs": "Claude Code docs",
+    "GeminiDocs": "Antigravity CLI docs",
+    "CodexDocs": "Codex docs",
+    "UsageRefreshInterval": "Usage refresh interval (seconds)",
+    "UsageRefreshIntervalDescription": "Automatic background polling interval for AI usage. Set to 0 to disable background polling.",
+    "Refreshing": "Refreshing…",
+    "Connecting": "Connecting…"
   },
   "EngineeringTools": {
     "Tab": "エンジニアリングツール",
@@ -277,7 +309,10 @@
     "AllowSessionOnlyShort": "資格情報ストア不可時にセッション限定アクセスを許可",
     "GitLabTokenPlaceholder": "GitLab パーソナルアクセストークン",
     "ServerPlaceholder": "GitLab サーバー URL（例: https://gitlab.com）",
-    "ConnectGitLab": "GitLab に接続"
+    "ConnectGitLab": "GitLab に接続",
+    "GitLabDocs": "GitLab token docs",
+    "GitLabSetupHint": "Create a personal access token with read_api scope in your GitLab settings.",
+    "GitHubDocs": "GitHub auth docs"
   },
   "Workspace": {
     "ProjectLastRefreshed": "Issues・Tasks・Reviews を更新 · 前回: {{time}}",

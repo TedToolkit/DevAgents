@@ -143,12 +143,18 @@
     "CanceledTasks": "Tâches annulées",
     "SubscriptionUsage": "Utilisation de l'abonnement",
     "LocalRuntime": "Exécution locale",
-    "QuotaNotChecked": "Quota non vérifié."
+    "QuotaNotChecked": "Quota non vérifié.",
+    "OpenAgentSettings": "Paramètres des agents",
+    "RuntimeUnavailable": "Ce moteur d'exécution IA n'est pas encore disponible.",
+    "UsageTitle": "Utilisation",
+    "NoConnectedRuntimes": "Aucun moteur IA connecté."
   },
   "Settings": {
     "Title": "Paramètres de l'application",
     "CloseTooltip": "Fermer les paramètres",
-    "CloseName": "Fermer les paramètres"
+    "CloseName": "Fermer les paramètres",
+    "GeneralTab": "Général",
+    "AiTab": "IA"
   },
   "Agents": {
     "Tab": "Agents",
@@ -166,7 +172,7 @@
     "CheckingRuntime": "Vérification du compte, des modèles et de l'utilisation...",
     "DefaultExecution": "Exécution par défaut",
     "DefaultRuntime": "Environnement par défaut",
-    "DefaultRuntimeHint": "Codex est actuellement pris en charge.",
+    "DefaultRuntimeHint": "Sélectionnez le moteur d'exécution IA par défaut.",
     "Model": "Modèle",
     "ReasoningEffort": "Effort de raisonnement",
     "SubscriptionUsage": "Utilisation de l'abonnement",
@@ -196,7 +202,33 @@
     "StartingSignIn": "Démarrage de la connexion Codex...",
     "ContinueSignInInBrowser": "Poursuivez la connexion avec ChatGPT dans votre navigateur.",
     "OpenBrowserFailed": "Impossible d'ouvrir le navigateur. Utilisez Ouvrir le navigateur pour réessayer ou annulez la connexion.",
-    "ConnectionStatusFormat": "{{runtime}} · {{status}}"
+    "ConnectionStatusFormat": "{{runtime}} · {{status}}",
+    "Gemini": "Gemini",
+    "CheckingGemini": "Vérification de Gemini...",
+    "StartingGeminiSignIn": "Démarrage de la connexion Gemini...",
+    "FiveHourLimit": "Limite 5h",
+    "DailyLimit": "Limite quotidienne",
+    "WeeklyLimit": "Limite hebdomadaire",
+    "PercentLeft": "{{percent}}% restant",
+    "ResetsIn": "Réinitialisation dans {{duration}}",
+    "ClaudeSetupTitle": "Configuration Claude Code",
+    "ClaudeSetupSteps": "Claude Code runtime integration is planned for a future update. Stay tuned.",
+    "NoConnectedAi": "Aucun moteur IA connecté. Cliquez sur Connecter une IA pour configurer Codex ou Gemini.",
+    "RemoveConfirmationTitle": "Remove AI account?",
+    "AddAi": "Add AI",
+    "RemoveConfirmationMessage": "Remove {{name}} ({{details}}) from DevAgents? Its isolated session profile will be removed.",
+    "CopiedShort": "Copied",
+    "CopyCommand": "Copy",
+    "ConnectGeminiStep1": "1. Install Antigravity CLI (agy)",
+    "ConnectCodexHint": "Sign in with your ChatGPT subscription in the browser. If Codex CLI is not installed yet:",
+    "ConnectGeminiStep2": "2. Sign in with Google, or click Connect below",
+    "ClaudeDocs": "Claude Code docs",
+    "GeminiDocs": "Antigravity CLI docs",
+    "CodexDocs": "Codex docs",
+    "UsageRefreshInterval": "Usage refresh interval (seconds)",
+    "UsageRefreshIntervalDescription": "Automatic background polling interval for AI usage. Set to 0 to disable background polling.",
+    "Refreshing": "Refreshing…",
+    "Connecting": "Connecting…"
   },
   "EngineeringTools": {
     "Tab": "Outils d'ingénierie",
@@ -277,7 +309,10 @@
     "AllowSessionOnlyShort": "Autoriser l'accès session uniquement si le coffre est indisponible",
     "GitLabTokenPlaceholder": "Jeton d'accès personnel GitLab",
     "ServerPlaceholder": "URL du serveur GitLab (ex. https://gitlab.com)",
-    "ConnectGitLab": "Connecter GitLab"
+    "ConnectGitLab": "Connecter GitLab",
+    "GitLabDocs": "GitLab token docs",
+    "GitLabSetupHint": "Create a personal access token with read_api scope in your GitLab settings.",
+    "GitHubDocs": "GitHub auth docs"
   },
   "Workspace": {
     "ProjectLastRefreshed": "Actualiser les Issues, tâches et revues · dernière actualisation : {{time}}",

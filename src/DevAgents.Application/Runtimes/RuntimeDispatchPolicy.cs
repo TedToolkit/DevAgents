@@ -23,7 +23,9 @@ public static class RuntimeDispatchPolicy
 
         if (snapshot.Connection != RuntimeConnection.Connected || string.IsNullOrWhiteSpace(snapshot.AccountKey))
         {
-            return snapshot.Diagnostic ?? "A verified ChatGPT subscription is required.";
+            return snapshot.Diagnostic ?? (snapshot.Runtime == RuntimeKind.Codex
+                ? "A verified ChatGPT subscription is required."
+                : $"A verified {snapshot.Runtime} subscription is required.");
         }
 
         if (!snapshot.PassengerAvailable)
@@ -49,7 +51,7 @@ public static class RuntimeDispatchPolicy
 
         if (!snapshot.Usage.PaidFallbackExcluded)
         {
-            return "Included-only execution cannot be established. Check the Codex account's paid-credit settings.";
+            return $"Included-only execution cannot be established. Check the {snapshot.Runtime} account's paid-credit settings.";
         }
 
         return !isInteractive && (snapshot.Usage.State != ObservationState.Current || snapshot.Usage.OrdinaryUsageAllowed is not true)

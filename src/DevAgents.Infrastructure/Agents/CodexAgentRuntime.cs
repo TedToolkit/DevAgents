@@ -26,7 +26,7 @@ using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Infrastructure.Agents;
 
-[Singleton<IAgentRuntime>]
+[Singleton<IAgentRuntime>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
 public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider time, IEngineeringToolLocator tools) : IAgentRuntime
 {
     private const string PROVIDER = "openai";
@@ -41,14 +41,21 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         }
     }
 
-    public async Task<RuntimeSnapshot> InspectAsync(
+    public Task<RuntimeSnapshot> InspectAsync(
         string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+    {
+        return InspectAsync(workingDirectory, credentialVariable, null, cancellationToken);
+    }
+
+    public async Task<RuntimeSnapshot> InspectAsync(
+        string workingDirectory, string? credentialVariable, string? profileDirectory, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         try
         {
-            var codex = await StartAsync(workingDirectory, timeout.Token, credentialVariable).ConfigureAwait(false);
+            var codex = await StartAsync(workingDirectory, timeout.Token, credentialVariable, profileDirectory)
+                .ConfigureAwait(false);
             await using var lifetime = codex.ConfigureAwait(false);
             return await ReadSnapshotAsync(codex, workingDirectory, timeout.Token).ConfigureAwait(false);
         }
@@ -67,14 +74,21 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         }
     }
 
-    public async Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
+    public Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
+    {
+        return SignInAsync(browser, null, cancellationToken);
+    }
+
+    public async Task<RuntimeSnapshot> SignInAsync(
+        IProgress<Uri> browser, string? profileDirectory, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(browser);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         try
         {
-            var codex = await StartAsync(Environment.CurrentDirectory, timeout.Token).ConfigureAwait(false);
+            var codex = await StartAsync(Environment.CurrentDirectory, timeout.Token, profileDirectory: profileDirectory)
+                .ConfigureAwait(false);
             await using var lifetime = codex.ConfigureAwait(false);
             await SignInNativeAsync(codex, browser, timeout.Token).ConfigureAwait(false);
             return await ReadSnapshotAsync(codex, Environment.CurrentDirectory, timeout.Token).ConfigureAwait(false);
@@ -208,10 +222,11 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
             // Quota availability is independent of authentication and model discovery.
         }
 
+        var accountName = string.IsNullOrWhiteSpace(chatGpt.Email) ? null : chatGpt.Email.Trim();
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{chatGpt.Email}\n{accountId}")));
         return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key, chatGpt.PlanType.Value,
             models is null ? ObservationState.Unknown : ObservationState.Current, models is null ? null : time.GetUtcNow(),
-            models ?? [], usage, models is null ? "Model catalog is unavailable." : null);
+            models ?? [], usage, models is null ? "Model catalog is unavailable." : null, AccountName: accountName);
     }
 
     private static async Task<bool> IsOfficialProviderAsync(
@@ -272,7 +287,9 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
     {
         var passenger = FindPassenger()
             ?? throw new InvalidOperationException("Passenger is required.");
-        var codex = await StartAsync(request.WorkingDirectory, cancellationToken, request.CredentialVariable).ConfigureAwait(false);
+        var codex = await StartAsync(
+                request.WorkingDirectory, cancellationToken, request.CredentialVariable, request.ProfileDirectory)
+            .ConfigureAwait(false);
         await using var codexLifetime = codex.ConfigureAwait(false);
         var snapshot = await ReadSnapshotAsync(codex, request.WorkingDirectory, cancellationToken).ConfigureAwait(false);
         var error = RuntimeDispatchPolicy.Evaluate(snapshot, request.Preference, request.IsInteractive);
@@ -448,7 +465,8 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
     }
 
     private Task<CodexAppServerClient> StartAsync(
-        string workingDirectory, in CancellationToken cancellationToken, string? credentialVariable = null)
+        string workingDirectory, in CancellationToken cancellationToken, string? credentialVariable = null,
+        string? profileDirectory = null)
     {
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_BASE_URL")))
         {
@@ -468,6 +486,12 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         if (!string.IsNullOrWhiteSpace(credentialVariable))
         {
             launch = launch.WithEnvironment(credentialVariable, "");
+        }
+
+        if (!string.IsNullOrWhiteSpace(profileDirectory))
+        {
+            Directory.CreateDirectory(profileDirectory);
+            launch = launch.WithEnvironment("CODEX_HOME", profileDirectory);
         }
 
         return CodexAppServerClient.StartAsync(new CodexAppServerClientOptions()
