@@ -19,13 +19,22 @@ internal sealed record ConnectedAiItem(
     bool IsConnected,
     bool CanReconnect,
     bool IsChecking,
-    bool CanRefresh)
+    bool CanRefresh,
+    string? ProviderDetail = null)
 {
     public string StatusLabel
     {
         get
         {
             return IsConnected ? Localization.Common.Connected : ConnectionLabel;
+        }
+    }
+
+    public bool HasProviderDetail
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(ProviderDetail);
         }
     }
 }

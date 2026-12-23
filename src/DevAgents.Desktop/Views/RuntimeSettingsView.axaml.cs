@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Runtime.InteropServices;
+
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -94,28 +96,23 @@ internal sealed partial class RuntimeSettingsView : UserControl
         ConnectAiButton.Flyout?.Hide();
     }
 
-    private async void OpenSetupGuideClicked(object? sender, RoutedEventArgs args)
+    private async void OpenDocsClicked(object? sender, RoutedEventArgs args)
     {
-        await OpenSetupGuideAsync().ConfigureAwait(true);
-    }
-
-    private async void OpenGuideFromFlyoutClicked(object? sender, RoutedEventArgs args)
-    {
-        ConnectAiButton.Flyout?.Hide();
-        await OpenSetupGuideAsync().ConfigureAwait(true);
-    }
-
-    private async Task OpenSetupGuideAsync()
-    {
-        if (TopLevel.GetTopLevel(this) is not Window owner)
+        if (sender is not Button { Tag: string url, }
+            || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || TopLevel.GetTopLevel(this) is not { } top)
         {
             return;
         }
 
-        var initial = DataContext is WorkspaceViewModel viewModel
-            ? viewModel.ConnectDialogProvider
-            : Application.Contracts.Dtos.RuntimeKind.Codex;
-        await RuntimeSetupGuideWindow.ShowGuideAsync(owner, initial).ConfigureAwait(true);
+        try
+        {
+            await top.Launcher.LaunchUriAsync(uri).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is ExternalException or InvalidOperationException or NotSupportedException)
+        {
+            // Ignore launcher unavailability.
+        }
     }
 
     private void RenameAiClicked(object? sender, RoutedEventArgs args)

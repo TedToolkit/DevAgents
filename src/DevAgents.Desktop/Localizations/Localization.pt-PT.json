@@ -249,7 +249,10 @@
     "CopyCommand": "Copy",
     "ConnectGeminiStep1": "1. Install Antigravity CLI (agy)",
     "ConnectCodexHint": "Sign in with your ChatGPT subscription in the browser. If Codex CLI is not installed yet:",
-    "ConnectGeminiStep2": "2. Sign in with Google, or click Connect below"
+    "ConnectGeminiStep2": "2. Sign in with Google, or click Connect below",
+    "ClaudeDocs": "Claude Code docs",
+    "GeminiDocs": "Antigravity CLI docs",
+    "CodexDocs": "Codex docs"
   },
   "EngineeringTools": {
     "Tab": "Ferramentas de engenharia",
@@ -330,7 +333,10 @@
     "AllowSessionOnlyShort": "Permitir acesso apenas na sessão se o cofre estiver indisponível",
     "GitLabTokenPlaceholder": "Token de acesso pessoal do GitLab",
     "ServerPlaceholder": "URL do servidor GitLab (ex. https://gitlab.com)",
-    "ConnectGitLab": "Ligar GitLab"
+    "ConnectGitLab": "Ligar GitLab",
+    "GitLabDocs": "GitLab token docs",
+    "GitLabSetupHint": "Create a personal access token with read_api scope in your GitLab settings.",
+    "GitHubDocs": "GitHub auth docs"
   },
   "Workspace": {
     "ProjectLastRefreshed": "Atualizar Issues, tarefas e revisões · última atualização: {{time}}",

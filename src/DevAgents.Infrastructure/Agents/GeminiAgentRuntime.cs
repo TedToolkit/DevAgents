@@ -67,7 +67,7 @@ public sealed partial class GeminiAgentRuntime(
         catch (Exception exception) when (IsMissingExecutable(exception))
         {
             return Unavailable(RuntimeConnection.MissingRuntime,
-                "Antigravity CLI (agy) or Gemini CLI was not found. Click Setup guide for instructions, then refresh.");
+                "Antigravity CLI (agy) or Gemini CLI was not found. Follow the setup steps in Add AI, then refresh.");
         }
 
         var configDirectory = GeminiInstallation.ResolveConfigDirectory(
@@ -103,7 +103,7 @@ public sealed partial class GeminiAgentRuntime(
         catch (Exception exception) when (IsMissingExecutable(exception))
         {
             return Unavailable(RuntimeConnection.MissingRuntime,
-                "Antigravity CLI (agy) or Gemini CLI was not found. Click Setup guide for instructions, then refresh.");
+                "Antigravity CLI (agy) or Gemini CLI was not found. Follow the setup steps in Add AI, then refresh.");
         }
 
         try
@@ -276,7 +276,7 @@ public sealed partial class GeminiAgentRuntime(
         catch (Exception exception) when (IsMissingExecutable(exception))
         {
             return Unavailable(RuntimeConnection.MissingRuntime,
-                "Antigravity CLI (agy) or Gemini CLI was not found. Click Setup guide for instructions, then refresh.");
+                "Antigravity CLI (agy) or Gemini CLI was not found. Follow the setup steps in Add AI, then refresh.");
         }
         catch (Exception exception) when (IsExecutionFailure(exception))
         {
@@ -330,11 +330,12 @@ public sealed partial class GeminiAgentRuntime(
         }
 
         var statusIdentity = FirstNonEmptyLine(loginStatus.Stdout) ?? FirstNonEmptyLine(loginStatus.Stderr);
-        var plan = usageSnapshot.Plan ?? statusIdentity ?? "Google AI";
-        var accountKeySource = statusIdentity ?? plan;
+        var accountName = ExtractAccountName(statusIdentity);
+        var plan = usageSnapshot.Plan ?? "Google AI";
+        var accountKeySource = accountName ?? statusIdentity ?? plan;
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"agy\n{accountKeySource}")));
         return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key,
-            plan, ObservationState.Current, now, models, usageSnapshot.Usage, null);
+            plan, ObservationState.Current, now, models, usageSnapshot.Usage, null, AccountName: accountName);
     }
 
     private async Task<RuntimeSnapshot> InspectLegacyGeminiAsync(
@@ -365,7 +366,7 @@ public sealed partial class GeminiAgentRuntime(
         catch (Exception exception) when (IsMissingExecutable(exception))
         {
             return Unavailable(RuntimeConnection.MissingRuntime,
-                "Antigravity CLI (agy) or Gemini CLI was not found. Click Setup guide for instructions, then refresh.");
+                "Antigravity CLI (agy) or Gemini CLI was not found. Follow the setup steps in Add AI, then refresh.");
         }
         catch (Exception exception) when (IsExecutionFailure(exception))
         {
@@ -381,7 +382,31 @@ public sealed partial class GeminiAgentRuntime(
         var now = time.GetUtcNow();
         var usage = new RuntimeUsage(ObservationState.Unknown, null, [], true, true, now);
         return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key,
-            auth.AccountEmail ?? "Google OAuth", ObservationState.Current, now, _defaultModels, usage, null);
+            "Google OAuth", ObservationState.Current, now, _defaultModels, usage, null, AccountName: auth.AccountEmail);
+    }
+
+    private static string? ExtractAccountName(string? statusLine)
+    {
+        if (string.IsNullOrWhiteSpace(statusLine))
+        {
+            return null;
+        }
+
+        var text = statusLine.Trim();
+        const string signedInPrefix = "Signed in as ";
+        if (text.StartsWith(signedInPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            text = text[signedInPrefix.Length..].Trim();
+        }
+
+        var parenIndex = text.IndexOf(" (", StringComparison.Ordinal);
+        if (parenIndex > 0)
+        {
+            text = text[..parenIndex].Trim();
+        }
+
+        text = text.TrimEnd('.');
+        return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
     private static string? FirstNonEmptyLine(string? text)

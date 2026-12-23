@@ -249,7 +249,10 @@
     "CopyCommand": "复制",
     "ConnectGeminiStep1": "1. 安装 Antigravity CLI (agy)",
     "ConnectCodexHint": "点击下方连接并在浏览器中登录 ChatGPT 订阅；如尚未安装 Codex CLI，可运行：",
-    "ConnectGeminiStep2": "2. 登录 Google 账号，或直接点击下方连接"
+    "ConnectGeminiStep2": "2. 登录 Google 账号，或直接点击下方连接",
+    "ClaudeDocs": "Claude Code 文档",
+    "GeminiDocs": "Antigravity CLI 文档",
+    "CodexDocs": "Codex 文档"
   },
   "EngineeringTools": {
     "Tab": "工程工具",
@@ -330,7 +333,10 @@
     "AllowSessionOnlyShort": "凭据库不可用时允许仅当前会话使用",
     "GitLabTokenPlaceholder": "GitLab 个人访问令牌",
     "ServerPlaceholder": "GitLab 服务器地址（例如 https://gitlab.com）",
-    "ConnectGitLab": "连接 GitLab"
+    "ConnectGitLab": "连接 GitLab",
+    "GitLabDocs": "GitLab Token 文档",
+    "GitLabSetupHint": "请在 GitLab 个人设置中创建包含 read_api 权限的个人访问令牌。",
+    "GitHubDocs": "GitHub 认证文档"
   },
   "Workspace": {
     "ProjectLastRefreshed": "刷新 Issues、Tasks 和 Reviews · 上次刷新：{{time}}",

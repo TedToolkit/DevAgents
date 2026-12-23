@@ -163,6 +163,8 @@
                                                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                                         <TextBlock Text="{Binding Subtitle}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding ProviderDetail}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis"
+                                                                   IsVisible="{Binding HasProviderDetail}" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
                                                         <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding IsConnected}">
@@ -212,7 +214,7 @@
                                         </StackPanel>
                                         <Button.Flyout>
                                             <Flyout Placement="Bottom" Opening="PopupFlyoutOpening">
-                                                <Border Classes="panel" Width="460" Padding="18">
+                                                <Border Classes="panel" Width="440" Padding="18">
                                                     <StackPanel Spacing="14">
                                                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                                                             <TextBlock Text="{DynamicResource Loc.Agents.AddAi}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -266,10 +268,10 @@
                                                                         IsVisible="{Binding HasSignInUri}" />
                                                             </Grid>
                                                             <Grid ColumnDefinitions="*,Auto">
-                                                                <Button Classes="breadcrumb" Click="OpenGuideFromFlyoutClicked" VerticalAlignment="Center">
+                                                                <Button Classes="breadcrumb" Tag="https://developers.openai.com/codex" Click="OpenDocsClicked" VerticalAlignment="Center">
                                                                     <StackPanel Orientation="Horizontal" Spacing="5">
-                                                                        <icons:MaterialIcon Kind="BookOpenPageVariantOutline" Width="14" Height="14" />
-                                                                        <TextBlock Text="{DynamicResource Loc.Agents.OpenFullGuide}" />
+                                                                        <TextBlock Text="{DynamicResource Loc.Agents.CodexDocs}" />
+                                                                        <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
                                                                     </StackPanel>
                                                                 </Button>
                                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
@@ -290,10 +292,10 @@
                                                             <TextBlock Text="{DynamicResource Loc.Agents.ConnectGeminiStep2}" FontSize="12" FontWeight="SemiBold" />
                                                             <controls:CommandBlockView Label="Terminal" Command="agy login" />
                                                             <Grid ColumnDefinitions="*,Auto">
-                                                                <Button Classes="breadcrumb" Click="OpenGuideFromFlyoutClicked" VerticalAlignment="Center">
+                                                                <Button Classes="breadcrumb" Tag="https://antigravity.google/docs/cli/reference" Click="OpenDocsClicked" VerticalAlignment="Center">
                                                                     <StackPanel Orientation="Horizontal" Spacing="5">
-                                                                        <icons:MaterialIcon Kind="BookOpenPageVariantOutline" Width="14" Height="14" />
-                                                                        <TextBlock Text="{DynamicResource Loc.Agents.OpenFullGuide}" />
+                                                                        <TextBlock Text="{DynamicResource Loc.Agents.GeminiDocs}" />
+                                                                        <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
                                                                     </StackPanel>
                                                                 </Button>
                                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
@@ -307,10 +309,10 @@
                                                         <!-- Claude -->
                                                         <StackPanel Spacing="10" IsVisible="{Binding IsConnectClaude}">
                                                             <TextBlock Text="{DynamicResource Loc.Agents.ClaudeSetupSteps}" Classes="muted" TextWrapping="Wrap" />
-                                                            <Button Classes="breadcrumb" Click="OpenGuideFromFlyoutClicked" HorizontalAlignment="Left">
+                                                            <Button Classes="breadcrumb" Tag="https://docs.anthropic.com/en/docs/claude-code" Click="OpenDocsClicked" HorizontalAlignment="Left">
                                                                 <StackPanel Orientation="Horizontal" Spacing="5">
-                                                                    <icons:MaterialIcon Kind="BookOpenPageVariantOutline" Width="14" Height="14" />
-                                                                    <TextBlock Text="{DynamicResource Loc.Agents.OpenFullGuide}" />
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.ClaudeDocs}" />
+                                                                    <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
                                                                 </StackPanel>
                                                             </Button>
                                                         </StackPanel>
@@ -321,13 +323,6 @@
                                     </Button>
                                 </StackPanel>
                             </Border>
-
-                            <Button Classes="breadcrumb" HorizontalAlignment="Right" Click="OpenSetupGuideClicked">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <icons:MaterialIcon Kind="BookOpenPageVariantOutline" Width="15" Height="15" />
-                                    <TextBlock Text="{DynamicResource Loc.Agents.SetupGuide}" />
-                                </StackPanel>
-                            </Button>
                         </StackPanel>
 
                         <!-- Connections -->

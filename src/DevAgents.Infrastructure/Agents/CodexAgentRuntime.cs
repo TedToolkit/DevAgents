@@ -222,10 +222,11 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
             // Quota availability is independent of authentication and model discovery.
         }
 
+        var accountName = string.IsNullOrWhiteSpace(chatGpt.Email) ? null : chatGpt.Email.Trim();
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{chatGpt.Email}\n{accountId}")));
         return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key, chatGpt.PlanType.Value,
             models is null ? ObservationState.Unknown : ObservationState.Current, models is null ? null : time.GetUtcNow(),
-            models ?? [], usage, models is null ? "Model catalog is unavailable." : null);
+            models ?? [], usage, models is null ? "Model catalog is unavailable." : null, AccountName: accountName);
     }
 
     private static async Task<bool> IsOfficialProviderAsync(

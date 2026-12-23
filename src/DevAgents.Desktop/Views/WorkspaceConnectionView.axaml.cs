@@ -155,6 +155,25 @@ internal sealed partial class WorkspaceConnectionView : UserControl
         await CopyCodeAsync().ConfigureAwait(true);
     }
 
+    private async void OpenDocsClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { Tag: string url, }
+            || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        try
+        {
+            await top.Launcher.LaunchUriAsync(uri).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is ExternalException or InvalidOperationException or NotSupportedException)
+        {
+            // Ignore launcher unavailability.
+        }
+    }
+
     private async void OpenDeviceBrowser(object? sender, RoutedEventArgs args)
     {
         await OpenBrowserAsync().ConfigureAwait(true);

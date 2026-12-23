@@ -985,10 +985,36 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
             var profileId = snapshot.ProfileId ?? profile?.Id ?? Guid.Empty;
             var defaultName = FormatDefaultRuntimeName(snapshot.Runtime);
-            var displayName = FormatSnapshotName(snapshot, preference);
-            var subtitle = string.IsNullOrWhiteSpace(snapshot.Plan)
+            var providerDetail = string.IsNullOrWhiteSpace(snapshot.Plan)
                 ? defaultName
                 : $"{defaultName} · {snapshot.Plan}";
+            var rawProfileName = string.IsNullOrWhiteSpace(snapshot.ProfileName) ? null : snapshot.ProfileName.Trim();
+            var isCustomName = rawProfileName is not null
+                && !string.Equals(rawProfileName, defaultName, StringComparison.OrdinalIgnoreCase);
+            var accountName = string.IsNullOrWhiteSpace(snapshot.AccountName) ? null : snapshot.AccountName.Trim();
+
+            string displayName;
+            string subtitle;
+            string? providerDetailLine;
+            if (isCustomName && accountName is not null)
+            {
+                displayName = rawProfileName!;
+                subtitle = accountName;
+                providerDetailLine = providerDetail;
+            }
+            else if (accountName is not null)
+            {
+                displayName = accountName;
+                subtitle = providerDetail;
+                providerDetailLine = null;
+            }
+            else
+            {
+                displayName = rawProfileName ?? defaultName;
+                subtitle = providerDetail;
+                providerDetailLine = null;
+            }
+
             var isChecking = _checkingProfiles.Contains(profileId)
                 || (snapshot.Runtime == RuntimeKind.Gemini ? IsCheckingGemini : IsCheckingCodex);
             var isConnected = snapshot.Connection == RuntimeConnection.Connected;
@@ -1002,7 +1028,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 isConnected,
                 !isConnected && !IsRuntimeBusy,
                 isChecking,
-                !IsRuntimeBusy && !isChecking));
+                !IsRuntimeBusy && !isChecking,
+                providerDetailLine));
         }
 
         return items;
@@ -1044,7 +1071,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             {
                 var layout = UsageRingLayout.FromBucketWindows(snapshot.Usage.Windows);
                 var rows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
-                var tooltipLines = new List<string>() { $"{name} · {connectionLabel}", };
+                var tooltipHeader = !string.IsNullOrWhiteSpace(snapshot.AccountName)
+                    && !name.Contains(snapshot.AccountName, StringComparison.OrdinalIgnoreCase)
+                    ? $"{name} ({snapshot.AccountName}) · {connectionLabel}"
+                    : $"{name} · {connectionLabel}";
+                var tooltipLines = new List<string>() { tooltipHeader, };
                 foreach (var row in rows)
                 {
                     tooltipLines.Add($"{row.Name} · {row.Percentage} · {row.Detail}");
@@ -1086,7 +1117,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 var iconRuntime = ResolveBucketBrandRuntime(kind, bucket.Key, bucketWindows[0].Name);
                 var layout = UsageRingLayout.FromBucketWindows(bucketWindows);
                 var rows = bucketWindows.Select(FormatWindow).ToArray();
-                var tooltipLines = new List<string>() { $"{displayTitle} · {connectionLabel}", };
+                var tooltipHeader = !string.IsNullOrWhiteSpace(snapshot.AccountName)
+                    && !displayTitle.Contains(snapshot.AccountName, StringComparison.OrdinalIgnoreCase)
+                    ? $"{displayTitle} ({snapshot.AccountName}) · {connectionLabel}"
+                    : $"{displayTitle} · {connectionLabel}";
+                var tooltipLines = new List<string>() { tooltipHeader, };
                 foreach (var row in rows)
                 {
                     tooltipLines.Add($"{row.Name} · {row.Percentage} · {row.Detail}");
