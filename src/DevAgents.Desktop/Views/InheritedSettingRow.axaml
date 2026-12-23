@@ -1,20 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.InheritedSettingRow" x:Name="Row">
-    <Border Background="{DynamicResource PrototypePanelBrush}"
-            BorderBrush="{DynamicResource PrototypeOutlineBrush}"
-            BorderThickness="1"
-            CornerRadius="8"
-            Padding="14,10">
-        <Grid ColumnDefinitions="*,140,Auto" ColumnSpacing="12">
-            <StackPanel Spacing="3" VerticalAlignment="Center">
-                <TextBlock Text="{Binding #Row.Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding #Row.Description}" Classes="muted" TextWrapping="Wrap"
-                           IsVisible="{Binding #Row.Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            </StackPanel>
-            <ContentControl Grid.Column="1" Content="{Binding #Row.Editor}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
-            <Button x:Name="InheritanceSwitch" Grid.Column="2" Classes="breadcrumb" Click="ToggleInheritance" Width="34" Height="34"
+    <views:SettingRow Label="{Binding #Row.Label}"
+                      Description="{Binding #Row.Description}"
+                      Editor="{Binding #Row.Editor}">
+        <views:SettingRow.TrailingContent>
+            <Button x:Name="InheritanceSwitch" Classes="breadcrumb" Click="ToggleInheritance" Width="34" Height="34"
                     Padding="5" IsVisible="{Binding #Row.CanInherit}" VerticalAlignment="Center"
                     AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.Inherited}">
                 <ToolTip.Tip>
@@ -30,6 +23,6 @@
                                         IsVisible="{Binding !#Row.IsInherited}" />
                 </Panel>
             </Button>
-        </Grid>
-    </Border>
+        </views:SettingRow.TrailingContent>
+    </views:SettingRow>
 </UserControl>

@@ -311,16 +311,15 @@
                                 </StackPanel>
                             </Border>
 
-                            <views:InheritedSettingRow Label="{DynamicResource Loc.Agents.UsageRefreshInterval}"
-                                                       Description="{DynamicResource Loc.Agents.UsageRefreshIntervalDescription}"
-                                                       CanInherit="False">
-                                <views:InheritedSettingRow.Editor>
+                            <views:SettingRow Label="{DynamicResource Loc.Agents.UsageRefreshInterval}"
+                                              Description="{DynamicResource Loc.Agents.UsageRefreshIntervalDescription}">
+                                <views:SettingRow.Editor>
                                     <TextBox x:Name="UsageRefreshIntervalInput"
                                              Text="{Binding UsageRefreshIntervalText, UpdateSourceTrigger=LostFocus}"
                                              IsEnabled="{Binding !IsRuntimeBusy}"
                                              AutomationProperties.Name="{DynamicResource Loc.Agents.UsageRefreshInterval}" />
-                                </views:InheritedSettingRow.Editor>
-                            </views:InheritedSettingRow>
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
                         </StackPanel>
 
                         <!-- Connections -->
