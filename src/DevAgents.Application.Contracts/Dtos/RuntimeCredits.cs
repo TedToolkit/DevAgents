@@ -11,8 +11,7 @@ public sealed record RuntimeCredits(
     bool HasCredits,
     bool IsUnlimited,
     decimal? RemainingBalance,
-    bool? OverageEnabled = null,
-    string? Unit = null)
+    bool? OverageEnabled = null)
 {
     public bool HasAvailableCredits
     {

@@ -91,16 +91,7 @@ internal static class GeminiUsageMapping
         try
         {
             using var document = JsonDocument.Parse(stdout.Trim());
-            var root = document.RootElement;
-            var data = root;
-            if (TryProperty(root, "command", out var command) && TryProperty(command, "data", out var commandData))
-            {
-                data = commandData;
-            }
-            else if (TryProperty(root, "data", out var nestedData))
-            {
-                data = nestedData;
-            }
+            var data = UnwrapData(document.RootElement);
 
             var plan = ReadFirstString(data, "plan", "plan_name", "tier");
             if (plan is null && TryProperty(data, "plan", out var planObj))

@@ -41,9 +41,6 @@ internal sealed class UsageRing : Control
     public static readonly StyledProperty<bool> IsStaleProperty =
         AvaloniaProperty.Register<UsageRing, bool>(nameof(IsStale));
 
-    public static readonly StyledProperty<bool> IsExhaustedProperty =
-        AvaloniaProperty.Register<UsageRing, bool>(nameof(IsExhausted));
-
     public static readonly StyledProperty<UsageIndicatorState> StateProperty =
         AvaloniaProperty.Register<UsageRing, UsageIndicatorState>(nameof(State), UsageIndicatorState.Normal);
 
@@ -61,7 +58,6 @@ internal sealed class UsageRing : Control
             SecondaryPercentProperty,
             IsConnectedProperty,
             IsStaleProperty,
-            IsExhaustedProperty,
             StateProperty,
             StrokeThicknessProperty,
             TrackBrushProperty);
@@ -132,19 +128,6 @@ internal sealed class UsageRing : Control
         }
     }
 
-    public bool IsExhausted
-    {
-        get
-        {
-            return GetValue(IsExhaustedProperty);
-        }
-
-        set
-        {
-            SetValue(IsExhaustedProperty, value);
-        }
-    }
-
     public UsageIndicatorState State
     {
         get
@@ -197,14 +180,11 @@ internal sealed class UsageRing : Control
 
         var center = new Point(Bounds.Width / 2.0, Bounds.Height / 2.0);
         var isDark = ActualThemeVariant == ThemeVariant.Dark;
-        var effectiveState = State == UsageIndicatorState.Normal && IsExhausted
-            ? UsageIndicatorState.Exhausted
-            : State;
         var trackBrush = TrackBrush ?? new SolidColorBrush(isDark ? Color.FromArgb(88, 174, 187, 208) : Color.FromArgb(72, 101, 117, 139));
         var trackPen = new Pen(trackBrush, thickness, lineCap: PenLineCap.Round);
         var fillOpacity = IsStale ? 0.65 : 1.0;
 
-        if (effectiveState == UsageIndicatorState.Unavailable)
+        if (State == UsageIndicatorState.Unavailable)
         {
             var unavailableColor = isDark ? Color.FromArgb(145, 174, 187, 208) : Color.FromArgb(150, 101, 117, 139);
             var dashedPen = new Pen(
@@ -215,65 +195,7 @@ internal sealed class UsageRing : Control
             context.DrawEllipse(null, dashedPen, center, radius, radius);
             if (diameter >= 19.0)
             {
-                DrawStatusBadge(context, effectiveState, isDark);
-            }
-
-            return;
-        }
-
-        if (effectiveState == UsageIndicatorState.Exhausted)
-        {
-            var depletedTrackColor = isDark ? Color.FromArgb(145, 248, 113, 113) : Color.FromArgb(145, 220, 38, 38);
-            var depletedTrackPen = new Pen(new SolidColorBrush(depletedTrackColor, fillOpacity), thickness, lineCap: PenLineCap.Round);
-            if (!IsSplit)
-            {
-                var washColor = isDark ? Color.FromArgb(20, 248, 113, 113) : Color.FromArgb(18, 220, 38, 38);
-                context.DrawEllipse(new SolidColorBrush(washColor), depletedTrackPen, center, radius, radius);
-                if (IsConnected && PrimaryPercent is > 0.05)
-                {
-                    var clamped = Math.Clamp(PrimaryPercent.Value, 0, 100);
-                    var arcPen = new Pen(CreateFillBrush(clamped, true, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
-                    DrawArc(context, arcPen, center, radius, -90.0, 360.0 * clamped / 100.0);
-                }
-            }
-            else
-            {
-                DrawExhaustedSegment(context, depletedTrackPen, center, radius, UPPER_START_DEGREES, UPPER_SPAN_DEGREES,
-                    PrimaryPercent, isDark, fillOpacity);
-                DrawExhaustedSegment(context, depletedTrackPen, center, radius, LOWER_START_DEGREES, -LOWER_SPAN_DEGREES,
-                    SecondaryPercent, isDark, fillOpacity);
-            }
-
-            if (diameter >= 19.0)
-            {
-                DrawStatusBadge(context, effectiveState, isDark);
-            }
-
-            return;
-        }
-
-        if (effectiveState == UsageIndicatorState.UsingCredits)
-        {
-            var creditsColor = isDark ? Color.FromRgb(167, 139, 250) : Color.FromRgb(124, 58, 237);
-            var creditsPen = new Pen(new SolidColorBrush(creditsColor, fillOpacity), thickness, lineCap: PenLineCap.Round);
-            var creditsTrackColor = isDark ? Color.FromArgb(72, 167, 139, 250) : Color.FromArgb(64, 124, 58, 237);
-            var creditsTrackPen = new Pen(new SolidColorBrush(creditsTrackColor), thickness, lineCap: PenLineCap.Round);
-
-            if (!IsSplit)
-            {
-                context.DrawEllipse(null, creditsPen, center, radius, radius);
-            }
-            else
-            {
-                DrawCreditsSegment(context, trackPen, creditsTrackPen, creditsPen, center, radius,
-                    UPPER_START_DEGREES, UPPER_SPAN_DEGREES, PrimaryPercent, isDark, fillOpacity);
-                DrawCreditsSegment(context, trackPen, creditsTrackPen, creditsPen, center, radius,
-                    LOWER_START_DEGREES, -LOWER_SPAN_DEGREES, SecondaryPercent, isDark, fillOpacity);
-            }
-
-            if (diameter >= 19.0)
-            {
-                DrawStatusBadge(context, effectiveState, isDark);
+                DrawStatusBadge(context, State, isDark);
             }
 
             return;
@@ -281,69 +203,109 @@ internal sealed class UsageRing : Control
 
         if (!IsSplit)
         {
-            context.DrawEllipse(null, trackPen, center, radius, radius);
-            if (!IsConnected || PrimaryPercent is not { } primary)
-            {
-                return;
-            }
+            RenderSingleRing(context, trackPen, center, radius, thickness, isDark, fillOpacity);
+        }
+        else
+        {
+            DrawArcSegment(context, trackPen, center, radius, UPPER_START_DEGREES, UPPER_SPAN_DEGREES,
+                PrimaryPercent, isDark, fillOpacity);
+            DrawArcSegment(context, trackPen, center, radius, LOWER_START_DEGREES, -LOWER_SPAN_DEGREES,
+                SecondaryPercent, isDark, fillOpacity);
+        }
 
-            var clampedNormal = Math.Clamp(primary, 0, 100);
-            if (clampedNormal <= 0)
-            {
-                return;
-            }
-
-            var pen = new Pen(CreateFillBrush(clampedNormal, false, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
-            if (clampedNormal >= 99.9)
-            {
-                context.DrawEllipse(null, pen, center, radius, radius);
-                return;
-            }
-
-            DrawArc(context, pen, center, radius, -90.0, 360.0 * clampedNormal / 100.0);
+        if (State == UsageIndicatorState.Normal || diameter < 19.0)
+        {
             return;
         }
 
-        // Upper 1/3 arc: 5-hour window (sweeps clockwise left-to-right across the top).
-        DrawSegment(context, trackPen, center, radius, UPPER_START_DEGREES, UPPER_SPAN_DEGREES,
-            PrimaryPercent, isDark, fillOpacity);
-
-        // Lower 2/3 arc: weekly / secondary window (sweeps counter-clockwise left-to-right across the bottom).
-        DrawSegment(context, trackPen, center, radius, LOWER_START_DEGREES, -LOWER_SPAN_DEGREES,
-            SecondaryPercent, isDark, fillOpacity);
+        DrawStatusBadge(context, State, isDark);
     }
 
-    private void DrawExhaustedSegment(
-        DrawingContext context, Pen depletedTrackPen, in Point center, double radius,
+    private void RenderSingleRing(
+        DrawingContext context, Pen trackPen, in Point center, double radius,
+        double thickness, bool isDark, double fillOpacity)
+    {
+        if (State == UsageIndicatorState.Exhausted)
+        {
+            var washColor = isDark ? Color.FromArgb(20, 248, 113, 113) : Color.FromArgb(18, 220, 38, 38);
+            var depletedPen = CreateDepletedTrackPen(thickness, isDark, fillOpacity);
+            context.DrawEllipse(new SolidColorBrush(washColor), depletedPen, center, radius, radius);
+            if (IsConnected && PrimaryPercent is > 0.05)
+            {
+                var clamped = Math.Clamp(PrimaryPercent.Value, 0, 100);
+                var arcPen = new Pen(CreateFillBrush(clamped, true, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
+                DrawArc(context, arcPen, center, radius, -90.0, 360.0 * clamped / 100.0);
+            }
+
+            return;
+        }
+
+        if (State == UsageIndicatorState.UsingCredits)
+        {
+            context.DrawEllipse(null, CreateCreditsPen(thickness, isDark, fillOpacity), center, radius, radius);
+            return;
+        }
+
+        context.DrawEllipse(null, trackPen, center, radius, radius);
+        if (!IsConnected || PrimaryPercent is not { } primary)
+        {
+            return;
+        }
+
+        var clampedNormal = Math.Clamp(primary, 0, 100);
+        if (clampedNormal <= 0)
+        {
+            return;
+        }
+
+        var pen = new Pen(CreateFillBrush(clampedNormal, false, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
+        if (clampedNormal >= 99.9)
+        {
+            context.DrawEllipse(null, pen, center, radius, radius);
+            return;
+        }
+
+        DrawArc(context, pen, center, radius, -90.0, 360.0 * clampedNormal / 100.0);
+    }
+
+    private void DrawArcSegment(
+        DrawingContext context, Pen normalTrackPen, in Point center, double radius,
         double startDegrees, double sweepDegrees, double? remainingPercent, bool isDark, double fillOpacity)
     {
-        DrawArc(context, depletedTrackPen, center, radius, startDegrees, sweepDegrees);
+        var thickness = normalTrackPen.Thickness;
+        if (State == UsageIndicatorState.UsingCredits && (!IsConnected || remainingPercent is null or <= 0.05))
+        {
+            var creditsTrackColor = isDark ? Color.FromArgb(72, 167, 139, 250) : Color.FromArgb(64, 124, 58, 237);
+            var creditsTrackPen = new Pen(new SolidColorBrush(creditsTrackColor), thickness, lineCap: PenLineCap.Round);
+            var creditsPen = CreateCreditsPen(thickness, isDark, fillOpacity);
+            DrawArc(context, creditsTrackPen, center, radius, startDegrees, sweepDegrees);
+            DrawArc(context, creditsPen, center, radius, startDegrees, sweepDegrees);
+            return;
+        }
+
+        var isExhausted = State == UsageIndicatorState.Exhausted;
+        var segmentTrack = isExhausted ? CreateDepletedTrackPen(thickness, isDark, fillOpacity) : normalTrackPen;
+        DrawArc(context, segmentTrack, center, radius, startDegrees, sweepDegrees);
         if (!IsConnected || remainingPercent is not { } percent || percent <= 0.05)
         {
             return;
         }
 
         var clamped = Math.Clamp(percent, 0, 100);
-        var pen = new Pen(CreateFillBrush(clamped, true, isDark, fillOpacity), depletedTrackPen.Thickness, lineCap: PenLineCap.Round);
+        var pen = new Pen(CreateFillBrush(clamped, isExhausted, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
         DrawArc(context, pen, center, radius, startDegrees, sweepDegrees * clamped / 100.0);
     }
 
-    private void DrawCreditsSegment(
-        DrawingContext context, Pen normalTrackPen, Pen creditsTrackPen, Pen creditsPen,
-        in Point center, double radius, double startDegrees, double sweepDegrees,
-        double? remainingPercent, bool isDark, double fillOpacity)
+    private static Pen CreateDepletedTrackPen(double thickness, bool isDark, double fillOpacity)
     {
-        if (!IsConnected || remainingPercent is null || remainingPercent <= 0.05)
-        {
-            DrawArc(context, creditsTrackPen, center, radius, startDegrees, sweepDegrees);
-            DrawArc(context, creditsPen, center, radius, startDegrees, sweepDegrees);
-            return;
-        }
+        var color = isDark ? Color.FromArgb(145, 248, 113, 113) : Color.FromArgb(145, 220, 38, 38);
+        return new(new SolidColorBrush(color, fillOpacity), thickness, lineCap: PenLineCap.Round);
+    }
 
-        DrawArc(context, normalTrackPen, center, radius, startDegrees, sweepDegrees);
-        var clamped = Math.Clamp(remainingPercent.Value, 0, 100);
-        var pen = new Pen(CreateFillBrush(clamped, false, isDark, fillOpacity), normalTrackPen.Thickness, lineCap: PenLineCap.Round);
-        DrawArc(context, pen, center, radius, startDegrees, sweepDegrees * clamped / 100.0);
+    private static Pen CreateCreditsPen(double thickness, bool isDark, double fillOpacity)
+    {
+        var color = isDark ? Color.FromRgb(167, 139, 250) : Color.FromRgb(124, 58, 237);
+        return new(new SolidColorBrush(color, fillOpacity), thickness, lineCap: PenLineCap.Round);
     }
 
     private void DrawStatusBadge(DrawingContext context, UsageIndicatorState state, bool isDark)
@@ -378,21 +340,6 @@ internal sealed class UsageRing : Control
                 context.DrawEllipse(Brushes.White, null, new Point(badgeCenter.X, badgeCenter.Y + 1.7), 0.7, 0.7);
                 break;
         }
-    }
-
-    private void DrawSegment(
-        DrawingContext context, Pen trackPen, in Point center, double radius,
-        double startDegrees, double sweepDegrees, double? remainingPercent, bool isDark, double fillOpacity)
-    {
-        DrawArc(context, trackPen, center, radius, startDegrees, sweepDegrees);
-        if (!IsConnected || remainingPercent is not { } percent || percent <= 0)
-        {
-            return;
-        }
-
-        var clamped = Math.Clamp(percent, 0, 100);
-        var pen = new Pen(CreateFillBrush(clamped, IsExhausted, isDark, fillOpacity), trackPen.Thickness, lineCap: PenLineCap.Round);
-        DrawArc(context, pen, center, radius, startDegrees, sweepDegrees * clamped / 100.0);
     }
 
     private static SolidColorBrush CreateFillBrush(double remainingPercent, bool exhausted, bool isDark, double opacity)

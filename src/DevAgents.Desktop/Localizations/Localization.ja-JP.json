@@ -231,7 +231,6 @@
     "Connecting": "Connecting…",
     "Credits": "クレジット",
     "CreditsBalanceTooltip": "{{runtime}} · クレジット使用中（{{balance}}）",
-    "CreditsExhausted": "残り 0",
     "CreditsLeft": "残り {{amount}}",
     "CreditsOverageOff": "超過利用オフ",
     "CreditsUnlimited": "無制限",

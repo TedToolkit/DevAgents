@@ -13,7 +13,6 @@ internal sealed record RuntimeStatusItem(
     RuntimeKind Runtime,
     bool IsConnected,
     bool IsStale,
-    bool IsExhausted,
     bool IsSplit,
     double? PrimaryPercent,
     double? SecondaryPercent,

@@ -457,7 +457,6 @@
                                                                     SecondaryPercent="{Binding SecondaryPercent}"
                                                                     IsConnected="{Binding IsConnected}"
                                                                     IsStale="{Binding IsStale}"
-                                                                    IsExhausted="{Binding IsExhausted}"
                                                                     State="{Binding State}"
                                                                     StrokeThickness="2.0" />
                                                 <suki:CircleProgressBar Width="22" Height="22" StrokeWidth="2.0"
@@ -493,7 +492,6 @@
                                                                                 SecondaryPercent="{Binding SecondaryPercent}"
                                                                                 IsConnected="{Binding IsConnected}"
                                                                                 IsStale="{Binding IsStale}"
-                                                                                IsExhausted="{Binding IsExhausted}"
                                                                                 State="{Binding State}"
                                                                                 StrokeThickness="1.9" />
                                                             <suki:CircleProgressBar Width="20" Height="20" StrokeWidth="1.9"
@@ -607,8 +605,6 @@
                                                                                                                 IsConnected="True"
                                                                                                                 PrimaryPercent="{Binding RemainingPercent}"
                                                                                                                 IsStale="{Binding IsStale}"
-                                                                                                                IsExhausted="{Binding IsExhausted}"
-                                                                                                                State="{Binding State}"
                                                                                                                 VerticalAlignment="Center" />
                                                                                         </StackPanel>
                                                                                     </Grid>
@@ -628,7 +624,7 @@
                                                                            VerticalAlignment="Center" />
                                                                 <TextBlock Grid.Column="1" Text="{Binding StatusLabel}"
                                                                            IsVisible="{Binding HasStatusLabel}"
-                                                                           FontSize="11.5" Foreground="#8B5CF6"
+                                                                           FontSize="11.5" Foreground="{DynamicResource PrototypeMutedTextBrush}"
                                                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                                 <TextBlock Grid.Column="2" Text="{Binding BalanceLabel}" FontSize="12.5"
                                                                            FontWeight="SemiBold"

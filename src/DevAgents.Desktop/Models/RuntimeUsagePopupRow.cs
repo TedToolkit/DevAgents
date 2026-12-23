@@ -12,9 +12,7 @@ internal sealed record RuntimeUsagePopupRow(
     string? ResetLabel,
     string RemainingLabel,
     double? RemainingPercent,
-    bool IsStale,
-    bool IsExhausted,
-    UsageIndicatorState State = UsageIndicatorState.Normal)
+    bool IsStale)
 {
     public bool HasResetLabel
     {

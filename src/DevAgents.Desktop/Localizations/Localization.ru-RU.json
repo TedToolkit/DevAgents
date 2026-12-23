@@ -231,7 +231,6 @@
     "Connecting": "Connecting…",
     "Credits": "Кредиты",
     "CreditsBalanceTooltip": "{{runtime}} · Кредиты ({{balance}})",
-    "CreditsExhausted": "Осталось 0",
     "CreditsLeft": "Осталось {{amount}}",
     "CreditsOverageOff": "Превышение выкл.",
     "CreditsUnlimited": "Безлимит",

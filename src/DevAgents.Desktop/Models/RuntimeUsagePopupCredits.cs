@@ -10,8 +10,7 @@ namespace DevAgents.Desktop.Models;
 internal sealed record RuntimeUsagePopupCredits(
     string Label,
     string? StatusLabel,
-    string BalanceLabel,
-    bool IsActive)
+    string BalanceLabel)
 {
     public bool HasStatusLabel
     {

@@ -234,7 +234,6 @@
     "CreditsLeft": "{{amount}} left",
     "CreditsUnlimited": "Unlimited",
     "CreditsOverageOff": "Overage off",
-    "CreditsExhausted": "0 left",
     "LimitReached": "Limit reached",
     "CreditsBalanceTooltip": "{{runtime}} · Using Credits ({{balance}})"
   },

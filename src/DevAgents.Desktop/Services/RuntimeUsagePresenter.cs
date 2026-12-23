@@ -101,7 +101,6 @@ internal static class RuntimeUsagePresenter
                     snapshot.Runtime,
                     IsConnected: false,
                     IsStale: false,
-                    IsExhausted: false,
                     IsSplit: false,
                     PrimaryPercent: null,
                     SecondaryPercent: null,
@@ -119,7 +118,6 @@ internal static class RuntimeUsagePresenter
                     snapshot.Runtime,
                     IsConnected: false,
                     IsStale: false,
-                    IsExhausted: false,
                     IsSplit: false,
                     PrimaryPercent: null,
                     SecondaryPercent: null,
@@ -210,17 +208,14 @@ internal static class RuntimeUsagePresenter
                 continue;
             }
 
-            var canUseCredits = snapshot.Usage.Credits is { CanUseForOverage: true, };
-            var isAnyExhausted = snapshot.Usage.OrdinaryUsageAllowed is false
-                || snapshot.Usage.Windows.Any(window => UsageRingLayout.RemainingPercent(window.UsedPercent) is <= 0.05);
-            var sectionState = ResolveIndicatorState(isAnyExhausted, canUseCredits);
+            var sectionState = ResolveUsageState(snapshot.Usage, snapshot.Usage.Windows);
             var statusBadge = sectionState switch
             {
                 UsageIndicatorState.UsingCredits => Localization.Agents.UsingCredits,
                 UsageIndicatorState.Exhausted => Localization.Agents.LimitReached,
                 _ => null,
             };
-            var popupCredits = BuildPopupCredits(snapshot.Usage.Credits, sectionState);
+            var popupCredits = BuildPopupCredits(snapshot.Usage.Credits);
 
             if (snapshot.Usage.Windows.Count == 0)
             {
@@ -238,7 +233,6 @@ internal static class RuntimeUsagePresenter
 
             var buckets = OrderBuckets(snapshot.Usage.Windows);
             var isStale = snapshot.Usage.State == ObservationState.Stale;
-            var isExhausted = snapshot.Usage.OrdinaryUsageAllowed is false;
             var groups = new List<RuntimeUsagePopupGroup>(buckets.Length);
 
             foreach (var bucket in buckets)
@@ -250,7 +244,7 @@ internal static class RuntimeUsagePresenter
                 var timestamp = now;
                 var rows = bucket
                     .OrderByDescending(window => window.DurationMinutes ?? -1)
-                    .Select(window => CreatePopupRow(window, timestamp, isStale, isExhausted, canUseCredits))
+                    .Select(window => CreatePopupRow(window, timestamp, isStale))
                     .ToArray();
                 groups.Add(new(groupTitle, rows));
             }
@@ -282,16 +276,12 @@ internal static class RuntimeUsagePresenter
         RuntimeSnapshot snapshot, RuntimeKind iconRuntime, IReadOnlyList<UsageWindow> windows)
     {
         var layout = UsageRingLayout.FromBucketWindows(windows);
-        var isBucketExhausted = snapshot.Usage.OrdinaryUsageAllowed is false
-            || windows.Any(window => UsageRingLayout.RemainingPercent(window.UsedPercent) is <= 0.05);
-        var canUseCredits = snapshot.Usage.Credits is { CanUseForOverage: true, };
-        var state = ResolveIndicatorState(isBucketExhausted, canUseCredits);
+        var state = ResolveUsageState(snapshot.Usage, windows);
 
         return new(
             iconRuntime,
             IsConnected: true,
             IsStale: snapshot.Usage.State == ObservationState.Stale,
-            IsExhausted: state == UsageIndicatorState.Exhausted,
             IsSplit: layout.IsSplit,
             PrimaryPercent: layout.PrimaryPercent,
             SecondaryPercent: layout.SecondaryPercent,
@@ -322,11 +312,9 @@ internal static class RuntimeUsagePresenter
     }
 
     private static RuntimeUsagePopupRow CreatePopupRow(
-        UsageWindow window, in DateTimeOffset now, bool isStale, bool isExhausted, bool canUseCredits)
+        UsageWindow window, in DateTimeOffset now, bool isStale)
     {
         var remaining = UsageRingLayout.RemainingPercent(window.UsedPercent);
-        var rowExhausted = remaining is <= 0.05 || (remaining is null && isExhausted);
-        var rowState = ResolveIndicatorState(rowExhausted, canUseCredits);
         var remainingText = remaining is { } value
             ? Localization.Agents.PercentLeft(
                 Math.Round(value, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.CurrentCulture))
@@ -336,45 +324,32 @@ internal static class RuntimeUsagePresenter
             FormatResetDuration(window.ResetsAt, now),
             remainingText,
             remaining,
-            isStale,
-            rowState == UsageIndicatorState.Exhausted,
-            rowState);
+            isStale);
     }
 
-    private static UsageIndicatorState ResolveIndicatorState(bool isExhausted, bool canUseCredits)
+    private static UsageIndicatorState ResolveUsageState(RuntimeUsage usage, IReadOnlyList<UsageWindow> windows)
     {
+        var isExhausted = usage.OrdinaryUsageAllowed is false
+            || windows.Any(window => UsageRingLayout.RemainingPercent(window.UsedPercent) is <= 0.05);
         if (!isExhausted)
         {
             return UsageIndicatorState.Normal;
         }
 
-        return canUseCredits ? UsageIndicatorState.UsingCredits : UsageIndicatorState.Exhausted;
+        return usage.Credits is { CanUseForOverage: true, }
+            ? UsageIndicatorState.UsingCredits
+            : UsageIndicatorState.Exhausted;
     }
 
-    private static RuntimeUsagePopupCredits? BuildPopupCredits(
-        RuntimeCredits? credits, UsageIndicatorState sectionState)
+    private static RuntimeUsagePopupCredits? BuildPopupCredits(RuntimeCredits? credits)
     {
-        if (credits is null)
+        if (credits is not { HasAvailableCredits: true, })
         {
             return null;
         }
 
-        var balanceLabel = FormatCreditsBalance(credits);
-        string? statusLabel = null;
-        if (sectionState == UsageIndicatorState.UsingCredits)
-        {
-            statusLabel = Localization.Agents.UsingCredits;
-        }
-        else if (credits.OverageEnabled is false && credits.HasAvailableCredits)
-        {
-            statusLabel = Localization.Agents.CreditsOverageOff;
-        }
-
-        return new(
-            Localization.Agents.Credits,
-            statusLabel,
-            balanceLabel,
-            sectionState == UsageIndicatorState.UsingCredits);
+        var statusLabel = credits.OverageEnabled is false ? Localization.Agents.CreditsOverageOff : null;
+        return new(Localization.Agents.Credits, statusLabel, FormatCreditsBalance(credits));
     }
 
     private static string FormatCreditsBalance(RuntimeCredits credits)
@@ -386,12 +361,10 @@ internal static class RuntimeUsagePresenter
 
         if (credits.RemainingBalance is { } balance)
         {
-            return balance <= 0m
-                ? Localization.Agents.CreditsExhausted
-                : Localization.Agents.CreditsLeft(balance.ToString("0.##", CultureInfo.CurrentCulture));
+            return Localization.Agents.CreditsLeft(balance.ToString("0.##", CultureInfo.CurrentCulture));
         }
 
-        return credits.HasCredits ? Localization.Common.Available : Localization.Agents.CreditsExhausted;
+        return Localization.Common.Available;
     }
 
     private static string FormatStatusTooltip(

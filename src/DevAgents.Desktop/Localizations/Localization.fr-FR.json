@@ -231,7 +231,6 @@
     "Connecting": "Connecting…",
     "Credits": "Crédits",
     "CreditsBalanceTooltip": "{{runtime}} · Crédits actifs ({{balance}})",
-    "CreditsExhausted": "0 restant",
     "CreditsLeft": "{{amount}} restants",
     "CreditsOverageOff": "Dépassement désactivé",
     "CreditsUnlimited": "Illimité",

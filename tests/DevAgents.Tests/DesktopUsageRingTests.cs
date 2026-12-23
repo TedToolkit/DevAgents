@@ -126,7 +126,7 @@ internal sealed class DesktopUsageRingTests
                     PrimaryPercent = 80,
                     SecondaryPercent = 95,
                     IsStale = true,
-                    IsExhausted = true,
+                    State = UsageIndicatorState.Exhausted,
                 };
                 probeRing.Measure(new Size(24, 24));
                 probeRing.Arrange(new Rect(0, 0, 24, 24));
@@ -300,7 +300,6 @@ internal sealed class DesktopUsageRingTests
         var zeroIndicators = RuntimeUsagePresenter.BuildStatusIndicators([zeroCreditsSnapshot,]);
         await Assert.That(zeroIndicators.Count).IsEqualTo(1);
         await Assert.That(zeroIndicators[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
-        await Assert.That(zeroIndicators[0].IsExhausted).IsTrue();
         await Assert.That(zeroIndicators[0].LogoOpacity).IsEqualTo(0.65);
 
         var disabledIndicators = RuntimeUsagePresenter.BuildStatusIndicators([overageDisabledSnapshot,]);
@@ -312,14 +311,23 @@ internal sealed class DesktopUsageRingTests
         await Assert.That(unavailableIndicators[0].LogoOpacity).IsEqualTo(0.45);
 
         var popupSections = RuntimeUsagePresenter.BuildPopupSections(
-            [usingCreditsSnapshot, zeroCreditsSnapshot, unavailableRegistered, unregisteredDisconnected,], now);
-        await Assert.That(popupSections.Count).IsEqualTo(3);
+            [usingCreditsSnapshot, zeroCreditsSnapshot, overageDisabledSnapshot, unavailableRegistered, unregisteredDisconnected,], now);
+        await Assert.That(popupSections.Count).IsEqualTo(4);
         await Assert.That(popupSections[0].IndicatorState).IsEqualTo(UsageIndicatorState.UsingCredits);
         await Assert.That(popupSections[0].Credits).IsNotNull();
-        await Assert.That(popupSections[0].Credits!.IsActive).IsTrue();
+        await Assert.That(popupSections[0].Credits!.HasStatusLabel).IsFalse();
+        await Assert.That(popupSections[0].Credits!.BalanceLabel).Contains("100");
+        await Assert.That(popupSections[0].Groups[0].Rows[1].RemainingPercent).IsEqualTo(0.0);
+
         await Assert.That(popupSections[1].IndicatorState).IsEqualTo(UsageIndicatorState.Exhausted);
-        await Assert.That(popupSections[2].IndicatorState).IsEqualTo(UsageIndicatorState.Unavailable);
-        await Assert.That(popupSections[2].HasEmptyMessage).IsTrue();
+        await Assert.That(popupSections[1].HasCredits).IsFalse();
+
+        await Assert.That(popupSections[2].IndicatorState).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(popupSections[2].Credits).IsNotNull();
+        await Assert.That(popupSections[2].Credits!.HasStatusLabel).IsTrue();
+
+        await Assert.That(popupSections[3].IndicatorState).IsEqualTo(UsageIndicatorState.Unavailable);
+        await Assert.That(popupSections[3].HasEmptyMessage).IsTrue();
 
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
         {
@@ -335,7 +343,6 @@ internal sealed class DesktopUsageRingTests
                         IsSplit = split,
                         PrimaryPercent = 0,
                         SecondaryPercent = split ? 40 : null,
-                        IsExhausted = state == UsageIndicatorState.Exhausted,
                         State = state,
                     };
                     ring.Measure(new Size(22, 22));
