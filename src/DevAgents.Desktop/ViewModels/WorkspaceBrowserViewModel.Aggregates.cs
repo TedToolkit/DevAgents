@@ -1,0 +1,616 @@
+// -----------------------------------------------------------------------
+// <copyright file="WorkspaceBrowserViewModel.Aggregates.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
+
+namespace DevAgents.Desktop.ViewModels;
+
+internal sealed partial class WorkspaceBrowserViewModel
+{
+    private ScopeProject[] _scopeProjects = [];
+
+    private ScopeProject[]? _aggregateInputs;
+
+    private bool _aggregateCatalogLoading;
+
+    private long _aggregateGeneration;
+
+    private Task _aggregateWork = Task.CompletedTask;
+
+    private long _aggregateTaskFilterGeneration;
+
+    private Task _aggregateTaskFilterWork = Task.CompletedTask;
+
+    private long _aggregateReviewFilterGeneration;
+
+    private Task _aggregateReviewFilterWork = Task.CompletedTask;
+
+    private (bool Aggregate, bool Header, bool Tabs, bool Welcome, bool Browse)? _scopeAvailability;
+
+    private Dictionary<(Uri Url, long NativeId), ScopeProject> _issueOwners = [];
+
+    private long _catalogPreviewGeneration;
+
+    private CancellationTokenSource? _catalogCancellation;
+
+    private Task _catalogRefreshTask = Task.CompletedTask;
+
+    private long _catalogRequestVersion;
+
+    [ObservableProperty]
+    public partial bool IsCatalogLoading { get; set; }
+
+    [ObservableProperty]
+    public partial long IssuePresentationRevision { get; set; }
+
+    public bool IsAggregateScope
+    {
+        get
+        {
+            return SelectedEntry is null;
+        }
+    }
+
+    public bool ShowScopeHeader
+    {
+        get
+        {
+            return HasSelection || HasSelectedGroup;
+        }
+    }
+
+    public bool HasScopeTabs
+    {
+        get
+        {
+            return HasProject || (IsAggregateScope && (IsOpen || HasRecentWorkspaces));
+        }
+    }
+
+    public bool ShowWelcome
+    {
+        get
+        {
+            return !IsOpen && !HasRecentWorkspaces;
+        }
+    }
+
+    public bool CanBrowseScope
+    {
+        get
+        {
+            return IsAggregateScope || HasConnectedProject;
+        }
+    }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<AggregateTaskItem> AggregateTasks { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<AggregateReviewItem> AggregateReviews { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<AggregateTaskItem> VisibleAggregateTasks { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasVisibleAggregateReviews))]
+    public partial IReadOnlyList<AggregateReviewItem> VisibleAggregateReviews { get; set; } = [];
+
+    partial void OnAggregateTasksChanged(IReadOnlyList<AggregateTaskItem> value)
+    {
+        RefreshAggregateTaskFilter();
+    }
+
+    partial void OnAggregateReviewsChanged(IReadOnlyList<AggregateReviewItem> value)
+    {
+        RefreshAggregateReviewFilter();
+    }
+
+    private void RefreshAggregateTaskFilter()
+    {
+        var generation = ++_aggregateTaskFilterGeneration;
+        var tasks = AggregateTasks;
+        var query = TaskSearch;
+        _aggregateTaskFilterWork = FilterAggregateRowsAsync(_aggregateTaskFilterWork, tasks, query,
+            item => MatchesTask(item.Task, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase),
+            () => generation == _aggregateTaskFilterGeneration, rows => VisibleAggregateTasks = rows);
+    }
+
+    private void RefreshAggregateReviewFilter()
+    {
+        var generation = ++_aggregateReviewFilterGeneration;
+        var reviews = AggregateReviews;
+        var query = ReviewSearch;
+        _aggregateReviewFilterWork = FilterAggregateRowsAsync(_aggregateReviewFilterWork, reviews, query,
+            item => MatchesReview(item.Review, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase),
+            () => generation == _aggregateReviewFilterGeneration, rows => VisibleAggregateReviews = rows);
+    }
+
+    private Task FilterAggregateRowsAsync<T>(Task previous, IReadOnlyList<T> source, string query, Func<T, bool> matches,
+        Func<bool> isCurrent, Action<IReadOnlyList<T>> publish)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            publish(source);
+        }
+        else if (source.Count < 128)
+        {
+            publish(source.Where(matches).ToArray());
+        }
+        else
+        {
+            return ProjectLatestAsync<IReadOnlyList<T>>(previous, isCurrent, () => source.Where(matches).ToArray(), publish);
+        }
+
+        return previous;
+    }
+
+    public bool HasVisibleAggregateReviews
+    {
+        get
+        {
+            return VisibleAggregateReviews.Count > 0;
+        }
+    }
+
+    private void RequestCatalogRefresh()
+    {
+        _catalogRequestVersion++;
+        _catalogRefreshTask = RefreshCatalogAfterAsync(_catalogRefreshTask, _catalogRequestVersion);
+    }
+
+    private void CancelCatalogRefresh()
+    {
+        _catalogRequestVersion++;
+        _catalogCancellation?.Cancel();
+    }
+
+    private async Task RefreshCatalogAfterAsync(Task previous, long version)
+    {
+        await previous.ConfigureAwait(true);
+        if (version != _catalogRequestVersion || _windowCancellation.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await RefreshCatalogPreviewsAsync().ConfigureAwait(true);
+    }
+
+    private async Task RefreshCatalogPreviewsAsync()
+    {
+        var generation = ++_catalogPreviewGeneration;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_windowCancellation);
+        _catalogCancellation = cancellation;
+        IsCatalogLoading = true;
+        try
+        {
+            var nodes = WorkspaceNodes.Where(item => item.Available).ToArray();
+            var pendingDirectories = nodes.Where(node => node.Preview is null).ToArray();
+            await ReadCatalogStageAsync(pendingDirectories, (path, _) => _workspace.ReadCatalogDirectoryAsync(path, cancellation.Token),
+                false, generation, 4, cancellation.Token).ConfigureAwait(true);
+
+            var contentNodes = nodes.Where(node => node.Preview is not null && (pendingDirectories.Contains(node)
+                || SameWorkspacePath(node.Path, RootDirectory))).ToArray();
+            await ReadCatalogStageAsync(contentNodes,
+                (path, preview) => _workspace.ReadCatalogContentAsync(path, preview!, cancellation.Token),
+                false, generation, 4, cancellation.Token).ConfigureAwait(true);
+
+            var staleNodes = nodes.Where(node => node.LastSynchronized is null
+                || DateTimeOffset.UtcNow - node.LastSynchronized >= TimeSpan.FromMinutes(5)).ToArray();
+            await ReadCatalogStageAsync(staleNodes, (path, _) => _workspace.SynchronizeCatalogAsync(path, cancellation.Token),
+                true, generation, 2, cancellation.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            // Superseded catalog reads are canceled when the navigation scope changes.
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
+            or ArgumentException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            if (generation == _catalogPreviewGeneration && !_windowCancellation.IsCancellationRequested)
+            {
+                Status = exception.Message;
+            }
+        }
+        finally
+        {
+            if (generation == _catalogPreviewGeneration)
+            {
+                _catalogCancellation = null;
+                IsCatalogLoading = false;
+                RefreshAggregateScope();
+            }
+        }
+    }
+
+    private async Task ReadCatalogStageAsync(IEnumerable<WorkspaceRootNode> nodes,
+        Func<string, WorkspaceCatalogPreview?, Task<WorkspaceCatalogPreview>> read, bool synchronize, long generation, int concurrency,
+        CancellationToken cancellationToken)
+    {
+        using var gate = new SemaphoreSlim(concurrency, concurrency);
+        await Task.WhenAll(nodes.Select(async node =>
+        {
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(true);
+            try
+            {
+                await UpdateCatalogNodeAsync(node, read, synchronize, generation, cancellationToken).ConfigureAwait(true);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        })).ConfigureAwait(true);
+    }
+
+    private async Task UpdateCatalogNodeAsync(WorkspaceRootNode node,
+        Func<string, WorkspaceCatalogPreview?, Task<WorkspaceCatalogPreview>> read,
+        bool synchronize, long generation, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var path = node.Path;
+        var previous = node.Preview;
+        WorkspaceCatalogPreview preview;
+        try
+        {
+            preview = await Task.Run(() => read(path, previous), cancellationToken).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (ObjectDisposedException)
+        {
+            // A closed workspace no longer has a catalog to publish.
+            return;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
+            or ArgumentException or System.Text.Json.JsonException)
+        {
+            if (generation == _catalogPreviewGeneration)
+            {
+                Status = exception.Message;
+            }
+
+            return;
+        }
+
+        if (generation != _catalogPreviewGeneration || !WorkspaceNodes.Contains(node))
+        {
+            return;
+        }
+
+        node.Preview = preview;
+        if (synchronize)
+        {
+            node.LastSynchronized = DateTimeOffset.UtcNow;
+        }
+
+        if (!SameWorkspacePath(RootDirectory, node.Path))
+        {
+            var groups = await Task.Run(() => WorkspaceNavigationBuilder.BuildGroups(preview.Checkouts,
+                preview.Projects.Select(item => item.Project).ToArray()), cancellationToken).ConfigureAwait(true);
+            if (generation != _catalogPreviewGeneration || cancellationToken.IsCancellationRequested || !WorkspaceNodes.Contains(node))
+            {
+                return;
+            }
+
+            if (!SameWorkspacePath(RootDirectory, node.Path))
+            {
+                node.Groups = WorkspaceNavigationBuilder.MergeGroups(node.Groups, groups);
+            }
+
+            node.ApplySearch(NavigationSearch);
+            WithNavigationSync(UpdateVisibleWorkspaceRoots);
+        }
+
+        RefreshAggregateScope();
+    }
+
+    private async Task MonitorCatalogAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(true))
+            {
+                if (!IsCatalogLoading)
+                {
+                    RequestCatalogRefresh();
+                    await _catalogRefreshTask.ConfigureAwait(true);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The window owns the catalog monitoring lifetime.
+        }
+    }
+
+    private void RefreshAggregateScope()
+    {
+        var availability = (IsAggregateScope, ShowScopeHeader, HasScopeTabs, ShowWelcome, CanBrowseScope);
+        var previous = _scopeAvailability;
+        _scopeAvailability = availability;
+        if (previous?.Aggregate != availability.IsAggregateScope)
+        {
+            OnPropertyChanged(nameof(IsAggregateScope));
+        }
+
+        if (previous?.Header != availability.ShowScopeHeader)
+        {
+            OnPropertyChanged(nameof(ShowScopeHeader));
+        }
+
+        if (previous?.Tabs != availability.HasScopeTabs)
+        {
+            OnPropertyChanged(nameof(HasScopeTabs));
+        }
+
+        if (previous?.Welcome != availability.ShowWelcome)
+        {
+            OnPropertyChanged(nameof(ShowWelcome));
+        }
+
+        if (previous?.Browse != availability.CanBrowseScope)
+        {
+            OnPropertyChanged(nameof(CanBrowseScope));
+        }
+
+        _ = LoadScopeSettingsAsync();
+        if (!IsAggregateScope || (_pendingNavigationItem is not null && !SameWorkspacePath(RootDirectory, _pendingNavigationRoot)))
+        {
+            _aggregateInputs = null;
+            _aggregateGeneration++;
+            return;
+        }
+
+        if (SelectedProjectTab > 3)
+        {
+            SelectedProjectTab = 0;
+        }
+
+        var inputs = GetScopeProjects().ToArray();
+        if (_aggregateInputs is not null && _aggregateCatalogLoading == IsCatalogLoading && _aggregateInputs.SequenceEqual(inputs))
+        {
+            return;
+        }
+
+        _aggregateInputs = inputs;
+        _aggregateCatalogLoading = IsCatalogLoading;
+        var generation = ++_aggregateGeneration;
+        if (inputs.Sum(item => (long)item.Observation.Issues.Issues.Count + (item.Preview?.ManagedIssues.Count ?? 0)
+                + (item.Preview?.Tasks.Count ?? 0) + (item.Preview?.Reviews.Count ?? 0)) >= 128)
+        {
+            _aggregateWork = ProjectLatestAsync(_aggregateWork, () => generation == _aggregateGeneration && IsAggregateScope,
+                () => BuildAggregateProjection(inputs), ApplyAggregateProjection);
+        }
+        else
+        {
+            ApplyAggregateProjection(BuildAggregateProjection(inputs));
+        }
+    }
+
+    private AggregateProjection BuildAggregateProjection(ScopeProject[] inputs)
+    {
+        var projects = inputs.OrderByDescending(item => item.Observation is
+        { IsStartupPreview: false, Issues.State: IssueSyncState.Fresh, })
+            .ThenBy(item => item.Root.Path, WorkspacePathComparer).ThenBy(item => item.Path, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(item => (item.Registration.Identity, item.Registration.ProjectStateId))
+            .ToArray();
+        var owners = projects.SelectMany(project => project.Observation.Issues.Issues
+                .Select(issue => (Key: IssueIdentity(issue), Project: project)))
+            .GroupBy(item => item.Key).ToDictionary(group => group.Key, group => group.First().Project);
+        var managed = projects.SelectMany(project => (project.Preview?.ManagedIssues ?? []).Where(issue =>
+            owners.GetValueOrDefault(IssueIdentity(issue.Source)) == project)).ToArray();
+        var options = projects.SelectMany(project => IssueQuery.Options(project.Observation.Issues))
+            .Concat(IssueQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path)))
+            .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
+        var tasks = projects.SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
+            new AggregateTaskItem(project.Path, task, new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task.Id))))).ToArray();
+        var reviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Select(review =>
+            new AggregateReviewItem(project.Path, review, new AsyncRelayCommand(() => OpenScopeReviewAsync(project, review.Id)))))
+            .ToArray();
+        return new(projects, owners, managed, options, tasks, reviews);
+    }
+
+    private void ApplyAggregateProjection(AggregateProjection projection)
+    {
+        var previousOwners = _issueOwners;
+        var sameProjects = _scopeProjects.Length == projection.Projects.Length && _scopeProjects.Zip(projection.Projects)
+            .All(pair => SameOwner(pair.First, pair.Second) && pair.First.Path == pair.Second.Path);
+        _scopeProjects = projection.Projects;
+        _issueOwners = projection.Owners;
+        if (PreparationSelection.Count > 0)
+        {
+            var retained = PreparationSelection.Where(issue => previousOwners.TryGetValue(IssueIdentity(issue), out var previous)
+                && _issueOwners.TryGetValue(IssueIdentity(issue), out var current)
+                && SameOwner(previous, current)).ToArray();
+            if (retained.Length != PreparationSelection.Count)
+            {
+                PreparationSelection = retained;
+            }
+        }
+
+        if (previousOwners.Count != _issueOwners.Count || _issueOwners.Any(pair =>
+                !previousOwners.TryGetValue(pair.Key, out var previous) || !SameOwner(previous, pair.Value)
+                || previous.Path != pair.Value.Path || !ReferenceEquals(previous.Observation.Issues.AccountAvatars,
+                    pair.Value.Observation.Issues.AccountAvatars)))
+        {
+            IssuePresentationRevision++;
+        }
+
+        if (!ManagedIssues.SequenceEqual(projection.ManagedIssues))
+        {
+            ManagedIssues = projection.ManagedIssues;
+        }
+
+        if (!IssueQueryOptions.SequenceEqual(projection.Options))
+        {
+            IssueQueryOptions = projection.Options;
+        }
+
+        if (!sameProjects || !AggregateTasks.Select(item => (item.ProjectPath, item.Task))
+                .SequenceEqual(projection.Tasks.Select(item => (item.ProjectPath, item.Task))))
+        {
+            AggregateTasks = projection.Tasks;
+        }
+
+        if (!sameProjects || !AggregateReviews.Select(item => (item.ProjectPath, item.Review))
+                .SequenceEqual(projection.Reviews.Select(item => (item.ProjectPath, item.Review))))
+        {
+            AggregateReviews = projection.Reviews;
+        }
+
+        FilterIssues();
+        OnPropertyChanged(nameof(CanPrepareIssues));
+    }
+
+    private static bool SameOwner(ScopeProject first, ScopeProject second)
+    {
+        return first.Registration.Identity == second.Registration.Identity
+            && first.Registration.ProjectStateId == second.Registration.ProjectStateId
+            && SameWorkspacePath(first.Root.Path, second.Root.Path);
+    }
+
+    private void ResetAggregateQuery()
+    {
+        _aggregateGeneration++;
+        _issueFilterGeneration++;
+        _aggregateInputs = null;
+        _scopeProjects = Array.Empty<ScopeProject>();
+        _issueOwners = [];
+        _resettingIssueScope = true;
+        try
+        {
+            Search = "";
+            TaskSearch = "";
+            ReviewSearch = "";
+            PreparationSelection = [];
+            SelectedIssue = null;
+            VisibleIssues.Clear();
+            ManagedIssues = [];
+            AggregateTasks = [];
+            AggregateReviews = [];
+        }
+        finally
+        {
+            _resettingIssueScope = false;
+        }
+    }
+
+    private IEnumerable<ScopeProject> GetScopeProjects()
+    {
+        foreach (var root in IsAtRoot ? WorkspaceNodes : WorkspaceNodes.Where(node => SameWorkspacePath(node.Path, RootDirectory)))
+        {
+            var entries = !IsAtRoot && SelectedGroup is { } group ? group.AllProjects : root.Groups.SelectMany(item => item.AllProjects);
+            var previews = root.Preview?.Projects.ToDictionary(item =>
+                (item.Project.Registration.Identity, item.Project.Registration.ProjectStateId));
+            foreach (var entry in entries.Where(item => item.Project is not null))
+            {
+                var name = entry.FullName ?? entry.RelativePath;
+                if (!IsAtRoot && SelectedGroup is { IsLocal: false, } selected
+                    && name.StartsWith(selected.NamespacePath + "/", StringComparison.OrdinalIgnoreCase))
+                {
+                    name = name[(selected.NamespacePath.Length + 1)..];
+                }
+
+                if (IsAtRoot)
+                {
+                    name = root.Name + "/" + name;
+                }
+
+                var observation = entry.Project!;
+                var preview = previews?.GetValueOrDefault((observation.Registration.Identity, observation.Registration.ProjectStateId));
+                yield return new(root, entry, observation, preview, name);
+            }
+        }
+    }
+
+    public string IssueProjectPath(ObservedIssue issue)
+    {
+        return IsAggregateScope && _issueOwners.TryGetValue(IssueIdentity(issue), out var owner) ? owner.Path : "";
+    }
+
+    public ProjectObservation? IssueProject(ObservedIssue issue)
+    {
+        return IsAggregateScope ? _issueOwners.GetValueOrDefault(IssueIdentity(issue))?.Observation : SelectedProject;
+    }
+
+    public Task OpenScopeIssueAsync(ObservedIssue issue)
+    {
+        return WithNavigationHistoryAsync(async () =>
+        {
+            if (IsAggregateScope && _issueOwners.TryGetValue(IssueIdentity(issue), out var owner)
+                && !await OpenScopeProjectAsync(owner).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            SelectedIssue = SelectedProject?.Issues.Issues.FirstOrDefault(item => IssueIdentity(item) == IssueIdentity(issue));
+            SelectedProjectTab = 0;
+            OpenIssueDetail();
+        });
+    }
+
+    private Task OpenScopeTaskAsync(ScopeProject project, int id)
+    {
+        return WithNavigationHistoryAsync(async () =>
+        {
+            if (!await OpenScopeProjectAsync(project).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            SelectedProjectTab = 1;
+            await LoadTaskDataAsync().ConfigureAwait(true);
+            if (!SameWorkspacePath(RootDirectory, project.Root.Path)
+                || SelectedProject?.Registration.ProjectStateId != project.Registration.ProjectStateId
+                || SelectedProject.Registration.Identity != project.Registration.Identity)
+            {
+                return;
+            }
+
+            SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == id);
+        });
+    }
+
+    private Task OpenScopeReviewAsync(ScopeProject project, int id)
+    {
+        return WithNavigationHistoryAsync(async () =>
+        {
+            if (!await OpenScopeProjectAsync(project).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            await NavigateToReviewAsync(id).ConfigureAwait(true);
+        });
+    }
+
+    private Task<bool> OpenScopeProjectAsync(ScopeProject project)
+    {
+        return ActivateNavigationAsync(project.Entry, project.Root, project.Registration);
+    }
+
+    private sealed record AggregateProjection(ScopeProject[] Projects, Dictionary<(Uri Url, long NativeId), ScopeProject> Owners,
+        IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<IssueQueryOption> Options, IReadOnlyList<AggregateTaskItem> Tasks,
+        IReadOnlyList<AggregateReviewItem> Reviews);
+
+    private sealed record ScopeProject(WorkspaceRootNode Root, WorkspaceProjectEntry Entry, ProjectObservation Observation,
+        WorkspaceProjectPreview? Preview, string Path)
+    {
+        public ProjectRegistration Registration
+        {
+            get
+            {
+                return Observation.Registration;
+            }
+        }
+    }
+}

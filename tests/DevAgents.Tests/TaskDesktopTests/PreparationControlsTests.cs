@@ -9,6 +9,7 @@ using System.Text.Json;
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -17,9 +18,13 @@ using CommunityToolkit.Mvvm.Input;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Tasks;
+
+using Material.Icons;
+using Material.Icons.Avalonia;
 
 namespace DevAgents.Tests.TaskDesktopTests;
 
@@ -82,15 +87,20 @@ internal sealed class PreparationControlsTests
 
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.PreparationSelection.Count).IsEqualTo(2);
-                var prepareButton = browser.FindControl<Button>("PrepareMenuButton")!;
+                var prepareButton = browser.FindControl<ChoiceSplitButton>("PrepareMenuButton")!;
                 await Assert.That(prepareButton.IsEnabled).IsTrue();
+                await Assert.That(prepareButton.Background is ISolidColorBrush brush && brush.Color.B > brush.Color.G
+                    && brush.Color.B > brush.Color.R).IsTrue();
                 var prepareMenu = (MenuFlyout)prepareButton.Flyout!;
                 prepareMenu.ShowAt(prepareButton);
                 Dispatcher.UIThread.RunJobs();
-                var prepare = prepareMenu.Items.OfType<MenuItem>().Single(item => item.Name == "PrepareOnlyButton");
+                var prepare = prepareMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, Localization.Tasks.PrepareOnly));
                 await Assert.That(prepare.IsEnabled).IsTrue();
-                var prepareCommand = (IAsyncRelayCommand)prepare.Command!;
+                await Assert.That(prepare.Icon is MaterialIcon { Kind: MaterialIconKind.Check, Opacity: 1, }).IsTrue();
+                prepare.Command!.Execute(null);
                 prepareMenu.Hide();
+                await Assert.That(model.ProjectTasks).IsEmpty();
+                var prepareCommand = (IAsyncRelayCommand)prepareButton.Command!;
                 await prepareCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.ProjectTasks.Count).IsEqualTo(1);
                 await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.VerifiedByHarness, StringComparison.Ordinal))
@@ -106,10 +116,14 @@ internal sealed class PreparationControlsTests
                 Dispatcher.UIThread.RunJobs();
                 prepareMenu.ShowAt(prepareButton);
                 Dispatcher.UIThread.RunJobs();
-                var prepareAndQueue = prepareMenu.Items.OfType<MenuItem>().Single(item => item.Name == "PrepareAndQueueButton");
-                var prepareAndQueueCommand = (IAsyncRelayCommand)prepareAndQueue.Command!;
+                var prepareAndQueue = prepareMenu.Items.OfType<MenuItem>()
+                    .Single(item => Equals(item.Header, Localization.Tasks.PrepareAndQueue));
+                prepareAndQueue.Command!.Execute(null);
                 prepareMenu.Hide();
-                await prepareAndQueueCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.QueuePreparedTasks).IsTrue();
+                await Assert.That(prepareButton.Content).IsEqualTo(Localization.Tasks.PrepareAndQueue);
+                await Assert.That(prepareAndQueue.Icon is MaterialIcon { Kind: MaterialIconKind.Check, Opacity: 1, }).IsTrue();
+                await Assert.That(prepare.Icon is MaterialIcon { Opacity: 0, }).IsTrue();
                 await Assert.That(model.ProjectTasks.Single().Task.QueueOrder).IsNull();
 
                 browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;

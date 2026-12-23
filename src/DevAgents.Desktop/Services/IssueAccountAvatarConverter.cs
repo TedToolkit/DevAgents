@@ -10,6 +10,7 @@ using System.Globalization;
 using Avalonia.Data.Converters;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Services;
 
@@ -17,8 +18,8 @@ internal sealed class IssueAccountAvatarConverter : IMultiValueConverter
 {
     public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
-        return values is [NativeAccount { AvatarUrl: { } url, }, IReadOnlyDictionary<string, string> avatars]
-            && avatars.TryGetValue(url.OriginalString, out var data)
+        return values is [NativeAccount { AvatarUrl: { } url, }, ObservedIssue issue, WorkspaceBrowserViewModel model, _]
+            && model.IssueProject(issue)?.Issues.AccountAvatars?.TryGetValue(url.OriginalString, out var data) == true
             ? ProjectAvatarImages.GetBase64(data) : null;
     }
 }

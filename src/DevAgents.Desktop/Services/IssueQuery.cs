@@ -14,7 +14,7 @@ namespace DevAgents.Desktop.Services;
 internal static class IssueQuery
 {
     private static readonly string[] _qualifiers =
-        ["author", "label", "milestone", "assignee", "type", "no", "sort", "priority", "effort", "created", "updated",];
+        ["author", "label", "milestone", "assignee", "type", "no", "sort", "priority", "effort", "created", "updated", "project",];
 
     private static readonly IssueQueryOption[] _commonOptions =
     [
@@ -293,7 +293,7 @@ internal static class IssueQuery
     public static string Set(string query, IssueQueryOption option)
     {
         var tokens = Tokenize(query);
-        var singleValue = option.Qualifier is "author" or "milestone" or "type" || IsTimeQualifier(option.Qualifier)
+        var singleValue = option.Qualifier is "author" or "milestone" or "type" or "project" || IsTimeQualifier(option.Qualifier)
             || IsFieldQualifier(option.Qualifier);
         query = string.Join(' ', tokens.Where(token =>
             !SameQualifier(token.Qualifier, option.Qualifier)

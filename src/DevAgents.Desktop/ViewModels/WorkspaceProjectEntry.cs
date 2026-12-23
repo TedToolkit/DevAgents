@@ -33,19 +33,19 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
         Project = project;
     }
 
-    public string Name { get; }
+    public string Name { get; private set; }
 
-    public string Group { get; }
+    public string Group { get; private set; }
 
     public string RelativePath { get; }
 
-    public RepositoryPlatform? Provider { get; }
+    public RepositoryPlatform? Provider { get; private set; }
 
-    public string? Server { get; }
+    public string? Server { get; private set; }
 
-    public string? FullName { get; }
+    public string? FullName { get; private set; }
 
-    public string? DisplayNameOverride { get; }
+    public string? DisplayNameOverride { get; private set; }
 
     public MaterialIconKind Icon
     {
@@ -64,10 +64,21 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
     public partial GitCheckout? Checkout { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Description))]
-    [NotifyPropertyChangedFor(nameof(Avatar))]
-    [NotifyPropertyChangedFor(nameof(PresentationTooltip))]
     public partial ProjectObservation? Project { get; set; }
+
+    partial void OnProjectChanged(ProjectObservation? oldValue, ProjectObservation? newValue)
+    {
+        if (oldValue?.Presentation?.Description != newValue?.Presentation?.Description)
+        {
+            OnPropertyChanged(nameof(Description));
+            OnPropertyChanged(nameof(PresentationTooltip));
+        }
+
+        if (!Nullable.Equals(oldValue?.Presentation?.Avatar, newValue?.Presentation?.Avatar))
+        {
+            OnPropertyChanged(nameof(Avatar));
+        }
+    }
 
     public string? Description
     {
@@ -132,6 +143,31 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
     {
         Checkout = checkout;
         Project = project;
+    }
+
+    internal void UpdateFrom(WorkspaceProjectEntry incoming)
+    {
+        if (!HasSameStructure(incoming))
+        {
+            Name = incoming.Name;
+            Group = incoming.Group;
+            Provider = incoming.Provider;
+            Server = incoming.Server;
+            FullName = incoming.FullName;
+            DisplayNameOverride = incoming.DisplayNameOverride;
+            OnPropertyChanged(nameof(Name));
+            OnPropertyChanged(nameof(Group));
+            OnPropertyChanged(nameof(Provider));
+            OnPropertyChanged(nameof(Server));
+            OnPropertyChanged(nameof(FullName));
+            OnPropertyChanged(nameof(DisplayNameOverride));
+            OnPropertyChanged(nameof(DisplayName));
+            OnPropertyChanged(nameof(Icon));
+            OnPropertyChanged(nameof(Tooltip));
+            OnPropertyChanged(nameof(PresentationTooltip));
+        }
+
+        UpdateObservation(incoming.Checkout, incoming.Project);
     }
 
     public bool HasSameStructure(WorkspaceProjectEntry other)

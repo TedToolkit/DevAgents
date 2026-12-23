@@ -29,6 +29,11 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         return service;
     }
 
+    internal ManagedIssueService ForWorkspace(WorkspaceService catalog)
+    {
+        return new(catalog, store, tasks, agents, time);
+    }
+
     public async Task<IReadOnlyList<ManagedIssue>> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);

@@ -110,6 +110,47 @@ internal sealed class IssueDesktopTests
     }
 
     [Test]
+    public async Task FlyoutClosesOnOutsideClickAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var flyout = new Flyout() { Content = new TextBlock() { Text = "Filter", }, };
+            PopupCoordinator.Register(flyout);
+            var anchor = new Button()
+            {
+                Content = "Open",
+                Flyout = flyout,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+            };
+            var outside = new Button() { Content = "Outside", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, };
+            var panel = new Grid();
+            panel.Children.Add(anchor);
+            panel.Children.Add(outside);
+            var window = new Window() { Width = 520, Height = 250, Content = panel, };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                flyout.ShowAt(anchor);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(flyout.IsOpen).IsTrue();
+                var point = outside.TranslatePoint(new Point(outside.Bounds.Width / 2, outside.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(flyout.IsOpen).IsFalse();
+            }
+            finally
+            {
+                PopupCoordinator.CloseActive();
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task OpeningAnotherFlyoutDismissesTheCurrentOneAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
@@ -207,7 +248,7 @@ internal sealed class IssueDesktopTests
                 await Assert.That(model.Browser.SelectedIssue).IsNull();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var prepare = view.FindControl<Button>("PrepareMenuButton")!;
+                var prepare = view.FindControl<SplitButton>("PrepareMenuButton")!;
                 var chatComposer = window.FindControl<Border>("ChatPanel")!.GetVisualDescendants()
                     .OfType<Border>().Single(border => border.Classes.Contains("composer"));
                 var prepareBottom = prepare.TranslatePoint(new Point(0, prepare.Bounds.Height), window);
@@ -388,7 +429,7 @@ internal sealed class IssueDesktopTests
                 await Assert.That(criteria.Any(item => item.Kind == TaskCriterionKind.Frame && item.Proof == "Frame proof")).IsTrue();
                 await Assert.That(model.Browser.IssueDefinitionQuestions).Contains("Unresolved question");
                 await Assert.That(view.FindControl<ItemsControl>("IssueRequirementsList")!.ItemCount).IsEqualTo(2);
-                await Assert.That(view.FindControl<Button>("IssueDetailPrepareMenuButton")!.IsVisible).IsTrue();
+                await Assert.That(view.FindControl<SplitButton>("IssueDetailPrepareMenuButton")!.IsVisible).IsTrue();
                 await Assert.That(model.Browser.IssueHistoryText.Contains("earlier-native-revision", StringComparison.Ordinal)).IsTrue();
 
                 var picker = view.FindControl<ComboBox>("IssueDefinitionHistoryPicker")!;
@@ -396,7 +437,7 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.ViewedIssueDefinition?.Version).IsEqualTo(1);
                 await Assert.That(model.Browser.ViewedIssueDefinition!.Title).IsEqualTo("Earlier definition");
-                await Assert.That(view.FindControl<Button>("IssueDetailPrepareMenuButton")!.IsEnabled).IsFalse();
+                await Assert.That(view.FindControl<SplitButton>("IssueDetailPrepareMenuButton")!.IsEnabled).IsFalse();
 
                 model.Prompt = "Clarify acceptance coverage.";
                 var chatButton = window.FindControl<Button>("AnalyzeIssueFromChatButton")!;
@@ -590,6 +631,12 @@ internal sealed class IssueDesktopTests
 
         public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection, bool queue,
             CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+            IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
         }

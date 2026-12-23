@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="DevAgents.Desktop.Views.TaskListRow" x:Name="Row">
+    <Grid ColumnDefinitions="80,*,Auto" ColumnSpacing="8" Margin="5">
+        <TextBlock Text="{Binding #Row.Task.Reference}" Classes="muted" />
+        <StackPanel Grid.Column="1" Spacing="3">
+            <TextBlock Text="{Binding #Row.Task.Current.Title}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding #Row.ProjectPath}" Classes="muted" IsVisible="{Binding #Row.ProjectPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+        <TextBlock Grid.Column="2" Text="{Binding #Row.Status}" IsVisible="{Binding #Row.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </Grid>
+</UserControl>

@@ -14,14 +14,16 @@ namespace DevAgents.Desktop.Services;
 internal static class IssueSearch
 {
     public static IReadOnlyList<ObservedIssue> Apply(IReadOnlyList<ObservedIssue> observed, IReadOnlyList<ManagedIssue> managed,
-        string query, string? currentLogin)
+        string query, string? currentLogin, Func<ObservedIssue, string?>? projectPath = null,
+        Func<ObservedIssue, string?>? projectLogin = null)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
             return observed.OrderByDescending(item => item.Issue.Number).ToArray();
         }
 
-        var references = managed.ToDictionary(item => item.Source.Issue.Id, item => item.Reference);
+        var references = managed.GroupBy(item => (item.Source.Issue.Url, item.Source.Issue.Id))
+            .ToDictionary(group => group.Key, group => group.First().Reference);
         var terms = new List<SearchTerm>();
         var sort = SortOrder.Unspecified;
         foreach (var queryToken in IssueQuery.Tokenize(query))
@@ -44,8 +46,16 @@ internal static class IssueSearch
             terms.Add(new(queryToken));
         }
 
-        var matches = observed.Where(item => terms.All(term => term.Matches(item.Issue,
-            references.GetValueOrDefault(item.Issue.Id), currentLogin)));
+        var selectedProjects = terms.Where(term => term.IsPositiveProject).ToArray();
+        var constraints = terms.Where(term => !term.IsPositiveProject).ToArray();
+        var matches = observed.Where(item =>
+        {
+            var reference = references.GetValueOrDefault((item.Issue.Url, item.Issue.Id));
+            var login = projectLogin?.Invoke(item) ?? currentLogin;
+            var path = projectPath?.Invoke(item);
+            return constraints.All(term => term.Matches(item.Issue, reference, login, path))
+                && (selectedProjects.Length == 0 || selectedProjects.Any(term => term.Matches(item.Issue, reference, login, path)));
+        });
         return sort switch
         {
             SortOrder.Oldest => matches.OrderBy(item => item.Issue.CreatedAt ?? DateTimeOffset.MinValue)
@@ -104,7 +114,7 @@ internal static class IssueSearch
             _fieldName = IssueQuery.GetFieldName(qualifier);
             _fieldValues = _fieldName is not null ? token.FieldValues() : [];
             if ((_fieldName is not null || qualifier is "TYPE" or "LABEL" or "AUTHOR" or "ASSIGNEE" or "MILESTONE"
-                or "NO" or "CREATED" or "UPDATED") && token.Value.Length > 0)
+                or "NO" or "CREATED" or "UPDATED" or "PROJECT") && token.Value.Length > 0)
             {
                 _qualifier = qualifier;
                 _value = token.Value;
@@ -116,7 +126,15 @@ internal static class IssueSearch
             }
         }
 
-        public bool Matches(NativeIssue issue, string? reference, string? currentLogin)
+        public bool IsPositiveProject
+        {
+            get
+            {
+                return _qualifier == "PROJECT" && !_negated;
+            }
+        }
+
+        public bool Matches(NativeIssue issue, string? reference, string? currentLogin, string? projectPath)
         {
             var match = _fieldName is not null ? MatchesField(issue) : _qualifier switch
             {
@@ -127,6 +145,7 @@ internal static class IssueSearch
                 "MILESTONE" => Equal(issue.Milestone?.Title, _value),
                 "CREATED" => MatchesTimestamp(issue.CreatedAt),
                 "UPDATED" => MatchesTimestamp(issue.UpdatedAt),
+                "PROJECT" => Equal(projectPath, _value),
                 "NO" => MatchesMissingField(issue),
                 _ => MatchesText(issue, reference),
             };

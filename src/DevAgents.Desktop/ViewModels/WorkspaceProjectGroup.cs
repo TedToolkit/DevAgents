@@ -5,20 +5,26 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.ObjectModel;
+
+using Avalonia.Media.Imaging;
+
+using CommunityToolkit.Mvvm.ComponentModel;
+
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Desktop.ViewModels;
+using DevAgents.Desktop.Services;
 
 using Material.Icons;
 
-namespace DevAgents.Desktop.Models;
+namespace DevAgents.Desktop.ViewModels;
 
 internal sealed class WorkspaceProjectGroup(string key, string name, RepositoryPlatform? provider, string server,
     string namespacePath, bool isLocal, IReadOnlyList<WorkspaceProjectGroup> subgroups,
-    IReadOnlyList<WorkspaceProjectEntry> projects)
+    IReadOnlyList<WorkspaceProjectEntry> projects) : ObservableObject
 {
     public string Key { get; } = key;
 
-    public string Name { get; } = name;
+    public string Name { get; private set; } = name;
 
     public RepositoryPlatform? Provider { get; } = provider;
 
@@ -28,14 +34,73 @@ internal sealed class WorkspaceProjectGroup(string key, string name, RepositoryP
 
     public bool IsLocal { get; } = isLocal;
 
-    public IReadOnlyList<WorkspaceProjectGroup> Subgroups { get; } = subgroups;
+    public IReadOnlyList<WorkspaceProjectGroup> Subgroups { get; private set; } = subgroups;
 
-    public IReadOnlyList<WorkspaceProjectEntry> Projects { get; } = projects;
+    public IReadOnlyList<WorkspaceProjectEntry> Projects { get; private set; } = projects;
 
     /// <summary>
     /// Mixed navigation nodes that support item lookup across sibling collections.
     /// </summary>
-    public object[] Children { get; } = [.. subgroups, .. projects,];
+    public ObservableCollection<object> Children { get; } = [.. subgroups, .. projects,];
+
+    private string? _avatarData;
+
+    private int _projectCount = projects.Count + subgroups.Sum(group => group.ProjectCount);
+
+    public Bitmap? Avatar
+    {
+        get
+        {
+            return ProjectAvatarImages.GetBase64(_avatarData);
+        }
+    }
+
+    internal bool RefreshPresentation()
+    {
+        var avatar = AllProjects.Select(entry => entry.Project?.Presentation?.GroupAvatars?.GetValueOrDefault(NamespacePath))
+            .FirstOrDefault(value => value is not null);
+        if (_avatarData == avatar)
+        {
+            return false;
+        }
+
+        _avatarData = avatar;
+        OnPropertyChanged(nameof(Avatar));
+        return true;
+    }
+
+    internal void UpdateName(string value)
+    {
+        if (Name == value)
+        {
+            return;
+        }
+
+        Name = value;
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(DisplayPath));
+        OnPropertyChanged(nameof(Tooltip));
+        OnPropertyChanged(nameof(ProviderLabel));
+    }
+
+    internal void UpdateChildren(IReadOnlyList<WorkspaceProjectGroup> nextGroups, IReadOnlyList<WorkspaceProjectEntry> nextProjects)
+    {
+        if (!Subgroups.SequenceEqual(nextGroups) || !Projects.SequenceEqual(nextProjects))
+        {
+            Subgroups = nextGroups;
+            Projects = nextProjects;
+            WorkspaceNavigationBuilder.Reconcile(Children, [.. nextGroups, .. nextProjects,]);
+        }
+
+        var count = Projects.Count + Subgroups.Sum(group => group.ProjectCount);
+        if (_projectCount != count)
+        {
+            _projectCount = count;
+            OnPropertyChanged(nameof(ProjectCount));
+        }
+
+        RefreshPresentation();
+    }
 
     public IEnumerable<WorkspaceProjectEntry> AllProjects
     {
@@ -57,7 +122,7 @@ internal sealed class WorkspaceProjectGroup(string key, string name, RepositoryP
     {
         get
         {
-            return AllProjects.Count();
+            return _projectCount;
         }
     }
 
@@ -68,11 +133,6 @@ internal sealed class WorkspaceProjectGroup(string key, string name, RepositoryP
             if (IsLocal)
             {
                 return MaterialIconKind.SourceRepository;
-            }
-
-            if (NamespacePath.Contains('/', StringComparison.Ordinal))
-            {
-                return MaterialIconKind.FolderOutline;
             }
 
             return Provider switch

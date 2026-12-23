@@ -8,6 +8,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -19,6 +20,111 @@ namespace DevAgents.Tests;
 
 internal sealed class GitLabDesktopTests
 {
+    [Test]
+    public async Task GroupAggregatesDistinctLegacyProjectsSharingAStateIdAsync()
+    {
+        using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab);
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("group-test-token", true, null, CancellationToken.None, null, RepositoryPlatform.GitLab,
+            "https://gitlab.com").ConfigureAwait(false);
+        var connection = fixture.Service.State.Connections.Single().Connection;
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        fixture.DiscoveredCheckouts =
+        [
+            new("repo", [new("origin", "group/sub/repo", RepositoryPlatform.GitLab, "https://gitlab.com/group/sub/repo.git"),]),
+            new("other", [new("origin", "group/sub/other", RepositoryPlatform.GitLab, "https://gitlab.com/group/sub/other.git"),]),
+        ];
+        var first = new RepositoryIdentity(RepositoryPlatform.GitLab, connection.ApiBaseUri, 142);
+        var second = new RepositoryIdentity(RepositoryPlatform.GitLab, connection.ApiBaseUri, 143);
+        var legacyId = Guid.NewGuid();
+        var legacy = new WorkspaceManifest(1, legacyId,
+        [
+            new(first, connection.Id, 103, "group/sub/repo", "main", "repo", "origin", null, IssueIntakeRule.Default, 60),
+            new(second, connection.Id, 103, "group/sub/other", "main", "other", "origin", null, IssueIntakeRule.Default, 60),
+        ], [connection,]);
+        await fixture.WriteLegacyManifestAsync(legacy, CancellationToken.None).ConfigureAwait(false);
+        fixture.GitLabProvider.RepositoryById = id => fixture.GitLabProvider.Repository with
+        {
+            Id = id,
+            FullName = id == first.RepositoryId ? "group/sub/repo" : "group/sub/other",
+        };
+        fixture.GitLabProvider.IssuesByRepository = id =>
+        [
+            fixture.GitLabProvider.Issues.Single() with
+            {
+                Id = id + 1000, Title = $"Issue in repository {id}",
+                Url = new(id == first.RepositoryId ? "https://gitlab.com/group/sub/repo/-/issues/1"
+                    : "https://gitlab.com/group/sub/other/-/issues/1"),
+            },
+        ];
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(2);
+        await Assert.That(fixture.Service.State.Projects.All(project => project.Registration.ProjectStateId == legacyId)).IsTrue();
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                model.SelectGroupCommand.Execute(model.Groups.Single().Subgroups.Single());
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(2);
+                await Assert.That(model.SelectedRepositoryUrl).IsEqualTo(new Uri("https://gitlab.com/group/sub"));
+                var issue = model.VisibleIssues.Single(item => item.Issue.Id == second.RepositoryId + 1000);
+                await Assert.That(model.IssueProject(issue)?.Registration.Identity).IsEqualTo(second);
+                await model.OpenScopeIssueAsync(issue).ConfigureAwait(true);
+                await Assert.That(model.SelectedProject?.Registration.Identity).IsEqualTo(second);
+                await Assert.That(model.IssueDetailSource?.Issue.Id).IsEqualTo(issue.Issue.Id);
+
+                var entries = model.Groups.SelectMany(group => group.AllProjects).ToArray();
+                var firstEntry = entries.Single(entry => entry.Project?.Registration.Identity == first);
+                var secondEntry = entries.Single(entry => entry.Project?.Registration.Identity == second);
+                model.SelectEntryCommand.Execute(firstEntry);
+                await Assert.That(model.SelectedEntry).IsSameReferenceAs(firstEntry);
+                model.SelectEntryCommand.Execute(secondEntry);
+                await Assert.That(model.SelectedEntry).IsSameReferenceAs(secondEntry);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.VisibleIssues.Single().Issue.Id).IsEqualTo(issue.Issue.Id);
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task CatalogLoadsGitLabGroupAvatarsForUnopenedWorkspaceAsync()
+    {
+        using var fixture = new WorkspaceFixture(RepositoryPlatform.GitLab)
+        {
+            DiscoverCheckout = true,
+            RemoteFullName = "group/sub/repo",
+            RemoteAddress = "https://gitlab.com/group/sub/repo.git",
+        };
+        var image = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVxkAAAAASUVORK5CYII=");
+        fixture.GitLabProvider.GroupAvatars["group"] = image;
+        fixture.GitLabProvider.GroupAvatars["group/sub"] = image;
+
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("group-avatar-token", true, null, CancellationToken.None, null, RepositoryPlatform.GitLab,
+            "https://gitlab.com").ConfigureAwait(false);
+        await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        var preview = await fixture.Service.SynchronizeCatalogAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var presentation = preview.Projects.Single().Project.Presentation;
+        await Assert.That(presentation?.GroupAvatars?.GetValueOrDefault("group")).IsEqualTo(Convert.ToBase64String(image));
+        await Assert.That(presentation?.GroupAvatars?.GetValueOrDefault("group/sub")).IsEqualTo(Convert.ToBase64String(image));
+        await Assert.That(fixture.Service.State.Root).IsNull();
+    }
+
     [Test]
     public async Task DiscoveredIntranetGitLabCheckoutLinksAndDisplaysNestedSubgroupsAndFilteredSettingsAsync()
     {
@@ -134,6 +240,11 @@ internal sealed class GitLabDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.HasConnectedProject).IsTrue();
                 await Assert.That(model.HeaderConnection!.Connection.Id).IsEqualTo(original);
+                flyout.ShowAt(picker);
+                Dispatcher.UIThread.RunJobs();
+                popup.Children.OfType<Button>().Single(button => button.Name == "InheritedConnectionOption")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(model.IsConnectionInherited).IsTrue();
                 await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => item.IsEnabled)).IsTrue();
 
                 await fixture.Service.RemoveConnectionAsync(second.Connection.Id, CancellationToken.None).ConfigureAwait(true);
@@ -151,8 +262,12 @@ internal sealed class GitLabDesktopTests
 
                 await fixture.Service.ConnectAsync("accessible-scope", true, null, CancellationToken.None, null,
                     RepositoryPlatform.GitLab, "http://192.168.1.10:8080").ConfigureAwait(true);
-                Dispatcher.UIThread.RunJobs();
-                Dispatcher.UIThread.RunJobs();
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+                while (!model.HasConnectedProject && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+
                 await Assert.That(model.HasConnectedProject).IsTrue();
                 await Assert.That(model.HeaderConnection!.Connection.Id)
                     .IsEqualTo(model.ProjectConnections[^1].Connection.Id);

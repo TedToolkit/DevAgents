@@ -11,6 +11,12 @@ namespace DevAgents.Application.Chat;
 
 public interface IChatProjectStore
 {
+    Task<AggregateChatHistory> ReadAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken);
+
+    Task<IAggregateChatClaim> ClaimAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken);
+
+    string GetAggregateWorkingDirectory();
+
     bool HasStoredConversation(Guid projectStateId, RepositoryIdentity project, string checkout);
 
     Task<ChatProjectData> ReadProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,

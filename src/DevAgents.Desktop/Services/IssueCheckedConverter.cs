@@ -18,6 +18,6 @@ internal sealed class IssueCheckedConverter : IMultiValueConverter
     public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
         return values is [ObservedIssue issue, IReadOnlyList<ObservedIssue> selected]
-            && selected.Any(item => item.Reference == issue.Reference);
+            && selected.Any(item => item.Issue.Id == issue.Issue.Id && item.Issue.Url == issue.Issue.Url);
     }
 }

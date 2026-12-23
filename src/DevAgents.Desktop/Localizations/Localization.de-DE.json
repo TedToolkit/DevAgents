@@ -21,6 +21,11 @@
   "Menu": {
     "ToggleProjectNavigation": "Projektnavigation umschalten",
     "ToggleChat": "Chat ein-/ausblenden",
+    "NavigateBack": "Zurück",
+    "NavigateForward": "Vorwärts",
+    "OpenLocation": "Öffnen",
+    "NoMatchingItems": "Keine passenden Einträge",
+    "LoadingItems": "Wird geladen…",
     "MainMenu": "DevAgents-Hauptmenü",
     "MainMenuName": "Hauptmenü",
     "WorkspaceMenuName": "Arbeitsbereichsmenü",
@@ -40,7 +45,7 @@
     "Tasks": "Aufgaben",
     "Reviews": "Reviews",
     "Projects": "Projekte",
-    "SearchProjectsPlaceholder": "Gruppen oder Projekte suchen",
+    "SearchProjectsPlaceholder": "Arbeitsbereiche, Gruppen oder Projekte suchen",
     "DiscoverRepositories": "Git-Repositories erkennen"
   },
   "References": {
@@ -77,6 +82,8 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "ApplicationChatTitle": "DevAgents-Chat",
+    "GroupChatTitle": "Gruppenchat",
     "WorkspaceChatTitle": "Arbeitsbereich-Chat",
     "ProjectChatTitle": "Projekt-Chat",
     "IssueChatTitle": "Issue {{number}}-Chat",
@@ -223,6 +230,12 @@
     "InvalidError": "Die ausgewählte Erscheinungsbild-Einstellung ist ungültig."
   },
   "Welcome": {
+    "ApplicationHome": "DevAgents-Startseite",
+    "AddWorkspace": "Arbeitsbereich hinzufügen",
+    "RenameWorkspace": "Arbeitsbereich umbenennen",
+    "WorkspaceName": "Arbeitsbereichsname",
+    "RemoveWorkspaceConfirmationTitle": "Arbeitsbereich entfernen?",
+    "RemoveWorkspaceConfirmationMessage": "{{name}} ({{path}}) aus DevAgents entfernen? Ordner, Repositorys und gespeicherte Projektdaten bleiben erhalten.",
     "RecentWorkspaces": "Zuletzt verwendete Arbeitsbereiche",
     "RecentSubtitle": "Öffnen Sie einen Ordner, um seine Git-Projekte zu erkennen.",
     "SearchPlaceholder": "Arbeitsbereich suchen",
@@ -385,6 +398,9 @@
     "OpenOnGitLab": "Auf GitLab öffnen"
   },
   "ProjectSettings": {
+    "Inherited": "Geerbt",
+    "Custom": "Benutzerdefiniert",
+    "InheritFromParent": "Von übergeordnetem Bereich übernehmen",
     "Tab": "Einstellungen",
     "Connection": "Verbindung",
     "RepositoryDefaultBranch": "Standardbranch des Repositorys",

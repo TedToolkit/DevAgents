@@ -50,16 +50,25 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(HasVisibleReviews))]
     public partial string ReviewSearch { get; set; } = "";
 
+    partial void OnReviewSearchChanged(string value)
+    {
+        RefreshAggregateReviewFilter();
+    }
+
     public IReadOnlyList<ManagedReview> VisibleReviews
     {
         get
         {
-            return string.IsNullOrWhiteSpace(ReviewSearch) ? Reviews : Reviews.Where(item =>
-                item.Reference.Contains(ReviewSearch, StringComparison.OrdinalIgnoreCase)
-                || item.NativeNumber.ToString(CultureInfo.InvariantCulture).Contains(ReviewSearch, StringComparison.Ordinal)
-                || item.NativeUrl.AbsoluteUri.Contains(ReviewSearch, StringComparison.OrdinalIgnoreCase)
-                || item.CandidateRevisions.Any(revision => revision.Contains(ReviewSearch, StringComparison.OrdinalIgnoreCase))).ToArray();
+            return string.IsNullOrWhiteSpace(ReviewSearch) ? Reviews : Reviews.Where(item => MatchesReview(item, ReviewSearch)).ToArray();
         }
+    }
+
+    private static bool MatchesReview(ManagedReview review, string query)
+    {
+        return review.Reference.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || review.NativeNumber.ToString(CultureInfo.InvariantCulture).Contains(query, StringComparison.Ordinal)
+            || review.NativeUrl.AbsoluteUri.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || review.CandidateRevisions.Any(revision => revision.Contains(query, StringComparison.OrdinalIgnoreCase));
     }
 
     public bool HasVisibleReviews
@@ -84,7 +93,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         var root = RootDirectory;
         try
         {
-            var reviews = await _managedIssueService.ReadReviewsAsync(identity, CancellationToken.None).ConfigureAwait(true);
+            var reviews = await Task.Run(() => _managedIssueService.ReadReviewsAsync(identity, CancellationToken.None))
+                .ConfigureAwait(true);
             if (generation != _reviewReadGeneration || !SamePresentationScope(root, identity)
                 || SelectedProject?.Registration.ProjectStateId != stateId)
             {
@@ -127,7 +137,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
-        CloseIssueDetail();
+        ResetIssueDetail();
         SelectedTask = null;
         SelectedPreparation = null;
         ReviewSearch = "";

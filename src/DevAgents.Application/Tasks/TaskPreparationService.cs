@@ -253,6 +253,36 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         return await PrepareClaimedAsync(claim, context, queue, null, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+        IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        if (string.Equals(root, workspace.State.Root, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+            && ProjectLocation(workspace.State, project).ProjectStateId == projectStateId)
+        {
+            return await PrepareAsync(project, selection, queue, cancellationToken).ConfigureAwait(false);
+        }
+
+        using var catalog = workspace.CreateCatalogWorkspace();
+        try
+        {
+            await catalog.OpenCatalogAsync(root, cancellationToken).ConfigureAwait(false);
+            await catalog.SynchronizeOpenCatalogAsync(cancellationToken).ConfigureAwait(false);
+            if (ProjectLocation(catalog.State, project).ProjectStateId != projectStateId)
+            {
+                throw new InvalidOperationException("The selected Project changed. Refresh before preparing Issues.");
+            }
+
+            var service = new TaskPreparationService(catalog, store, agents, time, managedIssues?.ForWorkspace(catalog));
+            return await service.PrepareAsync(project, selection, queue, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await catalog.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
     private async Task<TaskPreparation> PrepareClaimedAsync(ITaskProjectClaim claim, TaskWorkspaceContext context,
         bool queue, TaskPreparation? existing, CancellationToken cancellationToken)
     {

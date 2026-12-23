@@ -27,7 +27,8 @@ namespace DevAgents.Application.Workspaces;
 public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
     IEnumerable<IProjectProvider> providers, IGitCheckoutInspector git, IWorkspaceHistoryStore history,
     ILogger<WorkspaceService> logger, IConnectionCatalogStore catalogStore, IWorkspaceCacheStore? cache = null,
-    IManagedProjectStore? managedObjects = null, IGitHubDeviceAuthClient? githubDeviceAuth = null)
+    IManagedProjectStore? managedObjects = null, IGitHubDeviceAuthClient? githubDeviceAuth = null,
+    ITaskProjectStore? catalogTasks = null)
     : IWorkspaceService, IDisposable
 {
     private readonly ConnectionService _connections = new(catalogStore, credentials, providers);
@@ -49,6 +50,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private readonly HashSet<Task> _flights = [];
 
     private ConcurrentDictionary<(Guid CredentialId, string Url), Lazy<Task<string?>>> _issueAvatarReads = [];
+
+    private ConcurrentDictionary<(Guid CredentialId, string Path), GroupAvatarRead> _groupAvatarReads = [];
 
     private ConcurrentDictionary<AccountVerificationKey, Lazy<Task<AccountVerification>>> _accountVerificationReads = [];
 
@@ -82,7 +85,17 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     public event EventHandler? StateChanged;
 
-    public async Task OpenAsync(string root, CancellationToken cancellationToken)
+    public Task OpenAsync(string root, CancellationToken cancellationToken)
+    {
+        return OpenCoreAsync(root, true, cancellationToken);
+    }
+
+    internal Task OpenCatalogAsync(string root, in CancellationToken cancellationToken)
+    {
+        return OpenCoreAsync(root, false, cancellationToken);
+    }
+
+    private async Task OpenCoreAsync(string root, bool remember, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         root = WorkspacePaths.Resolve(Path.GetFullPath(root), ".");
@@ -93,6 +106,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
 
         root = await git.ResolveWorkspaceRootAsync(root, cancellationToken).ConfigureAwait(false);
+        await ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -141,16 +155,20 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             ReleaseGate();
         }
 
-        try
+        if (remember)
         {
-            await history.RememberAsync(root, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            // Recent history is optional; workspace registration is already durable.
-            LogWorkspaceHistoryFailed(exception.GetType().Name);
+            try
+            {
+                await history.RememberAsync(root, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                // Recent history is optional; workspace registration is already durable.
+                LogWorkspaceHistoryFailed(exception.GetType().Name);
+            }
         }
 
+        await ApplyInheritedConnectionsAsync(root, false, cancellationToken).ConfigureAwait(false);
         await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -190,9 +208,14 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private async Task InitializeSlotsAsync(WorkspaceDocument document, CancellationToken cancellationToken, bool startupPreview = false)
     {
-        var authority = await _connections.TryClaimAsync(cancellationToken).ConfigureAwait(false);
-        await using var authorityLifetime = ((IAsyncDisposable?)authority ?? Stream.Null).ConfigureAwait(false);
-        await ReloadCatalogAsync(cancellationToken, true, tolerateUnavailable: true).ConfigureAwait(false);
+        var authority = await WaitForCatalogClaimAsync(cancellationToken).ConfigureAwait(false);
+        ConnectionCatalog? snapshot;
+        await using (var authorityLifetime = ((IAsyncDisposable?)authority ?? Stream.Null).ConfigureAwait(false))
+        {
+            snapshot = authority?.Catalog;
+            await ReloadCatalogAsync(cancellationToken, true, tolerateUnavailable: true).ConfigureAwait(false);
+        }
+
         var previews = _slots.Values.Where(slot => slot.Observation.IsStartupPreview && slot.CredentialId is not null)
             .ToDictionary(slot => slot.Observation.Registration.Identity,
                 slot => (slot.Observation, slot.CredentialId));
@@ -202,7 +225,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
 
         _slots.Clear();
-        var cacheReads = new List<(RefreshSlot Slot, Guid CredentialId)>();
+        var cacheReads = new List<(RefreshSlot Slot, CatalogConnection Connection)>();
         foreach (var project in document.Manifest.Projects)
         {
             var connection = BoundConnection(project);
@@ -212,7 +235,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             {
                 Disconnect(slot);
             }
-            else if (authority is not null && ConnectionService.Matches(authority.Catalog, connection))
+            else if (snapshot is not null && ConnectionService.Matches(snapshot, connection))
             {
                 if (!startupPreview && previews.TryGetValue(project.Identity, out var preview)
                     && preview.Observation.Registration == project && preview.CredentialId == connection.CredentialId)
@@ -222,7 +245,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
                 else
                 {
-                    cacheReads.Add((slot, connection.CredentialId));
+                    cacheReads.Add((slot, connection));
                 }
             }
 
@@ -242,8 +265,9 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         await Parallel.ForEachAsync(cacheReads, options, async (read, token) =>
         {
             var project = read.Slot.Observation.Registration;
-            var entry = await ReadCacheSafeAsync(_root!, project, read.CredentialId, token, startupPreview).ConfigureAwait(false);
-            if (entry is null)
+            var entry = await ReadCacheSafeAsync(_root!, project, read.Connection.CredentialId, token, startupPreview)
+                .ConfigureAwait(false);
+            if (entry is null || !await _connections.IsCurrentAsync(read.Connection, token).ConfigureAwait(false))
             {
                 return;
             }
@@ -256,10 +280,37 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             {
                 read.Slot.Observation = new(project, entry.Guidance, Reevaluate(staleIssues), entry.Diagnostic)
                 { Presentation = entry.Presentation, IsStartupPreview = startupPreview, };
-                read.Slot.CredentialId = read.CredentialId;
+                read.Slot.CredentialId = read.Connection.CredentialId;
                 Publish();
             }
         }).ConfigureAwait(false);
+    }
+
+    private async Task<IConnectionCatalogClaim?> WaitForCatalogClaimAsync(CancellationToken cancellationToken)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var claim = await _connections.TryClaimAsync(cancellationToken).ConfigureAwait(false);
+            if (claim is not null || DateTimeOffset.UtcNow >= deadline)
+            {
+                return claim;
+            }
+
+            try
+            {
+                _ = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return null;
     }
 
     public Task<IReadOnlyList<RecentWorkspace>> ReadRecentWorkspacesAsync(CancellationToken cancellationToken)
@@ -270,6 +321,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     public Task ForgetRecentWorkspaceAsync(string path, CancellationToken cancellationToken)
     {
         return history.ForgetAsync(path, cancellationToken);
+    }
+
+    public Task RenameRecentWorkspaceAsync(string path, string name, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return history.RenameAsync(path, name.Trim(), cancellationToken);
     }
 
     public async Task DiscoverAsync(CancellationToken cancellationToken)
@@ -728,7 +785,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                     Registration = changed,
                     Issues = Reevaluate(issues),
                 };
-                slot.Due = (issues.FinishedAt ?? DateTimeOffset.UtcNow).AddSeconds(changed.IssueSyncIntervalSeconds);
+                slot.Due = (issues.FinishedAt ?? DateTimeOffset.UtcNow).AddSeconds(EffectiveInterval(changed));
             }
 
             Publish();
@@ -831,10 +888,13 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     public void Dispose()
     {
+        _catalogLifetime.Cancel();
         Reset();
         _refreshConcurrency.Dispose();
         _metadataConcurrency.Dispose();
         _avatarConcurrency.Dispose();
+        _catalogSyncGate.Dispose();
+        _catalogLifetime.Dispose();
         _gate.Dispose();
     }
 
@@ -1032,8 +1092,9 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
             var previousPresentation = slot.Observation.Presentation;
             var avatar = previousPresentation?.AvatarUrl == repository.AvatarUrl ? previousPresentation?.Avatar : null;
-            var presentation = string.IsNullOrWhiteSpace(repository.Description) && repository.AvatarUrl is null
-                ? null : new ProjectPresentation(repository.Description, repository.AvatarUrl, avatar);
+            var groupAvatars = previousPresentation?.GroupAvatars;
+            var presentation = string.IsNullOrWhiteSpace(repository.Description) && repository.AvatarUrl is null && groupAvatars is null
+                ? null : new ProjectPresentation(repository.Description, repository.AvatarUrl, avatar) { GroupAvatars = groupAvatars, };
             if (presentation != previousPresentation)
             {
                 await PublishObservationAsync(slot, project, connection, current => current with { Presentation = presentation, },
@@ -1047,6 +1108,15 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                     presentation, cancellationToken);
                 slot.AvatarInFlight = avatarFlight;
                 TrackFlight(avatarFlight);
+            }
+
+            if (project.Identity.Provider == RepositoryPlatform.GitLab && slot.GroupAvatarInFlight is not { IsCompleted: false, }
+                && (groupAvatars is null || cachedRepository is null || refreshPresentation))
+            {
+                var groupFlight = ReadAndPublishGroupAvatarsAsync(projectProvider, repository, token, slot, project, connection,
+                    refreshPresentation, cancellationToken);
+                slot.GroupAvatarInFlight = groupFlight;
+                TrackFlight(groupFlight);
             }
 
             _metadataConcurrency.Release();
@@ -1275,7 +1345,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 LogSynchronizationCompleted(project.Identity.RepositoryId);
             }
 
-            slot.Due = DateTimeOffset.UtcNow.AddSeconds(registration.IssueSyncIntervalSeconds);
+            slot.Due = DateTimeOffset.UtcNow.AddSeconds(EffectiveInterval(registration));
             if (observation.RetryAt > slot.Due)
             {
                 slot.Due = observation.RetryAt.Value;
@@ -1287,6 +1357,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             {
                 var avatars = LoadIssueAccountAvatarsAsync(slot, registration, connection, token, currentObservation,
                     _issueAvatarReads, workspaceLifetime.Token);
+                slot.IssueAvatarInFlight = avatars;
                 TrackFlight(avatars);
             }
         }
@@ -1436,6 +1507,78 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         return observation.Issues.SelectMany(item => item.Issue.Assignees.Append(item.Issue.Author).OfType<NativeAccount>())
             .Where(account => account.AvatarUrl is not null).DistinctBy(account => account.AvatarUrl!.OriginalString);
     }
+
+    private async Task ReadAndPublishGroupAvatarsAsync(IProjectProvider provider, NativeRepository repository, string token,
+        RefreshSlot slot, ProjectRegistration project, CatalogConnection connection, bool refresh, CancellationToken cancellationToken)
+    {
+        var images = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var group = repository.FullName;
+        try
+        {
+            while (group.LastIndexOf('/', StringComparison.Ordinal) is var separator && separator > 0)
+            {
+                group = group[..separator];
+                var path = group;
+                var now = DateTimeOffset.UtcNow;
+                var next = new GroupAvatarRead(now, new(() => ReadGroupAvatarAsync(provider, project.Identity.ApiBaseUri, path,
+                    token, cancellationToken)));
+                var read = _groupAvatarReads.AddOrUpdate((connection.CredentialId, path), next, (_, previous) =>
+                    now - previous.StartedAt >= TimeSpan.FromMinutes(30)
+                    || (refresh && previous.Read.IsValueCreated && previous.Read.Value.IsCompleted) ? next : previous);
+                var image = await read.Read.Value.ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (image is not null)
+                {
+                    images[path] = image;
+                }
+            }
+
+            await PublishObservationAsync(slot, project, connection, current => current with
+            {
+                Presentation = (current.Presentation ?? new(null, null, null)) with { GroupAvatars = images, },
+            }, cancellationToken, cacheAfterUpdate: true).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Group images have the same lifetime as the project observation.
+        }
+    }
+
+    private async Task<string?> ReadGroupAvatarAsync(IProjectProvider provider, Uri apiBaseUri, string path, string token,
+        CancellationToken cancellationToken)
+    {
+        var acquired = false;
+        try
+        {
+            await _avatarConcurrency.WaitAsync(cancellationToken).ConfigureAwait(false);
+            acquired = true;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            var image = await provider.ReadGroupAvatarAsync(apiBaseUri, path, token, deadline.Token).ConfigureAwait(false);
+            return image is { Length: > 0, } ? Convert.ToBase64String(image) : null;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or HttpRequestException
+            or ArgumentException or OperationCanceledException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (acquired)
+            {
+                try
+                {
+                    _avatarConcurrency.Release();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The workspace may close while an image request is unwinding.
+                }
+            }
+        }
+    }
+
+    private sealed record GroupAvatarRead(DateTimeOffset StartedAt, Lazy<Task<string?>> Read);
 
     private async Task LoadIssueAccountAvatarsAsync(RefreshSlot slot, ProjectRegistration project, CatalogConnection connection,
         string token, IssueObservation observation, ConcurrentDictionary<(Guid CredentialId, string Url), Lazy<Task<string?>>> reads,
@@ -1702,7 +1845,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             {
                 Issues = Empty(IssueSyncState.Disconnected, $"Reconnect the {providerName} account."),
             };
-            disconnected.Due = DateTimeOffset.UtcNow.AddSeconds(project.IssueSyncIntervalSeconds);
+            disconnected.Due = DateTimeOffset.UtcNow.AddSeconds(EffectiveInterval(project));
         }
 
         Publish();
@@ -1770,6 +1913,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         _workspaceCancellation?.Dispose();
         _workspaceCancellation = null;
         _issueAvatarReads = [];
+        _groupAvatarReads = [];
         _accountVerificationReads = [];
         _attachmentFlight = null;
         _attachmentRequested = false;
@@ -2189,6 +2333,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
             }
 
+            if (State.Root is { } root)
+            {
+                await ApplyInheritedConnectionsAsync(root, false, cancellationToken).ConfigureAwait(false);
+            }
+
             await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (cancellationToken.IsCancellationRequested
@@ -2383,11 +2532,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         Publish();
     }
 
-    private static void Disconnect(RefreshSlot slot)
+    private void Disconnect(RefreshSlot slot)
     {
         slot.Observation = new(slot.Observation.Registration, null,
             Empty(IssueSyncState.Disconnected, "Select or reconnect a compatible repository Connection in Application Settings."), null);
-        slot.Due = DateTimeOffset.UtcNow.AddSeconds(slot.Observation.Registration.IssueSyncIntervalSeconds);
+        slot.Due = DateTimeOffset.UtcNow.AddSeconds(EffectiveInterval(slot.Observation.Registration));
     }
 
     internal static (Guid WorkspaceId, Guid ProjectStateId, string Checkout) ProjectLocation(WorkspaceState state,
@@ -2604,6 +2753,18 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             throw new InvalidOperationException("The selected Workspace or Project changed.");
         }
 
+        await CheckHostChatCredentialsAsync(text, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task CheckAggregateChatTextAsync(string text, CancellationToken cancellationToken)
+    {
+        var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        await using var lifetime = catalogClaim.ConfigureAwait(false);
+        await CheckHostChatCredentialsAsync(text, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task CheckHostChatCredentialsAsync(string text, CancellationToken cancellationToken)
+    {
         var catalog = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
         foreach (var connection in catalog.Connections)
         {
@@ -2862,6 +3023,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         public CancellationToken Token { get; }
 
         public Task? AvatarInFlight { get; set; }
+
+        public Task? GroupAvatarInFlight { get; set; }
+
+        public Task? IssueAvatarInFlight { get; set; }
 
         public NativeRepository? Repository { get; set; }
 

@@ -16,5 +16,8 @@ public interface ITaskService
     Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
         bool queue, CancellationToken cancellationToken);
 
+    Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+        IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken);
+
     Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken);
 }

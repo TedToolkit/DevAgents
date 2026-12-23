@@ -39,7 +39,6 @@ internal sealed partial class MainWindow : SukiWindow
     {
         InitializeComponent();
         PopupCoordinator.Register(MainMenuButton.Flyout);
-        PopupCoordinator.Register(WorkspaceMenuButton.Flyout);
         SettingsDialogHost.Manager = _settingsDialogs;
         Opened += OnOpened;
         Closing += OnClosing;
@@ -65,7 +64,7 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        if (args.PropertyName == nameof(WorkspaceViewModel.ChatScope))
+        if (args.PropertyName is nameof(WorkspaceViewModel.ChatScope) or nameof(WorkspaceViewModel.DiscussionScope))
         {
             _lastPendingDecision = null;
             ChatPanelScroll.ScrollToHome();
@@ -85,15 +84,18 @@ internal sealed partial class MainWindow : SukiWindow
 
     private async void ClearChatClicked(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceViewModel { CanClearChat: true, ChatScope: { } scope, } model)
+        if (DataContext is not WorkspaceViewModel { CanClearChat: true, } model)
         {
             return;
         }
 
+        var scope = model.ChatScope;
+        var discussion = model.DiscussionScope;
         var request = new ConfirmationRequest(Localization.Chat.ClearConfirmationTitle,
             Localization.Chat.ClearConfirmationMessage(model.ChatScopeTitle), Localization.Chat.Clear,
             Localization.Chat.Cancel, true);
-        if (!await ConfirmationDialog.ConfirmAsync(this, request).ConfigureAwait(true) || model.ChatScope != scope)
+        if (!await ConfirmationDialog.ConfirmAsync(this, request).ConfigureAwait(true)
+            || model.ChatScope != scope || model.DiscussionScope != discussion)
         {
             return;
         }
@@ -174,15 +176,48 @@ internal sealed partial class MainWindow : SukiWindow
         await WorkspaceWelcomeView.OpenFolderAsync(this, viewModel.Browser).ConfigureAwait(true);
     }
 
-    private async void RecentWorkspaceClicked(object? sender, RoutedEventArgs args)
+    private void WorkspaceActionsRequested(object? sender, TappedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel
-            || args.Source is not MenuItem { DataContext: DevAgents.Application.Contracts.Dtos.RecentWorkspace recent, })
+            || sender is not Control { DataContext: WorkspaceRootNode node, } anchor)
         {
             return;
         }
 
-        await viewModel.Browser.OpenFolderAsync(recent.Path).ConfigureAwait(true);
+        args.Handled = true;
+        NavigationPopups.ShowWorkspaceActions(this, anchor, viewModel.Browser, node.Workspace);
+    }
+
+    private void WorkspaceBreadcrumbRightTapped(object? sender, TappedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel model || sender is not Control anchor)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        NavigationPopups.ShowBreadcrumbChoices(anchor, model.WorkspaceBreadcrumbChoices);
+    }
+
+    private void BreadcrumbRightTapped(object? sender, TappedEventArgs args)
+    {
+        if (sender is not Control { DataContext: WorkspaceBreadcrumb { Siblings: { } choices, }, } anchor)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        NavigationPopups.ShowBreadcrumbChoices(anchor, choices);
+    }
+
+    private void NavigationContainerPrepared(object? sender, ContainerPreparedEventArgs args)
+    {
+        if (args.Container is not TreeViewItem { DataContext: WorkspaceRootNode, } item)
+        {
+            return;
+        }
+
+        item.IsExpanded = true;
     }
 
     private void OpenSettings(object? sender, RoutedEventArgs args)

@@ -1,0 +1,184 @@
+// -----------------------------------------------------------------------
+// <copyright file="WorkspaceViewModel.Breadcrumbs.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using CommunityToolkit.Mvvm.Input;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
+
+using Material.Icons;
+
+namespace DevAgents.Desktop.ViewModels;
+
+internal sealed partial class WorkspaceViewModel
+{
+    public IReadOnlyList<WorkspaceBreadcrumb> HeaderBreadcrumbs
+    {
+        get
+        {
+            if (!Browser.IsViewingWorkspace || Browser.ActiveWorkspaceNode is not { } root)
+            {
+                return [];
+            }
+
+            var crumbs = new List<WorkspaceBreadcrumb>();
+            if (Browser.SelectedGroup is { } selectedGroup)
+            {
+                var ancestors = Browser.GetAncestorGroups(selectedGroup);
+                for (var index = 0; index < ancestors.Count; index++)
+                {
+                    var group = ancestors[index];
+                    IEnumerable<object> peers = index == 0 ? Browser.Groups : ancestors[index - 1].Children;
+                    crumbs.Add(ScopeChoice(root, group) with { Siblings = () => ReadyChoicesAsync(CreateScopeChoices(root, peers)), });
+                }
+            }
+
+            if (Browser.SelectedEntry is { } entry)
+            {
+                crumbs.Add(ScopeChoice(root, entry) with
+                {
+                    Siblings = () => ReadyChoicesAsync(CreateScopeChoices(root, Browser.SelectedGroup?.Children.AsEnumerable() ?? [])),
+                });
+            }
+
+            if (ShowReviews)
+            {
+                crumbs.Add(new(Localization.Nav.Reviews, null));
+            }
+            else if (ShowRepository)
+            {
+                crumbs.Add(new(Localization.Menu.Repository, null));
+            }
+            else if (Browser.HasScopeTabs)
+            {
+                var scope = (object?)Browser.SelectedEntry ?? (object?)Browser.SelectedGroup ?? root;
+                var tab = Browser.SelectedProjectTab;
+                if (TabLabel(tab) is { } label)
+                {
+                    crumbs.Add(new(label, Browser.IsIssueDetailOpen ? Browser.CloseIssueDetailCommand : null,
+                        Siblings: () => tab == 0 ? IssueNavigationChoicesAsync(root, scope) : ReadyChoicesAsync(TabChoices(root, scope))));
+                }
+
+                if (Browser.IsIssueDetailOpen)
+                {
+                    crumbs.Add(new(Browser.DetailIssue?.Reference ?? Browser.IssueDetailNativeReference,
+                        new RelayCommand(() => Browser.IssueDetailTab = 0), Siblings: () => IssueChoicesAsync(root, scope)));
+                    crumbs.Add(new(Browser.IssueDetailTab == 1 ? Localization.Chat.TaskScope : Localization.Issues.DescriptionTab, null));
+                }
+            }
+
+            if (crumbs.Count > 0)
+            {
+                crumbs[^1] = crumbs[^1] with { Navigate = null, };
+            }
+
+            return crumbs;
+        }
+    }
+
+    public IReadOnlyList<WorkspaceBreadcrumb> WorkspaceBreadcrumbChoices
+    {
+        get
+        {
+            return Browser.RegisteredWorkspaceNodes.Where(root => root.Available).Select(root => ScopeChoice(root, root)).ToArray();
+        }
+    }
+
+    private WorkspaceBreadcrumb[] CreateScopeChoices(WorkspaceRootNode root, IEnumerable<object> nodes)
+    {
+        return nodes.Select(item => ScopeChoice(root, item)).ToArray();
+    }
+
+    private WorkspaceBreadcrumb ScopeChoice(WorkspaceRootNode root, object scope)
+    {
+        var navigate = new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, scope, 0));
+        return scope switch
+        {
+            WorkspaceRootNode workspace => new(workspace.Name, navigate, MaterialIconKind.FolderOutline,
+                Children: () => ReadyChoicesAsync(ScopeChildren(root, workspace, workspace.Groups)), SearchText: workspace.Path),
+            WorkspaceProjectGroup group => new(group.Name, navigate, group.Icon, group.Avatar,
+                Children: () => ReadyChoicesAsync(ScopeChildren(root, group, group.Children)), SearchText: group.Tooltip),
+            WorkspaceProjectEntry entry => new(entry.DisplayName, navigate, entry.Icon, entry.Avatar,
+                Children: entry.Project is not null ? () => ReadyChoicesAsync(TabChoices(root, entry)) : null, SearchText: entry.Tooltip),
+            _ => throw new ArgumentException("Unknown workspace navigation item.", nameof(scope)),
+        };
+    }
+
+    private WorkspaceBreadcrumb[] ScopeChildren(WorkspaceRootNode root, object scope, IEnumerable<object> nodes)
+    {
+        return [IssueTabChoice(root, scope), .. CreateScopeChoices(root, nodes),];
+    }
+
+    private WorkspaceBreadcrumb[] TabChoices(WorkspaceRootNode root, object scope)
+    {
+        var last = scope is WorkspaceProjectEntry ? 4 : 3;
+        return [IssueTabChoice(root, scope), .. Enumerable.Range(1, last).Select(tab => new WorkspaceBreadcrumb(TabLabel(tab)!,
+            new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, scope, tab)))),];
+    }
+
+    private WorkspaceBreadcrumb IssueTabChoice(WorkspaceRootNode root, object scope)
+    {
+        return new(Localization.Issues.Tab, new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, scope, 0)),
+            MaterialIconKind.FormatListBulleted, Children: () => IssueChoicesAsync(root, scope));
+    }
+
+    private async Task<IReadOnlyList<WorkspaceBreadcrumb>> IssueNavigationChoicesAsync(WorkspaceRootNode root, object scope)
+    {
+        var issues = await IssueChoicesAsync(root, scope).ConfigureAwait(true);
+        return [new(Localization.Issues.Tab, new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, scope, 0)),
+            MaterialIconKind.FormatListBulleted), .. issues,];
+    }
+
+    private Task<IReadOnlyList<WorkspaceBreadcrumb>> IssueChoicesAsync(WorkspaceRootNode root, object scope)
+    {
+        var entries = scope switch
+        {
+            WorkspaceProjectEntry project => new[] { project, },
+            WorkspaceProjectGroup group => group.AllProjects,
+            _ => root.Groups.SelectMany(group => group.AllProjects),
+        };
+        var snapshots = entries.Where(entry => entry.Project is not null)
+            .Select(entry => (Entry: entry, Observation: entry.Project!, entry.DisplayName, entry.FullName, entry.RelativePath, entry.Icon))
+            .ToArray();
+        return Task.Run<IReadOnlyList<WorkspaceBreadcrumb>>(() => snapshots
+            .OrderByDescending(snapshot => snapshot.Observation.Issues.State == IssueSyncState.Fresh)
+            .ThenBy(snapshot => snapshot.RelativePath, StringComparer.Ordinal)
+            .SelectMany(snapshot => snapshot.Observation.Issues.Issues.Select(issue => (Project: snapshot, Issue: issue)))
+            .DistinctBy(item => (item.Issue.Issue.Url, item.Issue.Issue.Id)).Where(item => item.Issue.Issue.IsOpen)
+            .OrderByDescending(item => item.Issue.Issue.Number)
+            .Select(item =>
+            {
+                var title = $"#{item.Issue.Issue.Number} {item.Issue.Issue.Title}";
+                if (scope is not WorkspaceProjectEntry)
+                {
+                    title = $"{item.Project.DisplayName} · {title}";
+                }
+
+                return new WorkspaceBreadcrumb(title,
+                    new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, item.Project.Entry, 0, item.Issue)),
+                    item.Project.Icon, SearchText: $"{item.Project.FullName ?? item.Project.RelativePath} · {title}");
+            }).ToArray());
+    }
+
+    private static Task<IReadOnlyList<WorkspaceBreadcrumb>> ReadyChoicesAsync(IReadOnlyList<WorkspaceBreadcrumb> choices)
+    {
+        return Task.FromResult(choices);
+    }
+
+    private static string? TabLabel(int tab)
+    {
+        return tab switch
+        {
+            0 => Localization.Issues.Tab,
+            1 => Localization.Nav.Tasks,
+            2 => Localization.Nav.Reviews,
+            3 => Localization.ProjectSettings.Tab,
+            4 => Localization.Setup.Tab,
+            _ => null,
+        };
+    }
+}

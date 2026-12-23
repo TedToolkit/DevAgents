@@ -21,6 +21,11 @@
   "Menu": {
     "ToggleProjectNavigation": "Afficher/masquer la navigation des projets",
     "ToggleChat": "Afficher/masquer le chat",
+    "NavigateBack": "Précédent",
+    "NavigateForward": "Suivant",
+    "OpenLocation": "Ouvrir",
+    "NoMatchingItems": "Aucun résultat",
+    "LoadingItems": "Chargement…",
     "MainMenu": "Menu principal de DevAgents",
     "MainMenuName": "Menu principal",
     "WorkspaceMenuName": "Menu de l'espace de travail",
@@ -40,7 +45,7 @@
     "Tasks": "Tâches",
     "Reviews": "Revues",
     "Projects": "Projets",
-    "SearchProjectsPlaceholder": "Rechercher des groupes ou des projets",
+    "SearchProjectsPlaceholder": "Rechercher des espaces de travail, groupes ou projets",
     "DiscoverRepositories": "Découvrir des dépôts Git"
   },
   "References": {
@@ -77,6 +82,8 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "ApplicationChatTitle": "Discussion DevAgents",
+    "GroupChatTitle": "Discussion du groupe",
     "WorkspaceChatTitle": "Chat de l’espace de travail",
     "ProjectChatTitle": "Chat du projet",
     "IssueChatTitle": "Chat de l’Issue {{number}}",
@@ -223,6 +230,12 @@
     "InvalidError": "La préférence d'apparence sélectionnée n'est pas valide."
   },
   "Welcome": {
+    "ApplicationHome": "Accueil DevAgents",
+    "AddWorkspace": "Ajouter un espace de travail",
+    "RenameWorkspace": "Renommer l’espace de travail",
+    "WorkspaceName": "Nom de l’espace de travail",
+    "RemoveWorkspaceConfirmationTitle": "Retirer l’espace de travail ?",
+    "RemoveWorkspaceConfirmationMessage": "Retirer {{name}} ({{path}}) de DevAgents ? Son dossier, ses dépôts et les données de projet enregistrées seront conservés.",
     "RecentWorkspaces": "Espaces de travail récents",
     "RecentSubtitle": "Ouvrez un dossier pour découvrir ses projets Git.",
     "SearchPlaceholder": "Rechercher un espace de travail",
@@ -385,6 +398,9 @@
     "OpenOnGitLab": "Ouvrir sur GitLab"
   },
   "ProjectSettings": {
+    "Inherited": "Hérité",
+    "Custom": "Personnalisé",
+    "InheritFromParent": "Hériter du niveau supérieur",
     "Tab": "Paramètres",
     "Connection": "Connexion",
     "RepositoryDefaultBranch": "Branche par défaut du dépôt",

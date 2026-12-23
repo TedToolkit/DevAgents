@@ -22,7 +22,8 @@ internal sealed class IssueReferenceConverter : IMultiValueConverter
             return null;
         }
 
-        var managed = issues.FirstOrDefault(issue => issue.Source.Issue.Id == source.Issue.Id);
+        var managed = issues.FirstOrDefault(issue => issue.Source.Issue.Url == source.Issue.Url
+            && issue.Source.Issue.Id == source.Issue.Id);
         return managed?.Reference;
     }
 }

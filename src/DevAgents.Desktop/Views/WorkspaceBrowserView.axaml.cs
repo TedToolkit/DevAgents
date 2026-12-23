@@ -22,8 +22,6 @@ internal sealed partial class WorkspaceBrowserView : UserControl
     {
         InitializeComponent();
         PopupCoordinator.Register(ProjectConnectionPicker.Flyout);
-        PopupCoordinator.Register(PrepareMenuButton.Flyout);
-        PopupCoordinator.Register(IssueDetailPrepareMenuButton.Flyout);
     }
 
     internal static bool CanOpenIssueUrl(Uri? url, ProjectObservation? project)
@@ -82,6 +80,17 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         model.AddProjectConnectionCommand.Execute(null);
     }
 
+    private void InheritHeaderConnection(object? sender, RoutedEventArgs args)
+    {
+        ProjectConnectionPicker.Flyout?.Hide();
+        if (DataContext is not WorkspaceBrowserViewModel model)
+        {
+            return;
+        }
+
+        model.InheritScopeConnectionCommand.Execute(null);
+    }
+
     private async void OpenProjectRepository(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceBrowserViewModel { SelectedRepositoryUrl: { } url, }
@@ -126,16 +135,15 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         model.Search = IssueQuery.Toggle(model.Search, new(qualifier, value));
     }
 
-    private void OpenIssueTitle(object? sender, RoutedEventArgs args)
+    private async void OpenIssueTitle(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: ObservedIssue issue, })
         {
             return;
         }
 
-        model.SelectedIssue = issue;
-        model.OpenIssueDetailCommand.Execute(null);
         args.Handled = true;
+        await model.OpenScopeIssueAsync(issue).ConfigureAwait(true);
     }
 
     private void OpenTask(object? sender, RoutedEventArgs args)
@@ -160,7 +168,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
         var issue = (sender as Button)?.DataContext as ObservedIssue
             ?? (model.IsIssueDetailOpen ? model.IssueDetailSource : model.SelectedIssue);
-        if (issue?.Issue.Url is not { } url || !CanOpenIssueUrl(url, model.SelectedProject)
+        if (issue?.Issue.Url is not { } url || !CanOpenIssueUrl(url, model.IssueProject(issue))
             || TopLevel.GetTopLevel(this) is not { } top)
         {
             return;

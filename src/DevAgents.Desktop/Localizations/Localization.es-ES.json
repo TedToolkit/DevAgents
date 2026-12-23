@@ -21,6 +21,11 @@
   "Menu": {
     "ToggleProjectNavigation": "Alternar navegación de proyectos",
     "ToggleChat": "Alternar chat",
+    "NavigateBack": "Atrás",
+    "NavigateForward": "Adelante",
+    "OpenLocation": "Abrir",
+    "NoMatchingItems": "No hay coincidencias",
+    "LoadingItems": "Cargando…",
     "MainMenu": "Menú principal de DevAgents",
     "MainMenuName": "Menú principal",
     "WorkspaceMenuName": "Menú del espacio de trabajo",
@@ -40,7 +45,7 @@
     "Tasks": "Tareas",
     "Reviews": "Revisiones",
     "Projects": "Proyectos",
-    "SearchProjectsPlaceholder": "Buscar grupos o proyectos",
+    "SearchProjectsPlaceholder": "Buscar espacios de trabajo, grupos o proyectos",
     "DiscoverRepositories": "Detectar repositorios Git"
   },
   "References": {
@@ -77,6 +82,8 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "ApplicationChatTitle": "Chat de DevAgents",
+    "GroupChatTitle": "Chat del grupo",
     "WorkspaceChatTitle": "Chat del espacio de trabajo",
     "ProjectChatTitle": "Chat del proyecto",
     "IssueChatTitle": "Chat del Issue {{number}}",
@@ -223,6 +230,12 @@
     "InvalidError": "La preferencia de apariencia seleccionada no es válida."
   },
   "Welcome": {
+    "ApplicationHome": "Inicio de DevAgents",
+    "AddWorkspace": "Añadir espacio de trabajo",
+    "RenameWorkspace": "Cambiar nombre del espacio de trabajo",
+    "WorkspaceName": "Nombre del espacio de trabajo",
+    "RemoveWorkspaceConfirmationTitle": "¿Eliminar espacio de trabajo?",
+    "RemoveWorkspaceConfirmationMessage": "¿Eliminar {{name}} ({{path}}) de DevAgents? Se conservarán su carpeta, repositorios y datos de proyecto guardados.",
     "RecentWorkspaces": "Espacios de trabajo recientes",
     "RecentSubtitle": "Abre una carpeta para detectar sus proyectos Git.",
     "SearchPlaceholder": "Buscar un espacio de trabajo",
@@ -385,6 +398,9 @@
     "OpenOnGitLab": "Abrir en GitLab"
   },
   "ProjectSettings": {
+    "Inherited": "Heredado",
+    "Custom": "Personalizado",
+    "InheritFromParent": "Heredar del nivel superior",
     "Tab": "Configuración",
     "Connection": "Conexión",
     "RepositoryDefaultBranch": "Rama predeterminada del repositorio",

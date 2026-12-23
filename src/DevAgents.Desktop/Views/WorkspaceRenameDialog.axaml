@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DevAgents.Desktop.Views.WorkspaceRenameDialog"
+        Title="{DynamicResource Loc.Welcome.RenameWorkspace}" Width="420" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource PrototypePanelBrush}">
+    <Window.Styles>
+        <StyleInclude Source="avares://DevAgents.Desktop/Styles/WorkspaceShellStyles.axaml" />
+    </Window.Styles>
+    <StackPanel Margin="22" Spacing="14">
+        <TextBlock Text="{DynamicResource Loc.Welcome.WorkspaceName}" FontWeight="SemiBold" />
+        <TextBox x:Name="WorkspaceNameInput" TextChanged="NameChanged" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Classes="danger" Content="{DynamicResource Loc.Connection.CancelEditor}" IsCancel="True" Click="CancelClicked" />
+            <Button x:Name="RenameButton" Classes="primary" Content="{DynamicResource Loc.Welcome.RenameWorkspace}" IsDefault="True" Click="RenameClicked" />
+        </StackPanel>
+    </StackPanel>
+</Window>

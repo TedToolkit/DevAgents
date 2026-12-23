@@ -21,6 +21,11 @@
   "Menu": {
     "ToggleProjectNavigation": "Переключить навигацию по проектам",
     "ToggleChat": "Показать или скрыть чат",
+    "NavigateBack": "Назад",
+    "NavigateForward": "Вперёд",
+    "OpenLocation": "Открыть",
+    "NoMatchingItems": "Нет совпадений",
+    "LoadingItems": "Загрузка…",
     "MainMenu": "Главное меню DevAgents",
     "MainMenuName": "Главное меню",
     "WorkspaceMenuName": "Меню рабочей области",
@@ -40,7 +45,7 @@
     "Tasks": "Задачи",
     "Reviews": "Проверки",
     "Projects": "Проекты",
-    "SearchProjectsPlaceholder": "Поиск групп или проектов",
+    "SearchProjectsPlaceholder": "Поиск рабочих областей, групп или проектов",
     "DiscoverRepositories": "Найти Git-репозитории"
   },
   "References": {
@@ -77,6 +82,8 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "ApplicationChatTitle": "Чат DevAgents",
+    "GroupChatTitle": "Чат группы",
     "WorkspaceChatTitle": "Чат рабочего пространства",
     "ProjectChatTitle": "Чат проекта",
     "IssueChatTitle": "Чат Issue {{number}}",
@@ -223,6 +230,12 @@
     "InvalidError": "Выбранный параметр оформления недействителен."
   },
   "Welcome": {
+    "ApplicationHome": "Главная DevAgents",
+    "AddWorkspace": "Добавить рабочую область",
+    "RenameWorkspace": "Переименовать рабочую область",
+    "WorkspaceName": "Название рабочей области",
+    "RemoveWorkspaceConfirmationTitle": "Удалить рабочую область?",
+    "RemoveWorkspaceConfirmationMessage": "Удалить {{name}} ({{path}}) из DevAgents? Папка, репозитории и сохранённые данные проектов будут сохранены.",
     "RecentWorkspaces": "Недавние рабочие области",
     "RecentSubtitle": "Откройте папку для обнаружения Git-проектов.",
     "SearchPlaceholder": "Найти рабочую область",
@@ -385,6 +398,9 @@
     "OpenOnGitLab": "Открыть в GitLab"
   },
   "ProjectSettings": {
+    "Inherited": "Унаследовано",
+    "Custom": "Пользовательское",
+    "InheritFromParent": "Наследовать от родительского уровня",
     "Tab": "Настройки",
     "Connection": "Подключение",
     "RepositoryDefaultBranch": "Ветка репозитория по умолчанию",

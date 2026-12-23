@@ -38,6 +38,25 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    internal AggregateChatScope? AggregateChatContext
+    {
+        get
+        {
+            if (IsAtRoot)
+            {
+                return new();
+            }
+
+            if (SelectedEntry is not null || RootDirectory is null)
+            {
+                return null;
+            }
+
+            return SelectedGroup is { } group ? new(RootDirectory, group.Provider, group.Server,
+                group.IsLocal ? "local" : group.NamespacePath) : new(RootDirectory);
+        }
+    }
+
     internal ChatContext? WorkspaceChatContext
     {
         get
@@ -103,6 +122,12 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(PreparationSelectionText))]
     public partial IReadOnlyList<ObservedIssue> PreparationSelection { get; set; } = [];
 
+    [ObservableProperty]
+    public partial bool QueuePreparedTasks { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<SplitActionChoice> PreparationChoices { get; set; } = [];
+
     public string PreparationSelectionText
     {
         get
@@ -113,8 +138,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     public void SetIssueChecked(ObservedIssue issue, bool isChecked)
     {
-        var remaining = PreparationSelection.Where(item => item.Reference != issue.Reference);
-        PreparationSelection = isChecked && VisibleIssues.Any(item => item.Reference == issue.Reference)
+        var remaining = PreparationSelection.Where(item => IssueIdentity(item) != IssueIdentity(issue));
+        PreparationSelection = isChecked && VisibleIssues.Any(item => IssueIdentity(item) == IssueIdentity(issue))
             ? remaining.Append(issue).ToArray() : remaining.ToArray();
     }
 
@@ -145,15 +170,24 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
     public partial string TaskSearch { get; set; } = "";
 
+    partial void OnTaskSearchChanged(string value)
+    {
+        RefreshAggregateTaskFilter();
+    }
+
     public IReadOnlyList<TaskOverview> VisibleProjectTasks
     {
         get
         {
-            return string.IsNullOrWhiteSpace(TaskSearch) ? ProjectTasks : ProjectTasks.Where(item =>
-                item.Task.Reference.Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)
-                || item.Task.Current.Title.Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)
+            return string.IsNullOrWhiteSpace(TaskSearch) ? ProjectTasks : ProjectTasks.Where(item => MatchesTask(item.Task, TaskSearch)
                 || TaskStatusText(item.Status).Contains(TaskSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
         }
+    }
+
+    private static bool MatchesTask(PreparedTask task, string query)
+    {
+        return task.Reference.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || task.Current.Title.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
     public IReadOnlyList<TaskPreparationItem> VisiblePreparationRequests
@@ -180,8 +214,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && HasConnectedProject
-                && SelectedProject?.IsStartupPreview == false && PreparationSelection.Count > 0;
+            return _taskService is not null && !_switching && !TaskBusy && PreparationSelection.Count > 0
+                && (IsAggregateScope || (HasConnectedProject && SelectedProject?.IsStartupPreview == false));
         }
     }
 
@@ -359,6 +393,19 @@ internal sealed partial class WorkspaceBrowserViewModel
 
 #pragma warning disable RCS1231 // Generated command signatures require value parameters.
     [RelayCommand]
+    private Task PrepareCurrentActionAsync(CancellationToken cancellationToken)
+    {
+        return CanPrepareIssues ? PrepareSelectedAsync(QueuePreparedTasks, PreparationSelection, cancellationToken) : Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private Task PrepareCurrentDetailActionAsync(CancellationToken cancellationToken)
+    {
+        return CanPrepareDetailIssue && IssueDetailSource is { } source
+            ? PrepareSelectedAsync(QueuePreparedTasks, [source,], cancellationToken) : Task.CompletedTask;
+    }
+
+    [RelayCommand]
     private Task PrepareOnlyAsync(CancellationToken cancellationToken)
     {
         return PrepareSelectedAsync(false, PreparationSelection, cancellationToken);
@@ -420,7 +467,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private async Task PrepareSelectedAsync(bool queue, IReadOnlyList<ObservedIssue> selected, CancellationToken cancellationToken)
     {
-        if (_taskService is null || SelectedProject is not { } project || TaskBusy || selected.Count == 0)
+        if (_taskService is null || TaskBusy || selected.Count == 0)
         {
             return;
         }
@@ -428,6 +475,17 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (selected.Any(item => !item.Issue.IsOpen))
         {
             PreparationMessage = Localization.Tasks.PrepareOpenIssues;
+            return;
+        }
+
+        if (IsAggregateScope)
+        {
+            await PrepareAggregateIssuesAsync(queue, selected, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
+        if (SelectedProject is not { } project)
+        {
             return;
         }
 
@@ -474,6 +532,63 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    private async Task PrepareAggregateIssuesAsync(bool queue, IReadOnlyList<ObservedIssue> selected,
+        CancellationToken cancellationToken)
+    {
+        var scope = CurrentSettingsScope();
+        var owners = selected.GroupBy(issue => _issueOwners.GetValueOrDefault(IssueIdentity(issue))).ToArray();
+        if (_taskService is null || owners.Any(batch => batch.Key?.Entry.Project is null))
+        {
+            PreparationMessage = Localization.Tasks.PrepareRefreshIssues;
+            return;
+        }
+
+        var batches = owners.Select(batch => (Root: batch.Key!.Root.Path, batch.Key.Path,
+            batch.Key.Registration, Issues: batch.Select(issue => issue.Reference).ToArray())).ToArray();
+        TaskBusy = true;
+        PreparationMessage = Localization.Tasks.PreparingMessage;
+        var messages = new List<string>(batches.Length);
+        try
+        {
+            foreach (var batch in batches)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    var result = await _taskService.PrepareInWorkspaceAsync(batch.Root, batch.Registration.ProjectStateId,
+                        batch.Registration.Identity, batch.Issues, queue, cancellationToken)
+                        .ConfigureAwait(true);
+                    messages.Add($"{batch.Path}: {PreparationStatusText(result.Status)} · "
+                        + $"{result.TaskIds.Count} {Localization.Tasks.CountLabel}");
+                }
+                catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
+                    or ArgumentException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    messages.Add($"{batch.Path}: {exception.Message}");
+                }
+
+                if (CurrentSettingsScope() == scope)
+                {
+                    PreparationMessage = string.Join(Environment.NewLine, messages);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Completed project preparations remain visible after cancellation.
+        }
+        finally
+        {
+            TaskBusy = false;
+            foreach (var node in WorkspaceNodes.Where(node => batches.Any(batch => SameWorkspacePath(batch.Root, node.Path))))
+            {
+                node.LastSynchronized = null;
+            }
+
+            RequestCatalogRefresh();
+        }
+    }
+
     private bool SamePresentationScope(string? root, RepositoryIdentity project)
     {
         return RootDirectory == root && SelectedProject?.Registration.Identity == project;
@@ -490,7 +605,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         try
         {
-            var result = await _taskService.ReadAsync(project.Registration.Identity, CancellationToken.None).ConfigureAwait(true);
+            var result = await Task.Run(() => _taskService.ReadAsync(project.Registration.Identity, CancellationToken.None))
+                .ConfigureAwait(true);
             if (generation != _taskReadGeneration)
             {
                 return;
@@ -530,6 +646,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void RefreshTaskLocalization()
     {
+        PreparationChoices = [new(Localization.Tasks.PrepareAndQueue, true), new(Localization.Tasks.PrepareOnly, false),];
         OnPropertyChanged(nameof(PreparationSelectionText));
         RestoreTaskSelection(ProjectTasks.ToArray(), PreparationRequests.ToArray());
         OnPropertyChanged(nameof(TaskDetail));

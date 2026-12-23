@@ -5,11 +5,11 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Services;
@@ -43,7 +43,18 @@ internal static partial class WorkspaceNavigationBuilder
 
     public static Uri? GetRepositoryUrl(WorkspaceProjectEntry? entry)
     {
-        if (entry?.FullName is not { } fullName)
+        return entry?.FullName is { } fullName ? GetRepositoryUrl(entry, fullName) : null;
+    }
+
+    public static Uri? GetGroupUrl(WorkspaceProjectGroup? group)
+    {
+        return group is { IsLocal: false, } ? group.AllProjects.Select(entry => GetRepositoryUrl(entry, group.NamespacePath))
+            .FirstOrDefault(url => url is not null) : null;
+    }
+
+    private static Uri? GetRepositoryUrl(WorkspaceProjectEntry entry, string fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
         {
             return null;
         }
@@ -130,6 +141,17 @@ internal static partial class WorkspaceNavigationBuilder
         return result;
     }
 
+    public static IReadOnlyList<WorkspaceProjectGroup> BuildGroups(IReadOnlyList<GitCheckout> checkouts,
+        IReadOnlyList<ProjectObservation> projects)
+    {
+        var byPath = projects.ToDictionary(project => project.Registration.CheckoutPath, StringComparer.Ordinal);
+        var entries = checkouts.Select(checkout => CreateEntry(checkout, byPath.GetValueOrDefault(checkout.RelativePath))).ToList();
+        var included = entries.Where(entry => entry.Project is not null).Select(entry => entry.Project!.Registration.Identity).ToHashSet();
+        entries.AddRange(projects.Where(project => !included.Contains(project.Registration.Identity))
+            .Select(project => CreateEntry(null, project)));
+        return BuildGroups(entries);
+    }
+
     public static WorkspaceProjectGroup? FindOwnerGroup(IReadOnlyList<WorkspaceProjectGroup> roots, WorkspaceProjectEntry entry)
     {
         return roots.SelectMany(group => group.AllGroups)
@@ -159,21 +181,146 @@ internal static partial class WorkspaceNavigationBuilder
             && existing.Zip(candidate).All(pair => pair.First.HasSameStructure(pair.Second));
     }
 
-    public static void UpdateObservations(IReadOnlyList<WorkspaceProjectGroup> existing,
-        IReadOnlyList<WorkspaceProjectGroup> candidate)
+    public static bool UpdateObservations(IReadOnlyList<WorkspaceProjectGroup> existing, IReadOnlyList<GitCheckout> checkouts,
+        IReadOnlyList<ProjectObservation> projects, bool preserveUnobserved = false)
     {
-        var updates = candidate.SelectMany(group => group.AllProjects)
-            .ToDictionary(entry => entry.RelativePath, StringComparer.Ordinal);
-        foreach (var entry in existing.SelectMany(group => group.AllProjects))
+        var byPath = projects.ToDictionary(project => project.Registration.CheckoutPath, StringComparer.Ordinal);
+        var checkoutPaths = checkouts.ToDictionary(checkout => checkout.RelativePath, StringComparer.Ordinal);
+        var changed = false;
+        foreach (var group in existing)
         {
-            if (updates.TryGetValue(entry.RelativePath, out var updated))
+            UpdateGroupObservations(group, checkoutPaths, byPath, preserveUnobserved, ref changed);
+        }
+
+        return changed;
+    }
+
+    private static bool UpdateGroupObservations(WorkspaceProjectGroup group, IReadOnlyDictionary<string, GitCheckout> checkouts,
+        IReadOnlyDictionary<string, ProjectObservation> projects, bool preserveUnobserved, ref bool changed)
+    {
+        var avatarInputsChanged = false;
+        foreach (var entry in group.Projects)
+        {
+            var checkout = checkouts.GetValueOrDefault(entry.RelativePath) ?? (preserveUnobserved ? entry.Checkout : null);
+            var project = projects.GetValueOrDefault(entry.RelativePath) ?? (preserveUnobserved ? entry.Project : null);
+            avatarInputsChanged |= !ReferenceEquals(entry.Project?.Presentation?.GroupAvatars, project?.Presentation?.GroupAvatars);
+            entry.UpdateObservation(checkout, project);
+        }
+
+        foreach (var subgroup in group.Subgroups)
+        {
+            avatarInputsChanged |= UpdateGroupObservations(subgroup, checkouts, projects, preserveUnobserved, ref changed);
+        }
+
+        if (avatarInputsChanged)
+        {
+            changed |= group.RefreshPresentation();
+        }
+
+        return avatarInputsChanged;
+    }
+
+    public static IReadOnlyList<WorkspaceProjectGroup> RetainDiscoveredGroups(IReadOnlyList<WorkspaceProjectGroup> previous,
+        IReadOnlyList<WorkspaceProjectGroup> incoming)
+    {
+        var discovered = incoming.SelectMany(group => group.AllProjects).ToDictionary(entry => entry.RelativePath, StringComparer.Ordinal);
+        var priorPaths = previous.SelectMany(group => group.AllProjects).ToDictionary(entry => entry.RelativePath, StringComparer.Ordinal);
+        if (priorPaths.Keys.All(discovered.ContainsKey) && !discovered.Values.Any(entry => entry.Project is null
+                && priorPaths.GetValueOrDefault(entry.RelativePath)?.Project is not null))
+        {
+            return incoming;
+        }
+
+        var retained = priorPaths.Values.Where(entry => !discovered.ContainsKey(entry.RelativePath));
+        var combined = discovered.Values.Concat(retained).Select(entry =>
+        {
+            if (discovered.ContainsKey(entry.RelativePath) && entry.Project is not null)
             {
-                entry.UpdateObservation(updated.Checkout, updated.Project);
+                return entry;
+            }
+
+            var previousProject = priorPaths.GetValueOrDefault(entry.RelativePath)?.Project;
+            var preview = previousProject is { } project ? project with
+            {
+                IsStartupPreview = true,
+                Issues = project.Issues.State == IssueSyncState.Fresh
+                    ? project.Issues with { State = IssueSyncState.Stale, } : project.Issues,
+            } : null;
+            return CreateEntry(entry.Checkout, preview);
+        });
+        return BuildGroups(combined.ToArray());
+    }
+
+    public static IReadOnlyList<WorkspaceProjectGroup> MergeGroups(IReadOnlyList<WorkspaceProjectGroup> existing,
+        IReadOnlyList<WorkspaceProjectGroup> incoming)
+    {
+        var byKey = existing.ToDictionary(group => group.Key, StringComparer.OrdinalIgnoreCase);
+        return incoming.Select(group =>
+        {
+            if (!byKey.TryGetValue(group.Key, out var current))
+            {
+                foreach (var descendant in group.AllGroups)
+                {
+                    descendant.RefreshPresentation();
+                }
+
+                return group;
+            }
+
+            var projects = current.Projects.ToDictionary(project => project.RelativePath, StringComparer.Ordinal);
+            var updated = group.Projects.Select(project =>
+            {
+                if (!projects.TryGetValue(project.RelativePath, out var previous))
+                {
+                    return project;
+                }
+
+                previous.UpdateFrom(project);
+                return previous;
+            }).ToArray();
+            current.UpdateName(group.Name);
+            current.UpdateChildren(MergeGroups(current.Subgroups, group.Subgroups), updated);
+            return current;
+        }).ToArray();
+    }
+
+    public static void Reconcile<T>(ObservableCollection<T> current, IReadOnlyList<T> desired)
+    {
+        if (current.SequenceEqual(desired))
+        {
+            return;
+        }
+
+        var desiredItems = desired.ToHashSet();
+        for (var index = current.Count - 1; index >= 0; index--)
+        {
+            if (!desiredItems.Contains(current[index]))
+            {
+                current.RemoveAt(index);
+            }
+        }
+
+        for (var index = 0; index < desired.Count; index++)
+        {
+            if (index < current.Count && EqualityComparer<T>.Default.Equals(current[index], desired[index]))
+            {
+                continue;
+            }
+
+            var existingIndex = current.IndexOf(desired[index]);
+            if (existingIndex < 0)
+            {
+                current.Insert(index, desired[index]);
+            }
+            else if (existingIndex != index)
+            {
+                current.Move(existingIndex, index);
             }
         }
     }
 
-    public static IReadOnlyList<WorkspaceProjectGroup> FilterGroups(IReadOnlyList<WorkspaceProjectGroup> roots, string? query)
+    public static IReadOnlyList<WorkspaceProjectGroup> FilterGroups(IReadOnlyList<WorkspaceProjectGroup> roots, string? query,
+        IReadOnlyList<WorkspaceProjectGroup>? previous = null)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -181,10 +328,11 @@ internal static partial class WorkspaceNavigationBuilder
         }
 
         var trimmed = query.Trim();
-        return roots.Select(root => FilterGroup(root, trimmed)).OfType<WorkspaceProjectGroup>().ToArray();
+        return roots.Select(root => FilterGroup(root, trimmed, previous?.FirstOrDefault(group => group.Key == root.Key)))
+            .OfType<WorkspaceProjectGroup>().ToArray();
     }
 
-    private static WorkspaceProjectGroup? FilterGroup(WorkspaceProjectGroup group, string query)
+    private static WorkspaceProjectGroup? FilterGroup(WorkspaceProjectGroup group, string query, WorkspaceProjectGroup? previous)
     {
         if (ContainsQuery(group.Name, query) || ContainsQuery(group.NamespacePath, query)
             || ContainsQuery(group.DisplayPath, query))
@@ -192,15 +340,29 @@ internal static partial class WorkspaceNavigationBuilder
             return group;
         }
 
-        var subgroups = group.Subgroups.Select(subgroup => FilterGroup(subgroup, query))
+        var subgroups = group.Subgroups.Select(subgroup => FilterGroup(subgroup, query,
+                previous?.Subgroups.FirstOrDefault(child => child.Key == subgroup.Key)))
             .OfType<WorkspaceProjectGroup>().ToArray();
         var projects = group.Projects
             .Where(project => ContainsQuery(project.DisplayName, query) || ContainsQuery(project.Name, query)
                 || ContainsQuery(project.RelativePath, query) || ContainsQuery(project.FullName, query))
             .ToArray();
-        return subgroups.Length == 0 && projects.Length == 0
-            ? null
-            : new(group.Key, group.Name, group.Provider, group.Server, group.NamespacePath, group.IsLocal, subgroups, projects);
+        if (subgroups.Length == 0 && projects.Length == 0)
+        {
+            return null;
+        }
+
+        if (previous is not null && !ReferenceEquals(group, previous))
+        {
+            previous.UpdateName(group.Name);
+            previous.UpdateChildren(subgroups, projects);
+            return previous;
+        }
+
+        var filtered = new WorkspaceProjectGroup(group.Key, group.Name, group.Provider, group.Server, group.NamespacePath, group.IsLocal,
+            subgroups, projects);
+        filtered.RefreshPresentation();
+        return filtered;
     }
 
     private static bool ContainsQuery(string? value, string query)
@@ -247,17 +409,17 @@ internal static partial class WorkspaceNavigationBuilder
     {
         if (project is not null)
         {
-            var host = project.Registration.Identity.ApiBaseUri.Host;
-            if (provider == RepositoryPlatform.GitHub && string.Equals(host, "api.github.com", StringComparison.OrdinalIgnoreCase))
-            {
-                return "github.com";
-            }
-
-            return CultureInfo.InvariantCulture.TextInfo.ToLower(host);
+            var identity = project.Registration.Identity;
+            return RepositoryIdentity.ServerLabel(identity.Provider, identity.ApiBaseUri);
         }
 
         if (!string.IsNullOrWhiteSpace(remote?.Address))
         {
+            if (Uri.TryCreate(remote.Address, UriKind.Absolute, out var remoteUri) && remoteUri.Scheme is "http" or "https")
+            {
+                return remoteUri.Authority;
+            }
+
             var parsedHost = ExtractHost(remote.Address);
             if (!string.IsNullOrWhiteSpace(parsedHost))
             {

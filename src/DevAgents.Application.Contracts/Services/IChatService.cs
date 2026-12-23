@@ -11,6 +11,12 @@ namespace DevAgents.Application.Contracts.Services;
 
 public interface IChatService
 {
+    Task<AggregateChatSnapshot> ReadAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken);
+
+    Task<AggregateChatSnapshot> SendAggregateAsync(AggregateChatScope scope, string text, CancellationToken cancellationToken);
+
+    Task<AggregateChatSnapshot> ClearAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken);
+
     Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken);
 
     Task<ChatSnapshot> ClearAsync(ChatContext context, CancellationToken cancellationToken);

@@ -17,6 +17,24 @@ namespace DevAgents.Tests;
 internal sealed class IssueSearchTests
 {
     [Test]
+    public async Task ProjectPathFiltersSelectMultipleOwningProjectsAsync()
+    {
+        var first = new NativeIssue(1, 1, "First", null, new("https://github.com/group/one/issues/1"),
+            "open", null, [], [], null, DateTimeOffset.UnixEpoch);
+        var second = first with { Id = 2, Title = "Second", Url = new("https://github.com/group/two/issues/1"), };
+        ObservedIssue[] issues = [new(first, "first", false), new(second, "second", false),];
+        string ProjectPath(ObservedIssue issue)
+        {
+            return issue.Issue.Id == 1 ? "group/one" : "group/two";
+        }
+
+        await Assert.That(IssueSearch.Apply(issues, [], "project:group/two", null, ProjectPath).Single().Issue.Id).IsEqualTo(2);
+        await Assert.That(IssueSearch.Apply(issues, [], "project:group/one project:group/two", null, ProjectPath).Count).IsEqualTo(2);
+        await Assert.That(IssueSearch.Apply(issues, [], "project:group/one project:group/two -project:group/one", null, ProjectPath)
+            .Single().Issue.Id).IsEqualTo(2);
+    }
+
+    [Test]
     public async Task CombinesTextLabelsTypesAndAccountQualifiersAsync()
     {
         var issue = new NativeIssue(91, 8, "Fix shared pipeline", "Build details", new("https://github.com/owner/repo/issues/8"),

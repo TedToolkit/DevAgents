@@ -19,7 +19,7 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Infrastructure.Chat;
 
 [Singleton<IChatProjectStore>]
-public sealed class ChatProjectStore : IChatProjectStore
+public sealed partial class ChatProjectStore : IChatProjectStore
 {
     private readonly string _root;
 

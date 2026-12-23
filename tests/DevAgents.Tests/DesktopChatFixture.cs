@@ -32,6 +32,28 @@ internal sealed class DesktopChatFixture : IChatService
 
     public bool? Approved { get; private set; }
 
+    public AggregateChatScope? SentDiscussionScope { get; private set; }
+
+    private IReadOnlyList<ChatMessage> AggregateMessages { get; set; } = [];
+
+    public Task<AggregateChatSnapshot> ReadAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new AggregateChatSnapshot(scope, AggregateMessages, [], false));
+    }
+
+    public Task<AggregateChatSnapshot> SendAggregateAsync(AggregateChatScope scope, string text, CancellationToken cancellationToken)
+    {
+        SentDiscussionScope = scope;
+        AggregateMessages = [.. AggregateMessages, new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", text),];
+        return ReadAggregateAsync(scope, cancellationToken);
+    }
+
+    public Task<AggregateChatSnapshot> ClearAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken)
+    {
+        AggregateMessages = [];
+        return ReadAggregateAsync(scope, cancellationToken);
+    }
+
     public Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
     {
         if (ReadFailure is { } failure)

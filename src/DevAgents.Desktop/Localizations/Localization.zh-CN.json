@@ -21,6 +21,11 @@
   "Menu": {
     "ToggleProjectNavigation": "切换项目导航",
     "ToggleChat": "切换聊天面板",
+    "NavigateBack": "后退",
+    "NavigateForward": "前进",
+    "OpenLocation": "打开",
+    "NoMatchingItems": "没有匹配的项目",
+    "LoadingItems": "正在加载…",
     "MainMenu": "DevAgents 主菜单",
     "MainMenuName": "主菜单",
     "WorkspaceMenuName": "工作区菜单",
@@ -40,7 +45,7 @@
     "Tasks": "任务",
     "Reviews": "代码审查",
     "Projects": "项目",
-    "SearchProjectsPlaceholder": "搜索分组或项目",
+    "SearchProjectsPlaceholder": "搜索工作区、分组或项目",
     "DiscoverRepositories": "发现 Git 仓库"
   },
   "References": {
@@ -77,6 +82,8 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "ApplicationChatTitle": "DevAgents 对话",
+    "GroupChatTitle": "分组对话",
     "WorkspaceChatTitle": "工作区聊天",
     "ProjectChatTitle": "项目聊天",
     "IssueChatTitle": "Issue {{number}} 聊天",
@@ -223,6 +230,12 @@
     "InvalidError": "所选的外观偏好无效。"
   },
   "Welcome": {
+    "ApplicationHome": "DevAgents 主页",
+    "AddWorkspace": "添加工作区",
+    "RenameWorkspace": "重命名工作区",
+    "WorkspaceName": "工作区名称",
+    "RemoveWorkspaceConfirmationTitle": "移除工作区？",
+    "RemoveWorkspaceConfirmationMessage": "从 DevAgents 中移除 {{name}}（{{path}}）？其文件夹、仓库及已保存的项目数据将保留。",
     "RecentWorkspaces": "最近的工作区",
     "RecentSubtitle": "打开文件夹以发现其中的 Git 项目。",
     "SearchPlaceholder": "搜索工作区",
@@ -385,6 +398,9 @@
     "OpenOnGitLab": "在 GitLab 上打开"
   },
   "ProjectSettings": {
+    "Inherited": "继承",
+    "Custom": "自定义",
+    "InheritFromParent": "继承上级设置",
     "Tab": "设置",
     "Connection": "连接",
     "RepositoryDefaultBranch": "仓库默认分支",

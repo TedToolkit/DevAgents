@@ -113,7 +113,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
-        CloseIssueDetail();
+        ResetIssueDetail();
         SelectedPreparation = null;
         TaskSearch = "";
         SelectedProjectTab = 1;

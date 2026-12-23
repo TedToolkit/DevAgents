@@ -21,6 +21,11 @@
   "Menu": {
     "ToggleProjectNavigation": "Projectnavigatie in-/uitschakelen",
     "ToggleChat": "Chat in-/uitschakelen",
+    "NavigateBack": "Vorige",
+    "NavigateForward": "Volgende",
+    "OpenLocation": "Openen",
+    "NoMatchingItems": "Geen resultaten",
+    "LoadingItems": "Laden…",
     "MainMenu": "Hoofdmenu van DevAgents",
     "MainMenuName": "Hoofdmenu",
     "WorkspaceMenuName": "Werkruimtemenu",
@@ -40,7 +45,7 @@
     "Tasks": "Taken",
     "Reviews": "Beoordelingen",
     "Projects": "Projecten",
-    "SearchProjectsPlaceholder": "Groepen of projecten zoeken",
+    "SearchProjectsPlaceholder": "Werkruimten, groepen of projecten zoeken",
     "DiscoverRepositories": "Git-repository's detecteren"
   },
   "References": {
@@ -77,6 +82,8 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "ApplicationChatTitle": "DevAgents-chat",
+    "GroupChatTitle": "Groepschat",
     "WorkspaceChatTitle": "Werkruimtechat",
     "ProjectChatTitle": "Projectchat",
     "IssueChatTitle": "Issue {{number}}-chat",
@@ -223,6 +230,12 @@
     "InvalidError": "De geselecteerde weergavevoorkeur is ongeldig."
   },
   "Welcome": {
+    "ApplicationHome": "DevAgents-startpagina",
+    "AddWorkspace": "Werkruimte toevoegen",
+    "RenameWorkspace": "Werkruimte hernoemen",
+    "WorkspaceName": "Naam werkruimte",
+    "RemoveWorkspaceConfirmationTitle": "Werkruimte verwijderen?",
+    "RemoveWorkspaceConfirmationMessage": "{{name}} ({{path}}) uit DevAgents verwijderen? De map, repositories en opgeslagen projectgegevens blijven behouden.",
     "RecentWorkspaces": "Recente werkruimten",
     "RecentSubtitle": "Open een map om Git-projecten te detecteren.",
     "SearchPlaceholder": "Werkruimte zoeken",
@@ -385,6 +398,9 @@
     "OpenOnGitLab": "Openen op GitLab"
   },
   "ProjectSettings": {
+    "Inherited": "Overgenomen",
+    "Custom": "Aangepast",
+    "InheritFromParent": "Overnemen van bovenliggend niveau",
     "Tab": "Instellingen",
     "Connection": "Verbinding",
     "RepositoryDefaultBranch": "Standaardbranch van repository",

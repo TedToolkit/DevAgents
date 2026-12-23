@@ -21,6 +21,11 @@
   "Menu": {
     "ToggleProjectNavigation": "Toggle project navigation",
     "ToggleChat": "Toggle Chat",
+    "NavigateBack": "Back",
+    "NavigateForward": "Forward",
+    "OpenLocation": "Open",
+    "NoMatchingItems": "No matching items",
+    "LoadingItems": "Loading…",
     "MainMenu": "DevAgents main menu",
     "MainMenuName": "Main menu",
     "WorkspaceMenuName": "Workspace menu",
@@ -40,7 +45,7 @@
     "Tasks": "Tasks",
     "Reviews": "Reviews",
     "Projects": "Projects",
-    "SearchProjectsPlaceholder": "Search groups or projects",
+    "SearchProjectsPlaceholder": "Search workspaces, groups or projects",
     "DiscoverRepositories": "Discover Git repositories"
   },
   "References": {
@@ -77,6 +82,8 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "ApplicationChatTitle": "DevAgents Chat",
+    "GroupChatTitle": "Group Chat",
     "WorkspaceChatTitle": "Workspace Chat",
     "ProjectChatTitle": "Project Chat",
     "IssueChatTitle": "Issue {{number}} Chat",
@@ -223,6 +230,12 @@
     "InvalidError": "The selected appearance preference is invalid."
   },
   "Welcome": {
+    "ApplicationHome": "DevAgents home",
+    "AddWorkspace": "Add workspace",
+    "RenameWorkspace": "Rename workspace",
+    "WorkspaceName": "Workspace name",
+    "RemoveWorkspaceConfirmationTitle": "Remove workspace?",
+    "RemoveWorkspaceConfirmationMessage": "Remove {{name}} ({{path}}) from DevAgents? Its folder, repositories and saved project data will be preserved.",
     "RecentWorkspaces": "Recent workspaces",
     "RecentSubtitle": "Open a folder to discover its Git projects.",
     "SearchPlaceholder": "Find a workspace",
@@ -385,6 +398,9 @@
     "OpenOnGitLab": "Open on GitLab"
   },
   "ProjectSettings": {
+    "Inherited": "Inherited",
+    "Custom": "Custom",
+    "InheritFromParent": "Inherit from parent",
     "Tab": "Settings",
     "Connection": "Connection",
     "RepositoryDefaultBranch": "Repository default branch",

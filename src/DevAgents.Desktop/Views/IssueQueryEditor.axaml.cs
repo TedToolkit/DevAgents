@@ -27,6 +27,7 @@ internal sealed partial class IssueQueryEditor : UserControl
     {
         InitializeComponent();
         PopupCoordinator.Register(IssueMoreFilters.Flyout);
+        PopupCoordinator.RegisterInline(IssueSearchBox, QuerySuggestions);
         IssueSearchBox.AddHandler(KeyDownEvent, QueryKeyDown, RoutingStrategies.Tunnel);
     }
 

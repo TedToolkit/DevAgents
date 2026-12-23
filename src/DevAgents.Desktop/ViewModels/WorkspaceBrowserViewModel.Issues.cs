@@ -147,7 +147,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _managedIssueService is not null && DetailIssue is not null && !IssueAnalysisBusy && !TaskBusy
+            return _managedIssueService is not null && !_switching && DetailIssue is not null && !IssueAnalysisBusy && !TaskBusy
                 && SelectedProject?.Issues.State == IssueSyncState.Fresh;
         }
     }
@@ -156,7 +156,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && !IssueAnalysisBusy
+            return _taskService is not null && !_switching && !TaskBusy && !IssueAnalysisBusy
                 && (ViewedIssueDefinition is null || ViewedIssueDefinition.Version == DetailIssue?.Current?.Version)
                 && IssueDetailSource is { Issue.State: "open", } source && SelectedProject?.Issues.State == IssueSyncState.Fresh
                 && SelectedProject.Issues.Issues.Any(issue => issue.Reference == source.Reference && issue.Issue.State == "open");
@@ -322,6 +322,12 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private void CloseIssueDetail()
     {
+        ResetIssueDetail();
+        RecordNavigation();
+    }
+
+    private void ResetIssueDetail()
+    {
         AnalyzeIssueDefinitionCommand.Cancel();
         _detailNativeId = null;
         IsIssueDetailOpen = false;
@@ -416,6 +422,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         IssueAnalysisGuidance = "";
         UpdateIssueDetail(true);
         IsIssueDetailOpen = true;
+        RecordNavigation();
     }
 
     private async Task LoadManagedIssueDataAsync()
@@ -432,7 +439,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var stateId = project.Registration.ProjectStateId;
         try
         {
-            var issues = await _managedIssueService.ReadAsync(identity, CancellationToken.None).ConfigureAwait(true);
+            var issues = await Task.Run(() => _managedIssueService.ReadAsync(identity, CancellationToken.None)).ConfigureAwait(true);
             if (generation != _issueReadGeneration || !SamePresentationScope(root, identity)
                 || SelectedProject?.Registration.ProjectStateId != stateId)
             {
@@ -480,7 +487,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         ++_issueReadGeneration;
         ManagedIssues = [];
-        CloseIssueDetail();
+        ResetIssueDetail();
     }
 
     private void RefreshIssueLocalization()

@@ -21,6 +21,11 @@
   "Menu": {
     "ToggleProjectNavigation": "Alternar navegação de projetos",
     "ToggleChat": "Alternar chat",
+    "NavigateBack": "Voltar",
+    "NavigateForward": "Avançar",
+    "OpenLocation": "Abrir",
+    "NoMatchingItems": "Sem correspondências",
+    "LoadingItems": "A carregar…",
     "MainMenu": "Menu principal do DevAgents",
     "MainMenuName": "Menu principal",
     "WorkspaceMenuName": "Menu da área de trabalho",
@@ -40,7 +45,7 @@
     "Tasks": "Tarefas",
     "Reviews": "Revisões",
     "Projects": "Projetos",
-    "SearchProjectsPlaceholder": "Pesquisar grupos ou projetos",
+    "SearchProjectsPlaceholder": "Pesquisar áreas de trabalho, grupos ou projetos",
     "DiscoverRepositories": "Detetar repositórios Git"
   },
   "References": {
@@ -77,6 +82,8 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "ApplicationChatTitle": "Chat do DevAgents",
+    "GroupChatTitle": "Chat do grupo",
     "WorkspaceChatTitle": "Chat da área de trabalho",
     "ProjectChatTitle": "Chat do projeto",
     "IssueChatTitle": "Chat da Issue {{number}}",
@@ -223,6 +230,12 @@
     "InvalidError": "A preferência de aspeto selecionada é inválida."
   },
   "Welcome": {
+    "ApplicationHome": "Início do DevAgents",
+    "AddWorkspace": "Adicionar área de trabalho",
+    "RenameWorkspace": "Mudar nome da área de trabalho",
+    "WorkspaceName": "Nome da área de trabalho",
+    "RemoveWorkspaceConfirmationTitle": "Remover área de trabalho?",
+    "RemoveWorkspaceConfirmationMessage": "Remover {{name}} ({{path}}) do DevAgents? A pasta, os repositórios e os dados de projeto guardados serão preservados.",
     "RecentWorkspaces": "Áreas de trabalho recentes",
     "RecentSubtitle": "Abra uma pasta para detetar os respetivos projetos Git.",
     "SearchPlaceholder": "Procurar área de trabalho",
@@ -385,6 +398,9 @@
     "OpenOnGitLab": "Abrir no GitLab"
   },
   "ProjectSettings": {
+    "Inherited": "Herdado",
+    "Custom": "Personalizado",
+    "InheritFromParent": "Herdar do nível superior",
     "Tab": "Definições",
     "Connection": "Ligação",
     "RepositoryDefaultBranch": "Branch predefinido do repositório",

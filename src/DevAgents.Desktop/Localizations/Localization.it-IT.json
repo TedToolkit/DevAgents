@@ -21,6 +21,11 @@
   "Menu": {
     "ToggleProjectNavigation": "Mostra/nascondi navigazione progetti",
     "ToggleChat": "Mostra/nascondi chat",
+    "NavigateBack": "Indietro",
+    "NavigateForward": "Avanti",
+    "OpenLocation": "Apri",
+    "NoMatchingItems": "Nessuna corrispondenza",
+    "LoadingItems": "Caricamento…",
     "MainMenu": "Menu principale di DevAgents",
     "MainMenuName": "Menu principale",
     "WorkspaceMenuName": "Menu area di lavoro",
@@ -40,7 +45,7 @@
     "Tasks": "Attività",
     "Reviews": "Revisioni",
     "Projects": "Progetti",
-    "SearchProjectsPlaceholder": "Cerca gruppi o progetti",
+    "SearchProjectsPlaceholder": "Cerca aree di lavoro, gruppi o progetti",
     "DiscoverRepositories": "Rileva repository Git"
   },
   "References": {
@@ -77,6 +82,8 @@
     "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
+    "ApplicationChatTitle": "Chat DevAgents",
+    "GroupChatTitle": "Chat del gruppo",
     "WorkspaceChatTitle": "Chat dell’area di lavoro",
     "ProjectChatTitle": "Chat del progetto",
     "IssueChatTitle": "Chat dell’Issue {{number}}",
@@ -223,6 +230,12 @@
     "InvalidError": "La preferenza dell'aspetto selezionata non è valida."
   },
   "Welcome": {
+    "ApplicationHome": "Home di DevAgents",
+    "AddWorkspace": "Aggiungi area di lavoro",
+    "RenameWorkspace": "Rinomina area di lavoro",
+    "WorkspaceName": "Nome area di lavoro",
+    "RemoveWorkspaceConfirmationTitle": "Rimuovere l’area di lavoro?",
+    "RemoveWorkspaceConfirmationMessage": "Rimuovere {{name}} ({{path}}) da DevAgents? La cartella, i repository e i dati di progetto salvati verranno conservati.",
     "RecentWorkspaces": "Aree di lavoro recenti",
     "RecentSubtitle": "Apri una cartella per rilevare i suoi progetti Git.",
     "SearchPlaceholder": "Cerca un'area di lavoro",
@@ -385,6 +398,9 @@
     "OpenOnGitLab": "Apri su GitLab"
   },
   "ProjectSettings": {
+    "Inherited": "Ereditato",
+    "Custom": "Personalizzato",
+    "InheritFromParent": "Eredita dal livello superiore",
     "Tab": "Impostazioni",
     "Connection": "Connessione",
     "RepositoryDefaultBranch": "Branch predefinito del repository",
