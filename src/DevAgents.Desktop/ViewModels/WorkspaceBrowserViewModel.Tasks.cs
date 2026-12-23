@@ -186,12 +186,64 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleProjectTasks))]
+    [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
     [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
     public partial string TaskSearch { get; set; } = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskStatusFilterText))]
+    [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
     public partial PreparedTaskStatus? TaskStatusFilter { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
+    public partial string? TaskBranchFilter { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DependencyGraph))]
+    public partial bool ShowTaskCanvas { get; set; }
+
+    public bool HasTaskSearch
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(TaskSearch) || TaskStatusFilter is not null || TaskBranchFilter is not null;
+        }
+    }
+
+    public IReadOnlyList<string> TaskBranchOptions
+    {
+        get
+        {
+            var tasks = IsAggregateScope ? AggregateTasks.Select(item => item.Task) : ProjectTasks.Select(item => item.Task);
+            return tasks.Select(item => item.Current.TargetBranch).Where(branch => !string.IsNullOrWhiteSpace(branch))
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+    }
+
+    [RelayCommand]
+    private void FilterTaskBranch(string? branch)
+    {
+        TaskBranchFilter = branch == TaskBranchFilter ? null : branch;
+    }
+
+    [RelayCommand]
+    private void ShowTaskList()
+    {
+        ShowTaskCanvas = false;
+    }
+
+    [RelayCommand]
+    private void ShowTaskDependencies()
+    {
+        ShowTaskCanvas = true;
+    }
+
+    partial void OnTaskBranchFilterChanged(string? value)
+    {
+        RefreshProjectTaskRows();
+        RefreshAggregateTaskFilter();
+    }
 
     public string TaskStatusFilterText
     {
@@ -229,6 +281,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         TaskSearch = "";
         TaskStatusFilter = null;
+        TaskBranchFilter = null;
     }
 
     private void RefreshProjectTaskRows()
@@ -243,12 +296,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         var query = TaskSearch;
         WorkspaceNavigationBuilder.Reconcile(page.VisibleTasks, tasks.Where(item =>
             (TaskStatusFilter is { } status ? item.Status == status : item.Status != PreparedTaskStatus.Cancelled)
+            && (TaskBranchFilter is null || item.Task.Current.TargetBranch == TaskBranchFilter)
             && (string.IsNullOrWhiteSpace(query) || MatchesTask(item.Task, query)
                 || TaskStatusText(item.Status).Contains(query, StringComparison.OrdinalIgnoreCase))).ToArray());
         WorkspaceNavigationBuilder.Reconcile(page.VisiblePreparations, string.IsNullOrWhiteSpace(query) ? requests
             : requests.Where(item => item.SourceLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || PreparationStatusText(item.Request.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
         OnPropertyChanged(nameof(HasVisibleProjectTasks));
+        OnPropertyChanged(nameof(DependencyGraph));
+        OnPropertyChanged(nameof(TaskBranchOptions));
         RefreshTaskControlAvailability();
     }
 
@@ -265,6 +321,30 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return VisibleProjectTasks.Count > 0;
+        }
+    }
+
+    public TaskDependencyGraph DependencyGraph
+    {
+        get
+        {
+            if (!ShowTaskCanvas)
+            {
+                return TaskDependencyGraph.Empty;
+            }
+
+            if (IsAggregateScope)
+            {
+                var all = AggregateTasks.Select(item => new TaskGraphItem(item.Selection, item.Task, item.ProjectPath,
+                    TaskStatusText(AggregateTaskStatus(item.Task)), item.Open)).ToArray();
+                return TaskDependencyGraph.Create(all, VisibleAggregateTasks.Select(item => item.Selection));
+            }
+
+            var projectTasks = ProjectTasks.Select(item => (Task: item, Key: SelectionKey(item)))
+                .Where(item => item.Key is not null)
+                .Select(item => new TaskGraphItem(item.Key!, item.Task.Task, "", TaskStatusText(item.Task.Status),
+                    new RelayCommand(() => OpenTaskDetail(item.Task)))).ToArray();
+            return TaskDependencyGraph.Create(projectTasks, VisibleProjectTasks.Select(SelectionKey).OfType<TaskSelectionKey>());
         }
     }
 

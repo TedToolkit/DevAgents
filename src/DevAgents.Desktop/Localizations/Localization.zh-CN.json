@@ -31,20 +31,16 @@
     "NavigateForward": "前进",
     "NoMatchingItems": "没有匹配的项目",
     "LoadingItems": "正在加载…",
-    "MainMenu": "DevAgents 主菜单",
-    "MainMenuName": "主菜单",
     "WorkspaceMenuName": "工作区菜单",
     "File": "文件",
     "View": "视图",
     "WorkspaceHome": "工作区主页",
     "OpenFolder": "打开文件夹",
     "ApplicationSettings": "应用设置",
-    "Exit": "退出",
     "Tasks": "任务",
     "Reviews": "代码审查",
     "Repository": "仓库",
-    "RecentWorkspaces": "最近的工作区",
-    "CloseWorkspace": "关闭工作区"
+    "RecentWorkspaces": "最近的工作区"
   },
   "Nav": {
     "Tasks": "任务",
@@ -73,18 +69,6 @@
     "Author": "作者",
     "NoReviews": "暂无审查",
     "Unavailable": "审查同步暂不可用。"
-  },
-  "Repository": {
-    "Title": "仓库",
-    "InspectTitle": "检查 Git 仓库",
-    "Provider": "托管平台",
-    "ApiBaseUrl": "API 基础地址",
-    "RepositoryPath": "仓库路径",
-    "CredentialVariable": "凭据环境变量（可选）",
-    "LocalCheckout": "本地检出目录",
-    "InspectButton": "检查仓库",
-    "NoRepositoryInspected": "尚未检查仓库。",
-    "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents 对话",
@@ -353,6 +337,9 @@
     "ConnectProviderToSync": "连接仓库提供方以同步议题。"
   },
   "Issues": {
+    "ToggleAnnotations": "显示或隐藏批注",
+    "PreviousAnnotation": "上一条批注",
+    "NextAnnotation": "下一条批注",
     "SearchQueryPlaceholder": "搜索 Issues 或添加筛选条件",
     "FilterAuthors": "作者",
     "FilterLabels": "标签",
@@ -474,6 +461,11 @@
     "NeedsVerificationDetail": "需要验证 · {{detail}}"
   },
   "Tasks": {
+    "Branch": "分支",
+    "List": "列表",
+    "Canvas": "画布",
+    "CanvasHint": "拖动平移 · 滚轮缩放",
+    "FitCanvas": "适应窗口",
     "PrepareOpenIssues": "请选择未关闭的 Issues 来准备任务。",
     "PrepareRefreshIssues": "请刷新项目并选择当前的 Issue 版本，再准备任务。",
     "SearchPlaceholder": "搜索任务",

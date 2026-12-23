@@ -31,20 +31,16 @@
     "NavigateForward": "進む",
     "NoMatchingItems": "一致する項目がありません",
     "LoadingItems": "読み込み中…",
-    "MainMenu": "DevAgents メインメニュー",
-    "MainMenuName": "メインメニュー",
     "WorkspaceMenuName": "ワークスペースメニュー",
     "File": "ファイル",
     "View": "表示",
     "WorkspaceHome": "ワークスペースホーム",
     "OpenFolder": "フォルダーを開く",
     "ApplicationSettings": "アプリケーション設定",
-    "Exit": "終了",
     "Tasks": "タスク",
     "Reviews": "レビュー",
     "Repository": "リポジトリ",
-    "RecentWorkspaces": "最近のワークスペース",
-    "CloseWorkspace": "ワークスペースを閉じる"
+    "RecentWorkspaces": "最近のワークスペース"
   },
   "Nav": {
     "Tasks": "タスク",
@@ -73,18 +69,6 @@
     "Author": "作成者",
     "NoReviews": "レビューはありません",
     "Unavailable": "レビュー同期は利用できません。"
-  },
-  "Repository": {
-    "Title": "リポジトリ",
-    "InspectTitle": "Git リポジトリを検査",
-    "Provider": "プロバイダー",
-    "ApiBaseUrl": "API ベース URL",
-    "RepositoryPath": "リポジトリパス",
-    "CredentialVariable": "資格情報の環境変数（任意）",
-    "LocalCheckout": "ローカルチェックアウト",
-    "InspectButton": "リポジトリを検査",
-    "NoRepositoryInspected": "検査されたリポジトリはありません。",
-    "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents チャット",
@@ -353,6 +337,9 @@
     "ConnectProviderToSync": "接続して Issue を同期します。"
   },
   "Issues": {
+    "ToggleAnnotations": "注釈の表示・非表示",
+    "PreviousAnnotation": "前の注釈",
+    "NextAnnotation": "次の注釈",
     "SearchQueryPlaceholder": "Issue の検索またはフィルターの追加",
     "FilterAuthors": "作成者",
     "FilterLabels": "ラベル",
@@ -474,6 +461,11 @@
     "NeedsVerificationDetail": "確認が必要 · {{detail}}"
   },
   "Tasks": {
+    "Branch": "ブランチ",
+    "List": "リスト",
+    "Canvas": "キャンバス",
+    "CanvasHint": "ドラッグで移動 · ホイールで拡大縮小",
+    "FitCanvas": "全体表示",
     "PrepareOpenIssues": "準備するには未解決の Issue を選択してください。",
     "PrepareRefreshIssues": "プロジェクトを更新し、現在の Issue リビジョンを選択してください。",
     "SearchPlaceholder": "タスクを検索",

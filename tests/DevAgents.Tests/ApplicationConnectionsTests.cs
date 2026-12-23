@@ -167,6 +167,13 @@ internal sealed class ApplicationConnectionsTests
         var original = fixture.Service.State.Projects.Single().Registration;
         var expected = connections[denyFirst ? 1 : 0].Connection;
         await Assert.That(original.ConnectionId).IsEqualTo(expected.Id);
+        var group = new WorkspaceSettingsScope(fixture.Root, first.Provider,
+            RepositoryIdentity.ServerLabel(first.Provider, first.ApiBaseUri), "owner");
+        var defaults = await fixture.Service.ReadScopeSettingsAsync(group, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(defaults.Effective.ConnectionId).IsEqualTo(first.Id);
+        await Assert.That(defaults.Overrides.ConnectionId).IsNull();
+        await fixture.Service.UpdateScopeSettingsAsync(group, new(120), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.Service.State.Projects.Single().Registration.ConnectionId).IsEqualTo(expected.Id);
         var alternative = connections[denyFirst ? 0 : 1].Connection;
         fixture.RepositoryReadFailure = new("Controlled access denied.", false, false);
         await Assert.That(() => fixture.Service.UpdateSettingsAsync(original with

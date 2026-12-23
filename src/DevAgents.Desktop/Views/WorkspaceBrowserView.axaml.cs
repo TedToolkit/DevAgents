@@ -7,6 +7,7 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -283,6 +284,8 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             return;
         }
 
+        model.HideIssueAnnotations = false;
+        model.IsGeneralAnnotationSelected = false;
         foreach (var comment in model.IssueAnnotationComments)
         {
             comment.IsSelected = comment == item;
@@ -300,6 +303,59 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
             editor?.Focus();
         }, DispatcherPriority.Loaded);
+    }
+
+    private void PreviousAnnotation(object? sender, RoutedEventArgs args)
+    {
+        StepAnnotation(-1);
+    }
+
+    private void NextAnnotation(object? sender, RoutedEventArgs args)
+    {
+        StepAnnotation(1);
+    }
+
+    private void StepAnnotation(int direction)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel { HasIssueAnnotationItems: true, } model)
+        {
+            return;
+        }
+
+        var comments = model.IssueAnnotationComments.ToArray();
+        var generalOffset = model.HasGeneralIssueAnnotation ? 1 : 0;
+        var current = Array.FindIndex(comments, item => item.IsSelected);
+        if (current >= 0)
+        {
+            current += generalOffset;
+        }
+        else if (model.IsGeneralAnnotationSelected)
+        {
+            current = 0;
+        }
+
+        var count = model.IssueAnnotationCount;
+        var next = (current + direction + count) % count;
+        if (current < 0)
+        {
+            next = direction > 0 ? 0 : count - 1;
+        }
+
+        if (next < generalOffset)
+        {
+            model.IsGeneralAnnotationSelected = true;
+            foreach (var comment in comments)
+            {
+                comment.IsSelected = false;
+            }
+
+            IssueAnnotationEditor.BringIntoView();
+            return;
+        }
+
+        var item = comments[next - generalOffset];
+        SelectAnnotationCard(item, false);
+        IssueHighlights.Locate(item);
     }
 
     private void ClearIssueHighlightsWhenClosed(object? sender, AvaloniaPropertyChangedEventArgs args)
@@ -334,6 +390,35 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         }
 
         model.OpenTaskDetail(task);
+    }
+
+    private void OpenTaskBranchFilter(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button button || DataContext is not WorkspaceBrowserViewModel model)
+        {
+            return;
+        }
+
+        var options = model.TaskBranchOptions;
+        var input = new TextBox() { PlaceholderText = Localization.Issues.FilterSearch, };
+        var list = new ListBox() { ItemsSource = options, MaxHeight = 250, };
+        list.Classes.Add("issueFilterOptions");
+        var panel = new StackPanel() { Width = 240, Spacing = 4, Children = { input, list, }, };
+        var flyout = new Flyout() { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft, };
+        PopupCoordinator.Register(flyout);
+        input.TextChanged += (_, _) =>
+            list.ItemsSource = options.Where(branch => branch.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase)).ToArray();
+        list.SelectionChanged += (_, _) =>
+        {
+            if (list.SelectedItem is not string branch)
+            {
+                return;
+            }
+
+            model.FilterTaskBranchCommand.Execute(branch);
+            flyout.Hide();
+        };
+        flyout.ShowAt(button);
     }
 
     private void CheckTask(object? sender, RoutedEventArgs args)

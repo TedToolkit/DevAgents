@@ -31,20 +31,16 @@
     "NavigateForward": "Forward",
     "NoMatchingItems": "No matching items",
     "LoadingItems": "Loading…",
-    "MainMenu": "DevAgents main menu",
-    "MainMenuName": "Main menu",
     "WorkspaceMenuName": "Workspace menu",
     "File": "File",
     "View": "View",
     "WorkspaceHome": "Workspace home",
     "OpenFolder": "Open Folder",
     "ApplicationSettings": "Application settings",
-    "Exit": "Exit",
     "Tasks": "Tasks",
     "Reviews": "Reviews",
     "Repository": "Repository",
-    "RecentWorkspaces": "Recent Workspaces",
-    "CloseWorkspace": "Close Workspace"
+    "RecentWorkspaces": "Recent Workspaces"
   },
   "Nav": {
     "Tasks": "Tasks",
@@ -73,18 +69,6 @@
     "Author": "Author",
     "NoReviews": "No reviews",
     "Unavailable": "Review synchronization is unavailable."
-  },
-  "Repository": {
-    "Title": "Repository",
-    "InspectTitle": "Inspect a Git repository",
-    "Provider": "Provider",
-    "ApiBaseUrl": "API base URL",
-    "RepositoryPath": "Repository path",
-    "CredentialVariable": "Credential environment variable (optional)",
-    "LocalCheckout": "Local checkout",
-    "InspectButton": "Inspect repository",
-    "NoRepositoryInspected": "No repository inspected.",
-    "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents Chat",
@@ -353,6 +337,9 @@
     "ConnectProviderToSync": "Connect to synchronize Issues."
   },
   "Issues": {
+    "ToggleAnnotations": "Show or hide annotations",
+    "PreviousAnnotation": "Previous annotation",
+    "NextAnnotation": "Next annotation",
     "SearchQueryPlaceholder": "Search issues or add filters",
     "FilterAuthors": "Author",
     "FilterLabels": "Labels",
@@ -474,6 +461,11 @@
     "NeedsVerificationDetail": "Needs verification · {{detail}}"
   },
   "Tasks": {
+    "Branch": "Branch",
+    "List": "List",
+    "Canvas": "Canvas",
+    "CanvasHint": "Drag to pan · Wheel to zoom",
+    "FitCanvas": "Fit",
     "PrepareOpenIssues": "Select open Issues to prepare work.",
     "PrepareRefreshIssues": "Refresh the Project and select the current Issue revisions before preparing.",
     "SearchPlaceholder": "Search tasks",

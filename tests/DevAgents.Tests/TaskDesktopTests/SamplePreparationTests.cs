@@ -14,7 +14,9 @@ using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
+using DevAgents.Desktop;
 using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Tasks;
@@ -75,10 +77,37 @@ internal sealed class SamplePreparationTests
                 window.UpdateLayout();
                 var list = browser.FindControl<ItemsControl>("TaskList")!;
                 await Assert.That(list.ItemCount).IsEqualTo(model.ProjectTasks.Count);
+                var clearSearch = browser.FindControl<Button>("ClearTaskSearchButton")!;
+                await Assert.That(clearSearch.IsVisible).IsFalse();
+                model.FilterTaskBranchCommand.Execute("no-match");
+                await Assert.That(model.VisibleProjectTasks).IsEmpty();
+                await Assert.That(clearSearch.IsVisible).IsTrue();
+                model.ClearTaskSearchCommand.Execute(null);
+                await Assert.That(clearSearch.IsVisible).IsFalse();
+                model.FilterTaskBranchCommand.Execute("preview-missing");
+                await Assert.That(model.VisibleProjectTasks.Count).IsEqualTo(model.ProjectTasks.Count);
+                browser.FindControl<Button>("TaskCanvasViewButton")!.Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                await Assert.That(model.DependencyGraph.Nodes.Count).IsEqualTo(model.ProjectTasks.Count);
+                await Assert.That(model.DependencyGraph.Edges.Count).IsEqualTo(1);
+                await Assert.That(list.IsEffectivelyVisible).IsFalse();
+                var node = browser.GetVisualDescendants().OfType<Button>()
+                    .First(button => button.DataContext is TaskGraphNode { Open: not null, });
+                await Assert.That(node.Bounds.Width).IsGreaterThan(0);
+                node.Command!.Execute(null);
+                await Assert.That(model.IsTaskDetailOpen).IsTrue();
+                model.CloseTaskDetailCommand.Execute(null);
+                browser.FindControl<Button>("TaskListViewButton")!.Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
                 var title = list.GetVisualDescendants().OfType<Button>().First(button => button.Name == "TaskTitleButton");
                 title.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.IsTaskDetailOpen).IsTrue();
+                await Assert.That(model.TaskDetailTab).IsEqualTo(0);
+                var tab = browser.GetVisualDescendants().OfType<TabControl>().Single(item => item.Name == "TaskDetailTabs");
+                await Assert.That(((TabItem)tab.Items[0]!).Header).IsEqualTo(Localization.Tasks.Definition);
                 await Assert.That(model.TaskDetailSources.Single().Snapshot!.Issue.Title).IsEqualTo("Work");
 
                 await service.QueueAsync(project, first.Task.Id, cancellation.Token).ConfigureAwait(true);

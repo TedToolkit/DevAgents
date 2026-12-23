@@ -31,20 +31,16 @@
     "NavigateForward": "Volgende",
     "NoMatchingItems": "Geen resultaten",
     "LoadingItems": "Laden…",
-    "MainMenu": "Hoofdmenu van DevAgents",
-    "MainMenuName": "Hoofdmenu",
     "WorkspaceMenuName": "Werkruimtemenu",
     "File": "Bestand",
     "View": "Beeld",
     "WorkspaceHome": "Startpagina werkruimte",
     "OpenFolder": "Map openen",
     "ApplicationSettings": "Toepassingsinstellingen",
-    "Exit": "Afsluiten",
     "Tasks": "Taken",
     "Reviews": "Beoordelingen",
     "Repository": "Repository",
-    "RecentWorkspaces": "Recente werkruimten",
-    "CloseWorkspace": "Werkruimte sluiten"
+    "RecentWorkspaces": "Recente werkruimten"
   },
   "Nav": {
     "Tasks": "Taken",
@@ -73,18 +69,6 @@
     "Author": "Auteur",
     "NoReviews": "Geen beoordelingen",
     "Unavailable": "Synchronisatie van beoordelingen is niet beschikbaar."
-  },
-  "Repository": {
-    "Title": "Repository",
-    "InspectTitle": "Een Git-repository inspecteren",
-    "Provider": "Provider",
-    "ApiBaseUrl": "API-basis-URL",
-    "RepositoryPath": "Repositorypad",
-    "CredentialVariable": "Omgevingsvariabele voor inloggegevens (optioneel)",
-    "LocalCheckout": "Lokale checkout",
-    "InspectButton": "Repository inspecteren",
-    "NoRepositoryInspected": "Geen repository geïnspecteerd.",
-    "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents-chat",
@@ -353,6 +337,9 @@
     "ConnectProviderToSync": "Verbind om Issues te synchroniseren."
   },
   "Issues": {
+    "ToggleAnnotations": "Annotaties tonen of verbergen",
+    "PreviousAnnotation": "Vorige annotatie",
+    "NextAnnotation": "Volgende annotatie",
     "SearchQueryPlaceholder": "Issues zoeken of filters toevoegen",
     "FilterAuthors": "Auteur",
     "FilterLabels": "Labels",
@@ -474,6 +461,11 @@
     "NeedsVerificationDetail": "Verificatie vereist · {{detail}}"
   },
   "Tasks": {
+    "Branch": "Branch",
+    "List": "Lijst",
+    "Canvas": "Canvas",
+    "CanvasHint": "Slepen om te verschuiven · Wiel om te zoomen",
+    "FitCanvas": "Passend maken",
     "PrepareOpenIssues": "Selecteer open Issues om werk voor te bereiden.",
     "PrepareRefreshIssues": "Vernieuw het project en selecteer de huidige issueversies voordat u voorbereidt.",
     "SearchPlaceholder": "Taken zoeken",

@@ -212,7 +212,8 @@ internal sealed class GitLabDesktopTests
                         {
                             var treeEntry = tree.SelectedItem as WorkspaceProjectEntry;
                             throw new InvalidOperationException(
-                                $"Click {index}: expected {entry.Name}, tree {treeEntry?.Name}, page {model.SelectedEntry?.Name}, {point}.");
+                                $"Click {index}: expected {entry.Name}, tree {treeEntry?.Name}, "
+                                + $"page {model.SelectedEntry?.Name}, {point}.");
                         }
 
                         await Assert.That(model.SelectedEntry).IsSameReferenceAs(entry);
@@ -470,11 +471,41 @@ internal sealed class GitLabDesktopTests
                 await Assert.That(model.IsConnectionInherited).IsTrue();
                 await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => item.IsEnabled)).IsTrue();
 
+                var topGroup = model.Groups.Single();
+                model.SelectGroupCommand.Execute(topGroup);
+                await WaitForScopeSettingsAsync().ConfigureAwait(true);
+                await Assert.That(model.CanInheritScopeConnection).IsFalse();
+                await Assert.That(model.IsConnectionInherited).IsFalse();
+                await Assert.That(model.HeaderConnection?.Connection.Id)
+                    .IsEqualTo(model.ProjectConnections.First(item => item.Connected).Connection.Id);
+                flyout.ShowAt(picker);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(popup.Children.OfType<Button>().Single(button => button.Name == "InheritedConnectionOption").IsVisible)
+                    .IsFalse();
+                flyout.Hide();
+                model.SelectGroupCommand.Execute(topGroup.Subgroups.Single());
+                await WaitForScopeSettingsAsync().ConfigureAwait(true);
+                await Assert.That(model.CanInheritScopeConnection).IsTrue();
+                await Assert.That(model.IsConnectionInherited).IsTrue();
+                model.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+                await WaitForScopeSettingsAsync().ConfigureAwait(true);
+
                 await fixture.Service.RemoveConnectionAsync(second.Connection.Id, CancellationToken.None).ConfigureAwait(true);
                 await fixture.Service.RemoveConnectionAsync(original, CancellationToken.None).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.HasConnectedProject).IsFalse();
                 await Assert.That(tabs.Items.OfType<TabItem>().Take(3).All(item => !item.IsEnabled)).IsTrue();
+
+                async Task WaitForScopeSettingsAsync()
+                {
+                    var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                    while (!model.CanChangeScopeSettings && DateTimeOffset.UtcNow < deadline)
+                    {
+                        await Task.Delay(10).ConfigureAwait(true);
+                    }
+
+                    await Assert.That(model.CanChangeScopeSettings).IsTrue();
+                }
 
                 fixture.GitLabProvider.DeniedRepositoryToken = "blocked-scope";
                 await fixture.Service.ConnectAsync("blocked-scope", true, null, CancellationToken.None, null,

@@ -31,20 +31,16 @@
     "NavigateForward": "Avançar",
     "NoMatchingItems": "Sem correspondências",
     "LoadingItems": "A carregar…",
-    "MainMenu": "Menu principal do DevAgents",
-    "MainMenuName": "Menu principal",
     "WorkspaceMenuName": "Menu da área de trabalho",
     "File": "Ficheiro",
     "View": "Ver",
     "WorkspaceHome": "Início da área de trabalho",
     "OpenFolder": "Abrir pasta",
     "ApplicationSettings": "Definições da aplicação",
-    "Exit": "Sair",
     "Tasks": "Tarefas",
     "Reviews": "Revisões",
     "Repository": "Repositório",
-    "RecentWorkspaces": "Áreas de trabalho recentes",
-    "CloseWorkspace": "Fechar área de trabalho"
+    "RecentWorkspaces": "Áreas de trabalho recentes"
   },
   "Nav": {
     "Tasks": "Tarefas",
@@ -73,18 +69,6 @@
     "Author": "Autor",
     "NoReviews": "Sem revisões",
     "Unavailable": "A sincronização de revisões está indisponível."
-  },
-  "Repository": {
-    "Title": "Repositório",
-    "InspectTitle": "Inspecionar um repositório Git",
-    "Provider": "Fornecedor",
-    "ApiBaseUrl": "URL base da API",
-    "RepositoryPath": "Caminho do repositório",
-    "CredentialVariable": "Variável de ambiente de credenciais (opcional)",
-    "LocalCheckout": "Cópia local",
-    "InspectButton": "Inspecionar repositório",
-    "NoRepositoryInspected": "Nenhum repositório inspecionado.",
-    "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
     "ApplicationChatTitle": "Chat do DevAgents",
@@ -353,6 +337,9 @@
     "ConnectProviderToSync": "Ligue para sincronizar Issues."
   },
   "Issues": {
+    "ToggleAnnotations": "Mostrar ou ocultar anotações",
+    "PreviousAnnotation": "Anotação anterior",
+    "NextAnnotation": "Anotação seguinte",
     "SearchQueryPlaceholder": "Pesquisar issues ou adicionar filtros",
     "FilterAuthors": "Autor",
     "FilterLabels": "Etiquetas",
@@ -474,6 +461,11 @@
     "NeedsVerificationDetail": "Necessita de verificação · {{detail}}"
   },
   "Tasks": {
+    "Branch": "Ramo",
+    "List": "Lista",
+    "Canvas": "Tela",
+    "CanvasHint": "Arrastar para mover · Roda para ampliar",
+    "FitCanvas": "Ajustar",
     "PrepareOpenIssues": "Selecione Issues abertas para preparar o trabalho.",
     "PrepareRefreshIssues": "Atualize o projeto e selecione as revisões atuais antes de preparar.",
     "SearchPlaceholder": "Pesquisar tarefas",

@@ -29,8 +29,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 {
     private const double MINIMUM_CONTENT_WIDTH = 360;
 
-    private readonly IRepositoryService _repositories;
-
     private readonly IChatService _chat;
 
     private readonly IRuntimeService _runtime;
@@ -47,20 +45,17 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private bool _hasCustomRunStatus;
 
-    private bool _hasInspectedRepository;
-
     private bool _stopping;
 
     private double _workspaceSurfaceWidth;
 
     private Task? _appearanceSave;
 
-    public WorkspaceViewModel(IRepositoryService repositories, IChatService chat,
+    public WorkspaceViewModel(IChatService chat,
         IRuntimeService runtime, IEngineeringToolsService engineeringTools, IWorkspaceService workspace,
         IAppearanceService appearance, ITaskService? tasks = null, IManagedIssueService? managedIssues = null,
         IProjectObjectResolver? resolver = null)
     {
-        _repositories = repositories;
         _chat = chat;
         _runtime = runtime;
         _engineeringTools = engineeringTools;
@@ -93,7 +88,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
             OnBrowserChatScopeChanged(args.PropertyName);
         };
-        ApiAddress = repositories.DefaultApiAddress(Platform);
         ApplyAppearanceState(appearance.State);
         ApplyState(runtime.State);
         RefreshEngineeringTools();
@@ -117,25 +111,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             OnPropertyChanged(nameof(HeaderBreadcrumbs));
         }, DispatcherPriority.Normal);
     }
-
-    [ObservableProperty]
-    public partial RepositoryPlatform Platform { get; set; } = RepositoryPlatform.GitHub;
-
-    [ObservableProperty]
-    public partial string ApiAddress { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string Project { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string CredentialVariable { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string RepositoryStatus { get; set; } = Localization.Repository.NoRepositoryInspected;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WorkspaceTitle))]
-    public partial string WorkspaceDirectory { get; set; } = Environment.CurrentDirectory;
 
     [ObservableProperty]
     public partial string RunStatus { get; set; } = Localization.Common.Idle;
@@ -197,21 +172,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowTasks))]
     [NotifyPropertyChangedFor(nameof(HeaderBreadcrumbs))]
-    public partial bool ShowRepository { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowTasks))]
-    [NotifyPropertyChangedFor(nameof(HeaderBreadcrumbs))]
     public partial bool ShowReviews { get; set; }
-
-    [ObservableProperty]
-    public partial bool ShowCanvas { get; set; }
 
     public bool ShowTasks
     {
         get
         {
-            return !ShowRepository && !ShowReviews;
+            return !ShowReviews;
         }
     }
 
@@ -270,15 +237,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             : maximum;
     }
 
-    public string WorkspaceTitle
-    {
-        get
-        {
-            var directory = WorkspaceDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            return string.IsNullOrWhiteSpace(directory) ? Localization.Workspace.LocalWorkspace : Path.GetFileName(directory);
-        }
-    }
-
     [RelayCommand]
     private void ToggleNavigation()
     {
@@ -313,41 +271,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private void ClearSecondaryViews()
     {
-        ShowRepository = false;
         ShowReviews = false;
-    }
-
-    [RelayCommand]
-    private void OpenRepository()
-    {
-        ShowReviews = false;
-        ShowRepository = true;
     }
 
     [RelayCommand]
     private void OpenReviews()
     {
-        ShowRepository = false;
         ShowReviews = true;
-    }
-
-    [RelayCommand]
-    private void OpenList()
-    {
-        ShowCanvas = false;
-    }
-
-    [RelayCommand]
-    private void OpenCanvas()
-    {
-        ShowCanvas = true;
-    }
-
-    public IReadOnlyList<RepositoryPlatform> Platforms { get; } = Enum.GetValues<RepositoryPlatform>();
-
-    partial void OnPlatformChanged(RepositoryPlatform value)
-    {
-        ApiAddress = _repositories.DefaultApiAddress(value);
     }
 
     partial void OnSelectedLanguageChanged(LocalizedOption<AppearanceLanguage>? value)
@@ -397,13 +327,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             CheckConnectionCommand,
             RefreshAiProfileCommand, AddAiProfileCommand, ReconnectAiProfileCommand,
-            InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
+            SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
             ClarifyPreparationCommand, ApproveDecisionCommand, RejectDecisionCommand,
             RetryDecisionCommand, RefreshChatCommand,
             OpenPendingDecisionCommand, Browser.OpenObjectReferenceCommand,
             Browser.DiscoverCommand, Browser.RefreshCommand, Browser.ConfigureRemoteCommand, Browser.LinkRepositoryCommand,
             Browser.ConnectCommand, Browser.ReconnectCommand, Browser.RenameConnectionCommand, Browser.RemoveConnectionCommand,
-            Browser.ChooseProjectConnectionCommand,
+            Browser.ChooseProjectConnectionCommand, Browser.InheritScopeConnectionCommand,
             Browser.RelinkCommand, Browser.RemoveCommand, Browser.PrepareOnlyCommand, Browser.PrepareAndQueueCommand,
             Browser.RetryPreparationCommand, Browser.QueueTaskCommand,
         };
@@ -478,12 +408,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             RunStatus = Localization.Common.Idle;
         }
 
-        if (!_hasInspectedRepository)
-        {
-            RepositoryStatus = Localization.Repository.NoRepositoryInspected;
-        }
-
-        OnPropertyChanged(nameof(WorkspaceTitle));
         ApplyState(_runtime.State);
         RefreshEngineeringTools();
         Browser.RefreshLocalization();
@@ -528,23 +452,5 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         var passenger = _engineeringTools.InspectPassenger();
         PassengerStatus = passenger.Available ? Localization.Common.Available : Localization.Common.Missing;
         PassengerLocation = passenger.ExecutablePath ?? Localization.EngineeringTools.PassengerMissing;
-    }
-
-    [RelayCommand]
-    private async Task InspectRepositoryAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            var repository = await _repositories.InspectAsync(Platform, ApiAddress, Project, CredentialVariable, cancellationToken)
-                .ConfigureAwait(true);
-            _hasInspectedRepository = true;
-            RepositoryStatus = Localization.Repository.Summary(repository.Name, repository.DefaultBranch);
-        }
-        catch (Exception exception) when (exception is ArgumentException or UriFormatException or HttpRequestException
-            or InvalidOperationException or OperationCanceledException)
-        {
-            _hasInspectedRepository = true;
-            RepositoryStatus = exception.Message;
-        }
     }
 }

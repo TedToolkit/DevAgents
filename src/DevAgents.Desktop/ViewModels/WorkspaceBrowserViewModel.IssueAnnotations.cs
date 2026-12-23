@@ -25,15 +25,55 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasIssueAnnotations))]
+    [NotifyPropertyChangedFor(nameof(ShowIssueAnnotations), nameof(IssueAnnotationCount), nameof(HasIssueAnnotationItems))]
     public partial bool HasGeneralIssueAnnotation { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasIssueAnnotations))]
+    [NotifyPropertyChangedFor(nameof(ShowIssueAnnotations))]
     public partial string IssueAnnotationDiagnostic { get; set; } = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasIssueAnnotations))]
+    [NotifyPropertyChangedFor(nameof(ShowIssueAnnotations), nameof(IssueAnnotationCount), nameof(HasIssueAnnotationItems))]
     public partial IReadOnlyList<IssueAnnotationCommentViewModel> IssueAnnotationComments { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowIssueAnnotations))]
+    public partial bool HideIssueAnnotations { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsGeneralAnnotationSelected { get; set; }
+
+    public int IssueAnnotationCount
+    {
+        get
+        {
+            return IssueAnnotationComments.Count + (HasGeneralIssueAnnotation ? 1 : 0);
+        }
+    }
+
+    public bool HasIssueAnnotationItems
+    {
+        get
+        {
+            return IssueAnnotationCount > 0;
+        }
+    }
+
+    public bool ShowIssueAnnotations
+    {
+        get
+        {
+            return HasIssueAnnotations && !HideIssueAnnotations;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleIssueAnnotations()
+    {
+        HideIssueAnnotations = !HideIssueAnnotations;
+    }
 
     public bool HasIssueAnnotations
     {
@@ -74,6 +114,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var item = new IssueAnnotationCommentViewModel(new(Guid.NewGuid(), source.Revision, quote.Trim(), "", textOffset));
         item.PropertyChanged += AnnotationCommentChanged;
         IssueAnnotationComments = [.. IssueAnnotationComments, item,];
+        HideIssueAnnotations = false;
         ScheduleAnnotationSave();
         return item;
     }
@@ -100,6 +141,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         HasGeneralIssueAnnotation = false;
+        IsGeneralAnnotationSelected = false;
         IssueAnnotationDraft = "";
     }
 
@@ -174,6 +216,12 @@ internal sealed partial class WorkspaceBrowserViewModel
         _loadingAnnotation = true;
         try
         {
+            if (reset)
+            {
+                HideIssueAnnotations = false;
+                IsGeneralAnnotationSelected = false;
+            }
+
             if (issue is not null && project is not null)
             {
                 var key = (project.ProjectStateId, issue.Id);

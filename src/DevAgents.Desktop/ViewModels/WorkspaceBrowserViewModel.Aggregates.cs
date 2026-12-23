@@ -112,6 +112,12 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         RefreshAggregateTaskFilter();
         RefreshTaskControlAvailability();
+        OnPropertyChanged(nameof(TaskBranchOptions));
+    }
+
+    partial void OnVisibleAggregateTasksChanged(IReadOnlyList<AggregateTaskItem> value)
+    {
+        OnPropertyChanged(nameof(DependencyGraph));
     }
 
     partial void OnAggregateReviewsChanged(IReadOnlyList<AggregateReviewItem> value)
@@ -130,6 +136,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         var query = TaskSearch;
+        if (TaskBranchFilter is { } branch)
+        {
+            tasks = tasks.Where(item => item.Task.Current.TargetBranch == branch).ToArray();
+        }
+
         _aggregateTaskFilterWork = FilterAggregateRowsAsync(_aggregateTaskFilterWork, tasks, query,
             item => MatchesTask(item.Task, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase),
             () => generation == _aggregateTaskFilterGeneration, rows => VisibleAggregateTasks = rows);
@@ -617,6 +628,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             SetIssueQuery(AggregateIssueQuery(), true);
             TaskSearch = "";
             TaskStatusFilter = null;
+            TaskBranchFilter = null;
             TaskSelection = [];
             ReviewSearch = "";
             PreparationSelection = [];

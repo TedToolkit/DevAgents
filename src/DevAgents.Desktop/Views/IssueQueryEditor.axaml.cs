@@ -23,6 +23,8 @@ internal sealed partial class IssueQueryEditor : UserControl
 {
     private string? _appliedQuery;
 
+    private bool _clearingQuery;
+
     public IssueQueryEditor()
     {
         InitializeComponent();
@@ -33,6 +35,11 @@ internal sealed partial class IssueQueryEditor : UserControl
 
     private void QueryTextChanged(object? sender, TextChangedEventArgs args)
     {
+        if (_clearingQuery)
+        {
+            return;
+        }
+
         if (DataContext is WorkspaceBrowserViewModel model && IssueSearchBox.IsKeyboardFocusWithin
             && model.IssueQueryText != (IssueSearchBox.Text ?? ""))
         {
@@ -317,10 +324,20 @@ internal sealed partial class IssueQueryEditor : UserControl
             return;
         }
 
-        model.ClearIssueQuery();
-        IssueSearchBox.SetCurrentValue(TextBox.TextProperty, "");
-        IssueSearchBox.CaretIndex = 0;
-        QuerySuggestions.IsVisible = false;
-        _appliedQuery = model.IssueQueryText;
+        _clearingQuery = true;
+        _appliedQuery = "";
+        try
+        {
+            PopupCoordinator.CloseActive();
+            model.ClearIssueQuery();
+            IssueSearchBox.SetCurrentValue(TextBox.TextProperty, "");
+            IssueSearchBox.CaretIndex = 0;
+            QuerySuggestions.ItemsSource = Array.Empty<IssueQuerySuggestion>();
+            QuerySuggestions.IsVisible = false;
+        }
+        finally
+        {
+            _clearingQuery = false;
+        }
     }
 }

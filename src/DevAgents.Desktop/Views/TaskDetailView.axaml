@@ -65,6 +65,66 @@
                     Command="{Binding QueueTaskCommand}" IsEnabled="{Binding CanQueueTask}" VerticalAlignment="Top" />
         </Grid>
         <TabControl Grid.Row="1" x:Name="TaskDetailTabs" SelectedIndex="{Binding TaskDetailTab}" VerticalContentAlignment="Stretch">
+            <TabItem Header="{DynamicResource Loc.Tasks.Definition}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="12" Margin="0,10,8,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{DynamicResource Loc.Tasks.DefinitionRevision}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="TaskRevisionPicker" ItemsSource="{Binding SelectedTask.Task.Revisions}" SelectedItem="{Binding ViewedTaskDefinition}" MinWidth="100">
+                                <ComboBox.ItemTemplate><DataTemplate x:DataType="dto:TaskDefinition"><TextBlock Text="{Binding Revision, StringFormat='r{0}'}" /></DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Objective}" Classes="section" />
+                        <SelectableTextBlock Text="{Binding ViewedTaskDefinition.Objective}" TextWrapping="Wrap" />
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Context}" Classes="section" />
+                        <SelectableTextBlock Text="{Binding ViewedTaskDefinition.Context}" TextWrapping="Wrap" />
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Scope}" Classes="section" />
+                        <ItemsControl ItemsSource="{Binding ViewedTaskDefinition.Scope}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding .}" TextWrapping="Wrap" Margin="0,3" /></DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Constraints}" Classes="section" />
+                        <ItemsControl ItemsSource="{Binding ViewedTaskDefinition.Constraints}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding .}" TextWrapping="Wrap" Margin="0,3" /></DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Deliverable}" Classes="section" />
+                        <SelectableTextBlock Text="{Binding ViewedTaskDefinition.Deliverable}" TextWrapping="Wrap" />
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Prerequisites}" Classes="section" />
+                        <ItemsControl ItemsSource="{Binding ViewedTaskDefinition.Prerequisites}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:TaskPrerequisite">
+                                    <StackPanel Spacing="4" Margin="0,4">
+                                        <Button Classes="breadcrumb" Content="{Binding TaskId, StringFormat='&amp;{0}'}" IsVisible="{Binding TaskId, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskPrerequisiteCommand}" CommandParameter="{Binding .}" />
+                                        <SelectableTextBlock Text="{Binding ExternalIssue}" TextWrapping="Wrap" />
+                                        <SelectableTextBlock Text="{Binding RequiredOutcome}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{DynamicResource Loc.Tasks.SourceIssues}" Classes="section" />
+                        <ItemsControl ItemsSource="{Binding TaskDetailSources}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:TaskDetailSourceItem">
+                                    <StackPanel Spacing="4" Margin="0,4">
+                                        <Button Classes="breadcrumb" HorizontalAlignment="Left" Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskSourceCommand}" CommandParameter="{Binding .}">
+                                            <WrapPanel ItemSpacing="7"><TextBlock Text="{Binding Reference}" FontWeight="SemiBold" /><TextBlock Text="{Binding Snapshot.Issue.Title}" TextWrapping="Wrap" /></WrapPanel>
+                                        </Button>
+                                        <TextBlock Text="{Binding Source.Source.Revision}" Classes="muted" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Source.Definition.Version, StringFormat='r{0}'}" Classes="muted" />
+                                        <StackPanel Spacing="4" IsVisible="{Binding Annotation, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <WrapPanel ItemSpacing="6">
+                                                <TextBlock Text="{DynamicResource Loc.Issues.Annotations}" Classes="muted" />
+                                                <TextBlock Text="{Binding Annotation.Revision, StringFormat='r{0}'}" Classes="muted" />
+                                            </WrapPanel>
+                                            <SelectableTextBlock Text="{Binding Annotation.DisplayMarkdown}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
             <TabItem Header="{DynamicResource Loc.Tasks.Workflow}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="12" Margin="0,10,8,0">
@@ -150,66 +210,6 @@
                                         <TextBlock Text="{Binding At, StringFormat='{}{0:g}'}" Classes="muted" />
                                         <TextBlock Text="{Binding Action}" FontWeight="SemiBold" />
                                     </WrapPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </ScrollViewer>
-            </TabItem>
-            <TabItem Header="{DynamicResource Loc.Tasks.Definition}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="12" Margin="0,10,8,0">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{DynamicResource Loc.Tasks.DefinitionRevision}" VerticalAlignment="Center" />
-                            <ComboBox x:Name="TaskRevisionPicker" ItemsSource="{Binding SelectedTask.Task.Revisions}" SelectedItem="{Binding ViewedTaskDefinition}" MinWidth="100">
-                                <ComboBox.ItemTemplate><DataTemplate x:DataType="dto:TaskDefinition"><TextBlock Text="{Binding Revision, StringFormat='r{0}'}" /></DataTemplate></ComboBox.ItemTemplate>
-                            </ComboBox>
-                        </StackPanel>
-                        <TextBlock Text="{DynamicResource Loc.Tasks.Objective}" Classes="section" />
-                        <SelectableTextBlock Text="{Binding ViewedTaskDefinition.Objective}" TextWrapping="Wrap" />
-                        <TextBlock Text="{DynamicResource Loc.Tasks.Context}" Classes="section" />
-                        <SelectableTextBlock Text="{Binding ViewedTaskDefinition.Context}" TextWrapping="Wrap" />
-                        <TextBlock Text="{DynamicResource Loc.Tasks.Scope}" Classes="section" />
-                        <ItemsControl ItemsSource="{Binding ViewedTaskDefinition.Scope}">
-                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding .}" TextWrapping="Wrap" Margin="0,3" /></DataTemplate></ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="{DynamicResource Loc.Tasks.Constraints}" Classes="section" />
-                        <ItemsControl ItemsSource="{Binding ViewedTaskDefinition.Constraints}">
-                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding .}" TextWrapping="Wrap" Margin="0,3" /></DataTemplate></ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="{DynamicResource Loc.Tasks.Deliverable}" Classes="section" />
-                        <SelectableTextBlock Text="{Binding ViewedTaskDefinition.Deliverable}" TextWrapping="Wrap" />
-                        <TextBlock Text="{DynamicResource Loc.Tasks.Prerequisites}" Classes="section" />
-                        <ItemsControl ItemsSource="{Binding ViewedTaskDefinition.Prerequisites}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="dto:TaskPrerequisite">
-                                    <StackPanel Spacing="4" Margin="0,4">
-                                        <Button Classes="breadcrumb" Content="{Binding TaskId, StringFormat='&amp;{0}'}" IsVisible="{Binding TaskId, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                                Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskPrerequisiteCommand}" CommandParameter="{Binding .}" />
-                                        <SelectableTextBlock Text="{Binding ExternalIssue}" TextWrapping="Wrap" />
-                                        <SelectableTextBlock Text="{Binding RequiredOutcome}" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="{DynamicResource Loc.Tasks.SourceIssues}" Classes="section" />
-                        <ItemsControl ItemsSource="{Binding TaskDetailSources}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="models:TaskDetailSourceItem">
-                                    <StackPanel Spacing="4" Margin="0,4">
-                                        <Button Classes="breadcrumb" HorizontalAlignment="Left" Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskSourceCommand}" CommandParameter="{Binding .}">
-                                            <WrapPanel ItemSpacing="7"><TextBlock Text="{Binding Reference}" FontWeight="SemiBold" /><TextBlock Text="{Binding Snapshot.Issue.Title}" TextWrapping="Wrap" /></WrapPanel>
-                                        </Button>
-                                        <TextBlock Text="{Binding Source.Source.Revision}" Classes="muted" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding Source.Definition.Version, StringFormat='r{0}'}" Classes="muted" />
-                                        <StackPanel Spacing="4" IsVisible="{Binding Annotation, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                            <WrapPanel ItemSpacing="6">
-                                                <TextBlock Text="{DynamicResource Loc.Issues.Annotations}" Classes="muted" />
-                                                <TextBlock Text="{Binding Annotation.Revision, StringFormat='r{0}'}" Classes="muted" />
-                                            </WrapPanel>
-                                            <SelectableTextBlock Text="{Binding Annotation.DisplayMarkdown}" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

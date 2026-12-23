@@ -17,7 +17,6 @@ using Avalonia.VisualTree;
 using DevAgents.Application.Appearance;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
-using DevAgents.Application.Repositories;
 using DevAgents.Application.Workspaces;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Models;
@@ -48,12 +47,11 @@ internal sealed class DesktopAppearanceTests
                 using var appearance = new AppearanceService(store, cultureProvider);
                 var runtimeFixture = new RuntimeFixture();
                 using var runtime = runtimeFixture.CreateService();
-                var repositories = new RepositoryCatalog([]);
                 var tools = new EngineeringToolsService(new StubPassenger());
                 using var workspaceFixture = new WorkspaceFixture();
                 var workspace = workspaceFixture.Service;
 
-                var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
+                var model = new WorkspaceViewModel(new DesktopChatFixture(),
                     runtime, tools, workspace, appearance);
                 var settings = new RuntimeSettingsView() { DataContext = model, };
                 var window = new Window() { Content = settings, };
@@ -118,7 +116,6 @@ internal sealed class DesktopAppearanceTests
                     await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("外观");
                     await Assert.That(settings.FindControl<TextBlock>("PassengerAvailability")!.Text).IsEqualTo("可用");
                     await Assert.That(model.RunStatus).IsEqualTo("空闲");
-                    await Assert.That(model.RepositoryStatus).IsEqualTo("尚未检查仓库。");
                     await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("搜索 Issues");
                     await Assert.That(model.LanguageOptions[systemIndex].Label).IsEqualTo("跟随系统");
                     await Assert.That(model.LanguageOptions[englishIndex].Label).IsEqualTo("English");

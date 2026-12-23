@@ -22,7 +22,6 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
-using DevAgents.Application.Repositories;
 using DevAgents.Application.Runtimes;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop.ViewModels;
@@ -167,7 +166,7 @@ internal sealed class ChatServiceTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             using var appearance = new AppearanceFixture().CreateService();
-            var model = new WorkspaceViewModel(new RepositoryCatalog([]), fixture.Chat, fixture.RuntimeSettings,
+            var model = new WorkspaceViewModel(fixture.Chat, fixture.RuntimeSettings,
                 new EngineeringToolsService(new StubPassenger()), fixture.Workspace.Service, appearance, fixture.Tasks);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -249,7 +248,7 @@ internal sealed class ChatServiceTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             using var appearance = new AppearanceFixture().CreateService();
-            var model = new WorkspaceViewModel(new RepositoryCatalog([]), fixture.Chat, fixture.RuntimeSettings,
+            var model = new WorkspaceViewModel(fixture.Chat, fixture.RuntimeSettings,
                 new EngineeringToolsService(new StubPassenger()), fixture.Workspace.Service, appearance, fixture.Tasks);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

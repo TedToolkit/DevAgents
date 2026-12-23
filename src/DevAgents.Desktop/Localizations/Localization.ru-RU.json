@@ -31,20 +31,16 @@
     "NavigateForward": "Вперёд",
     "NoMatchingItems": "Нет совпадений",
     "LoadingItems": "Загрузка…",
-    "MainMenu": "Главное меню DevAgents",
-    "MainMenuName": "Главное меню",
     "WorkspaceMenuName": "Меню рабочей области",
     "File": "Файл",
     "View": "Вид",
     "WorkspaceHome": "Главная рабочей области",
     "OpenFolder": "Открыть папку",
     "ApplicationSettings": "Настройки приложения",
-    "Exit": "Выход",
     "Tasks": "Задачи",
     "Reviews": "Проверки",
     "Repository": "Репозиторий",
-    "RecentWorkspaces": "Недавние рабочие области",
-    "CloseWorkspace": "Закрыть рабочую область"
+    "RecentWorkspaces": "Недавние рабочие области"
   },
   "Nav": {
     "Tasks": "Задачи",
@@ -73,18 +69,6 @@
     "Author": "Автор",
     "NoReviews": "Нет проверок",
     "Unavailable": "Синхронизация проверок недоступна."
-  },
-  "Repository": {
-    "Title": "Репозиторий",
-    "InspectTitle": "Проверить Git-репозиторий",
-    "Provider": "Провайдер",
-    "ApiBaseUrl": "Базовый URL API",
-    "RepositoryPath": "Путь к репозиторию",
-    "CredentialVariable": "Переменная среды учетных данных (необязательно)",
-    "LocalCheckout": "Локальная копия",
-    "InspectButton": "Проверить репозиторий",
-    "NoRepositoryInspected": "Репозиторий не проверен.",
-    "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
     "ApplicationChatTitle": "Чат DevAgents",
@@ -353,6 +337,9 @@
     "ConnectProviderToSync": "Подключитесь для синхронизации задач."
   },
   "Issues": {
+    "ToggleAnnotations": "Показать или скрыть аннотации",
+    "PreviousAnnotation": "Предыдущая аннотация",
+    "NextAnnotation": "Следующая аннотация",
     "SearchQueryPlaceholder": "Поиск задач или добавление фильтров",
     "FilterAuthors": "Автор",
     "FilterLabels": "Метки",
@@ -474,6 +461,11 @@
     "NeedsVerificationDetail": "Требуется проверка · {{detail}}"
   },
   "Tasks": {
+    "Branch": "Ветка",
+    "List": "Список",
+    "Canvas": "Холст",
+    "CanvasHint": "Перетаскивание · Колесо для масштаба",
+    "FitCanvas": "Вписать",
     "PrepareOpenIssues": "Выберите открытые Issues для подготовки работы.",
     "PrepareRefreshIssues": "Обновите проект и выберите актуальные ревизии Issues перед подготовкой.",
     "SearchPlaceholder": "Поиск задач",

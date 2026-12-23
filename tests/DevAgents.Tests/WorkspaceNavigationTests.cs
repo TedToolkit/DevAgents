@@ -23,7 +23,6 @@ using Avalonia.VisualTree;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
-using DevAgents.Application.Repositories;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -423,9 +422,8 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
+            var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime, tools, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -589,9 +587,8 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
+            var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime, tools, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -859,7 +856,7 @@ internal sealed class WorkspaceNavigationTests
         {
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var model = new WorkspaceViewModel(new RepositoryCatalog([]), new DesktopChatFixture(), runtime,
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
                 new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1150,9 +1147,8 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
+            var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime, tools, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

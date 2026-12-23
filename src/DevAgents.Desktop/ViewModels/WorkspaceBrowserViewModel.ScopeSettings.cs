@@ -50,7 +50,18 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _currentOverrides.ConnectionId is null;
+            return CanInheritScopeConnection && _currentOverrides.ConnectionId is null
+                && (SelectedProject is not { } project || _parentOverrides.ConnectionId is null
+                    || (project.Registration.ConnectionId == _parentOverrides.ConnectionId
+                        && project.Registration.ConnectionAccountId == _parentOverrides.ConnectionAccountId));
+        }
+    }
+
+    public bool CanInheritScopeConnection
+    {
+        get
+        {
+            return HasConnectionScope && (HasProject || SelectedGroup?.NamespacePath.Contains('/', StringComparison.Ordinal) == true);
         }
     }
 
@@ -151,6 +162,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             OnPropertyChanged(nameof(ProjectConnections));
             OnPropertyChanged(nameof(FilteredProjectConnections));
             OnPropertyChanged(nameof(CanInheritScopeSettings));
+            OnPropertyChanged(nameof(CanInheritScopeConnection));
             OnPropertyChanged(nameof(CanEditScopeInterval));
             OnPropertyChanged(nameof(IsConnectionInherited));
             OnPropertyChanged(nameof(InheritedConnection));
@@ -248,14 +260,31 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [RelayCommand]
-    private void InheritScopeConnection()
+    private async Task InheritScopeConnectionAsync(CancellationToken cancellationToken)
     {
-        if (!HasConnectionScope || _switching || IsConnectionInherited || !CanChangeScopeSettings)
+        if (!CanInheritScopeConnection || _switching || IsConnectionInherited || !CanChangeScopeSettings)
         {
             return;
         }
 
-        QueueScopeSettings(_currentOverrides with { ConnectionId = null, ConnectionAccountId = null, });
+        var scope = CurrentSettingsScope();
+        await _settingsSave.ConfigureAwait(true);
+        if (CurrentSettingsScope() != scope)
+        {
+            return;
+        }
+
+        var overrides = _currentOverrides with { ConnectionId = null, ConnectionAccountId = null, };
+        if (SelectedProject is { } project && InheritedConnection is { } parent
+            && (project.Registration.ConnectionId != parent.Connection.Id
+                || project.Registration.ConnectionAccountId != parent.Connection.AccountId)
+            && (!parent.Connected || !await ChangeProjectConnectionAsync(project, parent, cancellationToken).ConfigureAwait(true)))
+        {
+            return;
+        }
+
+        QueueScopeSettings(scope, overrides);
+        await _settingsSave.ConfigureAwait(true);
     }
 
     private bool MatchesGroupConnection(ConnectionObservation connection)

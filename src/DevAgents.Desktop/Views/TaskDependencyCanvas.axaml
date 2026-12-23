@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             x:Class="DevAgents.Desktop.Views.TaskDependencyCanvas" x:DataType="vm:WorkspaceBrowserViewModel">
+    <Border Classes="panel" Padding="8">
+        <Grid RowDefinitions="Auto,*" RowSpacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Text="{DynamicResource Loc.Tasks.CanvasHint}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <Button Grid.Column="1" x:Name="FitTaskCanvasButton" Classes="breadcrumb" Content="{DynamicResource Loc.Tasks.FitCanvas}" Click="FitCanvas" />
+                <Button Grid.Column="2" x:Name="TaskCanvasZoomButton" Classes="breadcrumb" Content="100%" Click="ResetCanvas" />
+            </Grid>
+            <Canvas Grid.Row="1" x:Name="TaskGraphViewport" Background="{DynamicResource PrototypeAltSurfaceBrush}" ClipToBounds="True"
+                    PointerPressed="CanvasPressed" PointerMoved="CanvasMoved" PointerReleased="CanvasReleased"
+                    PointerCaptureLost="CanvasCaptureLost" PointerWheelChanged="CanvasWheelChanged">
+                <Grid x:Name="TaskGraphContent" Width="{Binding DependencyGraph.Width}" Height="{Binding DependencyGraph.Height}"
+                      RenderTransformOrigin="0%,0%">
+                    <controls:TaskGraphEdges Edges="{Binding DependencyGraph.Edges}" IsHitTestVisible="False" />
+                    <ItemsControl x:Name="TaskGraphNodes" ItemsSource="{Binding DependencyGraph.Nodes}">
+                        <ItemsControl.Styles>
+                            <Style Selector="ContentPresenter">
+                                <Setter Property="Canvas.Left" Value="{ReflectionBinding X}" />
+                                <Setter Property="Canvas.Top" Value="{ReflectionBinding Y}" />
+                            </Style>
+                        </ItemsControl.Styles>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><Canvas /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:TaskGraphNode">
+                                <Border Width="240" Height="100" Background="{DynamicResource PrototypeRaisedSurfaceBrush}"
+                                        BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="7">
+                                    <Button Command="{Binding Open}" Classes="nav" Padding="10,7" VerticalAlignment="Stretch"
+                                            HorizontalContentAlignment="Stretch" ToolTip.Tip="{Binding Title}">
+                                        <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="2">
+                                            <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" />
+                                            <TextBlock Grid.Row="1" Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap"
+                                                       TextTrimming="CharacterEllipsis" MaxLines="2" FontSize="12" />
+                                            <TextBlock Grid.Row="2" Text="{Binding Context}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Row="3" Text="{Binding Status}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </Button>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Canvas>
+            <TextBlock Grid.Row="1" Text="{DynamicResource Loc.Tasks.NoTasks}" Classes="muted"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                       IsVisible="{Binding DependencyGraph.IsEmpty}" />
+        </Grid>
+    </Border>
+</UserControl>

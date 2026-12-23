@@ -91,17 +91,6 @@
                     AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleChat}">
                 <icons:MaterialIcon Kind="MessageTextOutline" Width="17" Height="17" VerticalAlignment="Center" />
             </Button>
-            <Button x:Name="MainMenuButton" Classes="WindowControlsButton" ToolTip.Tip="{DynamicResource Loc.Menu.MainMenu}" AutomationProperties.Name="{DynamicResource Loc.Menu.MainMenuName}">
-                <icons:MaterialIcon Kind="DotsVertical" Width="17" Height="17" />
-                <Button.Flyout>
-                    <MenuFlyout>
-                        <MenuItem Header="{DynamicResource Loc.Menu.CloseWorkspace}" Command="{Binding Browser.CloseWorkspaceCommand}" IsEnabled="{Binding Browser.IsOpen}" />
-                        <MenuItem Header="{DynamicResource Loc.Menu.Repository}" Command="{Binding OpenRepositoryCommand}" IsEnabled="{Binding Browser.IsViewingWorkspace}" />
-                        <Separator />
-                        <MenuItem Header="{DynamicResource Loc.Menu.Exit}" Click="ExitClicked" />
-                    </MenuFlyout>
-                </Button.Flyout>
-            </Button>
         </StackPanel>
     </suki:SukiWindow.RightWindowTitleBarControls>
     <Grid RowDefinitions="*,Auto" Background="{DynamicResource PrototypeCanvasBrush}">
@@ -192,28 +181,6 @@
                             </StackPanel>
                             <views:ProjectReviewsView Grid.Row="1" DataContext="{Binding Browser}" />
                         </Grid>
-            <ScrollViewer IsVisible="{Binding ShowRepository}">
-                <StackPanel Margin="22,20" Spacing="16">
-                    <TextBlock Text="{DynamicResource Loc.Repository.Title}" FontSize="25" FontWeight="SemiBold" />
-                    <Border Classes="panel">
-                        <StackPanel Spacing="11">
-                            <TextBlock Text="{DynamicResource Loc.Repository.InspectTitle}" Classes="section" />
-                            <TextBlock Text="{DynamicResource Loc.Repository.Provider}" />
-                            <ComboBox ItemsSource="{Binding Platforms}" SelectedItem="{Binding Platform}" HorizontalAlignment="Stretch" />
-                            <TextBlock Text="{DynamicResource Loc.Repository.ApiBaseUrl}" />
-                            <TextBox Text="{Binding ApiAddress}" PlaceholderText="https://api.github.com/" />
-                            <TextBlock Text="{DynamicResource Loc.Repository.RepositoryPath}" />
-                            <TextBox Text="{Binding Project}" PlaceholderText="owner/project" />
-                            <TextBlock Text="{DynamicResource Loc.Repository.CredentialVariable}" />
-                            <TextBox Text="{Binding CredentialVariable}" PlaceholderText="DEVAGENTS_GITHUB_TOKEN" />
-                            <TextBlock Text="{DynamicResource Loc.Repository.LocalCheckout}" />
-                            <TextBox Text="{Binding WorkspaceDirectory}" />
-                            <Button Classes="primary" Content="{DynamicResource Loc.Repository.InspectButton}" Command="{Binding InspectRepositoryCommand}" />
-                            <TextBlock Text="{Binding RepositoryStatus}" TextWrapping="Wrap" Classes="muted" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
                                 </Grid>
                             </Grid>
                         </SplitView.Content>

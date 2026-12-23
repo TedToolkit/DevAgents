@@ -12,7 +12,6 @@ using Avalonia.Controls;
 using Avalonia.Styling;
 
 using DevAgents.Application.EngineeringTools;
-using DevAgents.Application.Repositories;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Prototype.Views;
 using DevAgents.Desktop.ViewModels;
@@ -69,9 +68,8 @@ internal sealed class BrandAssetsTests
             var fixture = new RuntimeFixture();
             using var runtime = fixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new MissingPassenger());
-            var model = new WorkspaceViewModel(repository, new DesktopChatFixture(), runtime, tools,
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, tools,
                 workspace.Service, appearance);
 
             var mainWindow = new MainWindow() { DataContext = model, };

@@ -69,6 +69,7 @@ public sealed partial class WorkspaceService
         var effective = new WorkspaceScopeOverrides(ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS);
         var parent = effective;
         var overrides = new WorkspaceScopeOverrides();
+        var hasExplicitConnection = false;
         foreach (var current in ScopeAncestors(scope).Reverse())
         {
             parent = effective;
@@ -79,12 +80,22 @@ public sealed partial class WorkspaceService
                 ?? (current.ProjectIdentity is null ? null : values.GetValueOrDefault(ScopeKey(current with { ProjectIdentity = null, })))
                 ?? FindLegacyGroupOverrides(values, current)
                 ?? new(interval);
+            hasExplicitConnection |= overrides.ConnectionId is not null;
+            ConnectionObservation? automatic = null;
+            if (overrides.ConnectionId is null && current is { ProjectStateId: null, Provider: { } provider, NamespacePath: { } path, }
+                && !path.Contains('/', StringComparison.Ordinal))
+            {
+                automatic = State.Connections.FirstOrDefault(item => item.Connected && item.Connection.Provider == provider
+                    && string.Equals(RepositoryIdentity.ServerLabel(provider, item.Connection.ApiBaseUri), current.Server,
+                        StringComparison.OrdinalIgnoreCase));
+            }
+
             effective = new(overrides.IssueSyncIntervalSeconds ?? effective.IssueSyncIntervalSeconds,
-                overrides.ConnectionId ?? effective.ConnectionId,
-                overrides.ConnectionId is null ? effective.ConnectionAccountId : overrides.ConnectionAccountId);
+                overrides.ConnectionId ?? automatic?.Connection.Id ?? effective.ConnectionId,
+                overrides.ConnectionAccountId ?? automatic?.Connection.AccountId ?? effective.ConnectionAccountId);
         }
 
-        if (project is not null && effective.ConnectionId is null)
+        if (project is not null && !hasExplicitConnection)
         {
             effective = effective with { ConnectionId = project.ConnectionId, ConnectionAccountId = project.ConnectionAccountId, };
         }

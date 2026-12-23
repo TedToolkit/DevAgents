@@ -31,20 +31,16 @@
     "NavigateForward": "Vorwärts",
     "NoMatchingItems": "Keine passenden Einträge",
     "LoadingItems": "Wird geladen…",
-    "MainMenu": "DevAgents-Hauptmenü",
-    "MainMenuName": "Hauptmenü",
     "WorkspaceMenuName": "Arbeitsbereichsmenü",
     "File": "Datei",
     "View": "Ansicht",
     "WorkspaceHome": "Arbeitsbereichs-Startseite",
     "OpenFolder": "Ordner öffnen",
     "ApplicationSettings": "Anwendungseinstellungen",
-    "Exit": "Beenden",
     "Tasks": "Aufgaben",
     "Reviews": "Reviews",
     "Repository": "Repository",
-    "RecentWorkspaces": "Zuletzt verwendete Arbeitsbereiche",
-    "CloseWorkspace": "Arbeitsbereich schließen"
+    "RecentWorkspaces": "Zuletzt verwendete Arbeitsbereiche"
   },
   "Nav": {
     "Tasks": "Aufgaben",
@@ -73,18 +69,6 @@
     "Author": "Autor",
     "NoReviews": "Keine Reviews",
     "Unavailable": "Review-Synchronisierung ist nicht verfügbar."
-  },
-  "Repository": {
-    "Title": "Repository",
-    "InspectTitle": "Git-Repository prüfen",
-    "Provider": "Anbieter",
-    "ApiBaseUrl": "API-Basis-URL",
-    "RepositoryPath": "Repository-Pfad",
-    "CredentialVariable": "Umgebungsvariable für Anmeldedaten (optional)",
-    "LocalCheckout": "Lokaler Checkout",
-    "InspectButton": "Repository prüfen",
-    "NoRepositoryInspected": "Kein Repository geprüft.",
-    "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents-Chat",
@@ -353,6 +337,9 @@
     "ConnectProviderToSync": "Verbinden, um Issues zu synchronisieren."
   },
   "Issues": {
+    "ToggleAnnotations": "Anmerkungen ein- oder ausblenden",
+    "PreviousAnnotation": "Vorherige Anmerkung",
+    "NextAnnotation": "Nächste Anmerkung",
     "SearchQueryPlaceholder": "Issues suchen oder filtern",
     "FilterAuthors": "Autor",
     "FilterLabels": "Labels",
@@ -474,6 +461,11 @@
     "NeedsVerificationDetail": "Überprüfung erforderlich · {{detail}}"
   },
   "Tasks": {
+    "Branch": "Branch",
+    "List": "Liste",
+    "Canvas": "Diagramm",
+    "CanvasHint": "Ziehen zum Verschieben · Mausrad zum Zoomen",
+    "FitCanvas": "Einpassen",
     "PrepareOpenIssues": "Offene Issues auswählen, um Aufgaben vorzubereiten.",
     "PrepareRefreshIssues": "Projekt aktualisieren und die aktuellen Issue-Versionen auswählen.",
     "SearchPlaceholder": "Aufgaben suchen",

@@ -31,20 +31,16 @@
     "NavigateForward": "Adelante",
     "NoMatchingItems": "No hay coincidencias",
     "LoadingItems": "Cargando…",
-    "MainMenu": "Menú principal de DevAgents",
-    "MainMenuName": "Menú principal",
     "WorkspaceMenuName": "Menú del espacio de trabajo",
     "File": "Archivo",
     "View": "Ver",
     "WorkspaceHome": "Inicio del espacio de trabajo",
     "OpenFolder": "Abrir carpeta",
     "ApplicationSettings": "Configuración de la aplicación",
-    "Exit": "Salir",
     "Tasks": "Tareas",
     "Reviews": "Revisiones",
     "Repository": "Repositorio",
-    "RecentWorkspaces": "Espacios de trabajo recientes",
-    "CloseWorkspace": "Cerrar espacio de trabajo"
+    "RecentWorkspaces": "Espacios de trabajo recientes"
   },
   "Nav": {
     "Tasks": "Tareas",
@@ -73,18 +69,6 @@
     "Author": "Autor",
     "NoReviews": "Sin revisiones",
     "Unavailable": "La sincronización de revisiones no está disponible."
-  },
-  "Repository": {
-    "Title": "Repositorio",
-    "InspectTitle": "Inspeccionar un repositorio Git",
-    "Provider": "Proveedor",
-    "ApiBaseUrl": "URL base de la API",
-    "RepositoryPath": "Ruta del repositorio",
-    "CredentialVariable": "Variable de entorno de credenciales (opcional)",
-    "LocalCheckout": "Copia local",
-    "InspectButton": "Inspeccionar repositorio",
-    "NoRepositoryInspected": "No se ha inspeccionado ningún repositorio.",
-    "Summary": "{{name}} ({{branch}})"
   },
   "Chat": {
     "ApplicationChatTitle": "Chat de DevAgents",
@@ -353,6 +337,9 @@
     "ConnectProviderToSync": "Conecta para sincronizar Issues."
   },
   "Issues": {
+    "ToggleAnnotations": "Mostrar u ocultar anotaciones",
+    "PreviousAnnotation": "Anotación anterior",
+    "NextAnnotation": "Anotación siguiente",
     "SearchQueryPlaceholder": "Buscar issues o añadir filtros",
     "FilterAuthors": "Autor",
     "FilterLabels": "Etiquetas",
@@ -474,6 +461,11 @@
     "NeedsVerificationDetail": "Requiere verificación · {{detail}}"
   },
   "Tasks": {
+    "Branch": "Rama",
+    "List": "Lista",
+    "Canvas": "Lienzo",
+    "CanvasHint": "Arrastre para desplazar · Rueda para ampliar",
+    "FitCanvas": "Ajustar",
     "PrepareOpenIssues": "Selecciona incidencias abiertas para preparar el trabajo.",
     "PrepareRefreshIssues": "Actualiza el proyecto y selecciona las revisiones actuales antes de preparar.",
     "SearchPlaceholder": "Buscar tareas",

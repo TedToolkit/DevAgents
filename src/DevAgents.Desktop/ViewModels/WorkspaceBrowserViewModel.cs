@@ -542,18 +542,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
-        var registration = project.Registration with
-        {
-            ConnectionId = connection.Connection.Id,
-            ConnectionAccountId = connection.Connection.AccountId,
-        };
-        var updated = false;
-        await RunAsync(async () =>
-        {
-            await _workspace.UpdateSettingsAsync(registration, cancellationToken).ConfigureAwait(true);
-            updated = true;
-        }).ConfigureAwait(true);
-        if (updated)
+        if (await ChangeProjectConnectionAsync(project, connection, cancellationToken).ConfigureAwait(true))
         {
             QueueScopeSettings(scope, overrides);
             await _settingsSave.ConfigureAwait(true);
@@ -565,6 +554,23 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         SelectedProjectTab = 0;
+    }
+
+    private async Task<bool> ChangeProjectConnectionAsync(ProjectObservation project, ConnectionObservation connection,
+        CancellationToken cancellationToken)
+    {
+        var registration = project.Registration with
+        {
+            ConnectionId = connection.Connection.Id,
+            ConnectionAccountId = connection.Connection.AccountId,
+        };
+        var updated = false;
+        await RunAsync(async () =>
+        {
+            await _workspace.UpdateSettingsAsync(registration, cancellationToken).ConfigureAwait(true);
+            updated = true;
+        }).ConfigureAwait(true);
+        return updated;
     }
 
     public string ConnectButtonText
@@ -928,8 +934,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private async Task CloseWorkspaceAsync(CancellationToken cancellationToken)
+    internal async Task CloseWorkspaceAsync(CancellationToken cancellationToken)
     {
         if (_switching)
         {
@@ -1578,6 +1583,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
                 TaskSearch = "";
                 TaskStatusFilter = null;
+                TaskBranchFilter = null;
                 TaskSelection = [];
                 ReviewSearch = "";
                 PreparationSelection = [];
@@ -1849,6 +1855,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> oldValue, IReadOnlyList<ConnectionObservation> newValue)
     {
+        if (_settingsSave.IsCompleted && !oldValue.Select(item => (item.Connection.Id, item.Connected))
+                .SequenceEqual(newValue.Select(item => (item.Connection.Id, item.Connected))))
+        {
+            _loadedSettingsScope = null;
+        }
+
         EnsureConnectedProjectTab();
         InvalidateChangedCatalogAuthority(oldValue, newValue);
         if (IsAggregateScope)

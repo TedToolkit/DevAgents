@@ -23,7 +23,6 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Projects;
-using DevAgents.Application.Repositories;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
@@ -291,7 +290,7 @@ internal sealed class IssueDesktopTests
         {
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var model = new WorkspaceViewModel(new RepositoryCatalog([]), chat, runtime,
+            var model = new WorkspaceViewModel(chat, runtime,
                 new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks, managedIssues: issues);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -433,6 +432,7 @@ internal sealed class IssueDesktopTests
                 var title = list.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueTitleButton");
                 window.UpdateLayout();
                 var listTitle = (MarkdownTitle)title.Content!;
+                await Assert.That(listTitle.FontWeight).IsEqualTo(FontWeight.Bold);
                 await Assert.That(listTitle.Inlines!.OfType<Span>().Any(span => span.FontWeight == FontWeight.Bold)).IsTrue();
                 await Assert.That(listTitle.TextLayout.TextLines.Count).IsEqualTo(1);
                 await Assert.That(listTitle.TextLayout.TextLines[0].HasCollapsed).IsTrue();
@@ -462,10 +462,14 @@ internal sealed class IssueDesktopTests
                 var documentPane = view.FindControl<Grid>("IssueDocumentPane")!;
                 var annotationPane = view.FindControl<Grid>("IssueAnnotationsPane")!;
                 var detailHeader = view.FindControl<Grid>("IssueDetailHeader")!;
+                var toggleAnnotations = view.FindControl<Button>("ToggleIssueAnnotationsButton")!;
                 window.UpdateLayout();
                 var linkRight = repositoryLink.TranslatePoint(new Point(repositoryLink.Bounds.Width, 0), detailHeader);
+                var toggleLeft = toggleAnnotations.TranslatePoint(new Point(0, 0), detailHeader);
+                var toggleRight = toggleAnnotations.TranslatePoint(new Point(toggleAnnotations.Bounds.Width, 0), detailHeader);
                 await Assert.That(linkRight).IsNotNull();
-                await Assert.That(Math.Abs(linkRight!.Value.X - detailHeader.Bounds.Width) <= 1).IsTrue();
+                await Assert.That(linkRight!.Value.X <= toggleLeft!.Value.X).IsTrue();
+                await Assert.That(Math.Abs(toggleRight!.Value.X - detailHeader.Bounds.Width) <= 1).IsTrue();
                 await Assert.That(Math.Abs(detailHeader.Bounds.Width - detailPage.Bounds.Width) <= 1).IsTrue();
                 await Assert.That(annotationPane.IsEffectivelyVisible).IsFalse();
                 await Assert.That(Math.Abs(documentPane.Bounds.Width - detailPage.Bounds.Width) <= 1).IsTrue();
@@ -530,6 +534,15 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 await Assert.That(highlights.HighlightCount).IsEqualTo(2);
+                toggleAnnotations.Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(annotationPane.IsVisible).IsFalse();
+                await Assert.That(highlights.HighlightCount).IsEqualTo(2);
+                toggleAnnotations.Command.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(annotationPane.IsVisible).IsTrue();
+                view.FindControl<Button>("NextAnnotationButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(second.IsSelected || commentItem.IsSelected).IsTrue();
                 await Assert.That(view.FindControl<Button>("SaveIssueAnnotationButton")).IsNull();
                 await Assert.That(annotationPane.GetVisualDescendants().OfType<Expander>().Any()).IsFalse();
                 await Assert.That(view.FindControl<SplitButton>("IssueDetailPrepareMenuButton")).IsNull();
@@ -575,7 +588,7 @@ internal sealed class IssueDesktopTests
                 await Assert.That(view.FindControl<Grid>("IssueDetailPage")!.IsVisible).IsFalse();
                 await Assert.That(view.FindControl<Grid>("ProjectOverview")!.IsVisible).IsTrue();
                 await Assert.That(model.HeaderBreadcrumbs[^1].Label).IsEqualTo("Issues");
-                var indicator = list.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueAnnotationIndicator");
+                var indicator = list.GetVisualDescendants().OfType<StackPanel>().Single(panel => panel.Name == "IssueAnnotationIndicator");
                 await Assert.That(indicator.IsEffectivelyVisible).IsTrue();
                 var annotationCount = indicator.GetVisualDescendants().OfType<TextBlock>()
                     .Single(text => text.Name == "IssueAnnotationCount");
@@ -643,7 +656,7 @@ internal sealed class IssueDesktopTests
         {
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var model = new WorkspaceViewModel(new RepositoryCatalog([]), new DesktopChatFixture(), runtime,
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
                 new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks, issues, resolver);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -49,10 +49,6 @@ internal sealed partial class WorkspaceViewModel
             {
                 crumbs.Add(new(Localization.Nav.Reviews, null, TabIcon(2)));
             }
-            else if (ShowRepository)
-            {
-                crumbs.Add(new(Localization.Menu.Repository, null, MaterialIconKind.SourceRepository));
-            }
             else if (Browser.HasScopeTabs)
             {
                 var scope = (object?)Browser.SelectedEntry ?? (object?)Browser.SelectedGroup ?? root;
@@ -81,10 +77,10 @@ internal sealed partial class WorkspaceViewModel
                     crumbs.Add(new(Browser.TaskDetailReference, new RelayCommand(() => Browser.TaskDetailTab = 0), TabIcon(1)));
                     var detailTab = Browser.TaskDetailTab switch
                     {
-                        1 => Localization.Tasks.Definition,
+                        1 => Localization.Tasks.Workflow,
                         2 => Localization.Tasks.AcceptanceCriteria,
                         3 => Localization.Tasks.Delivery,
-                        _ => Localization.Tasks.Workflow,
+                        _ => Localization.Tasks.Definition,
                     };
                     crumbs.Add(new(detailTab, null, MaterialIconKind.FileDocumentOutline));
                 }
