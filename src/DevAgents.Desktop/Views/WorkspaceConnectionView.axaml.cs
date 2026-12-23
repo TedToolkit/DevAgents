@@ -157,21 +157,12 @@ internal sealed partial class WorkspaceConnectionView : UserControl
 
     private async void OpenDocsClicked(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { Tag: string url, }
-            || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            || TopLevel.GetTopLevel(this) is not { } top)
+        if (sender is not Button { Tag: string url, })
         {
             return;
         }
 
-        try
-        {
-            await top.Launcher.LaunchUriAsync(uri).ConfigureAwait(true);
-        }
-        catch (Exception exception) when (exception is ExternalException or InvalidOperationException or NotSupportedException)
-        {
-            // Ignore launcher unavailability.
-        }
+        await NavigationLinks.OpenExternalUrlAsync(this, url).ConfigureAwait(true);
     }
 
     private async void OpenDeviceBrowser(object? sender, RoutedEventArgs args)
@@ -196,20 +187,8 @@ internal sealed partial class WorkspaceConnectionView : UserControl
         }
     }
 
-    private async Task OpenBrowserAsync()
+    private Task OpenBrowserAsync()
     {
-        if (_viewModel?.DeviceChallenge is not { } challenge || TopLevel.GetTopLevel(this) is not { } top)
-        {
-            return;
-        }
-
-        try
-        {
-            await top.Launcher.LaunchUriAsync(challenge.VerificationUri).ConfigureAwait(true);
-        }
-        catch (Exception exception) when (exception is ExternalException or InvalidOperationException or NotSupportedException)
-        {
-            // The official verification URL remains visible when the launcher is unavailable.
-        }
+        return NavigationLinks.OpenExternalUriAsync(this, _viewModel?.DeviceChallenge?.VerificationUri);
     }
 }

@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="CommandBlockView.axaml.cs" company="TedToolkit">
+// <copyright file="CommandBlock.axaml.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
 // </copyright>
@@ -19,17 +19,17 @@ using Material.Icons;
 
 namespace DevAgents.Desktop.Controls;
 
-internal sealed partial class CommandBlockView : UserControl
+internal sealed partial class CommandBlock : UserControl
 {
     public static readonly StyledProperty<string> LabelProperty =
-        AvaloniaProperty.Register<CommandBlockView, string>(nameof(Label), "");
+        AvaloniaProperty.Register<CommandBlock, string>(nameof(Label), "");
 
     public static readonly StyledProperty<string> CommandProperty =
-        AvaloniaProperty.Register<CommandBlockView, string>(nameof(Command), "");
+        AvaloniaProperty.Register<CommandBlock, string>(nameof(Command), "");
 
     private int _copyVersion;
 
-    public CommandBlockView()
+    public CommandBlock()
     {
         InitializeComponent();
     }

@@ -5,8 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Runtime.InteropServices;
-
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -98,21 +96,12 @@ internal sealed partial class RuntimeSettingsView : UserControl
 
     private async void OpenDocsClicked(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { Tag: string url, }
-            || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            || TopLevel.GetTopLevel(this) is not { } top)
+        if (sender is not Button { Tag: string url, })
         {
             return;
         }
 
-        try
-        {
-            await top.Launcher.LaunchUriAsync(uri).ConfigureAwait(true);
-        }
-        catch (Exception exception) when (exception is ExternalException or InvalidOperationException or NotSupportedException)
-        {
-            // Ignore launcher unavailability.
-        }
+        await NavigationLinks.OpenExternalUrlAsync(this, url).ConfigureAwait(true);
     }
 
     private void RenameAiClicked(object? sender, RoutedEventArgs args)

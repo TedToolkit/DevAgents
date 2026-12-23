@@ -2,12 +2,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
-             x:Class="DevAgents.Desktop.Controls.CommandBlockView">
+             x:Class="DevAgents.Desktop.Controls.CommandBlock">
     <Border Classes="codeBlock">
         <Grid RowDefinitions="Auto,Auto">
             <Border Classes="codeBlockHeader">
                 <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{Binding Label, RelativeSource={RelativeSource AncestorType=controls:CommandBlockView}}"
+                    <TextBlock Text="{Binding Label, RelativeSource={RelativeSource AncestorType=controls:CommandBlock}}"
                                Classes="muted" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <Button x:Name="CopyButton" Grid.Column="1" Classes="breadcrumb" Padding="6,2" Click="CopyClicked">
                         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -19,7 +19,7 @@
                 </Grid>
             </Border>
             <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="11,8">
-                <SelectableTextBlock Text="{Binding Command, RelativeSource={RelativeSource AncestorType=controls:CommandBlockView}}"
+                <SelectableTextBlock Text="{Binding Command, RelativeSource={RelativeSource AncestorType=controls:CommandBlock}}"
                                      FontFamily="Cascadia Mono, Consolas, Courier New, monospace" FontSize="12.5" VerticalAlignment="Center" />
             </ScrollViewer>
         </Grid>

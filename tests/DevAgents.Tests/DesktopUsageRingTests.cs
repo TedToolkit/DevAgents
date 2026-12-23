@@ -33,7 +33,7 @@ internal sealed class DesktopUsageRingTests
             new UsageWindow("gemini", "Daily", 42, 1440, null),
         ]);
         await Assert.That(single.IsSplit).IsFalse();
-        await Assert.That(single.PrimaryPercent).IsEqualTo(42.0);
+        await Assert.That(single.PrimaryPercent).IsEqualTo(58.0);
         await Assert.That(single.SecondaryPercent).IsNull();
 
         var fiveHour = new UsageWindow("codex", "5h", 25, 300, null);
@@ -41,13 +41,13 @@ internal sealed class DesktopUsageRingTests
 
         var splitOrderA = UsageRingLayout.FromWindows([fiveHour, weekly,]);
         await Assert.That(splitOrderA.IsSplit).IsTrue();
-        await Assert.That(splitOrderA.PrimaryPercent).IsEqualTo(25.0);
-        await Assert.That(splitOrderA.SecondaryPercent).IsEqualTo(60.0);
+        await Assert.That(splitOrderA.PrimaryPercent).IsEqualTo(75.0);
+        await Assert.That(splitOrderA.SecondaryPercent).IsEqualTo(40.0);
 
         var splitOrderB = UsageRingLayout.FromWindows([weekly, fiveHour,]);
         await Assert.That(splitOrderB.IsSplit).IsTrue();
-        await Assert.That(splitOrderB.PrimaryPercent).IsEqualTo(25.0);
-        await Assert.That(splitOrderB.SecondaryPercent).IsEqualTo(60.0);
+        await Assert.That(splitOrderB.PrimaryPercent).IsEqualTo(75.0);
+        await Assert.That(splitOrderB.SecondaryPercent).IsEqualTo(40.0);
     }
 
     [Test]
@@ -87,29 +87,30 @@ internal sealed class DesktopUsageRingTests
             try
             {
                 Dispatcher.UIThread.RunJobs();
+                var usageButton = window.FindControl<Button>("RuntimeUsageButton")!;
                 var usageBar = window.FindControl<ItemsControl>("RuntimeUsageBar")!;
                 await Assert.That(usageBar.IsEffectivelyVisible).IsTrue();
-                await Assert.That(Grid.GetColumn(usageBar)).IsEqualTo(2);
+                await Assert.That(Grid.GetColumn(usageButton)).IsEqualTo(2);
 
-                var statusGrid = (Grid)usageBar.Parent!;
+                var statusGrid = (Grid)usageButton.Parent!;
                 var columnTwoControls = statusGrid.Children.Where(child => Grid.GetColumn(child) == 2).ToArray();
                 await Assert.That(columnTwoControls.Length).IsEqualTo(1);
-                await Assert.That(ReferenceEquals(columnTwoControls[0], usageBar)).IsTrue();
+                await Assert.That(ReferenceEquals(columnTwoControls[0], usageButton)).IsTrue();
 
-                await Assert.That(model.RuntimeUsageIndicators.Count).IsEqualTo(3);
+                await Assert.That(model.RuntimeUsageIndicators.Count).IsEqualTo(1);
                 await Assert.That(model.RuntimeUsageIndicators[0].Runtime).IsEqualTo(RuntimeKind.Codex);
-                await Assert.That(model.RuntimeUsageIndicators[1].Runtime).IsEqualTo(RuntimeKind.ClaudeCode);
-                await Assert.That(model.RuntimeUsageIndicators[2].Runtime).IsEqualTo(RuntimeKind.Gemini);
+                await Assert.That(model.RuntimeUsageIndicatorGroups.Count).IsEqualTo(1);
+                await Assert.That(model.RuntimeUsageIndicatorGroups[0].IsSingleRing).IsTrue();
 
                 var logos = usageBar.GetVisualDescendants().OfType<RuntimeBrandLogo>().ToArray();
                 var rings = usageBar.GetVisualDescendants().OfType<UsageRing>().ToArray();
-                await Assert.That(logos.Length).IsEqualTo(3);
-                await Assert.That(rings.Length).IsEqualTo(3);
+                await Assert.That(logos.Length).IsEqualTo(1);
+                await Assert.That(rings.Length).IsEqualTo(1);
 
                 var codexRing = rings[0];
                 await Assert.That(codexRing.IsSplit).IsTrue();
-                await Assert.That(codexRing.PrimaryPercent).IsEqualTo(25.0);
-                await Assert.That(codexRing.SecondaryPercent).IsEqualTo(60.0);
+                await Assert.That(codexRing.PrimaryPercent).IsEqualTo(75.0);
+                await Assert.That(codexRing.SecondaryPercent).IsEqualTo(40.0);
                 await Assert.That(codexRing.IsConnected).IsTrue();
 
                 // Verify UsageRing renders cleanly in single, split, stale, exhausted, and disconnected states.

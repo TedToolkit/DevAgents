@@ -228,15 +228,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial LocalizedOption<RuntimeKind>? SelectedRuntime { get; set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<LocalizedOption<Guid>> SelectableAiProfiles { get; set; } = [];
-
-    [ObservableProperty]
-    public partial LocalizedOption<Guid>? SelectedAiProfile { get; set; }
-
-    [ObservableProperty]
-    public partial string NewAiProfileName { get; set; } = "";
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConnectedRuntimeIndicators))]
     [NotifyPropertyChangedFor(nameof(ShowRuntimeLoadingIndicator))]
     [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
@@ -619,25 +610,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    partial void OnSelectedAiProfileChanged(LocalizedOption<Guid>? value)
-    {
-        if (_applyingState || value is null)
-        {
-            return;
-        }
-
-        var profile = _runtime.State.Preference.Profiles?.FirstOrDefault(item => item.Id == value.Value);
-        var kind = profile?.Runtime ?? _runtime.State.AllRuntimes.FirstOrDefault(item => item.ProfileId == value.Value)?.Runtime
-            ?? SelectedRuntime?.Value ?? RuntimeKind.Codex;
-        _preferenceSave = SavePreferenceAsync(kind, null, null, value.Value);
-    }
-
     partial void OnSelectedModelChanged(RuntimeOption? value)
     {
         if (!_applyingState && value is not null)
         {
-            _preferenceSave = SavePreferenceAsync(
-                SelectedRuntime?.Value ?? RuntimeKind.Codex, value.Id, null, SelectedAiProfile?.Value);
+            _preferenceSave = SavePreferenceAsync(SelectedRuntime?.Value ?? RuntimeKind.Codex, value.Id, null);
         }
     }
 
@@ -646,7 +623,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         if (!_applyingState && value is not null)
         {
             _preferenceSave = SavePreferenceAsync(
-                SelectedRuntime?.Value ?? RuntimeKind.Codex, SelectedModel?.Id, value.Id, SelectedAiProfile?.Value);
+                SelectedRuntime?.Value ?? RuntimeKind.Codex, SelectedModel?.Id, value.Id);
         }
     }
 
@@ -695,9 +672,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _chatGeneration++;
         var commands = new IAsyncRelayCommand[]
         {
-            CheckConnectionCommand, RefreshCodexCommand, RefreshGeminiCommand, RefreshRuntimeCommand,
+            CheckConnectionCommand, RefreshCodexCommand,
             RefreshAiProfileCommand, AddAiProfileCommand, ReconnectAiProfileCommand,
-            SignInCommand, SignInGeminiCommand, SignInRuntimeCommand,
+            SignInCommand,
             InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
             ClarifyPreparationCommand, AnalyzeIssueFromChatCommand, ApproveDecisionCommand, RejectDecisionCommand,
             RetryDecisionCommand, RefreshChatCommand,
@@ -876,25 +853,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             SelectableRuntimes = selectable;
             SelectedRuntime = selectable.FirstOrDefault(item => item.Value == state.Preference.Runtime);
 
-            var profileOptions = new List<LocalizedOption<Guid>>();
-            foreach (var item in snapshots)
-            {
-                if (item.ProfileId is not { } pid)
-                {
-                    continue;
-                }
-
-                if (profileOptions.All(existing => existing.Value != pid))
-                {
-                    profileOptions.Add(new LocalizedOption<Guid>(pid, FormatSnapshotName(item, state.Preference)));
-                }
-            }
-
-            SelectableAiProfiles = profileOptions;
-            var activeProfileId = snapshot.ProfileId ?? state.Preference.SelectedProfileId;
-            SelectedAiProfile = profileOptions.FirstOrDefault(item => item.Value == activeProfileId)
-                ?? profileOptions.FirstOrDefault();
-
             CatalogStatus = Localization.Agents.CatalogStatus(snapshot.CatalogState.ToString(),
                 snapshot.Models.Count.ToString(System.Globalization.CultureInfo.CurrentCulture));
             var models = new List<RuntimeOption>() { new(null, Localization.Agents.RuntimeDefault), };
@@ -1065,49 +1023,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             var connectionLabel = FormatConnectionLabel(snapshot, kind);
             var observed = snapshot.Usage.ObservedAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture);
             var observedLabel = Localization.Agents.UsageObserved(snapshot.Usage.State.ToString(), observed ?? Localization.Common.Unknown);
-            var buckets = snapshot.Usage.Windows
-                .GroupBy(window => window.Bucket, StringComparer.OrdinalIgnoreCase)
-                .OrderByDescending(group => group.Key.Contains("gemini", StringComparison.OrdinalIgnoreCase)
-                    || group.Key.Contains("codex", StringComparison.OrdinalIgnoreCase))
-                .ToArray();
+            var buckets = OrderBuckets(snapshot.Usage.Windows);
 
             if (buckets.Length <= 1)
             {
-                var layout = UsageRingLayout.FromBucketWindows(snapshot.Usage.Windows);
-                var rows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
-                var tooltipHeader = !string.IsNullOrWhiteSpace(snapshot.AccountName)
-                    && !name.Contains(snapshot.AccountName, StringComparison.OrdinalIgnoreCase)
-                    ? $"{name} ({snapshot.AccountName}) · {connectionLabel}"
-                    : $"{name} · {connectionLabel}";
-                var tooltipLines = new List<string>() { tooltipHeader, };
-                foreach (var row in rows)
-                {
-                    tooltipLines.Add($"{row.Name} · {row.Percentage} · {row.Detail}");
-                }
-
-                if (rows.Length == 0 && !string.IsNullOrWhiteSpace(snapshot.Diagnostic))
-                {
-                    tooltipLines.Add(snapshot.Diagnostic);
-                }
-
-                tooltipLines.Add(observedLabel);
-                items.Add(new(
-                    kind,
-                    name,
-                    connectionLabel,
-                    IsConnected: true,
-                    IsAvailableRuntime: true,
-                    IsStale: snapshot.Usage.State == ObservationState.Stale,
-                    IsExhausted: snapshot.Usage.OrdinaryUsageAllowed is false,
-                    IsSplit: layout.IsSplit,
-                    PrimaryPercent: layout.PrimaryPercent,
-                    SecondaryPercent: layout.SecondaryPercent,
-                    Tooltip: string.Join(Environment.NewLine, tooltipLines),
-                    ObservedLabel: observedLabel,
-                    Diagnostic: snapshot.Diagnostic,
-                    Windows: rows,
-                    CanSignIn: false,
-                    ProfileId: snapshot.ProfileId));
+                items.Add(CreateRuntimeStatusItem(snapshot, kind, name, snapshot.Usage.Windows, connectionLabel, observedLabel));
                 continue;
             }
 
@@ -1119,40 +1039,65 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                     ? name
                     : $"{name} · {bucketTitle}";
                 var iconRuntime = ResolveBucketBrandRuntime(kind, bucket.Key, bucketWindows[0].Name);
-                var layout = UsageRingLayout.FromBucketWindows(bucketWindows);
-                var rows = bucketWindows.Select(FormatWindow).ToArray();
-                var tooltipHeader = !string.IsNullOrWhiteSpace(snapshot.AccountName)
-                    && !displayTitle.Contains(snapshot.AccountName, StringComparison.OrdinalIgnoreCase)
-                    ? $"{displayTitle} ({snapshot.AccountName}) · {connectionLabel}"
-                    : $"{displayTitle} · {connectionLabel}";
-                var tooltipLines = new List<string>() { tooltipHeader, };
-                foreach (var row in rows)
-                {
-                    tooltipLines.Add($"{row.Name} · {row.Percentage} · {row.Detail}");
-                }
-
-                tooltipLines.Add(observedLabel);
-                items.Add(new(
-                    iconRuntime,
-                    displayTitle,
-                    connectionLabel,
-                    IsConnected: true,
-                    IsAvailableRuntime: true,
-                    IsStale: snapshot.Usage.State == ObservationState.Stale,
-                    IsExhausted: snapshot.Usage.OrdinaryUsageAllowed is false,
-                    IsSplit: layout.IsSplit,
-                    PrimaryPercent: layout.PrimaryPercent,
-                    SecondaryPercent: layout.SecondaryPercent,
-                    Tooltip: string.Join(Environment.NewLine, tooltipLines),
-                    ObservedLabel: observedLabel,
-                    Diagnostic: snapshot.Diagnostic,
-                    Windows: rows,
-                    CanSignIn: false,
-                    ProfileId: snapshot.ProfileId));
+                items.Add(CreateRuntimeStatusItem(snapshot, iconRuntime, displayTitle, bucketWindows, connectionLabel, observedLabel));
             }
         }
 
         return items;
+    }
+
+    private static IGrouping<string, UsageWindow>[] OrderBuckets(IReadOnlyList<UsageWindow> windows)
+    {
+        return windows
+            .GroupBy(window => window.Bucket, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => group.Key.Contains("gemini", StringComparison.OrdinalIgnoreCase)
+                || group.Key.Contains("codex", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+    }
+
+    private static RuntimeStatusItem CreateRuntimeStatusItem(
+        RuntimeSnapshot snapshot,
+        RuntimeKind iconRuntime,
+        string displayTitle,
+        IReadOnlyList<UsageWindow> windows,
+        string connectionLabel,
+        string observedLabel)
+    {
+        var layout = UsageRingLayout.FromBucketWindows(windows);
+        var rows = windows.Select(FormatWindow).ToArray();
+        var tooltipHeader = !string.IsNullOrWhiteSpace(snapshot.AccountName)
+            && !displayTitle.Contains(snapshot.AccountName, StringComparison.OrdinalIgnoreCase)
+            ? $"{displayTitle} ({snapshot.AccountName}) · {connectionLabel}"
+            : $"{displayTitle} · {connectionLabel}";
+        var tooltipLines = new List<string>() { tooltipHeader, };
+        foreach (var row in rows)
+        {
+            tooltipLines.Add($"{row.Name} · {row.Percentage} · {row.Detail}");
+        }
+
+        if (rows.Length == 0 && !string.IsNullOrWhiteSpace(snapshot.Diagnostic))
+        {
+            tooltipLines.Add(snapshot.Diagnostic);
+        }
+
+        tooltipLines.Add(observedLabel);
+        return new(
+            iconRuntime,
+            displayTitle,
+            connectionLabel,
+            IsConnected: true,
+            IsAvailableRuntime: true,
+            IsStale: snapshot.Usage.State == ObservationState.Stale,
+            IsExhausted: snapshot.Usage.OrdinaryUsageAllowed is false,
+            IsSplit: layout.IsSplit,
+            PrimaryPercent: layout.PrimaryPercent,
+            SecondaryPercent: layout.SecondaryPercent,
+            Tooltip: string.Join(Environment.NewLine, tooltipLines),
+            ObservedLabel: observedLabel,
+            Diagnostic: snapshot.Diagnostic,
+            Windows: rows,
+            CanSignIn: false,
+            ProfileId: snapshot.ProfileId);
     }
 
     private static List<RuntimeStatusGroup> BuildRuntimeIndicatorGroups(
@@ -1232,11 +1177,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 continue;
             }
 
-            var buckets = snapshot.Usage.Windows
-                .GroupBy(window => window.Bucket, StringComparer.OrdinalIgnoreCase)
-                .OrderByDescending(group => group.Key.Contains("gemini", StringComparison.OrdinalIgnoreCase)
-                    || group.Key.Contains("codex", StringComparison.OrdinalIgnoreCase))
-                .ToArray();
+            var buckets = OrderBuckets(snapshot.Usage.Windows);
             var isStale = snapshot.Usage.State == ObservationState.Stale;
             var isExhausted = snapshot.Usage.OrdinaryUsageAllowed is false;
             var groups = new List<RuntimeUsagePopupGroup>(buckets.Length);
@@ -1370,24 +1311,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ConnectDialogProvider = runtime;
     }
 
-    public async Task RenameRuntimeAsync(RuntimeKind runtime, string? displayName)
-    {
-        IsRuntimeBusy = true;
-        try
-        {
-            var next = _runtime.State.Preference.WithDisplayName(runtime, displayName);
-            ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
-        {
-            DispatchStatus = exception.Message;
-        }
-        finally
-        {
-            IsRuntimeBusy = false;
-        }
-    }
-
     public async Task RenameAiProfileAsync(Guid profileId, string? displayName)
     {
         IsRuntimeBusy = true;
@@ -1454,47 +1377,31 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private async Task AddAiProfileAsync(CancellationToken cancellationToken)
     {
         var runtime = ConnectDialogProvider;
-        IsRuntimeBusy = true;
-        SignInStatus = runtime == RuntimeKind.Gemini
+        var initialStatus = runtime == RuntimeKind.Gemini
             ? Localization.Agents.StartingGeminiSignIn
             : Localization.Agents.StartingSignIn;
-        try
-        {
-            var browser = new Progress<Uri>(uri =>
-            {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                SignInUri = uri;
-                OpenSignInBrowser();
-            });
-            var state = await _runtime.AddProfileAsync(runtime, NewAiProfileName, browser, cancellationToken)
-                .ConfigureAwait(true);
-            NewAiProfileName = "";
-            ApplyState(state);
-        }
-        catch (OperationCanceledException)
-        {
-            if (!_stopping)
-            {
-                ApplyState(await _runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(true));
-            }
-        }
-        finally
-        {
-            SignInUri = null;
-            SignInStatus = "";
-            IsRuntimeBusy = false;
-        }
+        await RunSignInFlowAsync(
+            initialStatus,
+            (browser, token) => _runtime.AddProfileAsync(runtime, null, browser, token),
+            cancellationToken).ConfigureAwait(true);
     }
 
     [RelayCommand]
     private async Task ReconnectAiProfileAsync(Guid profileId, CancellationToken cancellationToken)
     {
+        await RunSignInFlowAsync(
+            Localization.Agents.StartingSignIn,
+            (browser, token) => _runtime.ReconnectProfileAsync(profileId, browser, token),
+            cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task RunSignInFlowAsync(
+        string initialStatus,
+        Func<IProgress<Uri>, CancellationToken, Task<RuntimeSettingsState>> operation,
+        CancellationToken cancellationToken)
+    {
         IsRuntimeBusy = true;
-        SignInStatus = Localization.Agents.StartingSignIn;
+        SignInStatus = initialStatus;
         try
         {
             var browser = new Progress<Uri>(uri =>
@@ -1507,7 +1414,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 SignInUri = uri;
                 OpenSignInBrowser();
             });
-            ApplyState(await _runtime.ReconnectProfileAsync(profileId, browser, cancellationToken).ConfigureAwait(true));
+            ApplyState(await operation(browser, cancellationToken).ConfigureAwait(true));
         }
         catch (OperationCanceledException)
         {
@@ -1611,52 +1518,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private async Task RefreshRuntimeAsync(RuntimeKind runtime, CancellationToken cancellationToken)
-    {
-        switch (runtime)
-        {
-            case RuntimeKind.Codex:
-                await RefreshCodexAsync(cancellationToken).ConfigureAwait(true);
-                break;
-
-            case RuntimeKind.Gemini:
-                await RefreshGeminiAsync(cancellationToken).ConfigureAwait(true);
-                break;
-
-            default:
-                await CheckConnectionAsync(cancellationToken).ConfigureAwait(true);
-                break;
-        }
-    }
-
-    [RelayCommand]
-    private async Task RefreshGeminiAsync(CancellationToken cancellationToken)
-    {
-        IsCheckingGemini = true;
-        IsRuntimeBusy = true;
-        try
-        {
-            var state = await Task.Run(() => _runtime.RefreshAsync(RuntimeKind.Gemini, cancellationToken), cancellationToken)
-                .ConfigureAwait(true);
-            ApplyState(state);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // The next refresh supplies current state.
-        }
-        catch (Exception exception) when (IsRuntimeCheckFailure(exception))
-        {
-            GeminiAccountStatus = Localization.Agents.ConnectionFailed;
-            GeminiAccountDiagnostic = Localization.Agents.CheckFailureDiagnostic;
-        }
-        finally
-        {
-            IsCheckingGemini = false;
-            IsRuntimeBusy = false;
-        }
-    }
-
     private void ReportRuntimeCheckFailure()
     {
         IsCheckingCodex = false;
@@ -1679,54 +1540,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [RelayCommand(IncludeCancelCommand = true)]
     private async Task SignInAsync(CancellationToken cancellationToken)
     {
-        await SignInForRuntimeAsync(RuntimeKind.Codex, cancellationToken).ConfigureAwait(true);
-    }
-
-    [RelayCommand(IncludeCancelCommand = true)]
-    private async Task SignInGeminiAsync(CancellationToken cancellationToken)
-    {
-        await SignInForRuntimeAsync(RuntimeKind.Gemini, cancellationToken).ConfigureAwait(true);
-    }
-
-    [RelayCommand]
-    private async Task SignInRuntimeAsync(RuntimeKind runtime, CancellationToken cancellationToken)
-    {
-        await SignInForRuntimeAsync(runtime, cancellationToken).ConfigureAwait(true);
-    }
-
-    private async Task SignInForRuntimeAsync(RuntimeKind runtime, CancellationToken cancellationToken)
-    {
-        IsRuntimeBusy = true;
-        SignInStatus = runtime == RuntimeKind.Gemini
-            ? Localization.Agents.StartingGeminiSignIn
-            : Localization.Agents.StartingSignIn;
-        try
-        {
-            var browser = new Progress<Uri>(uri =>
-            {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                SignInUri = uri;
-                OpenSignInBrowser();
-            });
-            ApplyState(await _runtime.SignInAsync(runtime, browser, cancellationToken).ConfigureAwait(true));
-        }
-        catch (OperationCanceledException)
-        {
-            if (!_stopping)
-            {
-                ApplyState(await _runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(true));
-            }
-        }
-        finally
-        {
-            SignInUri = null;
-            SignInStatus = "";
-            IsRuntimeBusy = false;
-        }
+        await RunSignInFlowAsync(
+            Localization.Agents.StartingSignIn,
+            (browser, token) => _runtime.SignInAsync(RuntimeKind.Codex, browser, token),
+            cancellationToken).ConfigureAwait(true);
     }
 
     [RelayCommand]

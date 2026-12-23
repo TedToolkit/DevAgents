@@ -257,7 +257,7 @@
                                                             <TextBlock x:Name="CodexAccountStatus" Text="{Binding AccountStatus}" Classes="muted" TextWrapping="Wrap" />
                                                             <TextBlock Text="{Binding AccountDiagnostic}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasAccountDiagnostic}" />
                                                             <TextBlock Text="{DynamicResource Loc.Agents.ConnectCodexHint}" Classes="muted" TextWrapping="Wrap" />
-                                                            <controls:CommandBlockView Label="Terminal" Command="npm install -g @openai/codex" />
+                                                            <controls:CommandBlock Label="Terminal" Command="npm install -g @openai/codex" />
                                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding AddAiProfileCommand.IsRunning}">
                                                                 <TextBlock Text="{Binding SignInStatus}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
                                                                 <Button Grid.Column="1" Content="{DynamicResource Loc.Agents.OpenBrowser}" Command="{Binding OpenSignInBrowserCommand}"
@@ -283,10 +283,10 @@
                                                             <TextBlock x:Name="GeminiAccountStatus" Text="{Binding GeminiAccountStatus}" Classes="muted" TextWrapping="Wrap" />
                                                             <TextBlock Text="{Binding GeminiAccountDiagnostic}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasGeminiAccountDiagnostic}" />
                                                             <TextBlock Text="{DynamicResource Loc.Agents.ConnectGeminiStep1}" FontSize="12" FontWeight="SemiBold" />
-                                                            <controls:CommandBlockView x:Name="GeminiQuickInstallBlock" Label="PowerShell"
+                                                            <controls:CommandBlock x:Name="GeminiQuickInstallBlock" Label="PowerShell"
                                                                                        Command="irm https://antigravity.google/cli/install.ps1 | iex" />
                                                             <TextBlock Text="{DynamicResource Loc.Agents.ConnectGeminiStep2}" FontSize="12" FontWeight="SemiBold" />
-                                                            <controls:CommandBlockView Label="Terminal" Command="agy login" />
+                                                            <controls:CommandBlock Label="Terminal" Command="agy login" />
                                                             <Grid ColumnDefinitions="*,Auto">
                                                                 <Button Classes="breadcrumb" Tag="https://antigravity.google/docs/cli/reference" Click="OpenDocsClicked" VerticalAlignment="Center">
                                                                     <StackPanel Orientation="Horizontal" Spacing="5">

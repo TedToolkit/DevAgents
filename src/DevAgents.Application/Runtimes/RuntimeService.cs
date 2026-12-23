@@ -352,11 +352,16 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 return Publish(CreateState(_state.Preference, "The selected runtime is not available."));
             }
 
-            var normalized = preference with
-            {
-                Profiles = preference.Profiles ?? _profiles.ToArray(),
-                SelectedProfileId = preference.SelectedProfileId ?? ResolveActiveProfile(preference).Id,
-            };
+            var includeProfiles = preference.Profiles is not null
+                || preference.SelectedProfileId is not null
+                || HasCustomProfiles();
+            var normalized = includeProfiles
+                ? preference with
+                {
+                    Profiles = preference.Profiles ?? _profiles.ToArray(),
+                    SelectedProfileId = preference.SelectedProfileId ?? ResolveActiveProfile(preference).Id,
+                }
+                : preference;
 
             try
             {
@@ -592,6 +597,12 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             RuntimeKind.Gemini => new("44444444-4444-4444-4444-444444444444"),
             _ => Guid.NewGuid(),
         };
+    }
+
+    private bool HasCustomProfiles()
+    {
+        return _profiles.Any(item => !item.IsDefaultProfile
+            || !string.Equals(item.DisplayName, DefaultProfileName(item.Runtime), StringComparison.Ordinal));
     }
 
     private static string DefaultProfileName(RuntimeKind kind)

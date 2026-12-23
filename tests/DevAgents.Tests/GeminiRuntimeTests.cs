@@ -113,7 +113,8 @@ internal sealed class GeminiRuntimeTests
 
             var connected = await runtime.InspectAsync(root, null, CancellationToken.None).ConfigureAwait(false);
             await Assert.That(connected.Connection).IsEqualTo(RuntimeConnection.Connected);
-            await Assert.That(connected.Plan).IsEqualTo("dev@example.com");
+            await Assert.That(connected.AccountName).IsEqualTo("dev@example.com");
+            await Assert.That(connected.Plan).IsEqualTo("Google OAuth");
             await Assert.That(connected.Models.Count).IsGreaterThan(0);
             await Assert.That(connected.Usage.State).IsEqualTo(ObservationState.Unknown);
         }
