@@ -164,6 +164,8 @@ internal static class DesktopLocalizationResources
             ["Loc.StatusBar.LocalRuntime"] = Localization.StatusBar.LocalRuntime,
             ["Loc.StatusBar.OpenAgentSettings"] = Localization.StatusBar.OpenAgentSettings,
             ["Loc.StatusBar.RuntimeUnavailable"] = Localization.StatusBar.RuntimeUnavailable,
+            ["Loc.StatusBar.UsageTitle"] = Localization.StatusBar.UsageTitle,
+            ["Loc.StatusBar.NoConnectedRuntimes"] = Localization.StatusBar.NoConnectedRuntimes,
             ["Loc.Settings.Title"] = Localization.Settings.Title,
             ["Loc.Settings.CloseTooltip"] = Localization.Settings.CloseTooltip,
             ["Loc.Settings.CloseName"] = Localization.Settings.CloseName,

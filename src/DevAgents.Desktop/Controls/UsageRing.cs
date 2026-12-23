@@ -222,20 +222,20 @@ internal sealed class UsageRing : Control
         }
     }
 
-    private static SolidColorBrush CreateFillBrush(double usedPercent, bool exhausted, bool isDark, double opacity)
+    private static SolidColorBrush CreateFillBrush(double remainingPercent, bool exhausted, bool isDark, double opacity)
     {
         Color color;
-        if (exhausted || usedPercent >= 90)
+        if (exhausted || remainingPercent <= 10)
         {
             color = isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38);
         }
-        else if (usedPercent >= 70)
+        else if (remainingPercent <= 25)
         {
             color = isDark ? Color.FromRgb(251, 191, 36) : Color.FromRgb(217, 119, 6);
         }
         else
         {
-            color = isDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(16, 185, 129);
+            color = isDark ? Color.FromRgb(91, 185, 116) : Color.FromRgb(90, 155, 80);
         }
 
         return new(color, opacity);

@@ -145,7 +145,9 @@
     "LocalRuntime": "Exécution locale",
     "QuotaNotChecked": "Quota non vérifié.",
     "OpenAgentSettings": "Paramètres des agents",
-    "RuntimeUnavailable": "Ce moteur d'exécution IA n'est pas encore disponible."
+    "RuntimeUnavailable": "Ce moteur d'exécution IA n'est pas encore disponible.",
+    "UsageTitle": "Utilisation",
+    "NoConnectedRuntimes": "Aucun moteur IA connecté."
   },
   "Settings": {
     "Title": "Paramètres de l'application",
@@ -201,7 +203,12 @@
     "ConnectionStatusFormat": "{{runtime}} · {{status}}",
     "Gemini": "Gemini",
     "CheckingGemini": "Vérification de Gemini...",
-    "StartingGeminiSignIn": "Démarrage de la connexion Gemini..."
+    "StartingGeminiSignIn": "Démarrage de la connexion Gemini...",
+    "FiveHourLimit": "Limite 5h",
+    "DailyLimit": "Limite quotidienne",
+    "WeeklyLimit": "Limite hebdomadaire",
+    "PercentLeft": "{{percent}}% restant",
+    "ResetsIn": "Réinitialisation dans {{duration}}"
   },
   "EngineeringTools": {
     "Tab": "Outils d'ingénierie",

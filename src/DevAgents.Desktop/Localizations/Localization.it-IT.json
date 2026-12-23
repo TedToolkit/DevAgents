@@ -145,7 +145,9 @@
     "LocalRuntime": "Runtime locale",
     "QuotaNotChecked": "Quota non verificata.",
     "OpenAgentSettings": "Impostazioni agenti",
-    "RuntimeUnavailable": "Questo runtime AI non è ancora disponibile."
+    "RuntimeUnavailable": "Questo runtime AI non è ancora disponibile.",
+    "UsageTitle": "Utilizzo",
+    "NoConnectedRuntimes": "Nessun runtime AI connesso."
   },
   "Settings": {
     "Title": "Impostazioni applicazione",
@@ -201,7 +203,12 @@
     "ConnectionStatusFormat": "{{runtime}} · {{status}}",
     "Gemini": "Gemini",
     "CheckingGemini": "Verifica di Gemini...",
-    "StartingGeminiSignIn": "Avvio accesso a Gemini..."
+    "StartingGeminiSignIn": "Avvio accesso a Gemini...",
+    "FiveHourLimit": "Limite 5h",
+    "DailyLimit": "Limite giornaliero",
+    "WeeklyLimit": "Limite settimanale",
+    "PercentLeft": "{{percent}}% rimanente",
+    "ResetsIn": "Ripristino tra {{duration}}"
   },
   "EngineeringTools": {
     "Tab": "Strumenti di ingegneria",

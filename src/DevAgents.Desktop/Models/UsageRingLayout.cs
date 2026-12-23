@@ -26,7 +26,7 @@ internal sealed record UsageRingLayout(
         if (windows.Count == 1)
         {
             var single = windows[0];
-            return new(false, ClampPercent(single.UsedPercent), null, single, null);
+            return new(false, RemainingPercent(single.UsedPercent), null, single, null);
         }
 
         var fiveHour = windows
@@ -42,13 +42,13 @@ internal sealed record UsageRingLayout(
             .OrderByDescending(window => window.DurationMinutes ?? -1)
             .First();
 
-        return new(true, ClampPercent(fiveHour.UsedPercent), ClampPercent(secondary.UsedPercent), fiveHour, secondary);
+        return new(true, RemainingPercent(fiveHour.UsedPercent), RemainingPercent(secondary.UsedPercent), fiveHour, secondary);
     }
 
-    private static double? ClampPercent(double? value)
+    internal static double? RemainingPercent(double? usedPercent)
     {
-        return value is { } percent && double.IsFinite(percent)
-            ? Math.Clamp(percent, 0, 100)
+        return usedPercent is { } used && double.IsFinite(used)
+            ? Math.Clamp(100.0 - used, 0, 100)
             : null;
     }
 }

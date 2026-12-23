@@ -145,7 +145,9 @@
     "LocalRuntime": "Локальная среда",
     "QuotaNotChecked": "Квота не проверена.",
     "OpenAgentSettings": "Настройки агентов",
-    "RuntimeUnavailable": "Эта среда выполнения ИИ пока недоступна."
+    "RuntimeUnavailable": "Эта среда выполнения ИИ пока недоступна.",
+    "UsageTitle": "Использование",
+    "NoConnectedRuntimes": "Нет подключённых сред ИИ."
   },
   "Settings": {
     "Title": "Настройки приложения",
@@ -201,7 +203,12 @@
     "ConnectionStatusFormat": "{{runtime}} · {{status}}",
     "Gemini": "Gemini",
     "CheckingGemini": "Проверка Gemini...",
-    "StartingGeminiSignIn": "Запуск входа в Gemini..."
+    "StartingGeminiSignIn": "Запуск входа в Gemini...",
+    "FiveHourLimit": "Лимит 5ч",
+    "DailyLimit": "Дневной лимит",
+    "WeeklyLimit": "Недельный лимит",
+    "PercentLeft": "Осталось {{percent}}%",
+    "ResetsIn": "Сброс через {{duration}}"
   },
   "EngineeringTools": {
     "Tab": "Инструменты разработки",

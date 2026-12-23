@@ -188,7 +188,31 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public partial LocalizedOption<RuntimeKind>? SelectedRuntime { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasConnectedRuntimeIndicators))]
     public partial IReadOnlyList<RuntimeStatusItem> RuntimeUsageIndicators { get; set; } = [];
+
+    public bool HasConnectedRuntimeIndicators
+    {
+        get
+        {
+            return RuntimeUsageIndicators.Count > 0;
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUsagePopupSections))]
+    public partial IReadOnlyList<RuntimeUsagePopupSection> UsagePopupSections { get; set; } = [];
+
+    public bool HasUsagePopupSections
+    {
+        get
+        {
+            return UsagePopupSections.Count > 0;
+        }
+    }
+
+    [ObservableProperty]
+    public partial string UsageBarTooltip { get; set; } = Localization.StatusBar.QuotaNotChecked;
 
     [ObservableProperty]
     public partial string UsageStatus { get; set; } = Localization.Common.Unknown;
@@ -738,6 +762,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             UsageTooltip = string.Join(Environment.NewLine,
                 UsageWindows.Select(row => $"{row.Name} · {row.Percentage} · {row.Detail}").Append(UsageObserved));
             RuntimeUsageIndicators = BuildRuntimeIndicators(snapshots);
+            UsagePopupSections = BuildUsagePopupSections(snapshots);
+            UsageBarTooltip = RuntimeUsageIndicators.Count > 0
+                ? string.Join(Environment.NewLine + Environment.NewLine, RuntimeUsageIndicators.Select(item => item.Tooltip))
+                : Localization.StatusBar.NoConnectedRuntimes;
             DispatchStatus = state.PreferenceError ?? state.DispatchDiagnostic ?? Localization.Agents.DispatchAvailable;
             CanRun = state.CanRunManually;
         }
@@ -782,33 +810,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private static List<RuntimeStatusItem> BuildRuntimeIndicators(IReadOnlyList<RuntimeSnapshot> snapshots)
     {
-        RuntimeKind[] order = [RuntimeKind.Codex, RuntimeKind.ClaudeCode, RuntimeKind.Gemini,];
-        var items = new List<RuntimeStatusItem>(order.Length);
-        foreach (var kind in order)
+        var items = new List<RuntimeStatusItem>(snapshots.Count);
+        foreach (var snapshot in snapshots.Where(item => item.Connection == RuntimeConnection.Connected))
         {
-            var snapshot = snapshots.FirstOrDefault(item => item.Runtime == kind);
+            var kind = snapshot.Runtime;
             var name = FormatRuntimeName(kind);
-            if (snapshot is null)
-            {
-                items.Add(new(
-                    kind,
-                    name,
-                    Localization.Common.Unavailable,
-                    IsConnected: false,
-                    IsAvailableRuntime: false,
-                    IsStale: false,
-                    IsExhausted: false,
-                    IsSplit: false,
-                    PrimaryPercent: null,
-                    SecondaryPercent: null,
-                    Tooltip: $"{name} · {Localization.Common.Unavailable}",
-                    ObservedLabel: Localization.StatusBar.QuotaNotChecked,
-                    Diagnostic: Localization.StatusBar.RuntimeUnavailable,
-                    Windows: [],
-                    CanSignIn: false));
-                continue;
-            }
-
             var layout = UsageRingLayout.FromWindows(snapshot.Usage.Windows);
             var rows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
             var connectionLabel = FormatConnectionLabel(snapshot, kind);
@@ -830,7 +836,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 kind,
                 name,
                 connectionLabel,
-                IsConnected: snapshot.Connection == RuntimeConnection.Connected,
+                IsConnected: true,
                 IsAvailableRuntime: true,
                 IsStale: snapshot.Usage.State == ObservationState.Stale,
                 IsExhausted: snapshot.Usage.OrdinaryUsageAllowed is false,
@@ -841,10 +847,118 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 ObservedLabel: observedLabel,
                 Diagnostic: snapshot.Diagnostic,
                 Windows: rows,
-                CanSignIn: CanOfferSignIn(snapshot)));
+                CanSignIn: false));
         }
 
         return items;
+    }
+
+    private static List<RuntimeUsagePopupSection> BuildUsagePopupSections(IReadOnlyList<RuntimeSnapshot> snapshots)
+    {
+        var sections = new List<RuntimeUsagePopupSection>();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var snapshot in snapshots.Where(item => item.Connection == RuntimeConnection.Connected))
+        {
+            var runtimeName = FormatRuntimeName(snapshot.Runtime);
+            if (snapshot.Usage.Windows.Count == 0)
+            {
+                sections.Add(new(snapshot.Runtime, runtimeName, [], Localization.Agents.NoUsageWindows));
+                continue;
+            }
+
+            var buckets = snapshot.Usage.Windows
+                .GroupBy(window => window.Bucket, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            var isStale = snapshot.Usage.State == ObservationState.Stale;
+            var isExhausted = snapshot.Usage.OrdinaryUsageAllowed is false;
+
+            foreach (var bucket in buckets)
+            {
+                var title = buckets.Length == 1
+                    ? runtimeName
+                    : FormatBucketTitle(bucket.Key, bucket.First().Name, runtimeName);
+                var rows = bucket
+                    .OrderByDescending(window => window.DurationMinutes ?? -1)
+                    .Select(window => CreatePopupRow(window, now, isStale, isExhausted))
+                    .ToArray();
+                sections.Add(new(snapshot.Runtime, title, rows, null));
+            }
+        }
+
+        return sections;
+    }
+
+    private static RuntimeUsagePopupRow CreatePopupRow(
+        UsageWindow window, in DateTimeOffset now, bool isStale, bool isExhausted)
+    {
+        var remaining = UsageRingLayout.RemainingPercent(window.UsedPercent);
+        var remainingText = remaining is { } value
+            ? Localization.Agents.PercentLeft(
+                Math.Round(value, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.CurrentCulture))
+            : Localization.Common.Unknown;
+        return new(
+            FormatPopupWindowLabel(window),
+            FormatResetDuration(window.ResetsAt, now),
+            remainingText,
+            remaining,
+            isStale,
+            isExhausted);
+    }
+
+    private static string FormatBucketTitle(string bucketKey, string firstName, string fallback)
+    {
+        var parenIndex = firstName.IndexOf(" (", StringComparison.Ordinal);
+        if (parenIndex > 0)
+        {
+            return firstName[..parenIndex].Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(bucketKey) ? fallback : bucketKey;
+    }
+
+    private static string FormatPopupWindowLabel(UsageWindow window)
+    {
+        return window.DurationMinutes switch
+        {
+            >= 7200 => Localization.Agents.WeeklyLimit,
+            >= 240 and <= 360 => Localization.Agents.FiveHourLimit,
+            >= 1200 and <= 1680 => Localization.Agents.DailyLimit,
+            _ => window.Name,
+        };
+    }
+
+    private static string? FormatResetDuration(DateTimeOffset? resetsAt, in DateTimeOffset now)
+    {
+        if (resetsAt is not { } target)
+        {
+            return null;
+        }
+
+        var remaining = target - now;
+        if (remaining <= TimeSpan.Zero)
+        {
+            return null;
+        }
+
+        string formatted;
+        if (remaining.TotalDays >= 1)
+        {
+            var days = (int)remaining.TotalDays;
+            var hours = remaining.Hours;
+            formatted = hours > 0 ? $"{days}d {hours}h" : $"{days}d";
+        }
+        else if (remaining.TotalHours >= 1)
+        {
+            var hours = (int)remaining.TotalHours;
+            var minutes = remaining.Minutes;
+            formatted = minutes > 0 ? $"{hours}h {minutes}m" : $"{hours}h";
+        }
+        else
+        {
+            formatted = $"{Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes))}m";
+        }
+
+        return Localization.Agents.ResetsIn(formatted);
     }
 
     private void ApplyEfforts(RuntimeSnapshot snapshot, RuntimePreference preference)

@@ -145,7 +145,9 @@
     "LocalRuntime": "Local runtime",
     "QuotaNotChecked": "Quota not checked.",
     "OpenAgentSettings": "Agent settings",
-    "RuntimeUnavailable": "This AI runtime is not available yet."
+    "RuntimeUnavailable": "This AI runtime is not available yet.",
+    "UsageTitle": "Usage",
+    "NoConnectedRuntimes": "No AI runtimes connected."
   },
   "Settings": {
     "Title": "Application settings",
@@ -201,7 +203,12 @@
     "ConnectionStatusFormat": "{{runtime}} · {{status}}",
     "Gemini": "Gemini",
     "CheckingGemini": "Checking Gemini...",
-    "StartingGeminiSignIn": "Starting Gemini sign-in..."
+    "StartingGeminiSignIn": "Starting Gemini sign-in...",
+    "FiveHourLimit": "5h limit",
+    "DailyLimit": "Daily limit",
+    "WeeklyLimit": "Weekly limit",
+    "PercentLeft": "{{percent}}% left",
+    "ResetsIn": "Resets in {{duration}}"
   },
   "EngineeringTools": {
     "Tab": "Engineering tools",
