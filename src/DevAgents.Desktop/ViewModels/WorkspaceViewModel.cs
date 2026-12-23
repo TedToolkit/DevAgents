@@ -173,18 +173,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsCheckingRuntime))]
     [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
     [NotifyPropertyChangedFor(nameof(CanRefreshCodex))]
-    [NotifyPropertyChangedFor(nameof(ShowRuntimeLoadingIndicator))]
-    [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
-    [NotifyPropertyChangedFor(nameof(ShowRuntimeProgressiveSpinner))]
     public partial bool IsCheckingCodex { get; set; } = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCheckingRuntime))]
     [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
     [NotifyPropertyChangedFor(nameof(CanRefreshGemini))]
-    [NotifyPropertyChangedFor(nameof(ShowRuntimeLoadingIndicator))]
-    [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
-    [NotifyPropertyChangedFor(nameof(ShowRuntimeProgressiveSpinner))]
     public partial bool IsCheckingGemini { get; set; } = true;
 
     public bool IsCheckingRuntime
@@ -237,9 +231,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConnectedRuntimeIndicators))]
-    [NotifyPropertyChangedFor(nameof(ShowRuntimeLoadingIndicator))]
-    [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
-    [NotifyPropertyChangedFor(nameof(ShowRuntimeProgressiveSpinner))]
     public partial IReadOnlyList<RuntimeStatusItem> RuntimeUsageIndicators { get; set; } = [];
 
     [ObservableProperty]
@@ -250,32 +241,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         get
         {
             return RuntimeUsageIndicators.Count > 0;
-        }
-    }
-
-    public bool ShowRuntimeLoadingIndicator
-    {
-        get
-        {
-            return !HasConnectedRuntimeIndicators && IsCheckingRuntime;
-        }
-    }
-
-    public bool ShowRuntimeEmptyIndicator
-    {
-        get
-        {
-            return !HasConnectedRuntimeIndicators && !IsCheckingRuntime;
-        }
-    }
-
-    public bool ShowRuntimeProgressiveSpinner
-    {
-        get
-        {
-            return HasConnectedRuntimeIndicators
-                && IsCheckingRuntime
-                && RuntimeUsageIndicators.All(item => !item.IsLoading);
         }
     }
 

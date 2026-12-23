@@ -2,9 +2,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.InheritedSettingRow" x:Name="Row">
-    <Border Background="{DynamicResource PrototypePanelBrush}" CornerRadius="8" Padding="12,9">
-        <Grid ColumnDefinitions="*,120,Auto" ColumnSpacing="6">
-            <TextBlock Text="{Binding #Row.Label}" ToolTip.Tip="{Binding #Row.Description}" VerticalAlignment="Center" TextWrapping="Wrap" />
+    <Border Background="{DynamicResource PrototypePanelBrush}"
+            BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="14,10">
+        <Grid ColumnDefinitions="*,140,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="{Binding #Row.Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding #Row.Description}" Classes="muted" TextWrapping="Wrap"
+                           IsVisible="{Binding #Row.Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
             <ContentControl Grid.Column="1" Content="{Binding #Row.Editor}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
             <Button x:Name="InheritanceSwitch" Grid.Column="2" Classes="breadcrumb" Click="ToggleInheritance" Width="34" Height="34"
                     Padding="5" IsVisible="{Binding #Row.CanInherit}" VerticalAlignment="Center"

@@ -325,20 +325,16 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border Classes="panel">
-                                <Grid ColumnDefinitions="*,140" ColumnSpacing="12">
-                                    <StackPanel Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock Text="{DynamicResource Loc.Agents.UsageRefreshInterval}" FontWeight="SemiBold" />
-                                        <TextBlock Text="{DynamicResource Loc.Agents.UsageRefreshIntervalDescription}" Classes="muted" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <TextBox x:Name="UsageRefreshIntervalInput" Grid.Column="1"
+                            <views:InheritedSettingRow Label="{DynamicResource Loc.Agents.UsageRefreshInterval}"
+                                                       Description="{DynamicResource Loc.Agents.UsageRefreshIntervalDescription}"
+                                                       CanInherit="False">
+                                <views:InheritedSettingRow.Editor>
+                                    <TextBox x:Name="UsageRefreshIntervalInput"
                                              Text="{Binding UsageRefreshIntervalText, UpdateSourceTrigger=LostFocus}"
                                              IsEnabled="{Binding !IsRuntimeBusy}"
-                                             VerticalAlignment="Center"
-                                             HorizontalAlignment="Stretch"
                                              AutomationProperties.Name="{DynamicResource Loc.Agents.UsageRefreshInterval}" />
-                                </Grid>
-                            </Border>
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
                         </StackPanel>
 
                         <!-- Connections -->
