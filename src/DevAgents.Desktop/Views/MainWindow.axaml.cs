@@ -288,7 +288,7 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void OpenSettingsFromUsageFlyout(object? sender, RoutedEventArgs args)
     {
-        (sender as Control)?.FindAncestorOfType<FlyoutPresenter>()?.FindAncestorOfType<Popup>()?.Close();
+        RuntimeUsageButton.Flyout?.Hide();
         if (DataContext is not WorkspaceViewModel viewModel)
         {
             return;
