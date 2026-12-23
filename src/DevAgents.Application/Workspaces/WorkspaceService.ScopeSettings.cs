@@ -201,7 +201,7 @@ public sealed partial class WorkspaceService
 
             try
             {
-                await UpdateSettingsAsync(project with { ConnectionId = id, ConnectionAccountId = accountId, }, cancellationToken)
+                await UpdateSettingsCoreAsync(project with { ConnectionId = id, ConnectionAccountId = accountId, }, root, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException

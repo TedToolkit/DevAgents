@@ -305,6 +305,42 @@ internal sealed class ApplicationConnectionsTests
         await Assert.That(fixture.Service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Fresh);
     }
 
+    [Test]
+    public async Task RenewsAuthorizationInsideTaskAndChatAuthorityAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var connection = fixture.Service.State.Connections.Single().Connection.Id;
+        fixture.DeviceCredential = new("access-one", false)
+        { RefreshToken = "refresh-one", ExpiresAt = DateTimeOffset.UtcNow.AddHours(8), };
+        await fixture.Service.SignInWithGitHubAsync(new Progress<GitHubDeviceSignInChallenge>(), true, connection, null,
+            CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+
+        var registration = fixture.Service.State.Projects.Single().Registration;
+        var scope = new ChatContext(registration.ProjectStateId, identity);
+        var issue = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var context = await fixture.Service.CaptureTaskContextAsync(identity, [issue.Reference,], CancellationToken.None)
+            .ConfigureAwait(false);
+        fixture.RejectedAccountToken = "access-one";
+        fixture.RefreshedCredential = new("access-two", false)
+        { RefreshToken = "refresh-two", ExpiresAt = DateTimeOffset.UtcNow.AddHours(8), };
+        var target = await fixture.Service.ReadTaskBranchAsync(context, context.Target.Branch, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(target.Revision).IsEqualTo(context.Target.Revision);
+
+        fixture.RejectedAccountToken = "access-two";
+        fixture.RefreshedCredential = new("access-three", false)
+        { RefreshToken = "refresh-three", ExpiresAt = DateTimeOffset.UtcNow.AddHours(8), };
+        var token = await fixture.Service.WithChatProjectAsync(scope, null, (_, access, _) => Task.FromResult(access),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(token).IsEqualTo("access-three");
+        await Assert.That(fixture.CredentialRefreshCalls).IsEqualTo(2);
+        await Assert.That(fixture.DeviceSignInCalls).IsEqualTo(1);
+        await Assert.That(() => fixture.Service.CheckAggregateChatTextAsync("Do not disclose refresh-three.", CancellationToken.None))
+            .Throws<InvalidDataException>();
+    }
+
     /// <summary>
     /// A rejected credential remains invalid across catalog reads until it is replaced by a successful reconnection.
     /// </summary>

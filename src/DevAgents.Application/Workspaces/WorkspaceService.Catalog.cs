@@ -31,16 +31,16 @@ public sealed partial class WorkspaceService
             if (MatchesCatalogRoot(State.Root, root))
             {
                 await SynchronizeOpenCatalogAsync(cancellationToken).ConfigureAwait(false);
-                return await ReadCatalogPreviewAsync(root, cancellationToken).ConfigureAwait(false);
+                return await ReadScheduledCatalogPreviewAsync(root, cancellationToken).ConfigureAwait(false);
             }
 
             // An independent read/synchronization projection keeps the selected Workspace and its operation claims intact.
             using var catalog = CreateCatalogWorkspace();
             try
             {
-                await catalog.OpenCatalogAsync(root, cancellationToken).ConfigureAwait(false);
+                await catalog.OpenCatalogAsync(root, cancellationToken, honorCachedInterval: true).ConfigureAwait(false);
                 await catalog.SynchronizeOpenCatalogAsync(cancellationToken, includePresentation: true).ConfigureAwait(false);
-                return await catalog.ReadCatalogPreviewAsync(catalog.State.Root!, cancellationToken).ConfigureAwait(false);
+                return await catalog.ReadScheduledCatalogPreviewAsync(catalog.State.Root!, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -74,6 +74,29 @@ public sealed partial class WorkspaceService
         { _invalidCredentials = _invalidCredentials, };
     }
 
+    private async Task<WorkspaceCatalogPreview> ReadScheduledCatalogPreviewAsync(string root, CancellationToken cancellationToken)
+    {
+        var preview = await ReadCatalogPreviewAsync(root, cancellationToken).ConfigureAwait(false);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!MatchesCatalogRoot(_root, root))
+            {
+                return preview;
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            var next = _slots.Values.Select(slot => slot.Observation.Issues.State == IssueSyncState.Disconnected
+                ? now.AddSeconds(EffectiveInterval(slot.Observation.Registration)) : slot.Due)
+                .DefaultIfEmpty(now.AddMinutes(5)).Min();
+            return preview with { NextSynchronizationAt = next, };
+        }
+        finally
+        {
+            ReleaseGate();
+        }
+    }
+
     internal async Task SynchronizeOpenCatalogAsync(CancellationToken cancellationToken, bool includePresentation = false)
     {
         await RefreshDueAsync(cancellationToken).ConfigureAwait(false);
@@ -99,7 +122,7 @@ public sealed partial class WorkspaceService
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            flights = _slots.Values.SelectMany(slot => new[] { slot.GroupAvatarInFlight, slot.IssueAvatarInFlight, })
+            flights = _slots.Values.SelectMany(slot => new[] { slot.AvatarInFlight, slot.GroupAvatarInFlight, slot.IssueAvatarInFlight, })
                 .OfType<Task>().ToArray();
         }
         finally
@@ -169,8 +192,10 @@ public sealed partial class WorkspaceService
                     && item.ApiBaseUri == registration.Identity.ApiBaseUri);
                 bindings[index] = connection;
                 var diagnostic = connection is null ? null : InvalidCredentialDiagnostic(connection);
-                var cached = connection is null || diagnostic is not null ? null
-                    : await ReadCacheSafeAsync(root, registration, connection.CredentialId, token, true).ConfigureAwait(false);
+                var hasCredential = connection is not null && diagnostic is null
+                    && await credentials.ReadAsync(connection.CredentialId, token).ConfigureAwait(false) is not null;
+                var cached = !hasCredential ? null
+                    : await ReadCacheSafeAsync(root, registration, connection!.CredentialId, token, true).ConfigureAwait(false);
                 var issues = cached?.Issues ?? Empty(IssueSyncState.Disconnected, diagnostic);
                 if (issues.State == IssueSyncState.Fresh)
                 {
@@ -183,7 +208,8 @@ public sealed partial class WorkspaceService
             var currentAuthority = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
             for (var index = 0; index < observations.Length; index++)
             {
-                if (bindings[index] is { } binding && !ConnectionService.Matches(currentAuthority, binding))
+                if (bindings[index] is { } binding && (!ConnectionService.Matches(currentAuthority, binding)
+                        || InvalidCredentialDiagnostic(binding) is not null))
                 {
                     observations[index] = new(observations[index].Registration, null, Empty(IssueSyncState.Disconnected), null)
                     { IsStartupPreview = true, };

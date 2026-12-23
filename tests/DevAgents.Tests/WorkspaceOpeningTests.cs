@@ -20,12 +20,16 @@ internal sealed class WorkspaceOpeningTests
         using var fixture = new WorkspaceFixture();
         await fixture.RegisterAsync().ConfigureAwait(false);
         var root = fixture.Service.State.Root!;
+        await fixture.Service.UpdateScopeSettingsAsync(new(root), new(30), CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         fixture.DiscoverCheckout = true;
         var preview = await fixture.Service.SynchronizeCatalogAsync(root, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Root).IsNull();
         await Assert.That(preview.Projects.Single().Project.Issues.State).IsEqualTo(IssueSyncState.Fresh);
         await Assert.That(preview.Projects.Single().Project.Issues.Issues.Count).IsEqualTo(1);
+        var synchronizedAt = preview.Projects.Single().Project.Issues.FinishedAt!.Value;
+        await Assert.That(preview.NextSynchronizationAt >= synchronizedAt.AddSeconds(30)).IsTrue();
+        await Assert.That(preview.NextSynchronizationAt < synchronizedAt.AddSeconds(90)).IsTrue();
     }
 
     [Test]

@@ -571,8 +571,8 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             ["GIT_TERMINAL_PROMPT"] = "0",
             ["GCM_INTERACTIVE"] = "Never",
         };
-        var arguments = new List<string>() { "-c", "http.followRedirects=false", "-c", "http.sslVerify=true", };
-        if (repository.Scheme == Uri.UriSchemeHttps && !string.IsNullOrWhiteSpace(token))
+        var arguments = new List<string>() { "-c", "http.followRedirects=false", "-c", "http.sslVerify=true", "-c", "credential.helper=", };
+        if ((repository.Scheme == Uri.UriSchemeHttps || repository.Scheme == Uri.UriSchemeHttp) && !string.IsNullOrWhiteSpace(token))
         {
             var username = provider == RepositoryPlatform.GitHub ? "x-access-token" : "oauth2";
             var header = $"http.{repository.AbsoluteUri}.extraHeader";
@@ -586,7 +586,6 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             environment["GIT_CONFIG_VALUE_2"] = "false";
             environment["GIT_CONFIG_KEY_3"] = $"http.{repository.AbsoluteUri}.sslVerify";
             environment["GIT_CONFIG_VALUE_3"] = "true";
-            arguments.AddRange(["-c", "credential.helper=",]);
         }
 
         arguments.AddRange(["fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-prune",

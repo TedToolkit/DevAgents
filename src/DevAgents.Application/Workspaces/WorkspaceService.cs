@@ -92,12 +92,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         return OpenCoreAsync(root, true, cancellationToken);
     }
 
-    internal Task OpenCatalogAsync(string root, in CancellationToken cancellationToken)
+    internal Task OpenCatalogAsync(string root, in CancellationToken cancellationToken, bool honorCachedInterval = false)
     {
-        return OpenCoreAsync(root, false, cancellationToken);
+        return OpenCoreAsync(root, false, cancellationToken, honorCachedInterval);
     }
 
-    private async Task OpenCoreAsync(string root, bool remember, CancellationToken cancellationToken)
+    private async Task OpenCoreAsync(string root, bool remember, CancellationToken cancellationToken, bool honorCachedInterval = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         root = WorkspacePaths.Resolve(Path.GetFullPath(root), ".");
@@ -135,6 +135,25 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             _document = document;
             _discovered = document.Checkouts;
             await InitializeSlotsAsync(document, openingCancellation.Token).ConfigureAwait(false);
+            if (honorCachedInterval)
+            {
+                foreach (var slot in _slots.Values.Where(item => item.Observation.Issues.FinishedAt is not null
+                    && item.Observation.Issues.State != IssueSyncState.Disconnected))
+                {
+                    var issues = slot.Observation.Issues;
+                    slot.Due = issues.FinishedAt!.Value.AddSeconds(EffectiveInterval(slot.Observation.Registration));
+                    if (issues.RetryAt > slot.Due)
+                    {
+                        slot.Due = issues.RetryAt.Value;
+                    }
+
+                    if (slot.Due > DateTimeOffset.UtcNow && issues is { State: IssueSyncState.Stale, Diagnostic: null, })
+                    {
+                        slot.Observation = slot.Observation with { Issues = issues with { State = IssueSyncState.Fresh, }, };
+                    }
+                }
+            }
+
             _isDiscovering = false;
             Publish();
             _ = ScheduleAttachmentAsync(document.Manifest);
@@ -732,7 +751,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
     }
 
-    public async Task UpdateSettingsAsync(ProjectRegistration registration, CancellationToken cancellationToken)
+    public Task UpdateSettingsAsync(ProjectRegistration registration, CancellationToken cancellationToken)
+    {
+        return UpdateSettingsCoreAsync(registration, null, cancellationToken);
+    }
+
+    private async Task UpdateSettingsCoreAsync(ProjectRegistration registration, string? expectedRoot, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(registration);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -740,6 +764,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         {
             var manifest = RequireManifest();
             var old = Project(registration.Identity);
+            if (expectedRoot is not null && (_root != expectedRoot || old.ProjectStateId != registration.ProjectStateId))
+            {
+                throw new InvalidOperationException("The selected Workspace or Project changed.");
+            }
+
             await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
             var connection = Connection(registration.ConnectionId);
             if (connection.Provider != old.Identity.Provider || connection.ApiBaseUri != old.Identity.ApiBaseUri
@@ -1078,7 +1107,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
-            if (!await CheckCredentialGenerationAsync(slot, connection, fingerprint, cancellationToken).ConfigureAwait(false))
+            if (!await CheckCredentialGenerationAsync(slot, connection, fingerprint, secret!.RefreshToken is not null, cancellationToken)
+                    .ConfigureAwait(false))
             {
                 return;
             }
@@ -1122,7 +1152,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 ? null : new ProjectPresentation(repository.Description, repository.AvatarUrl, avatar) { GroupAvatars = groupAvatars, };
             if (presentation != previousPresentation)
             {
-                await PublishObservationAsync(slot, project, connection, current => current with { Presentation = presentation, },
+                await PublishObservationAsync(slot, project, connection, token, current => current with { Presentation = presentation, },
                     cancellationToken, cacheAfterUpdate: true).ConfigureAwait(false);
             }
 
@@ -1174,7 +1204,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                     observed = IssueIntake.Observe(accumulated, project);
                     if (prior.FinishedAt is null)
                     {
-                        await PublishObservationAsync(slot, project, connection, current => current with
+                        await PublishObservationAsync(slot, project, connection, token, current => current with
                         {
                             Issues = new(IssueSyncState.Pending, observed, current.Issues.Choices, startedAt, null, null, null),
                         }, cancellationToken)
@@ -1316,16 +1346,18 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 : await _connections.ReadCredentialAsync(connection, CancellationToken.None).ConfigureAwait(false);
             if (token is not null && token != currentCredential?.Token)
             {
+                if (secret?.RefreshToken is not null && currentCredential?.RefreshToken is not null)
+                {
+                    SetConnected(connection.Id, currentCredential.SessionOnly);
+                    slot.Due = DateTimeOffset.MinValue;
+                    return;
+                }
+
                 _connected.Remove(connection.Id);
                 foreach (var linked in _slots.Values.Where(item => item.Observation.Registration.ConnectionId == connection.Id)
                     .Select(item => item.Observation.Registration).ToArray())
                 {
                     ReplaceSlot(linked);
-                }
-
-                if (secret?.RefreshToken is not null && currentCredential is not null)
-                {
-                    SetConnected(connection.Id, currentCredential.SessionOnly);
                 }
 
                 Publish();
@@ -1550,7 +1582,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 return;
             }
 
-            await PublishObservationAsync(slot, project, connection,
+            await PublishObservationAsync(slot, project, connection, token,
                 current => current.Presentation is { } latest && latest.AvatarUrl == presentation.AvatarUrl
                     && (latest.Avatar is not { } previousAvatar || !previousAvatar.Span.SequenceEqual(avatar))
                     ? current with { Presentation = latest with { Avatar = avatar, }, } : current,
@@ -1607,7 +1639,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
             }
 
-            await PublishObservationAsync(slot, project, connection, current => current with
+            await PublishObservationAsync(slot, project, connection, token, current => current with
             {
                 Presentation = (current.Presentation ?? new(null, null, null)) with { GroupAvatars = images, },
             }, cancellationToken, cacheAfterUpdate: true).ConfigureAwait(false);
@@ -1687,7 +1719,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
                 return (Url: url, Data: data);
             })).ConfigureAwait(false);
-            await PublishObservationAsync(slot, project, connection, current =>
+            await PublishObservationAsync(slot, project, connection, token, current =>
             {
                 var urls = IssueAccounts(current.Issues).Select(account => account.AvatarUrl!.OriginalString).ToHashSet();
                 var previous = current.Issues.AccountAvatars;
@@ -1750,6 +1782,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     }
 
     private async Task PublishObservationAsync(RefreshSlot slot, ProjectRegistration project, CatalogConnection connection,
+        string token,
         Func<ProjectObservation, ProjectObservation> update, CancellationToken cancellationToken, bool cacheAfterUpdate = false)
     {
         if (cancellationToken.IsCancellationRequested)
@@ -1782,6 +1815,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             await using var authorityLifetime = authority.ConfigureAwait(false);
+            if ((await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false))?.Token != token)
+            {
+                return;
+            }
+
             var updated = update(slot.Observation);
             if (updated == slot.Observation)
             {
@@ -1802,7 +1840,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     }
 
     private async Task<bool> CheckCredentialGenerationAsync(RefreshSlot slot, CatalogConnection connection, string fingerprint,
-        CancellationToken cancellationToken)
+        bool renewable, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -1812,6 +1850,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 || !await _connections.IsCurrentAsync(connection, cancellationToken).ConfigureAwait(false))
             {
                 return false;
+            }
+
+            if (renewable)
+            {
+                // OAuth rotation retains the verified account and credential ID, so ongoing Task authority stays valid.
+                return true;
             }
 
             var linked = _slots.Values.Where(item => item.Observation.Registration.ConnectionId == connection.Id).ToArray();
@@ -1880,11 +1924,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         Publish();
     }
 
-    private async Task<string> GetVerifiedTokenAsync(CatalogConnection connection, CancellationToken cancellationToken)
+    private async Task<string> GetVerifiedTokenAsync(CatalogConnection connection, CancellationToken cancellationToken,
+        IConnectionCatalogClaim? catalogClaim = null)
     {
         try
         {
-            var secret = await GetVerifiedCredentialAsync(connection, cancellationToken).ConfigureAwait(false);
+            var secret = await GetVerifiedCredentialAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
             SetConnected(connection.Id, secret.SessionOnly);
             return secret.Token;
         }
@@ -2188,7 +2233,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 catch (ProviderReadException exception)
                 {
                     await MarkCheckoutsDiagnosticAsync(root, [checkout,], exception.Message, exception.AuthorityInvalid,
-                        connection, cancellationToken).ConfigureAwait(false);
+                        connection, cancellationToken, token).ConfigureAwait(false);
                     if (exception.AuthorityInvalid || exception.Transient)
                     {
                         return;
@@ -2240,7 +2285,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 LogSynchronizationRejected(project.Identity.RepositoryId, exception.AuthorityInvalid, exception.Transient);
                 if (exception.AuthorityInvalid)
                 {
-                    await MarkCheckoutsDiagnosticAsync(root, [], exception.Message, true, connection, cancellationToken)
+                    await MarkCheckoutsDiagnosticAsync(root, [], exception.Message, true, connection, cancellationToken, token)
                         .ConfigureAwait(false);
                     return false;
                 }
@@ -2307,10 +2352,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
     }
 
-    private async Task<HostCredential> GetVerifiedCredentialAsync(CatalogConnection connection, CancellationToken cancellationToken)
+    private async Task<HostCredential> GetVerifiedCredentialAsync(CatalogConnection connection, CancellationToken cancellationToken,
+        IConnectionCatalogClaim? catalogClaim = null)
     {
         var providerName = ProviderDisplayName(connection.Provider);
-        var secret = await _connections.ReadUsableCredentialAsync(connection, cancellationToken).ConfigureAwait(false);
+        var secret = await _connections.ReadUsableCredentialAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
         var token = secret?.Token;
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -2325,7 +2371,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
         catch (ProviderReadException exception) when (exception.AuthorityInvalid && secret?.RefreshToken is not null)
         {
-            var renewed = await _connections.RenewCredentialAsync(connection, secret!, cancellationToken).ConfigureAwait(false);
+            var renewed = await _connections.RenewCredentialAsync(connection, secret!, cancellationToken, catalogClaim)
+                .ConfigureAwait(false);
             if (renewed is null || renewed.Token == secret!.Token)
             {
                 throw;
@@ -2344,7 +2391,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     }
 
     private async Task MarkCheckoutsDiagnosticAsync(string root, IReadOnlyList<GitCheckout> checkouts, string diagnostic,
-        bool invalidAuthority, CatalogConnection connection, CancellationToken cancellationToken)
+        bool invalidAuthority, CatalogConnection connection, CancellationToken cancellationToken, string? rejectedToken = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -2354,10 +2401,40 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 return;
             }
 
-            if (!await _connections.IsCurrentAsync(connection, cancellationToken).ConfigureAwait(false))
+            var authority = await WaitForCurrentConnectionAsync(connection, cancellationToken).ConfigureAwait(false);
+            if (authority is null)
             {
                 await ReloadCatalogAsync(cancellationToken, tolerateUnavailable: true).ConfigureAwait(false);
                 return;
+            }
+
+            await using var authorityLifetime = authority.ConfigureAwait(false);
+            if (invalidAuthority && rejectedToken is not null)
+            {
+                var latest = await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+                if (latest is not null && latest.Token != rejectedToken)
+                {
+                    _attachmentRequested = true;
+                    return;
+                }
+
+                if (latest?.RefreshToken is not null)
+                {
+                    try
+                    {
+                        var renewed = await _connections.RenewCredentialAsync(connection, latest, cancellationToken, authority)
+                            .ConfigureAwait(false);
+                        if (renewed is not null && renewed.Token != rejectedToken)
+                        {
+                            _attachmentRequested = true;
+                            return;
+                        }
+                    }
+                    catch (ProviderReadException exception) when (!exception.AuthorityInvalid)
+                    {
+                        return;
+                    }
+                }
             }
 
             foreach (var checkout in checkouts)
@@ -2743,9 +2820,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 throw new InvalidOperationException("The repository Connection changed.");
             }
 
+            var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
             var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
             await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
-            var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
+            var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
             var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
             var issues = await Provider(identity.Provider)
                 .ListIssuesAsync(identity.ApiBaseUri, identity.RepositoryId, token, cancellationToken).ConfigureAwait(false);
@@ -2754,7 +2832,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
             var target = await ReadBranchAsync(directory, identity, repository.DefaultBranch,
                 token, cancellationToken).ConfigureAwait(false);
-            return new(manifest.WorkspaceId, root, registration, document.Revision, slot, Fingerprint(token), connection.CredentialId,
+            return new(manifest.WorkspaceId, root, registration, document.Revision, slot,
+                AuthorityFingerprint(connection, credential), connection.CredentialId,
                 directory, sources, target);
         }
         finally
@@ -2790,9 +2869,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 throw new InvalidOperationException("The repository Connection changed.");
             }
 
+            var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
             var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
             await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
-            var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
+            var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
             var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
             var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
             var branch = targetBranch ?? repository.DefaultBranch;
@@ -2821,7 +2901,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             var binding = FormattableString.Invariant($"{connection.Id:N}|{connection.CredentialId:N}|{connection.AccountId}");
-            var authority = ChatProjectData.Digest($"{binding}|{Fingerprint(token)}|{directory}|{registration.RemoteName}");
+            var authority = ChatProjectData.Digest(
+                $"{binding}|{AuthorityFingerprint(connection, credential)}|{directory}|{registration.RemoteName}");
             var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority,
                 targetRevision, discussion);
             return await action(captured, token, cancellationToken).ConfigureAwait(false);
@@ -2873,7 +2954,9 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         foreach (var connection in catalog.Connections)
         {
             var credential = await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(credential?.Token) && text.Contains(credential.Token, StringComparison.Ordinal))
+            if ((!string.IsNullOrWhiteSpace(credential?.Token) && text.Contains(credential.Token, StringComparison.Ordinal))
+                || (!string.IsNullOrWhiteSpace(credential?.RefreshToken)
+                    && text.Contains(credential.RefreshToken, StringComparison.Ordinal)))
             {
                 throw new InvalidDataException("Chat content contains a host credential.");
             }
@@ -2985,10 +3068,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 throw new InvalidOperationException("The credential changed during Task preparation.");
             }
 
+            var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
             var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
             await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
-            var token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
-            if (Fingerprint(token) != context.CredentialFingerprint)
+            var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
+            if (AuthorityFingerprint(connection, credential) != context.CredentialFingerprint)
             {
                 throw new InvalidOperationException("The credential changed during Task preparation.");
             }
@@ -3010,6 +3094,24 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         {
             ReleaseGate();
         }
+    }
+
+    private async Task<HostCredential> RequireClaimedCredentialAsync(CatalogConnection connection, string token,
+        CancellationToken cancellationToken)
+    {
+        var credential = await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+        if (credential?.Token != token)
+        {
+            throw new InvalidOperationException("The repository credential changed.");
+        }
+
+        return credential;
+    }
+
+    private static string AuthorityFingerprint(CatalogConnection connection, HostCredential credential)
+    {
+        // A new interactive authorization gets a new credential ID; automatic rotation keeps that authority.
+        return credential.RefreshToken is not null ? Fingerprint(connection.CredentialId.ToString("N")) : Fingerprint(credential.Token);
     }
 
     private async Task VerifyManifestAsync(string root, string revision, CancellationToken cancellationToken)

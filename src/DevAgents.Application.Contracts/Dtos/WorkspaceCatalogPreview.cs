@@ -8,4 +8,7 @@
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record WorkspaceCatalogPreview(IReadOnlyList<GitCheckout> Checkouts,
-    IReadOnlyList<WorkspaceProjectPreview> Projects);
+    IReadOnlyList<WorkspaceProjectPreview> Projects)
+{
+    public DateTimeOffset? NextSynchronizationAt { get; init; }
+}

@@ -182,13 +182,8 @@ internal sealed partial class ChatService
             return true;
         }
 
-        var host = project.Identity.ApiBaseUri.Host;
-        if (project.Identity.Provider == RepositoryPlatform.GitHub && host == "api.github.com")
-        {
-            host = "github.com";
-        }
-
-        return project.Identity.Provider == scope.Provider && string.Equals(host, scope.Server, StringComparison.OrdinalIgnoreCase)
+        var server = RepositoryIdentity.ServerLabel(project.Identity.Provider, project.Identity.ApiBaseUri);
+        return project.Identity.Provider == scope.Provider && string.Equals(server, scope.Server, StringComparison.OrdinalIgnoreCase)
             && project.LastKnownFullName.StartsWith(scope.GroupPath + "/", StringComparison.OrdinalIgnoreCase);
     }
 }
