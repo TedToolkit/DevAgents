@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Runtimes;
@@ -18,11 +17,7 @@ namespace DevAgents.Infrastructure.Agents;
 [Singleton<IRuntimePreferenceStore>]
 public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options) : IRuntimePreferenceStore
 {
-    private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        WriteIndented = true,
-    };
+    private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true, };
 
     public RuntimePreference Read()
     {
@@ -92,8 +87,7 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
                 ? []
                 : profiles
                     .Where(profile => profile.Id != Guid.Empty
-                        && Enum.IsDefined(profile.Runtime)
-                        && !string.IsNullOrWhiteSpace(profile.DisplayName))
+                        && Enum.IsDefined(profile.Runtime))
                     .ToArray();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
@@ -140,12 +134,9 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
             && (preference.ModelId is null || !string.IsNullOrWhiteSpace(preference.ModelId))
             && (preference.ReasoningEffort is null || !string.IsNullOrWhiteSpace(preference.ReasoningEffort))
             && preference.UsageRefreshIntervalSeconds is null or >= 0
-            && preference.DisplayNames?.All(
-                pair => !string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value)) != false
             && preference.Profiles?.All(
                 profile => profile.Id != Guid.Empty
-                    && Enum.IsDefined(profile.Runtime)
-                    && !string.IsNullOrWhiteSpace(profile.DisplayName)) != false)
+                    && Enum.IsDefined(profile.Runtime)) != false)
         {
             return;
         }

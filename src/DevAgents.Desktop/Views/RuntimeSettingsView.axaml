@@ -157,7 +157,6 @@
                                             <DataTemplate x:DataType="models:ConnectedAiItem">
                                                 <views:AccountStatusRow PrimaryText="{Binding DisplayName}"
                                                                         SecondaryText="{Binding Subtitle}"
-                                                                        TertiaryText="{Binding ProviderDetail}"
                                                                         IsConnected="{Binding IsConnected}"
                                                                         IsConnecting="{Binding IsChecking}"
                                                                         StatusText="{Binding StatusLabel}"
@@ -178,12 +177,6 @@
                                                                     ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
                                                                     AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">
                                                                 <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
-                                                            </Button>
-                                                            <Button Classes="breadcrumb" Padding="6"
-                                                                    Click="RenameAiClicked"
-                                                                    ToolTip.Tip="{DynamicResource Loc.Agents.RenameAi}"
-                                                                    AutomationProperties.Name="{DynamicResource Loc.Agents.RenameAi}">
-                                                                <icons:MaterialIcon Kind="PencilOutline" Width="18" Height="18" />
                                                             </Button>
                                                             <Button Classes="breadcrumb danger" Padding="6"
                                                                     Click="RemoveAiClicked"

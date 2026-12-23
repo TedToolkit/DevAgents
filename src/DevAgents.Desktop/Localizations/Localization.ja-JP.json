@@ -215,8 +215,6 @@
     "ClaudeSetupSteps": "Claude Code runtime integration is planned for a future update. Stay tuned.",
     "ConnectAi": "AI を接続",
     "NoConnectedAi": "接続された AI ランタイムはありません。「AI を接続」から Codex または Gemini を設定してください。",
-    "RenameAi": "名前を変更",
-    "SaveName": "保存",
     "DefaultAi": "既定の AI",
     "RemoveConfirmationTitle": "Remove AI account?",
     "AddAi": "Add AI",

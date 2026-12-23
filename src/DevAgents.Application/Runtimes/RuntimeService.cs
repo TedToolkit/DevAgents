@@ -204,7 +204,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
     }
 
     public async Task<RuntimeSettingsState> AddProfileAsync(
-        RuntimeKind runtime, string? displayName, IProgress<Uri> browser, CancellationToken cancellationToken)
+        RuntimeKind runtime, IProgress<Uri> browser, CancellationToken cancellationToken)
     {
         if (!_runtimes.TryGetValue(runtime, out var adapter))
         {
@@ -223,16 +223,13 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             var addedNew = false;
             if (defaultUnconnected is not null)
             {
-                target = string.IsNullOrWhiteSpace(displayName)
-                    ? defaultUnconnected
-                    : defaultUnconnected with { DisplayName = displayName.Trim(), };
+                target = defaultUnconnected;
             }
             else
             {
                 var id = Guid.NewGuid();
-                var name = string.IsNullOrWhiteSpace(displayName) ? NextDefaultProfileName(runtime) : displayName.Trim();
                 var directory = CreateProfileDirectory(id);
-                target = new(id, runtime, name, directory, false);
+                target = new(id, runtime, directory, false);
                 addedNew = true;
             }
 
@@ -240,10 +237,6 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             if (addedNew)
             {
                 _profiles.Add(target);
-            }
-            else
-            {
-                ReplaceProfile(target);
             }
 
             var stamped = StampProfile(raw, target);
@@ -289,40 +282,6 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         }
     }
 
-    public async Task<RuntimeSettingsState> RenameProfileAsync(
-        Guid profileId, string? displayName, CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var profile = _profiles.FirstOrDefault(item => item.Id == profileId);
-            if (profile is null)
-            {
-                return State;
-            }
-
-            var updated = profile with
-            {
-                DisplayName = string.IsNullOrWhiteSpace(displayName)
-                    ? DefaultProfileName(profile.Runtime)
-                    : displayName.Trim(),
-            };
-            ReplaceProfile(updated);
-            if (_snapshots.TryGetValue(profileId, out var snapshot))
-            {
-                _snapshots[profileId] = StampProfile(snapshot, updated);
-            }
-
-            var preference = _state.Preference with { Profiles = _profiles.ToArray(), };
-            var writeError = TryPersistPreference(preference);
-            return Publish(CreateState(writeError is null ? preference : _state.Preference, writeError));
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
     public async Task<RuntimeSettingsState> RemoveProfileAsync(Guid profileId, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -346,7 +305,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
             if (_profiles.All(item => item.Runtime != removed.Runtime) && _runtimes.ContainsKey(removed.Runtime))
             {
-                var fallback = CreateDefaultProfile(removed.Runtime, null);
+                var fallback = CreateDefaultProfile(removed.Runtime);
                 _profiles.Add(fallback);
                 _snapshots[fallback.Id] = UnknownSnapshot(fallback);
             }
@@ -540,7 +499,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             return UnknownSnapshot(profile) with
             {
                 Connection = RuntimeConnection.Failed,
-                Diagnostic = $"{profile.DisplayName} inspection failed ({exception.GetType().Name}).",
+                Diagnostic = $"{DefaultProfileName(profile.Runtime)} inspection failed ({exception.GetType().Name}).",
             };
         }
     }
@@ -588,7 +547,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 continue;
             }
 
-            var profile = CreateDefaultProfile(kind, preference.GetDisplayName(kind));
+            var profile = CreateDefaultProfile(kind);
             _profiles.Add(profile);
             _snapshots[profile.Id] = SeedInitialSnapshot(profile);
         }
@@ -609,7 +568,6 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             new RuntimeUsage(ObservationState.Unknown, null, [], null, false),
             null,
             profile.Id,
-            profile.DisplayName,
             cached?.AccountName,
             hasCached || !profile.IsDefaultProfile);
     }
@@ -633,17 +591,6 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
         _knownProfiles[profile.Id] = next;
         _store.WriteKnownProfiles(_knownProfiles.Values.ToArray());
-    }
-
-    private void ReplaceProfile(RuntimeAccountProfile updated)
-    {
-        var index = _profiles.FindIndex(item => item.Id == updated.Id);
-        if (index < 0)
-        {
-            return;
-        }
-
-        _profiles[index] = updated;
     }
 
     private RuntimeAccountProfile ResolveActiveProfile(RuntimePreference preference)
@@ -673,23 +620,9 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         }
     }
 
-    private string NextDefaultProfileName(RuntimeKind runtime)
+    private static RuntimeAccountProfile CreateDefaultProfile(RuntimeKind kind)
     {
-        var baseName = DefaultProfileName(runtime);
-        var count = _profiles.Count(item => item.Runtime == runtime) + 1;
-        var candidate = $"{baseName} {count}";
-        while (_profiles.Any(item => string.Equals(item.DisplayName, candidate, StringComparison.OrdinalIgnoreCase)))
-        {
-            count++;
-            candidate = $"{baseName} {count}";
-        }
-
-        return candidate;
-    }
-
-    private static RuntimeAccountProfile CreateDefaultProfile(RuntimeKind kind, string? customName)
-    {
-        return new(DefaultProfileId(kind), kind, customName ?? DefaultProfileName(kind), null, true);
+        return new(DefaultProfileId(kind), kind, null, true);
     }
 
     private static Guid DefaultProfileId(RuntimeKind kind)
@@ -706,8 +639,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
     private bool HasCustomProfiles()
     {
-        return _profiles.Any(item => !item.IsDefaultProfile
-            || !string.Equals(item.DisplayName, DefaultProfileName(item.Runtime), StringComparison.Ordinal));
+        return _profiles.Any(item => !item.IsDefaultProfile);
     }
 
     private static string DefaultProfileName(RuntimeKind kind)
@@ -923,7 +855,6 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         return snapshot with
         {
             ProfileId = profile.Id,
-            ProfileName = profile.DisplayName,
             IsRegistered = isRegistered,
         };
     }
@@ -931,7 +862,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
     private static RuntimeSnapshot UnknownSnapshot(RuntimeAccountProfile profile)
     {
         return new(profile.Runtime, RuntimeConnection.Unknown, false, null, null, ObservationState.Unknown, null, [],
-            new RuntimeUsage(ObservationState.Unknown, null, [], null, false), null, profile.Id, profile.DisplayName);
+            new RuntimeUsage(ObservationState.Unknown, null, [], null, false), null, profile.Id);
     }
 
     private static bool IsSettingsFailure(Exception exception)

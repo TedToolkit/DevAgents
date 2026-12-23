@@ -808,7 +808,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             GeminiAccountDiagnostic = gemini?.Diagnostic;
 
             ConnectionStatus = Localization.Agents.ConnectionStatusFormat(
-                FormatRuntimeName(snapshot.Runtime, state.Preference), FormatConnectionLabel(snapshot, snapshot.Runtime));
+                FormatRuntimeName(snapshot.Runtime), FormatConnectionLabel(snapshot, snapshot.Runtime));
 
             var codexSnapshots = snapshots.Where(item => item.Runtime == RuntimeKind.Codex).ToArray();
             if (codexSnapshots.Length == 0 || codexSnapshots.All(item => item.Connection != RuntimeConnection.Unknown))
@@ -827,14 +827,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             {
                 if (selectable.All(existing => existing.Value != item.Runtime))
                 {
-                    selectable.Add(new LocalizedOption<RuntimeKind>(item.Runtime, FormatRuntimeName(item.Runtime, state.Preference)));
+                    selectable.Add(new LocalizedOption<RuntimeKind>(item.Runtime, FormatRuntimeName(item.Runtime)));
                 }
             }
 
             if (selectable.All(existing => existing.Value != state.Preference.Runtime))
             {
                 selectable.Add(new LocalizedOption<RuntimeKind>(
-                    state.Preference.Runtime, FormatRuntimeName(state.Preference.Runtime, state.Preference)));
+                    state.Preference.Runtime, FormatRuntimeName(state.Preference.Runtime)));
             }
 
             SelectableRuntimes = selectable;
@@ -865,7 +865,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             ConnectedAiItems = BuildConnectedAiItems(snapshots, state.Preference);
             RuntimeUsageIndicators = BuildRuntimeIndicators(snapshots);
             RuntimeUsageIndicatorGroups = BuildRuntimeIndicatorGroups(RuntimeUsageIndicators);
-            UsagePopupSections = BuildUsagePopupSections(snapshots, state.Preference);
+            UsagePopupSections = BuildUsagePopupSections(snapshots);
             DispatchStatus = state.PreferenceError ?? state.DispatchDiagnostic ?? Localization.Agents.DispatchAvailable;
             CanRun = state.CanRunManually;
         }
@@ -881,17 +881,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             or RuntimeConnection.UnsupportedAuthentication or RuntimeConnection.Failed;
     }
 
-    private static string FormatRuntimeName(RuntimeKind kind, RuntimePreference? preference = null)
-    {
-        if (preference?.GetDisplayName(kind) is { } custom)
-        {
-            return custom;
-        }
-
-        return FormatDefaultRuntimeName(kind);
-    }
-
-    private static string FormatDefaultRuntimeName(RuntimeKind kind)
+    private static string FormatRuntimeName(RuntimeKind kind)
     {
         return kind switch
         {
@@ -901,16 +891,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             RuntimeKind.Antigravity => Localization.Agents.Antigravity,
             _ => kind.ToString(),
         };
-    }
-
-    private static string FormatSnapshotName(RuntimeSnapshot snapshot, RuntimePreference? preference = null)
-    {
-        if (!string.IsNullOrWhiteSpace(snapshot.ProfileName))
-        {
-            return snapshot.ProfileName;
-        }
-
-        return FormatRuntimeName(snapshot.Runtime, preference);
     }
 
     private List<ConnectedAiItem> BuildConnectedAiItems(IReadOnlyList<RuntimeSnapshot> snapshots, RuntimePreference preference)
@@ -929,36 +909,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             }
 
             var profileId = snapshot.ProfileId ?? profile?.Id ?? Guid.Empty;
-            var defaultName = FormatDefaultRuntimeName(snapshot.Runtime);
-            var providerDetail = string.IsNullOrWhiteSpace(snapshot.Plan)
+            var defaultName = FormatRuntimeName(snapshot.Runtime);
+            var subtitle = string.IsNullOrWhiteSpace(snapshot.Plan)
                 ? defaultName
                 : $"{defaultName} · {snapshot.Plan}";
-            var rawProfileName = string.IsNullOrWhiteSpace(snapshot.ProfileName) ? null : snapshot.ProfileName.Trim();
-            var isCustomName = rawProfileName is not null
-                && !string.Equals(rawProfileName, defaultName, StringComparison.OrdinalIgnoreCase);
-            var accountName = string.IsNullOrWhiteSpace(snapshot.AccountName) ? null : snapshot.AccountName.Trim();
-
-            string displayName;
-            string subtitle;
-            string? providerDetailLine;
-            if (isCustomName && accountName is not null)
-            {
-                displayName = rawProfileName!;
-                subtitle = accountName;
-                providerDetailLine = providerDetail;
-            }
-            else if (accountName is not null)
-            {
-                displayName = accountName;
-                subtitle = providerDetail;
-                providerDetailLine = null;
-            }
-            else
-            {
-                displayName = rawProfileName ?? defaultName;
-                subtitle = providerDetail;
-                providerDetailLine = null;
-            }
+            var displayName = string.IsNullOrWhiteSpace(snapshot.AccountName)
+                ? defaultName
+                : snapshot.AccountName.Trim();
 
             var isChecking = _checkingProfiles.Contains(profileId)
                 || snapshot.Connection == RuntimeConnection.Unknown
@@ -968,14 +925,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 profileId,
                 snapshot.Runtime,
                 displayName,
-                defaultName,
                 subtitle,
                 FormatConnectionLabel(snapshot, snapshot.Runtime),
                 isConnected,
-                !isConnected && !isChecking && !IsRuntimeBusy,
                 isChecking,
-                !IsRuntimeBusy && !isChecking,
-                providerDetailLine));
+                !IsRuntimeBusy && !isChecking));
         }
 
         return items;
@@ -1110,14 +1064,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         return fallback;
     }
 
-    private static List<RuntimeUsagePopupSection> BuildUsagePopupSections(
-        IReadOnlyList<RuntimeSnapshot> snapshots, RuntimePreference preference)
+    private static List<RuntimeUsagePopupSection> BuildUsagePopupSections(IReadOnlyList<RuntimeSnapshot> snapshots)
     {
         var sections = new List<RuntimeUsagePopupSection>();
         var now = DateTimeOffset.UtcNow;
         foreach (var snapshot in snapshots.Where(item => item.Connection == RuntimeConnection.Connected))
         {
-            var title = FormatSnapshotName(snapshot, preference);
+            var title = FormatRuntimeName(snapshot.Runtime);
             var accountParts = new List<string>(2);
             if (!string.IsNullOrWhiteSpace(snapshot.AccountName)
                 && !string.Equals(snapshot.AccountName.Trim(), title, StringComparison.OrdinalIgnoreCase))
@@ -1271,23 +1224,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ConnectDialogProvider = runtime;
     }
 
-    public async Task RenameAiProfileAsync(Guid profileId, string? displayName)
-    {
-        IsRuntimeBusy = true;
-        try
-        {
-            ApplyState(await _runtime.RenameProfileAsync(profileId, displayName, CancellationToken.None).ConfigureAwait(true));
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
-        {
-            DispatchStatus = exception.Message;
-        }
-        finally
-        {
-            IsRuntimeBusy = false;
-        }
-    }
-
     public async Task RemoveAiProfileAsync(Guid profileId)
     {
         IsRuntimeBusy = true;
@@ -1342,7 +1278,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             : Localization.Agents.StartingSignIn;
         await RunSignInFlowAsync(
             initialStatus,
-            (browser, token) => _runtime.AddProfileAsync(runtime, null, browser, token),
+            (browser, token) => _runtime.AddProfileAsync(runtime, browser, token),
             cancellationToken).ConfigureAwait(true);
     }
 

@@ -226,7 +226,7 @@ internal sealed class RuntimeServiceTests
         {
             KnownProfiles =
             [
-                new RuntimeAccountProfile(codexId, RuntimeKind.Codex, "Codex", null, true, "user@example.com", "prolite"),
+                new RuntimeAccountProfile(codexId, RuntimeKind.Codex, null, true, "user@example.com", "prolite"),
             ],
         };
         using var service = fixture.CreateService();

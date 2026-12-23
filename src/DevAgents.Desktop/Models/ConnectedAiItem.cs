@@ -13,14 +13,11 @@ internal sealed record ConnectedAiItem(
     Guid ProfileId,
     RuntimeKind Runtime,
     string DisplayName,
-    string DefaultName,
     string Subtitle,
     string ConnectionLabel,
     bool IsConnected,
-    bool CanReconnect,
     bool IsChecking,
-    bool CanRefresh,
-    string? ProviderDetail = null)
+    bool CanRefresh)
 {
     public string StatusLabel
     {

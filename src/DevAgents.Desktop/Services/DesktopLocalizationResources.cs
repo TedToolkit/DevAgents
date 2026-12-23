@@ -192,7 +192,6 @@ internal static class DesktopLocalizationResources
             ["Loc.Agents.DefaultAi"] = Localization.Agents.DefaultAi,
             ["Loc.Agents.ConnectAi"] = Localization.Agents.ConnectAi,
             ["Loc.Agents.NoConnectedAi"] = Localization.Agents.NoConnectedAi,
-            ["Loc.Agents.RenameAi"] = Localization.Agents.RenameAi,
             ["Loc.Agents.DefaultRuntimeHint"] = Localization.Agents.DefaultRuntimeHint,
             ["Loc.Agents.Model"] = Localization.Agents.Model,
             ["Loc.Agents.ReasoningEffort"] = Localization.Agents.ReasoningEffort,

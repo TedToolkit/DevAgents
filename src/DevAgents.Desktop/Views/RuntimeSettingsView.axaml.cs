@@ -7,9 +7,7 @@
 
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -102,69 +100,6 @@ internal sealed partial class RuntimeSettingsView : UserControl
         }
 
         await NavigationLinks.OpenExternalUrlAsync(this, url).ConfigureAwait(true);
-    }
-
-    private void RenameAiClicked(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not WorkspaceViewModel viewModel
-            || sender is not Button { DataContext: ConnectedAiItem item, } anchor)
-        {
-            return;
-        }
-
-        var input = new TextBox()
-        {
-            Text = item.DisplayName,
-            PlaceholderText = item.DefaultName,
-            Width = 220,
-        };
-        var save = new Button()
-        {
-            Content = Localization.Agents.SaveName,
-            HorizontalAlignment = HorizontalAlignment.Right,
-        };
-        save.Classes.Add("primary");
-
-        var content = new StackPanel() { Spacing = 10, };
-        content.Children.Add(new TextBlock()
-        {
-            Text = Localization.Agents.RenameAi,
-            FontWeight = Avalonia.Media.FontWeight.SemiBold,
-        });
-        content.Children.Add(input);
-        content.Children.Add(save);
-
-        var card = new Border() { Child = content, Padding = new(14, 12), };
-        card.Classes.Add("panel");
-
-        var flyout = new Flyout()
-        {
-            Content = card,
-            Placement = PlacementMode.BottomEdgeAlignedRight,
-        };
-
-        async Task CommitAsync()
-        {
-            flyout.Hide();
-            await viewModel.RenameAiProfileAsync(item.ProfileId, input.Text).ConfigureAwait(true);
-        }
-
-        save.Click += async (_, _) => await CommitAsync().ConfigureAwait(true);
-        input.KeyDown += async (_, keyArgs) =>
-        {
-            if (keyArgs.Key != Key.Enter)
-            {
-                return;
-            }
-
-            keyArgs.Handled = true;
-            await CommitAsync().ConfigureAwait(true);
-        };
-
-        PopupCoordinator.Register(flyout);
-        flyout.ShowAt(anchor, true);
-        input.Focus();
-        input.SelectAll();
     }
 
     private async void RemoveAiClicked(object? sender, RoutedEventArgs args)

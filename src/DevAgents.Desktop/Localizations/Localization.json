@@ -215,8 +215,6 @@
     "ClaudeSetupSteps": "Claude Code runtime integration is planned for a future update. Stay tuned.",
     "ConnectAi": "Connect AI",
     "NoConnectedAi": "No AI runtimes connected. Click Connect AI to configure Codex or Gemini.",
-    "RenameAi": "Rename",
-    "SaveName": "Save",
     "DefaultAi": "Default AI",
     "RemoveConfirmationTitle": "Remove AI account?",
     "AddAi": "Add AI",

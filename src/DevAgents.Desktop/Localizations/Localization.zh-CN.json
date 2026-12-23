@@ -215,8 +215,6 @@
     "ClaudeSetupSteps": "Claude Code 运行时接入计划在后续版本提供。",
     "ConnectAi": "连接 AI",
     "NoConnectedAi": "尚未连接 AI 运行时。点击“连接 AI”配置 Codex 或 Gemini。",
-    "RenameAi": "重命名",
-    "SaveName": "保存",
     "DefaultAi": "默认 AI",
     "RemoveConfirmationTitle": "移除 AI 账号？",
     "AddAi": "添加 AI",

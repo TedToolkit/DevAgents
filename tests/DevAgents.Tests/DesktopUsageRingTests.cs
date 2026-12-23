@@ -188,7 +188,7 @@ internal sealed class DesktopUsageRingTests
             {
                 KnownProfiles =
                 [
-                    new RuntimeAccountProfile(codexId, RuntimeKind.Codex, "Codex", null, true, "user@example.com", "prolite"),
+                    new RuntimeAccountProfile(codexId, RuntimeKind.Codex, null, true, "user@example.com", "prolite"),
                 ],
             };
             using var runtime = fixture.CreateService();
@@ -207,7 +207,6 @@ internal sealed class DesktopUsageRingTests
             await Assert.That(model.RuntimeUsageIndicators[0].Runtime).IsEqualTo(RuntimeKind.Codex);
             await Assert.That(model.ConnectedAiItems.Count).IsEqualTo(1);
             await Assert.That(model.ConnectedAiItems[0].IsChecking).IsTrue();
-            await Assert.That(model.ConnectedAiItems[0].CanReconnect).IsFalse();
             await Assert.That(model.ConnectedAiItems[0].DisplayName).IsEqualTo("user@example.com");
 
             var row = new AccountStatusRow()

@@ -10,7 +10,6 @@ namespace DevAgents.Application.Contracts.Dtos;
 public sealed record RuntimeAccountProfile(
     Guid Id,
     RuntimeKind Runtime,
-    string DisplayName,
     string? ProfileDirectory = null,
     bool IsDefaultProfile = false,
     string? AccountName = null,
