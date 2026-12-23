@@ -1,33 +1,33 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskListRow" x:Name="Row">
-    <Border Padding="6,10">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-            <TextBlock Text="{Binding #Row.Task.Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" MinWidth="38" />
-            <StackPanel Grid.Column="1" Spacing="5">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                    <TextBlock Text="{Binding #Row.Task.Current.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                               ToolTip.Tip="{Binding #Row.Task.Current.Title}" />
-                    <TextBlock Grid.Column="1" Text="{Binding #Row.Status}" Classes="muted"
-                               IsVisible="{Binding #Row.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                </Grid>
-                <WrapPanel ItemSpacing="12" LineSpacing="4">
-                    <TextBlock Text="{Binding #Row.ProjectPath}" Classes="muted"
-                               IsVisible="{Binding #Row.ProjectPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <TextBlock Text="{Binding #Row.Task.Current.Kind}" Classes="muted" />
-                    <TextBlock Text="{Binding #Row.Task.Current.TargetBranch}" Classes="muted" />
-                    <ItemsControl ItemsSource="{Binding #Row.Task.Current.Sources}">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="dto:TaskSource">
-                                <TextBlock Text="{Binding Definition.IssueId, StringFormat='#{0}'}" Classes="muted"
-                                           IsVisible="{Binding Definition, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </WrapPanel>
+    <StackPanel Spacing="4">
+        <Button x:Name="TaskTitleButton" Classes="issueTitle" Command="{Binding #Row.OpenCommand}"
+                CommandParameter="{Binding #Row.DataContext}" HorizontalAlignment="Stretch" FontWeight="Bold"
+                ToolTip.Tip="{Binding #Row.Task.Current.Title}" AutomationProperties.Name="{Binding #Row.Task.Current.Title}">
+            <views:MarkdownTitle x:Name="TaskListTitle" Markdown="{Binding #Row.Task.Current.Title}" FontWeight="Bold" FontSize="15"
+                                 TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                 MaxWidth="{Binding #TaskTitleButton.Bounds.Width}" />
+        </Button>
+        <WrapPanel ItemSpacing="7" LineSpacing="4">
+            <TextBlock Text="{Binding #Row.ProjectPath}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}"
+                       IsVisible="{Binding #Row.ProjectPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding #Row.Task.Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeDetailTextBrush}"
+                       VerticalAlignment="Center" />
+            <Button x:Name="TaskRowBranchButton" Classes="breadcrumb issueMetadata" Padding="3,1" Command="{Binding #Row.BranchCommand}"
+                    CommandParameter="{Binding #Row.Task.Current.TargetBranch}" ToolTip.Tip="{Binding #Row.Task.Current.TargetBranch}">
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                    <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding #Row.Task.Current.TargetBranch}" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="220" />
+                </StackPanel>
+            </Button>
+            <TextBlock Text="{Binding #Row.Task.Current.Kind}" Classes="muted" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Loc.Tasks.SourceIssues}">
+                <icons:MaterialIcon Kind="LinkVariant" Width="14" Height="14" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
+                <TextBlock Text="{Binding #Row.Task.Current.Sources.Count}" Classes="muted" VerticalAlignment="Center" />
             </StackPanel>
-        </Grid>
-    </Border>
+        </WrapPanel>
+    </StackPanel>
 </UserControl>

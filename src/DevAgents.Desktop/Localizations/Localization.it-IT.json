@@ -461,6 +461,13 @@
     "NeedsVerificationDetail": "Richiede verifica · {{detail}}"
   },
   "Tasks": {
+    "QueueReadinessHint": "Richiesta in coda registrata. La disponibilità è verificata nel progetto di appartenenza.",
+    "Dependencies": "Dipendenze",
+    "RelatedIssues": "Issue correlate",
+    "DefinitionHistory": "Cronologia delle definizioni",
+    "HistoricalDefinition": "Visualizzazione di una definizione precedente",
+    "WaitingForHuman": "In attesa di intervento umano",
+    "AllActive": "Tutte le attività attive",
     "Branch": "Ramo",
     "List": "Elenco",
     "Canvas": "Canvas",

@@ -30,12 +30,11 @@ internal sealed record TaskDetailSourceItem(TaskSource Source, ObservedIssue? Sn
         }
     }
 
-    public IssueAnnotation? Annotation
+    public string Title
     {
         get
         {
-            return Source.Definition is { } reference ? Issue?.Definitions.FirstOrDefault(item => item.Version == reference.Version
-                && item.Source == reference.Source)?.Provenance.Annotation : null;
+            return Snapshot?.Issue.Title ?? Issue?.Source.Issue.Title ?? Reference;
         }
     }
 

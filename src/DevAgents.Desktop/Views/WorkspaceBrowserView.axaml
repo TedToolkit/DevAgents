@@ -11,6 +11,7 @@
              x:Class="DevAgents.Desktop.Views.WorkspaceBrowserView" x:DataType="vm:WorkspaceBrowserViewModel">
     <UserControl.Resources>
         <services:TaskPresentationConverter x:Key="TaskPresentation" />
+        <services:TaskDisplayStatusConverter x:Key="TaskDisplayStatus" />
         <services:TaskCheckedConverter x:Key="TaskChecked" />
         <services:IssueReferenceConverter x:Key="IssueReference" />
         <services:IssuePreparationRequestConverter x:Key="IssuePreparationRequest" />
@@ -238,7 +239,7 @@
                                             <Button x:Name="IssueTitleButton" Classes="issueTitle" Click="OpenIssueTitle" HorizontalAlignment="Stretch" FontWeight="Bold"
                                                     ToolTip.Tip="{Binding Issue.Title}" services:TrimmedTextTooltip.Enabled="True"
                                                     AutomationProperties.Name="{Binding Issue.Title}">
-                                                <views:MarkdownTitle x:Name="IssueListTitle" Markdown="{Binding Issue.Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="Bold"
+                                                <views:MarkdownTitle x:Name="IssueListTitle" Markdown="{Binding Issue.Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="Bold" FontSize="15"
                                                                      MaxWidth="{Binding #IssueTitleButton.Bounds.Width}" />
                                             </Button>
                                             <StackPanel Grid.Column="1" x:Name="IssueAnnotationIndicator" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
@@ -486,7 +487,6 @@
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.Nav.Tasks}" IsEnabled="{Binding CanBrowseScope}">
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <Border Classes="composer">
                             <StackPanel Spacing="5">
                                 <controls:QueryFlowPanel MinHeight="38">
@@ -509,8 +509,8 @@
                                     <TextBox x:Name="TaskSearchBox" Classes="composerInput" Margin="0" Padding="3,6" Text="{Binding TaskSearch}"
                                              PlaceholderText="{DynamicResource Loc.Tasks.SearchPlaceholder}" MinWidth="105" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 </controls:QueryFlowPanel>
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+                                    <WrapPanel ItemSpacing="7" LineSpacing="4" VerticalAlignment="Center">
                                     <Button x:Name="TaskStatusFilterButton" Classes="breadcrumb" HorizontalAlignment="Left" Margin="0" Padding="3,2"
                                             ToolTip.Tip="{DynamicResource Loc.Tasks.Status}">
                                         <StackPanel Orientation="Horizontal" Spacing="3">
@@ -519,12 +519,30 @@
                                         </StackPanel>
                                         <Button.Flyout>
                                             <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Backlog}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Backlog}" />
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Ready}" IsVisible="{Binding HasProject}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Ready}" />
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.QueuedStatus}" IsVisible="{Binding IsAggregateScope}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Ready}" />
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Blocked}" IsVisible="{Binding HasProject}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Blocked}" />
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Paused}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Paused}" />
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Cancelled}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Cancelled}" />
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Backlog}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Backlog}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="CircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.QueuedStatus}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Queued}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="ClockOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Common.Running}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Running}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="PlayCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.WaitingForHuman}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.NeedsInput}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="AccountAlertOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Blocked}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Blocked}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="LockOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Paused}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Paused}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="PauseCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Failed}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Failed}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="AlertCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Cancelled}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Cancelled}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="CloseCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
                                             </MenuFlyout>
                                         </Button.Flyout>
                                     </Button>
@@ -535,29 +553,44 @@
                                             <icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" />
                                         </StackPanel>
                                     </Button>
-                                    </StackPanel>
+                                    <ItemsControl x:Name="TaskStatusQuickFilters" ItemsSource="{Binding TaskStatusChoices}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="3" LineSpacing="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:TaskStatusChoice">
+                                                <Button Classes="viewOption" Classes.active="{Binding Selected}" Padding="5,2" MinHeight="0"
+                                                        ToolTip.Tip="{Binding Label}" AutomationProperties.Name="{Binding Label}"
+                                                        Command="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).FilterTaskStatusCommand}"
+                                                        CommandParameter="{Binding Status}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="15" Height="15" />
+                                                        <TextBlock Text="{Binding Count}" FontSize="12" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    </WrapPanel>
                                     <Button x:Name="ClearTaskSearchButton" Classes="breadcrumb clearAction" Grid.Column="1" Command="{Binding ClearTaskSearchCommand}"
                                             IsVisible="{Binding HasTaskSearch}"
                                             ToolTip.Tip="{DynamicResource Loc.Issues.ClearSearch}">
                                         <icons:MaterialIcon Kind="Close" Width="17" Height="17" />
                                     </Button>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-                        <Border Grid.Column="1" Background="{DynamicResource PrototypePanelBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
-                                BorderThickness="1" CornerRadius="7" VerticalAlignment="Top">
+                        <Border Grid.Column="2" Background="{DynamicResource PrototypePanelBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                                BorderThickness="1" CornerRadius="7" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="1" Margin="2">
-                                <Button x:Name="TaskListViewButton" Classes="viewOption" Classes.active="{Binding !ShowTaskCanvas}"
+                                <Button x:Name="TaskListViewButton" Classes="viewOption" Classes.active="{Binding !ShowTaskCanvas}" Padding="7,3"
                                         Command="{Binding ShowTaskListCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="5"><icons:MaterialIcon Kind="ViewListOutline" Width="15" Height="15" /><TextBlock Text="{DynamicResource Loc.Tasks.List}" /></StackPanel>
                                 </Button>
-                                <Button x:Name="TaskCanvasViewButton" Classes="viewOption" Classes.active="{Binding ShowTaskCanvas}"
+                                <Button x:Name="TaskCanvasViewButton" Classes="viewOption" Classes.active="{Binding ShowTaskCanvas}" Padding="7,3"
                                         Command="{Binding ShowTaskDependenciesCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="5"><icons:MaterialIcon Kind="SourceMerge" Width="15" Height="15" /><TextBlock Text="{DynamicResource Loc.Tasks.Canvas}" /></StackPanel>
                                 </Button>
                             </StackPanel>
                         </Border>
-                        </Grid>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                         <Grid Grid.Row="1" IsVisible="{Binding !ShowTaskCanvas}">
                         <ScrollViewer IsVisible="{Binding IsAggregateScope}" AllowAutoHide="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding VisibleAggregateTasks}">
@@ -566,9 +599,13 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:AggregateTaskItem">
-                                        <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1">
-                                            <Grid ColumnDefinitions="28,*" ColumnSpacing="6">
-                                                <CheckBox Click="CheckTask" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1" Padding="6,10">
+                                            <Grid ColumnDefinitions="20,28,*" ColumnSpacing="8">
+                                                <icons:MaterialIcon Kind="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
+                                                                    Foreground="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"
+                                                                    ToolTip.Tip="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Tooltip}"
+                                                                    Width="18" Height="18" VerticalAlignment="Center" />
+                                                <CheckBox Grid.Column="1" Click="CheckTask" Classes="issueCheck" VerticalAlignment="Center" HorizontalAlignment="Center">
                                                     <CheckBox.IsChecked>
                                                         <MultiBinding Converter="{StaticResource TaskChecked}" Mode="OneWay">
                                                             <Binding Path="." />
@@ -577,9 +614,8 @@
                                                         </MultiBinding>
                                                     </CheckBox.IsChecked>
                                                 </CheckBox>
-                                                <Button Grid.Column="1" Classes="nav" Command="{Binding Open}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0">
-                                                    <views:TaskListRow Task="{Binding Task}" ProjectPath="{Binding ProjectPath}" Status="{Binding Task, Converter={StaticResource TaskPresentation}}" />
-                                                </Button>
+                                                <views:TaskListRow Grid.Column="2" Task="{Binding Task}" ProjectPath="{Binding ProjectPath}" OpenCommand="{Binding Open}"
+                                                    BranchCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).FilterTaskBranchCommand}" />
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -591,9 +627,19 @@
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="dto:TaskOverview">
-                                    <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1">
-                                        <Grid ColumnDefinitions="28,*" ColumnSpacing="6">
-                                            <CheckBox x:Name="TaskSelectionCheckBox" Click="CheckTask" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1" Padding="6,10">
+                                        <Grid ColumnDefinitions="20,28,*" ColumnSpacing="8">
+                                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                                            <icons:MaterialIcon x:Name="TaskRowStatusIcon" Kind="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
+                                                                Foreground="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"
+                                                                ToolTip.Tip="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Tooltip}"
+                                                                Width="18" Height="18" VerticalAlignment="Center" />
+                                            <icons:MaterialIcon Kind="AlertCircleOutline" Width="13" Height="13"
+                                                                IsVisible="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Warning}"
+                                                                Foreground="{DynamicResource PrototypeWarningTextBrush}" ToolTip.Tip="{Binding Blocker}" />
+                                            </StackPanel>
+                                            <CheckBox Grid.Column="1" x:Name="TaskSelectionCheckBox" Classes="issueCheck" Click="CheckTask"
+                                                      VerticalAlignment="Center" HorizontalAlignment="Center">
                                                 <CheckBox.IsChecked>
                                                     <MultiBinding Converter="{StaticResource TaskChecked}" Mode="OneWay">
                                                         <Binding Path="." />
@@ -602,9 +648,9 @@
                                                     </MultiBinding>
                                                 </CheckBox.IsChecked>
                                             </CheckBox>
-                                            <Button Grid.Column="1" x:Name="TaskTitleButton" Classes="nav" Click="OpenTask" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                                                <views:TaskListRow Task="{Binding Task}" Status="{Binding Status, Converter={StaticResource TaskPresentation}}" />
-                                            </Button>
+                                            <views:TaskListRow Grid.Column="2" Task="{Binding Task}"
+                                                OpenCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskDetailCommand}"
+                                                BranchCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).FilterTaskBranchCommand}" />
                                         </Grid>
                                     </Border>
                                 </DataTemplate>

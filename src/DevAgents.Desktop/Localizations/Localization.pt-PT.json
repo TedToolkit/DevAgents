@@ -461,6 +461,13 @@
     "NeedsVerificationDetail": "Necessita de verificação · {{detail}}"
   },
   "Tasks": {
+    "QueueReadinessHint": "Pedido em fila registado. A prontidão é verificada no projeto correspondente.",
+    "Dependencies": "Dependências",
+    "RelatedIssues": "Issues relacionadas",
+    "DefinitionHistory": "Histórico de definições",
+    "HistoricalDefinition": "A ver uma definição anterior",
+    "WaitingForHuman": "A aguardar intervenção humana",
+    "AllActive": "Todas as tarefas ativas",
     "Branch": "Ramo",
     "List": "Lista",
     "Canvas": "Tela",

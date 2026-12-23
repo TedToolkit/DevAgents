@@ -461,6 +461,13 @@
     "NeedsVerificationDetail": "確認が必要 · {{detail}}"
   },
   "Tasks": {
+    "QueueReadinessHint": "キューへの要求を記録済み。実行準備は所属プロジェクトで確認します。",
+    "Dependencies": "依存関係",
+    "RelatedIssues": "関連 Issue",
+    "DefinitionHistory": "定義履歴",
+    "HistoricalDefinition": "以前の定義を表示中",
+    "WaitingForHuman": "人間の入力待ち",
+    "AllActive": "すべてのアクティブなタスク",
     "Branch": "ブランチ",
     "List": "リスト",
     "Canvas": "キャンバス",

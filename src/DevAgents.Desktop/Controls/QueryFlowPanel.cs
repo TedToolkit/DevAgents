@@ -5,9 +5,12 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
+
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Media;
 
 using DevAgents.Desktop.Services;
 
@@ -103,7 +106,7 @@ internal sealed class QueryFlowPanel : Panel
                 child.Measure(new Size(width, double.PositiveInfinity));
             }
 
-            var required = editor is { Text.Length: 0, } or { Text: null, } ? editor.MinWidth : child.DesiredSize.Width;
+            var required = editor is not null ? EditorRequiredWidth(editor) : child.DesiredSize.Width;
             if (x > 0 && x + required > width)
             {
                 x = 0;
@@ -130,5 +133,19 @@ internal sealed class QueryFlowPanel : Panel
         }
 
         return new(maxWidth, y + rowHeight);
+    }
+
+    private static double EditorRequiredWidth(TextBox editor)
+    {
+        var text = string.IsNullOrEmpty(editor.Text) ? editor.PlaceholderText : editor.Text;
+        if (string.IsNullOrEmpty(text))
+        {
+            return editor.MinWidth;
+        }
+
+        var typeface = new Typeface(editor.FontFamily, editor.FontStyle, editor.FontWeight, editor.FontStretch);
+        var measurement = new FormattedText(text, CultureInfo.CurrentCulture, editor.FlowDirection, typeface, editor.FontSize,
+            Brushes.Transparent);
+        return Math.Max(editor.MinWidth, measurement.WidthIncludingTrailingWhitespace + editor.Padding.Left + editor.Padding.Right);
     }
 }

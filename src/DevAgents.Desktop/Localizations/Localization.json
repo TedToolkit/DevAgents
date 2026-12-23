@@ -461,6 +461,13 @@
     "NeedsVerificationDetail": "Needs verification · {{detail}}"
   },
   "Tasks": {
+    "QueueReadinessHint": "Queue request recorded. Readiness is verified in the owning Project.",
+    "Dependencies": "Dependencies",
+    "RelatedIssues": "Related Issues",
+    "DefinitionHistory": "Definition history",
+    "HistoricalDefinition": "Viewing an earlier definition",
+    "WaitingForHuman": "Waiting for human input",
+    "AllActive": "All active tasks",
     "Branch": "Branch",
     "List": "List",
     "Canvas": "Canvas",

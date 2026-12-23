@@ -461,6 +461,13 @@
     "NeedsVerificationDetail": "Überprüfung erforderlich · {{detail}}"
   },
   "Tasks": {
+    "QueueReadinessHint": "Warteschlangenanforderung erfasst. Bereitschaft wird im zugehörigen Projekt geprüft.",
+    "Dependencies": "Abhängigkeiten",
+    "RelatedIssues": "Verknüpfte Issues",
+    "DefinitionHistory": "Definitionsverlauf",
+    "HistoricalDefinition": "Frühere Definition wird angezeigt",
+    "WaitingForHuman": "Wartet auf menschliche Eingabe",
+    "AllActive": "Alle aktiven Aufgaben",
     "Branch": "Branch",
     "List": "Liste",
     "Canvas": "Diagramm",

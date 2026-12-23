@@ -461,6 +461,13 @@
     "NeedsVerificationDetail": "Требуется проверка · {{detail}}"
   },
   "Tasks": {
+    "QueueReadinessHint": "Запрос постановки в очередь записан. Готовность проверяется в соответствующем проекте.",
+    "Dependencies": "Зависимости",
+    "RelatedIssues": "Связанные задачи",
+    "DefinitionHistory": "История определений",
+    "HistoricalDefinition": "Просмотр предыдущего определения",
+    "WaitingForHuman": "Ожидание действий человека",
+    "AllActive": "Все активные задачи",
     "Branch": "Ветка",
     "List": "Список",
     "Canvas": "Холст",

@@ -213,7 +213,7 @@ internal sealed class ChatServiceTests
                 await Assert.That(taskList.Bounds.Height > 50).IsTrue();
                 window.UpdateLayout();
                 var taskTitle = taskList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "TaskTitleButton");
-                taskTitle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                taskTitle.Command!.Execute(taskTitle.CommandParameter);
                 await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.ChatScope?.TaskId).IsEqualTo(original.Id);
 

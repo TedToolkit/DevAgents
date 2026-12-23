@@ -7,6 +7,7 @@
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -17,6 +18,7 @@ using DevAgents.Application.Tasks;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Tasks;
@@ -60,6 +62,7 @@ internal sealed class SamplePreparationTests
 
                 await Assert.That(model.ProjectTasks.Count is 2 or 3).IsTrue();
                 var first = model.ProjectTasks[0];
+                await Assert.That(TaskStatusPresentation.Resolve(first)).IsEqualTo(TaskDisplayStatus.Backlog);
                 var definition = first.Task.Current;
                 await Assert.That(definition.TargetBranch).IsEqualTo("preview-missing");
                 await Assert.That(definition.Title.StartsWith("[Sample]", StringComparison.Ordinal)).IsTrue();
@@ -77,6 +80,15 @@ internal sealed class SamplePreparationTests
                 window.UpdateLayout();
                 var list = browser.FindControl<ItemsControl>("TaskList")!;
                 await Assert.That(list.ItemCount).IsEqualTo(model.ProjectTasks.Count);
+                await Assert.That(model.TaskStatusChoices.Single(item => item.Status == TaskDisplayStatus.Backlog).Count)
+                    .IsEqualTo(model.ProjectTasks.Count);
+                var rowTitle = list.GetVisualDescendants().OfType<MarkdownTitle>().First(item => item.Name == "TaskListTitle");
+                await Assert.That(rowTitle.FontWeight).IsEqualTo(FontWeight.Bold);
+                var rowBranch = list.GetVisualDescendants().OfType<Button>().First(item => item.Name == "TaskRowBranchButton");
+                rowBranch.Command!.Execute(rowBranch.CommandParameter);
+                await Assert.That(model.TaskBranchFilter).IsEqualTo("preview-missing");
+                await Assert.That(model.IsTaskDetailOpen).IsFalse();
+                model.ClearTaskSearchCommand.Execute(null);
                 var clearSearch = browser.FindControl<Button>("ClearTaskSearchButton")!;
                 await Assert.That(clearSearch.IsVisible).IsFalse();
                 model.FilterTaskBranchCommand.Execute("no-match");
@@ -102,13 +114,56 @@ internal sealed class SamplePreparationTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var title = list.GetVisualDescendants().OfType<Button>().First(button => button.Name == "TaskTitleButton");
-                title.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                title.Command!.Execute(title.CommandParameter);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.IsTaskDetailOpen).IsTrue();
                 await Assert.That(model.TaskDetailTab).IsEqualTo(0);
                 var tab = browser.GetVisualDescendants().OfType<TabControl>().Single(item => item.Name == "TaskDetailTabs");
                 await Assert.That(((TabItem)tab.Items[0]!).Header).IsEqualTo(Localization.Tasks.Definition);
                 await Assert.That(model.TaskDetailSources.Single().Snapshot!.Issue.Title).IsEqualTo("Work");
+                await Assert.That(model.TaskDetailAcceptance.All(item => item.Sources.Count > 0)).IsTrue();
+                await Assert.That(model.HasDefinitionHistory).IsFalse();
+
+                model.OpenTaskDetail(model.ProjectTasks[1]);
+                var dependency = model.TaskDetailDependencies.Single();
+                await Assert.That(dependency.CanOpen).IsTrue();
+                model.OpenTaskPrerequisiteCommand.Execute(dependency.Prerequisite);
+                await Assert.That(model.SelectedTask!.Task.Id).IsEqualTo(first.Task.Id);
+                await model.OpenTaskSourceCommand.ExecuteAsync(model.TaskDetailSources.Single()).ConfigureAwait(true);
+                await Assert.That(model.IsIssueDetailOpen).IsTrue();
+                await Assert.That(model.IssueDetailSource?.Issue.Title).IsEqualTo("Work");
+
+                var workflow = first.Task.WorkflowRevisions!.Single();
+                var now = TimeProvider.System.GetUtcNow();
+                var needsInput = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.NeedsInput, TaskWorkflowActor.Human,
+                    now, now, null, "Sample owner decision", []);
+                var staged = workflow with
+                {
+                    Stages = [workflow.Stages[0] with { Attempts = [needsInput,], }, .. workflow.Stages.Skip(1),],
+                };
+                var waiting = first.Task with { QueueOrder = 1, WorkflowRevisions = [staged,], };
+                await Assert.That(TaskStatusPresentation.Resolve(waiting)).IsEqualTo(TaskDisplayStatus.NeedsInput);
+                await Assert.That(TaskStatusPresentation.Resolve(first with { Task = waiting, Status = PreparedTaskStatus.Ready, }))
+                    .IsEqualTo(TaskDisplayStatus.NeedsInput);
+                var queued = first.Task with { QueueOrder = 1, };
+                var blockedAuthority = first with
+                {
+                    Task = queued,
+                    Status = PreparedTaskStatus.Blocked,
+                    Blocker = "Target revision changed.",
+                    IsSample = false,
+                };
+                await Assert.That(TaskStatusPresentation.Resolve(blockedAuthority)).IsEqualTo(TaskStatusPresentation.Resolve(queued));
+                await Assert.That(TaskStatusPresentation.HasReadinessWarning(blockedAuthority)).IsTrue();
+                var historicalRunning = staged with
+                {
+                    Stages = [staged.Stages[0] with
+                    {
+                        Attempts = [needsInput with { State = TaskWorkflowAttemptState.Running, FinishedAt = null, },],
+                    }, .. staged.Stages.Skip(1),],
+                };
+                var unconfirmedExecution = queued with { WorkflowRevisions = [historicalRunning,], };
+                await Assert.That(TaskStatusPresentation.Resolve(unconfirmedExecution)).IsEqualTo(TaskDisplayStatus.Queued);
 
                 await service.QueueAsync(project, first.Task.Id, cancellation.Token).ConfigureAwait(true);
                 await service.ControlAsync(project, first.Task.Id, TaskControlAction.Pause, cancellation.Token).ConfigureAwait(true);
@@ -127,6 +182,8 @@ internal sealed class SamplePreparationTests
                 await Assert.That(after.Tasks.Count).IsEqualTo(catalog.Projects.Single().Tasks.Count + again.Single().TaskIds.Count);
                 await Assert.That(after.Tasks.Where(item => again.Single().TaskIds.Contains(item.Task.Id))
                     .All(item => item.Status is PreparedTaskStatus.Ready or PreparedTaskStatus.Blocked)).IsTrue();
+                await Assert.That(after.Tasks.Any(item => again.Single().TaskIds.Contains(item.Task.Id)
+                    && TaskStatusPresentation.Resolve(item) == TaskDisplayStatus.NeedsInput)).IsTrue();
                 await Assert.That(runtimeFixture.RunCalls).IsEqualTo(0);
                 return true;
             }

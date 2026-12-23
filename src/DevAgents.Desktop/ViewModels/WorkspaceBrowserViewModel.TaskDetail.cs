@@ -24,7 +24,59 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskDetailSources))]
+    [NotifyPropertyChangedFor(nameof(TaskDetailDependencies), nameof(HasTaskDetailDependencies), nameof(TaskDetailAcceptance),
+        nameof(IsViewingHistoricalDefinition))]
     public partial TaskDefinition? ViewedTaskDefinition { get; set; }
+
+    public bool HasDefinitionHistory
+    {
+        get
+        {
+            return SelectedTask?.Task.Revisions.Count > 1;
+        }
+    }
+
+    public bool IsViewingHistoricalDefinition
+    {
+        get
+        {
+            return ViewedTaskDefinition is { } viewed && viewed.Revision != SelectedTask?.Task.Current.Revision;
+        }
+    }
+
+    public IReadOnlyList<TaskDetailDependencyItem> TaskDetailDependencies
+    {
+        get
+        {
+            return ViewedTaskDefinition?.Prerequisites.Select(item => new TaskDetailDependencyItem(item,
+                ProjectTasks.FirstOrDefault(task => task.Task.Id == item.TaskId)?.Task)).ToArray()
+                ?? Array.Empty<TaskDetailDependencyItem>();
+        }
+    }
+
+    public bool HasTaskDetailDependencies
+    {
+        get
+        {
+            return ViewedTaskDefinition?.Prerequisites.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<TaskAcceptanceItem> TaskDetailAcceptance
+    {
+        get
+        {
+            if (ViewedTaskDefinition is not { } definition)
+            {
+                return [];
+            }
+
+            var sources = TaskDetailSources;
+            return definition.AcceptanceCriteria.Select(criterion => new TaskAcceptanceItem(criterion,
+                sources.SelectMany(source => source.Coverage.Where(coverage => coverage.Criteria.Any(item => item.Id == criterion.Id))
+                    .Select(coverage => new TaskAcceptanceSourceItem(source, coverage.Requirement))).ToArray())).ToArray();
+        }
+    }
 
     public bool ShowProjectOverview
     {
@@ -89,6 +141,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    [RelayCommand]
     internal void OpenTaskDetail(TaskOverview task)
     {
         if (IsIssueDetailOpen)
@@ -142,14 +195,20 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private async Task OpenTaskSourceAsync(TaskDetailSourceItem source)
     {
+        var registration = SelectedProject?.Registration;
         var id = source.Source.Definition?.IssueId ?? ManagedIssues.FirstOrDefault(item =>
             item.Source.Issue.Id == source.Source.Source.IssueId)?.Id;
-        if (id is not { } issueId)
+        if (id is { } issueId && await NavigateToManagedIssueAsync(issueId).ConfigureAwait(true))
         {
             return;
         }
 
-        await NavigateToManagedIssueAsync(issueId).ConfigureAwait(true);
+        if (registration is not null && SelectedProject is { } project && project.Registration == registration
+            && project.Issues.Issues.Any(item => item.Issue.Id == source.Source.Source.IssueId))
+        {
+            SelectedProjectTab = 0;
+            ShowIssueDetail(source.Source.Source.IssueId);
+        }
     }
 
     [RelayCommand]

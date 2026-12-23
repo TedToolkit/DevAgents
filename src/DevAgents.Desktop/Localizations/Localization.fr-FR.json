@@ -461,6 +461,13 @@
     "NeedsVerificationDetail": "Vérification requise · {{detail}}"
   },
   "Tasks": {
+    "QueueReadinessHint": "Demande de mise en file enregistrée. La disponibilité est vérifiée dans le projet concerné.",
+    "Dependencies": "Dépendances",
+    "RelatedIssues": "Tickets associés",
+    "DefinitionHistory": "Historique des définitions",
+    "HistoricalDefinition": "Affichage d’une définition antérieure",
+    "WaitingForHuman": "En attente d’une intervention humaine",
+    "AllActive": "Toutes les tâches actives",
     "Branch": "Branche",
     "List": "Liste",
     "Canvas": "Canevas",

@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Windows.Input;
+
 using Avalonia;
 using Avalonia.Controls;
 
@@ -20,8 +22,11 @@ internal sealed partial class TaskListRow : UserControl
     public static readonly StyledProperty<string?> ProjectPathProperty =
         AvaloniaProperty.Register<TaskListRow, string?>(nameof(ProjectPath));
 
-    public static readonly StyledProperty<string?> StatusProperty =
-        AvaloniaProperty.Register<TaskListRow, string?>(nameof(Status));
+    public static readonly StyledProperty<ICommand?> OpenCommandProperty =
+        AvaloniaProperty.Register<TaskListRow, ICommand?>(nameof(OpenCommand));
+
+    public static readonly StyledProperty<ICommand?> BranchCommandProperty =
+        AvaloniaProperty.Register<TaskListRow, ICommand?>(nameof(BranchCommand));
 
     public TaskListRow()
     {
@@ -54,16 +59,29 @@ internal sealed partial class TaskListRow : UserControl
         }
     }
 
-    public string? Status
+    public ICommand? OpenCommand
     {
         get
         {
-            return GetValue(StatusProperty);
+            return GetValue(OpenCommandProperty);
         }
 
         set
         {
-            SetValue(StatusProperty, value);
+            SetValue(OpenCommandProperty, value);
+        }
+    }
+
+    public ICommand? BranchCommand
+    {
+        get
+        {
+            return GetValue(BranchCommandProperty);
+        }
+
+        set
+        {
+            SetValue(BranchCommandProperty, value);
         }
     }
 }

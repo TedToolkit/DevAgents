@@ -150,7 +150,7 @@ internal sealed class PreparationControlsTests
                 await Assert.That(model.CanStartSelectedTasks).IsTrue();
                 await Assert.That(model.IsTaskDetailOpen).IsFalse();
                 var taskTitle = taskList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "TaskTitleButton");
-                taskTitle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                taskTitle.Command!.Execute(taskTitle.CommandParameter);
                 Dispatcher.UIThread.RunJobs();
                 var detailPage = browser.FindControl<TaskDetailView>("TaskDetailPage")!;
                 await Assert.That(detailPage.IsEffectivelyVisible).IsTrue();

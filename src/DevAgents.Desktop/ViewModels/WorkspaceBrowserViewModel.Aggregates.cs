@@ -129,10 +129,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         var generation = ++_aggregateTaskFilterGeneration;
         var tasks = AggregateTasks;
-        if (TaskStatusFilter is not null || tasks.Any(item => item.Task.LastControlAction == TaskControlAction.Cancel))
+        if (TaskStatusFilter is not null || tasks.Any(item => TaskStatusPresentation.Resolve(item.Task) == TaskDisplayStatus.Cancelled))
         {
-            tasks = tasks.Where(item => TaskStatusFilter is { } status ? AggregateTaskStatus(item.Task) == status
-                : AggregateTaskStatus(item.Task) != PreparedTaskStatus.Cancelled).ToArray();
+            tasks = tasks.Where(item => MatchesTaskStatusFilter(TaskStatusPresentation.Resolve(item.Task))).ToArray();
         }
 
         var query = TaskSearch;
@@ -142,18 +141,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         _aggregateTaskFilterWork = FilterAggregateRowsAsync(_aggregateTaskFilterWork, tasks, query,
-            item => MatchesTask(item.Task, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase),
+            item => MatchesTask(item.Task, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(item.Task))
+                    .Contains(query, StringComparison.OrdinalIgnoreCase),
             () => generation == _aggregateTaskFilterGeneration, rows => VisibleAggregateTasks = rows);
-    }
-
-    private static PreparedTaskStatus AggregateTaskStatus(PreparedTask task)
-    {
-        return task.LastControlAction switch
-        {
-            TaskControlAction.Cancel => PreparedTaskStatus.Cancelled,
-            TaskControlAction.Pause => PreparedTaskStatus.Paused,
-            _ => task.QueueOrder is null ? PreparedTaskStatus.Backlog : PreparedTaskStatus.Ready,
-        };
+        OnPropertyChanged(nameof(TaskStatusChoices));
     }
 
     public bool HasVisibleAggregateTasks

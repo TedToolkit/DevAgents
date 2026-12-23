@@ -13,6 +13,7 @@ using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -22,6 +23,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskDetailSources))]
+    [NotifyPropertyChangedFor(nameof(TaskDetailAcceptance))]
     public partial IReadOnlyList<ManagedIssue> ManagedIssues { get; set; } = [];
 
     [ObservableProperty]
@@ -112,15 +114,17 @@ internal sealed partial class WorkspaceBrowserViewModel
             var text = new StringBuilder();
             foreach (var task in IssueLinkedTasks)
             {
+                var status = TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(task));
                 text.AppendLine(CultureInfo.CurrentCulture,
-                    $"{task.Task.Reference} · {TaskStatusText(task.Status)} · {task.Task.Current.Title}");
+                    $"{task.Task.Reference} · {status} · {task.Task.Current.Title}");
                 foreach (var source in task.Task.Current.Sources.Where(item => item.Source.IssueId == _detailNativeId))
                 {
                     text.AppendLine(CultureInfo.CurrentCulture, $"  {Localization.Issues.SourceRevision}: {source.Source.Revision}");
                     if (source.Definition is { } definition)
                     {
+                        var revisionLabel = Localization.Tasks.DefinitionRevision;
                         text.AppendLine(CultureInfo.CurrentCulture,
-                            $"  {Localization.Issues.Definition} #{definition.IssueId} · {Localization.Tasks.DefinitionRevision} {definition.Version}");
+                            $"  {Localization.Issues.Definition} #{definition.IssueId} · {revisionLabel} {definition.Version}");
                     }
 
                     foreach (var coverage in source.Coverage)

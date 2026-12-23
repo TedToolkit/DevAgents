@@ -24,6 +24,7 @@ using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Projects;
 using DevAgents.Desktop;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
@@ -32,6 +33,30 @@ namespace DevAgents.Tests;
 
 internal sealed class IssueDesktopTests
 {
+    [Test]
+    public async Task SearchPlaceholderMovesToFullWidthLineWhenChipsFillTheRowAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var first = new Button() { Width = 115, Content = "assignee: @me", };
+            var second = new Button() { Width = 115, Content = "milestone: release", };
+            var editor = new TextBox()
+            {
+                TextWrapping = TextWrapping.Wrap,
+                MinWidth = 105,
+                FontSize = 14,
+                PlaceholderText = "Search issues or add filters",
+            };
+            var panel = new QueryFlowPanel() { Children = { first, second, editor, }, };
+            panel.Measure(new Size(350, 200));
+            panel.Arrange(new Rect(0, 0, 350, panel.DesiredSize.Height));
+            await Assert.That(editor.Bounds.Y).IsGreaterThan(second.Bounds.Y);
+            await Assert.That(editor.Bounds.X).IsEqualTo(0);
+            await Assert.That(editor.Bounds.Width).IsEqualTo(350);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task IssueListRevealsNativeScrollBarWhileScrollingAsync()
     {
@@ -433,6 +458,7 @@ internal sealed class IssueDesktopTests
                 window.UpdateLayout();
                 var listTitle = (MarkdownTitle)title.Content!;
                 await Assert.That(listTitle.FontWeight).IsEqualTo(FontWeight.Bold);
+                await Assert.That(listTitle.Inlines!.OfType<Run>().All(run => run.FontWeight == FontWeight.Bold)).IsTrue();
                 await Assert.That(listTitle.Inlines!.OfType<Span>().Any(span => span.FontWeight == FontWeight.Bold)).IsTrue();
                 await Assert.That(listTitle.TextLayout.TextLines.Count).IsEqualTo(1);
                 await Assert.That(listTitle.TextLayout.TextLines[0].HasCollapsed).IsTrue();

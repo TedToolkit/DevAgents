@@ -1,0 +1,118 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskStatusPresentation.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia.Media;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
+
+using Material.Icons;
+
+namespace DevAgents.Desktop.Services;
+
+internal static class TaskStatusPresentation
+{
+    internal static TaskDisplayStatus Resolve(TaskOverview overview)
+    {
+        return overview.Status switch
+        {
+            PreparedTaskStatus.Cancelled => TaskDisplayStatus.Cancelled,
+            PreparedTaskStatus.Paused => TaskDisplayStatus.Paused,
+            PreparedTaskStatus.Backlog => TaskDisplayStatus.Backlog,
+            _ when overview.Task.Current.Prerequisites.Count > 0 => TaskDisplayStatus.Blocked,
+            _ => ResolveQueued(overview.Task),
+        };
+    }
+
+    internal static bool HasReadinessWarning(TaskOverview overview)
+    {
+        return !overview.IsSample && !string.IsNullOrEmpty(overview.Blocker)
+            && Resolve(overview) != TaskDisplayStatus.Blocked && overview.Status != PreparedTaskStatus.Cancelled;
+    }
+
+    internal static TaskDisplayStatus Resolve(PreparedTask task)
+    {
+        return task.LastControlAction switch
+        {
+            TaskControlAction.Cancel => TaskDisplayStatus.Cancelled,
+            TaskControlAction.Pause => TaskDisplayStatus.Paused,
+            _ when task.QueueOrder is null => TaskDisplayStatus.Backlog,
+            _ when task.Current.Prerequisites.Count > 0 => TaskDisplayStatus.Blocked,
+            _ => ResolveQueued(task),
+        };
+    }
+
+    private static TaskDisplayStatus ResolveQueued(PreparedTask task)
+    {
+        var workflow = task.WorkflowRevisions?.LastOrDefault(item => item.DefinitionRevision == task.Current.Revision);
+        if (workflow is null)
+        {
+            return TaskDisplayStatus.Queued;
+        }
+
+        var attempt = workflow.Stages.Concat(workflow.Slices.SelectMany(item => item.Stages))
+            .SelectMany(stage => stage.Attempts).OrderBy(item => item.StartedAt).ThenBy(item => item.Number).LastOrDefault();
+        var started = task.ControlHistory?.LastOrDefault(item => item.Action == TaskControlAction.Start
+            && item.DefinitionRevision == task.Current.Revision);
+        if (attempt is null || (started is not null && (attempt.FinishedAt ?? attempt.StartedAt) < started.At))
+        {
+            return TaskDisplayStatus.Queued;
+        }
+
+        return attempt.State switch
+        {
+            TaskWorkflowAttemptState.NeedsInput => TaskDisplayStatus.NeedsInput,
+            TaskWorkflowAttemptState.Failed or TaskWorkflowAttemptState.Interrupted => TaskDisplayStatus.Failed,
+            _ => TaskDisplayStatus.Queued,
+        };
+    }
+
+    internal static string Text(TaskDisplayStatus? status)
+    {
+        return status switch
+        {
+            TaskDisplayStatus.Backlog => Localization.Tasks.Backlog,
+            TaskDisplayStatus.Queued => Localization.Tasks.QueuedStatus,
+            TaskDisplayStatus.Running => Localization.Common.Running,
+            TaskDisplayStatus.NeedsInput => Localization.Tasks.WaitingForHuman,
+            TaskDisplayStatus.Blocked => Localization.Tasks.Blocked,
+            TaskDisplayStatus.Paused => Localization.Tasks.Paused,
+            TaskDisplayStatus.Failed => Localization.Tasks.Failed,
+            TaskDisplayStatus.Cancelled => Localization.Tasks.Cancelled,
+            _ => Localization.Tasks.AllActive,
+        };
+    }
+
+    internal static MaterialIconKind Icon(TaskDisplayStatus? status)
+    {
+        return status switch
+        {
+            TaskDisplayStatus.Backlog => MaterialIconKind.CircleOutline,
+            TaskDisplayStatus.Queued => MaterialIconKind.ClockOutline,
+            TaskDisplayStatus.Running => MaterialIconKind.PlayCircleOutline,
+            TaskDisplayStatus.NeedsInput => MaterialIconKind.AccountAlertOutline,
+            TaskDisplayStatus.Blocked => MaterialIconKind.LockOutline,
+            TaskDisplayStatus.Paused => MaterialIconKind.PauseCircleOutline,
+            TaskDisplayStatus.Failed => MaterialIconKind.AlertCircleOutline,
+            TaskDisplayStatus.Cancelled => MaterialIconKind.CloseCircleOutline,
+            _ => MaterialIconKind.ViewListOutline,
+        };
+    }
+
+    internal static IBrush Brush(TaskDisplayStatus? status)
+    {
+        return status switch
+        {
+            TaskDisplayStatus.Queued => Brushes.RoyalBlue,
+            TaskDisplayStatus.Running => Brushes.SeaGreen,
+            TaskDisplayStatus.NeedsInput => Brushes.DarkGoldenrod,
+            TaskDisplayStatus.Blocked => Brushes.IndianRed,
+            TaskDisplayStatus.Failed => Brushes.Firebrick,
+            _ => Brushes.SlateGray,
+        };
+    }
+}

@@ -461,6 +461,13 @@
     "NeedsVerificationDetail": "Requiere verificación · {{detail}}"
   },
   "Tasks": {
+    "QueueReadinessHint": "Solicitud en cola registrada. La preparación se verifica en el proyecto correspondiente.",
+    "Dependencies": "Dependencias",
+    "RelatedIssues": "Incidencias relacionadas",
+    "DefinitionHistory": "Historial de definiciones",
+    "HistoricalDefinition": "Viendo una definición anterior",
+    "WaitingForHuman": "Esperando intervención humana",
+    "AllActive": "Todas las tareas activas",
     "Branch": "Rama",
     "List": "Lista",
     "Canvas": "Lienzo",

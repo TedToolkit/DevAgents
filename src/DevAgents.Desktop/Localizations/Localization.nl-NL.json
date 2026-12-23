@@ -461,6 +461,13 @@
     "NeedsVerificationDetail": "Verificatie vereist · {{detail}}"
   },
   "Tasks": {
+    "QueueReadinessHint": "Wachtrijverzoek vastgelegd. Gereedheid wordt gecontroleerd in het bijbehorende project.",
+    "Dependencies": "Afhankelijkheden",
+    "RelatedIssues": "Gerelateerde issues",
+    "DefinitionHistory": "Definitiegeschiedenis",
+    "HistoricalDefinition": "Eerdere definitie weergeven",
+    "WaitingForHuman": "Wacht op menselijke invoer",
+    "AllActive": "Alle actieve taken",
     "Branch": "Branch",
     "List": "Lijst",
     "Canvas": "Canvas",

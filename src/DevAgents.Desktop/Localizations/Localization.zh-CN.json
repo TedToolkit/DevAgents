@@ -461,6 +461,13 @@
     "NeedsVerificationDetail": "需要验证 · {{detail}}"
   },
   "Tasks": {
+    "QueueReadinessHint": "已记录排队请求，就绪检查在所属项目中进行。",
+    "Dependencies": "依赖任务",
+    "RelatedIssues": "关联 Issues",
+    "DefinitionHistory": "定义历史",
+    "HistoricalDefinition": "正在查看早期版本的任务定义",
+    "WaitingForHuman": "等待人工处理",
+    "AllActive": "全部活跃任务",
     "Branch": "分支",
     "List": "列表",
     "Canvas": "画布",

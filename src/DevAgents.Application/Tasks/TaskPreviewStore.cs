@@ -71,17 +71,16 @@ public sealed class TaskPreviewStore
                         ? [new(firstId, null, "Reviewed reproduction evidence and confirmed boundary cases.", branch),]
                         : [];
                     var definition = new TaskDefinition(1, example.Kind, $"[Sample] {example.Title}", example.Objective,
-                        $"Illustrative planning for Issue #{source.Issue.Number} — {source.Issue.Title}. {example.Context}",
+                        example.Context,
                         [example.Scope, investigation ? "Record reproducible steps, observations and limitations."
                             : "Add focused regression coverage for the affected behavior.",],
-                        ["Follow the existing repository architecture and public contracts.",
-                            "Keep changes limited to the approved scope and verify each implementation slice.",],
+                        [example.Constraint,],
                         criteria, branch, "Preview — target commit not inspected", [new(source.Reference, coverage),], prerequisites,
-                        investigation ? "A reviewed investigation report with reproducible cases and recommended next steps."
-                            : "A reviewed change with focused tests, Release verification and a draft delivery.");
+                        example.Deliverable);
                     var task = new PreparedTask(id, [definition,], queue ? id : null,
                         ControlHistory: queue ? [new(TaskControlAction.Start, now, 1),] : null,
-                        WorkflowRevisions: [Workflow(example),]);
+                        WorkflowRevisions: [Workflow(example, queue && investigation ? now : null),]);
+                    TaskWorkflowValidation.Validate(task);
                     tasks.Add(Overview(task));
                 }
             }
@@ -161,17 +160,20 @@ public sealed class TaskPreviewStore
         };
     }
 
-    private static TaskWorkflowRevision Workflow(Example example)
+    private static TaskWorkflowRevision Workflow(Example example, DateTimeOffset? waitingAt)
     {
         if (example.Kind == "Investigation")
         {
+            TaskWorkflowAttempt[] attempts = waitingAt is { } started
+                ? [new(1, TaskWorkflowAttemptState.NeedsInput, TaskWorkflowActor.Human, started, started, null,
+                    "Sample: confirm the reproduction environment before continuing.", []),] : [];
             return new(1, 1,
-                [new(1, "Plan", TaskWorkflowStageKind.Planning, []), new(2, "Review", TaskWorkflowStageKind.Review, []),
+                [new(1, "Plan", TaskWorkflowStageKind.Planning, attempts), new(2, "Review", TaskWorkflowStageKind.Review, []),
                     new(3, "Deliver report", TaskWorkflowStageKind.Delivery, []),],
                 [new(1, "Slice 1 · Reproduce", example.Outcome, ["AC-1",],
-                        [new(1, "Collect reproduction evidence", TaskWorkflowStageKind.Test, []),]),
+                        [new(4, "Collect reproduction evidence", TaskWorkflowStageKind.Test, []),]),
                     new(2, "Slice 2 · Boundary cases", example.EdgeOutcome, ["AC-2", "AC-3",],
-                        [new(1, "Review observations", TaskWorkflowStageKind.Verification, []),]),]);
+                        [new(5, "Review observations", TaskWorkflowStageKind.Verification, []),]),]);
         }
 
         return new(1, 1,
@@ -180,15 +182,15 @@ public sealed class TaskPreviewStore
                 new(3, "Acceptance · Verify", TaskWorkflowStageKind.Verification, []),
                 new(4, "Review", TaskWorkflowStageKind.Review, []),
                 new(5, "Deliver", TaskWorkflowStageKind.Delivery, []),],
-            [new(1, "Slice 1 · Core behavior", example.Outcome, ["AC-1",], SliceStages()),
-                new(2, "Slice 2 · Edge cases", example.EdgeOutcome, ["AC-2", "AC-3",], SliceStages()),]);
+            [new(1, "Slice 1 · Core behavior", example.Outcome, ["AC-1",], SliceStages(6)),
+                new(2, "Slice 2 · Edge cases", example.EdgeOutcome, ["AC-2", "AC-3",], SliceStages(9)),]);
     }
 
-    private static IReadOnlyList<TaskWorkflowStage> SliceStages()
+    private static IReadOnlyList<TaskWorkflowStage> SliceStages(int firstId)
     {
-        return [new(1, "Red · Regression test", TaskWorkflowStageKind.Test, []),
-            new(2, "Green · Code", TaskWorkflowStageKind.Implementation, []),
-            new(3, "Refactor", TaskWorkflowStageKind.Refactoring, []),];
+        return [new(firstId, "Red · Regression test", TaskWorkflowStageKind.Test, []),
+            new(firstId + 1, "Green · Code", TaskWorkflowStageKind.Implementation, []),
+            new(firstId + 2, "Refactor", TaskWorkflowStageKind.Refactoring, []),];
     }
 
     private static Example[] ChooseExamples(int count)
@@ -205,10 +207,12 @@ public sealed class TaskPreviewStore
             Kind = "Investigation",
             Objective = "Establish reproducible evidence of the current behavior and confirm the expected acceptance cases.",
             Scope = "Inspect the affected behavior, relevant tests and repository guidance.",
+            Constraint = "Use reproducible fixtures and document observations without modifying the implementation.",
             Outcome = "A representative case reproduces the reported behavior with recorded observations.",
             Proof = "Reproduction instructions, environment and observed result in the investigation report.",
             EdgeOutcome = "Relevant boundary conditions and remaining uncertainties are documented.",
             EdgeProof = "A case matrix covering ordinary and boundary inputs with expected results.",
+            Deliverable = "A reproduction report with the boundary case matrix and a recommended correction for the observed behavior.",
         };
         if (count == 2)
         {
@@ -220,7 +224,8 @@ public sealed class TaskPreviewStore
     }
 
     private sealed record Example(string Title, string Objective, string Context, string Scope, string Outcome, string Proof,
-        string EdgeOutcome, string EdgeProof, string InvestigationTitle, string Kind = "Development");
+        string EdgeOutcome, string EdgeProof, string InvestigationTitle, string Constraint, string Deliverable,
+        string Kind = "Development");
 
     private static IReadOnlyList<Example> Examples { get; } =
     [
@@ -229,24 +234,28 @@ public sealed class TaskPreviewStore
             "Update the affected comparison routine and its focused tests.",
             "Values within the tolerance compare equal consistently.", "Parameterized tests at zero and within tolerance.",
             "Values immediately outside the tolerance compare unequal.", "Boundary tests on both sides of the threshold.",
-            "Investigate surface comparison boundary behavior"),
+            "Investigate surface comparison boundary behavior", "Preserve the public tolerance units and configured default threshold.",
+            "Updated comparison routine and a parameterized boundary regression suite."),
         new("Improve semantic navigation diagnostics", "Return an actionable diagnostic for unsuccessful navigation requests.",
             "A failed navigation request currently leaves the caller without sufficient context to retry.",
             "Update the result mapping for failed navigation and empty matches.",
             "A failed request identifies the affected symbol and reason.", "Integration test using a missing symbol.",
             "An empty result remains valid and does not throw.", "Focused regression test for an empty workspace.",
-            "Investigate unsuccessful semantic navigation"),
+            "Investigate unsuccessful semantic navigation", "Preserve the existing navigation result contract and valid empty responses.",
+            "Updated diagnostic mapping with integration tests for failed and empty navigation results."),
         new("Improve workspace load progress", "Show the current loading stage and allow safe cancellation.",
             "Users need feedback while large repositories are being opened.",
             "Report discovery and project loading stages through the existing progress contract.",
             "The caller observes discovery and project-loading progress in order.", "Integration test recording progress events.",
             "Cancellation leaves the previously selected workspace usable.", "Cancel a staged load and verify the active workspace.",
-            "Investigate workspace loading and cancellation"),
+            "Investigate workspace loading and cancellation", "Keep the previous workspace active until the replacement load completes.",
+            "Progress events and cancellation handling with an integration test covering staged workspace loading."),
         new("Validate assembly export metadata", "Preserve required metadata when exporting a sample assembly.",
             "An export can succeed while omitting information required by the downstream consumer.",
             "Validate metadata mapping and the existing export result contract.",
             "The exported assembly contains all required metadata fields.", "Compare exported fixture metadata to expected values.",
             "Missing optional metadata is handled according to the contract.", "Regression fixture with omitted optional fields.",
-            "Investigate incomplete assembly export metadata"),
+            "Investigate incomplete assembly export metadata", "Maintain the downstream metadata schema and optional field compatibility.",
+            "Export metadata mapping and fixture comparison evidence for required and optional fields."),
     ];
 }

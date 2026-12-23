@@ -382,16 +382,6 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         IssueHighlights.Locate(item);
     }
 
-    private void OpenTask(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: TaskOverview task, })
-        {
-            return;
-        }
-
-        model.OpenTaskDetail(task);
-    }
-
     private void OpenTaskBranchFilter(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button button || DataContext is not WorkspaceBrowserViewModel model)
