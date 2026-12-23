@@ -80,7 +80,9 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
     {
         if (Enum.IsDefined(preference.Runtime)
             && (preference.ModelId is null || !string.IsNullOrWhiteSpace(preference.ModelId))
-            && (preference.ReasoningEffort is null || !string.IsNullOrWhiteSpace(preference.ReasoningEffort)))
+            && (preference.ReasoningEffort is null || !string.IsNullOrWhiteSpace(preference.ReasoningEffort))
+            && preference.DisplayNames?.All(
+                pair => !string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value)) != false)
         {
             return;
         }

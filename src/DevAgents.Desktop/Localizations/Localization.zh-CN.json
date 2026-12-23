@@ -152,7 +152,9 @@
   "Settings": {
     "Title": "应用设置",
     "CloseTooltip": "关闭设置",
-    "CloseName": "关闭设置"
+    "CloseName": "关闭设置",
+    "GeneralTab": "通用",
+    "AiTab": "AI"
   },
   "Agents": {
     "Tab": "智能体",
@@ -215,7 +217,12 @@
     "GeminiSetupTitle": "Gemini (Antigravity CLI) 配置说明",
     "GeminiSetupSteps": "1. 安装 Antigravity CLI (agy)：\n   Windows PowerShell：irm https://antigravity.google/cli/install.ps1 | iex\n   macOS / Linux：curl -fsSL https://antigravity.google/cli/install.sh | bash\n2. Google 登录：安装后会自动共享 Antigravity App 的登录态，也可在终端运行 \u0007gy login。\n3. 可选：同样兼容 @google/gemini-cli，或通过 DEVAGENTS_GEMINI_EXECUTABLE 指定路径后点击刷新。",
     "ClaudeSetupTitle": "Claude Code 配置说明",
-    "ClaudeSetupSteps": "Claude Code 运行时接入计划在后续版本提供。"
+    "ClaudeSetupSteps": "Claude Code 运行时接入计划在后续版本提供。",
+    "ConnectAi": "连接 AI",
+    "NoConnectedAi": "尚未连接 AI 运行时。点击“连接 AI”配置 Codex 或 Gemini。",
+    "RenameAi": "重命名",
+    "SaveName": "保存",
+    "DefaultAi": "默认 AI"
   },
   "EngineeringTools": {
     "Tab": "工程工具",

@@ -7,4 +7,39 @@
 
 namespace DevAgents.Application.Contracts.Dtos;
 
-public sealed record RuntimePreference(RuntimeKind Runtime = RuntimeKind.Codex, string? ModelId = null, string? ReasoningEffort = null);
+public sealed record RuntimePreference(
+    RuntimeKind Runtime = RuntimeKind.Codex,
+    string? ModelId = null,
+    string? ReasoningEffort = null,
+    IReadOnlyDictionary<string, string>? DisplayNames = null)
+{
+    public string? GetDisplayName(RuntimeKind runtime)
+    {
+        if (DisplayNames is null)
+        {
+            return null;
+        }
+
+        return DisplayNames.TryGetValue(runtime.ToString(), out var name) && !string.IsNullOrWhiteSpace(name)
+            ? name.Trim()
+            : null;
+    }
+
+    public RuntimePreference WithDisplayName(RuntimeKind runtime, string? displayName)
+    {
+        var next = DisplayNames is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : new Dictionary<string, string>(DisplayNames, StringComparer.Ordinal);
+        var key = runtime.ToString();
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            next.Remove(key);
+        }
+        else
+        {
+            next[key] = displayName.Trim();
+        }
+
+        return this with { DisplayNames = next.Count > 0 ? next : null, };
+    }
+}

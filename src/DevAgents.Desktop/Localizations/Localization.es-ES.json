@@ -152,7 +152,9 @@
   "Settings": {
     "Title": "Configuración de la aplicación",
     "CloseTooltip": "Cerrar configuración",
-    "CloseName": "Cerrar configuración"
+    "CloseName": "Cerrar configuración",
+    "GeneralTab": "General",
+    "AiTab": "IA"
   },
   "Agents": {
     "Tab": "Agentes",
@@ -215,7 +217,12 @@
     "GeminiSetupTitle": "Configuración de Gemini (Antigravity CLI)",
     "GeminiSetupSteps": "1. Install Antigravity CLI (agy):\n   Windows PowerShell: irm https://antigravity.google/cli/install.ps1 | iex\n   macOS / Linux: curl -fsSL https://antigravity.google/cli/install.sh | bash\n2. Sign in with Google: agy shares your Antigravity App login automatically, or run \u0007gy login in a terminal.\n3. Optional: @google/gemini-cli is also supported, or set DEVAGENTS_GEMINI_EXECUTABLE, then click Refresh.",
     "ClaudeSetupTitle": "Configuración de Claude Code",
-    "ClaudeSetupSteps": "Claude Code runtime integration is planned for a future update. Stay tuned."
+    "ClaudeSetupSteps": "Claude Code runtime integration is planned for a future update. Stay tuned.",
+    "ConnectAi": "Conectar IA",
+    "NoConnectedAi": "No hay entornos de IA conectados. Haz clic en Conectar IA para configurar Codex o Gemini.",
+    "RenameAi": "Renombrar",
+    "SaveName": "Guardar",
+    "DefaultAi": "IA predeterminada"
   },
   "EngineeringTools": {
     "Tab": "Herramientas de ingeniería",

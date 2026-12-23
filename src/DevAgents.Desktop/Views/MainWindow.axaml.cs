@@ -283,7 +283,12 @@ internal sealed partial class MainWindow : SukiWindow
     private void OpenSettingsFromUsageFlyout(object? sender, RoutedEventArgs args)
     {
         (sender as Control)?.FindAncestorOfType<FlyoutPresenter>()?.FindAncestorOfType<Popup>()?.Close();
-        OpenSettings(sender, args);
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ShowSettings(viewModel, connections: false, ai: true);
     }
 
     private void OpenConnections(object? sender, EventArgs args)
@@ -296,12 +301,16 @@ internal sealed partial class MainWindow : SukiWindow
         ShowSettings(viewModel, true);
     }
 
-    private void ShowSettings(WorkspaceViewModel viewModel, bool connections)
+    private void ShowSettings(WorkspaceViewModel viewModel, bool connections, bool ai = false)
     {
         var settings = new RuntimeSettingsView() { DataContext = viewModel, };
         if (connections)
         {
             settings.SelectConnections();
+        }
+        else if (ai)
+        {
+            settings.SelectAi();
         }
 
         settings.CloseRequested += (_, _) => _dialogs.DismissDialog();

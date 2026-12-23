@@ -246,6 +246,48 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasConnectedAiItems))]
+    public partial IReadOnlyList<ConnectedAiItem> ConnectedAiItems { get; set; } = [];
+
+    public bool HasConnectedAiItems
+    {
+        get
+        {
+            return ConnectedAiItems.Count > 0;
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsConnectCodex))]
+    [NotifyPropertyChangedFor(nameof(IsConnectGemini))]
+    [NotifyPropertyChangedFor(nameof(IsConnectClaude))]
+    public partial RuntimeKind ConnectDialogProvider { get; set; } = RuntimeKind.Codex;
+
+    public bool IsConnectCodex
+    {
+        get
+        {
+            return ConnectDialogProvider == RuntimeKind.Codex;
+        }
+    }
+
+    public bool IsConnectGemini
+    {
+        get
+        {
+            return ConnectDialogProvider == RuntimeKind.Gemini;
+        }
+    }
+
+    public bool IsConnectClaude
+    {
+        get
+        {
+            return ConnectDialogProvider == RuntimeKind.ClaudeCode;
+        }
+    }
+
+    [ObservableProperty]
     public partial string UsageBarTooltip { get; set; } = Localization.StatusBar.QuotaNotChecked;
 
     [ObservableProperty]
@@ -602,7 +644,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _chatGeneration++;
         var commands = new IAsyncRelayCommand[]
         {
-            CheckConnectionCommand, RefreshCodexCommand, RefreshGeminiCommand,
+            CheckConnectionCommand, RefreshCodexCommand, RefreshGeminiCommand, RefreshRuntimeCommand,
             SignInCommand, SignInGeminiCommand, SignInRuntimeCommand,
             InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
             ClarifyPreparationCommand, AnalyzeIssueFromChatCommand, ApproveDecisionCommand, RejectDecisionCommand,
@@ -752,7 +794,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             CanSignInGemini = gemini is not null && CanOfferSignIn(gemini);
 
             ConnectionStatus = Localization.Agents.ConnectionStatusFormat(
-                FormatRuntimeName(snapshot.Runtime), FormatConnectionLabel(snapshot, snapshot.Runtime));
+                FormatRuntimeName(snapshot.Runtime, state.Preference), FormatConnectionLabel(snapshot, snapshot.Runtime));
 
             if (codex.Connection != RuntimeConnection.Unknown)
             {
@@ -769,13 +811,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             {
                 if (selectable.All(existing => existing.Value != item.Runtime))
                 {
-                    selectable.Add(new LocalizedOption<RuntimeKind>(item.Runtime, FormatRuntimeName(item.Runtime)));
+                    selectable.Add(new LocalizedOption<RuntimeKind>(item.Runtime, FormatRuntimeName(item.Runtime, state.Preference)));
                 }
             }
 
             if (selectable.All(existing => existing.Value != state.Preference.Runtime))
             {
-                selectable.Add(new LocalizedOption<RuntimeKind>(state.Preference.Runtime, FormatRuntimeName(state.Preference.Runtime)));
+                selectable.Add(new LocalizedOption<RuntimeKind>(
+                    state.Preference.Runtime, FormatRuntimeName(state.Preference.Runtime, state.Preference)));
             }
 
             SelectableRuntimes = selectable;
@@ -801,8 +844,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             UsageWindows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
             UsageTooltip = string.Join(Environment.NewLine,
                 UsageWindows.Select(row => $"{row.Name} · {row.Percentage} · {row.Detail}").Append(UsageObserved));
-            RuntimeUsageIndicators = BuildRuntimeIndicators(snapshots);
-            UsagePopupSections = BuildUsagePopupSections(snapshots);
+            ConnectedAiItems = BuildConnectedAiItems(snapshots, state.Preference);
+            RuntimeUsageIndicators = BuildRuntimeIndicators(snapshots, state.Preference);
+            UsagePopupSections = BuildUsagePopupSections(snapshots, state.Preference);
             UsageBarTooltip = RuntimeUsageIndicators.Count > 0
                 ? string.Join(Environment.NewLine + Environment.NewLine, RuntimeUsageIndicators.Select(item => item.Tooltip))
                 : Localization.StatusBar.NoConnectedRuntimes;
@@ -821,7 +865,17 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             or RuntimeConnection.UnsupportedAuthentication or RuntimeConnection.Failed;
     }
 
-    private static string FormatRuntimeName(RuntimeKind kind)
+    private static string FormatRuntimeName(RuntimeKind kind, RuntimePreference? preference = null)
+    {
+        if (preference?.GetDisplayName(kind) is { } custom)
+        {
+            return custom;
+        }
+
+        return FormatDefaultRuntimeName(kind);
+    }
+
+    private static string FormatDefaultRuntimeName(RuntimeKind kind)
     {
         return kind switch
         {
@@ -831,6 +885,23 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             RuntimeKind.Antigravity => Localization.Agents.Antigravity,
             _ => kind.ToString(),
         };
+    }
+
+    private List<ConnectedAiItem> BuildConnectedAiItems(IReadOnlyList<RuntimeSnapshot> snapshots, RuntimePreference preference)
+    {
+        var items = new List<ConnectedAiItem>(snapshots.Count);
+        foreach (var snapshot in snapshots.Where(item => item.Connection == RuntimeConnection.Connected))
+        {
+            var defaultName = FormatDefaultRuntimeName(snapshot.Runtime);
+            var displayName = preference.GetDisplayName(snapshot.Runtime) ?? defaultName;
+            var subtitle = string.IsNullOrWhiteSpace(snapshot.Plan)
+                ? defaultName
+                : $"{defaultName} · {snapshot.Plan}";
+            var isChecking = snapshot.Runtime == RuntimeKind.Gemini ? IsCheckingGemini : IsCheckingCodex;
+            items.Add(new(snapshot.Runtime, displayName, defaultName, subtitle, isChecking, !IsRuntimeBusy && !isChecking));
+        }
+
+        return items;
     }
 
     private static string FormatConnectionLabel(RuntimeSnapshot snapshot, RuntimeKind kind)
@@ -848,13 +919,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         };
     }
 
-    private static List<RuntimeStatusItem> BuildRuntimeIndicators(IReadOnlyList<RuntimeSnapshot> snapshots)
+    private static List<RuntimeStatusItem> BuildRuntimeIndicators(
+        IReadOnlyList<RuntimeSnapshot> snapshots, RuntimePreference preference)
     {
         var items = new List<RuntimeStatusItem>(snapshots.Count);
         foreach (var snapshot in snapshots.Where(item => item.Connection == RuntimeConnection.Connected))
         {
             var kind = snapshot.Runtime;
-            var name = FormatRuntimeName(kind);
+            var name = FormatRuntimeName(kind, preference);
             var layout = UsageRingLayout.FromWindows(snapshot.Usage.Windows);
             var rows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
             var connectionLabel = FormatConnectionLabel(snapshot, kind);
@@ -893,13 +965,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         return items;
     }
 
-    private static List<RuntimeUsagePopupSection> BuildUsagePopupSections(IReadOnlyList<RuntimeSnapshot> snapshots)
+    private static List<RuntimeUsagePopupSection> BuildUsagePopupSections(
+        IReadOnlyList<RuntimeSnapshot> snapshots, RuntimePreference preference)
     {
         var sections = new List<RuntimeUsagePopupSection>();
         var now = DateTimeOffset.UtcNow;
         foreach (var snapshot in snapshots.Where(item => item.Connection == RuntimeConnection.Connected))
         {
-            var runtimeName = FormatRuntimeName(snapshot.Runtime);
+            var runtimeName = FormatRuntimeName(snapshot.Runtime, preference);
             if (snapshot.Usage.Windows.Count == 0)
             {
                 sections.Add(new(snapshot.Runtime, runtimeName, [], Localization.Agents.NoUsageWindows));
@@ -1032,13 +1105,37 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             used is not null, Localization.Agents.UsageWindowDetail(duration, reset));
     }
 
+    [RelayCommand]
+    private void ChooseConnectProvider(RuntimeKind runtime)
+    {
+        ConnectDialogProvider = runtime;
+    }
+
+    public async Task RenameRuntimeAsync(RuntimeKind runtime, string? displayName)
+    {
+        IsRuntimeBusy = true;
+        try
+        {
+            var next = _runtime.State.Preference.WithDisplayName(runtime, displayName);
+            ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
+        {
+            DispatchStatus = exception.Message;
+        }
+        finally
+        {
+            IsRuntimeBusy = false;
+        }
+    }
+
     private async Task SavePreferenceAsync(RuntimeKind runtime, string? model, string? effort)
     {
         IsRuntimeBusy = true;
         try
         {
-            ApplyState(await _runtime.SetPreferenceAsync(new RuntimePreference(runtime, model, effort), CancellationToken.None)
-                .ConfigureAwait(true));
+            var next = new RuntimePreference(runtime, model, effort, _runtime.State.Preference.DisplayNames);
+            ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
         {
@@ -1108,6 +1205,25 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             IsCheckingCodex = false;
             IsRuntimeBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshRuntimeAsync(RuntimeKind runtime, CancellationToken cancellationToken)
+    {
+        switch (runtime)
+        {
+            case RuntimeKind.Codex:
+                await RefreshCodexAsync(cancellationToken).ConfigureAwait(true);
+                break;
+
+            case RuntimeKind.Gemini:
+                await RefreshGeminiAsync(cancellationToken).ConfigureAwait(true);
+                break;
+
+            default:
+                await CheckConnectionAsync(cancellationToken).ConfigureAwait(true);
+                break;
         }
     }
 
