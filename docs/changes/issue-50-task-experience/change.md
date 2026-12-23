@@ -1,0 +1,123 @@
+# Prepare and manage Tasks from annotated Issues
+
+<!-- change-format: 3 -->
+<!-- workflow-profile: controlled -->
+<!-- change-kind: behavior-change -->
+<!-- change-status: draft -->
+<!-- delivery-shape: single -->
+
+<!-- approval-source: none -->
+<!-- candidate-binding: none -->
+
+## Goal and rationale
+
+<!-- section: goal-rationale -->
+
+Enable a maintainer to turn selected repository Issues into independently deliverable Tasks and manage those Tasks through dedicated production desktop views. [Issue #50](https://github.com/TedToolkit/DevAgents/issues/50) follows the integrated Project, Issues and navigation changes (#47 and #52). The existing separate Issue analysis page requires the owner to inspect an intermediate engineering artifact, while Task detail is rendered as a text block beneath the Task list.
+
+## Scope
+
+<!-- section: scope -->
+
+- Issue detail presents native content and editable, repository-local annotations for maintainer constraints, clarification and additional acceptance requirements. Prepare owns analysis and planning; it automatically captures validated Issue Definition revisions as internal planning and traceability evidence.
+- Project and aggregate Tasks lists share searchable Task rows and status filtering. Tasks have independent detail pages, navigable source Issues and dependencies, preparation results and scoped Chat.
+- Preserve Task and Issue identities, source snapshots, existing definition revisions, coverage, receipts and queue history when opening older local stores. Keep native Issue state and publication under the existing provider authority.
+- Expose evidence and actions from implemented application services. The separately planned dispatch, engineering-stage execution, review, delivery and merge-monitoring milestones supply future workflow evidence and controls.
+
+## Behavior contract
+
+<!-- section: behavior-contract -->
+<!-- behavior-change: OB-01 -->
+
+| ID | Observable boundary | Current | Proposed | Preserved |
+| --- | --- | --- | --- | --- |
+| OB-01 | Issue preparation and Task inspection | Issue analysis is a dedicated Task tab; Tasks are selected in a list with concatenated detail text | Annotate Issues, Prepare the selection in one action, and inspect each admitted Task through a dedicated structured page | Validated requirement coverage, permanent references, current-source checks, receipts and scoped authority |
+
+<!-- acceptance-case: AC-01 -->
+### AC-01 — Annotate and Prepare Issues
+
+```gherkin
+Scenario: Prepare selected Issues with local guidance
+  Given the maintainer has selected fresh open Issues and saved local annotations
+  When they choose Prepare only or Prepare & queue
+  Then preparation captures current native source, discussion and annotations and admits only validated Tasks with complete or explicitly unresolved requirement coverage
+```
+
+<!-- acceptance-case: AC-02 -->
+### AC-02 — Find and inspect a Task
+
+```gherkin
+Scenario: Open a Task from its owning or aggregate list
+  Given prepared Tasks and preparation requests exist across Projects
+  When the maintainer searches, filters and opens a Task
+  Then the dedicated Task page displays its stable reference, status, structured definition, linked sources, prerequisites, acceptance evidence and delivery information under its owning Project breadcrumb and Chat scope
+```
+
+<!-- acceptance-case: AC-03 -->
+### AC-03 — Handle source changes and historical records
+
+```gherkin
+Scenario: Reopen existing work after a source or annotation change
+  Given a persisted Task is bound to an earlier source and validated definition
+  When the Issue or its local annotations change and the Project is reopened or prepared again
+  Then historical Task revisions retain their original references and coverage, and changed inputs are detected before reuse or admission
+```
+
+## Proposed interaction and data contract
+
+| Surface | Contents and interaction |
+| --- | --- |
+| Issue | Native Markdown, provider link and locally saved annotations; linked Tasks and the shared Prepare split action. Chat can clarify requirements. Issue analysis history remains available as preparation and source evidence. |
+| Tasks list | Search by Task reference, title, source Issue and relevant content; status filter and stable sorting. Each row displays `&` reference, title, status, sources, target branch and dependency or blocker summary; aggregate rows include the owning Project. Open a row to navigate to the Task. |
+| Preparation requests | Separate compact list of in-progress, needs-input, failed and completed requests, with source Issues, clarification, rationale, created Tasks, verified checks and applicable retry. |
+| Task header | `&` reference, title, target branch, current status and blocker or active stage, available queue operation and actual worktree branch when allocated. Breadcrumb: Project → Tasks → Task → active tab. |
+| Workflow | Preparation and execution history, actual stage and implementation-slice records, outcome, actor, attempt and evidence. Expand available subordinate records and show the selected record's details. |
+| Definition | Revision selector, kind, objective, context, scope, constraints, deliverable, linked source Issues, source definition and annotation provenance, prerequisites and coverage. |
+| Acceptance | Requirement-linked acceptance criteria, required proof and observed verification when available, preserving the distinction between assessed and verified evidence. |
+| Delivery | Actual planning target, candidate and worktree information, delivery artifacts and integration evidence as supplied by the coordinator. |
+| Chat | Existing scoped conversation and revision/clarification paths, using the exact Project, Task or preparation identity. |
+
+One `&Task` owns one independently verifiable delivery and its revision history. An internal workflow stage or implementation slice belongs to that Task's execution history. The Planner splits multiple independently deliverable outcomes into separate Tasks, connected by explicit prerequisites where needed. This hierarchy is proposed for maintainer confirmation.
+
+Annotations are editable local guidance tied to the managed Issue. Prepare freezes their content and revision together with the current native Issue and discussion evidence. The Issue Definition produced inside preparation provides stable requirement and criterion identities and the input to coverage validation; Task Definition is the execution contract the maintainer works with. Reusing a compatible definition is permitted when all its input evidence is current. A change to annotations invalidates that compatibility, preserves the prior revision, and must be reconciled when existing Tasks cover the affected requirements.
+
+The preparation request records the input snapshot, attempted analysis/planning, questions, admission outcome and resulting Task IDs. Independent complete requirements may proceed while unresolved requirements await clarification through the request or Chat. Prepare remains set-based within a Project, supports multiple related or unrelated Issues, tracks many-to-many source coverage, and creates Backlog or queued Tasks according to the selected action.
+
+## Constraints and risks
+
+- Persisted compatibility is material because older Task revisions refer to Issue Definition digests. Extend provenance compatibly and preserve frozen evidence and local IDs.
+- Capture and validate current source, discussion, annotation, target and project authority at admission. Concurrent edits and interrupted preparation must preserve recoverable state and prevent duplicate admission.
+- Keep deterministic validation, orchestration and persistence in Application and Infrastructure. Desktop binds authoritative state and actions through Application.Contracts.
+- Apply asynchronous results only to their owning Project and authority generation. Preserve search and scroll context through refresh, and present loading, empty, stale, disconnected and failure states distinctly.
+- Follow the repository's shared desktop styles, localization, and C#/.NET/Avalonia requirements. Changes to dispatch authority, native publication, integration or Task ownership require further contract review.
+
+<!-- section: start-conditions -->
+## Start conditions
+
+<!-- change-prerequisite: none -->
+
+The Project and Issues changes (#47) and Workspace navigation changes (#52) are integrated on development (`663b28d818d278e55c2865c84ea776cc6ddca992`).
+
+<!-- section: delivery-brief -->
+## Delivery brief
+
+Deliver the Task-centered preparation and inspection journey in one candidate. Establish the annotation and source-evidence contract first, then adapt preparation and historical reads, followed by the shared Task list, detail navigation and structured views. The likely owners are Application.Contracts, Application Issues and Tasks, repository-local JSON stores, and the Desktop workspace presentation. File layout and private implementation choices remain implementation decisions.
+
+<!-- section: proof-plan -->
+## Proof
+
+<!-- primary-proof: AC-01 purpose=acceptance shape=component -->
+<!-- primary-proof: AC-02 purpose=acceptance shape=component -->
+<!-- primary-proof: AC-03 purpose=acceptance shape=integration -->
+
+| Contract | Role | Observable assertion | Command or bounded procedure |
+| --- | --- | --- | --- |
+| AC-01 | Primary | Controlled preparation captures annotation and native revisions, rejects stale inputs and retains valid coverage | Repository Targeted verification of Task preparation and admission tests |
+| AC-02 | Primary | Actual Avalonia controls open Project and aggregate Tasks, select detail tabs and navigate related records with the correct Chat context | Repository Targeted verification of Task desktop and Workspace navigation tests |
+| AC-03 | Primary | Legacy and revised persisted records reopen with stable IDs, historical evidence and current-source reconciliation | Repository Targeted verification of managed Issue and Task store tests |
+| All | Conditional | Release solution and affected existing contracts remain green | `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1` |
+
+<!-- section: completion-criteria -->
+## Completion
+
+Update the durable product and architecture documentation with the agreed behavior and data contract. Verify the exact candidate, review the migration and desktop interactions, and retain the applicable evidence. Keep the pull request in draft during design and development.
