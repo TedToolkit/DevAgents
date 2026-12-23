@@ -45,6 +45,8 @@ GitHub Actions runs three complementary verification surfaces: the shared `TedTo
 
 Feature branches run the complete workflow through their pull requests. Push-triggered runs are reserved for `development`, `main`, and tags; manual dispatch remains available. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners. Main release runs continue to queue through version allocation and publication.
 
+The **Retry unscheduled native verification** workflow runs after a completed PR workflow when present on the default branch. For the current revision of an open same-repository PR, it can retry up to two additional attempts when every unsuccessful job is a native verification that was canceled after waiting at least 14 minutes without an assigned runner or executed steps. Retries use a run-specific concurrency group to avoid displacing a newer PR revision. A completed job that failed compilation, tests, or packaging requires the normal failure investigation. The retry workflow uses GitHub's run and job metadata and does not check out pull-request content.
+
 ## GitHub Releases
 
 `development` is the integration branch and `main` is the release branch. After successful build, format, cross-platform verification and packaging on the current `development` revision, CI uses TedToolkit's shared `maintain-release-pr` action to open a draft **Release** pull request from `development` to `main` if one is needed. Review and merge that pull request to publish a release. Use a merge commit for promotion so `main` retains the promoted development history.

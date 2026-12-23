@@ -93,10 +93,13 @@ jobs:
             rid: osx-arm64
           - os: macos-15-intel
             rid: osx-x64
-    # A newer PR revision replaces obsolete native checks without competing for scarce hosted runners.
+    # New PR revisions replace obsolete native checks. Retries cannot displace newer PR jobs.
     concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('devagents-pr-verify-{0}-{1}', github.event.pull_request.number, matrix.os) || format('devagents-verify-{0}-{1}', github.run_id, matrix.os) }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      group: >-
+        ${{ github.event_name == 'pull_request' && github.run_attempt == 1 &&
+            format('devagents-pr-verify-{0}-{1}', github.event.pull_request.number, matrix.os) ||
+            format('devagents-verify-{0}-{1}', github.run_id, matrix.os) }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
