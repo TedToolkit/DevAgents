@@ -51,7 +51,7 @@ internal static class IssueSearch
         var matches = observed.Where(item =>
         {
             var reference = references.GetValueOrDefault((item.Issue.Url, item.Issue.Id));
-            var login = projectLogin?.Invoke(item) ?? currentLogin;
+            var login = projectLogin is null ? currentLogin : projectLogin(item);
             var path = projectPath?.Invoke(item);
             return constraints.All(term => term.Matches(item.Issue, reference, login, path))
                 && (selectedProjects.Length == 0 || selectedProjects.Any(term => term.Matches(item.Issue, reference, login, path)));

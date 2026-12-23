@@ -145,6 +145,9 @@ internal sealed class GitLabDesktopTests
                     await Assert.That(model.SelectedEntry).IsSameReferenceAs(secondEntry);
                     await Assert.That(model.ProjectTasks.Single().Task.Current.Title).IsEqualTo($"Task for {second.RepositoryId}");
                     await Assert.That(model.VisibleProjectTasks.Single().Task.Current.Title).IsEqualTo($"Task for {second.RepositoryId}");
+                    var existingTask = model.VisibleProjectTasks.Single();
+                    await model.RefreshTaskDataAsync().ConfigureAwait(true);
+                    await Assert.That(model.VisibleProjectTasks.Single()).IsSameReferenceAs(existingTask);
                     tree.SelectedItem = firstEntry;
                     await Assert.That(model.ProjectTasks.Single().Task.Current.Title).IsEqualTo($"Task for {first.RepositoryId}");
                     await Assert.That(model.VisibleProjectTasks.Single().Task.Current.Title).IsEqualTo($"Task for {first.RepositoryId}");

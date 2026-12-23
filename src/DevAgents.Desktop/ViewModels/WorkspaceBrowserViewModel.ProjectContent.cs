@@ -5,6 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 
@@ -13,6 +16,22 @@ namespace DevAgents.Desktop.ViewModels;
 internal sealed partial class WorkspaceBrowserViewModel
 {
     private static readonly SemaphoreSlim _projectReadGate = new(4, 4);
+
+    private static IReadOnlyList<T> RetainEquivalentRows<T, TKey>(IReadOnlyList<T>? previous, IReadOnlyList<T> current,
+        Func<T, TKey> key, JsonTypeInfo<T> type)
+        where T : class
+        where TKey : notnull
+    {
+        if (previous is not { Count: > 0, })
+        {
+            return current;
+        }
+
+        var existing = previous.ToDictionary(key);
+        return current.Select(item => existing.TryGetValue(key(item), out var old)
+            && (ReferenceEquals(old, item) || JsonSerializer.SerializeToUtf8Bytes(old, type).AsSpan()
+                .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(item, type))) ? old : item).ToArray();
+    }
 
     private void PublishCachedProjectContent()
     {
@@ -53,12 +72,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var entry = SelectedEntry;
         bool IsCurrentPage()
         {
-            return ReferenceEquals(_activeProjectPage, page) && page.AuthorityVersion == authorityVersion
-                && SameWorkspacePath(RootDirectory, root)
-                && SelectedProject?.Registration.Identity == registration.Identity
-                && SelectedProject.Registration.ProjectStateId == registration.ProjectStateId
-                && SelectedProject.Registration.ConnectionId == registration.ConnectionId
-                && SelectedProject.Registration.ConnectionAccountId == registration.ConnectionAccountId;
+            return IsCurrentProjectPage(page, authorityVersion, root, registration);
         }
 
         void RecordReadDiagnostic(string? message)

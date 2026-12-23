@@ -104,8 +104,11 @@ internal sealed partial class WorkspaceBrowserViewModel
             return Task.CompletedTask;
         }
 
-        return ReadProjectContentAsync(page, selected.Registration, page.Reviews, nameof(page.Reviews),
-            () => _managedIssueService.ReadReviewsAsync(selected.Registration.Identity, CancellationToken.None), reuse,
+        var previous = page.Reviews.Value;
+        return ReadProjectContentAsync(page, selected.Registration, page.Reviews, nameof(page.Reviews), async () =>
+            RetainEquivalentRows(previous,
+                await _managedIssueService.ReadReviewsAsync(selected.Registration.Identity, CancellationToken.None).ConfigureAwait(false),
+                item => item.Id, ProjectContentJsonContext.Default.ManagedReview), reuse,
             reviews =>
             {
                 var selectedId = SelectedReview?.Id;

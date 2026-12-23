@@ -1270,8 +1270,15 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
-        var scope = CurrentSettingsScope();
-        var refreshKey = (RootDirectory, project.Registration.Identity, project.Registration.ProjectStateId);
+        var root = RootDirectory;
+        var authority = page.AuthorityVersion;
+        var refreshKey = (root, project.Registration.Identity, project.Registration.ProjectStateId);
+        bool IsCurrentPage()
+        {
+            return ReferenceEquals(_activeProjectPage, page) && page.AuthorityVersion == authority
+                && SamePresentationScope(root, project.Registration);
+        }
+
         page.IsRefreshing = true;
         OnPropertyChanged(nameof(IsProjectRefreshing));
         OnPropertyChanged(nameof(IsLoading));
@@ -1280,13 +1287,13 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             await Task.Run(() => _workspace.RefreshAsync(project.Registration.Identity, cancellationToken), cancellationToken)
                 .ConfigureAwait(true);
             await ApplyOpenedWorkspaceAsync().ConfigureAwait(true);
-            if (CurrentSettingsScope() != scope)
+            if (!IsCurrentPage())
             {
                 return;
             }
 
             await Task.WhenAll(LoadTaskDataAsync(), LoadManagedIssueDataAsync(), LoadReviewDataAsync()).ConfigureAwait(true);
-            if (!cancellationToken.IsCancellationRequested && CurrentSettingsScope() == scope)
+            if (!cancellationToken.IsCancellationRequested && IsCurrentPage())
             {
                 _projectRefreshTimes[refreshKey] = DateTimeOffset.UtcNow;
                 OnPropertyChanged(nameof(ProjectRefreshTooltip));
@@ -1296,18 +1303,21 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException or InvalidDataException)
         {
-            if (CurrentSettingsScope() == scope && !cancellationToken.IsCancellationRequested)
+            if (IsCurrentPage() && !cancellationToken.IsCancellationRequested)
             {
                 Status = exception.Message;
             }
         }
         finally
         {
-            page.IsRefreshing = false;
-            if (ReferenceEquals(_activeProjectPage, page))
+            if (page.AuthorityVersion == authority)
             {
-                OnPropertyChanged(nameof(IsProjectRefreshing));
-                OnPropertyChanged(nameof(IsLoading));
+                page.IsRefreshing = false;
+                if (ReferenceEquals(_activeProjectPage, page))
+                {
+                    OnPropertyChanged(nameof(IsProjectRefreshing));
+                    OnPropertyChanged(nameof(IsLoading));
+                }
             }
         }
     }
@@ -1807,12 +1817,17 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         SaveSettings();
     }
 
-    partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> value)
+    partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> oldValue, IReadOnlyList<ConnectionObservation> newValue)
     {
         EnsureConnectedProjectTab();
+        InvalidateChangedCatalogAuthority(oldValue, newValue);
         if (IsAggregateScope)
         {
-            FilterIssues();
+            _aggregateInputs = null;
+            if (!_applying)
+            {
+                RefreshAggregateScope();
+            }
         }
         else
         {
@@ -2254,13 +2269,23 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
         var generation = page is null ? ++_issueFilterGeneration : ++page.FilterVersion;
 
+        string? OwnerLogin(ObservedIssue issue)
+        {
+            if (!owners.TryGetValue(IssueIdentity(issue), out var owner))
+            {
+                return null;
+            }
+
+            return connections.FirstOrDefault(item => item.Connected && item.Connection.Id == owner.Registration.ConnectionId
+                && item.Connection.AccountId == owner.Registration.ConnectionAccountId)?.Connection.LastKnownLogin;
+        }
+
         (int OpenCount, IReadOnlyList<ObservedIssue> Issues) Compute()
         {
             var open = sources.SelectMany(source => source).DistinctBy(IssueIdentity).Where(issue => issue.Issue.IsOpen).ToArray();
             var rows = IssueSearch.Apply(open, managed, query, login,
                 aggregate ? issue => owners.GetValueOrDefault(IssueIdentity(issue))?.Path : null,
-                aggregate ? issue => connections.FirstOrDefault(item => item.Connection.Id
-                    == owners.GetValueOrDefault(IssueIdentity(issue))?.Registration.ConnectionId)?.Connection.LastKnownLogin : null);
+                aggregate ? OwnerLogin : null);
             return (open.Length, rows);
         }
 

@@ -819,6 +819,55 @@ internal sealed class WorkspaceNavigationTests
     }
 
     [Test]
+    public async Task ClosedWorkspaceIssuesDisappearWhenTheirConnectionIsRemovedAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var closedRoot = fixture.Service.State.Root!;
+        var connection = fixture.Service.State.Connections.Single().Connection.Id;
+        var otherRoot = Path.Combine(fixture.Root, "other-workspace");
+        Directory.CreateDirectory(otherRoot);
+        await fixture.Service.OpenAsync(otherRoot, CancellationToken.None).ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                model.ShowApplicationHomeCommand.Execute(null);
+                model.ClearIssueQuery();
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+                while (model.VisibleIssues.Count == 0 && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
+                var closed = model.RegisteredWorkspaceNodes.Single(node => node.Path == closedRoot);
+                await fixture.Service.RemoveConnectionAsync(connection, CancellationToken.None).ConfigureAwait(true);
+                deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (model.Connections.Count > 0 && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+
+                await Assert.That(model.Connections).IsEmpty();
+                await Assert.That(model.VisibleIssues).IsEmpty();
+                await Assert.That(closed.Groups.SelectMany(group => group.AllProjects)
+                    .All(entry => entry.Project is null || entry.Project.Issues.Issues.Count == 0)).IsTrue();
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task NavigationRetainsOnlyScrolledOffAncestorHeadersAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>

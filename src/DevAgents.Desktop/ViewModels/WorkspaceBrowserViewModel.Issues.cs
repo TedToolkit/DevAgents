@@ -359,7 +359,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 page.ManagedIssues.MarkStale();
             }
 
-            if (!SamePresentationScope(root, project.Registration))
+            if (!IsCurrentProjectPage(page, authority, root, project.Registration))
             {
                 return;
             }
@@ -374,7 +374,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            if (SamePresentationScope(root, project.Registration))
+            if (IsCurrentProjectPage(page, authority, root, project.Registration))
             {
                 IssueAnalysisDiagnostic = exception.Message;
             }

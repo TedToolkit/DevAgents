@@ -176,6 +176,57 @@ internal sealed partial class WorkspaceBrowserViewModel
         _catalogCancellation?.Cancel();
     }
 
+    private void InvalidateChangedCatalogAuthority(IReadOnlyList<ConnectionObservation> previous,
+        IReadOnlyList<ConnectionObservation> current)
+    {
+        var before = previous.ToDictionary(item => item.Connection.Id);
+        var after = current.ToDictionary(item => item.Connection.Id);
+        var changed = before.Keys.Concat(after.Keys).Where(id =>
+        {
+            var old = before.GetValueOrDefault(id);
+            var updated = after.GetValueOrDefault(id);
+            return old?.CredentialGeneration != updated?.CredentialGeneration || old?.Connected != updated?.Connected
+                || old?.Connection.AccountId != updated?.Connection.AccountId;
+        }).ToHashSet();
+        if (changed.Count == 0)
+        {
+            return;
+        }
+
+        CancelCatalogRefresh();
+        foreach (var node in WorkspaceNodes)
+        {
+            node.NextSynchronizationAt = null;
+            var active = SameWorkspacePath(node.Path, _workspace.State.Root);
+            foreach (var entry in node.Groups.SelectMany(group => group.AllProjects).Where(entry =>
+                entry.Project is { } project && changed.Contains(project.Registration.ConnectionId)))
+            {
+                entry.Content.InvalidateAuthority();
+                if (!active && entry.Project is { } project)
+                {
+                    entry.UpdateObservation(entry.Checkout, new(project.Registration, null,
+                        new(IssueSyncState.Disconnected, [], new([], [], []), null, null, null, null), null)
+                    { IsStartupPreview = true, });
+                }
+            }
+
+            if (!active && node.Preview is { } preview)
+            {
+                node.Preview = preview with
+                {
+                    Projects = preview.Projects.Where(item => !changed.Contains(item.Project.Registration.ConnectionId)).ToArray(),
+                };
+            }
+        }
+
+        if (IsAggregateScope)
+        {
+            ResetAggregateQuery();
+        }
+
+        RequestCatalogRefresh();
+    }
+
     private async Task RefreshCatalogAfterAsync(Task previous, long version)
     {
         await previous.ConfigureAwait(true);

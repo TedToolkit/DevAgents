@@ -8,7 +8,10 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 using DevAgents.Desktop.Models;
 
@@ -163,10 +166,38 @@ internal sealed class BreadcrumbMenu
             return item;
         }
 
-        // A normal submenu has a destination row of its own. Its descendants are built only when opened.
-        var open = CreateMenuItem(Localization.Menu.OpenLocation, choice.Icon);
-        AttachNavigation(open, choice);
-        item.Items.Add(open);
+        // Click the row to navigate, or hover/use the trailing arrow to explore its children.
+        if (choice.Navigate is not null)
+        {
+            item.AddHandler(InputElement.PointerReleasedEvent, (_, args) =>
+            {
+                var point = args.GetPosition(item);
+                if (args.InitialPressMouseButton != MouseButton.Left || point.X >= item.Bounds.Width - 24
+                    || !IsOwnMenuRow(item, args.Source) || !choice.Navigate.CanExecute(null))
+                {
+                    return;
+                }
+
+                args.Handled = true;
+                Flyout.Hide();
+                choice.Navigate.Execute(null);
+            }, RoutingStrategies.Tunnel, handledEventsToo: true);
+            item.AddHandler(InputElement.KeyDownEvent, (_, args) =>
+            {
+                if (args.Key != Key.Enter || !IsOwnMenuRow(item, args.Source) || !choice.Navigate.CanExecute(null))
+                {
+                    return;
+                }
+
+                args.Handled = true;
+                Flyout.Hide();
+                choice.Navigate.Execute(null);
+            }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        }
+
+        var pending = CreateMenuItem(Localization.Menu.LoadingItems, null);
+        pending.IsEnabled = false;
+        item.Items.Add(pending);
         var loaded = false;
         item.SubmenuOpened += async (_, args) =>
         {
@@ -182,21 +213,21 @@ internal sealed class BreadcrumbMenu
                 return;
             }
 
-            Populate(item.Items, children);
-            if (choice.Navigate is not null)
-            {
-                return;
-            }
-
             if (children.Count == 0)
             {
-                open.Header = Localization.Menu.NoMatchingItems;
+                pending.Header = Localization.Menu.NoMatchingItems;
                 return;
             }
 
-            item.Items.Remove(open);
+            Populate(item.Items, children);
+            item.Items.Remove(pending);
         };
         return item;
+    }
+
+    private static bool IsOwnMenuRow(MenuItem item, object? source)
+    {
+        return source is Visual visual && ReferenceEquals(item, visual as MenuItem ?? visual.FindAncestorOfType<MenuItem>());
     }
 
     private static async Task<IReadOnlyList<WorkspaceBreadcrumb>> LoadChoicesAsync(Func<Task<IReadOnlyList<WorkspaceBreadcrumb>>> load)

@@ -90,6 +90,7 @@ internal sealed class IssueSearchTests
         await Assert.That(IssueSearch.Apply(issues, [], "   ", "owner").Count).IsEqualTo(2);
         var matching = IssueSearch.Apply(issues, [], "label:\"help wanted\" type:Bug assignee:@me \"shared pipeline\"", "owner");
         await Assert.That(matching.Single().Issue.Number).IsEqualTo(8);
+        await Assert.That(IssueSearch.Apply(issues, [], "assignee:@me", "owner", projectLogin: _ => null)).IsEmpty();
         await Assert.That(IssueSearch.Apply(issues, [], "no:assignee -type:Bug", "owner").Single().Issue.Number)
             .IsEqualTo(9);
         await Assert.That(IssueSearch.Apply(issues, [], "#8", "owner").Single().Issue.Number).IsEqualTo(8);

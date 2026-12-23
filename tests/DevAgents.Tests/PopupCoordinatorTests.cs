@@ -299,7 +299,7 @@ internal sealed class PopupCoordinatorTests
             var opened = 0;
             var choices = new WorkspaceBreadcrumb[]
             {
-                new("Project", null, Children: () =>
+                new("Project", new CommunityToolkit.Mvvm.Input.RelayCommand(() => opened = -1), Children: () =>
                 {
                     loaded++;
                     return Task.FromResult<IReadOnlyList<WorkspaceBreadcrumb>>(Enumerable.Range(1, 20)
@@ -336,6 +336,14 @@ internal sealed class PopupCoordinatorTests
                 var match = branch.Items.OfType<MenuItem>().Single(item => item.Header is TextBlock { Text: "Issue 17", });
                 ClickControl(window, match);
                 await Assert.That(opened).IsEqualTo(17);
+                await Assert.That(menu.IsOpen).IsFalse();
+
+                NavigationPopups.ShowBreadcrumbChoices(anchor, choices);
+                Dispatcher.UIThread.RunJobs();
+                menu = (MenuFlyout)PopupCoordinator.Active!;
+                branch = menu.Items.OfType<MenuItem>().Single();
+                ClickControl(window, branch);
+                await Assert.That(opened).IsEqualTo(-1);
                 await Assert.That(menu.IsOpen).IsFalse();
             }
             finally
