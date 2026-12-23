@@ -603,11 +603,9 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <StackPanel Spacing="8" IsVisible="{Binding !HasUsagePopupSections}">
-                                        <TextBlock Text="{DynamicResource Loc.StatusBar.NoConnectedRuntimes}" Classes="muted" TextWrapping="Wrap" />
-                                        <Button Content="{DynamicResource Loc.StatusBar.OpenAgentSettings}"
-                                                Click="OpenSettingsFromUsageFlyout" HorizontalAlignment="Left" />
-                                    </StackPanel>
+                                    <TextBlock Text="{DynamicResource Loc.StatusBar.NoConnectedRuntimes}"
+                                               IsVisible="{Binding !HasUsagePopupSections}"
+                                               Classes="muted" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
                         </Flyout>
