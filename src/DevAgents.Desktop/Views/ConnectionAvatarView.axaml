@@ -11,7 +11,7 @@
         </Border>
         <Panel IsVisible="{Binding #Avatar.ShowStatus}" HorizontalAlignment="Right" VerticalAlignment="Bottom">
             <Ellipse x:Name="ConnectedDot" Width="9" Height="9" StrokeThickness="1.5" Stroke="{DynamicResource PrototypePanelBrush}"
-                     Fill="{DynamicResource PrototypeSuccessTextBrush}" IsVisible="False" />
+                     Fill="{DynamicResource PrototypeConnectionSuccessBrush}" IsVisible="False" />
             <Ellipse x:Name="DisconnectedDot" Width="9" Height="9" StrokeThickness="1.5" Stroke="{DynamicResource PrototypePanelBrush}"
                      Fill="{DynamicResource PrototypeDangerTextBrush}" IsVisible="False" />
         </Panel>

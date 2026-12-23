@@ -410,6 +410,7 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(model.HeaderBreadcrumbs[0].IsLink).IsTrue();
                 await Assert.That(model.HeaderBreadcrumbs[1].IsLink).IsTrue();
                 await Assert.That(model.HeaderBreadcrumbs[0].HasIcon).IsTrue();
+                await Assert.That(model.HeaderBreadcrumbs.All(crumb => crumb.HasIcon)).IsTrue();
                 var workspaceChoices = await model.WorkspaceBreadcrumbChoices.Single().Children!.Invoke().ConfigureAwait(true);
                 await Assert.That(workspaceChoices.Any(choice => choice.Children is not null)).IsTrue();
 
@@ -442,6 +443,7 @@ internal sealed class WorkspaceNavigationTests
                 var selectionBorder = selectedRow.GetVisualDescendants().OfType<Border>()
                     .First(border => border.Name == "SelectionBorder");
                 await Assert.That(selectionBorder.BorderThickness.Left).IsEqualTo(3);
+                await Assert.That(selectionBorder.Margin.Top).IsEqualTo(selectionBorder.Margin.Bottom);
                 await Assert.That(((ISolidColorBrush)selectionBorder.Background!).Color).IsEqualTo(Color.Parse("#DCE8FC"));
                 await Assert.That(((ISolidColorBrush)selectionBorder.BorderBrush!).Color).IsEqualTo(Color.Parse("#3769B9"));
                 await Assert.That(((ISolidColorBrush)selectedRow.Foreground!).Color).IsEqualTo(Color.Parse("#334762"));
@@ -461,6 +463,7 @@ internal sealed class WorkspaceNavigationTests
                 {
                     model.Browser.SelectedProjectTab = index;
                     await Assert.That(model.HeaderBreadcrumbs[^1].Label).IsEqualTo(_projectTabLabels[index]);
+                    await Assert.That(model.HeaderBreadcrumbs[^1].HasIcon).IsTrue();
                 }
 
                 model.Browser.SelectedProjectTab = 0;

@@ -108,6 +108,7 @@
             <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
         </Style>
         <Style Selector="TreeView.navigationTree TreeViewItem /template/ Border#SelectionBorder">
+            <Setter Property="Margin" Value="0,2" />
             <Setter Property="BorderThickness" Value="3,0,0,0" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="CornerRadius" Value="5" />

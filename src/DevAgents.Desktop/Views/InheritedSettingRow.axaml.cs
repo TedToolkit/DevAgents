@@ -8,6 +8,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
+using Avalonia.Interactivity;
 
 namespace DevAgents.Desktop.Views;
 
@@ -79,5 +80,10 @@ internal sealed partial class InheritedSettingRow : UserControl
         {
             SetValue(EditorProperty, value);
         }
+    }
+
+    private void ToggleInheritance(object? sender, RoutedEventArgs args)
+    {
+        SetCurrentValue(IsInheritedProperty, !IsInherited);
     }
 }

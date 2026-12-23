@@ -47,11 +47,11 @@ internal sealed partial class WorkspaceViewModel
 
             if (ShowReviews)
             {
-                crumbs.Add(new(Localization.Nav.Reviews, null));
+                crumbs.Add(new(Localization.Nav.Reviews, null, TabIcon(2)));
             }
             else if (ShowRepository)
             {
-                crumbs.Add(new(Localization.Menu.Repository, null));
+                crumbs.Add(new(Localization.Menu.Repository, null, MaterialIconKind.SourceRepository));
             }
             else if (Browser.HasScopeTabs)
             {
@@ -59,15 +59,17 @@ internal sealed partial class WorkspaceViewModel
                 var tab = Browser.SelectedProjectTab;
                 if (TabLabel(tab) is { } label)
                 {
-                    crumbs.Add(new(label, Browser.IsIssueDetailOpen ? Browser.CloseIssueDetailCommand : null,
+                    crumbs.Add(new(label, Browser.IsIssueDetailOpen ? Browser.CloseIssueDetailCommand : null, TabIcon(tab),
                         Siblings: () => tab == 0 ? IssueNavigationChoicesAsync(root, scope) : ReadyChoicesAsync(TabChoices(root, scope))));
                 }
 
                 if (Browser.IsIssueDetailOpen)
                 {
                     crumbs.Add(new(Browser.DetailIssue?.Reference ?? Browser.IssueDetailNativeReference,
-                        new RelayCommand(() => Browser.IssueDetailTab = 0), Siblings: () => IssueChoicesAsync(root, scope)));
-                    crumbs.Add(new(Browser.IssueDetailTab == 1 ? Localization.Chat.TaskScope : Localization.Issues.DescriptionTab, null));
+                        new RelayCommand(() => Browser.IssueDetailTab = 0), MaterialIconKind.AlertCircleOutline,
+                        Siblings: () => IssueChoicesAsync(root, scope)));
+                    crumbs.Add(new(Browser.IssueDetailTab == 1 ? Localization.Chat.TaskScope : Localization.Issues.DescriptionTab, null,
+                        Browser.IssueDetailTab == 1 ? TabIcon(1) : MaterialIconKind.FileDocumentOutline));
                 }
             }
 
@@ -117,20 +119,20 @@ internal sealed partial class WorkspaceViewModel
     {
         var last = scope is WorkspaceProjectEntry ? 4 : 3;
         return [IssueTabChoice(root, scope), .. Enumerable.Range(1, last).Select(tab => new WorkspaceBreadcrumb(TabLabel(tab)!,
-            new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, scope, tab)))),];
+            new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, scope, tab)), TabIcon(tab))),];
     }
 
     private WorkspaceBreadcrumb IssueTabChoice(WorkspaceRootNode root, object scope)
     {
         return new(Localization.Issues.Tab, new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, scope, 0)),
-            MaterialIconKind.FormatListBulleted, Children: () => IssueChoicesAsync(root, scope));
+            TabIcon(0), Children: () => IssueChoicesAsync(root, scope));
     }
 
     private async Task<IReadOnlyList<WorkspaceBreadcrumb>> IssueNavigationChoicesAsync(WorkspaceRootNode root, object scope)
     {
         var issues = await IssueChoicesAsync(root, scope).ConfigureAwait(true);
         return [new(Localization.Issues.Tab, new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, scope, 0)),
-            MaterialIconKind.FormatListBulleted), .. issues,];
+            TabIcon(0)), .. issues,];
     }
 
     private Task<IReadOnlyList<WorkspaceBreadcrumb>> IssueChoicesAsync(WorkspaceRootNode root, object scope)
@@ -142,7 +144,7 @@ internal sealed partial class WorkspaceViewModel
             _ => root.Groups.SelectMany(group => group.AllProjects),
         };
         var snapshots = entries.Where(entry => entry.Project is not null)
-            .Select(entry => (Entry: entry, Observation: entry.Project!, entry.DisplayName, entry.FullName, entry.RelativePath, entry.Icon))
+            .Select(entry => (Entry: entry, Observation: entry.Project!, entry.DisplayName, entry.FullName, entry.RelativePath))
             .ToArray();
         return Task.Run<IReadOnlyList<WorkspaceBreadcrumb>>(() => snapshots
             .OrderByDescending(snapshot => snapshot.Observation.Issues.State == IssueSyncState.Fresh)
@@ -160,7 +162,7 @@ internal sealed partial class WorkspaceViewModel
 
                 return new WorkspaceBreadcrumb(title,
                     new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, item.Project.Entry, 0, item.Issue)),
-                    item.Project.Icon, SearchText: $"{item.Project.FullName ?? item.Project.RelativePath} · {title}");
+                    MaterialIconKind.AlertCircleOutline, SearchText: $"{item.Project.FullName ?? item.Project.RelativePath} · {title}");
             }).ToArray());
     }
 
@@ -179,6 +181,18 @@ internal sealed partial class WorkspaceViewModel
             3 => Localization.ProjectSettings.Tab,
             4 => Localization.Setup.Tab,
             _ => null,
+        };
+    }
+
+    private static MaterialIconKind TabIcon(int tab)
+    {
+        return tab switch
+        {
+            0 => MaterialIconKind.FormatListBulleted,
+            1 => MaterialIconKind.ClipboardListOutline,
+            2 => MaterialIconKind.SourcePull,
+            3 => MaterialIconKind.CogOutline,
+            _ => MaterialIconKind.WrenchOutline,
         };
     }
 }

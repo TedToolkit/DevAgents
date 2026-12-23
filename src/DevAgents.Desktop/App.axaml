@@ -40,6 +40,7 @@
                     <SolidColorBrush x:Key="PrototypeAccentDeepBrush" Color="#2857A1" />
                     <SolidColorBrush x:Key="PrototypeDangerTextBrush" Color="#AD4141" />
                     <SolidColorBrush x:Key="PrototypeSuccessTextBrush" Color="#375D4C" />
+                    <SolidColorBrush x:Key="PrototypeConnectionSuccessBrush" Color="#15803D" />
                     <SolidColorBrush x:Key="PrototypeSuccessDeepBrush" Color="#30684B" />
                     <SolidColorBrush x:Key="PrototypeSuccessSurfaceBrush" Color="#E3EDE8" />
                     <SolidColorBrush x:Key="PrototypeSuccessBadgeBrush" Color="#E5F1EA" />
@@ -77,6 +78,7 @@
                     <SolidColorBrush x:Key="PrototypeAccentDeepBrush" Color="#A5C7FF" />
                     <SolidColorBrush x:Key="PrototypeDangerTextBrush" Color="#FF9898" />
                     <SolidColorBrush x:Key="PrototypeSuccessTextBrush" Color="#9DDCB7" />
+                    <SolidColorBrush x:Key="PrototypeConnectionSuccessBrush" Color="#4ADE80" />
                     <SolidColorBrush x:Key="PrototypeSuccessDeepBrush" Color="#9DDCB7" />
                     <SolidColorBrush x:Key="PrototypeSuccessSurfaceBrush" Color="#2D493D" />
                     <SolidColorBrush x:Key="PrototypeSuccessBadgeBrush" Color="#2D493D" />

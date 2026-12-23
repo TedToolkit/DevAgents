@@ -50,7 +50,7 @@ internal sealed class PopupCoordinatorTests
                 var picker = view.FindControl<Button>("ProjectConnectionPicker")!;
                 var connection = (Flyout)picker.Flyout!;
                 var setting = view.FindControl<InheritedSettingRow>("IntervalInheritanceMode")!;
-                var inheritance = setting.FindControl<ToggleSwitch>("InheritanceSwitch")!;
+                var inheritance = setting.FindControl<Button>("InheritanceSwitch")!;
                 connection.ShowAt(picker);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(connection.IsOpen).IsTrue();
