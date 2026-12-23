@@ -8,9 +8,10 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
-using Avalonia.Interactivity;
 
-using DevAgents.Desktop.Services;
+using DevAgents.Desktop.Controls;
+
+using Material.Icons;
 
 namespace DevAgents.Desktop.Views;
 
@@ -27,10 +28,15 @@ internal sealed partial class InheritedSettingRow : UserControl
     public static readonly StyledProperty<Control?> EditorProperty =
         AvaloniaProperty.Register<InheritedSettingRow, Control?>(nameof(Editor));
 
+    private readonly CheckedChoiceMenu _menu;
+
     public InheritedSettingRow()
     {
         InitializeComponent();
-        PopupCoordinator.Register(ModeButton.Flyout);
+        _menu = new(PlacementMode.BottomEdgeAlignedLeft, value => SetCurrentValue(IsInheritedProperty, (bool)value));
+        ModeButton.Flyout = _menu.Flyout;
+        _menu.Flyout.Opening += (_, _) => UpdateChoices();
+        UpdateChoices();
     }
 
     public string Label
@@ -85,15 +91,22 @@ internal sealed partial class InheritedSettingRow : UserControl
         }
     }
 
-    private void UseInherited(object? sender, RoutedEventArgs args)
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
-        ModeButton.Flyout?.Hide();
-        SetCurrentValue(IsInheritedProperty, true);
+        base.OnPropertyChanged(change);
+        if (change.Property != IsInheritedProperty)
+        {
+            return;
+        }
+
+        _menu?.UpdateSelection(IsInherited);
     }
 
-    private void UseCustom(object? sender, RoutedEventArgs args)
+    private void UpdateChoices()
     {
-        ModeButton.Flyout?.Hide();
-        SetCurrentValue(IsInheritedProperty, false);
+        _menu.SetChoices([
+            new(Localization.ProjectSettings.Inherited, true, MaterialIconKind.LinkVariant),
+            new(Localization.ProjectSettings.Custom, false, MaterialIconKind.PencilOutline),
+        ], IsInherited);
     }
 }

@@ -19,6 +19,9 @@ using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
+using Material.Icons;
+using Material.Icons.Avalonia;
+
 namespace DevAgents.Tests;
 
 internal sealed class PopupCoordinatorTests
@@ -69,6 +72,31 @@ internal sealed class PopupCoordinatorTests
                 await Assert.That(inheritanceMenu.IsOpen).IsFalse();
                 ClickBlank(window, blank);
                 await Assert.That(connection.IsOpen).IsFalse();
+
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (!model.IsScopeSettingsReady && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+
+                var interval = view.FindControl<TextBox>("IntervalInput")!;
+                var parentValue = model.Interval;
+                await Assert.That(interval.IsEnabled).IsFalse();
+                inheritanceMenu.ShowAt(inheritance);
+                Dispatcher.UIThread.RunJobs();
+                var options = inheritanceMenu.Items.OfType<MenuItem>().ToArray();
+                await Assert.That(options[0].Icon is MaterialIcon { Kind: MaterialIconKind.Check, Opacity: 1, }).IsTrue();
+                options[1].Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.InheritInterval).IsFalse();
+                await Assert.That(interval.IsEnabled).IsTrue();
+                model.Interval = "42";
+                inheritanceMenu.ShowAt(inheritance);
+                options[0].Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.InheritInterval).IsTrue();
+                await Assert.That(interval.IsEnabled).IsFalse();
+                await Assert.That(model.Interval).IsEqualTo(parentValue);
             }
             finally
             {

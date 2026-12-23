@@ -652,6 +652,64 @@ internal sealed class WorkspaceNavigationTests
     }
 
     [Test]
+    public async Task LatestTreeSelectionRemainsVisibleWhileAnotherWorkspaceIsOpeningAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var firstRoot = fixture.Service.State.Root;
+        var other = Path.Combine(fixture.Root, "other-workspace");
+        Directory.CreateDirectory(other);
+        await fixture.Service.OpenAsync(other, CancellationToken.None).ConfigureAwait(false);
+        var otherRoot = fixture.Service.State.Root;
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+                while (model.RegisteredWorkspaceNodes.Count < 2 && DateTimeOffset.UtcNow < deadline)
+                {
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+
+                var entry = model.Groups.SelectMany(group => group.AllProjects).Single();
+                model.SelectedNavigation = entry;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
+                var rows = model.VisibleIssues;
+                var otherNode = model.RegisteredWorkspaceNodes.Single(node => node.Path == otherRoot);
+                fixture.DiscoveryStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                fixture.DiscoveryGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                var opening = model.NavigateTreeItemAsync(otherNode);
+                await fixture.DiscoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await Assert.That(model.RootDirectory).IsEqualTo(otherRoot);
+                model.SelectedNavigation = entry;
+                await Assert.That(model.SelectedEntry).IsSameReferenceAs(entry);
+                await Assert.That(model.RootDirectory).IsEqualTo(firstRoot);
+                await Assert.That(model.VisibleIssues).IsSameReferenceAs(rows);
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
+                fixture.DiscoveryGate.TrySetResult();
+                await opening.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+                await Assert.That(fixture.Service.State.Root).IsEqualTo(firstRoot);
+                await Assert.That(model.SelectedEntry).IsSameReferenceAs(entry);
+                await Assert.That(model.VisibleIssues).IsSameReferenceAs(rows);
+            }
+            finally
+            {
+                fixture.DiscoveryGate?.TrySetResult();
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task SelectingAProjectWithManyIssuesPublishesSelectionBeforeBackgroundRowsAsync()
     {
         using var fixture = new WorkspaceFixture();

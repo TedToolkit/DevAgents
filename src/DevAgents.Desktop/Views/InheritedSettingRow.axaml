@@ -5,27 +5,23 @@
     <StackPanel Spacing="6">
         <TextBlock Text="{Binding #Row.Label}" />
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
-            <Button x:Name="ModeButton" Classes="breadcrumb" Width="36" Height="34" Padding="5" IsVisible="{Binding #Row.CanInherit}">
+            <Button x:Name="ModeButton" Classes="breadcrumb" Width="50" Height="34" Padding="5" IsVisible="{Binding #Row.CanInherit}">
                 <ToolTip.Tip>
                     <StackPanel>
                         <TextBlock Text="{DynamicResource Loc.ProjectSettings.Inherited}" IsVisible="{Binding #Row.IsInherited}" />
                         <TextBlock Text="{DynamicResource Loc.ProjectSettings.Custom}" IsVisible="{Binding !#Row.IsInherited}" />
                     </StackPanel>
                 </ToolTip.Tip>
-                <Panel>
-                    <icons:MaterialIcon Kind="LinkVariant" Width="18" Height="18" IsVisible="{Binding #Row.IsInherited}" />
-                    <icons:MaterialIcon Kind="PencilOutline" Width="18" Height="18" IsVisible="{Binding !#Row.IsInherited}" />
-                </Panel>
-                <Button.Flyout>
-                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                        <MenuItem Header="{DynamicResource Loc.ProjectSettings.Inherited}" Click="UseInherited" ToggleType="Radio" IsChecked="{Binding #Row.IsInherited, Mode=OneWay}">
-                            <MenuItem.Icon><icons:MaterialIcon Kind="LinkVariant" Width="16" Height="16" /></MenuItem.Icon>
-                        </MenuItem>
-                        <MenuItem Header="{DynamicResource Loc.ProjectSettings.Custom}" Click="UseCustom" ToggleType="Radio" IsChecked="{Binding !#Row.IsInherited, Mode=OneWay}">
-                            <MenuItem.Icon><icons:MaterialIcon Kind="PencilOutline" Width="16" Height="16" /></MenuItem.Icon>
-                        </MenuItem>
-                    </MenuFlyout>
-                </Button.Flyout>
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <Panel>
+                        <icons:MaterialIcon Kind="LinkVariant" Width="18" Height="18" IsVisible="{Binding #Row.IsInherited}" />
+                        <icons:MaterialIcon Kind="PencilOutline" Width="18" Height="18" IsVisible="{Binding !#Row.IsInherited}" />
+                    </Panel>
+                    <StackPanel VerticalAlignment="Center">
+                        <icons:MaterialIcon Kind="ChevronUp" Width="11" Height="8" />
+                        <icons:MaterialIcon Kind="ChevronDown" Width="11" Height="8" />
+                    </StackPanel>
+                </StackPanel>
             </Button>
             <ContentControl Grid.Column="1" Content="{Binding #Row.Editor}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
         </Grid>

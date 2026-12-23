@@ -9,33 +9,27 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 
-using CommunityToolkit.Mvvm.Input;
-
 using DevAgents.Desktop.Models;
-using DevAgents.Desktop.Services;
-
-using Material.Icons;
-using Material.Icons.Avalonia;
 
 namespace DevAgents.Desktop.Controls;
 
 internal sealed class ChoiceSplitButton : SplitButton
 {
-    public static readonly StyledProperty<IReadOnlyList<SplitActionChoice>> ChoicesProperty =
-        AvaloniaProperty.Register<ChoiceSplitButton, IReadOnlyList<SplitActionChoice>>(nameof(Choices), []);
+    public static readonly StyledProperty<IReadOnlyList<MenuChoice>> ChoicesProperty =
+        AvaloniaProperty.Register<ChoiceSplitButton, IReadOnlyList<MenuChoice>>(nameof(Choices), []);
 
     public static readonly StyledProperty<object?> SelectedValueProperty =
         AvaloniaProperty.Register<ChoiceSplitButton, object?>(nameof(SelectedValue), defaultBindingMode: BindingMode.TwoWay);
 
-    private readonly MenuFlyout _menu = new() { Placement = PlacementMode.TopEdgeAlignedRight, };
+    private readonly CheckedChoiceMenu _menu;
 
     public ChoiceSplitButton()
     {
-        Flyout = _menu;
-        PopupCoordinator.Register(_menu);
+        _menu = new(PlacementMode.TopEdgeAlignedRight, value => SetCurrentValue(SelectedValueProperty, value));
+        Flyout = _menu.Flyout;
     }
 
-    public IReadOnlyList<SplitActionChoice> Choices
+    public IReadOnlyList<MenuChoice> Choices
     {
         get
         {
@@ -72,44 +66,12 @@ internal sealed class ChoiceSplitButton : SplitButton
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.Property == ChoicesProperty)
-        {
-            _menu.Items.Clear();
-            foreach (var choice in Choices)
-            {
-                var item = new MenuItem()
-                {
-                    Header = choice.Label,
-                    Icon = new MaterialIcon() { Kind = MaterialIconKind.Check, Width = 16, Height = 16, },
-                    Command = new RelayCommand(() => SelectChoice(choice)),
-                };
-                _menu.Items.Add(item);
-            }
-        }
-
         if (e.Property != ChoicesProperty && e.Property != SelectedValueProperty)
         {
             return;
         }
 
-        UpdateSelection();
-    }
-
-    private void SelectChoice(SplitActionChoice choice)
-    {
-        SetCurrentValue(SelectedValueProperty, choice.Value);
-        _menu.Hide();
-    }
-
-    private void UpdateSelection()
-    {
         Content = Choices.FirstOrDefault(choice => Equals(choice.Value, SelectedValue))?.Label;
-        for (var index = 0; index < _menu.Items.Count; index++)
-        {
-            if (_menu.Items[index] is MenuItem { Icon: MaterialIcon icon, })
-            {
-                icon.Opacity = Equals(Choices[index].Value, SelectedValue) ? 1 : 0;
-            }
-        }
+        _menu.SetChoices(Choices, SelectedValue);
     }
 }

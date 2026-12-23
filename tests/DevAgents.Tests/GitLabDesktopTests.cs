@@ -5,14 +5,19 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Templates;
+using Avalonia.Data;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -62,9 +67,10 @@ internal sealed class GitLabDesktopTests
         await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(fixture.Service.State.Projects.Count).IsEqualTo(2);
         await Assert.That(fixture.Service.State.Projects.All(project => project.Registration.ProjectStateId == legacyId)).IsTrue();
+        var tasks = new DelayedProjectTasks(first);
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            var model = new WorkspaceBrowserViewModel(fixture.Service, tasks: tasks);
             using var cancellation = new CancellationTokenSource();
             var monitor = model.MonitorAsync(cancellation.Token);
             try
@@ -81,12 +87,70 @@ internal sealed class GitLabDesktopTests
                 var entries = model.Groups.SelectMany(group => group.AllProjects).ToArray();
                 var firstEntry = entries.Single(entry => entry.Project?.Registration.Identity == first);
                 var secondEntry = entries.Single(entry => entry.Project?.Registration.Identity == second);
-                model.SelectEntryCommand.Execute(firstEntry);
-                await Assert.That(model.SelectedEntry).IsSameReferenceAs(firstEntry);
-                model.SelectEntryCommand.Execute(secondEntry);
-                await Assert.That(model.SelectedEntry).IsSameReferenceAs(secondEntry);
-                Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.VisibleIssues.Single().Issue.Id).IsEqualTo(issue.Issue.Id);
+                var tree = new TreeView()
+                {
+                    ItemsSource = entries,
+                    DataContext = model,
+                    Width = 180,
+                    ItemTemplate = new FuncDataTemplate<WorkspaceProjectEntry>((entry, _) => new TextBlock() { Text = entry.Name, }),
+                };
+                tree.Bind(TreeView.SelectedItemProperty, new Binding(nameof(model.SelectedNavigation)) { Mode = BindingMode.TwoWay, });
+                var view = new WorkspaceBrowserView() { DataContext = model, };
+                var panel = new Grid() { ColumnDefinitions = new("180,*"), };
+                Grid.SetColumn(view, 1);
+                panel.Children.Add(tree);
+                panel.Children.Add(view);
+                var window = new Window() { Width = 1000, Height = 650, Content = panel, };
+                window.Show();
+                try
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    foreach (var index in Enumerable.Range(0, 12))
+                    {
+                        var entry = index % 2 == 0 ? firstEntry : secondEntry;
+                        var row = tree.GetVisualDescendants().OfType<TreeViewItem>()
+                            .Single(item => ReferenceEquals(item.DataContext, entry));
+                        var title = row.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == entry.Name);
+                        var point = title.TranslatePoint(new Point(title.Bounds.Width / 2, title.Bounds.Height / 2), window)!.Value;
+                        window.MouseMove(point);
+                        window.MouseDown(point, MouseButton.Left);
+                        window.MouseUp(point, MouseButton.Left);
+                        Dispatcher.UIThread.RunJobs();
+                        if (!ReferenceEquals(model.SelectedEntry, entry))
+                        {
+                            var treeEntry = tree.SelectedItem as WorkspaceProjectEntry;
+                            throw new InvalidOperationException(
+                                $"Click {index}: expected {entry.Name}, tree {treeEntry?.Name}, page {model.SelectedEntry?.Name}, {point}.");
+                        }
+
+                        await Assert.That(model.SelectedEntry).IsSameReferenceAs(entry);
+                        await Assert.That(model.VisibleIssues).IsSameReferenceAs(entry.Content.Rows);
+                    }
+
+                    await tasks.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.VisibleIssues.Single().Issue.Id).IsEqualTo(issue.Issue.Id);
+                    await Assert.That(tasks.Reads).IsEqualTo(1);
+                    tasks.Release.TrySetResult();
+                    var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                    while (firstEntry.Content.Tasks.Value is null && DateTimeOffset.UtcNow < deadline)
+                    {
+                        await Task.Delay(10).ConfigureAwait(true);
+                    }
+
+                    await Assert.That(firstEntry.Content.Tasks.Value).IsNotNull();
+                    await Assert.That(model.SelectedEntry).IsSameReferenceAs(secondEntry);
+                    await Assert.That(model.ProjectTasks.Single().Task.Current.Title).IsEqualTo($"Task for {second.RepositoryId}");
+                    tree.SelectedItem = firstEntry;
+                    await Assert.That(model.ProjectTasks.Single().Task.Current.Title).IsEqualTo($"Task for {first.RepositoryId}");
+                    await Assert.That(tasks.Reads).IsEqualTo(1);
+                }
+                finally
+                {
+                    tasks.Release.TrySetResult();
+                    window.Close();
+                }
             }
             finally
             {
@@ -96,6 +160,56 @@ internal sealed class GitLabDesktopTests
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private sealed class DelayedProjectTasks(RepositoryIdentity blockedProject) : ITaskService
+    {
+        private int _reads;
+
+        public int Reads
+        {
+            get
+            {
+                return Volatile.Read(ref _reads);
+            }
+        }
+
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+        {
+            if (project == blockedProject)
+            {
+                Interlocked.Increment(ref _reads);
+                Started.TrySetResult();
+                await Release.Task.ConfigureAwait(false);
+            }
+
+            var task = new PreparedTask(1,
+                [new(1, "development", $"Task for {project.RepositoryId}", "Deliver", "Context", [], [], [], "main", "commit", [], [],
+                    "Delivery"),],
+                null);
+            return new([new(task, PreparedTaskStatus.Backlog, null),], [], [], []);
+        }
+
+        public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection, bool queue,
+            CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+            IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
     }
 
     [Test]

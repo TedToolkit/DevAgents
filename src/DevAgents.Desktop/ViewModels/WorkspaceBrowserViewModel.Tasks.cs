@@ -18,8 +18,6 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private long _taskReadGeneration;
-
     private Dictionary<TaskIssueSelection, ObservedIssue> _issueSnapshots = [];
 
     private Dictionary<TaskIssueSelection, RequirementInventory> _requirementInventories = [];
@@ -126,7 +124,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial bool QueuePreparedTasks { get; set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<SplitActionChoice> PreparationChoices { get; set; } = [];
+    public partial IReadOnlyList<MenuChoice> PreparationChoices { get; set; } = [];
 
     public string PreparationSelectionText
     {
@@ -223,8 +221,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && SelectedTask?.CanQueue == true
-                && SelectedProject?.Issues.State == IssueSyncState.Fresh;
+            return _taskService is not null && !_switching && !TaskBusy && SelectedTask?.CanQueue == true
+                && SelectedProject is { IsStartupPreview: false, Issues.State: IssueSyncState.Fresh, };
         }
     }
 
@@ -232,7 +230,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && SelectedProject is { Issues.State: IssueSyncState.Fresh, } project
+            return _taskService is not null && !_switching && !TaskBusy
+                && SelectedProject is { IsStartupPreview: false, Issues.State: IssueSyncState.Fresh, } project
                 && SelectedPreparation?.Request is { } request
                 && request.Status is PreparationStatus.NeedsInput or PreparationStatus.Failed or PreparationStatus.Interrupted
                 && request.Sources.All(previous => project.Issues.Issues.Any(source =>
@@ -594,45 +593,41 @@ internal sealed partial class WorkspaceBrowserViewModel
         return RootDirectory == root && SelectedProject?.Registration.Identity == project;
     }
 
-    private async Task LoadTaskDataAsync()
+    private Task LoadTaskDataAsync(bool reuse = false)
     {
-        var generation = ++_taskReadGeneration;
-        if (_taskService is null || SelectedProject is not { } project)
+        if (_taskService is null || SelectedProject is not { } project || _activeProjectPage is not { } page)
         {
             ClearTaskData();
+            return Task.CompletedTask;
+        }
+
+        return ReadProjectContentAsync(page, project.Registration, page.Tasks, async () =>
+        {
+            var result = await _taskService.ReadAsync(project.Registration.Identity, CancellationToken.None).ConfigureAwait(false);
+            var snapshots = result.IssueSnapshots.ToDictionary(item => item.Reference);
+            var inventories = result.Inventories.ToDictionary(item => item.Source);
+            var requests = result.Preparations.Select(request => new TaskPreparationItem(request,
+                string.Join(", ", request.Sources.Select(source => $"#{snapshots[source].Issue.Number}")))).ToArray();
+            return new ProjectPageViewModel.TaskData(result.Tasks, requests, snapshots, inventories);
+        }, reuse, ApplyTaskData, exception => PreparationMessage = exception.Message);
+    }
+
+    private void ApplyTaskData(ProjectPageViewModel.TaskData data)
+    {
+        _issueSnapshots = data.IssueSnapshots;
+        _requirementInventories = data.Inventories;
+        if (ReferenceEquals(ProjectTasks, data.Tasks) && ReferenceEquals(PreparationRequests, data.Requests))
+        {
             return;
         }
 
-        try
-        {
-            var result = await Task.Run(() => _taskService.ReadAsync(project.Registration.Identity, CancellationToken.None))
-                .ConfigureAwait(true);
-            if (generation != _taskReadGeneration)
-            {
-                return;
-            }
-
-            _issueSnapshots = result.IssueSnapshots.ToDictionary(item => item.Reference);
-            _requirementInventories = result.Inventories.ToDictionary(item => item.Source);
-            var requests = result.Preparations.Select(request => new TaskPreparationItem(request,
-                string.Join(", ", request.Sources.Select(source => $"#{_issueSnapshots[source].Issue.Number}")))).ToArray();
-            RestoreTaskSelection(result.Tasks, requests);
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            if (generation == _taskReadGeneration)
-            {
-                ClearTaskData();
-                PreparationMessage = exception.Message;
-            }
-        }
+        RestoreTaskSelection(data.Tasks, data.Requests);
     }
 
     private void ClearTaskData()
     {
-        _issueSnapshots.Clear();
-        _requirementInventories.Clear();
+        _issueSnapshots = [];
+        _requirementInventories = [];
         ProjectTasks = [];
         PreparationRequests = [];
         SelectedTask = null;

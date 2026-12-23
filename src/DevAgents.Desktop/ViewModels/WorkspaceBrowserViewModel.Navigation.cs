@@ -8,6 +8,7 @@
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -22,6 +23,10 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private string? _pendingNavigationRoot;
 
+    private TreeNavigationRequest? _requestedTreeNavigation;
+
+    private bool _processingTreeNavigation;
+
     internal IReadOnlyList<WorkspaceRootNode> RegisteredWorkspaceNodes
     {
         get
@@ -32,7 +37,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     internal Task NavigateTreeItemAsync(object item)
     {
-        return ActivateNavigationAsync(item);
+        return RequestTreeNavigationAsync(item);
     }
 
     private IEnumerable<WorkspaceRootNode> WorkspaceNodes
@@ -186,21 +191,27 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
-        if (!SameWorkspacePath(owner.Path, RootDirectory))
+        if (!SameWorkspacePath(owner.Path, _workspace.State.Root))
         {
             _pendingNavigationItem = item;
             _pendingNavigationRoot = owner.Path;
+            ShowNavigationPreview(owner, item);
             try
             {
                 await OpenFolderAsync(owner.Path, false).ConfigureAwait(true);
             }
             finally
             {
-                _pendingNavigationItem = null;
-                _pendingNavigationRoot = null;
+                if (!_processingTreeNavigation && _requestedTreeNavigation is null
+                    && ReferenceEquals(_pendingNavigationItem, item))
+                {
+                    _pendingNavigationItem = null;
+                    _pendingNavigationRoot = null;
+                }
             }
 
-            if (!SameWorkspacePath(owner.Path, RootDirectory))
+            if (_processingTreeNavigation || _requestedTreeNavigation is not null
+                || !SameWorkspacePath(owner.Path, _workspace.State.Root))
             {
                 RebuildNavigationRoots();
                 return false;
@@ -229,6 +240,105 @@ internal sealed partial class WorkspaceBrowserViewModel
         NavigationActivated?.Invoke(this, EventArgs.Empty);
         return true;
     }
+
+    private Task RequestTreeNavigationAsync(object? item)
+    {
+        if (item is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var owner = item as WorkspaceRootNode ?? FindNavigationOwner(item);
+        if (owner?.Available != true)
+        {
+            return ActivateNavigationAsync(item, owner);
+        }
+
+        if (!_switching && !_processingTreeNavigation && SameWorkspacePath(owner.Path, _workspace.State.Root))
+        {
+            return ActivateNavigationAsync(item, owner);
+        }
+
+        _requestedTreeNavigation = new(owner, item);
+        _pendingNavigationRoot = owner.Path;
+        _pendingNavigationItem = item;
+        ShowNavigationPreview(owner, item);
+        return ProcessTreeNavigationAsync();
+    }
+
+    private void ShowNavigationPreview(WorkspaceRootNode owner, object item)
+    {
+        WithNavigationSync(() =>
+        {
+            RootDirectory = owner.Path;
+            Title = owner.Name;
+            IsAtRoot = false;
+            IsOpen = true;
+            Groups = owner.Groups;
+            SelectedGroup = item switch
+            {
+                WorkspaceProjectGroup group => Groups.SelectMany(root => root.AllGroups)
+                    .FirstOrDefault(candidate => candidate.Key == group.Key),
+                WorkspaceProjectEntry entry => WorkspaceNavigationBuilder.FindOwnerGroup(Groups, entry),
+                _ => null,
+            };
+            SelectedEntry = item as WorkspaceProjectEntry;
+            SelectedNavigation = item;
+            ShowManagement = SelectedEntry is null;
+        });
+
+        if (IsAggregateScope)
+        {
+            ResetAggregateQuery();
+        }
+
+        RefreshAggregateScope();
+        NavigationActivated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task ProcessTreeNavigationAsync()
+    {
+        if (_processingTreeNavigation || _switching)
+        {
+            return;
+        }
+
+        _processingTreeNavigation = true;
+        try
+        {
+            while (_requestedTreeNavigation is { } request && !_windowCancellation.IsCancellationRequested)
+            {
+                _requestedTreeNavigation = null;
+                if (!SameWorkspacePath(request.Owner.Path, _workspace.State.Root))
+                {
+                    await OpenFolderAsync(request.Owner.Path, false).ConfigureAwait(true);
+                }
+
+                if (_requestedTreeNavigation is not null)
+                {
+                    continue;
+                }
+
+                _pendingNavigationRoot = null;
+                _pendingNavigationItem = null;
+                if (SameWorkspacePath(request.Owner.Path, _workspace.State.Root))
+                {
+                    await ActivateNavigationAsync(request.Item, request.Owner).ConfigureAwait(true);
+                }
+                else
+                {
+                    ResetNavigation(false);
+                    await ApplyOpenedWorkspaceAsync().ConfigureAwait(true);
+                }
+            }
+        }
+        finally
+        {
+            _processingTreeNavigation = false;
+        }
+    }
+
+    private sealed record TreeNavigationRequest(WorkspaceRootNode Owner, object Item);
 
     private WorkspaceRootNode? FindNavigationOwner(object item)
     {

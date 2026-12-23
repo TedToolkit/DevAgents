@@ -16,8 +16,6 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private long _reviewReadGeneration;
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleReviews))]
     [NotifyPropertyChangedFor(nameof(HasVisibleReviews))]
@@ -79,47 +77,27 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    private async Task LoadReviewDataAsync()
+    private Task LoadReviewDataAsync(bool reuse = false)
     {
-        var generation = ++_reviewReadGeneration;
-        if (_managedIssueService is null || SelectedProject is not { } selected)
+        if (_managedIssueService is null || SelectedProject is not { } selected || _activeProjectPage is not { } page)
         {
             ClearReviewData();
-            return;
+            return Task.CompletedTask;
         }
 
-        var identity = selected.Registration.Identity;
-        var stateId = selected.Registration.ProjectStateId;
-        var root = RootDirectory;
-        try
-        {
-            var reviews = await Task.Run(() => _managedIssueService.ReadReviewsAsync(identity, CancellationToken.None))
-                .ConfigureAwait(true);
-            if (generation != _reviewReadGeneration || !SamePresentationScope(root, identity)
-                || SelectedProject?.Registration.ProjectStateId != stateId)
+        return ReadProjectContentAsync(page, selected.Registration, page.Reviews,
+            () => _managedIssueService.ReadReviewsAsync(selected.Registration.Identity, CancellationToken.None), reuse,
+            reviews =>
             {
-                return;
-            }
-
-            var selectedId = SelectedReview?.Id;
-            Reviews = reviews;
-            SelectedReview = Reviews.FirstOrDefault(review => review.Id == selectedId);
-            ReviewDiagnostic = "";
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException or ArgumentException
-            or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            if (generation == _reviewReadGeneration && SamePresentationScope(root, identity)
-                && SelectedProject?.Registration.ProjectStateId == stateId)
-            {
-                ReviewDiagnostic = exception.Message;
-            }
-        }
+                var selectedId = SelectedReview?.Id;
+                Reviews = reviews;
+                SelectedReview = Reviews.FirstOrDefault(review => review.Id == selectedId);
+                ReviewDiagnostic = "";
+            }, exception => ReviewDiagnostic = exception.Message);
     }
 
     private void ClearReviewData()
     {
-        ++_reviewReadGeneration;
         Reviews = [];
         SelectedReview = null;
         ReviewDiagnostic = "";

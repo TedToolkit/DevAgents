@@ -184,7 +184,7 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-            <TabControl x:Name="ProjectTabs" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding HasScopeTabs}"
+            <TabControl x:Name="ProjectTabs" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" IsVisible="{Binding HasScopeTabs}"
                         SelectedIndex="{Binding SelectedProjectTab}">
                 <TabItem Header="{DynamicResource Loc.Issues.Tab}" IsEnabled="{Binding CanBrowseScope}">
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
@@ -486,7 +486,8 @@
                                                        CanInherit="{Binding CanInheritScopeSettings}" IsInherited="{Binding InheritInterval, Mode=TwoWay}"
                                                        IsEnabled="{Binding CanChangeScopeSettings}">
                                 <views:InheritedSettingRow.Editor>
-                                    <TextBox Text="{Binding Interval, UpdateSourceTrigger=LostFocus}" IsReadOnly="{Binding !CanEditScopeInterval}" />
+                                    <TextBox x:Name="IntervalInput" Text="{Binding Interval, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditScopeInterval}"
+                                             IsReadOnly="{Binding !CanEditScopeInterval}" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
                             <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

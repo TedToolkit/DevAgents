@@ -18,8 +18,6 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private long _issueReadGeneration;
-
     private long? _detailNativeId;
 
     [ObservableProperty]
@@ -425,42 +423,27 @@ internal sealed partial class WorkspaceBrowserViewModel
         RecordNavigation();
     }
 
-    private async Task LoadManagedIssueDataAsync()
+    private Task LoadManagedIssueDataAsync(bool reuse = false)
     {
-        var generation = ++_issueReadGeneration;
-        if (_managedIssueService is null || SelectedProject is not { } project)
+        if (_managedIssueService is null || SelectedProject is not { } project || _activeProjectPage is not { } page)
         {
             ManagedIssues = [];
-            return;
+            return Task.CompletedTask;
         }
 
-        var identity = project.Registration.Identity;
-        var root = RootDirectory;
-        var stateId = project.Registration.ProjectStateId;
-        try
-        {
-            var issues = await Task.Run(() => _managedIssueService.ReadAsync(identity, CancellationToken.None)).ConfigureAwait(true);
-            if (generation != _issueReadGeneration || !SamePresentationScope(root, identity)
-                || SelectedProject?.Registration.ProjectStateId != stateId)
+        return ReadProjectContentAsync(page, project.Registration, page.ManagedIssues,
+            () => _managedIssueService.ReadAsync(project.Registration.Identity, CancellationToken.None), reuse,
+            issues =>
             {
-                return;
-            }
+                ManagedIssues = issues;
+                UpdateIssueDetail(false);
+                if (string.IsNullOrWhiteSpace(Search))
+                {
+                    return;
+                }
 
-            ManagedIssues = issues;
-            UpdateIssueDetail(false);
-            if (!string.IsNullOrWhiteSpace(Search))
-            {
                 FilterIssues();
-            }
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            if (generation == _issueReadGeneration && SamePresentationScope(root, identity))
-            {
-                IssueAnalysisDiagnostic = exception.Message;
-            }
-        }
+            }, exception => IssueAnalysisDiagnostic = exception.Message);
     }
 
     private void UpdateIssueDetail(bool showCurrent)
@@ -485,7 +468,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ClearManagedIssueData()
     {
-        ++_issueReadGeneration;
         ManagedIssues = [];
         ResetIssueDetail();
     }

@@ -66,8 +66,18 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
     [ObservableProperty]
     public partial ProjectObservation? Project { get; set; }
 
+    internal ProjectPageViewModel Content { get; private set; } = new();
+
     partial void OnProjectChanged(ProjectObservation? oldValue, ProjectObservation? newValue)
     {
+        if (oldValue?.Registration.Identity != newValue?.Registration.Identity
+            || oldValue?.Registration.ProjectStateId != newValue?.Registration.ProjectStateId
+            || oldValue?.Registration.ConnectionId != newValue?.Registration.ConnectionId
+            || oldValue?.Registration.ConnectionAccountId != newValue?.Registration.ConnectionAccountId)
+        {
+            Content = new();
+        }
+
         if (oldValue?.Presentation?.Description != newValue?.Presentation?.Description)
         {
             OnPropertyChanged(nameof(Description));

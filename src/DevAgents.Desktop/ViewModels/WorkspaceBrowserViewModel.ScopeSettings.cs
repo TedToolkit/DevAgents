@@ -38,7 +38,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return IsScopeSettingsReady && !IsBusy && _loadedSettingsScope == CurrentSettingsScope();
+            return IsScopeSettingsReady && !_switching && !IsBusy && _loadedSettingsScope == CurrentSettingsScope();
         }
     }
 
@@ -174,9 +174,22 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         if (!_applyingScopeSettings && !_applying && !_switching && CanInheritScopeSettings && CanChangeScopeSettings)
         {
+            var effectiveInterval = (value ? _parentOverrides.IssueSyncIntervalSeconds : _effectiveOverrides.IssueSyncIntervalSeconds)
+                ?? ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS;
+            _applyingScopeSettings = true;
+            try
+            {
+                _effectiveOverrides = _effectiveOverrides with { IssueSyncIntervalSeconds = effectiveInterval, };
+                Interval = effectiveInterval.ToString(CultureInfo.InvariantCulture);
+            }
+            finally
+            {
+                _applyingScopeSettings = false;
+            }
+
             QueueScopeSettings(_currentOverrides with
             {
-                IssueSyncIntervalSeconds = value ? null : _effectiveOverrides.IssueSyncIntervalSeconds,
+                IssueSyncIntervalSeconds = value ? null : effectiveInterval,
             });
         }
     }
