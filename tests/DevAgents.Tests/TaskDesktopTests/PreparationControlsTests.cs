@@ -288,19 +288,22 @@ internal sealed class PreparationControlsTests
                     Dispatcher.UIThread.RunJobs();
                 }
 
-                model.SelectedIssue = model.VisibleIssues.Single();
-                model.OpenIssueDetailCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
-                browser.FindControl<ComboBox>("PreparationRequests")!.SelectedIndex = 0;
+                window.UpdateLayout();
+                var badge = browser.FindControl<ItemsControl>("IssueList")!.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "IssuePreparationBadge");
+                await Assert.That(badge.IsEffectivelyVisible).IsTrue();
+                badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.PreparationDetail.Contains("What outcome is required?", StringComparison.Ordinal)).IsTrue();
-                var retry = browser.FindControl<Button>("RetryPreparationButton")!;
-                await Assert.That(retry.IsEnabled).IsTrue();
-                await ((IAsyncRelayCommand)retry.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.CanRetryPreparation).IsTrue();
+                await model.RetryPreparationCommand.ExecuteAsync(null).ConfigureAwait(true);
                 var task = model.ProjectTasks.Single().Task;
                 await Assert.That(task.Current.Sources.Single().Source.Revision).IsEqualTo(current.Revision);
                 await Assert.That(task.QueueOrder).IsNull();
                 await Assert.That(model.PreparationRequests.Count).IsEqualTo(2);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(badge.IsEffectivelyVisible).IsFalse();
             }
             finally
             {

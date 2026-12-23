@@ -13,6 +13,7 @@
         <services:TaskPresentationConverter x:Key="TaskPresentation" />
         <services:TaskCheckedConverter x:Key="TaskChecked" />
         <services:IssueReferenceConverter x:Key="IssueReference" />
+        <services:IssuePreparationRequestConverter x:Key="IssuePreparationRequest" />
         <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
         <services:IssueCheckedConverter x:Key="IssueChecked" />
         <services:IssueDividerConverter x:Key="IssueDivider" />
@@ -304,6 +305,21 @@
                                                                 </MultiBinding>
                                                             </TextBlock.Text>
                                                         </TextBlock>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="IssuePreparationBadge" Classes="breadcrumb issueMetadata" Padding="3,1"
+                                                        Click="OpenIssuePreparation" IsVisible="{Binding #IssuePreparationBadge.CommandParameter, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                        ToolTip.Tip="{DynamicResource Loc.Tasks.Requests}">
+                                                    <Button.CommandParameter>
+                                                        <MultiBinding Converter="{StaticResource IssuePreparationRequest}">
+                                                            <Binding Path="." />
+                                                            <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).PreparationRequests" />
+                                                            <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).IsAggregateScope" />
+                                                        </MultiBinding>
+                                                    </Button.CommandParameter>
+                                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                                        <icons:MaterialIcon Kind="AlertCircleOutline" Width="15" Height="15" Foreground="{DynamicResource PrototypeAccentTextBrush}" />
+                                                        <TextBlock Text="{Binding #IssuePreparationBadge.CommandParameter, Converter={StaticResource TaskPresentation}, ConverterParameter=Status}" />
                                                     </StackPanel>
                                                 </Button>
                                                 <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="author" CommandParameter="{Binding Issue.Author.Login}"

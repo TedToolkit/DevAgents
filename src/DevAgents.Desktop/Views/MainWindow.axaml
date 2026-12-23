@@ -365,6 +365,15 @@
                                     Content="{DynamicResource Loc.Chat.ReviseTask}" />
                             <Button x:Name="ClarifyPreparationButton" Classes="breadcrumb" Command="{Binding ClarifyPreparationCommand}" IsEnabled="{Binding CanClarifyPreparation}"
                                     Content="{DynamicResource Loc.Chat.Clarify}" />
+                            <Button x:Name="RetryPreparationButton" Classes="breadcrumb" Command="{Binding Browser.RetryPreparationCommand}"
+                                    Content="{DynamicResource Loc.Tasks.Retry}">
+                                <Button.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="Browser.CanRetryPreparation" />
+                                        <Binding Path="ChatScope.PreparationId" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                                    </MultiBinding>
+                                </Button.IsVisible>
+                            </Button>
                         </WrapPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Bottom">
                             <Button Classes="breadcrumb danger" Command="{Binding CancelInteractiveChatCommand}" IsVisible="{Binding IsSendingChat}"

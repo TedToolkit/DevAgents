@@ -27,6 +27,7 @@ internal sealed class TaskPresentationConverter : IValueConverter
             PreparedTask { LastControlAction: TaskControlAction.Pause, } => Localization.Tasks.Paused,
             PreparedTask { QueueOrder: not null, } => Localization.Tasks.QueuedStatus,
             PreparedTask => Localization.Tasks.Backlog,
+            TaskPreparationItem item when parameter is "Status" => WorkspaceBrowserViewModel.PreparationStatusText(item.Request.Status),
             TaskPreparationItem item => WorkspaceBrowserViewModel.PreparationStatusText(item.Request.Status) + " · " + item.SourceLabel,
             _ => null,
         };

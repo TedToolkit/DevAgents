@@ -154,6 +154,22 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         await model.OpenScopeIssueAsync(issue).ConfigureAwait(true);
     }
 
+    private void OpenIssuePreparation(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { CommandParameter: TaskPreparationItem item, })
+        {
+            return;
+        }
+
+        args.Handled = true;
+        if (model.SelectedPreparation == item)
+        {
+            model.SelectedPreparation = null;
+        }
+
+        model.SelectedPreparation = item;
+    }
+
     private void AddIssueAnnotation(object? sender, RoutedEventArgs args)
     {
         if (_pendingAnnotation is not { } selection || DataContext is not WorkspaceBrowserViewModel model

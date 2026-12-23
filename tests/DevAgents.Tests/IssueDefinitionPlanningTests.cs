@@ -68,6 +68,21 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     [Test]
+    public async Task IssueTargetBranchIgnoresExamplesAndDetectsConflictingDeclarationsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var issue = fixture.Issues.Single() with
+        {
+            Body = "- **目标分支：** `development`\r\n\r\n```text\r\nTarget branch: release\r\n```",
+        };
+        await Assert.That(IssueTargetBranch.Resolve(issue, "main")).IsEqualTo(("development", (string?)null));
+        var conflict = issue with { Fields = [new(1, "Target branch", "text", "release"),], };
+        await Assert.That(IssueTargetBranch.Resolve(conflict, "main").Diagnostic).IsNotNull();
+        await Assert.That(IssueTargetBranch.Resolve(issue with { Body = "No target specified", }, "main"))
+            .IsEqualTo(("main", (string?)null));
+    }
+
+    [Test]
     public async Task BindsPersistedDefinitionAndReusesCoverageAsync()
     {
         using var fixture = new WorkspaceFixture();
