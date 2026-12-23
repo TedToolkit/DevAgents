@@ -31,7 +31,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     ITaskProjectStore? catalogTasks = null)
     : IWorkspaceService, IDisposable
 {
-    private readonly ConnectionService _connections = new(catalogStore, credentials, providers);
+    private readonly ConnectionService _connections = new(catalogStore, credentials, providers, githubDeviceAuth);
 
     private readonly SemaphoreSlim _gate = new(1);
 
@@ -503,8 +503,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             throw new InvalidOperationException("GitHub browser sign-in is not configured.");
         }
 
-        var token = await githubDeviceAuth.SignInAsync(challenge, cancellationToken).ConfigureAwait(false);
-        await ConnectAsync(token, allowSessionOnly, reconnect, cancellationToken, provider: RepositoryPlatform.GitHub,
+        var credential = await githubDeviceAuth.SignInAsync(challenge, cancellationToken).ConfigureAwait(false);
+        await ConnectCoreAsync(credential, allowSessionOnly, reconnect, cancellationToken, provider: RepositoryPlatform.GitHub,
             displayName: displayName, deferSynchronization: deferSynchronization).ConfigureAwait(false);
     }
 
@@ -526,9 +526,18 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
     }
 
-    public async Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken,
+    public Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken,
         WorkspaceRemoteSelection? selection = null, RepositoryPlatform provider = RepositoryPlatform.GitHub,
         string? serverAddress = null, string? displayName = null, bool deferSynchronization = false)
+    {
+        return ConnectCoreAsync(new(token, false), allowSessionOnly, reconnect, cancellationToken,
+            selection, provider, serverAddress, displayName, deferSynchronization);
+    }
+
+    private async Task ConnectCoreAsync(HostCredential credential, bool allowSessionOnly, Guid? reconnect,
+        CancellationToken cancellationToken, WorkspaceRemoteSelection? selection = null,
+        RepositoryPlatform provider = RepositoryPlatform.GitHub, string? serverAddress = null, string? displayName = null,
+        bool deferSynchronization = false)
     {
         var attachment = Task.CompletedTask;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -540,9 +549,9 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 throw new InvalidOperationException("The selected workspace or Git checkout changed.");
             }
 
-            var (connection, project) = await _connections.ConnectAsync(token, allowSessionOnly, reconnect, provider, serverAddress,
+            var (connection, project) = await _connections.ConnectAsync(credential, allowSessionOnly, reconnect, provider, serverAddress,
                 displayName, selection is null ? null : candidate =>
-                    PrepareSelectedProjectAsync(selection, candidate, token, cancellationToken),
+                    PrepareSelectedProjectAsync(selection, candidate, credential.Token, cancellationToken),
                 cancellationToken).ConfigureAwait(false);
             await ReloadCatalogAsync(cancellationToken, true).ConfigureAwait(false);
 
@@ -1049,6 +1058,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         var prior = slot.Observation.Issues;
         var verified = false;
         var invalidAuthority = false;
+        HostCredential? secret = null;
         string? token = null;
         string? fingerprint = null;
         var sessionOnly = false;
@@ -1059,7 +1069,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         {
             await _metadataConcurrency.WaitAsync(cancellationToken).ConfigureAwait(false);
             metadataAcquired = true;
-            var secret = await _connections.ReadCredentialAsync(connection, cancellationToken).ConfigureAwait(false);
+            secret = await _connections.ReadUsableCredentialAsync(connection, cancellationToken).ConfigureAwait(false);
             token = secret?.Token;
             sessionOnly = secret?.SessionOnly == true;
             if (string.IsNullOrWhiteSpace(token))
@@ -1191,13 +1201,34 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
         catch (ProviderReadException exception)
         {
-            LogSynchronizationRejected(project.Identity.RepositoryId, exception.AuthorityInvalid, exception.Transient);
-            invalidAuthority = exception.AuthorityInvalid;
+            var failure = exception;
+            if (exception.AuthorityInvalid && secret?.RefreshToken is not null)
+            {
+                try
+                {
+                    var renewed = await _connections.RenewCredentialAsync(connection, secret, cancellationToken).ConfigureAwait(false);
+                    if (renewed is not null && renewed.Token != secret.Token)
+                    {
+                        failure = new("GitHub authorization renewed. Refreshing issues.", false, true);
+                    }
+                }
+                catch (ProviderReadException renewalFailure)
+                {
+                    failure = renewalFailure;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+            }
+
+            LogSynchronizationRejected(project.Identity.RepositoryId, failure.AuthorityInvalid, failure.Transient);
+            invalidAuthority = failure.AuthorityInvalid;
             verified = !invalidAuthority && (verified || (fingerprint is not null && slot.CredentialFingerprint == fingerprint));
-            var retry = exception.RetryAt ?? (exception.Transient ? DateTimeOffset.UtcNow.AddSeconds(30) : null);
-            observation = exception.Transient && verified && fingerprint == slot.CredentialFingerprint && prior.FinishedAt is not null
-                ? prior with { State = IssueSyncState.Stale, Diagnostic = exception.Message, RetryAt = retry, }
-                : Empty(verified ? IssueSyncState.Unavailable : IssueSyncState.Disconnected, exception.Message, retry);
+            var retry = failure.RetryAt ?? (failure.Transient ? DateTimeOffset.UtcNow.AddSeconds(30) : null);
+            observation = failure.Transient && verified && fingerprint == slot.CredentialFingerprint && prior.FinishedAt is not null
+                ? prior with { State = IssueSyncState.Stale, Diagnostic = failure.Message, RetryAt = retry, }
+                : Empty(verified ? IssueSyncState.Unavailable : IssueSyncState.Disconnected, failure.Message, retry);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
             or HttpRequestException or TimeoutException or OperationCanceledException or InvalidDataException)
@@ -1281,14 +1312,20 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             }
 
             await using var authorityLifetime = authority.ConfigureAwait(false);
-            if (token is not null
-                && token != (await _connections.ReadCredentialAsync(connection, CancellationToken.None).ConfigureAwait(false))?.Token)
+            var currentCredential = token is null ? null
+                : await _connections.ReadCredentialAsync(connection, CancellationToken.None).ConfigureAwait(false);
+            if (token is not null && token != currentCredential?.Token)
             {
                 _connected.Remove(connection.Id);
                 foreach (var linked in _slots.Values.Where(item => item.Observation.Registration.ConnectionId == connection.Id)
                     .Select(item => item.Observation.Registration).ToArray())
                 {
                     ReplaceSlot(linked);
+                }
+
+                if (secret?.RefreshToken is not null && currentCredential is not null)
+                {
+                    SetConnected(connection.Id, currentCredential.SessionOnly);
                 }
 
                 Publish();
@@ -2257,15 +2294,31 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private async Task<HostCredential> GetVerifiedCredentialAsync(CatalogConnection connection, CancellationToken cancellationToken)
     {
         var providerName = ProviderDisplayName(connection.Provider);
-        var secret = await _connections.ReadCredentialAsync(connection, cancellationToken).ConfigureAwait(false);
+        var secret = await _connections.ReadUsableCredentialAsync(connection, cancellationToken).ConfigureAwait(false);
         var token = secret?.Token;
         if (string.IsNullOrWhiteSpace(token))
         {
             throw new ProviderReadException($"No credential is available. Reconnect the {providerName} account.", true, false);
         }
 
-        var account = await Provider(connection.Provider)
-            .VerifyAccountAsync(connection.ApiBaseUri, token, cancellationToken).ConfigureAwait(false);
+        var provider = Provider(connection.Provider);
+        NativeAccount account;
+        try
+        {
+            account = await provider.VerifyAccountAsync(connection.ApiBaseUri, token, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ProviderReadException exception) when (exception.AuthorityInvalid && secret?.RefreshToken is not null)
+        {
+            var renewed = await _connections.RenewCredentialAsync(connection, secret!, cancellationToken).ConfigureAwait(false);
+            if (renewed is null || renewed.Token == secret!.Token)
+            {
+                throw;
+            }
+
+            secret = renewed;
+            account = await provider.VerifyAccountAsync(connection.ApiBaseUri, secret.Token, cancellationToken).ConfigureAwait(false);
+        }
+
         if (account.Id != connection.AccountId)
         {
             throw new ProviderReadException($"The credential belongs to a different {providerName} account. Reconnect.", true, false);

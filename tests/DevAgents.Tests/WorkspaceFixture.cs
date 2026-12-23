@@ -102,6 +102,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public ProviderReadException? AccountVerificationFailure { get; set; }
 
+    public string? RejectedAccountToken { get; set; }
+
     public InvalidOperationException? GuidanceFailure { get; set; }
 
     public string? FirstRequestedRepository { get; private set; }
@@ -119,6 +121,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     public bool IsConfigured { get; } = true;
 
     public string DeviceSignInToken { get; set; } = "fixture-token";
+
+    public HostCredential? DeviceCredential { get; set; }
+
+    public HostCredential? RefreshedCredential { get; set; }
+
+    public int CredentialRefreshCalls { get; private set; }
 
     public int DeviceSignInCalls { get; private set; }
 
@@ -189,11 +197,18 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         _legacyGitHubTokens[id] = token;
     }
 
-    public Task<string> SignInAsync(IProgress<GitHubDeviceSignInChallenge> challenge, CancellationToken cancellationToken)
+    public Task<HostCredential> SignInAsync(IProgress<GitHubDeviceSignInChallenge> challenge, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         DeviceSignInCalls++;
-        return Task.FromResult(DeviceSignInToken);
+        return Task.FromResult(DeviceCredential ?? new(DeviceSignInToken, false));
+    }
+
+    public Task<HostCredential?> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        CredentialRefreshCalls++;
+        return Task.FromResult(RefreshedCredential);
     }
 
     public async Task<RepositoryIdentity> RegisterAsync()
@@ -249,12 +264,17 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public Task<bool> SaveAsync(Guid id, string token, bool allowSessionOnly, CancellationToken cancellationToken)
     {
+        return SaveAsync(id, new HostCredential(token, false), allowSessionOnly, cancellationToken);
+    }
+
+    public Task<bool> SaveAsync(Guid id, HostCredential credential, bool allowSessionOnly, CancellationToken cancellationToken)
+    {
         if (RejectCredentialSave)
         {
             throw new HostCredentialUnavailableException();
         }
 
-        _tokens[id] = new(token, allowSessionOnly);
+        _tokens[id] = credential.WithSessionOnly(allowSessionOnly);
         return Task.FromResult(allowSessionOnly);
     }
 
@@ -280,6 +300,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         if (AccountVerificationFailure is { } failure)
         {
             throw failure;
+        }
+
+        if (token == RejectedAccountToken)
+        {
+            throw new ProviderReadException("Controlled GitHub authorization rejected (HTTP 401).", true, false);
         }
 
         return Task.FromResult(new NativeAccount(AccountId, "owner") { DisplayName = AccountNickname, });

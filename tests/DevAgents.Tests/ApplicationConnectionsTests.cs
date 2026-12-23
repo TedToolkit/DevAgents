@@ -272,6 +272,40 @@ internal sealed class ApplicationConnectionsTests
     }
 
     /// <summary>
+    /// Expiring and rejected OAuth access tokens renew without another device sign-in when a refresh token is available.
+    /// </summary>
+    [Test]
+    public async Task RenewsGitHubAuthorizationWithoutInteractiveSignInAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var connection = fixture.Service.State.Connections.Single().Connection.Id;
+        fixture.DeviceCredential = new("first-oauth-token", false)
+        { RefreshToken = "refresh-one", ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(30), };
+        fixture.RefreshedCredential = new("second-oauth-token", false)
+        { RefreshToken = "refresh-two", ExpiresAt = DateTimeOffset.UtcNow.AddHours(8), };
+
+        await fixture.Service.SignInWithGitHubAsync(new Progress<GitHubDeviceSignInChallenge>(), true, connection, null,
+            CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.CredentialRefreshCalls).IsEqualTo(1);
+        await Assert.That(fixture.Service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        var catalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
+        var credential = await fixture.ReadAsync(catalog.Connections.Single().CredentialId, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(credential?.RefreshToken).IsEqualTo("refresh-two");
+
+        fixture.RejectedAccountToken = "second-oauth-token";
+        fixture.RefreshedCredential = new("third-oauth-token", false)
+        { RefreshToken = "refresh-three", ExpiresAt = DateTimeOffset.UtcNow.AddHours(8), };
+        await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.CredentialRefreshCalls).IsEqualTo(2);
+        await Assert.That(fixture.DeviceSignInCalls).IsEqualTo(1);
+        await Assert.That(fixture.Service.State.Connections.Single().Connected).IsTrue();
+        await Assert.That(fixture.Service.State.Projects.Single().Issues.State).IsEqualTo(IssueSyncState.Fresh);
+    }
+
+    /// <summary>
     /// A rejected credential remains invalid across catalog reads until it is replaced by a successful reconnection.
     /// </summary>
     [Test]
