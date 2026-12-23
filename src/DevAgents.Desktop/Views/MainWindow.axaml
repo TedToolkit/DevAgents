@@ -440,29 +440,38 @@
                                       VerticalAlignment="Center">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" Spacing="10" />
+                                    <StackPanel Orientation="Horizontal" Spacing="7" />
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="models:RuntimeStatusItem">
-                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                        <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="14" Height="14" VerticalAlignment="Center" />
-                                        <controls:UsageRing Width="18" Height="18"
+                                    <Grid Width="22" Height="22" VerticalAlignment="Center" ToolTip.Tip="{Binding Tooltip}">
+                                        <controls:UsageRing Width="22" Height="22"
                                                             IsSplit="{Binding IsSplit}"
                                                             PrimaryPercent="{Binding PrimaryPercent}"
                                                             SecondaryPercent="{Binding SecondaryPercent}"
                                                             IsConnected="{Binding IsConnected}"
                                                             IsStale="{Binding IsStale}"
                                                             IsExhausted="{Binding IsExhausted}"
-                                                            StrokeThickness="2.3"
-                                                            VerticalAlignment="Center" />
-                                    </StackPanel>
+                                                            StrokeThickness="2.2" />
+                                        <controls:RuntimeBrandLogo Runtime="{Binding Runtime}"
+                                                                   Width="10" Height="10"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
-                                    IsVisible="{Binding !HasConnectedRuntimeIndicators}" Opacity="0.55">
-                            <controls:UsageRing Width="18" Height="18" IsConnected="False" StrokeThickness="2.2" VerticalAlignment="Center" />
+                                    IsVisible="{Binding ShowRuntimeLoadingIndicator}">
+                            <icons:MaterialIcon Kind="Creation" Width="15" Height="15"
+                                                Foreground="{DynamicResource PrototypeAccentTextBrush}"
+                                                VerticalAlignment="Center" />
+                            <suki:CircleProgressBar Width="13" Height="13" StrokeWidth="2"
+                                                    IsIndeterminate="True" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                    IsVisible="{Binding ShowRuntimeEmptyIndicator}" Opacity="0.58">
+                            <icons:MaterialIcon Kind="Creation" Width="16" Height="16" VerticalAlignment="Center" />
                         </StackPanel>
                     </Grid>
                     <Button.Flyout>

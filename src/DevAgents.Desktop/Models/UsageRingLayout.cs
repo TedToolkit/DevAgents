@@ -23,7 +23,16 @@ internal sealed record UsageRingLayout(
             return new(false, null, null, null, null);
         }
 
-        var bucketWindows = SelectPrimaryBucketWindows(windows);
+        return FromBucketWindows(SelectPrimaryBucketWindows(windows));
+    }
+
+    public static UsageRingLayout FromBucketWindows(IReadOnlyList<UsageWindow> bucketWindows)
+    {
+        if (bucketWindows.Count == 0)
+        {
+            return new(false, null, null, null, null);
+        }
+
         if (bucketWindows.Count == 1)
         {
             var single = bucketWindows[0];

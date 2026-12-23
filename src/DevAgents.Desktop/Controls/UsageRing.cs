@@ -14,9 +14,15 @@ namespace DevAgents.Desktop.Controls;
 
 internal sealed class UsageRing : Control
 {
-    private const double SPLIT_HALF_GAP_DEGREES = 14.0;
+    private const double SPLIT_HALF_GAP_DEGREES = 10.0;
 
-    private const double SPLIT_ARC_SPAN_DEGREES = 180.0 - (SPLIT_HALF_GAP_DEGREES * 2.0);
+    private const double UPPER_START_DEGREES = 210.0 + SPLIT_HALF_GAP_DEGREES;
+
+    private const double UPPER_SPAN_DEGREES = 120.0 - (SPLIT_HALF_GAP_DEGREES * 2.0);
+
+    private const double LOWER_START_DEGREES = 210.0 - SPLIT_HALF_GAP_DEGREES;
+
+    private const double LOWER_SPAN_DEGREES = 240.0 - (SPLIT_HALF_GAP_DEGREES * 2.0);
 
     public static readonly StyledProperty<bool> IsSplitProperty =
         AvaloniaProperty.Register<UsageRing, bool>(nameof(IsSplit));
@@ -201,24 +207,22 @@ internal sealed class UsageRing : Control
             return;
         }
 
-        // Upper semicircle: 5-hour window (sweeps clockwise left-to-right across the top).
-        const double upperStart = 180.0 + SPLIT_HALF_GAP_DEGREES;
-        DrawArc(context, trackPen, center, radius, upperStart, SPLIT_ARC_SPAN_DEGREES);
+        // Upper 1/3 arc: 5-hour window (sweeps clockwise left-to-right across the top).
+        DrawArc(context, trackPen, center, radius, UPPER_START_DEGREES, UPPER_SPAN_DEGREES);
         if (IsConnected && PrimaryPercent is { } upperPercent && upperPercent > 0)
         {
             var clamped = Math.Clamp(upperPercent, 0, 100);
             var upperPen = new Pen(CreateFillBrush(clamped, IsExhausted, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
-            DrawArc(context, upperPen, center, radius, upperStart, SPLIT_ARC_SPAN_DEGREES * clamped / 100.0);
+            DrawArc(context, upperPen, center, radius, UPPER_START_DEGREES, UPPER_SPAN_DEGREES * clamped / 100.0);
         }
 
-        // Lower semicircle: weekly / secondary window (sweeps counter-clockwise left-to-right across the bottom).
-        const double lowerStart = 180.0 - SPLIT_HALF_GAP_DEGREES;
-        DrawArc(context, trackPen, center, radius, lowerStart, -SPLIT_ARC_SPAN_DEGREES);
+        // Lower 2/3 arc: weekly / secondary window (sweeps counter-clockwise left-to-right across the bottom).
+        DrawArc(context, trackPen, center, radius, LOWER_START_DEGREES, -LOWER_SPAN_DEGREES);
         if (IsConnected && SecondaryPercent is { } lowerPercent && lowerPercent > 0)
         {
             var clamped = Math.Clamp(lowerPercent, 0, 100);
             var lowerPen = new Pen(CreateFillBrush(clamped, IsExhausted, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
-            DrawArc(context, lowerPen, center, radius, lowerStart, -SPLIT_ARC_SPAN_DEGREES * clamped / 100.0);
+            DrawArc(context, lowerPen, center, radius, LOWER_START_DEGREES, -LOWER_SPAN_DEGREES * clamped / 100.0);
         }
     }
 

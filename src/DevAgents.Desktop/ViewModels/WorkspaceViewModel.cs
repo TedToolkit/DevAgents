@@ -171,12 +171,16 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsCheckingRuntime))]
     [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
     [NotifyPropertyChangedFor(nameof(CanRefreshCodex))]
+    [NotifyPropertyChangedFor(nameof(ShowRuntimeLoadingIndicator))]
+    [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
     public partial bool IsCheckingCodex { get; set; } = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCheckingRuntime))]
     [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
     [NotifyPropertyChangedFor(nameof(CanRefreshGemini))]
+    [NotifyPropertyChangedFor(nameof(ShowRuntimeLoadingIndicator))]
+    [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
     public partial bool IsCheckingGemini { get; set; } = true;
 
     public bool IsCheckingRuntime
@@ -234,6 +238,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConnectedRuntimeIndicators))]
+    [NotifyPropertyChangedFor(nameof(ShowRuntimeLoadingIndicator))]
+    [NotifyPropertyChangedFor(nameof(ShowRuntimeEmptyIndicator))]
     public partial IReadOnlyList<RuntimeStatusItem> RuntimeUsageIndicators { get; set; } = [];
 
     public bool HasConnectedRuntimeIndicators
@@ -241,6 +247,22 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         get
         {
             return RuntimeUsageIndicators.Count > 0;
+        }
+    }
+
+    public bool ShowRuntimeLoadingIndicator
+    {
+        get
+        {
+            return !HasConnectedRuntimeIndicators && IsCheckingRuntime;
+        }
+    }
+
+    public bool ShowRuntimeEmptyIndicator
+    {
+        get
+        {
+            return !HasConnectedRuntimeIndicators && !IsCheckingRuntime;
         }
     }
 
@@ -299,7 +321,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    public partial string UsageBarTooltip { get; set; } = Localization.StatusBar.QuotaNotChecked;
+    public partial string UsageBarTooltip { get; set; } = Localization.Agents.CheckingRuntime;
 
     [ObservableProperty]
     public partial string UsageStatus { get; set; } = Localization.Common.Unknown;
@@ -893,9 +915,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             ConnectedAiItems = BuildConnectedAiItems(snapshots, state.Preference);
             RuntimeUsageIndicators = BuildRuntimeIndicators(snapshots, state.Preference);
             UsagePopupSections = BuildUsagePopupSections(snapshots, state.Preference);
+            var fallbackTooltip = IsCheckingRuntime
+                ? Localization.Agents.CheckingRuntime
+                : Localization.StatusBar.NoConnectedRuntimes;
             UsageBarTooltip = RuntimeUsageIndicators.Count > 0
                 ? string.Join(Environment.NewLine + Environment.NewLine, RuntimeUsageIndicators.Select(item => item.Tooltip))
-                : Localization.StatusBar.NoConnectedRuntimes;
+                : fallbackTooltip;
             DispatchStatus = state.PreferenceError ?? state.DispatchDiagnostic ?? Localization.Agents.DispatchAvailable;
             CanRun = state.CanRunManually;
         }
@@ -1006,43 +1031,112 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             var kind = snapshot.Runtime;
             var name = FormatSnapshotName(snapshot, preference);
-            var layout = UsageRingLayout.FromWindows(snapshot.Usage.Windows);
-            var rows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
             var connectionLabel = FormatConnectionLabel(snapshot, kind);
             var observed = snapshot.Usage.ObservedAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture);
             var observedLabel = Localization.Agents.UsageObserved(snapshot.Usage.State.ToString(), observed ?? Localization.Common.Unknown);
-            var tooltipLines = new List<string>() { $"{name} · {connectionLabel}", };
-            foreach (var row in rows)
+            var buckets = snapshot.Usage.Windows
+                .GroupBy(window => window.Bucket, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(group => group.Key.Contains("gemini", StringComparison.OrdinalIgnoreCase)
+                    || group.Key.Contains("codex", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+
+            if (buckets.Length <= 1)
             {
-                tooltipLines.Add($"{row.Name} · {row.Percentage} · {row.Detail}");
+                var layout = UsageRingLayout.FromBucketWindows(snapshot.Usage.Windows);
+                var rows = snapshot.Usage.Windows.Select(FormatWindow).ToArray();
+                var tooltipLines = new List<string>() { $"{name} · {connectionLabel}", };
+                foreach (var row in rows)
+                {
+                    tooltipLines.Add($"{row.Name} · {row.Percentage} · {row.Detail}");
+                }
+
+                if (rows.Length == 0 && !string.IsNullOrWhiteSpace(snapshot.Diagnostic))
+                {
+                    tooltipLines.Add(snapshot.Diagnostic);
+                }
+
+                tooltipLines.Add(observedLabel);
+                items.Add(new(
+                    kind,
+                    name,
+                    connectionLabel,
+                    IsConnected: true,
+                    IsAvailableRuntime: true,
+                    IsStale: snapshot.Usage.State == ObservationState.Stale,
+                    IsExhausted: snapshot.Usage.OrdinaryUsageAllowed is false,
+                    IsSplit: layout.IsSplit,
+                    PrimaryPercent: layout.PrimaryPercent,
+                    SecondaryPercent: layout.SecondaryPercent,
+                    Tooltip: string.Join(Environment.NewLine, tooltipLines),
+                    ObservedLabel: observedLabel,
+                    Diagnostic: snapshot.Diagnostic,
+                    Windows: rows,
+                    CanSignIn: false,
+                    ProfileId: snapshot.ProfileId));
+                continue;
             }
 
-            if (rows.Length == 0 && !string.IsNullOrWhiteSpace(snapshot.Diagnostic))
+            foreach (var bucket in buckets)
             {
-                tooltipLines.Add(snapshot.Diagnostic);
-            }
+                var bucketWindows = bucket.ToArray();
+                var bucketTitle = FormatBucketTitle(bucket.Key, bucketWindows[0].Name, name);
+                var displayTitle = string.Equals(bucketTitle, name, StringComparison.OrdinalIgnoreCase)
+                    ? name
+                    : $"{name} · {bucketTitle}";
+                var iconRuntime = ResolveBucketBrandRuntime(kind, bucket.Key, bucketWindows[0].Name);
+                var layout = UsageRingLayout.FromBucketWindows(bucketWindows);
+                var rows = bucketWindows.Select(FormatWindow).ToArray();
+                var tooltipLines = new List<string>() { $"{displayTitle} · {connectionLabel}", };
+                foreach (var row in rows)
+                {
+                    tooltipLines.Add($"{row.Name} · {row.Percentage} · {row.Detail}");
+                }
 
-            tooltipLines.Add(observedLabel);
-            items.Add(new(
-                kind,
-                name,
-                connectionLabel,
-                IsConnected: true,
-                IsAvailableRuntime: true,
-                IsStale: snapshot.Usage.State == ObservationState.Stale,
-                IsExhausted: snapshot.Usage.OrdinaryUsageAllowed is false,
-                IsSplit: layout.IsSplit,
-                PrimaryPercent: layout.PrimaryPercent,
-                SecondaryPercent: layout.SecondaryPercent,
-                Tooltip: string.Join(Environment.NewLine, tooltipLines),
-                ObservedLabel: observedLabel,
-                Diagnostic: snapshot.Diagnostic,
-                Windows: rows,
-                CanSignIn: false,
-                ProfileId: snapshot.ProfileId));
+                tooltipLines.Add(observedLabel);
+                items.Add(new(
+                    iconRuntime,
+                    displayTitle,
+                    connectionLabel,
+                    IsConnected: true,
+                    IsAvailableRuntime: true,
+                    IsStale: snapshot.Usage.State == ObservationState.Stale,
+                    IsExhausted: snapshot.Usage.OrdinaryUsageAllowed is false,
+                    IsSplit: layout.IsSplit,
+                    PrimaryPercent: layout.PrimaryPercent,
+                    SecondaryPercent: layout.SecondaryPercent,
+                    Tooltip: string.Join(Environment.NewLine, tooltipLines),
+                    ObservedLabel: observedLabel,
+                    Diagnostic: snapshot.Diagnostic,
+                    Windows: rows,
+                    CanSignIn: false,
+                    ProfileId: snapshot.ProfileId));
+            }
         }
 
         return items;
+    }
+
+    private static RuntimeKind ResolveBucketBrandRuntime(
+        RuntimeKind fallback, string bucketKey, string firstWindowName)
+    {
+        var combined = $"{bucketKey} {firstWindowName}";
+        if (combined.Contains("claude", StringComparison.OrdinalIgnoreCase))
+        {
+            return RuntimeKind.ClaudeCode;
+        }
+
+        if (combined.Contains("codex", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("gpt", StringComparison.OrdinalIgnoreCase))
+        {
+            return RuntimeKind.Codex;
+        }
+
+        if (combined.Contains("gemini", StringComparison.OrdinalIgnoreCase))
+        {
+            return RuntimeKind.Gemini;
+        }
+
+        return fallback;
     }
 
     private static List<RuntimeUsagePopupSection> BuildUsagePopupSections(
@@ -1067,14 +1161,18 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
             foreach (var bucket in buckets)
             {
+                var firstWindowName = bucket.First().Name;
                 var title = buckets.Length == 1
                     ? runtimeName
-                    : FormatBucketTitle(bucket.Key, bucket.First().Name, runtimeName);
+                    : FormatBucketTitle(bucket.Key, firstWindowName, runtimeName);
+                var sectionRuntime = buckets.Length == 1
+                    ? snapshot.Runtime
+                    : ResolveBucketBrandRuntime(snapshot.Runtime, bucket.Key, firstWindowName);
                 var rows = bucket
                     .OrderByDescending(window => window.DurationMinutes ?? -1)
                     .Select(window => CreatePopupRow(window, now, isStale, isExhausted))
                     .ToArray();
-                sections.Add(new(snapshot.Runtime, title, rows, null));
+                sections.Add(new(sectionRuntime, title, rows, null));
             }
         }
 
