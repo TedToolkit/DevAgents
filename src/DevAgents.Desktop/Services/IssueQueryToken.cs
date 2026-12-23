@@ -50,6 +50,14 @@ internal sealed record IssueQueryToken(string Raw, int Start)
         }
     }
 
+    public bool IsAnyValue
+    {
+        get
+        {
+            return Value == "*" && FieldValues() is [("*", false),];
+        }
+    }
+
     public IReadOnlyList<(string Value, bool Quoted)> FieldValues()
     {
         var separator = FindSeparator(out _);

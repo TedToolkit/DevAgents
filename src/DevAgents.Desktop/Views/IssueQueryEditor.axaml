@@ -54,7 +54,7 @@
                                 <Border Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center"
                                         IsVisible="{Binding Option.Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                         Background="{Binding Option.Color, Converter={StaticResource IssueLabelBrush}}" />
-                                <TextBlock Text="{Binding Option.Value}" />
+                                <TextBlock Text="{Binding Option.SuggestionValue}" />
                             </StackPanel>
                         </Button>
                     </DataTemplate>

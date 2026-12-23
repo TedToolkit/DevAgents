@@ -18,10 +18,11 @@ internal static class IssueQuery
 
     private static readonly IssueQueryOption[] _commonOptions =
     [
-        new("author", "@me"), new("assignee", "@me"), new("assignee", "*"), new("no", "assignee"), new("no", "label"),
-        new("no", "milestone"), new("no", "type"), new("sort", "created-desc"), new("sort", "created-asc"),
+        new("author", "@me"), new("assignee", "@me"), new("sort", "created-desc"), new("sort", "created-asc"),
         new("sort", "updated-desc"), new("sort", "updated-asc"),
     ];
+
+    private static readonly string[] _presenceQualifiers = ["author", "assignee", "label", "milestone", "type",];
 
     public static IEnumerable<IssueQueryToken> Tokenize(string query)
     {
@@ -102,6 +103,11 @@ internal static class IssueQuery
         return GetFieldName(qualifier) is not null;
     }
 
+    public static bool SupportsPresence(string qualifier)
+    {
+        return _presenceQualifiers.Contains(qualifier.TrimStart('-'), StringComparer.OrdinalIgnoreCase) || IsFieldQualifier(qualifier);
+    }
+
     public static string? GetFieldName(string qualifier)
     {
         var name = qualifier.TrimStart('-');
@@ -133,6 +139,11 @@ internal static class IssueQuery
         var issues = observation?.Issues.Select(item => item.Issue).Where(issue => issue.IsOpen).ToArray() ?? Array.Empty<NativeIssue>();
         var choices = observation?.Choices;
         var options = new List<IssueQueryOption>(_commonOptions);
+        foreach (var qualifier in _presenceQualifiers)
+        {
+            AddPresenceOptions(options, qualifier);
+        }
+
         options.AddRange(issues.Select(issue => issue.Author?.Login).OfType<string>()
             .Select(value => new IssueQueryOption("author", value)));
         options.AddRange((choices?.Assignees ?? []).Concat(issues.SelectMany(issue => issue.Assignees))
@@ -144,12 +155,23 @@ internal static class IssueQuery
         options.AddRange(issues.Where(issue => !string.IsNullOrEmpty(issue.IssueType))
             .Select(issue => new IssueQueryOption("type", issue.IssueType!, IssueLabelBrushConverter.TypeColor(issue))));
         var fields = issues.SelectMany(issue => issue.Fields ?? []).ToArray();
-        options.AddRange(fields.Select(field => new IssueQueryOption(FieldQualifier(field.Name), field.Value, field.Color)));
-        options.AddRange(fields.Select(field => new IssueQueryOption("no", FieldQualifier(field.Name))));
+        options.AddRange(fields.Where(field => !string.IsNullOrWhiteSpace(field.Value))
+            .Select(field => new IssueQueryOption(FieldQualifier(field.Name), field.Value, field.Color)));
+        foreach (var qualifier in fields.Select(field => FieldQualifier(field.Name)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            AddPresenceOptions(options, qualifier);
+        }
+
         AddDateOptions(options, "created", issues.Select(issue => issue.CreatedAt).OfType<DateTimeOffset>());
         AddDateOptions(options, "updated", issues.Select(issue => issue.UpdatedAt));
         return options.DistinctBy(option => option.Term, StringComparer.OrdinalIgnoreCase)
             .OrderBy(option => option.Value, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private static void AddPresenceOptions(List<IssueQueryOption> options, string qualifier)
+    {
+        options.Add(new(qualifier, "*", DisplayOverride: Localization.Issues.AnyValue, IsAny: true));
+        options.Add(new("no", qualifier, DisplayOverride: Localization.Issues.NoneValue));
     }
 
     private static void AddDateOptions(List<IssueQueryOption> options, string qualifier, IEnumerable<DateTimeOffset> timestamps)
@@ -208,7 +230,7 @@ internal static class IssueQuery
             .Select(token =>
             {
                 var option = options.FirstOrDefault(item => MatchesOption(token, item));
-                return new IssueQueryChip(token, option?.Color, option?.DisplayOverride, option?.FullName);
+                return new IssueQueryChip(token, option?.Color, option?.SuggestionValue, option?.FullName);
             }).ToArray();
     }
 
@@ -289,20 +311,41 @@ internal static class IssueQuery
         {
             var values = token.FieldValues();
             return values.Count == 1 && string.Equals(values[0].Value, option.Value, StringComparison.OrdinalIgnoreCase)
-                && (option.Value != "*" || values[0].Quoted);
+                && (option.Value != "*" || option.IsAny != values[0].Quoted);
         }
 
-        return string.Equals(token.Value, option.Value, StringComparison.OrdinalIgnoreCase);
+        if (option.Qualifier == "no" && SupportsPresence(option.Value))
+        {
+            return SameQualifier(token.Value, option.Value);
+        }
+
+        return string.Equals(token.Value, option.Value, StringComparison.OrdinalIgnoreCase)
+            && (option.Value != "*" || option.IsAny == token.IsAnyValue);
     }
 
     public static string Set(string query, IssueQueryOption option)
     {
         var tokens = Tokenize(query);
+        var target = option.Qualifier == "no" ? option.Value : option.Qualifier;
+        var supportsPresence = SupportsPresence(target);
+        var presence = option.IsAny || option.Qualifier == "no";
         var singleValue = option.Qualifier is "author" or "milestone" or "type" or "project" || IsTimeQualifier(option.Qualifier)
             || IsFieldQualifier(option.Qualifier);
         query = string.Join(' ', tokens.Where(token =>
-            !SameQualifier(token.Qualifier, option.Qualifier)
-            || (!singleValue && token.Value.Length > 0)).Select(token => token.Raw));
+        {
+            if (supportsPresence && token.Qualifier.TrimStart('-').Equals("no", StringComparison.OrdinalIgnoreCase)
+                && SameQualifier(token.Value, target))
+            {
+                return false;
+            }
+
+            if (supportsPresence && SameQualifier(token.Qualifier, target) && (presence || token.IsAnyValue))
+            {
+                return false;
+            }
+
+            return !SameQualifier(token.Qualifier, option.Qualifier) || (!singleValue && token.Value.Length > 0);
+        }).Select(token => token.Raw));
 
         return query.Length == 0 ? option.Term + " " : query.TrimEnd() + " " + option.Term + " ";
     }
@@ -336,6 +379,10 @@ internal static class IssueQuery
         else if (qualifier.Equals("no", StringComparison.OrdinalIgnoreCase) && GetFieldName(value) is { } field)
         {
             value = FieldQualifier(field);
+        }
+        else if (SupportsPresence(qualifier) && value == "*" && !token.IsAnyValue)
+        {
+            value = "\"*\"";
         }
 
         return (qualifier.ToUpperInvariant(), value.ToUpperInvariant());

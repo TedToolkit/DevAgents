@@ -342,6 +342,8 @@
     "DateApply": "Applica",
     "FilterSearch": "Cerca valori",
     "NoFilterValues": "Nessun valore corrispondente",
+    "AnyValue": "Qualsiasi",
+    "NoneValue": "Non impostato",
     "RemoveFilter": "Rimuovi filtro",
     "ClearSearch": "Cancella ricerca",
     "SelectionCount": "{{count}} selezionati",

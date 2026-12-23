@@ -216,9 +216,17 @@ internal sealed partial class IssueQueryEditor : UserControl
 
         var options = model.IssueQueryOptions.Where(option => qualifier switch
         {
-            "field" => IssueQuery.IsFieldQualifier(option.Qualifier),
-            _ => option.Qualifier == qualifier,
-        }).OrderBy(option => option.DisplayValue, StringComparer.OrdinalIgnoreCase).ToArray();
+            "field" => IssueQuery.IsFieldQualifier(option.Qualifier)
+                || (option.Qualifier == "no" && IssueQuery.IsFieldQualifier(option.Value)),
+            _ => option.Qualifier == qualifier || (option.Qualifier == "no" && option.Value == qualifier),
+        }).OrderBy(option => IssueQuery.GetFieldName(option.Qualifier == "no" ? option.Value : option.Qualifier),
+            StringComparer.OrdinalIgnoreCase).ThenBy(option => option switch
+            {
+                { IsAny: true, } => 0,
+                { Qualifier: "no", } => 1,
+                _ => 2,
+            })
+            .ThenBy(option => option.DisplayValue, StringComparer.OrdinalIgnoreCase).ToArray();
         var input = new TextBox() { PlaceholderText = Localization.Issues.FilterSearch, };
         var list = new ListBox()
         {

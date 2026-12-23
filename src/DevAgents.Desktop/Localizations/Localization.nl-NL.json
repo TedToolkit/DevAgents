@@ -342,6 +342,8 @@
     "DateApply": "Toepassen",
     "FilterSearch": "Waarden zoeken",
     "NoFilterValues": "Geen overeenkomende waarden",
+    "AnyValue": "Willekeurig",
+    "NoneValue": "Niet ingesteld",
     "RemoveFilter": "Filter verwijderen",
     "ClearSearch": "Zoekopdracht wissen",
     "SelectionCount": "{{count}} geselecteerd",

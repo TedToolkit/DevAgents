@@ -8,7 +8,7 @@
 namespace DevAgents.Desktop.Services;
 
 internal sealed record IssueQueryOption(string Qualifier, string Value, string? Color = null, string? DisplayOverride = null,
-    string? FullName = null)
+    string? FullName = null, bool IsAny = false)
 {
     public string Prefix
     {
@@ -29,7 +29,7 @@ internal sealed record IssueQueryOption(string Qualifier, string Value, string? 
     {
         get
         {
-            var name = IssueQuery.GetFieldName(Qualifier) ?? Qualifier switch
+            var name = IssueQuery.GetFieldName(Qualifier == "no" ? Value : Qualifier) ?? Qualifier switch
             {
                 "created" => Localization.Issues.Created,
                 "updated" => Localization.Issues.Updated,
@@ -37,6 +37,14 @@ internal sealed record IssueQueryOption(string Qualifier, string Value, string? 
             };
             var value = DisplayOverride ?? Value;
             return name is null ? value : name + ": " + value;
+        }
+    }
+
+    public string SuggestionValue
+    {
+        get
+        {
+            return Qualifier.TrimStart('-') == "no" ? Value : DisplayOverride ?? Value;
         }
     }
 
@@ -60,7 +68,7 @@ internal sealed record IssueQueryOption(string Qualifier, string Value, string? 
     {
         get
         {
-            return Prefix + IssueQueryToken.Quote(Value, IssueQuery.IsFieldQualifier(Qualifier));
+            return Prefix + (IsAny ? "*" : IssueQueryToken.Quote(Value, IssueQuery.IsFieldQualifier(Qualifier) || Value == "*"));
         }
     }
 }

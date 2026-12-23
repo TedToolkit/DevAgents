@@ -342,6 +342,8 @@
     "DateApply": "適用",
     "FilterSearch": "値を検索",
     "NoFilterValues": "一致する値がありません",
+    "AnyValue": "任意",
+    "NoneValue": "未設定",
     "RemoveFilter": "フィルターを削除",
     "ClearSearch": "検索をクリア",
     "SelectionCount": "{{count}} 件選択中",

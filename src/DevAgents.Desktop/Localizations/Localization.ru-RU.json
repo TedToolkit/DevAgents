@@ -342,6 +342,8 @@
     "DateApply": "Применить",
     "FilterSearch": "Поиск значений",
     "NoFilterValues": "Нет подходящих значений",
+    "AnyValue": "Любое",
+    "NoneValue": "Не задано",
     "RemoveFilter": "Удалить фильтр",
     "ClearSearch": "Очистить поиск",
     "SelectionCount": "Выбрано {{count}}",

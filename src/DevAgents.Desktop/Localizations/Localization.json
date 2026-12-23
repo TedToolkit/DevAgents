@@ -342,6 +342,8 @@
     "DateApply": "Apply",
     "FilterSearch": "Search values",
     "NoFilterValues": "No matching values",
+    "AnyValue": "Any",
+    "NoneValue": "None",
     "RemoveFilter": "Remove filter",
     "ClearSearch": "Clear search",
     "SelectionCount": "{{count}} selected",

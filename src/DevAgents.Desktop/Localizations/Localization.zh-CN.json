@@ -342,6 +342,8 @@
     "DateApply": "应用",
     "FilterSearch": "搜索选项",
     "NoFilterValues": "没有匹配的选项",
+    "AnyValue": "任意",
+    "NoneValue": "未设置",
     "RemoveFilter": "移除筛选条件",
     "ClearSearch": "清空搜索",
     "SelectionCount": "已选择 {{count}} 项",
