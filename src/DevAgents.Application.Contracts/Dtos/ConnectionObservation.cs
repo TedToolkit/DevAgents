@@ -11,6 +11,8 @@ public sealed record ConnectionObservation(ProviderConnection Connection, bool C
 {
     public ConnectionAccountProfile? Profile { get; init; }
 
+    public Guid CredentialGeneration { get; init; }
+
     public string AccountHandle
     {
         get

@@ -33,6 +33,26 @@ internal sealed class WorkspaceOpeningTests
     }
 
     [Test]
+    public async Task ClosedCatalogRetainsFreshEligibleIssuesUntilInheritedRefreshIsDueAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var root = fixture.Service.State.Root!;
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        using var cache = new DevAgents.Infrastructure.Workspaces.WorkspaceCacheStore(Path.Combine(fixture.Root, "cache"));
+        using var service = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache);
+        await service.OpenAsync(root, CancellationToken.None).ConfigureAwait(false);
+        await service.RefreshDueAsync(CancellationToken.None).ConfigureAwait(false);
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        var reads = fixture.Reads;
+        var preview = await service.SynchronizeCatalogAsync(root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.Reads).IsEqualTo(reads);
+        await Assert.That(preview.Projects.Single().Project.Issues.State).IsEqualTo(IssueSyncState.Fresh);
+        await Assert.That(preview.Projects.Single().Project.Issues.Issues.Single().IsCandidate).IsTrue();
+    }
+
+    [Test]
     public async Task WorkspaceNameAndInheritedSettingsSurviveReopeningAsync()
     {
         using var fixture = new WorkspaceFixture();

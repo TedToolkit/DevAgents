@@ -19,11 +19,11 @@ public sealed partial class WorkspaceService
     public async Task<WorkspaceCatalogPreview> SynchronizeCatalogAsync(string root, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _catalogLifetime.Token);
-        cancellationToken = lifetime.Token;
         var acquired = false;
         try
         {
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _catalogLifetime.Token);
+            cancellationToken = lifetime.Token;
             await _catalogSyncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             acquired = true;
             root = await git.ResolveWorkspaceRootAsync(WorkspacePaths.Resolve(Path.GetFullPath(root), "."), cancellationToken)
@@ -47,9 +47,9 @@ public sealed partial class WorkspaceService
                 await catalog.CloseAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
-        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested || _catalogLifetime.IsCancellationRequested)
         {
-            throw new OperationCanceledException(cancellationToken);
+            throw new OperationCanceledException(cancellationToken.IsCancellationRequested ? cancellationToken : new(true));
         }
         finally
         {
@@ -59,7 +59,7 @@ public sealed partial class WorkspaceService
                 {
                     _catalogSyncGate.Release();
                 }
-                catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+                catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested || _catalogLifetime.IsCancellationRequested)
                 {
                     // Disposing the service cancels any outstanding catalog projection.
                 }
