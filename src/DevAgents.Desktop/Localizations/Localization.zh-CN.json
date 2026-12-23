@@ -215,7 +215,7 @@
     "CodexSetupTitle": "Codex 配置说明",
     "CodexSetupSteps": "1. 安装官方 Codex 应用或 CLI 并使用 ChatGPT 订阅账号登录。\n2. DevAgents 会自动检测本地 Codex（含 Windows Store 安装）。\n3. 可选：设置环境变量 DEVAGENTS_CODEX_EXECUTABLE 指定路径后点击刷新。",
     "GeminiSetupTitle": "Gemini (Antigravity CLI) 配置说明",
-    "GeminiSetupSteps": "1. 安装 Antigravity CLI (agy)：\n   Windows PowerShell：irm https://antigravity.google/cli/install.ps1 | iex\n   macOS / Linux：curl -fsSL https://antigravity.google/cli/install.sh | bash\n2. Google 登录：安装后会自动共享 Antigravity App 的登录态，也可在终端运行 \u0007gy login。\n3. 可选：同样兼容 @google/gemini-cli，或通过 DEVAGENTS_GEMINI_EXECUTABLE 指定路径后点击刷新。",
+    "GeminiSetupSteps": "1. 安装 Antigravity CLI (agy)：\n   Windows PowerShell：irm https://antigravity.google/cli/install.ps1 | iex\n   macOS / Linux：curl -fsSL https://antigravity.google/cli/install.sh | bash\n2. Google 登录：安装后会自动共享 Antigravity App 的登录态，也可在终端运行 agy login。\n3. 可选：同样兼容 @google/gemini-cli，或通过 DEVAGENTS_GEMINI_EXECUTABLE 指定路径后点击刷新。",
     "ClaudeSetupTitle": "Claude Code 配置说明",
     "ClaudeSetupSteps": "Claude Code 运行时接入计划在后续版本提供。",
     "ConnectAi": "连接 AI",
@@ -244,7 +244,12 @@
     "SetupGuide": "配置教程",
     "GuideGeminiStep1Body": "在终端执行下方官方安装命令（无需 Node.js）。DevAgents 同时也兼容 @google/gemini-cli。",
     "GuideGeminiStep3Title": "验证并刷新",
-    "GuideCodexStep2Title": "使用 ChatGPT 订阅账号登录"
+    "GuideCodexStep2Title": "使用 ChatGPT 订阅账号登录",
+    "CopiedShort": "已复制",
+    "CopyCommand": "复制",
+    "ConnectGeminiStep1": "1. 安装 Antigravity CLI (agy)",
+    "ConnectCodexHint": "点击下方连接并在浏览器中登录 ChatGPT 订阅；如尚未安装 Codex CLI，可运行：",
+    "ConnectGeminiStep2": "2. 登录 Google 账号，或直接点击下方连接"
   },
   "EngineeringTools": {
     "Tab": "工程工具",

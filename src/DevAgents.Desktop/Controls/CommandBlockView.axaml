@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Controls.CommandBlockView">
+    <Border Classes="codeBlock">
+        <Grid RowDefinitions="Auto,Auto">
+            <Border Classes="codeBlockHeader">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Label, RelativeSource={RelativeSource AncestorType=controls:CommandBlockView}}"
+                               Classes="muted" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button x:Name="CopyButton" Grid.Column="1" Classes="breadcrumb" Padding="6,2" Click="CopyClicked">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <icons:MaterialIcon x:Name="CopyIcon" Kind="ContentCopy" Width="13" Height="13" VerticalAlignment="Center" />
+                            <TextBlock x:Name="CopyLabel" Text="{DynamicResource Loc.Agents.CopyCommand}"
+                                       FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Border>
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="11,8">
+                <SelectableTextBlock Text="{Binding Command, RelativeSource={RelativeSource AncestorType=controls:CommandBlockView}}"
+                                     FontFamily="Cascadia Mono, Consolas, Courier New, monospace" FontSize="12.5" VerticalAlignment="Center" />
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>

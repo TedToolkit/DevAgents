@@ -16,13 +16,6 @@
             <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
             <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
-        <Style Selector="Border.commandBox">
-            <Setter Property="Background" Value="{DynamicResource PrototypeInsetBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="12,8" />
-        </Style>
         <Style Selector="Button.guideTab">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
@@ -94,6 +87,7 @@
                             <StackPanel Grid.Column="1" Spacing="8">
                                 <TextBlock Text="{DynamicResource Loc.Agents.GuideCodexStep1Title}" FontSize="15" FontWeight="SemiBold" />
                                 <TextBlock Text="{DynamicResource Loc.Agents.GuideCodexStep1Body}" Classes="muted" TextWrapping="Wrap" />
+                                <controls:CommandBlockView Label="Terminal" Command="npm install -g @openai/codex" />
                                 <Button Classes="breadcrumb" HorizontalAlignment="Left" Tag="https://developers.openai.com/codex" Click="OpenDocsClicked">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                         <TextBlock Text="{DynamicResource Loc.Agents.OpenDocs}" />
@@ -124,16 +118,7 @@
                             <StackPanel Grid.Column="1" Spacing="8">
                                 <TextBlock Text="{DynamicResource Loc.Agents.GuideCodexStep3Title}" FontSize="15" FontWeight="SemiBold" />
                                 <TextBlock Text="{DynamicResource Loc.Agents.GuideCodexStep3Body}" Classes="muted" TextWrapping="Wrap" />
-                                <Border Classes="commandBox">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <SelectableTextBlock Text="DEVAGENTS_CODEX_EXECUTABLE" FontFamily="Consolas, Courier New, monospace"
-                                                             FontSize="13" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Classes="breadcrumb" Tag="DEVAGENTS_CODEX_EXECUTABLE" Click="CopyCommandClicked"
-                                                ToolTip.Tip="{DynamicResource Loc.Connection.CopyCode}">
-                                            <icons:MaterialIcon Kind="ContentCopy" Width="16" Height="16" />
-                                        </Button>
-                                    </Grid>
-                                </Border>
+                                <controls:CommandBlockView Label="Environment Variable" Command="DEVAGENTS_CODEX_EXECUTABLE" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -150,32 +135,8 @@
                             <StackPanel Grid.Column="1" Spacing="8">
                                 <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep1Title}" FontSize="15" FontWeight="SemiBold" />
                                 <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep1Body}" Classes="muted" TextWrapping="Wrap" />
-                                <TextBlock Text="Windows (PowerShell)" FontSize="12" FontWeight="SemiBold" />
-                                <Border Classes="commandBox">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <SelectableTextBlock Text="irm https://antigravity.google/cli/install.ps1 | iex"
-                                                             FontFamily="Consolas, Courier New, monospace" FontSize="13" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Classes="breadcrumb"
-                                                Tag="irm https://antigravity.google/cli/install.ps1 | iex"
-                                                Click="CopyCommandClicked"
-                                                ToolTip.Tip="{DynamicResource Loc.Connection.CopyCode}">
-                                            <icons:MaterialIcon Kind="ContentCopy" Width="16" Height="16" />
-                                        </Button>
-                                    </Grid>
-                                </Border>
-                                <TextBlock Text="macOS / Linux" FontSize="12" FontWeight="SemiBold" />
-                                <Border Classes="commandBox">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <SelectableTextBlock Text="curl -fsSL https://antigravity.google/cli/install.sh | bash"
-                                                             FontFamily="Consolas, Courier New, monospace" FontSize="13" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Classes="breadcrumb"
-                                                Tag="curl -fsSL https://antigravity.google/cli/install.sh | bash"
-                                                Click="CopyCommandClicked"
-                                                ToolTip.Tip="{DynamicResource Loc.Connection.CopyCode}">
-                                            <icons:MaterialIcon Kind="ContentCopy" Width="16" Height="16" />
-                                        </Button>
-                                    </Grid>
-                                </Border>
+                                <controls:CommandBlockView Label="Windows · PowerShell" Command="irm https://antigravity.google/cli/install.ps1 | iex" />
+                                <controls:CommandBlockView Label="macOS / Linux · bash" Command="curl -fsSL https://antigravity.google/cli/install.sh | bash" />
                                 <Button Classes="breadcrumb" HorizontalAlignment="Left" Tag="https://antigravity.google/docs/cli/reference" Click="OpenDocsClicked">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                         <TextBlock Text="{DynamicResource Loc.Agents.OpenDocs}" />
@@ -194,16 +155,7 @@
                             <StackPanel Grid.Column="1" Spacing="8">
                                 <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep2Title}" FontSize="15" FontWeight="SemiBold" />
                                 <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep2Body}" Classes="muted" TextWrapping="Wrap" />
-                                <Border Classes="commandBox">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <SelectableTextBlock Text="agy login" FontFamily="Consolas, Courier New, monospace"
-                                                             FontSize="13" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Classes="breadcrumb" Tag="agy login" Click="CopyCommandClicked"
-                                                ToolTip.Tip="{DynamicResource Loc.Connection.CopyCode}">
-                                            <icons:MaterialIcon Kind="ContentCopy" Width="16" Height="16" />
-                                        </Button>
-                                    </Grid>
-                                </Border>
+                                <controls:CommandBlockView Label="Terminal" Command="agy login" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -216,16 +168,7 @@
                             <StackPanel Grid.Column="1" Spacing="8">
                                 <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep3Title}" FontSize="15" FontWeight="SemiBold" />
                                 <TextBlock Text="{DynamicResource Loc.Agents.GuideGeminiStep3Body}" Classes="muted" TextWrapping="Wrap" />
-                                <Border Classes="commandBox">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <SelectableTextBlock Text="agy usage --json" FontFamily="Consolas, Courier New, monospace"
-                                                             FontSize="13" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Classes="breadcrumb" Tag="agy usage --json" Click="CopyCommandClicked"
-                                                ToolTip.Tip="{DynamicResource Loc.Connection.CopyCode}">
-                                            <icons:MaterialIcon Kind="ContentCopy" Width="16" Height="16" />
-                                        </Button>
-                                    </Grid>
-                                </Border>
+                                <controls:CommandBlockView Label="Terminal" Command="agy usage --json" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -246,12 +189,7 @@
         <!-- Footer -->
         <Border Grid.Row="3" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="0,1,0,0"
                 Background="{DynamicResource PrototypePanelBrush}" Padding="20,12">
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock x:Name="CopiedStatusText" Text="{DynamicResource Loc.Agents.Copied}"
-                           Foreground="{DynamicResource PrototypeConnectionSuccessBrush}"
-                           FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="False" />
-                <Button Grid.Column="1" Classes="primary" Content="{DynamicResource Loc.Common.Close}" Click="CloseClicked" />
-            </Grid>
+            <Button HorizontalAlignment="Right" Classes="primary" Content="{DynamicResource Loc.Common.Close}" Click="CloseClicked" />
         </Border>
     </Grid>
 </Window>

@@ -24,6 +24,12 @@ internal sealed partial class RuntimeSettingsView : UserControl
     public RuntimeSettingsView()
     {
         InitializeComponent();
+        if (!OperatingSystem.IsWindows())
+        {
+            GeminiQuickInstallBlock.Label = "macOS / Linux";
+            GeminiQuickInstallBlock.Command = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
+        }
+
         SelectGeneral();
     }
 

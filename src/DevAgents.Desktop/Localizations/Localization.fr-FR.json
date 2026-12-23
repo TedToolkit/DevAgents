@@ -215,7 +215,7 @@
     "CodexSetupTitle": "Configuration Codex",
     "CodexSetupSteps": "1. Install the official Codex app or CLI and sign in with your ChatGPT subscription.\n2. DevAgents automatically detects Codex (including Windows Store installs).\n3. Optional: set DEVAGENTS_CODEX_EXECUTABLE to a custom codex binary path, then click Refresh.",
     "GeminiSetupTitle": "Configuration Gemini (Antigravity CLI)",
-    "GeminiSetupSteps": "1. Install Antigravity CLI (agy):\n   Windows PowerShell: irm https://antigravity.google/cli/install.ps1 | iex\n   macOS / Linux: curl -fsSL https://antigravity.google/cli/install.sh | bash\n2. Sign in with Google: agy shares your Antigravity App login automatically, or run \u0007gy login in a terminal.\n3. Optional: @google/gemini-cli is also supported, or set DEVAGENTS_GEMINI_EXECUTABLE, then click Refresh.",
+    "GeminiSetupSteps": "1. Install Antigravity CLI (agy):\n   Windows PowerShell: irm https://antigravity.google/cli/install.ps1 | iex\n   macOS / Linux: curl -fsSL https://antigravity.google/cli/install.sh | bash\n2. Sign in with Google: agy shares your Antigravity App login automatically, or run agy login in a terminal.\n3. Optional: @google/gemini-cli is also supported, or set DEVAGENTS_GEMINI_EXECUTABLE, then click Refresh.",
     "ClaudeSetupTitle": "Configuration Claude Code",
     "ClaudeSetupSteps": "Claude Code runtime integration is planned for a future update. Stay tuned.",
     "ConnectAi": "Connecter une IA",
@@ -244,7 +244,12 @@
     "SetupGuide": "Setup guide",
     "GuideGeminiStep1Body": "Run the official installer below (no Node.js required). DevAgents also supports @google/gemini-cli.",
     "GuideGeminiStep3Title": "Verify & Refresh",
-    "GuideCodexStep2Title": "Sign in with ChatGPT subscription"
+    "GuideCodexStep2Title": "Sign in with ChatGPT subscription",
+    "CopiedShort": "Copied",
+    "CopyCommand": "Copy",
+    "ConnectGeminiStep1": "1. Install Antigravity CLI (agy)",
+    "ConnectCodexHint": "Sign in with your ChatGPT subscription in the browser. If Codex CLI is not installed yet:",
+    "ConnectGeminiStep2": "2. Sign in with Google, or click Connect below"
   },
   "EngineeringTools": {
     "Tab": "Outils d'ingénierie",

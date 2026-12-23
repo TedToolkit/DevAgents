@@ -8,7 +8,6 @@
 using System.Runtime.InteropServices;
 
 using Avalonia.Controls;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -64,26 +63,6 @@ internal sealed partial class RuntimeSetupGuideWindow : Window
     private void CloseClicked(object? sender, RoutedEventArgs args)
     {
         Close();
-    }
-
-    private async void CopyCommandClicked(object? sender, RoutedEventArgs args)
-    {
-        if (sender is not Button { Tag: string text, } || Clipboard is not { } clipboard)
-        {
-            return;
-        }
-
-        try
-        {
-            await clipboard.SetTextAsync(text).ConfigureAwait(true);
-            CopiedStatusText.IsVisible = true;
-            await Task.Delay(1800).ConfigureAwait(true);
-            CopiedStatusText.IsVisible = false;
-        }
-        catch (Exception exception) when (exception is ExternalException or InvalidOperationException or NotSupportedException)
-        {
-            // SelectableTextBlock remains available for manual copy.
-        }
     }
 
     private async void OpenDocsClicked(object? sender, RoutedEventArgs args)
