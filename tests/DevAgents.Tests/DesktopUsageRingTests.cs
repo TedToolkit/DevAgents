@@ -342,6 +342,35 @@ internal sealed class DesktopUsageRingTests
         await Assert.That(missingPopup[0].CanReconnect).IsFalse();
         await Assert.That(missingPopup[0].ShowOpenSettingsAction).IsTrue();
 
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
+        {
+            foreach (var state in Enum.GetValues<UsageIndicatorState>())
+            {
+                foreach (var split in _splitModes)
+                {
+                    var ring = new UsageRing()
+                    {
+                        Width = 22,
+                        Height = 22,
+                        IsConnected = state != UsageIndicatorState.Unavailable,
+                        IsSplit = split,
+                        PrimaryPercent = 0,
+                        SecondaryPercent = split ? 40 : null,
+                        State = state,
+                    };
+                    ring.Measure(new Size(22, 22));
+                    ring.Arrange(new Rect(0, 0, 22, 22));
+                }
+            }
+
+            return Task.FromResult(true);
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task MultiPoolGeminiEvaluatesAndDisplaysPerPoolStatusIndependentlyAsync()
+    {
+        var now = RuntimeFixture.ObservedAt;
         var geminiMultiPoolCredits = new RuntimeSnapshot(
             RuntimeKind.Gemini,
             RuntimeConnection.Connected,
@@ -417,30 +446,6 @@ internal sealed class DesktopUsageRingTests
         await Assert.That(geminiHealthyPopup[0].HasStatusBadge).IsFalse();
         await Assert.That(geminiHealthyPopup[0].Groups[0].HasStatusBadge).IsFalse();
         await Assert.That(geminiHealthyPopup[0].Groups[1].HasStatusBadge).IsFalse();
-
-        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
-        {
-            foreach (var state in Enum.GetValues<UsageIndicatorState>())
-            {
-                foreach (var split in _splitModes)
-                {
-                    var ring = new UsageRing()
-                    {
-                        Width = 22,
-                        Height = 22,
-                        IsConnected = state != UsageIndicatorState.Unavailable,
-                        IsSplit = split,
-                        PrimaryPercent = 0,
-                        SecondaryPercent = split ? 40 : null,
-                        State = state,
-                    };
-                    ring.Measure(new Size(22, 22));
-                    ring.Arrange(new Rect(0, 0, 22, 22));
-                }
-            }
-
-            return Task.FromResult(true);
-        }, CancellationToken.None).ConfigureAwait(false);
     }
 
     private sealed class StubPassenger : IEngineeringToolLocator

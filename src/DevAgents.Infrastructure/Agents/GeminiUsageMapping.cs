@@ -49,7 +49,7 @@ internal static class GeminiUsageMapping
     public static bool IsAgyMeteredProviderConfigured(string configDirectory)
     {
         return TryReadJsonFile(
-            Path.Combine(configDirectory, "antigravity-cli", "settings.json"),
+            AgySettingsPath(configDirectory),
             root => string.Equals(ReadString(root, "modelProvider"), "gemini", StringComparison.OrdinalIgnoreCase),
             false);
     }
@@ -57,9 +57,14 @@ internal static class GeminiUsageMapping
     public static bool IsAgyG1CreditsEnabled(string configDirectory)
     {
         return TryReadJsonFile(
-            Path.Combine(configDirectory, "antigravity-cli", "settings.json"),
+            AgySettingsPath(configDirectory),
             root => TryProperty(root, "useG1Credits", out var prop) && prop.ValueKind == JsonValueKind.True,
             false);
+    }
+
+    private static string AgySettingsPath(string configDirectory)
+    {
+        return Path.Combine(configDirectory, "antigravity-cli", "settings.json");
     }
 
     public static RuntimeCredits? MapAgyCredits(string stdout, bool? overageEnabled = null)
@@ -477,26 +482,25 @@ internal static class GeminiUsageMapping
         decimal? balance = TryFirstDecimal(obj, out var parsedBalance, "remaining_credits", "remainingCredits", "balance")
             ? parsedBalance
             : null;
-        var hasUnlimitedProp = TryAnyProperty(obj, ["unlimited", "isUnlimited",], out var ulProp)
-            && ulProp.ValueKind is JsonValueKind.True or JsonValueKind.False;
-        var isUnlimited = hasUnlimitedProp && ulProp.GetBoolean();
-        var hasCreditsProp = TryAnyProperty(obj, ["hasCredits", "has_credits",], out var hcProp)
-            && hcProp.ValueKind is JsonValueKind.True or JsonValueKind.False;
-        var hasCreditsFlag = hasCreditsProp && hcProp.GetBoolean();
-
-        if (balance is null && !hasUnlimitedProp && !hasCreditsProp)
+        var unlimitedFlag = TryFirstBool(obj, ["unlimited", "isUnlimited",]);
+        var hasCreditsFlag = TryFirstBool(obj, ["hasCredits", "has_credits",]);
+        if (balance is null && unlimitedFlag is null && hasCreditsFlag is null)
         {
             return null;
         }
 
-        bool? parsedOverage = TryAnyProperty(obj, ["overage_enabled", "overageEnabled",], out var ovProp)
-            && ovProp.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? ovProp.GetBoolean()
-            : null;
-
-        var effectiveHasCredits = isUnlimited || (balance is { } b ? b > 0m : hasCreditsFlag);
-        var effectiveOverage = parsedOverage ?? defaultOverageEnabled;
+        var isUnlimited = unlimitedFlag is true;
+        var effectiveHasCredits = isUnlimited || (balance is { } b ? b > 0m : hasCreditsFlag is true);
+        var effectiveOverage = TryFirstBool(obj, ["overage_enabled", "overageEnabled",]) ?? defaultOverageEnabled;
         return new(effectiveHasCredits, isUnlimited, balance, effectiveOverage);
+    }
+
+    private static bool? TryFirstBool(in JsonElement element, in ReadOnlySpan<string> names)
+    {
+        return TryAnyProperty(element, names, out var prop)
+            && prop.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? prop.GetBoolean()
+            : null;
     }
 
     private static bool TryFirstDecimal(in JsonElement element, out decimal value, params string[] names)

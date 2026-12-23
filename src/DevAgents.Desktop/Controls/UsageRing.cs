@@ -50,6 +50,10 @@ internal sealed class UsageRing : Control
 
     private static readonly SolidColorBrush _lightCutoutBrush = new(Color.FromRgb(248, 250, 252));
 
+    private static readonly Pen _darkCutoutPen = new(_darkCutoutBrush, 1.3);
+
+    private static readonly Pen _lightCutoutPen = new(_lightCutoutBrush, 1.3);
+
     private static readonly SolidColorBrush _darkCreditsBadgeBrush = new(Color.FromRgb(139, 92, 246));
 
     private static readonly SolidColorBrush _lightCreditsBadgeBrush = new(Color.FromRgb(124, 58, 237));
@@ -218,34 +222,7 @@ internal sealed class UsageRing : Control
         var trackPen = new Pen(trackBrush, thickness, lineCap: PenLineCap.Round);
         var fillOpacity = IsStale ? 0.65 : 1.0;
 
-        if (State == UsageIndicatorState.Unavailable)
-        {
-            var dashedPen = new Pen(
-                isDark ? _darkUnavailableBrush : _lightUnavailableBrush,
-                thickness,
-                dashStyle: _unavailableDashStyle,
-                lineCap: PenLineCap.Round);
-            context.DrawEllipse(null, dashedPen, center, radius, radius);
-            if (diameter >= 19.0)
-            {
-                DrawStatusBadge(context, State, isDark);
-            }
-
-            return;
-        }
-
-        if (!IsSplit)
-        {
-            RenderSingleRing(context, trackPen, center, radius, thickness, isDark, fillOpacity);
-        }
-        else
-        {
-            DrawArcSegment(context, trackPen, center, radius, UPPER_START_DEGREES, UPPER_SPAN_DEGREES,
-                PrimaryPercent, isDark, fillOpacity);
-            DrawArcSegment(context, trackPen, center, radius, LOWER_START_DEGREES, -LOWER_SPAN_DEGREES,
-                SecondaryPercent, isDark, fillOpacity);
-        }
-
+        RenderRingBody(context, trackPen, center, radius, thickness, isDark, fillOpacity);
         if (State == UsageIndicatorState.Normal || diameter < 19.0)
         {
             return;
@@ -254,50 +231,68 @@ internal sealed class UsageRing : Control
         DrawStatusBadge(context, State, isDark);
     }
 
+    private void RenderRingBody(
+        DrawingContext context, Pen trackPen, in Point center, double radius,
+        double thickness, bool isDark, double fillOpacity)
+    {
+        if (State == UsageIndicatorState.Unavailable)
+        {
+            var dashedPen = new Pen(
+                isDark ? _darkUnavailableBrush : _lightUnavailableBrush,
+                thickness,
+                dashStyle: _unavailableDashStyle,
+                lineCap: PenLineCap.Round);
+            context.DrawEllipse(null, dashedPen, center, radius, radius);
+            return;
+        }
+
+        if (!IsSplit)
+        {
+            RenderSingleRing(context, trackPen, center, radius, thickness, isDark, fillOpacity);
+            return;
+        }
+
+        DrawArcSegment(context, trackPen, center, radius, UPPER_START_DEGREES, UPPER_SPAN_DEGREES,
+            PrimaryPercent, isDark, fillOpacity);
+        DrawArcSegment(context, trackPen, center, radius, LOWER_START_DEGREES, -LOWER_SPAN_DEGREES,
+            SecondaryPercent, isDark, fillOpacity);
+    }
+
     private void RenderSingleRing(
         DrawingContext context, Pen trackPen, in Point center, double radius,
         double thickness, bool isDark, double fillOpacity)
     {
-        if (State == UsageIndicatorState.Exhausted)
-        {
-            var depletedPen = CreateDepletedTrackPen(thickness, isDark, fillOpacity);
-            context.DrawEllipse(isDark ? _darkWashBrush : _lightWashBrush, depletedPen, center, radius, radius);
-            if (IsConnected && PrimaryPercent is > 0.05)
-            {
-                var clamped = Math.Clamp(PrimaryPercent.Value, 0, 100);
-                var arcPen = new Pen(CreateFillBrush(clamped, true, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
-                DrawArc(context, arcPen, center, radius, -90.0, 360.0 * clamped / 100.0);
-            }
-
-            return;
-        }
-
         if (State == UsageIndicatorState.UsingCredits)
         {
             context.DrawEllipse(null, CreateCreditsPen(thickness, isDark, fillOpacity), center, radius, radius);
             return;
         }
 
-        context.DrawEllipse(null, trackPen, center, radius, radius);
+        var isExhausted = State == UsageIndicatorState.Exhausted;
+        var basePen = isExhausted ? CreateDepletedTrackPen(thickness, isDark, fillOpacity) : trackPen;
+        var washBrush = isDark ? _darkWashBrush : _lightWashBrush;
+        var baseFill = isExhausted ? washBrush : null;
+        context.DrawEllipse(baseFill, basePen, center, radius, radius);
+
         if (!IsConnected || PrimaryPercent is not { } primary)
         {
             return;
         }
 
-        var clampedNormal = Math.Clamp(primary, 0, 100);
-        if (clampedNormal <= 0)
+        var clamped = Math.Clamp(primary, 0, 100);
+        if (clamped <= 0.05)
         {
             return;
         }
 
-        var pen = new Pen(CreateFillBrush(clampedNormal, false, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
-        if (clampedNormal >= 99.9)
+        var pen = new Pen(CreateFillBrush(clamped, isExhausted, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
+        if (clamped >= 99.9)
         {
             context.DrawEllipse(null, pen, center, radius, radius);
             return;
         }
 
-        DrawArc(context, pen, center, radius, -90.0, 360.0 * clampedNormal / 100.0);
+        DrawArc(context, pen, center, radius, -90.0, 360.0 * clamped / 100.0);
     }
 
     private void DrawArcSegment(
@@ -343,7 +338,7 @@ internal sealed class UsageRing : Control
     {
         const double badgeRadius = 3.8;
         var badgeCenter = new Point(Bounds.Width - badgeRadius - 0.3, Bounds.Height - badgeRadius - 0.3);
-        var cutoutBrush = isDark ? _darkCutoutBrush : _lightCutoutBrush;
+        var cutoutPen = isDark ? _darkCutoutPen : _lightCutoutPen;
         IBrush? badgeBrush = state switch
         {
             UsageIndicatorState.UsingCredits => isDark ? _darkCreditsBadgeBrush : _lightCreditsBadgeBrush,
@@ -357,7 +352,7 @@ internal sealed class UsageRing : Control
             return;
         }
 
-        context.DrawEllipse(badgeBrush, new Pen(cutoutBrush, 1.3), badgeCenter, badgeRadius, badgeRadius);
+        context.DrawEllipse(badgeBrush, cutoutPen, badgeCenter, badgeRadius, badgeRadius);
 
         switch (state)
         {
