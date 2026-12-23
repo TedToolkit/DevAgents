@@ -38,7 +38,6 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     [NotifyPropertyChangedFor(nameof(PreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasPreparationQuestions))]
@@ -59,7 +58,6 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     public partial string Prompt { get; set; } = "";
 
@@ -80,7 +78,6 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
     [NotifyPropertyChangedFor(nameof(CanClearChat))]
@@ -104,7 +101,6 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(IsRevisingProposal))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     public partial string RevisionTargetTitle { get; set; } = "";
 
@@ -196,14 +192,6 @@ internal sealed partial class WorkspaceViewModel
         get
         {
             return _revisionTarget is not null;
-        }
-    }
-
-    public bool CanAnalyzeIssueFromChat
-    {
-        get
-        {
-            return CanSendChat && !IsRevisingProposal && ChatScope?.IssueId is not null;
         }
     }
 
@@ -330,7 +318,7 @@ internal sealed partial class WorkspaceViewModel
             OnPropertyChanged(nameof(HasChatContent));
             var previous = _selectedChatPreparation;
             _selectedChatPreparation = Browser.SelectedPreparation?.Request.Id;
-            if (!Browser.IsRestoringTaskSelection && Browser.SelectedProjectTab == 1
+            if (!Browser.IsRestoringTaskSelection
                 && _selectedChatPreparation is not null && previous != _selectedChatPreparation)
             {
                 OpenPreparationChat();
@@ -347,25 +335,10 @@ internal sealed partial class WorkspaceViewModel
 
     private void SelectChatForProjectTab()
     {
-        if (Browser.SelectedProjectTab == 1)
+        if (Browser.SelectedProjectTab == 1 && Browser.IsTaskDetailOpen && Browser.SelectedTask is not null)
         {
-            if (Browser.SelectedPreparation is not null && ChatScope?.PreparationId == Browser.SelectedPreparation.Request.Id)
-            {
-                OpenPreparationChat();
-                return;
-            }
-
-            if (Browser.SelectedTask is not null)
-            {
-                OpenTaskChat();
-                return;
-            }
-
-            if (Browser.SelectedPreparation is not null)
-            {
-                OpenPreparationChat();
-                return;
-            }
+            OpenTaskChat();
+            return;
         }
 
         SelectChatScope(Browser.IssueChatContext ?? Browser.ProjectChatContext);
@@ -676,7 +649,6 @@ internal sealed partial class WorkspaceViewModel
         PrepareIssueCommand.Cancel();
         ReviseTaskCommand.Cancel();
         ClarifyPreparationCommand.Cancel();
-        AnalyzeIssueFromChatCommand.Cancel();
     }
 
 #pragma warning disable RCS1231 // Generated command signatures require value parameters.
@@ -696,12 +668,6 @@ internal sealed partial class WorkspaceViewModel
     private Task ReviseTaskAsync(CancellationToken cancellationToken)
     {
         return SendChatIntentAsync(ChatIntent.ReviseTask, cancellationToken);
-    }
-
-    [RelayCommand]
-    private Task AnalyzeIssueFromChatAsync(CancellationToken cancellationToken)
-    {
-        return SendChatIntentAsync(ChatIntent.AnalyzeIssueDefinition, cancellationToken);
     }
 
     [RelayCommand]
@@ -750,12 +716,6 @@ internal sealed partial class WorkspaceViewModel
 
         Prompt = "";
         CancelRevision();
-        if (intent == ChatIntent.AnalyzeIssueDefinition)
-        {
-            await Browser.RefreshManagedIssueDataAsync().ConfigureAwait(true);
-            return;
-        }
-
         if (intent != ChatIntent.ClarifyPreparation)
         {
             return;

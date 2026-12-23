@@ -19,4 +19,7 @@ public sealed record IssueDefinitionProvenance(DateTimeOffset CreatedAt, string 
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public NativeIssueDiscussion? Discussion { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IssueAnnotation? Annotation { get; init; }
 }

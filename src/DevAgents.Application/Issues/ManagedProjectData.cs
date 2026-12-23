@@ -126,7 +126,9 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
             && previous.Observations.Select(item => item.Reference).SequenceEqual(
                 current.Observations.Take(previous.Observations.Count).Select(item => item.Reference))
             && previous.Definitions.Select(IssueDefinitionAnalysis.Digest).SequenceEqual(
-                current.Definitions.Take(previous.Definitions.Count).Select(IssueDefinitionAnalysis.Digest));
+                current.Definitions.Take(previous.Definitions.Count).Select(IssueDefinitionAnalysis.Digest))
+            && (previous.AnnotationHistory ?? []).SequenceEqual((current.AnnotationHistory ?? [])
+                .Take(previous.AnnotationHistory?.Count ?? 0));
     }
 
     private bool PreservesReview(ManagedReview previous)
@@ -181,9 +183,11 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
             throw new InvalidDataException("Managed Issue observation or definition history is invalid.");
         }
 
+        ValidateAnnotations(issue.AnnotationHistory ?? []);
         foreach (var definition in issue.Definitions)
         {
-            if (definition.IssueId != issue.Id || issue.Observations.All(item => item.Reference != definition.Source))
+            if (definition.IssueId != issue.Id || issue.Observations.All(item => item.Reference != definition.Source)
+                || (definition.Provenance?.Annotation is { } annotation && issue.AnnotationHistory?.Contains(annotation) != true))
             {
                 throw new InvalidDataException("An Issue Definition has an unknown observed revision.");
             }
@@ -197,6 +201,19 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
         }
 
         IssueDiscussionEvidence.Validate(discussion, issue.Source.Reference);
+    }
+
+    private static void ValidateAnnotations(IReadOnlyList<IssueAnnotation> annotations)
+    {
+        if (!annotations.Any(item => item is null || item.Markdown is null || item.SavedAt == default)
+            && annotations.Select(item => item.Revision).SequenceEqual(Enumerable.Range(1, annotations.Count))
+            && (annotations.Count == 0 || !string.IsNullOrWhiteSpace(annotations[0].Markdown))
+            && !annotations.Zip(annotations.Skip(1)).Any(pair => pair.First.Markdown == pair.Second.Markdown))
+        {
+            return;
+        }
+
+        throw new InvalidDataException("Managed Issue annotation history is invalid.");
     }
 
     private static void ValidateSource(ObservedIssue source, RepositoryIdentity project)

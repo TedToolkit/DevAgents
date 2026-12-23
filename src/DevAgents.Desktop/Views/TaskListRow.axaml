@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              x:Class="DevAgents.Desktop.Views.TaskListRow" x:Name="Row">
-    <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1" Padding="8,10">
+    <Border Padding="6,10">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
             <TextBlock Text="{Binding #Row.Task.Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" MinWidth="38" />
             <StackPanel Grid.Column="1" Spacing="5">

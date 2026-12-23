@@ -55,7 +55,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return ViewedTaskDefinition is { } definition ? definition.Sources.Select(source => new TaskDetailSourceItem(source,
-                _issueSnapshots.GetValueOrDefault(source.Source), _requirementInventories.GetValueOrDefault(source.Source), definition))
+                _issueSnapshots.GetValueOrDefault(source.Source), _requirementInventories.GetValueOrDefault(source.Source), definition,
+                ManagedIssues.FirstOrDefault(issue => issue.Source.Issue.Id == source.Source.IssueId)))
                 .ToArray() : [];
         }
     }

@@ -511,9 +511,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         var commands = new IAsyncRelayCommand[]
         {
             CheckConnectionCommand, SignInCommand, InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
-            ClarifyPreparationCommand, AnalyzeIssueFromChatCommand, ApproveDecisionCommand, RejectDecisionCommand,
+            ClarifyPreparationCommand, ApproveDecisionCommand, RejectDecisionCommand,
             RetryDecisionCommand, RefreshChatCommand,
-            OpenPendingDecisionCommand, Browser.AnalyzeIssueDefinitionCommand, Browser.OpenObjectReferenceCommand,
+            OpenPendingDecisionCommand, Browser.SaveIssueAnnotationCommand, Browser.OpenObjectReferenceCommand,
             Browser.DiscoverCommand, Browser.RefreshCommand, Browser.ConfigureRemoteCommand, Browser.LinkRepositoryCommand,
             Browser.ConnectCommand, Browser.ReconnectCommand, Browser.RenameConnectionCommand, Browser.RemoveConnectionCommand,
             Browser.ChooseProjectConnectionCommand,

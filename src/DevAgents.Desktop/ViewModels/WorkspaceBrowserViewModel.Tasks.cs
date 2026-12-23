@@ -96,10 +96,26 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
-        TaskSearch = "";
-        SelectedProjectTab = 1;
-        SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == context.TaskId);
-        SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == context.PreparationId);
+        if (context.TaskId is { } taskId && ProjectTasks.FirstOrDefault(item => item.Task.Id == taskId) is { } task)
+        {
+            OpenTaskDetail(task);
+            return true;
+        }
+
+        var preparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == context.PreparationId);
+        if (preparation is null)
+        {
+            return false;
+        }
+
+        var source = ManagedIssues.FirstOrDefault(item => preparation.Request.Sources.Any(selected =>
+            selected.IssueId == item.Source.Issue.Id));
+        if (source is not null && await NavigateToManagedIssueAsync(source.Id).ConfigureAwait(true))
+        {
+            IssueDetailTab = 1;
+        }
+
+        SelectedPreparation = preparation;
         return true;
     }
 
@@ -147,7 +163,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(CanQueueTask))]
     [NotifyPropertyChangedFor(nameof(CanRetryPreparation))]
     [NotifyPropertyChangedFor(nameof(CanPrepareDetailIssue))]
-    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssue))]
+    [NotifyPropertyChangedFor(nameof(CanStartSelectedTasks))]
+    [NotifyPropertyChangedFor(nameof(CanPauseSelectedTasks))]
+    [NotifyPropertyChangedFor(nameof(CanCancelSelectedTasks))]
     public partial bool TaskBusy { get; set; }
 
     [ObservableProperty]
@@ -163,6 +181,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
     [NotifyPropertyChangedFor(nameof(TaskPreparationHistory))]
+    [NotifyPropertyChangedFor(nameof(IssuePreparationRequests))]
+    [NotifyPropertyChangedFor(nameof(HasIssuePreparationRequests))]
     public partial IReadOnlyList<TaskPreparationItem> PreparationRequests { get; set; } = [];
 
     [ObservableProperty]
@@ -178,6 +198,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
+            if (TaskStatusFilter == PreparedTaskStatus.Ready && IsAggregateScope)
+            {
+                return Localization.Tasks.QueuedStatus;
+            }
+
             return TaskStatusFilter is { } status ? TaskStatusText(status) : "";
         }
     }
@@ -191,6 +216,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     partial void OnTaskStatusFilterChanged(PreparedTaskStatus? value)
     {
         RefreshProjectTaskRows();
+        RefreshAggregateTaskFilter();
     }
 
     partial void OnTaskSearchChanged(string value)
@@ -217,13 +243,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         var requests = page.Tasks.Value?.Requests ?? [];
         var query = TaskSearch;
         WorkspaceNavigationBuilder.Reconcile(page.VisibleTasks, tasks.Where(item =>
-            (TaskStatusFilter is null || item.Status == TaskStatusFilter)
+            (TaskStatusFilter is { } status ? item.Status == status : item.Status != PreparedTaskStatus.Cancelled)
             && (string.IsNullOrWhiteSpace(query) || MatchesTask(item.Task, query)
                 || TaskStatusText(item.Status).Contains(query, StringComparison.OrdinalIgnoreCase))).ToArray());
         WorkspaceNavigationBuilder.Reconcile(page.VisiblePreparations, string.IsNullOrWhiteSpace(query) ? requests
             : requests.Where(item => item.SourceLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || PreparationStatusText(item.Request.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
         OnPropertyChanged(nameof(HasVisibleProjectTasks));
+        RefreshTaskControlAvailability();
     }
 
     public IReadOnlyList<TaskOverview> VisibleProjectTasks
@@ -720,6 +747,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             PreparedTaskStatus.Backlog => Localization.Tasks.Backlog,
             PreparedTaskStatus.Ready => Localization.Tasks.Ready,
+            PreparedTaskStatus.Paused => Localization.Tasks.Paused,
+            PreparedTaskStatus.Cancelled => Localization.Tasks.Cancelled,
             _ => Localization.Tasks.Blocked,
         };
     }

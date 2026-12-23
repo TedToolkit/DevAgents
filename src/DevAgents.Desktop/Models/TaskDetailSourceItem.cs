@@ -10,7 +10,7 @@ using DevAgents.Application.Contracts.Dtos;
 namespace DevAgents.Desktop.Models;
 
 internal sealed record TaskDetailSourceItem(TaskSource Source, ObservedIssue? Snapshot, RequirementInventory? Inventory,
-    TaskDefinition Definition)
+    TaskDefinition Definition, ManagedIssue? Issue)
 {
     public string Reference
     {
@@ -21,7 +21,21 @@ internal sealed record TaskDetailSourceItem(TaskSource Source, ObservedIssue? Sn
                 return new ProjectObjectReference(ProjectObjectKind.Issue, source.IssueId).ToString();
             }
 
+            if (Issue is not null)
+            {
+                return Issue.Reference;
+            }
+
             return Snapshot is { } snapshot ? $"#{snapshot.Issue.Number}" : "";
+        }
+    }
+
+    public IssueAnnotation? Annotation
+    {
+        get
+        {
+            return Source.Definition is { } reference ? Issue?.Definitions.FirstOrDefault(item => item.Version == reference.Version
+                && item.Source == reference.Source)?.Provenance.Annotation : null;
         }
     }
 

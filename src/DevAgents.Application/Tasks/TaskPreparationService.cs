@@ -324,8 +324,17 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         {
             await claim.WriteAsync(snapshots.WithPreparation(preparation), cancellationToken).ConfigureAwait(false);
             var definitions = managedIssues is null ? null
-                : await managedIssues.EnsureCurrentAsync(context, claim.Data.Inventories, cancellationToken, preparation.Clarifications)
+                : await managedIssues.EnsureCurrentAsync(context, claim.Data.Inventories, cancellationToken, preparation.Clarifications,
+                    (inputs, token) => CapturePreparationInputsAsync(claim, preparation.Id, inputs, time.GetUtcNow(), token))
                     .ConfigureAwait(false);
+            preparation = claim.Data.Preparations.Single(item => item.Id == preparation.Id);
+            if (definitions is not null && preparation.InputAttempts is { Count: > 0, } inputAttempts)
+            {
+                var analyzed = inputAttempts[^1] with { Definitions = definitions.Select(IssueDefinitionPlanning.Reference).ToArray(), };
+                preparation = preparation with { InputAttempts = [.. inputAttempts.Take(inputAttempts.Count - 1), analyzed,], };
+                await claim.WriteAsync(claim.Data.WithPreparation(preparation), cancellationToken).ConfigureAwait(false);
+            }
+
             var (questionsBeforePlanning, blocked) = DefinitionQuestions(claim.Data, preparation.Sources, definitions);
             var eligible = preparation.Sources.Where(source => !blocked.Contains(source.IssueId)).ToArray();
             var scoped = preparation with { Sources = eligible, };
@@ -383,6 +392,14 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         var changed = ChangedAdmittedSources(data, sources);
         var questions = changed.Select(id => new PreparationQuestion(id, "",
             "The admitted Issue revision changed. Reconcile its existing Task before preparing new work.")).ToList();
+        var cancelledSources = data.Tasks.Where(task => task.LastControlAction == TaskControlAction.Cancel)
+            .SelectMany(task => task.Current.Sources).Select(source => source.Source.IssueId).ToHashSet();
+        foreach (var source in sources.Where(source => cancelledSources.Contains(source.IssueId) && changed.Add(source.IssueId)))
+        {
+            questions.Add(new(source.IssueId, "",
+                "A Task covering this Issue was cancelled. Reconcile its historical coverage before preparing new work."));
+        }
+
         if (definitions is null)
         {
             return (questions, changed);
@@ -393,7 +410,7 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             var definition = definitions.SingleOrDefault(item => item.Source == source);
             if (definition is null)
             {
-                questions.Add(new(source.IssueId, "", "The current Issue Definition is unavailable. Analyze the Issue again."));
+                questions.Add(new(source.IssueId, "", "The current Issue Definition is unavailable. Prepare the Issue again."));
                 changed.Add(source.IssueId);
                 continue;
             }
@@ -434,7 +451,12 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
         var data = claim.Data;
         var task = data.Tasks.SingleOrDefault(item => item.Id == id)
             ?? throw new InvalidOperationException("The Task is no longer available.");
-        if (task.QueueOrder is not null)
+        if (task.LastControlAction == TaskControlAction.Cancel)
+        {
+            throw new InvalidOperationException("A cancelled Task cannot be restarted.");
+        }
+
+        if (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause)
         {
             return;
         }
@@ -446,13 +468,88 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken).ConfigureAwait(false);
         await using var definitionLifetime = definitionLease.ConfigureAwait(false);
 
-        var order = data.Tasks.Max(item => item.QueueOrder) ?? 0;
+        var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
+        var started = AddControlEvent(task, TaskControlAction.Start) with { QueueOrder = order, };
         var updated = data with
         {
-            Tasks = data.Tasks.Select(item => item.Id == id ? item with { QueueOrder = order + 1, } : item).ToArray(),
+            Tasks = data.Tasks.Select(item => item.Id == id ? started : item).ToArray(),
         };
         await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
             cancellation => claim.WriteAsync(updated, cancellation), cancellationToken, Discussions(definitions)).ConfigureAwait(false);
+    }
+
+    public async Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken)
+    {
+        if (action == TaskControlAction.Start)
+        {
+            await QueueAsync(project, id, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (action is not (TaskControlAction.Pause or TaskControlAction.Cancel))
+        {
+            throw new ArgumentOutOfRangeException(nameof(action));
+        }
+
+        var location = ProjectLocation(workspace.State, project);
+        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
+            ?? throw new InvalidOperationException("The Task is no longer available.");
+        if (task.LastControlAction == action)
+        {
+            return;
+        }
+
+        if (task.LastControlAction == TaskControlAction.Cancel || (action == TaskControlAction.Pause && task.QueueOrder is null))
+        {
+            throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
+        }
+
+        if (ProjectLocation(workspace.State, project) != location)
+        {
+            throw new InvalidOperationException("The selected Workspace changed.");
+        }
+
+        var updated = AddControlEvent(task, action);
+        await claim.WriteAsync(claim.Data with { Tasks = claim.Data.Tasks.Select(item => item.Id == id ? updated : item).ToArray(), },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+        TaskControlAction action, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        if (string.Equals(root, workspace.State.Root, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+            && ProjectLocation(workspace.State, project).ProjectStateId == projectStateId)
+        {
+            await ControlAsync(project, id, action, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        using var catalog = workspace.CreateCatalogWorkspace();
+        try
+        {
+            await catalog.OpenCatalogAsync(root, cancellationToken).ConfigureAwait(false);
+            await catalog.SynchronizeOpenCatalogAsync(cancellationToken).ConfigureAwait(false);
+            if (ProjectLocation(catalog.State, project).ProjectStateId != projectStateId)
+            {
+                throw new InvalidOperationException("The selected Project changed. Refresh before controlling Tasks.");
+            }
+
+            var service = new TaskPreparationService(catalog, store, agents, time, managedIssues?.ForWorkspace(catalog));
+            await service.ControlAsync(project, id, action, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await catalog.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private PreparedTask AddControlEvent(PreparedTask task, TaskControlAction action)
+    {
+        return task with { ControlHistory = [.. task.ControlHistory ?? [], new(action, time.GetUtcNow(), task.Current.Revision),], };
     }
 
     private async Task<TaskProjectData> PrepareCoreAsync(TaskWorkspaceContext context, ITaskProjectClaim claim,
@@ -714,6 +811,11 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     private async Task<TaskOverview> OverviewAsync((Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
         RepositoryIdentity project, PreparedTask task, TaskProjectData data, CancellationToken cancellationToken)
     {
+        if (task.LastControlAction == TaskControlAction.Cancel)
+        {
+            return new(task, PreparedTaskStatus.Cancelled, null);
+        }
+
         string? blocker = null;
         try
         {
@@ -734,7 +836,12 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
 
         if (task.QueueOrder is null)
         {
-            return new(task, PreparedTaskStatus.Backlog, blocker, blocker is null);
+            return new(task, PreparedTaskStatus.Backlog, blocker, blocker is null, CanCancel: true);
+        }
+
+        if (task.LastControlAction == TaskControlAction.Pause)
+        {
+            return new(task, PreparedTaskStatus.Paused, blocker, blocker is null, CanCancel: true);
         }
 
         if (blocker is null && task.Current.Prerequisites.Count > 0)
@@ -742,7 +849,8 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
             blocker = "Prerequisite outcomes are outstanding.";
         }
 
-        return blocker is null ? new(task, PreparedTaskStatus.Ready, null) : new(task, PreparedTaskStatus.Blocked, blocker);
+        return blocker is null ? new(task, PreparedTaskStatus.Ready, null, CanPause: true, CanCancel: true)
+            : new(task, PreparedTaskStatus.Blocked, blocker, CanPause: true, CanCancel: true);
     }
 
     private async Task<IReadOnlyList<IssueDefinition>?> CurrentTaskDefinitionsAsync(RepositoryIdentity project, TaskDefinition task,
@@ -805,6 +913,15 @@ public sealed class TaskPreparationService(WorkspaceService workspace, ITaskProj
     {
         var current = claim.Data.Preparations.Single(item => item.Id == preparation.Id);
         return claim.WriteAsync(claim.Data.WithPreparation(current with { Attempts = preparation.Attempts, }), cancellationToken);
+    }
+
+    private static Task CapturePreparationInputsAsync(ITaskProjectClaim claim, Guid requestId, IReadOnlyList<PreparationIssueInput> inputs,
+        in DateTimeOffset capturedAt, in CancellationToken cancellationToken)
+    {
+        var current = claim.Data.Preparations.Single(item => item.Id == requestId);
+        var previous = current.InputAttempts ?? [];
+        var attempt = new PreparationInputAttempt(checked(previous.Count + 1), capturedAt, inputs);
+        return claim.WriteAsync(claim.Data.WithPreparation(current with { InputAttempts = [.. previous, attempt,], }), cancellationToken);
     }
 
     private static async Task<TaskPreparation> RecordFailureAsync(ITaskProjectClaim claim, TaskPreparation preparation,

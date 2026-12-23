@@ -7,6 +7,7 @@
 
 using System.Text.Json;
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -127,14 +128,29 @@ internal sealed class PreparationControlsTests
                 await Assert.That(model.ProjectTasks.Single().Task.QueueOrder).IsNull();
 
                 browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;
-                var taskList = browser.FindControl<ListBox>("TaskList")!;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var searchBox = browser.FindControl<TextBox>("TaskSearchBox")!;
+                var statusFilter = browser.FindControl<Button>("TaskStatusFilterButton")!;
+                var inputLeft = searchBox.TranslatePoint(new Avalonia.Point(searchBox.Padding.Left, 0), browser);
+                var filterLeft = statusFilter.TranslatePoint(new Avalonia.Point(statusFilter.Padding.Left, 0), browser);
+                await Assert.That(inputLeft?.X).IsEqualTo(filterLeft?.X);
+                var taskList = browser.FindControl<ItemsControl>("TaskList")!;
                 model.TaskSearch = "not-a-matching-task";
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(taskList.ItemCount).IsEqualTo(0);
                 model.TaskSearch = task.Reference;
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(taskList.ItemCount).IsEqualTo(1);
-                taskList.SelectedIndex = 0;
+                window.UpdateLayout();
+                var taskCheck = taskList.GetVisualDescendants().OfType<CheckBox>().Single();
+                taskCheck.IsChecked = true;
+                taskCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(model.TaskSelection.Count).IsEqualTo(1);
+                await Assert.That(model.CanStartSelectedTasks).IsTrue();
+                await Assert.That(model.IsTaskDetailOpen).IsFalse();
+                var taskTitle = taskList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "TaskTitleButton");
+                taskTitle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 var detailPage = browser.FindControl<TaskDetailView>("TaskDetailPage")!;
                 await Assert.That(detailPage.IsEffectivelyVisible).IsTrue();
@@ -160,6 +176,19 @@ internal sealed class PreparationControlsTests
                 await Assert.That(model.IsTaskDetailOpen).IsFalse();
                 await Assert.That(model.TaskSearch).IsEqualTo(task.Reference);
                 await Assert.That(taskList.ItemCount).IsEqualTo(1);
+                var pause = browser.FindControl<Button>("PauseSelectedTasksButton")!;
+                await Assert.That(pause.IsEnabled).IsTrue();
+                await ((IAsyncRelayCommand)pause.Command!).ExecuteAsync(pause.CommandParameter).ConfigureAwait(true);
+                await Assert.That(model.ProjectTasks.Single().Status).IsEqualTo(PreparedTaskStatus.Paused);
+                await Assert.That(model.TaskSelection).IsEmpty();
+                Dispatcher.UIThread.RunJobs();
+                taskCheck = taskList.GetVisualDescendants().OfType<CheckBox>().Single();
+                taskCheck.IsChecked = true;
+                taskCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var start = browser.FindControl<Button>("StartSelectedTasksButton")!;
+                await Assert.That(start.IsEnabled).IsTrue();
+                await ((IAsyncRelayCommand)start.Command!).ExecuteAsync(start.CommandParameter).ConfigureAwait(true);
+                await Assert.That(model.ProjectTasks.Single().Status).IsEqualTo(PreparedTaskStatus.Ready);
 
                 model.SelectedProjectTab = 0;
                 fixture.Issues = [original with { State = "closed", },];
@@ -259,7 +288,10 @@ internal sealed class PreparationControlsTests
                     Dispatcher.UIThread.RunJobs();
                 }
 
-                browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;
+                model.SelectedIssue = model.VisibleIssues.Single();
+                model.OpenIssueDetailCommand.Execute(null);
+                model.IssueDetailTab = 1;
+                Dispatcher.UIThread.RunJobs();
                 browser.FindControl<ComboBox>("PreparationRequests")!.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.PreparationDetail.Contains("What outcome is required?", StringComparison.Ordinal)).IsTrue();

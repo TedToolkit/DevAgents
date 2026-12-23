@@ -23,6 +23,10 @@ internal sealed class TaskPresentationConverter : IValueConverter
         {
             PreparedTaskStatus status => WorkspaceBrowserViewModel.TaskStatusText(status),
             PreparationStatus status => WorkspaceBrowserViewModel.PreparationStatusText(status),
+            PreparedTask { LastControlAction: TaskControlAction.Cancel, } => Localization.Tasks.Cancelled,
+            PreparedTask { LastControlAction: TaskControlAction.Pause, } => Localization.Tasks.Paused,
+            PreparedTask { QueueOrder: not null, } => Localization.Tasks.QueuedStatus,
+            PreparedTask => Localization.Tasks.Backlog,
             TaskPreparationItem item => WorkspaceBrowserViewModel.PreparationStatusText(item.Request.Status) + " · " + item.SourceLabel,
             _ => null,
         };

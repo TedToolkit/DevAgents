@@ -64,7 +64,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (e.PropertyName is not (nameof(Status) or nameof(IsBusy) or nameof(SelectedProject) or nameof(SelectedEntry)
             or nameof(SelectedGroup) or nameof(IsAtRoot)
             or nameof(IssueStatus) or nameof(GuidanceStatus) or nameof(PreparationMessage) or nameof(ReviewDiagnostic)
-            or nameof(ObjectReferenceDiagnostic) or nameof(IssueAnalysisDiagnostic) or nameof(DetailIssue) or nameof(IsIssueDetailOpen)))
+            or nameof(ObjectReferenceDiagnostic) or nameof(IssueAnnotationDiagnostic) or nameof(DetailIssue) or nameof(IsIssueDetailOpen)))
         {
             return;
         }
@@ -158,7 +158,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             nameof(ReviewDiagnostic) => state.SetAction(nameof(ReviewDiagnostic), ReviewDiagnostic, DiagnosticSeverity.Error),
             nameof(ObjectReferenceDiagnostic) => state.SetAction(nameof(ObjectReferenceDiagnostic), ObjectReferenceDiagnostic,
                 DiagnosticSeverity.Warning),
-            nameof(IssueAnalysisDiagnostic) => state.SetAction(nameof(IssueAnalysisDiagnostic), IssueAnalysisDiagnostic,
+            nameof(IssueAnnotationDiagnostic) => state.SetAction(nameof(IssueAnnotationDiagnostic), IssueAnnotationDiagnostic,
                 DiagnosticSeverity.Error),
             _ => false,
         };

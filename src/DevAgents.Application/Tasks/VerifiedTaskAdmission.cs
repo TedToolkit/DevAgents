@@ -214,7 +214,14 @@ public sealed class VerifiedTaskAdmission
     private static bool PreservesRevisionPrefix(PreparedTask previous, PreparedTask next)
     {
         return previous.Id == next.Id && previous.LegacyId == next.LegacyId
-            && PreservesPrefix(previous.Revisions, next.Revisions, definition => DefinitionDigest(definition));
+            && PreservesPrefix(previous.Revisions, next.Revisions, definition => DefinitionDigest(definition))
+            && (previous.ControlHistory ?? []).SequenceEqual((next.ControlHistory ?? []).Take(previous.ControlHistory?.Count ?? 0))
+            && PreservesPrefix(previous.WorkflowRevisions ?? [], next.WorkflowRevisions ?? [], WorkflowDigest);
+    }
+
+    private static string WorkflowDigest(TaskWorkflowRevision workflow)
+    {
+        return Digest(JsonSerializer.SerializeToUtf8Bytes(workflow, PlannerJsonContext.Default.TaskWorkflowRevision));
     }
 
     private static bool SameRevisions(PreparedTask previous, PreparedTask next)
@@ -232,6 +239,7 @@ public sealed class VerifiedTaskAdmission
         return previous.Id == next.Id && previous.EffectiveTarget == next.EffectiveTarget
             && Ordered(previous.Sources).SequenceEqual(Ordered(next.Sources)) && (previous.Receipts ?? []).Select(ReceiptDigest)
             .SequenceEqual((next.Receipts ?? []).Select(ReceiptDigest)) && PreservesAttempts(previous.Attempts, next.Attempts)
+            && PreservesInputAttempts(previous.InputAttempts ?? [], next.InputAttempts ?? [])
             && PreservesPrefix(previous.Clarifications ?? [], next.Clarifications ?? [], TaskRevisionProof.ClarificationDigest)
             && (next.Status != PreparationStatus.Prepared || previous.Status == PreparationStatus.Prepared);
     }
@@ -265,6 +273,36 @@ public sealed class VerifiedTaskAdmission
         }
 
         return true;
+    }
+
+    private static bool PreservesInputAttempts(IReadOnlyList<PreparationInputAttempt> previous, IReadOnlyList<PreparationInputAttempt> next)
+    {
+        if (next.Count < previous.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < previous.Count; index++)
+        {
+            var prior = previous[index];
+            var current = next[index];
+            if (index == previous.Count - 1 && previous.Count == next.Count && prior.Definitions is null)
+            {
+                current = current with { Definitions = null, };
+            }
+
+            if (InputAttemptDigest(prior) != InputAttemptDigest(current))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string InputAttemptDigest(PreparationInputAttempt attempt)
+    {
+        return Digest(JsonSerializer.SerializeToUtf8Bytes(attempt, PlannerJsonContext.Default.PreparationInputAttempt));
     }
 
     private static string ReceiptDigest(PreparationReceipt receipt)

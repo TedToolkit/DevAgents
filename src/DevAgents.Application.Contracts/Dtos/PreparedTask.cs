@@ -10,8 +10,19 @@ using System.Text.Json.Serialization;
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revisions, long? QueueOrder,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? LegacyId = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? LegacyId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskControlEvent>? ControlHistory = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskWorkflowRevision>? WorkflowRevisions = null)
 {
+    [JsonIgnore]
+    public TaskControlAction? LastControlAction
+    {
+        get
+        {
+            return ControlHistory is { Count: > 0, } history ? history[^1].Action : null;
+        }
+    }
+
     [JsonIgnore]
     public TaskDefinition Current
     {

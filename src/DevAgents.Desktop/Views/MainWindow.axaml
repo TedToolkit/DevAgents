@@ -361,9 +361,6 @@
                                     <TextBlock Text="{DynamicResource Loc.Chat.Issue}" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="AnalyzeIssueFromChatButton" Classes="breadcrumb" Command="{Binding AnalyzeIssueFromChatCommand}"
-                                    IsEnabled="{Binding CanAnalyzeIssueFromChat}" IsVisible="{Binding CanOpenIssueChat}"
-                                    Content="{DynamicResource Loc.Issues.AnalyzeDefinition}" />
                             <Button x:Name="ReviseTaskButton" Classes="breadcrumb" Command="{Binding ReviseTaskCommand}" IsEnabled="{Binding CanReviseTask}"
                                     Content="{DynamicResource Loc.Chat.ReviseTask}" />
                             <Button x:Name="ClarifyPreparationButton" Classes="breadcrumb" Command="{Binding ClarifyPreparationCommand}" IsEnabled="{Binding CanClarifyPreparation}"

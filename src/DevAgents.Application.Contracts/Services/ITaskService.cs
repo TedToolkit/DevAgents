@@ -20,4 +20,9 @@ public interface ITaskService
         IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken);
 
     Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken);
+
+    Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken);
+
+    Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+        TaskControlAction action, CancellationToken cancellationToken);
 }

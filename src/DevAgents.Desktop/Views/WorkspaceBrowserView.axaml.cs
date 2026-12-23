@@ -22,6 +22,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
     {
         InitializeComponent();
         PopupCoordinator.Register(ProjectConnectionPicker.Flyout);
+        PopupCoordinator.Register(TaskStatusFilterButton.Flyout);
         ScrollBarAutoReveal.Attach(IssuesScrollViewer);
     }
 
@@ -144,6 +145,35 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         }
 
         model.OpenTaskDetail(task);
+    }
+
+    private void CheckTask(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not CheckBox { DataContext: { } row, } check)
+        {
+            return;
+        }
+
+        model.SetTaskChecked(row, check.IsChecked == true);
+    }
+
+    private async void CancelSelectedTasks(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || !model.CanCancelSelectedTasks
+            || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var selection = model.TaskSelection.ToArray();
+        var request = new ConfirmationRequest(Localization.Tasks.CancelConfirmationTitle, Localization.Tasks.CancelConfirmationMessage,
+            Localization.Tasks.ConfirmCancelTasks, Localization.Tasks.KeepTasks, true);
+        if (!await ConfirmationDialog.ConfirmAsync(owner, request).ConfigureAwait(true) || !selection.SequenceEqual(model.TaskSelection))
+        {
+            return;
+        }
+
+        await model.ControlSelectedTasksCommand.ExecuteAsync(TaskControlAction.Cancel).ConfigureAwait(true);
     }
 
     private async void OpenIssue(object? sender, RoutedEventArgs args)

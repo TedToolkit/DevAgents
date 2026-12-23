@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -166,12 +167,11 @@ internal sealed class ChatServiceTests
                 model.Browser.SelectedProjectTab = 1;
                 Dispatcher.UIThread.RunJobs();
                 var browser = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
-                browser.FindControl<ComboBox>("PreparationRequests")!.SelectedItem = model.Browser.PreparationRequests
-                    .Single(item => item.Request.Id == preparation.Id);
-                Dispatcher.UIThread.RunJobs();
-                var taskList = browser.FindControl<ListBox>("TaskList")!;
+                var taskList = browser.FindControl<ItemsControl>("TaskList")!;
                 await Assert.That(taskList.Bounds.Height > 50).IsTrue();
-                taskList.SelectedItem = model.Browser.ProjectTasks.Single();
+                window.UpdateLayout();
+                var taskTitle = taskList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "TaskTitleButton");
+                taskTitle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.ChatScope?.TaskId).IsEqualTo(original.Id);
 

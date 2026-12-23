@@ -9,6 +9,41 @@
              x:Class="DevAgents.Desktop.Views.TaskDetailView" x:DataType="vm:WorkspaceBrowserViewModel">
     <UserControl.Resources>
         <services:TaskPresentationConverter x:Key="TaskPresentation" />
+        <DataTemplate x:Key="WorkflowStageTemplate" x:DataType="dto:TaskWorkflowStage">
+            <Expander Header="{Binding Title}" Margin="0,4" IsExpanded="True">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding Kind}" Classes="muted" />
+                    <ItemsControl ItemsSource="{Binding Attempts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="dto:TaskWorkflowAttempt">
+                                <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1" Padding="0,6">
+                                    <StackPanel Spacing="4">
+                                        <WrapPanel ItemSpacing="6">
+                                            <TextBlock Text="{Binding Actor}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding State}" />
+                                            <TextBlock Text="{Binding StartedAt, StringFormat='{}{0:g}'}" Classes="muted" />
+                                        </WrapPanel>
+                                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding CandidateRevision}" Classes="muted" TextWrapping="Wrap" />
+                                        <ItemsControl ItemsSource="{Binding Evidence}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="dto:TaskWorkflowEvidence">
+                                                    <StackPanel Spacing="3" Margin="0,4">
+                                                        <TextBlock Text="{Binding Kind}" FontWeight="SemiBold" />
+                                                        <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                                                        <SelectableTextBlock Text="{Binding ArtifactReference}" Classes="muted" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Expander>
+        </DataTemplate>
     </UserControl.Resources>
     <Grid Margin="20,20,20,15" RowDefinitions="Auto,*" RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
@@ -26,7 +61,7 @@
                 <TextBlock Text="{Binding SelectedTask.Blocker}" Classes="muted" TextWrapping="Wrap"
                            IsVisible="{Binding SelectedTask.Blocker, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             </StackPanel>
-            <Button Grid.Column="1" x:Name="QueueTaskButton" Classes="primary" Content="{DynamicResource Loc.Tasks.Queue}"
+            <Button Grid.Column="1" x:Name="QueueTaskButton" Classes="primary" Content="{DynamicResource Loc.Tasks.Start}"
                     Command="{Binding QueueTaskCommand}" IsEnabled="{Binding CanQueueTask}" VerticalAlignment="Top" />
         </Grid>
         <TabControl Grid.Row="1" x:Name="TaskDetailTabs" SelectedIndex="{Binding TaskDetailTab}" VerticalContentAlignment="Stretch">
@@ -42,6 +77,27 @@
                                             <TextBlock Text="{Binding Request.Status, Converter={StaticResource TaskPresentation}}" FontWeight="SemiBold" />
                                             <TextBlock Text="{Binding Request.Rationale}" TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding Request.Diagnostic}" TextWrapping="Wrap" Classes="muted" />
+                                            <ItemsControl ItemsSource="{Binding Request.InputAttempts}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="dto:PreparationInputAttempt">
+                                                        <Expander Header="{Binding CapturedAt, StringFormat='{}{0:g}'}" Margin="0,3">
+                                                            <ItemsControl ItemsSource="{Binding Sources}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate x:DataType="dto:PreparationIssueInput">
+                                                                        <StackPanel Spacing="4" Margin="0,4">
+                                                                            <WrapPanel ItemSpacing="6">
+                                                                                <TextBlock Text="{Binding IssueId, StringFormat='#{0}'}" FontWeight="SemiBold" />
+                                                                                <TextBlock Text="{Binding Annotation.Revision, StringFormat='r{0}'}" Classes="muted" IsVisible="{Binding Annotation, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                                            </WrapPanel>
+                                                                            <SelectableTextBlock Text="{Binding Annotation.Markdown}" TextWrapping="Wrap" />
+                                                                        </StackPanel>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </Expander>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                             <ItemsControl ItemsSource="{Binding Request.Attempts}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="dto:PreparationAttempt">
@@ -62,7 +118,41 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="{DynamicResource Loc.Tasks.NoExecutionEvidence}" Classes="muted" TextWrapping="Wrap" />
+                        <TextBlock Text="{DynamicResource Loc.Tasks.NoExecutionEvidence}" Classes="muted" TextWrapping="Wrap"
+                                   IsVisible="{Binding SelectedTask.Task.WorkflowRevisions, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <ItemsControl ItemsSource="{Binding SelectedTask.Task.WorkflowRevisions}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:TaskWorkflowRevision">
+                                    <Expander Header="{Binding Revision, StringFormat='r{0}'}" IsExpanded="True" Margin="0,4">
+                                        <StackPanel Spacing="8">
+                                            <ItemsControl ItemsSource="{Binding Stages}" ItemTemplate="{StaticResource WorkflowStageTemplate}" />
+                                            <ItemsControl ItemsSource="{Binding Slices}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="dto:TaskImplementationSlice">
+                                                        <Expander Header="{Binding Title}" IsExpanded="True" Margin="0,3">
+                                                            <StackPanel Spacing="6">
+                                                                <TextBlock Text="{Binding Objective}" TextWrapping="Wrap" />
+                                                                <ItemsControl ItemsSource="{Binding Stages}" ItemTemplate="{StaticResource WorkflowStageTemplate}" />
+                                                            </StackPanel>
+                                                        </Expander>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Expander>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding SelectedTask.Task.ControlHistory}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:TaskControlEvent">
+                                    <WrapPanel ItemSpacing="8" Margin="0,4">
+                                        <TextBlock Text="{Binding At, StringFormat='{}{0:g}'}" Classes="muted" />
+                                        <TextBlock Text="{Binding Action}" FontWeight="SemiBold" />
+                                    </WrapPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -112,6 +202,13 @@
                                         </Button>
                                         <TextBlock Text="{Binding Source.Source.Revision}" Classes="muted" TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding Source.Definition.Version, StringFormat='r{0}'}" Classes="muted" />
+                                        <StackPanel Spacing="4" IsVisible="{Binding Annotation, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <WrapPanel ItemSpacing="6">
+                                                <TextBlock Text="{DynamicResource Loc.Issues.Annotations}" Classes="muted" />
+                                                <TextBlock Text="{Binding Annotation.Revision, StringFormat='r{0}'}" Classes="muted" />
+                                            </WrapPanel>
+                                            <SelectableTextBlock Text="{Binding Annotation.Markdown}" TextWrapping="Wrap" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

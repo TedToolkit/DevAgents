@@ -304,6 +304,17 @@ internal sealed class GitLabDesktopTests
             throw new NotSupportedException();
         }
 
+        public Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+            TaskControlAction action, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
         public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();

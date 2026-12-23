@@ -1099,7 +1099,8 @@ internal sealed class WorkspaceNavigationTests
             var command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => { });
             var tasks = Enumerable.Range(1, 300).Select(id => new AggregateTaskItem($"group/project-{id}",
                 new(id, [new(1, "development", $"Task-{id}", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),],
-                    null), command)).ToArray();
+                    null), new(fixture.Root, Guid.NewGuid(), new(RepositoryPlatform.GitHub, new("https://api.github.com"), id), id),
+                command)).ToArray();
             var reviews = Enumerable.Range(1, 300).Select(id => new AggregateReviewItem($"group/project-{id}",
                 new(id, id, id, new($"https://github.com/owner/repo/pull/{id}"), [$"candidate-{id}",]), command)).ToArray();
             browser.AggregateTasks = tasks;
@@ -1433,6 +1434,17 @@ internal sealed class WorkspaceNavigationTests
             Queued = queue;
             return Task.FromResult(new TaskPreparation(Guid.NewGuid(), selection, "main", queue, PreparationStatus.Prepared,
                 [], [], [], null, null));
+        }
+
+        public Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+            TaskControlAction action, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
         }
 
         public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)

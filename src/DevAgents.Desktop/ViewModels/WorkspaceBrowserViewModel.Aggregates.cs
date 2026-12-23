@@ -101,6 +101,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial IReadOnlyList<AggregateReviewItem> AggregateReviews { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasVisibleAggregateTasks))]
     public partial IReadOnlyList<AggregateTaskItem> VisibleAggregateTasks { get; set; } = [];
 
     [ObservableProperty]
@@ -110,6 +111,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     partial void OnAggregateTasksChanged(IReadOnlyList<AggregateTaskItem> value)
     {
         RefreshAggregateTaskFilter();
+        RefreshTaskControlAvailability();
     }
 
     partial void OnAggregateReviewsChanged(IReadOnlyList<AggregateReviewItem> value)
@@ -121,10 +123,34 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         var generation = ++_aggregateTaskFilterGeneration;
         var tasks = AggregateTasks;
+        if (TaskStatusFilter is not null || tasks.Any(item => item.Task.LastControlAction == TaskControlAction.Cancel))
+        {
+            tasks = tasks.Where(item => TaskStatusFilter is { } status ? AggregateTaskStatus(item.Task) == status
+                : AggregateTaskStatus(item.Task) != PreparedTaskStatus.Cancelled).ToArray();
+        }
+
         var query = TaskSearch;
         _aggregateTaskFilterWork = FilterAggregateRowsAsync(_aggregateTaskFilterWork, tasks, query,
             item => MatchesTask(item.Task, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase),
             () => generation == _aggregateTaskFilterGeneration, rows => VisibleAggregateTasks = rows);
+    }
+
+    private static PreparedTaskStatus AggregateTaskStatus(PreparedTask task)
+    {
+        return task.LastControlAction switch
+        {
+            TaskControlAction.Cancel => PreparedTaskStatus.Cancelled,
+            TaskControlAction.Pause => PreparedTaskStatus.Paused,
+            _ => task.QueueOrder is null ? PreparedTaskStatus.Backlog : PreparedTaskStatus.Ready,
+        };
+    }
+
+    public bool HasVisibleAggregateTasks
+    {
+        get
+        {
+            return VisibleAggregateTasks.Count > 0;
+        }
     }
 
     private void RefreshAggregateReviewFilter()
@@ -514,7 +540,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
             .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
         var tasks = projects.SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
-            new AggregateTaskItem(project.Path, task, new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task.Id))))).ToArray();
+            new AggregateTaskItem(project.Path, task, new(project.Root.Path, project.Registration.ProjectStateId,
+                project.Registration.Identity, task.Id), new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task.Id))))).ToArray();
         var reviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Select(review =>
             new AggregateReviewItem(project.Path, review, new AsyncRelayCommand(() => OpenScopeReviewAsync(project, review.Id)))))
             .ToArray();
@@ -589,6 +616,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             SetIssueQuery(AggregateIssueQuery(), true);
             TaskSearch = "";
+            TaskStatusFilter = null;
+            TaskSelection = [];
             ReviewSearch = "";
             PreparationSelection = [];
             SelectedIssue = null;

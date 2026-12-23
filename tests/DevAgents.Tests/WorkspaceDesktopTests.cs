@@ -321,8 +321,7 @@ internal sealed class WorkspaceDesktopTests
                 await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.ReviseTask);
                 await Assert.That(chat.SentContext).IsEqualTo(taskContext);
 
-                var browser = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
-                browser.FindControl<ComboBox>("PreparationRequests")!.SelectedIndex = 0;
+                model.Browser.SelectedPreparation = model.Browser.PreparationRequests.Single();
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Name == "PreparationQuestionText"
                     && text.IsEffectivelyVisible && text.Text == "Which outcome should be used?")).IsTrue();
@@ -360,6 +359,17 @@ internal sealed class WorkspaceDesktopTests
 
         public Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
             IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+            TaskControlAction action, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
         }

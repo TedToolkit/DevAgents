@@ -909,7 +909,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             _switching = false;
             OnPropertyChanged(nameof(CanPrepareIssues));
             OnPropertyChanged(nameof(CanPrepareDetailIssue));
-            OnPropertyChanged(nameof(CanAnalyzeIssue));
+            OnPropertyChanged(nameof(CanSaveIssueAnnotation));
             OnPropertyChanged(nameof(CanChangeScopeSettings));
             OnPropertyChanged(nameof(CanQueueTask));
             OnPropertyChanged(nameof(CanRetryPreparation));
@@ -1566,6 +1566,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
                 TaskSearch = "";
                 TaskStatusFilter = null;
+                TaskSelection = [];
                 ReviewSearch = "";
                 PreparationSelection = [];
                 ClearTaskData();
@@ -1607,6 +1608,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
         OnPropertyChanged(nameof(CanPrepareIssues));
         OnPropertyChanged(nameof(CanQueueTask));
+        RefreshTaskControlAvailability();
         OnPropertyChanged(nameof(CanRetryPreparation));
         var becameAuthoritative = oldValue?.IsStartupPreview == true && value?.IsStartupPreview == false;
         if ((scopeChanged || becameAuthoritative) && value?.IsStartupPreview != true)

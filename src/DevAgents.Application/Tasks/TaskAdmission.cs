@@ -175,7 +175,8 @@ internal sealed class TaskAdmission
         for (var index = 0; index < tasks.Count; index++)
         {
             var task = tasks[index];
-            if (task.QueueOrder is null && TaskProjectData.MatchesTarget(task.Current, targets)
+            if (task.QueueOrder is null && task.LastControlAction != TaskControlAction.Cancel
+                && TaskProjectData.MatchesTarget(task.Current, targets)
                 && task.Current.Sources.All(source => selected.Contains(source.Source)))
             {
                 tasks[index] = task with { QueueOrder = ++order, };

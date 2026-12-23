@@ -64,6 +64,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         foreach (var task in data.Tasks)
         {
             ValidateRevisions(task, inventories, targets, revised);
+            ValidateControlHistory(task);
+            TaskWorkflowValidation.Validate(task);
         }
 
         ValidateRevisionReceipts(data);
@@ -71,6 +73,23 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         ValidatePreparations(data.Preparations, targets.Keys.ToHashSet(), snapshots);
         ValidateReceipts(data, snapshots, inventories, revised);
         TaskAdmission.ValidateGraph(data.Tasks);
+    }
+
+    private static void ValidateControlHistory(PreparedTask task)
+    {
+        TaskControlAction? previous = null;
+        foreach (var item in task.ControlHistory ?? [])
+        {
+            if (item is null || !Enum.IsDefined(item.Action) || item.At == default || previous == item.Action
+                || previous == TaskControlAction.Cancel
+                || task.Revisions.All(definition => definition.Revision != item.DefinitionRevision)
+                || (item.Action != TaskControlAction.Cancel && task.QueueOrder is null))
+            {
+                throw new InvalidDataException("The Task control history contains an invalid transition.");
+            }
+
+            previous = item.Action;
+        }
     }
 
     private static Dictionary<TaskIssueSelection, ObservedIssue> ValidateSnapshots(TaskProjectData data)
@@ -371,6 +390,43 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             }
 
             ValidateClarifications(preparation);
+            ValidateInputAttempts(preparation);
+        }
+    }
+
+    private static void ValidateInputAttempts(TaskPreparation preparation)
+    {
+        var inputs = preparation.InputAttempts ?? [];
+        if (inputs.Any(item => item is null) || !inputs.Select(attempt => attempt.Number).SequenceEqual(Enumerable.Range(1, inputs.Count)))
+        {
+            throw new InvalidDataException("Preparation input attempt history is invalid.");
+        }
+
+        foreach (var attempt in inputs)
+        {
+            if (attempt.CapturedAt == default || attempt.Sources?.Any(source => source is null
+                    || source.IssueId <= 0 || source.Source is null || source.Discussion is null
+                    || source.Annotation is { Revision: <= 0, } || source.Annotation is { Markdown: null, }
+                    || (source.Annotation is { SavedAt: var savedAt, } && savedAt == default)) != false
+                || attempt.Sources.Count != preparation.Sources.Count
+                || !attempt.Sources.Select(source => source.Source).ToHashSet().SetEquals(preparation.Sources)
+                || attempt.Sources.Select(source => source.IssueId).Distinct().Count() != attempt.Sources.Count)
+            {
+                throw new InvalidDataException("A preparation input attempt has invalid source evidence.");
+            }
+
+            foreach (var input in attempt.Sources)
+            {
+                IssueDiscussionEvidence.Validate(input.Discussion, input.Source);
+            }
+
+            var definitions = attempt.Definitions ?? [];
+            if (definitions.Any(definition => definition is null || !IssueDefinitionPlanning.ValidReference(definition, definition.Source)
+                    || attempt.Sources.All(source => source.IssueId != definition.IssueId || source.Source != definition.Source))
+                || definitions.Select(definition => definition.IssueId).Distinct().Count() != definitions.Count)
+            {
+                throw new InvalidDataException("A preparation input attempt has invalid Issue Definition evidence.");
+            }
         }
     }
 

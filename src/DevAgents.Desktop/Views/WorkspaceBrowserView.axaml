@@ -11,6 +11,7 @@
              x:Class="DevAgents.Desktop.Views.WorkspaceBrowserView" x:DataType="vm:WorkspaceBrowserViewModel">
     <UserControl.Resources>
         <services:TaskPresentationConverter x:Key="TaskPresentation" />
+        <services:TaskCheckedConverter x:Key="TaskChecked" />
         <services:IssueReferenceConverter x:Key="IssueReference" />
         <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
         <services:IssueCheckedConverter x:Key="IssueChecked" />
@@ -455,8 +456,8 @@
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
                         <Border Classes="composer">
                             <StackPanel Spacing="5">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" MinHeight="38">
-                                    <Button Classes="queryChip" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{Binding TaskStatusFilter}"
+                                <Grid ColumnDefinitions="Auto,*" MinHeight="38">
+                                    <Button Classes="queryChip" Margin="0,0,5,0" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{Binding TaskStatusFilter}"
                                             IsVisible="{Binding TaskStatusFilter, Converter={x:Static ObjectConverters.IsNotNull}}">
                                         <StackPanel Orientation="Horizontal" Spacing="3">
                                             <TextBlock Text="{DynamicResource Loc.Tasks.Status}" Foreground="{DynamicResource PrototypeLinkBrush}" FontSize="12" />
@@ -464,11 +465,11 @@
                                             <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
                                         </StackPanel>
                                     </Button>
-                                    <TextBox Grid.Column="1" x:Name="TaskSearchBox" Classes="composerInput" Text="{Binding TaskSearch}"
+                                    <TextBox Grid.Column="1" x:Name="TaskSearchBox" Classes="composerInput" Margin="0" Padding="3,6" Text="{Binding TaskSearch}"
                                              PlaceholderText="{DynamicResource Loc.Tasks.SearchPlaceholder}" VerticalAlignment="Center" />
                                 </Grid>
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                                    <Button Classes="breadcrumb" HorizontalAlignment="Left" IsVisible="{Binding HasProject}"
+                                    <Button x:Name="TaskStatusFilterButton" Classes="breadcrumb" HorizontalAlignment="Left" Margin="0" Padding="3,2"
                                             ToolTip.Tip="{DynamicResource Loc.Tasks.Status}">
                                         <StackPanel Orientation="Horizontal" Spacing="3">
                                             <icons:MaterialIcon Kind="FilterOutline" Width="17" Height="17" />
@@ -477,8 +478,11 @@
                                         <Button.Flyout>
                                             <MenuFlyout Placement="BottomEdgeAlignedLeft">
                                                 <MenuItem Header="{DynamicResource Loc.Tasks.Backlog}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Backlog}" />
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Ready}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Ready}" />
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Blocked}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Blocked}" />
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Ready}" IsVisible="{Binding HasProject}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Ready}" />
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.QueuedStatus}" IsVisible="{Binding IsAggregateScope}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Ready}" />
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Blocked}" IsVisible="{Binding HasProject}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Blocked}" />
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Paused}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Paused}" />
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Cancelled}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static dto:PreparedTaskStatus.Cancelled}" />
                                             </MenuFlyout>
                                         </Button.Flyout>
                                     </Button>
@@ -497,29 +501,59 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:AggregateTaskItem">
-                                        <Button Classes="nav" Command="{Binding Open}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0">
-                                            <views:TaskListRow Task="{Binding Task}" ProjectPath="{Binding ProjectPath}" />
-                                        </Button>
+                                        <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1">
+                                            <Grid ColumnDefinitions="28,*" ColumnSpacing="6">
+                                                <CheckBox Click="CheckTask" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                    <CheckBox.IsChecked>
+                                                        <MultiBinding Converter="{StaticResource TaskChecked}" Mode="OneWay">
+                                                            <Binding Path="." />
+                                                            <Binding Path="$parent[views:WorkspaceBrowserView].DataContext" />
+                                                            <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).TaskSelection" />
+                                                        </MultiBinding>
+                                                    </CheckBox.IsChecked>
+                                                </CheckBox>
+                                                <Button Grid.Column="1" Classes="nav" Command="{Binding Open}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0">
+                                                    <views:TaskListRow Task="{Binding Task}" ProjectPath="{Binding ProjectPath}" Status="{Binding Task, Converter={StaticResource TaskPresentation}}" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
-                        <ListBox x:Name="TaskList" IsVisible="{Binding HasProject}" ItemsSource="{Binding VisibleProjectTasks}"
-                                 SelectedItem="{Binding SelectedTask}" BorderThickness="0" Padding="0"
-                                 ScrollViewer.AllowAutoHide="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                            <ListBox.Styles>
-                                <Style Selector="ListBoxItem">
-                                    <Setter Property="Padding" Value="0" />
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                    <Setter Property="Cursor" Value="Hand" />
-                                </Style>
-                            </ListBox.Styles>
-                            <ListBox.ItemTemplate>
+                        <ScrollViewer IsVisible="{Binding HasProject}" AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="TaskList" ItemsSource="{Binding VisibleProjectTasks}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="dto:TaskOverview">
-                                    <views:TaskListRow Task="{Binding Task}" Status="{Binding Status, Converter={StaticResource TaskPresentation}}" />
+                                    <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1">
+                                        <Grid ColumnDefinitions="28,*" ColumnSpacing="6">
+                                            <CheckBox x:Name="TaskSelectionCheckBox" Click="CheckTask" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <CheckBox.IsChecked>
+                                                    <MultiBinding Converter="{StaticResource TaskChecked}" Mode="OneWay">
+                                                        <Binding Path="." />
+                                                        <Binding Path="$parent[views:WorkspaceBrowserView].DataContext" />
+                                                        <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).TaskSelection" />
+                                                    </MultiBinding>
+                                                </CheckBox.IsChecked>
+                                            </CheckBox>
+                                            <Button Grid.Column="1" x:Name="TaskTitleButton" Classes="nav" Click="OpenTask" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                                <views:TaskListRow Task="{Binding Task}" Status="{Binding Status, Converter={StaticResource TaskPresentation}}" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
                                 </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        </ScrollViewer>
+                        <TextBlock Text="{DynamicResource Loc.Tasks.NoTasks}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="IsAggregateScope" />
+                                    <Binding Path="!HasVisibleAggregateTasks" />
+                                </MultiBinding>
+                            </TextBlock.IsVisible>
+                        </TextBlock>
                         <TextBlock Text="{DynamicResource Loc.Tasks.NoTasks}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock.IsVisible>
                                 <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -529,22 +563,18 @@
                             </TextBlock.IsVisible>
                         </TextBlock>
                         </Grid>
-                        <Expander Grid.Row="2" IsVisible="{Binding HasProject}" Header="{DynamicResource Loc.Tasks.Requests}" IsExpanded="False">
-                        <StackPanel Spacing="4">
-                            <ComboBox x:Name="PreparationRequests" ItemsSource="{Binding VisiblePreparationRequests}" SelectedItem="{Binding SelectedPreparation}"
-                                      HorizontalAlignment="Stretch">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="models:TaskPreparationItem">
-                                        <TextBlock Text="{Binding ., Converter={StaticResource TaskPresentation}}" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <TextBlock Text="{Binding PreparationDetail}" TextWrapping="Wrap" />
-                            </ScrollViewer>
-                            <Button x:Name="RetryPreparationButton" Content="{DynamicResource Loc.Tasks.Retry}" Command="{Binding RetryPreparationCommand}" IsEnabled="{Binding CanRetryPreparation}" HorizontalAlignment="Left" />
-                        </StackPanel>
-                        </Expander>
+                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8" MinHeight="36">
+                            <TextBlock Text="{Binding PreparationMessage}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding ClearTaskSelectionCommand}" ToolTip.Tip="{DynamicResource Loc.Tasks.ClearSelection}">
+                                <TextBlock Text="{Binding TaskSelectionCountText}" Classes="muted" />
+                            </Button>
+                            <Button Grid.Column="2" x:Name="StartSelectedTasksButton" Classes="primary" Content="{DynamicResource Loc.Tasks.Start}"
+                                    Command="{Binding ControlSelectedTasksCommand}" CommandParameter="{x:Static dto:TaskControlAction.Start}" IsEnabled="{Binding CanStartSelectedTasks}" />
+                            <Button Grid.Column="3" x:Name="PauseSelectedTasksButton" Content="{DynamicResource Loc.Tasks.Pause}"
+                                    Command="{Binding ControlSelectedTasksCommand}" CommandParameter="{x:Static dto:TaskControlAction.Pause}" IsEnabled="{Binding CanPauseSelectedTasks}" />
+                            <Button Grid.Column="4" x:Name="CancelSelectedTasksButton" Classes="dangerAction" Content="{DynamicResource Loc.Tasks.CancelTask}"
+                                    Click="CancelSelectedTasks" IsEnabled="{Binding CanCancelSelectedTasks}" />
+                        </Grid>
                     </Grid>
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.Nav.Reviews}" IsEnabled="{Binding CanBrowseScope}">
@@ -591,7 +621,7 @@
             </TabControl>
         </Grid>
     </Grid>
-    <Grid x:Name="IssueDetailPage" IsVisible="{Binding IsIssueDetailOpen}" RowDefinitions="Auto,*" Margin="20,20,20,15" RowSpacing="12">
+    <Grid x:Name="IssueDetailPage" IsVisible="{Binding IsIssueDetailOpen}" RowDefinitions="Auto,*,Auto" Margin="20,20,20,15" RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <views:MarkdownTitle x:Name="IssueDetailTitle" Markdown="{Binding IssueDetailSource.Issue.Title}"
                                      FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -608,138 +638,80 @@
                 <views:MarkdownDocumentView x:Name="IssueBodyMarkdown" Margin="0,9,0,0" Markdown="{Binding IssueDetailSource.Issue.Body}"
                                             BaseUri="{Binding IssueDetailSource.Issue.Url}" />
             </TabItem>
-            <TabItem Header="{DynamicResource Loc.Chat.TaskScope}">
-                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,9,0,0">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <WrapPanel ItemSpacing="8" LineSpacing="5" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <suki:CircleProgressBar Width="18" Height="18" StrokeWidth="2.5" IsIndeterminate="{Binding IssueAnalysisBusy}"
-                                                            IsVisible="{Binding IssueAnalysisBusy}" />
-                                    <TextBlock Text="{Binding IssueAnalysisStatus}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <ComboBox x:Name="IssueDefinitionHistoryPicker" ItemsSource="{Binding DetailIssue.Definitions}"
-                                          SelectedItem="{Binding ViewedIssueDefinition}" MinWidth="110"
-                                          IsVisible="{Binding DetailIssue.Current, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                    <ComboBox.ItemTemplate><DataTemplate x:DataType="dto:IssueDefinition">
-                                        <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <TextBlock Text="{DynamicResource Loc.Tasks.DefinitionRevision}" />
-                                            <TextBlock Text="{Binding Version}" />
-                                        </StackPanel>
-                                    </DataTemplate></ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </WrapPanel>
-                            <Button Grid.Column="1" x:Name="AnalyzeIssueDefinitionButton" Classes="primary"
-                                    Command="{Binding AnalyzeIssueDefinitionCommand}" IsEnabled="{Binding CanAnalyzeIssue}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <icons:MaterialIcon Kind="Creation" Width="16" Height="16" />
-                                    <TextBlock Text="{Binding IssueAnalyzeActionText}" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
+            <TabItem Header="{DynamicResource Loc.Issues.Annotations}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="14" Margin="0,10,8,0">
+                        <TextBox x:Name="IssueAnnotationEditor" Text="{Binding IssueAnnotationDraft}" AcceptsReturn="True" TextWrapping="Wrap"
+                                 MinHeight="140" VerticalContentAlignment="Top" IsEnabled="{Binding !IssueAnnotationBusy}"
+                                 PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock Text="{DynamicResource Loc.Issues.AnnotationLocalHint}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" x:Name="SaveIssueAnnotationButton" Classes="primary" Content="{DynamicResource Loc.Issues.SaveAnnotation}"
+                                    Command="{Binding SaveIssueAnnotationCommand}" IsEnabled="{Binding CanSaveIssueAnnotation}" />
                         </Grid>
-                        <TextBox x:Name="IssueAnalysisGuidance" Text="{Binding IssueAnalysisGuidance}" AcceptsReturn="True"
-                                 MinHeight="42" MaxHeight="120" TextWrapping="Wrap" PlaceholderText="{DynamicResource Loc.Issues.AnalysisGuidance}" />
-                    </StackPanel>
-                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Spacing="18">
-                            <StackPanel Spacing="5" IsVisible="{Binding ViewedIssueDefinition, Converter={x:Static ObjectConverters.IsNull}}">
-                                <TextBlock Text="{DynamicResource Loc.Issues.NoDefinition}" Classes="section" />
-                                <TextBlock Text="{DynamicResource Loc.Issues.AnalysisExplain}" Classes="muted" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <StackPanel x:Name="IssueDefinitionContent" Spacing="14"
-                                        IsVisible="{Binding ViewedIssueDefinition, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                <views:MarkdownTitle Markdown="{Binding ViewedIssueDefinition.Title}" FontWeight="SemiBold" FontSize="19" TextWrapping="Wrap" />
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.Objective}" Classes="section" />
-                                    <SelectableTextBlock Text="{Binding ViewedIssueDefinition.Objective}" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <StackPanel Spacing="5" IsVisible="{Binding ViewedIssueDefinition.Background, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                    <TextBlock Text="{DynamicResource Loc.Issues.Background}" Classes="section" />
-                                    <SelectableTextBlock Text="{Binding ViewedIssueDefinition.Background}" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.Scope}" Classes="section" />
-                                    <SelectableTextBlock Text="{Binding IssueDefinitionScope}" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.Constraints}" Classes="section" />
-                                    <SelectableTextBlock Text="{Binding IssueDefinitionConstraints}" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="{DynamicResource Loc.Issues.Requirements}" Classes="section" />
-                                    <ItemsControl x:Name="IssueRequirementsList" ItemsSource="{Binding IssueDefinitionRequirements}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="models:IssueRequirementItem">
-                                                <Border Classes="panel" Padding="12" Margin="0,0,0,8">
-                                                    <StackPanel Spacing="8">
-                                                        <WrapPanel ItemSpacing="8" LineSpacing="3">
-                                                            <TextBlock Text="{Binding Reference}" Classes="muted" FontWeight="SemiBold"
-                                                                       ToolTip.Tip="{Binding Requirement.Id}" />
-                                                            <TextBlock Text="{Binding KindText}" Classes="muted" />
-                                                            <StackPanel Orientation="Horizontal" Spacing="4"
-                                                                        IsVisible="{Binding Requirement.TargetBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                                                <icons:MaterialIcon Kind="SourceBranch" Width="15" Height="15" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
-                                                                <TextBlock Text="{Binding Requirement.TargetBranch}" Classes="muted" ToolTip.Tip="{DynamicResource Loc.Tasks.Target}" />
-                                                            </StackPanel>
-                                                        </WrapPanel>
-                                                        <SelectableTextBlock Text="{Binding Requirement.Text}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                        <TextBlock Text="{DynamicResource Loc.Tasks.AcceptanceCriteria}" Classes="muted" FontWeight="SemiBold" />
-                                                        <ItemsControl ItemsSource="{Binding Criteria}">
-                                                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="dto:IssueDefinitionCriterion">
-                                                                <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,3">
-                                                                    <StackPanel Spacing="4" ToolTip.Tip="{Binding Id}">
-                                                                        <SelectableTextBlock Text="{Binding Outcome}" TextWrapping="Wrap" />
-                                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
-                                                                            <TextBlock Text="{DynamicResource Loc.Tasks.Proof}" Classes="muted" />
-                                                                            <SelectableTextBlock Grid.Column="1" Text="{Binding Proof}" TextWrapping="Wrap"
-                                                                                                 Foreground="{DynamicResource PrototypeDetailTextBrush}" />
-                                                                        </Grid>
-                                                                    </StackPanel>
-                                                                </Border>
-                                                            </DataTemplate></ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-                                                    </StackPanel>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                                <StackPanel Spacing="5">
-                                    <TextBlock Text="{DynamicResource Loc.Issues.OpenQuestions}" Classes="section" />
-                                    <SelectableTextBlock Text="{Binding IssueDefinitionQuestions}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </StackPanel>
-                            <StackPanel Spacing="7" IsVisible="{Binding IssueLinkedTaskText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                <TextBlock Text="{DynamicResource Loc.Issues.LinkedTasks}" Classes="section" />
-                                <ItemsControl ItemsSource="{Binding IssueLinkedTasks}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="dto:TaskOverview">
-                                            <Button Classes="breadcrumb" Click="OpenTask" HorizontalAlignment="Left" ToolTip.Tip="{Binding Task.Current.Title}">
-                                                <WrapPanel ItemSpacing="6">
-                                                    <TextBlock Text="{Binding Task.Reference}" FontWeight="SemiBold" />
-                                                    <TextBlock Text="{Binding Task.Current.Title}" TextWrapping="Wrap" />
-                                                    <TextBlock Text="{Binding Status, Converter={StaticResource TaskPresentation}}" Classes="muted" />
-                                                </WrapPanel>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <SelectableTextBlock Text="{Binding IssueLinkedTaskText}" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <Expander Header="{DynamicResource Loc.Issues.History}" IsVisible="{Binding IssueHistoryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                <SelectableTextBlock Text="{Binding IssueHistoryText}" TextWrapping="Wrap" />
-                            </Expander>
+                        <TextBlock Text="{Binding IssueAnnotationDiagnostic}" Classes="muted" TextWrapping="Wrap"
+                                   IsVisible="{Binding IssueAnnotationDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <Expander Header="{DynamicResource Loc.Issues.AnnotationHistory}" IsVisible="{Binding DetailIssue.CurrentAnnotation, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <ItemsControl ItemsSource="{Binding DetailIssue.AnnotationHistory}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="dto:IssueAnnotation">
+                                        <StackPanel Spacing="5" Margin="0,6">
+                                            <WrapPanel ItemSpacing="8">
+                                                <TextBlock Text="{Binding Revision, StringFormat='r{0}'}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding SavedAt, StringFormat='{}{0:g}'}" Classes="muted" />
+                                            </WrapPanel>
+                                            <SelectableTextBlock Text="{Binding Markdown}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Expander>
+                        <StackPanel Spacing="7" IsVisible="{Binding IssueLinkedTaskText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <TextBlock Text="{DynamicResource Loc.Issues.LinkedTasks}" Classes="section" />
+                            <ItemsControl ItemsSource="{Binding IssueLinkedTasks}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="dto:TaskOverview">
+                                        <Button Classes="breadcrumb" Click="OpenTask" HorizontalAlignment="Left" ToolTip.Tip="{Binding Task.Current.Title}">
+                                            <WrapPanel ItemSpacing="6">
+                                                <TextBlock Text="{Binding Task.Reference}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Task.Current.Title}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Status, Converter={StaticResource TaskPresentation}}" Classes="muted" />
+                                            </WrapPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
-                    </ScrollViewer>
-                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8" MinHeight="36">
-                        <controls:ChoiceSplitButton Grid.Column="1" x:Name="IssueDetailPrepareMenuButton" Classes="primary" IsEnabled="{Binding CanPrepareDetailIssue}"
-                                                    Background="{DynamicResource PrototypePrimaryActionBrush}" Foreground="{DynamicResource PrototypeActionForegroundBrush}"
-                                                    Choices="{Binding PreparationChoices}" SelectedValue="{Binding QueuePreparedTasks, Mode=TwoWay}"
-                                                    Command="{Binding PrepareCurrentDetailActionCommand}" />
-                    </Grid>
-                </Grid>
+                        <Expander IsVisible="{Binding HasIssuePreparationRequests}" Header="{DynamicResource Loc.Tasks.Requests}" IsExpanded="False">
+                        <StackPanel Spacing="4">
+                            <ComboBox x:Name="PreparationRequests" ItemsSource="{Binding IssuePreparationRequests}" SelectedItem="{Binding SelectedPreparation}"
+                                      HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="models:TaskPreparationItem">
+                                        <TextBlock Text="{Binding ., Converter={StaticResource TaskPresentation}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <TextBlock Text="{Binding PreparationDetail}" TextWrapping="Wrap" />
+                            </ScrollViewer>
+                            <Button x:Name="RetryPreparationButton" Content="{DynamicResource Loc.Tasks.Retry}" Command="{Binding RetryPreparationCommand}" IsEnabled="{Binding CanRetryPreparation}" HorizontalAlignment="Left" />
+                        </StackPanel>
+                        </Expander>
+                        <Expander Header="{DynamicResource Loc.Issues.History}" IsVisible="{Binding IssueHistoryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <SelectableTextBlock Text="{Binding IssueHistoryText}" TextWrapping="Wrap" />
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8" MinHeight="36">
+            <TextBlock Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <controls:ChoiceSplitButton Grid.Column="1" x:Name="IssueDetailPrepareMenuButton" Classes="primary" IsEnabled="{Binding CanPrepareDetailIssue}"
+                                        Background="{DynamicResource PrototypePrimaryActionBrush}" Foreground="{DynamicResource PrototypeActionForegroundBrush}"
+                                        Choices="{Binding PreparationChoices}" SelectedValue="{Binding QueuePreparedTasks, Mode=TwoWay}"
+                                        Command="{Binding PrepareCurrentDetailActionCommand}" />
+        </Grid>
     </Grid>
     <views:TaskDetailView x:Name="TaskDetailPage" IsVisible="{Binding IsTaskDetailOpen}" />
     </Panel>

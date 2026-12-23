@@ -490,40 +490,34 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 await Assert.That(model.Browser.IssueDetailTab).IsEqualTo(1);
-                await Assert.That(model.HeaderBreadcrumbs[^1].Label).IsEqualTo("Task");
+                await Assert.That(model.HeaderBreadcrumbs[^1].Label).IsEqualTo("Annotations");
                 model.HeaderBreadcrumbs[^2].Navigate!.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(issueTabs.SelectedIndex).IsEqualTo(0);
                 issueTabs.SelectedIndex = 1;
                 Dispatcher.UIThread.RunJobs();
-                var analyze = view.FindControl<Button>("AnalyzeIssueDefinitionButton")!;
-                await Assert.That(analyze.IsEnabled).IsTrue();
-                model.Browser.IssueAnalysisGuidance = "Keep the original behavior.";
-                await ((IAsyncRelayCommand)analyze.Command!).ExecuteAsync(null).ConfigureAwait(true);
-                await Assert.That(issues.Guidance).IsEqualTo("Keep the original behavior.");
-                await Assert.That(issues.SelectedId).IsEqualTo(1);
-                await Assert.That(model.Browser.DetailIssue?.IsStale).IsFalse();
-                await Assert.That(model.Browser.ViewedIssueDefinition?.Version).IsEqualTo(2);
-                var criteria = model.Browser.IssueDefinitionRequirements.SelectMany(item => item.Criteria).ToArray();
-                await Assert.That(criteria.Any(item => item.Kind == TaskCriterionKind.Outcome && item.Proof == "Outcome proof")).IsTrue();
-                await Assert.That(criteria.Any(item => item.Kind == TaskCriterionKind.Frame && item.Proof == "Frame proof")).IsTrue();
-                await Assert.That(model.Browser.IssueDefinitionQuestions).Contains("Unresolved question");
-                await Assert.That(view.FindControl<ItemsControl>("IssueRequirementsList")!.ItemCount).IsEqualTo(2);
+                var editor = view.FindControl<TextBox>("IssueAnnotationEditor")!;
+                editor.Text = "Keep the original behavior.";
+                Dispatcher.UIThread.RunJobs();
+                var save = view.FindControl<Button>("SaveIssueAnnotationButton")!;
+                await Assert.That(save.IsEnabled).IsTrue();
+                await Assert.That(view.FindControl<SplitButton>("IssueDetailPrepareMenuButton")!.IsEnabled).IsFalse();
+                await ((IAsyncRelayCommand)save.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Markdown).IsEqualTo("Keep the original behavior.");
+                await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Revision).IsEqualTo(1);
+                await Assert.That(model.Browser.DetailIssue?.IsStale).IsTrue();
+                await Assert.That(model.Browser.HasUnsavedIssueAnnotation).IsFalse();
                 await Assert.That(view.FindControl<SplitButton>("IssueDetailPrepareMenuButton")!.IsVisible).IsTrue();
                 await Assert.That(model.Browser.IssueHistoryText.Contains("earlier-native-revision", StringComparison.Ordinal)).IsTrue();
-
-                var picker = view.FindControl<ComboBox>("IssueDefinitionHistoryPicker")!;
-                picker.SelectedIndex = 0;
-                Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.Browser.ViewedIssueDefinition?.Version).IsEqualTo(1);
-                await Assert.That(model.Browser.ViewedIssueDefinition!.Title).IsEqualTo("Earlier definition");
-                await Assert.That(view.FindControl<SplitButton>("IssueDetailPrepareMenuButton")!.IsEnabled).IsFalse();
+                await Assert.That(view.FindControl<SplitButton>("IssueDetailPrepareMenuButton")!.IsEnabled).IsTrue();
+                await Assert.That(view.FindControl<Button>("AnalyzeIssueDefinitionButton")).IsNull();
+                await Assert.That(window.FindControl<Button>("AnalyzeIssueFromChatButton")).IsNull();
 
                 model.Prompt = "Clarify acceptance coverage.";
-                var chatButton = window.FindControl<Button>("AnalyzeIssueFromChatButton")!;
+                var chatButton = window.FindControl<Button>("SendChatButton")!;
                 await Assert.That(chatButton.IsEnabled).IsTrue();
                 await ((IAsyncRelayCommand)chatButton.Command!).ExecuteAsync(null).ConfigureAwait(true);
-                await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.AnalyzeIssueDefinition);
+                await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.Discuss);
                 await Assert.That(chat.SentContext).IsEqualTo(expected);
 
                 model.HeaderBreadcrumbs[^3].Navigate!.Execute(null);
@@ -690,6 +684,16 @@ internal sealed class IssueDesktopTests
             return Task.FromResult(issue);
         }
 
+        public Task<ManagedIssue> SaveAnnotationAsync(RepositoryIdentity project, int issueId, int expectedRevision, string markdown,
+            CancellationToken cancellationToken)
+        {
+            issue = issue with
+            {
+                AnnotationHistory = [.. issue.AnnotationHistory ?? [], new(expectedRevision + 1, markdown, DateTimeOffset.UtcNow),],
+            };
+            return Task.FromResult(issue);
+        }
+
         public Task<IReadOnlyList<ManagedReview>> ReadReviewsAsync(RepositoryIdentity project, CancellationToken cancellationToken)
         {
             return Task.FromResult<IReadOnlyList<ManagedReview>>(reviews ?? []);
@@ -717,6 +721,17 @@ internal sealed class IssueDesktopTests
 
         public Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
             IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+            TaskControlAction action, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
         }

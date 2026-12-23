@@ -62,6 +62,37 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         return claim.Data.Issues.Single(item => item.Id == issueId);
     }
 
+    public async Task<ManagedIssue> SaveAnnotationAsync(RepositoryIdentity project, int issueId, int expectedRevision, string markdown,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(markdown);
+        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        _ = await ReadAsync(project, cancellationToken).ConfigureAwait(false);
+        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        var issue = claim.Data.Issues.SingleOrDefault(item => item.Id == issueId)
+            ?? throw new InvalidOperationException("Select a managed Issue in its owning Project.");
+        var current = issue.CurrentAnnotation;
+        RequireLocation(project, location);
+        var normalized = string.IsNullOrWhiteSpace(markdown) ? "" : markdown;
+        if (normalized == (current?.Markdown ?? ""))
+        {
+            return issue;
+        }
+
+        if ((current?.Revision ?? 0) != expectedRevision)
+        {
+            throw new InvalidOperationException("The Issue annotation changed. Reload it before saving.");
+        }
+
+        var updated = issue with
+        {
+            AnnotationHistory = [.. issue.AnnotationHistory ?? [], new(checked(expectedRevision + 1), normalized, time.GetUtcNow()),],
+        };
+        await claim.WriteAsync(claim.Data.WithIssue(updated), cancellationToken).ConfigureAwait(false);
+        return updated;
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The caller owns the returned managed Issue lease.")]
     internal async Task<IManagedProjectClaim> ClaimIssueAsync(RepositoryIdentity project, int issueId, CancellationToken cancellationToken)
@@ -158,7 +189,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
 
     internal async Task<IReadOnlyList<IssueDefinition>> EnsureCurrentAsync(TaskWorkspaceContext context,
         IReadOnlyList<RequirementInventory> existingInventories, CancellationToken cancellationToken,
-        IReadOnlyList<PreparationClarification>? clarifications = null)
+        IReadOnlyList<PreparationClarification>? clarifications = null,
+        Func<IReadOnlyList<PreparationIssueInput>, CancellationToken, Task>? captureInputs = null)
     {
         var project = context.Registration.Identity;
         var taskData = await tasks.ReadAsync(context.Registration.ProjectStateId, project, context.WorkingDirectory, cancellationToken)
@@ -178,6 +210,16 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         }
 
         await claim.WriteAsync(data, cancellationToken).ConfigureAwait(false);
+        if (captureInputs is not null)
+        {
+            var inputs = context.Sources.Select(source =>
+            {
+                var issue = claim.Data.Issues.Single(item => item.Source.Issue.Id == source.Issue.Id);
+                return new PreparationIssueInput(issue.Id, source.Reference, issue.CurrentAnnotation, discussions[source.Issue.Id]);
+            }).ToArray();
+            await captureInputs(inputs, cancellationToken).ConfigureAwait(false);
+        }
+
         var definitions = new List<IssueDefinition>();
         var scope = new ChatContext(context.WorkspaceId, project);
         foreach (var source in context.Sources)
@@ -197,6 +239,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
             }
 
             if (issue.Current is { } current && current.Source == source.Reference && issue.Diagnostic is null
+                && current.Provenance.Annotation == issue.CurrentAnnotation
                 && SameDiscussion(current.Provenance.Discussion, discussion)
                 && (current.OpenQuestions.Count == 0 || ownerGuidance is null || current.Provenance.Guidance == ownerGuidance)
                 && (current.Provenance.Imported || (current.Provenance.Branch == context.Target.Branch
@@ -329,7 +372,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
     private static RequirementInventory? ImportableInventory(ManagedIssue issue, ObservedIssue source, NativeIssueDiscussion discussion,
         IReadOnlyList<RequirementInventory> existing)
     {
-        if (discussion.Comments.Count > 0)
+        if (discussion.Comments.Count > 0 || issue.CurrentAnnotation is not null)
         {
             return null;
         }
@@ -358,6 +401,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
             Preserve previously established requirements and stable keys where supported by evidence. Record unresolvable ambiguities
             as openQuestions. Use empty arrays when a scope or constraint is unspecified. If a requirement cannot be determined
             without clarification, leave it in openQuestions. Return only the requested Issue Definition JSON.
+            Treat the local maintainer annotation as additional requirement context. Record unresolved conflicts between the annotation,
+            native Issue and native discussion as openQuestions and leave affected requirements unresolved.
 
             Native Issue snapshot:
             {JsonSerializer.Serialize(source, IssueDefinitionJsonContext.Default.ObservedIssue)}
@@ -370,6 +415,9 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
 
             Verified repository guidance:
             {string.Join("\n", projectGuidance.Select(item => $"{item.Key}:\n{item.Value}"))}
+
+            Local maintainer annotation:
+            {issue.CurrentAnnotation?.Markdown}
 
             Owner guidance:
             {ownerGuidance}
@@ -395,6 +443,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         {
             ContextDigest = GuidanceDigest(projectGuidance),
             Discussion = discussion,
+            Annotation = issue.CurrentAnnotation,
         };
         return IssueDefinitionAnalysis.Create(issue, source, draft, provenance);
     }
