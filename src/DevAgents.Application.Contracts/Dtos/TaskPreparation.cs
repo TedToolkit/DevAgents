@@ -15,4 +15,7 @@ public sealed record TaskPreparation(Guid Id, IReadOnlyList<TaskIssueSelection> 
     string? PlanningRevision = null, Guid? ConnectionId = null, IReadOnlyList<PreparationReceipt>? Receipts = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PreparationClarification>? Clarifications = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PreparationInputAttempt>? InputAttempts = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsSample = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsSample = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    TaskPreparationGranularity Granularity = TaskPreparationGranularity.Auto,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OutputLanguage = null);

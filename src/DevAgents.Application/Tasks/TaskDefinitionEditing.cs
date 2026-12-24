@@ -34,6 +34,7 @@ internal static class TaskDefinitionEditing
         }
 
         var criterionIds = criteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        var confirmationItems = edit.ClearConfirmationItems ? null : current.ConfirmationItems;
         var definition = current with
         {
             Revision = current.Revision + 1,
@@ -46,13 +47,14 @@ internal static class TaskDefinitionEditing
             Sources = PruneSources(current.Sources, criterionIds),
             Deliverable = edit.Deliverable,
             DeliveryMode = edit.DeliveryMode,
+            ConfirmationItems = confirmationItems,
         };
         TaskProjectData.ValidateDefinition(definition);
-        ValidateHumanRevision(current, definition);
+        ValidateHumanRevision(current, definition, edit.ClearConfirmationItems);
         return definition;
     }
 
-    internal static void ValidateHumanRevision(TaskDefinition previous, TaskDefinition definition)
+    internal static void ValidateHumanRevision(TaskDefinition previous, TaskDefinition definition, bool clearConfirmationItems = false)
     {
         var criterionIds = definition.AcceptanceCriteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var candidate = previous with
@@ -67,6 +69,7 @@ internal static class TaskDefinitionEditing
             Sources = PruneSources(previous.Sources, criterionIds),
             Deliverable = definition.Deliverable,
             DeliveryMode = definition.DeliveryMode,
+            ConfirmationItems = clearConfirmationItems ? null : previous.ConfirmationItems,
         };
         if ((definition.DeliveryMode is null || Enum.IsDefined(definition.DeliveryMode.Value))
             && VerifiedTaskAdmission.DefinitionDigest(candidate) == VerifiedTaskAdmission.DefinitionDigest(definition))

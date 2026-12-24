@@ -35,7 +35,8 @@ internal sealed partial class ArchitectureTests
     /// <summary>Verifies the approved compile-time dependency graph and absence of native SDK dependencies outside Infrastructure.</summary>
     [Test]
     [Arguments("Application.Contracts", "")]
-    [Arguments("Application", "Application.Contracts")]
+    [Arguments("Agents", "Application.Contracts")]
+    [Arguments("Application", "Agents,Application.Contracts")]
     [Arguments("Infrastructure", "Application")]
     [Arguments("Desktop", "Application.Contracts")]
     [Arguments("", "Application,Desktop,Infrastructure")]
@@ -63,14 +64,19 @@ internal sealed partial class ArchitectureTests
     public async Task CompiledAssembliesOnlyReferenceAllowedLayersAsync()
     {
         var contracts = typeof(IRuntimeService).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
+        var agents = typeof(DevAgents.Agents.OutputLanguageResolver)
+            .Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
         var desktop = typeof(DesktopLauncher).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
         var application = typeof(RuntimeService).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
         await Assert.That(contracts.Any(name => name?.StartsWith("DevAgents.", StringComparison.Ordinal) == true)).IsFalse();
+        await Assert.That(agents.Where(name => name?.StartsWith("DevAgents.", StringComparison.Ordinal) == true)
+            .SequenceEqual(["DevAgents.Application.Contracts",])).IsTrue();
         await Assert.That(desktop.Where(name => name?.StartsWith("DevAgents.", StringComparison.Ordinal) == true)
             .SequenceEqual(["DevAgents.Application.Contracts",])).IsTrue();
         await Assert.That(application.Where(name => name?.StartsWith("DevAgents.", StringComparison.Ordinal) == true)
-            .SequenceEqual(["DevAgents.Application.Contracts",])).IsTrue();
-        foreach (var assembly in contracts.Concat(desktop).Concat(application))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .SequenceEqual(["DevAgents.Agents", "DevAgents.Application.Contracts",])).IsTrue();
+        foreach (var assembly in contracts.Concat(agents).Concat(desktop).Concat(application))
         {
             await Assert.That(assembly?.StartsWith("JKToolKit.CodexSDK", StringComparison.Ordinal) == true
                 || assembly is "Octokit" or "NGitLab").IsFalse();

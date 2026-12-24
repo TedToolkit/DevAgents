@@ -62,7 +62,9 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(provider.GetRequiredService<IAgentService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IRepositoryService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IChatService>()).IsNotNull();
-        await Assert.That(provider.GetRequiredService<ITaskService>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<ITaskService>()).IsTypeOf<TaskPreparationService>();
+        await Assert.That(provider.GetRequiredService<ITaskService>().IsPreview).IsFalse();
+        await Assert.That(provider.GetRequiredService<IRuntimeService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IProjectObjectResolver>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IGitHubDeviceAuthClient>().IsConfigured).IsTrue();
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>

@@ -392,17 +392,74 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
     }
 
     internal async Task<AgentRunRequest> PrepareRunAsync(
-        string directory, string prompt, JsonElement? schema, string? credentialVariable, CancellationToken cancellationToken)
+        string directory, string prompt, JsonElement? schema, string? credentialVariable, CancellationToken cancellationToken,
+        AgentRoleAssignment? roleAssignment = null)
     {
         var state = await RefreshAsync(directory, credentialVariable, cancellationToken).ConfigureAwait(false);
-        if (!state.CanRunManually || state.Snapshot.AccountKey is null)
+        if (roleAssignment is null)
         {
-            throw new InvalidOperationException(state.DispatchDiagnostic ?? "Runtime execution is unavailable.");
+            if (!state.CanRunManually || state.Snapshot.AccountKey is null)
+            {
+                throw new InvalidOperationException(state.DispatchDiagnostic ?? "Runtime execution is unavailable.");
+            }
+
+            var activeProfile = ResolveActiveProfile(state.Preference);
+            return new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey,
+                true, schema, credentialVariable, activeProfile.ProfileDirectory);
         }
 
-        var activeProfile = ResolveActiveProfile(state.Preference);
-        return new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey,
-            true, schema, credentialVariable, activeProfile.ProfileDirectory);
+        var targetProfile = ResolveRoleProfile(roleAssignment, state);
+        var snapshot = state.AllRuntimes.FirstOrDefault(item => item.ProfileId == targetProfile.Id)
+            ?? state.Snapshot;
+        var effectivePreference = state.Preference with
+        {
+            Runtime = roleAssignment.Runtime ?? targetProfile.Runtime,
+            ModelId = roleAssignment.ModelId,
+            ReasoningEffort = roleAssignment.ReasoningEffort,
+            SelectedProfileId = targetProfile.Id,
+        };
+        var diagnostic = RuntimeDispatchPolicy.Evaluate(snapshot, effectivePreference, true, state.PreferenceError);
+        if (diagnostic is not null || snapshot.AccountKey is null)
+        {
+            throw new InvalidOperationException(diagnostic ?? "Runtime execution is unavailable.");
+        }
+
+        return new AgentRunRequest(directory, prompt, effectivePreference, snapshot.AccountKey,
+            true, schema, credentialVariable, targetProfile.ProfileDirectory);
+    }
+
+    private RuntimeAccountProfile ResolveRoleProfile(AgentRoleAssignment assignment, RuntimeSettingsState state)
+    {
+        if (assignment.ProfileId is { } profileId)
+        {
+            var matched = _profiles.FirstOrDefault(item => item.Id == profileId);
+            if (matched is not null)
+            {
+                return matched;
+            }
+        }
+
+        if (assignment.Runtime is { } runtime)
+        {
+            var connected = state.AllRuntimes.FirstOrDefault(item => item.Runtime == runtime
+                && item.Connection == RuntimeConnection.Connected && item.ProfileId is not null);
+            if (connected?.ProfileId is { } connectedId)
+            {
+                var matched = _profiles.FirstOrDefault(item => item.Id == connectedId);
+                if (matched is not null)
+                {
+                    return matched;
+                }
+            }
+
+            var first = _profiles.FirstOrDefault(item => item.Runtime == runtime);
+            if (first is not null)
+            {
+                return first;
+            }
+        }
+
+        return ResolveActiveProfile(state.Preference);
     }
 
     private async Task<RuntimeSettingsState> RefreshAsync(

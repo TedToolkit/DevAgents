@@ -56,8 +56,50 @@
         <TabControl Grid.Row="1" x:Name="TaskDetailTabs" SelectedIndex="{Binding TaskDetailTab}" VerticalContentAlignment="Stretch">
             <TabItem Header="{DynamicResource Loc.Tasks.Overview}">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="0,12,8,4">
-                    <StackPanel Classes="taskFields" Spacing="18" x:DataType="vm:TaskDefinitionEditor"
-                        DataContext="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).DefinitionEditor}">
+                    <StackPanel Spacing="16">
+                        <Border x:Name="TaskConfirmationBanner"
+                                IsVisible="{Binding HasConfirmationItems}"
+                                Background="{DynamicResource SurfaceRaisedBrush}"
+                                BorderBrush="{DynamicResource StatusWarningBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="14,12">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <StackPanel Spacing="3">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <icons:MaterialIcon Kind="ClipboardAlertOutline" Width="17" Height="17" Foreground="{DynamicResource StatusWarningBrush}" />
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.ConfirmationItemsTitle}" FontWeight="SemiBold" />
+                                        </StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc.Tasks.ConfirmationItemsDescription}" Classes="muted" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Classes="primary" Content="{DynamicResource Loc.Tasks.ConfirmAndSave}"
+                                            Command="{Binding ConfirmAndSaveTaskDefinitionCommand}"
+                                            IsEnabled="{Binding CanConfirmAndSaveTaskDefinition}"
+                                            VerticalAlignment="Center" />
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding ConfirmationItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="dto:TaskConfirmationItem">
+                                            <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="10,8" Margin="0,3">
+                                                <StackPanel Spacing="3">
+                                                    <TextBlock Text="{Binding Question}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="4"
+                                                                IsVisible="{Binding DefaultAssumption, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                        <TextBlock Text="{DynamicResource Loc.Tasks.ConfirmationAssumptionPrefix}" Classes="muted" />
+                                                        <TextBlock Text="{Binding DefaultAssumption}" Classes="muted" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding AffectedArea}" Classes="muted" FontSize="11"
+                                                               IsVisible="{Binding AffectedArea, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Classes="taskFields" Spacing="18" x:DataType="vm:TaskDefinitionEditor"
+                            DataContext="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).DefinitionEditor}">
                         <StackPanel Spacing="5">
                             <TextBlock Text="{DynamicResource Loc.Tasks.Title}" Classes="section" TextWrapping="Wrap" />
                             <TextBlock Text="{DynamicResource Loc.Tasks.TitleDescription}" Classes="muted" TextWrapping="Wrap" />
@@ -108,6 +150,7 @@
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
                         </StackPanel>
+                    </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

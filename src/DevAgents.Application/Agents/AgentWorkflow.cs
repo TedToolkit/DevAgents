@@ -42,7 +42,8 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
 
     internal async Task<AgentRunResult> AnalyzeAsync(
         string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress,
-        JsonElement? outputSchema, string? credentialVariable, CancellationToken cancellationToken, bool usesInteractiveSlot = true)
+        JsonElement? outputSchema, string? credentialVariable, CancellationToken cancellationToken, bool usesInteractiveSlot = true,
+        AgentRoleAssignment? roleAssignment = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
@@ -55,7 +56,7 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
 
         if (!usesInteractiveSlot)
         {
-            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, cancellationToken)
+            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, roleAssignment, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -71,7 +72,7 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
 
         try
         {
-            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, cancellationToken)
+            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, roleAssignment, cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -81,14 +82,14 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
     }
 
     private async Task<AgentRunResult> RunAsync(string fullPath, string prompt, IProgress<AgentRunEvent>? progress,
-        JsonElement? outputSchema, string? credentialVariable, CancellationToken cancellationToken)
+        JsonElement? outputSchema, string? credentialVariable, AgentRoleAssignment? roleAssignment, CancellationToken cancellationToken)
     {
-        var preferredRuntime = settings.State.Preference.Runtime;
+        var preferredRuntime = roleAssignment?.Runtime ?? settings.State.Preference.Runtime;
         LogAnalysisStarted(preferredRuntime);
         try
         {
-            var request = await settings.PrepareRunAsync(fullPath, prompt, outputSchema, credentialVariable, cancellationToken)
-                .ConfigureAwait(false);
+            var request = await settings.PrepareRunAsync(
+                fullPath, prompt, outputSchema, credentialVariable, cancellationToken, roleAssignment).ConfigureAwait(false);
             if (!_runtimes.TryGetValue(request.Preference.Runtime, out var runtime))
             {
                 throw new InvalidOperationException($"Runtime {request.Preference.Runtime} is unavailable.");

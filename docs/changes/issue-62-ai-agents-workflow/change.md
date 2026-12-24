@@ -7,10 +7,18 @@
 
 Introduce configurable AI Agent profiles across Application, Workspace, Group, and Project scopes, activate real AI-driven `Issues + Annotations → Prepare → Tasks` planning in production Desktop, and build out the end-to-end Task execution, verification, review, delivery, and completion workflow.
 
-## Delivery Phases (Initial)
+## Phase 1 Delivered
 
-1. **Phase 1 — Agent Configuration & Real Prepare Agent**:
-   - Scope-inheritable Agent assignment in Settings (runtime account/provider, model, reasoning effort, starting with the Prepare/Planner role).
-   - Real AI `Issues + Annotations → Tasks` preparation matching the active output language, with non-blocking pending/in-progress status visibility and inline AI notes/warnings on results.
-2. **Subsequent Phases — Task Execution, Verification, Review & Delivery (B06–B11)**:
-   - Recoverable Task dispatch and isolated Git worktrees, writable scoped runtime & Harness (ADR-002), plan-driven TDD stages, single-commit finalization & independent review, and PR/MR or direct-commit delivery with merge observation and cleanup.
+1. **Modular AI Agent & Eval Architecture**:
+   - Added `src/DevAgents.Agents` (referencing only `DevAgents.Application.Contracts`) for output language resolution (`OutputLanguageResolver`), prompt builders (`PreparePromptBuilder`, `TaskValidationPromptBuilder`), schemas, and deterministic evaluators (`LanguageComplianceEvaluator`, `TaskCompletenessEvaluator`, `GranularityComplianceEvaluator`, `PrepareEvaluationRunner`).
+   - Added `tests/DevAgents.Evals` with offline golden-dataset evals (`PrepareOfflineEvalTests`) and an opt-in live runtime eval harness (`PrepareLiveEvalTests`, enabled via `DEVAGENTS_RUN_LIVE_EVALS=1`).
+2. **Scope-Inheritable Output Language & Agent Role Assignment**:
+   - Extended `WorkspaceScopeOverrides` and `WorkspaceService.ScopeSettings` with 4-level inherited `OutputLanguage` (defaulting to `AppearanceLanguage.System` = follow interface language) and `AgentAssignments` (`AgentRole.Default`, `AgentRole.Prepare`, and future roles).
+   - Wired `RuntimeService.PrepareRunAsync` and `AgentWorkflow.AnalyzeAsync` to honor per-role provider/account, model, and reasoning-effort overrides through `RuntimeDispatchPolicy`.
+   - Exposed `OutputLanguage` and `Default Agent` / `Prepare Agent` selectors in Desktop Scope/Project Settings.
+3. **Real Prepare Agent, `NeedsConfirmation`, Non-blocking Queue & Completeness Validation**:
+   - Switched `DevAgentsComposition.CreateDefault()` to `previewTasks: false` so production Desktop runs `TaskPreparationService` instead of `SampleTaskService`.
+   - Added `TaskPreparationGranularity` (`Auto`, `OnePerIssue`, `MergeIntoOne`) to `ITaskService`, `PreparePromptBuilder`, and the Issues footer UI.
+   - Added `PreparedTaskStatus.NeedsConfirmation` (`TaskDisplayStatus.NeedsConfirmation`) and `TaskDefinition.ConfirmationItems` so imperfect/ambiguous Tasks are emitted with inline confirmation items, blocked from auto-queueing, surfaced in Task Details with a **Confirm & save** action, and included in `TaskStatusDiagramView`.
+   - Added non-blocking async Prepare queueing (`EnqueuePreparation`, `CancelQueuedPreparation`, `PreparationQueueChanged`) with live running/waiting indicators in Issues footer, Tasks tab, and MainWindow status bar.
+   - Added `TaskWorkflowStageKind.Validation` and `ITaskService.ValidateTaskAsync` (Harness Layer 1 deterministic checks + revision-bound proof cache + AI Layer 2 completeness check).

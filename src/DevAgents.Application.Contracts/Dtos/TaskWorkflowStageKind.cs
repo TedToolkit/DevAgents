@@ -26,4 +26,6 @@ public enum TaskWorkflowStageKind
     IssueCoordination = 7,
 
     Delivery = 8,
+
+    Validation = 9,
 }

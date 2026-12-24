@@ -26,6 +26,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 {
     private readonly IWorkspaceService _workspace;
 
+    private readonly IRuntimeService? _runtime;
+
     private readonly ITaskService? _taskService;
 
     private readonly IManagedIssueService? _managedIssueService;
@@ -80,13 +82,27 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null,
         IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null,
-        WorkspaceServiceOptions? workspaceOptions = null)
+        WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null)
     {
         _workspace = workspace;
+        _runtime = runtime;
         _taskService = tasks;
         _managedIssueService = managedIssues;
         _projectObjectResolver = resolver;
         _workspaceOptions = workspaceOptions ?? new();
+        DefaultAgentRole = new(AgentRole.Default, SaveAgentAssignments);
+        PrepareAgentRole = new(AgentRole.Prepare, SaveAgentAssignments);
+        if (_taskService is not null)
+        {
+            PreparationQueue = _taskService.PreparationQueue;
+            _taskService.PreparationQueueChanged += OnTaskServicePreparationQueueChanged;
+        }
+
+        if (_runtime is not null)
+        {
+            _runtime.Changed += (_, _) => Dispatcher.UIThread.Post(RefreshAgentAssignmentSnapshots);
+        }
+
         RefreshLocalization();
         NavigationActivated += (_, _) => RecordNavigation();
         RecordNavigation();
@@ -768,6 +784,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(DefaultDeliveryModeIndex))]
     public partial TaskDeliveryMode DefaultDeliveryMode { get; set; } = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputLanguageIndex))]
+    public partial AppearanceLanguage OutputLanguage { get; set; } = WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE;
+
     public void RefreshLocalization()
     {
         var previousApplying = _applying;
@@ -790,6 +810,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             OnPropertyChanged(nameof(DefaultDeliveryModeOptions));
+            OnPropertyChanged(nameof(OutputLanguageOptions));
+            OnPropertyChanged(nameof(PreparationGranularityOptions));
+            OnPropertyChanged(nameof(PreparationGranularityChoices));
+            OnPropertyChanged(nameof(PreparationQueueSummaryText));
             OnPropertyChanged(nameof(TaskCriterionKindOptions));
 
             OnPropertyChanged(nameof(UnmanagedRemoteMessage));
@@ -1877,6 +1901,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         DefinitionEditor?.UpdateInheritedDeliveryMode(value);
         SaveDefaultDeliveryMode(value);
+    }
+
+    partial void OnOutputLanguageChanged(AppearanceLanguage value)
+    {
+        SaveOutputLanguage(value);
     }
 
     partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> oldValue, IReadOnlyList<ConnectionObservation> newValue)

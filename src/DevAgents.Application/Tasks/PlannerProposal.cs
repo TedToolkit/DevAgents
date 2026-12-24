@@ -18,7 +18,8 @@ internal sealed record PlannerProposal(IReadOnlyList<PlannerProposal.Inventory> 
 
     internal sealed record Delivery(string Key, string Kind, string Title, string Objective, string Context,
         IReadOnlyList<string> Scope, IReadOnlyList<string> Constraints, IReadOnlyList<Criterion> AcceptanceCriteria,
-        string TargetBranch, IReadOnlyList<Allocation> Coverage, IReadOnlyList<Dependency> Prerequisites, string Deliverable);
+        string TargetBranch, IReadOnlyList<Allocation> Coverage, IReadOnlyList<Dependency> Prerequisites, string Deliverable,
+        IReadOnlyList<TaskConfirmationItem>? ConfirmationItems = null);
 
     internal sealed record Criterion(string Key, string Outcome, string Proof,
         [property: JsonRequired] TaskCriterionKind Kind = TaskCriterionKind.Outcome);

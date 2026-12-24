@@ -469,7 +469,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         </ScrollViewer>
-                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" MinHeight="36">
+                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8" MinHeight="36">
                             <StackPanel VerticalAlignment="Center" Spacing="2" IsVisible="{Binding !ShowScopeHeader}">
                                 <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextTrimming="CharacterEllipsis"
                                            IsVisible="{Binding IssueStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -477,8 +477,42 @@
                                 <TextBlock Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap"
                                            IsVisible="{Binding PreparationMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>
-                            <TextBlock Grid.Column="1" Text="{Binding PreparationSelectionText}" Classes="muted" VerticalAlignment="Center" />
-                            <controls:ChoiceSplitButton Grid.Column="2" x:Name="PrepareMenuButton" Classes="primary" IsEnabled="{Binding CanPrepareIssues}"
+                            <Button Grid.Column="1" x:Name="PreparingQueueButton" Classes="breadcrumb" Padding="8,4"
+                                    IsVisible="{Binding HasActivePreparations}" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <suki:CircleProgressBar Width="12" Height="12" StrokeWidth="2" IsIndeterminate="True" />
+                                    <TextBlock Text="{Binding PreparationQueueSummaryText}" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <controls:WorkspaceFlyout Placement="TopEdgeAlignedRight">
+                                        <StackPanel Width="320" Spacing="8">
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.PreparingQueueTitle}" FontWeight="SemiBold" />
+                                            <ItemsControl ItemsSource="{Binding PreparationQueue.Items}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="dto:PreparationQueueItem">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,3">
+                                                            <StackPanel Spacing="1">
+                                                                <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Sources.Count, StringFormat='{}{0} Issues'}" Classes="muted" FontSize="11" />
+                                                            </StackPanel>
+                                                            <Button Grid.Column="1" Classes="breadcrumb danger" Padding="6,2"
+                                                                    Content="{DynamicResource Loc.Tasks.CancelQueuedPreparation}"
+                                                                    Command="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).CancelQueuedPreparationCommand}"
+                                                                    CommandParameter="{Binding RequestId}" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </controls:WorkspaceFlyout>
+                                </Button.Flyout>
+                            </Button>
+                            <TextBlock Grid.Column="2" Text="{Binding PreparationSelectionText}" Classes="muted" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="3" x:Name="PrepareGranularitySelector" ItemsSource="{Binding PreparationGranularityOptions}"
+                                      SelectedIndex="{Binding PreparationGranularityIndex, Mode=TwoWay}"
+                                      ToolTip.Tip="{DynamicResource Loc.Tasks.GranularityTooltip}"
+                                      VerticalAlignment="Center" MinWidth="130" />
+                            <controls:ChoiceSplitButton Grid.Column="4" x:Name="PrepareMenuButton" Classes="primary" IsEnabled="{Binding CanPrepareIssues}"
                                                         Choices="{Binding PreparationChoices}" SelectedValue="{Binding QueuePreparedTasks, Mode=TwoWay}"
                                                         Command="{Binding PrepareCurrentActionCommand}" />
                         </Grid>
@@ -531,6 +565,9 @@
                                             <MenuFlyout Placement="BottomEdgeAlignedLeft">
                                                 <MenuItem Header="{DynamicResource Loc.Tasks.Backlog}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Backlog}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="CircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.NeedsConfirmation}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.NeedsConfirmation}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="ClipboardAlertOutline" Width="16" Height="16" /></MenuItem.Icon>
                                                 </MenuItem>
                                                 <MenuItem Header="{DynamicResource Loc.Tasks.QueuedStatus}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Queued}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="ClockOutline" Width="16" Height="16" /></MenuItem.Icon>
@@ -678,8 +715,17 @@
                         </TextBlock>
                         </Grid>
                         <views:TaskDependencyCanvas Grid.Row="1" IsVisible="{Binding ShowTaskCanvas}" />
-                        <TextBlock Grid.Row="2" Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap"
-                                   IsVisible="{Binding PreparationMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <StackPanel Grid.Row="2" Spacing="4">
+                            <Border Background="{DynamicResource SurfaceInsetBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
+                                    BorderThickness="1" CornerRadius="6" Padding="10,6" IsVisible="{Binding HasActivePreparations}">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <suki:CircleProgressBar Width="12" Height="12" StrokeWidth="2" IsIndeterminate="True" />
+                                    <TextBlock Text="{Binding PreparationQueueSummaryText}" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap"
+                                       IsVisible="{Binding PreparationMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </StackPanel>
                     </Grid>
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.Nav.Reviews}" IsEnabled="{Binding CanBrowseScope}">
@@ -718,6 +764,64 @@
                                     <ComboBox x:Name="DefaultDeliveryModeSelector" ItemsSource="{Binding DefaultDeliveryModeOptions}"
                                               SelectedIndex="{Binding DefaultDeliveryModeIndex, Mode=TwoWay}"
                                               IsEnabled="{Binding CanEditDefaultDeliveryMode}" HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="OutputLanguageInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.OutputLanguage}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.OutputLanguageDescription}"
+                                                       EditorWidth="230"
+                                                       CanInherit="{Binding CanInheritScopeSettings}" IsInherited="{Binding InheritOutputLanguage, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <ComboBox x:Name="OutputLanguageSelector" ItemsSource="{Binding OutputLanguageOptions}"
+                                              SelectedIndex="{Binding OutputLanguageIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditOutputLanguage}" HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" Margin="0,8,0,0" />
+                            <views:InheritedSettingRow x:Name="DefaultAgentInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DefaultAgentRole}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DefaultAgentRoleDescription}"
+                                                       EditorWidth="360"
+                                                       CanInherit="{Binding DefaultAgentRole.CanInherit}"
+                                                       IsInherited="{Binding DefaultAgentRole.IsInherited, Mode=TwoWay}"
+                                                       IsEnabled="{Binding DefaultAgentRole.IsControlEnabled}">
+                                <views:InheritedSettingRow.Editor>
+                                    <StackPanel Spacing="6" DataContext="{Binding DefaultAgentRole}" x:DataType="vm:AgentRoleAssignmentViewModel">
+                                        <ComboBox ItemsSource="{Binding ProfileOptions}" SelectedIndex="{Binding SelectedProfileIndex, Mode=TwoWay}"
+                                                  IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
+                                                  ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentProfileLabel}" />
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                            <ComboBox ItemsSource="{Binding ModelOptions}" SelectedIndex="{Binding SelectedModelIndex, Mode=TwoWay}"
+                                                      IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
+                                                      ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentModelLabel}" />
+                                            <ComboBox Grid.Column="1" ItemsSource="{Binding EffortOptions}" SelectedIndex="{Binding SelectedEffortIndex, Mode=TwoWay}"
+                                                      IsVisible="{Binding HasEffortOptions}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
+                                                      ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentEffortLabel}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="PrepareAgentInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.PrepareAgentRole}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.PrepareAgentRoleDescription}"
+                                                       EditorWidth="360"
+                                                       CanInherit="{Binding PrepareAgentRole.CanInherit}"
+                                                       IsInherited="{Binding PrepareAgentRole.IsInherited, Mode=TwoWay}"
+                                                       IsEnabled="{Binding PrepareAgentRole.IsControlEnabled}">
+                                <views:InheritedSettingRow.Editor>
+                                    <StackPanel Spacing="6" DataContext="{Binding PrepareAgentRole}" x:DataType="vm:AgentRoleAssignmentViewModel">
+                                        <ComboBox ItemsSource="{Binding ProfileOptions}" SelectedIndex="{Binding SelectedProfileIndex, Mode=TwoWay}"
+                                                  IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
+                                                  ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentProfileLabel}" />
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                            <ComboBox ItemsSource="{Binding ModelOptions}" SelectedIndex="{Binding SelectedModelIndex, Mode=TwoWay}"
+                                                      IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
+                                                      ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentModelLabel}" />
+                                            <ComboBox Grid.Column="1" ItemsSource="{Binding EffortOptions}" SelectedIndex="{Binding SelectedEffortIndex, Mode=TwoWay}"
+                                                      IsVisible="{Binding HasEffortOptions}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
+                                                      ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentEffortLabel}" />
+                                        </Grid>
+                                    </StackPanel>
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
                             <Panel IsVisible="{Binding !ShowScopeHeader}">

@@ -28,6 +28,7 @@ internal sealed class TaskStatusDiagramEdges : Control
     {
         [TaskDisplayStatus.Backlog] = new(8, 10),
         [TaskDisplayStatus.Paused] = new(8, 102),
+        [TaskDisplayStatus.NeedsConfirmation] = new(8, 194),
         [TaskDisplayStatus.Queued] = new(166, 10),
         [TaskDisplayStatus.Blocked] = new(166, 102),
         [TaskDisplayStatus.Running] = new(326, 10),
@@ -38,6 +39,8 @@ internal sealed class TaskStatusDiagramEdges : Control
 
     private static readonly Transition[] _transitions =
     [
+        new(TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Backlog, true),
+        new(TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Queued, true),
         new(TaskDisplayStatus.Backlog, TaskDisplayStatus.Queued, true),
         new(TaskDisplayStatus.Backlog, TaskDisplayStatus.Blocked, true),
         new(TaskDisplayStatus.Paused, TaskDisplayStatus.Queued, true),
@@ -57,6 +60,8 @@ internal sealed class TaskStatusDiagramEdges : Control
         new(TaskDisplayStatus.Blocked, TaskDisplayStatus.Cancelled, false),
         new(TaskDisplayStatus.Running, TaskDisplayStatus.Cancelled, false),
         new(TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Cancelled, false),
+        new(TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Cancelled, false),
+        new(TaskDisplayStatus.Running, TaskDisplayStatus.NeedsConfirmation, false),
         new(TaskDisplayStatus.Failed, TaskDisplayStatus.Cancelled, false),
     ];
 
@@ -149,6 +154,14 @@ internal sealed class TaskStatusDiagramEdges : Control
     {
         return (from, to) switch
         {
+            (TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Backlog) =>
+                [new(67, 194), new(67, 160), new(2, 160), new(2, 32), new(8, 32),],
+            (TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Queued) =>
+                [new(126, 212), new(150, 212), new(150, 44), new(166, 44),],
+            (TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Cancelled) =>
+                [new(126, 224), new(541, 224), new(541, 194),],
+            (TaskDisplayStatus.Running, TaskDisplayStatus.NeedsConfirmation) =>
+                [new(395, 54), new(395, 178), new(67, 178), new(67, 194),],
             (TaskDisplayStatus.Backlog, TaskDisplayStatus.Queued) =>
                 [new(126, 26), new(166, 26),],
             (TaskDisplayStatus.Backlog, TaskDisplayStatus.Blocked) =>

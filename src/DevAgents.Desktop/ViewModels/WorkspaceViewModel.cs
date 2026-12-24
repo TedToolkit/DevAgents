@@ -76,7 +76,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _runtimeOptions = runtimeOptions?.Value ?? new();
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
         Browser = new(workspace, tasks: tasks, managedIssues: managedIssues, resolver: resolver,
-            workspaceOptions: _workspaceOptions);
+            workspaceOptions: _workspaceOptions, runtime: runtime);
         Browser.ContextChanging += (_, _) =>
         {
             ClearSecondaryViews();
@@ -94,6 +94,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 or nameof(Browser.TaskDetailTab) or nameof(Browser.TaskDetailReference))
             {
                 QueueBreadcrumbRefresh();
+            }
+
+            if (args.PropertyName is nameof(Browser.HasActivePreparations) or nameof(Browser.PreparationQueueSummaryText))
+            {
+                OnPropertyChanged(nameof(HasActivePreparations));
+                OnPropertyChanged(nameof(PreparationQueueSummaryText));
             }
 
             if (args.PropertyName == nameof(Browser.IsViewingWorkspace))
@@ -117,6 +123,22 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         RefreshEngineeringTools();
         RefreshChatScopeTitle();
         SelectChatScope(null);
+    }
+
+    public bool HasActivePreparations
+    {
+        get
+        {
+            return Browser.HasActivePreparations;
+        }
+    }
+
+    public string PreparationQueueSummaryText
+    {
+        get
+        {
+            return Browser.PreparationQueueSummaryText;
+        }
     }
 
     public WorkspaceBrowserViewModel Browser { get; }

@@ -51,6 +51,7 @@ internal sealed partial class TaskWorkflowStageItem(TaskWorkflowStage stage) : O
         {
             return Stage.Title switch
             {
+                "Task Completeness Validation" => Localization.Tasks.StageValidation,
                 "Acceptance · Red" => "Acceptance test",
                 "Acceptance · Verify" => "Verify acceptance",
                 "Red · Regression test" => "Regression test",

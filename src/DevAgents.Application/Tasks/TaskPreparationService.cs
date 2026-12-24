@@ -8,6 +8,7 @@
 using System.Text.Json;
 using System.Text.Json.Schema;
 
+using DevAgents.Agents;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
@@ -21,11 +22,17 @@ namespace DevAgents.Application.Tasks;
 
 [Singleton]
 public sealed partial class TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents,
-    TimeProvider time, ManagedIssueService? managedIssues) : ITaskService
+    TimeProvider time, ManagedIssueService? managedIssues, IAppearanceService? appearance = null) : ITaskService
 {
     /// <summary>Retains direct B04 fixture construction without the managed Issue analysis service.</summary>
     internal TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents, TimeProvider time)
-        : this(workspace, store, agents, time, null)
+        : this(workspace, store, agents, time, null, null)
+    {
+    }
+
+    internal TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents, TimeProvider time,
+        ManagedIssueService? managedIssues)
+        : this(workspace, store, agents, time, managedIssues, null)
     {
     }
 
@@ -249,13 +256,31 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     public Task<IReadOnlyList<TaskPreparation>> PrepareGroupedAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
         bool queue, CancellationToken cancellationToken)
     {
+        return PrepareGroupedAsync(project, selection, queue, TaskPreparationGranularity.Auto, cancellationToken);
+    }
+
+#pragma warning disable RCS1231 // Interface implementation requires by-value parameters.
+    public Task<IReadOnlyList<TaskPreparation>> PrepareGroupedAsync(RepositoryIdentity project,
+        IReadOnlyList<TaskIssueSelection> selection, bool queue, TaskPreparationGranularity granularity,
+        CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
         ArgumentNullException.ThrowIfNull(project);
-        return PrepareAtLocationAsync(project, ProjectLocation(workspace.State, project), selection, queue, true, cancellationToken);
+        return PrepareAtLocationAsync(project, ProjectLocation(workspace.State, project), selection, queue, true, granularity,
+            cancellationToken);
+    }
+
+    private Task<IReadOnlyList<TaskPreparation>> PrepareAtLocationAsync(RepositoryIdentity project,
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
+        bool queue, bool allowMultiple, in CancellationToken cancellationToken)
+    {
+        return PrepareAtLocationAsync(
+            project, location, selection, queue, allowMultiple, TaskPreparationGranularity.Auto, cancellationToken);
     }
 
     private async Task<IReadOnlyList<TaskPreparation>> PrepareAtLocationAsync(RepositoryIdentity project,
         (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
-        bool queue, bool allowMultiple, CancellationToken cancellationToken)
+        bool queue, bool allowMultiple, TaskPreparationGranularity granularity, CancellationToken cancellationToken)
     {
         var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
@@ -274,7 +299,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var results = new List<TaskPreparation>();
         foreach (var context in contexts)
         {
-            results.Add(await PrepareClaimedAsync(claim, context, queue, null, cancellationToken).ConfigureAwait(false));
+            results.Add(await PrepareClaimedAsync(claim, context, queue, null, cancellationToken, granularity).ConfigureAwait(false));
         }
 
         return results;
@@ -283,26 +308,34 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     public async Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
         IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
     {
-        return (await PrepareInWorkspaceCoreAsync(root, projectStateId, project, selection, queue, false, cancellationToken)
-            .ConfigureAwait(false)).Single();
+        return (await PrepareInWorkspaceCoreAsync(root, projectStateId, project, selection, queue, false,
+            TaskPreparationGranularity.Auto, cancellationToken).ConfigureAwait(false)).Single();
     }
 
     public Task<IReadOnlyList<TaskPreparation>> PrepareGroupedInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
         IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
     {
-        return PrepareInWorkspaceCoreAsync(root, projectStateId, project, selection, queue, true, cancellationToken);
+        return PrepareGroupedInWorkspaceAsync(root, projectStateId, project, selection, queue, TaskPreparationGranularity.Auto,
+            cancellationToken);
+    }
+
+    public Task<IReadOnlyList<TaskPreparation>> PrepareGroupedInWorkspaceAsync(string root, Guid projectStateId,
+        RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection, bool queue,
+        TaskPreparationGranularity granularity, CancellationToken cancellationToken)
+    {
+        return PrepareInWorkspaceCoreAsync(root, projectStateId, project, selection, queue, true, granularity, cancellationToken);
     }
 
     private async Task<IReadOnlyList<TaskPreparation>> PrepareInWorkspaceCoreAsync(string root, Guid projectStateId,
         RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection, bool queue, bool allowMultiple,
-        CancellationToken cancellationToken)
+        TaskPreparationGranularity granularity, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         var current = workspace.State;
         if (WorkspacePaths.SamePath(root, current.Root)
             && ProjectLocation(current, project) is var location && location.ProjectStateId == projectStateId)
         {
-            return await PrepareAtLocationAsync(project, location, selection, queue, allowMultiple, cancellationToken)
+            return await PrepareAtLocationAsync(project, location, selection, queue, allowMultiple, granularity, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -316,9 +349,10 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 throw new InvalidOperationException("The selected Project changed. Refresh before preparing Issues.");
             }
 
-            var service = new TaskPreparationService(catalog, store, agents, time, managedIssues?.ForWorkspace(catalog));
+            var service = new TaskPreparationService(
+                catalog, store, agents, time, managedIssues?.ForWorkspace(catalog), appearance);
             return await service.PrepareAtLocationAsync(project, ProjectLocation(catalog.State, project), selection, queue, allowMultiple,
-                cancellationToken).ConfigureAwait(false);
+                granularity, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -327,7 +361,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     }
 
     private async Task<TaskPreparation> PrepareClaimedAsync(ITaskProjectClaim claim, TaskWorkspaceContext context,
-        bool queue, TaskPreparation? existing, CancellationToken cancellationToken)
+        bool queue, TaskPreparation? existing, CancellationToken cancellationToken,
+        TaskPreparationGranularity granularity = TaskPreparationGranularity.Auto)
     {
         var scope = new ChatContext(context.WorkspaceId, context.Registration.Identity);
         var sourceInput = string.Join("\n", context.Sources.Select(item =>
@@ -337,10 +372,18 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var selected = context.Sources.Select(item => item.Reference).ToArray();
         var prior = existing ?? snapshots.Preparations.FirstOrDefault(item => item.EffectiveTarget == context.Target.Branch
             && item.Sources.ToHashSet().SetEquals(selected));
+        var outputLanguage = ResolveProjectOutputLanguage(context.Registration.Identity);
         var preparation = prior is null
             ? new TaskPreparation(Guid.NewGuid(), selected, context.Target.Branch, queue, PreparationStatus.Preparing,
-                [], [], [], null, null)
-            : prior with { Queue = prior.Queue || queue, Status = PreparationStatus.Preparing, Diagnostic = null, };
+                [], [], [], null, null, Granularity: granularity, OutputLanguage: outputLanguage.CultureTag)
+            : prior with
+            {
+                Queue = prior.Queue || queue,
+                Status = PreparationStatus.Preparing,
+                Diagnostic = null,
+                Granularity = granularity,
+                OutputLanguage = outputLanguage.CultureTag,
+            };
         preparation = preparation with { PlanningRevision = context.Target.Revision, ConnectionId = context.Registration.ConnectionId, };
         if (context.Target.Diagnostic is { } targetDiagnostic)
         {
@@ -496,6 +539,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         if (task.LastControlAction == TaskControlAction.Cancel)
         {
             throw new InvalidOperationException("A cancelled Task cannot be restarted.");
+        }
+
+        if (task.Current.ConfirmationItems is { Count: > 0, })
+        {
+            throw new InvalidOperationException("Confirm or edit the Task definition before queuing.");
         }
 
         if (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
@@ -901,6 +949,14 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         if (task.LastControlAction == TaskControlAction.Cancel)
         {
             return new(task, PreparedTaskStatus.Cancelled, null);
+        }
+
+        if (task.Current.ConfirmationItems is { Count: > 0, } confirmationItems)
+        {
+            var confirmationSummary = confirmationItems.Count == 1
+                ? confirmationItems[0].Question
+                : $"{confirmationItems[0].Question} (+{confirmationItems.Count - 1})";
+            return new(task, PreparedTaskStatus.NeedsConfirmation, confirmationSummary, CanQueue: false, CanPause: false, CanCancel: true);
         }
 
         string? blocker = null;

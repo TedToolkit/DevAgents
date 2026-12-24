@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record WorkspaceScopeOverrides(
@@ -12,9 +14,13 @@ public sealed record WorkspaceScopeOverrides(
     Guid? ConnectionId = null,
     long? ConnectionAccountId = null,
     string? DefaultIssueQuery = null,
-    TaskDeliveryMode? DefaultDeliveryMode = null)
+    TaskDeliveryMode? DefaultDeliveryMode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppearanceLanguage? OutputLanguage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AgentRoleAssignment>? AgentAssignments = null)
 {
     public const string DEFAULT_ISSUE_QUERY = "assignee:@me ";
 
     public const TaskDeliveryMode DEFAULT_DELIVERY_MODE = TaskDeliveryMode.PullRequest;
+
+    public const AppearanceLanguage DEFAULT_OUTPUT_LANGUAGE = AppearanceLanguage.System;
 }

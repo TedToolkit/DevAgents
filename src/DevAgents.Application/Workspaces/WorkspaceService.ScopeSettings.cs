@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Agents;
 using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Application.Workspaces;
@@ -30,7 +31,9 @@ public sealed partial class WorkspaceService
         if (overrides.IssueSyncIntervalSeconds is <= 0
             || (overrides.ConnectionId is null) != (overrides.ConnectionAccountId is null)
             || (overrides.ConnectionId is not null && scope.Provider is null)
-            || (overrides.DefaultDeliveryMode is not null && !Enum.IsDefined(overrides.DefaultDeliveryMode.Value)))
+            || (overrides.DefaultDeliveryMode is not null && !Enum.IsDefined(overrides.DefaultDeliveryMode.Value))
+            || (overrides.OutputLanguage is not null && !Enum.IsDefined(overrides.OutputLanguage.Value))
+            || !AreValidAgentAssignments(overrides.AgentAssignments))
         {
             throw new ArgumentException("The workspace scope settings are invalid.", nameof(overrides));
         }
@@ -70,7 +73,8 @@ public sealed partial class WorkspaceService
         var effective = new WorkspaceScopeOverrides(
             ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
             DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
-            DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE);
+            DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
+            OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE);
         var parent = effective;
         var overrides = new WorkspaceScopeOverrides();
         var hasExplicitConnection = false;
@@ -99,7 +103,9 @@ public sealed partial class WorkspaceService
                 overrides.ConnectionId is not null ? overrides.ConnectionAccountId
                     : automatic?.Connection.AccountId ?? effective.ConnectionAccountId,
                 overrides.DefaultIssueQuery ?? effective.DefaultIssueQuery,
-                overrides.DefaultDeliveryMode ?? effective.DefaultDeliveryMode);
+                overrides.DefaultDeliveryMode ?? effective.DefaultDeliveryMode,
+                overrides.OutputLanguage ?? effective.OutputLanguage,
+                MergeAgentAssignments(effective.AgentAssignments, overrides.AgentAssignments));
         }
 
         if (project is not null && !hasExplicitConnection)
@@ -108,6 +114,76 @@ public sealed partial class WorkspaceService
         }
 
         return new(overrides, effective, parent);
+    }
+
+    internal ResolvedOutputLanguage ResolveEffectiveOutputLanguage(RepositoryIdentity project, string? uiCulture)
+    {
+        var state = State;
+        var registration = state.Projects.FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
+        var effective = registration is not null
+            ? ResolveScopeSettings(ProjectScope(state.Root, registration), registration).Effective
+            : ResolveScopeSettings(new(state.Root)).Effective;
+        return OutputLanguageResolver.Resolve(effective.OutputLanguage, uiCulture);
+    }
+
+    internal AgentRoleAssignment? ResolveEffectiveAgentAssignment(RepositoryIdentity project, AgentRole role)
+    {
+        var state = State;
+        var registration = state.Projects.FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
+        var effective = registration is not null
+            ? ResolveScopeSettings(ProjectScope(state.Root, registration), registration).Effective
+            : ResolveScopeSettings(new(state.Root)).Effective;
+        var assignments = effective.AgentAssignments;
+        if (assignments is not { Count: > 0, })
+        {
+            return null;
+        }
+
+        return assignments.FirstOrDefault(item => item.Role == role)
+            ?? (role != AgentRole.Default ? assignments.FirstOrDefault(item => item.Role == AgentRole.Default) : null);
+    }
+
+    private static bool AreValidAgentAssignments(IReadOnlyList<AgentRoleAssignment>? assignments)
+    {
+        if (assignments is null)
+        {
+            return true;
+        }
+
+        var seen = new HashSet<AgentRole>();
+        foreach (var assignment in assignments)
+        {
+            if (assignment is null || !Enum.IsDefined(assignment.Role) || !seen.Add(assignment.Role)
+                || (assignment.Runtime is not null && !Enum.IsDefined(assignment.Runtime.Value)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static IReadOnlyList<AgentRoleAssignment>? MergeAgentAssignments(
+        IReadOnlyList<AgentRoleAssignment>? parent,
+        IReadOnlyList<AgentRoleAssignment>? child)
+    {
+        if (child is not { Count: > 0, })
+        {
+            return parent;
+        }
+
+        if (parent is not { Count: > 0, })
+        {
+            return child;
+        }
+
+        var merged = parent.ToDictionary(item => item.Role);
+        foreach (var item in child)
+        {
+            merged[item.Role] = item;
+        }
+
+        return merged.Values.OrderBy(item => item.Role).ToArray();
     }
 
     private WorkspaceScopeOverrides? FindLegacyGroupOverrides(IReadOnlyDictionary<string, WorkspaceScopeOverrides> values,

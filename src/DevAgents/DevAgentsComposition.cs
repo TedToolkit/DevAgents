@@ -48,7 +48,7 @@ internal static class DevAgentsComposition
             gemini: new GeminiRuntimeOptions(geminiExecutable),
             updates: UpdateFeedOptions.FromSettings(feedUri, UpdateFeedOptions.DefaultReleasesPageUri, ReadApplicationVersion(),
                 root, updateSettings),
-            configuration: configuration, previewTasks: true);
+            configuration: configuration, previewTasks: false);
     }
 
     public static ServiceProvider Create(

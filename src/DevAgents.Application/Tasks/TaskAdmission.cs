@@ -176,6 +176,7 @@ internal sealed class TaskAdmission
         {
             var task = tasks[index];
             if (task.QueueOrder is null && task.LastControlAction != TaskControlAction.Cancel
+                && task.Current.ConfirmationItems is not { Count: > 0, }
                 && TaskProjectData.MatchesTarget(task.Current, targets)
                 && task.Current.Sources.All(source => selected.Contains(source.Source)))
             {
@@ -273,9 +274,13 @@ internal sealed class TaskAdmission
         }
 
         var prerequisites = ReadPrerequisites(delivery.Prerequisites, sources);
+        var confirmationItems = delivery.ConfirmationItems
+            ?.Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Question))
+            .ToArray();
         var definition = new TaskDefinition(1, delivery.Kind, delivery.Title, delivery.Objective, delivery.Context,
             delivery.Scope, delivery.Constraints, criteria.Values.ToArray(), delivery.TargetBranch, revision, sources,
-            prerequisites, delivery.Deliverable);
+            prerequisites, delivery.Deliverable,
+            ConfirmationItems: confirmationItems is { Length: > 0, } ? confirmationItems : null);
         TaskProjectData.ValidateDefinition(definition);
         var intent = Intent(definition);
         if (_tasks.Any(task => Intent(task.Current) == intent))

@@ -237,10 +237,11 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         Criteria.Remove(item);
     }
 
-    internal TaskDefinitionEdit CreateEdit()
+    internal TaskDefinitionEdit CreateEdit(bool clearConfirmationItems = false)
     {
         return new((Title ?? "").Trim(), (Objective ?? "").Trim(), (Context ?? "").Trim(), Points(Scope), Points(Constraints),
-            Criteria.Select(item => item.CreateCriterion()).ToArray(), (Deliverable ?? "").Trim(), DeliveryMode);
+            Criteria.Select(item => item.CreateCriterion()).ToArray(), (Deliverable ?? "").Trim(), DeliveryMode,
+            clearConfirmationItems);
     }
 
     private static string[] Points(IEnumerable<TaskBulletEditor> items)

@@ -141,6 +141,146 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial bool QueuePreparedTasks { get; set; }
 
     [ObservableProperty]
+    public partial TaskPreparationGranularity PreparationGranularity { get; set; } = TaskPreparationGranularity.Auto;
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    public IReadOnlyList<string> PreparationGranularityOptions
+    {
+        get
+        {
+            return
+            [
+                Localization.Tasks.GranularityAuto,
+                Localization.Tasks.GranularityOnePerIssue,
+                Localization.Tasks.GranularityMergeIntoOne,
+            ];
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    public IReadOnlyList<MenuChoice> PreparationGranularityChoices
+    {
+        get
+        {
+            return
+            [
+                new(Localization.Tasks.GranularityAuto, TaskPreparationGranularity.Auto),
+                new(Localization.Tasks.GranularityOnePerIssue, TaskPreparationGranularity.OnePerIssue),
+                new(Localization.Tasks.GranularityMergeIntoOne, TaskPreparationGranularity.MergeIntoOne),
+            ];
+        }
+    }
+
+    public int PreparationGranularityIndex
+    {
+        get
+        {
+            return (int)PreparationGranularity;
+        }
+
+        set
+        {
+            if (value is < 0 or > 2)
+            {
+                return;
+            }
+
+            PreparationGranularity = (TaskPreparationGranularity)value;
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreparingRunningCount), nameof(PreparingWaitingCount),
+        nameof(HasActivePreparations), nameof(PreparationQueueSummaryText))]
+    public partial PreparationQueueSnapshot PreparationQueue { get; set; } = PreparationQueueSnapshot.Empty;
+
+    public int PreparingRunningCount
+    {
+        get
+        {
+            return PreparationQueue.RunningCount;
+        }
+    }
+
+    public int PreparingWaitingCount
+    {
+        get
+        {
+            return PreparationQueue.WaitingCount;
+        }
+    }
+
+    public bool HasActivePreparations
+    {
+        get
+        {
+            return PreparationQueue.TotalCount > 0;
+        }
+    }
+
+    public string PreparationQueueSummaryText
+    {
+        get
+        {
+            if (PreparationQueue.TotalCount == 0)
+            {
+                return "";
+            }
+
+            if (PreparationQueue.WaitingCount > 0)
+            {
+                return string.Format(CultureInfo.CurrentCulture,
+                    System.Text.CompositeFormat.Parse(Localization.Tasks.PreparingQueueFormat),
+                    PreparationQueue.RunningCount, PreparationQueue.WaitingCount);
+            }
+
+            return string.Format(CultureInfo.CurrentCulture,
+                System.Text.CompositeFormat.Parse(Localization.Tasks.PreparingActiveFormat),
+                PreparationQueue.RunningCount);
+        }
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, TaskCompletionSource> _pendingPreparationWaiters = [];
+
+    private void OnTaskServicePreparationQueueChanged(object? sender, PreparationQueueChangedEventArgs args)
+    {
+        var activeIds = args.Snapshot.Items.Select(item => item.RequestId).ToHashSet();
+        foreach (var id in _pendingPreparationWaiters.Keys.ToArray())
+        {
+            if (!activeIds.Contains(id) && _pendingPreparationWaiters.TryRemove(id, out var waiter))
+            {
+                waiter.TrySetResult();
+            }
+        }
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            var previousCount = PreparationQueue.TotalCount;
+            PreparationQueue = args.Snapshot;
+            if (args.Snapshot.TotalCount >= previousCount)
+            {
+                return;
+            }
+
+            _ = LoadTaskDataAsync();
+            if (!IsAggregateScope)
+            {
+                return;
+            }
+
+            RequestCatalogRefresh();
+        });
+    }
+
+#pragma warning disable RCS1231 // RelayCommand requires by-value parameter.
+    [RelayCommand]
+    private void CancelQueuedPreparation(Guid requestId)
+#pragma warning restore RCS1231
+    {
+        _taskService?.CancelQueuedPreparation(requestId);
+    }
+
+    [ObservableProperty]
     public partial IReadOnlyList<MenuChoice> PreparationChoices { get; set; } = [];
 
     public string PreparationSelectionText
@@ -676,13 +816,42 @@ internal sealed partial class WorkspaceBrowserViewModel
         var root = RootDirectory;
         var page = _activeProjectPage;
         var authority = page?.AuthorityVersion;
+        var selection = selected.Select(source => new TaskIssueSelection(source.Issue.Id, source.Revision)).ToArray();
+        var waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var enqueuedId = _taskService.EnqueuePreparation(root, project.Registration.ProjectStateId,
+            project.Registration.Identity, project.Registration.LastKnownFullName, selection, queue, PreparationGranularity);
+        if (enqueuedId != Guid.Empty)
+        {
+            _pendingPreparationWaiters[enqueuedId] = waiter;
+            if (!_taskService.PreparationQueue.Items.Any(item => item.RequestId == enqueuedId)
+                && _pendingPreparationWaiters.TryRemove(enqueuedId, out _))
+            {
+                waiter.TrySetResult();
+            }
+
+            PreparationSelection = [];
+            SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
+            await waiter.Task.ConfigureAwait(true);
+            await LoadTaskDataAsync().ConfigureAwait(true);
+            if (IsCurrentProjectPage(page, authority, root, project.Registration))
+            {
+                var latest = PreparationRequests.FirstOrDefault(item => item.Request.Sources.ToHashSet().SetEquals(selection));
+                if (latest is not null)
+                {
+                    SelectedPreparation = latest;
+                    SetPreparationMessage(PreparationSummary(latest.Request), PreparationSeverity(latest.Request.Status));
+                }
+            }
+
+            return;
+        }
+
         TaskBusy = true;
         SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
         try
         {
-            var selection = selected.Select(source => new TaskIssueSelection(source.Issue.Id, source.Revision)).ToArray();
-            var results = await _taskService.PrepareGroupedAsync(project.Registration.Identity, selection, queue, cancellationToken)
-                .ConfigureAwait(true);
+            var results = await _taskService.PrepareGroupedAsync(project.Registration.Identity, selection, queue,
+                PreparationGranularity, cancellationToken).ConfigureAwait(true);
             if (!IsCurrentProjectPage(page, authority, root, project.Registration))
             {
                 return;
@@ -724,6 +893,39 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var batches = owners.Select(batch => (Root: batch.Key!.Root.Path, batch.Key.Path,
             batch.Key.Registration, Issues: batch.Select(issue => issue.Reference).ToArray())).ToArray();
+        var waiters = new List<Task>();
+        foreach (var batch in batches)
+        {
+            var waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var id = _taskService.EnqueuePreparation(batch.Root, batch.Registration.ProjectStateId,
+                batch.Registration.Identity, batch.Path, batch.Issues, queue, PreparationGranularity);
+            if (id != Guid.Empty)
+            {
+                _pendingPreparationWaiters[id] = waiter;
+                if (!_taskService.PreparationQueue.Items.Any(item => item.RequestId == id)
+                    && _pendingPreparationWaiters.TryRemove(id, out _))
+                {
+                    waiter.TrySetResult();
+                }
+
+                waiters.Add(waiter.Task);
+            }
+        }
+
+        if (waiters.Count > 0)
+        {
+            PreparationSelection = [];
+            SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
+            await Task.WhenAll(waiters).ConfigureAwait(true);
+            foreach (var node in WorkspaceNodes.Where(node => batches.Any(batch => SameWorkspacePath(batch.Root, node.Path))))
+            {
+                node.NextSynchronizationAt = null;
+            }
+
+            RequestCatalogRefresh();
+            return;
+        }
+
         TaskBusy = true;
         SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
         var messages = new List<string>(batches.Length);
@@ -736,7 +938,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 try
                 {
                     var results = await _taskService.PrepareGroupedInWorkspaceAsync(batch.Root, batch.Registration.ProjectStateId,
-                        batch.Registration.Identity, batch.Issues, queue, cancellationToken)
+                        batch.Registration.Identity, batch.Issues, queue, PreparationGranularity, cancellationToken)
                         .ConfigureAwait(true);
                     foreach (var result in results)
                     {

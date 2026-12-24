@@ -18,4 +18,6 @@ public enum PreparedTaskStatus
     Paused = 3,
 
     Cancelled = 4,
+
+    NeedsConfirmation = 5,
 }

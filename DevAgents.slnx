@@ -14,12 +14,14 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/DevAgents/DevAgents.csproj" />
+    <Project Path="src/DevAgents.Agents/DevAgents.Agents.csproj" />
     <Project Path="src/DevAgents.Application.Contracts/DevAgents.Application.Contracts.csproj" />
     <Project Path="src/DevAgents.Application/DevAgents.Application.csproj" />
     <Project Path="src/DevAgents.Desktop/DevAgents.Desktop.csproj" />
     <Project Path="src/DevAgents.Infrastructure/DevAgents.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/DevAgents.Evals/DevAgents.Evals.csproj" />
     <Project Path="tests/DevAgents.Tests/DevAgents.Tests.csproj" />
   </Folder>
 </Solution>

@@ -28,8 +28,33 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskDetailSources))]
     [NotifyPropertyChangedFor(nameof(TaskDetailDependencies), nameof(HasTaskDetailDependencies), nameof(TaskDetailAcceptance),
-        nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
+        nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl),
+        nameof(HasConfirmationItems), nameof(ConfirmationItems), nameof(CanConfirmAndSaveTaskDefinition))]
     public partial TaskDefinition? ViewedTaskDefinition { get; set; }
+
+    public bool HasConfirmationItems
+    {
+        get
+        {
+            return ViewedTaskDefinition?.ConfirmationItems is { Count: > 0, };
+        }
+    }
+
+    public IReadOnlyList<TaskConfirmationItem> ConfirmationItems
+    {
+        get
+        {
+            return ViewedTaskDefinition?.ConfirmationItems ?? [];
+        }
+    }
+
+    public bool CanConfirmAndSaveTaskDefinition
+    {
+        get
+        {
+            return CanEditTaskDefinition && HasConfirmationItems;
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
@@ -112,7 +137,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
                 && task.LastControlAction != TaskControlAction.Cancel
                 && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
-                    || task.Current.Prerequisites.Count > 0);
+                    || task.Current.Prerequisites.Count > 0 || task.Current.ConfirmationItems is { Count: > 0, });
         }
     }
 
@@ -128,10 +153,26 @@ internal sealed partial class WorkspaceBrowserViewModel
         DefinitionEditMessage = "";
     }
 
+#pragma warning disable RCS1231 // RelayCommand requires by-value CancellationToken.
     [RelayCommand]
-    private async Task SaveTaskDefinitionAsync(CancellationToken cancellationToken)
+    private Task ConfirmAndSaveTaskDefinitionAsync(CancellationToken cancellationToken)
     {
-        if (_taskService is null || _switching || TaskBusy || DefinitionEditor is not { IsDirty: true, } editor
+        return SaveTaskDefinitionCoreAsync(clearConfirmationItems: true, cancellationToken);
+    }
+
+    [RelayCommand]
+    private Task SaveTaskDefinitionAsync(CancellationToken cancellationToken)
+    {
+        return SaveTaskDefinitionCoreAsync(clearConfirmationItems: false, cancellationToken);
+    }
+#pragma warning restore RCS1231
+
+#pragma warning disable RCS1231 // Async method cannot use in parameter.
+    private async Task SaveTaskDefinitionCoreAsync(bool clearConfirmationItems, CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        if (_taskService is null || _switching || TaskBusy
+            || DefinitionEditor is not { } editor || (!editor.IsDirty && !clearConfirmationItems)
             || SelectedTask is not { } selected
             || !HasConnectedProject || SelectedProject is not { IsStartupPreview: false, } || SelectionKey(selected) != editor.Key)
         {
@@ -151,7 +192,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         try
         {
             await _taskService.EditDefinitionAsync(editor.Key.Root, editor.Key.ProjectStateId, editor.Key.Project, editor.Key.TaskId,
-                editor.ExpectedRevision, editor.CreateEdit(), cancellationToken).ConfigureAwait(true);
+                editor.ExpectedRevision, editor.CreateEdit(clearConfirmationItems), cancellationToken).ConfigureAwait(true);
             if (_definitionDrafts.TryGetValue(editor.Key, out var saved) && ReferenceEquals(saved, editor))
             {
                 _definitionDrafts.Remove(editor.Key);
