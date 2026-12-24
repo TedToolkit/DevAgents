@@ -1,0 +1,123 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <!-- Surfaces -->
+            <SolidColorBrush x:Key="SurfacePanelBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SurfaceCanvasBrush" Color="#F4F6FA" />
+            <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#F8FAFD" />
+            <SolidColorBrush x:Key="SurfaceInsetBrush" Color="#F0F4FA" />
+            <SolidColorBrush x:Key="SurfaceBadgeBrush" Color="#EDF3F9" />
+            <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#E4E8EF" />
+            <SolidColorBrush x:Key="SurfaceFooterBrush" Color="#E9EFF8" />
+            <SolidColorBrush x:Key="SurfaceSelectedBrush" Color="#EAF0FD" />
+
+            <!-- Popups -->
+            <SolidColorBrush x:Key="PopupSurfaceBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="PopupBorderBrush" Color="#DAE2EE" />
+
+            <!-- Borders & Dividers -->
+            <SolidColorBrush x:Key="BorderSelectionBrush" Color="#DCE8FC" />
+            <SolidColorBrush x:Key="BorderOutlineBrush" Color="#DAE2EE" />
+            <SolidColorBrush x:Key="BorderDividerBrush" Color="#E6EBF3" />
+            <SolidColorBrush x:Key="GraphEdgeBrush" Color="#94A3B8" />
+
+            <!-- Text -->
+            <SolidColorBrush x:Key="TextMutedBrush" Color="#65758B" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#53677F" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#334762" />
+            <SolidColorBrush x:Key="TextHeadingBrush" Color="#26364D" />
+            <SolidColorBrush x:Key="TextDangerBrush" Color="#AD4141" />
+
+            <!-- Interactive & Links -->
+            <SolidColorBrush x:Key="ActionPrimaryBrush" Color="#2563D5" />
+            <SolidColorBrush x:Key="ActionPrimaryHoverBrush" Color="#1D4ED8" />
+            <SolidColorBrush x:Key="ActionDangerBrush" Color="#B63838" />
+            <SolidColorBrush x:Key="ActionDangerHoverBrush" Color="#991B1B" />
+            <SolidColorBrush x:Key="ActionForegroundBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="PrimarySplitDividerBrush" Color="#45FFFFFF" />
+            <SolidColorBrush x:Key="LinkBrush" Color="#3769B9" />
+            <SolidColorBrush x:Key="AccentTextBrush" Color="#2458B8" />
+
+            <!-- Selection & Highlights -->
+            <SolidColorBrush x:Key="TextSelectionBrush" Color="#BBD6FE" />
+            <SolidColorBrush x:Key="TextSelectionForegroundBrush" Color="#111827" />
+            <SolidColorBrush x:Key="AnnotationHighlightBrush" Color="#58FFDD4F" />
+            <SolidColorBrush x:Key="AnnotationQuoteBorderBrush" Color="#D9A326" />
+
+            <!-- Semantic Status -->
+            <SolidColorBrush x:Key="StatusInfoBrush" Color="#2563D5" />
+            <SolidColorBrush x:Key="StatusSuccessBrush" Color="#15803D" />
+            <SolidColorBrush x:Key="StatusWarningBrush" Color="#A16207" />
+            <SolidColorBrush x:Key="StatusDangerBrush" Color="#B63838" />
+            <SolidColorBrush x:Key="StatusNeutralBrush" Color="#65758B" />
+            <SolidColorBrush x:Key="StatusCreditsBrush" Color="#7C3AED" />
+
+            <!-- Usage Ring -->
+            <SolidColorBrush x:Key="UsageTrackBrush" Color="#4865758B" />
+            <SolidColorBrush x:Key="UsageUnavailableBrush" Color="#9665758B" />
+            <SolidColorBrush x:Key="UsageWashBrush" Color="#12DC2626" />
+            <SolidColorBrush x:Key="UsageCreditsTrackBrush" Color="#407C3AED" />
+            <SolidColorBrush x:Key="UsageCutoutBrush" Color="#F8FAFC" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <!-- Surfaces -->
+            <SolidColorBrush x:Key="SurfacePanelBrush" Color="#222936" />
+            <SolidColorBrush x:Key="SurfaceCanvasBrush" Color="#191F29" />
+            <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#212A38" />
+            <SolidColorBrush x:Key="SurfaceInsetBrush" Color="#293444" />
+            <SolidColorBrush x:Key="SurfaceBadgeBrush" Color="#29384D" />
+            <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#29384D" />
+            <SolidColorBrush x:Key="SurfaceFooterBrush" Color="#263141" />
+            <SolidColorBrush x:Key="SurfaceSelectedBrush" Color="#293E5A" />
+
+            <!-- Popups -->
+            <SolidColorBrush x:Key="PopupSurfaceBrush" Color="#222936" />
+            <SolidColorBrush x:Key="PopupBorderBrush" Color="#3D4B5E" />
+
+            <!-- Borders & Dividers -->
+            <SolidColorBrush x:Key="BorderSelectionBrush" Color="#324D75" />
+            <SolidColorBrush x:Key="BorderOutlineBrush" Color="#3D4B5E" />
+            <SolidColorBrush x:Key="BorderDividerBrush" Color="#344153" />
+            <SolidColorBrush x:Key="GraphEdgeBrush" Color="#64748B" />
+
+            <!-- Text -->
+            <SolidColorBrush x:Key="TextMutedBrush" Color="#AEBBD0" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B4C3D8" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#D0DBEE" />
+            <SolidColorBrush x:Key="TextHeadingBrush" Color="#E3EBFA" />
+            <SolidColorBrush x:Key="TextDangerBrush" Color="#FF9898" />
+
+            <!-- Interactive & Links -->
+            <SolidColorBrush x:Key="ActionPrimaryBrush" Color="#2563D5" />
+            <SolidColorBrush x:Key="ActionPrimaryHoverBrush" Color="#3B74E3" />
+            <SolidColorBrush x:Key="ActionDangerBrush" Color="#B63838" />
+            <SolidColorBrush x:Key="ActionDangerHoverBrush" Color="#CC4646" />
+            <SolidColorBrush x:Key="ActionForegroundBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="PrimarySplitDividerBrush" Color="#45FFFFFF" />
+            <SolidColorBrush x:Key="LinkBrush" Color="#8AB8FF" />
+            <SolidColorBrush x:Key="AccentTextBrush" Color="#94BFFF" />
+
+            <!-- Selection & Highlights -->
+            <SolidColorBrush x:Key="TextSelectionBrush" Color="#2E5AA8" />
+            <SolidColorBrush x:Key="TextSelectionForegroundBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AnnotationHighlightBrush" Color="#4DD9A326" />
+            <SolidColorBrush x:Key="AnnotationQuoteBorderBrush" Color="#E4C24D" />
+
+            <!-- Semantic Status -->
+            <SolidColorBrush x:Key="StatusInfoBrush" Color="#60A5FA" />
+            <SolidColorBrush x:Key="StatusSuccessBrush" Color="#4ADE80" />
+            <SolidColorBrush x:Key="StatusWarningBrush" Color="#FACC15" />
+            <SolidColorBrush x:Key="StatusDangerBrush" Color="#F87171" />
+            <SolidColorBrush x:Key="StatusNeutralBrush" Color="#94A3B8" />
+            <SolidColorBrush x:Key="StatusCreditsBrush" Color="#A78BFA" />
+
+            <!-- Usage Ring -->
+            <SolidColorBrush x:Key="UsageTrackBrush" Color="#58AEBBD0" />
+            <SolidColorBrush x:Key="UsageUnavailableBrush" Color="#91AEBBD0" />
+            <SolidColorBrush x:Key="UsageWashBrush" Color="#14F87171" />
+            <SolidColorBrush x:Key="UsageCreditsTrackBrush" Color="#48A78BFA" />
+            <SolidColorBrush x:Key="UsageCutoutBrush" Color="#161B22" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

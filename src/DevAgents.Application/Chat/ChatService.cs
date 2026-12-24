@@ -24,11 +24,12 @@ namespace DevAgents.Application.Chat;
 [Singleton<IChatService>]
 internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskProjectStore taskStore,
     TaskPreparationService tasks, AgentWorkflow agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
-    TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver) : IChatService
+    TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null)
+    : IChatService
 {
     public async Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
     {
-        context = CanonicalScope(context);
+        context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         var projects = RequireContext(context).Projects;
         var data = await ReadProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
         var pending = new List<ChatDecision>();
@@ -51,7 +52,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
 
     public async Task<ChatSnapshot> ClearAsync(ChatContext context, CancellationToken cancellationToken)
     {
-        context = CanonicalScope(context);
+        context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         RequireContext(context);
         var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
@@ -71,7 +72,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        context = CanonicalScope(context);
+        context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         if (!Enum.IsDefined(intent))
         {
             throw new ArgumentException("Unknown Chat intent.", nameof(intent));
@@ -80,6 +81,11 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         if (intent == ChatIntent.PrepareIssue && context.Project.Provider != RepositoryPlatform.GitHub)
         {
             throw new InvalidOperationException("Chat Issue publication currently supports GitHub Projects.");
+        }
+
+        if (context.PreparationId is not null)
+        {
+            await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false);
         }
 
         var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
@@ -121,7 +127,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     public async Task<ChatSnapshot> DecideAsync(ChatContext context, Guid proposalId, int revision, bool approve,
         CancellationToken cancellationToken)
     {
-        context = CanonicalScope(context);
+        context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
@@ -155,7 +161,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
 
     public async Task<ChatSnapshot> RetryAsync(ChatContext context, Guid proposalId, int revision, CancellationToken cancellationToken)
     {
-        context = CanonicalScope(context);
+        context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
@@ -675,9 +681,26 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         return manifest;
     }
 
-    private ChatContext CanonicalScope(ChatContext context)
+    private async Task<ChatContext> CanonicalScopeAsync(ChatContext context, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.TaskId is < 0)
+        {
+            throw new InvalidOperationException("Sample previews do not have agent Chat sessions.");
+        }
+
         var project = RequireContext(context).Projects.Single(item => item.Identity == context.Project);
+        if (taskPreviews is not null && context.PreparationId is not null)
+        {
+            var location = TaskPreparationService.ProjectLocation(workspace.State, project.Identity);
+            var sample = await taskPreviews.ReadAsync(project.ProjectStateId, project.Identity, location.Checkout, cancellationToken)
+                .ConfigureAwait(false);
+            if (sample.Preparations.Any(item => item.Id == context.PreparationId))
+            {
+                throw new InvalidOperationException("Sample previews do not have agent Chat sessions.");
+            }
+        }
+
         return context with { WorkspaceId = project.ProjectStateId, };
     }
 

@@ -9,6 +9,8 @@ using System.Reflection;
 
 using DevAgents.Application;
 using DevAgents.Application.Contracts.Options;
+using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Tasks;
 using DevAgents.Application.Updates;
 using DevAgents.Desktop;
 using DevAgents.Infrastructure.Agents;
@@ -47,7 +49,7 @@ internal static class DevAgentsComposition
             gemini: new GeminiRuntimeOptions(geminiExecutable),
             updates: UpdateFeedOptions.FromSettings(feedUri, UpdateFeedOptions.DefaultReleasesPageUri, ReadApplicationVersion(),
                 root, updateSettings),
-            configuration: configuration);
+            configuration: configuration, previewTasks: true);
     }
 
     public static ServiceProvider Create(
@@ -55,7 +57,8 @@ internal static class DevAgentsComposition
         RuntimePreferenceStoreOptions preferences,
         TimeProvider? time = null,
         AppearancePreferenceStoreOptions? appearance = null, GitHubDeviceAuthOptions? githubAuth = null,
-        GeminiRuntimeOptions? gemini = null, UpdateFeedOptions? updates = null, IConfiguration? configuration = null)
+        GeminiRuntimeOptions? gemini = null, UpdateFeedOptions? updates = null, IConfiguration? configuration = null,
+        bool previewTasks = false)
     {
         var stateRoot = Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!;
         var config = configuration ?? new ConfigurationBuilder().Build();
@@ -85,6 +88,12 @@ internal static class DevAgentsComposition
         services.AddSingleton(time ?? TimeProvider.System);
         services.AddLogging(ConfigureLogging);
         services.AddDevAgentsModule();
+        if (previewTasks)
+        {
+            services.AddSingleton<TaskPreviewStore>();
+            services.AddSingleton<ITaskService, SampleTaskService>();
+        }
+
         return services.BuildServiceProvider(new ServiceProviderOptions() { ValidateOnBuild = true, ValidateScopes = true, });
     }
 

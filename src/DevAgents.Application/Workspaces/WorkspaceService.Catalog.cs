@@ -8,6 +8,8 @@
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
 
+using Microsoft.Extensions.Options;
+
 namespace DevAgents.Application.Workspaces;
 
 public sealed partial class WorkspaceService
@@ -94,7 +96,8 @@ public sealed partial class WorkspaceService
     internal WorkspaceService CreateCatalogWorkspace()
     {
         return new(manifests, credentials, providers, git, history, logger, catalogStore, cache,
-            managedObjects, githubDeviceAuth, catalogTasks)
+            managedObjects, githubDeviceAuth, catalogTasks, Options.Create(_workspaceOptions),
+            Options.Create(_providerOptions), Options.Create(_fileLockOptions), taskPreviews)
         { _invalidCredentials = _invalidCredentials, };
     }
 
@@ -274,14 +277,17 @@ public sealed partial class WorkspaceService
         var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
         var tasks = catalogTasks is null ? null : await catalogTasks.ReadAsync(project.ProjectStateId, project.Identity, checkout,
             cancellationToken).ConfigureAwait(false);
+        var previews = taskPreviews is null ? null : await taskPreviews.ReadForDisplayAsync(project.ProjectStateId, project.Identity,
+            checkout, tasks?.TaskHighWater ?? 0, cancellationToken).ConfigureAwait(false);
+        var visibleTasks = (tasks?.Tasks ?? []).Concat(previews?.Tasks.Select(item => item.Task) ?? []).ToArray();
         if (managedObjects is null)
         {
-            return new(observation, [], tasks?.Tasks ?? [], []);
+            return new(observation, [], visibleTasks, []);
         }
 
         var claim = await managedObjects.ClaimAsync(project.ProjectStateId, project.Identity, checkout, cancellationToken)
             .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
-        return new(observation, claim.Data.Issues, tasks?.Tasks ?? [], claim.Data.Reviews);
+        return new(observation, claim.Data.Issues, visibleTasks, claim.Data.Reviews);
     }
 }

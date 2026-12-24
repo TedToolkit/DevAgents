@@ -10,10 +10,10 @@
             </Panel>
         </Border>
         <Panel IsVisible="{Binding #Avatar.ShowStatus}" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-            <Ellipse x:Name="ConnectedDot" Width="9" Height="9" StrokeThickness="1.5" Stroke="{DynamicResource PrototypePanelBrush}"
-                     Fill="{DynamicResource PrototypeConnectionSuccessBrush}" IsVisible="False" />
-            <Ellipse x:Name="DisconnectedDot" Width="9" Height="9" StrokeThickness="1.5" Stroke="{DynamicResource PrototypePanelBrush}"
-                     Fill="{DynamicResource PrototypeDangerTextBrush}" IsVisible="False" />
+            <Ellipse x:Name="ConnectedDot" Width="9" Height="9" StrokeThickness="1.5" Stroke="{DynamicResource SurfacePanelBrush}"
+                     Fill="{DynamicResource StatusSuccessBrush}" IsVisible="False" />
+            <Ellipse x:Name="DisconnectedDot" Width="9" Height="9" StrokeThickness="1.5" Stroke="{DynamicResource SurfacePanelBrush}"
+                     Fill="{DynamicResource TextDangerBrush}" IsVisible="False" />
         </Panel>
     </Panel>
 </UserControl>

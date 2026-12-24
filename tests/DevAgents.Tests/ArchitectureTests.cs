@@ -96,7 +96,6 @@ internal sealed partial class ArchitectureTests
             .. _mvvmRoles,
             "Assets",
             "Localizations",
-            "Prototype",
         ];
 
         var rootFiles = Directory.GetFiles(desktopRoot)
@@ -113,22 +112,6 @@ internal sealed partial class ArchitectureTests
             .ToArray();
         var unexpectedRootDirectories = rootDirectories.Except(allowedRootDirectories, StringComparer.Ordinal).ToArray();
         await Assert.That(unexpectedRootDirectories).IsEmpty();
-
-        var prototypeRoot = Path.Combine(desktopRoot, "Prototype");
-        if (Directory.Exists(prototypeRoot))
-        {
-            var prototypeRootFiles = Directory.GetFiles(prototypeRoot).Select(Path.GetFileName).ToArray();
-            await Assert.That(prototypeRootFiles).IsEmpty();
-
-            var prototypeDirectories = Directory.GetDirectories(prototypeRoot)
-                .Select(Path.GetFileName)
-                .Order(StringComparer.Ordinal)
-                .ToArray();
-            var unexpectedPrototypeDirectories = prototypeDirectories
-                .Except(_mvvmRoles, StringComparer.Ordinal)
-                .ToArray();
-            await Assert.That(unexpectedPrototypeDirectories).IsEmpty();
-        }
 
         var xClassName = XName.Get("Class", "http://schemas.microsoft.com/winfx/2006/xaml");
         foreach (var file in Directory.EnumerateFiles(desktopRoot, "*.*", SearchOption.AllDirectories))
@@ -170,9 +153,7 @@ internal sealed partial class ArchitectureTests
 
                 var document = XDocument.Load(file);
                 var rootName = document.Root?.Name.LocalName;
-                var roleFolder = directorySegments is ["Prototype", var prototypeRole, ..]
-                    ? prototypeRole
-                    : directorySegments.FirstOrDefault();
+                var roleFolder = directorySegments.FirstOrDefault();
                 if (rootName is "Styles" or "ResourceDictionary")
                 {
                     await Assert.That(roleFolder).IsEqualTo("Styles");
@@ -218,11 +199,6 @@ internal sealed partial class ArchitectureTests
             var isApprovedNamespace = _mvvmRoles.Any(role => IsInMvvmRole(ns, role));
             await Assert.That(isApprovedNamespace).IsTrue();
 
-            if (ns.StartsWith("DevAgents.Desktop.Prototype.", StringComparison.Ordinal))
-            {
-                await Assert.That(type.IsDefined(typeof(ObsoleteAttribute), inherit: false)).IsTrue();
-            }
-
             if (typeof(Window).IsAssignableFrom(type)
                 || type.Name.EndsWith("Window", StringComparison.Ordinal)
                 || type.Name.EndsWith("View", StringComparison.Ordinal))
@@ -245,9 +221,7 @@ internal sealed partial class ArchitectureTests
     private static bool IsInMvvmRole(string ns, string role)
     {
         return ns.Equals($"DevAgents.Desktop.{role}", StringComparison.Ordinal)
-            || ns.StartsWith($"DevAgents.Desktop.{role}.", StringComparison.Ordinal)
-            || ns.Equals($"DevAgents.Desktop.Prototype.{role}", StringComparison.Ordinal)
-            || ns.StartsWith($"DevAgents.Desktop.Prototype.{role}.", StringComparison.Ordinal);
+            || ns.StartsWith($"DevAgents.Desktop.{role}.", StringComparison.Ordinal);
     }
 
     private static string FindRepositoryRoot()

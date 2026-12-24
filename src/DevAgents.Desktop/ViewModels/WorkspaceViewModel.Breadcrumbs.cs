@@ -49,27 +49,42 @@ internal sealed partial class WorkspaceViewModel
             {
                 crumbs.Add(new(Localization.Nav.Reviews, null, TabIcon(2)));
             }
-            else if (ShowRepository)
-            {
-                crumbs.Add(new(Localization.Menu.Repository, null, MaterialIconKind.SourceRepository));
-            }
             else if (Browser.HasScopeTabs)
             {
                 var scope = (object?)Browser.SelectedEntry ?? (object?)Browser.SelectedGroup ?? root;
                 var tab = Browser.SelectedProjectTab;
                 if (TabLabel(tab) is { } label)
                 {
-                    crumbs.Add(new(label, Browser.IsIssueDetailOpen ? Browser.CloseIssueDetailCommand : null, TabIcon(tab),
+                    var navigate = (Browser.IsIssueDetailOpen, Browser.IsTaskDetailOpen) switch
+                    {
+                        (true, _) => Browser.CloseIssueDetailCommand,
+                        (_, true) => Browser.CloseTaskDetailCommand,
+                        _ => null,
+                    };
+                    crumbs.Add(new(label, navigate, TabIcon(tab),
                         Siblings: () => tab == 0 ? IssueNavigationChoicesAsync(root, scope) : ReadyChoicesAsync(TabChoices(root, scope))));
                 }
 
                 if (Browser.IsIssueDetailOpen)
                 {
                     crumbs.Add(new(Browser.DetailIssue?.Reference ?? Browser.IssueDetailNativeReference,
-                        new RelayCommand(() => Browser.IssueDetailTab = 0), MaterialIconKind.AlertCircleOutline,
+                        null, MaterialIconKind.AlertCircleOutline,
                         Siblings: () => IssueChoicesAsync(root, scope)));
-                    crumbs.Add(new(Browser.IssueDetailTab == 1 ? Localization.Chat.TaskScope : Localization.Issues.DescriptionTab, null,
-                        Browser.IssueDetailTab == 1 ? TabIcon(1) : MaterialIconKind.FileDocumentOutline));
+                }
+
+                if (Browser.IsTaskDetailOpen)
+                {
+                    crumbs.Add(new(Browser.TaskDetailReference, new RelayCommand(() => Browser.TaskDetailTab = 0), TabIcon(1)));
+                    var detailTab = Browser.TaskDetailTab switch
+                    {
+                        1 => Localization.Tasks.Implementation,
+                        2 => Localization.Tasks.AcceptanceCriteria,
+                        3 => Localization.Tasks.RelatedWork,
+                        4 => Localization.Tasks.Workflow,
+                        5 => Localization.Tasks.Delivery,
+                        _ => Localization.Tasks.Overview,
+                    };
+                    crumbs.Add(new(detailTab, null, MaterialIconKind.FileDocumentOutline));
                 }
             }
 

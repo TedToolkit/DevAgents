@@ -77,7 +77,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             var opened = resolved.Reference.Kind switch
             {
                 ProjectObjectKind.Issue => await NavigateToManagedIssueAsync(resolved.Reference.Number).ConfigureAwait(true),
-                ProjectObjectKind.Task => await NavigateToResolvedTaskAsync(resolved.Reference.Number).ConfigureAwait(true),
+                ProjectObjectKind.Task => await NavigateToResolvedTaskAsync(resolved.PreviewTaskId ?? resolved.Reference.Number)
+                    .ConfigureAwait(true),
                 ProjectObjectKind.Review => await NavigateToReviewAsync(resolved.Reference.Number).ConfigureAwait(true),
                 _ => false,
             };
@@ -114,9 +115,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         ResetIssueDetail();
         SelectedPreparation = null;
-        TaskSearch = "";
-        SelectedProjectTab = 1;
-        SelectedTask = task;
+        OpenTaskDetail(task);
         return true;
     }
 }

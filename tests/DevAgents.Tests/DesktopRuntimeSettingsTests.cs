@@ -11,7 +11,6 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.EngineeringTools;
-using DevAgents.Application.Repositories;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -29,11 +28,10 @@ internal sealed class DesktopRuntimeSettingsTests
             var fixture = new RuntimeFixture() { InspectionGate = gate, };
             using var runtime = fixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var repository = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new InstalledPassenger());
             using var workspaceFixture = new WorkspaceFixture();
             var workspace = workspaceFixture.Service;
-            var model = new WorkspaceViewModel(repository, new DesktopChatFixture(),
+            var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime, tools, workspace, appearance);
             var settings = new RuntimeSettingsView() { DataContext = model, };
             var window = new Window() { Content = settings, };

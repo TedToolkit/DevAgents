@@ -5,10 +5,14 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Windows.Input;
+
 using Avalonia;
 using Avalonia.Controls;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
 
@@ -17,15 +21,31 @@ internal sealed partial class TaskListRow : UserControl
     public static readonly StyledProperty<PreparedTask?> TaskProperty =
         AvaloniaProperty.Register<TaskListRow, PreparedTask?>(nameof(Task));
 
-    public static readonly StyledProperty<string?> ProjectPathProperty =
-        AvaloniaProperty.Register<TaskListRow, string?>(nameof(ProjectPath));
+    public static readonly StyledProperty<AggregateTaskItem?> ProjectProperty =
+        AvaloniaProperty.Register<TaskListRow, AggregateTaskItem?>(nameof(Project));
 
-    public static readonly StyledProperty<string?> StatusProperty =
-        AvaloniaProperty.Register<TaskListRow, string?>(nameof(Status));
+    public static readonly StyledProperty<ICommand?> OpenCommandProperty =
+        AvaloniaProperty.Register<TaskListRow, ICommand?>(nameof(OpenCommand));
+
+    public static readonly StyledProperty<WorkspaceBrowserViewModel?> BrowserProperty =
+        AvaloniaProperty.Register<TaskListRow, WorkspaceBrowserViewModel?>(nameof(Browser));
 
     public TaskListRow()
     {
         InitializeComponent();
+    }
+
+    public WorkspaceBrowserViewModel? Browser
+    {
+        get
+        {
+            return GetValue(BrowserProperty);
+        }
+
+        set
+        {
+            SetValue(BrowserProperty, value);
+        }
     }
 
     public PreparedTask? Task
@@ -41,29 +61,29 @@ internal sealed partial class TaskListRow : UserControl
         }
     }
 
-    public string? ProjectPath
+    public AggregateTaskItem? Project
     {
         get
         {
-            return GetValue(ProjectPathProperty);
+            return GetValue(ProjectProperty);
         }
 
         set
         {
-            SetValue(ProjectPathProperty, value);
+            SetValue(ProjectProperty, value);
         }
     }
 
-    public string? Status
+    public ICommand? OpenCommand
     {
         get
         {
-            return GetValue(StatusProperty);
+            return GetValue(OpenCommandProperty);
         }
 
         set
         {
-            SetValue(StatusProperty, value);
+            SetValue(OpenCommandProperty, value);
         }
     }
 }

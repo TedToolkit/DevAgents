@@ -8,9 +8,9 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Styling;
 
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.Controls;
 
@@ -30,39 +30,7 @@ internal sealed class UsageRing : Control
 
     private static readonly Pen _whiteGlyphPen = new(Brushes.White, 1.25, lineCap: PenLineCap.Round);
 
-    private static readonly SolidColorBrush _darkTrackBrush = new(Color.FromArgb(88, 174, 187, 208));
-
-    private static readonly SolidColorBrush _lightTrackBrush = new(Color.FromArgb(72, 101, 117, 139));
-
-    private static readonly SolidColorBrush _darkUnavailableBrush = new(Color.FromArgb(145, 174, 187, 208));
-
-    private static readonly SolidColorBrush _lightUnavailableBrush = new(Color.FromArgb(150, 101, 117, 139));
-
-    private static readonly SolidColorBrush _darkWashBrush = new(Color.FromArgb(20, 248, 113, 113));
-
-    private static readonly SolidColorBrush _lightWashBrush = new(Color.FromArgb(18, 220, 38, 38));
-
-    private static readonly SolidColorBrush _darkCreditsTrackBrush = new(Color.FromArgb(72, 167, 139, 250));
-
-    private static readonly SolidColorBrush _lightCreditsTrackBrush = new(Color.FromArgb(64, 124, 58, 237));
-
-    private static readonly SolidColorBrush _darkCutoutBrush = new(Color.FromRgb(22, 27, 34));
-
-    private static readonly SolidColorBrush _lightCutoutBrush = new(Color.FromRgb(248, 250, 252));
-
-    private static readonly Pen _darkCutoutPen = new(_darkCutoutBrush, 1.3);
-
-    private static readonly Pen _lightCutoutPen = new(_lightCutoutBrush, 1.3);
-
-    private static readonly SolidColorBrush _darkCreditsBadgeBrush = new(Color.FromRgb(139, 92, 246));
-
-    private static readonly SolidColorBrush _lightCreditsBadgeBrush = new(Color.FromRgb(124, 58, 237));
-
-    private static readonly SolidColorBrush _exhaustedBadgeBrush = new(Color.FromRgb(220, 38, 38));
-
-    private static readonly SolidColorBrush _darkUnavailableBadgeBrush = new(Color.FromRgb(245, 158, 11));
-
-    private static readonly SolidColorBrush _lightUnavailableBadgeBrush = new(Color.FromRgb(217, 119, 6));
+    private static readonly Pen _cutoutPen = new(ThemeBrushes.UsageCutout, 1.3);
 
     public static readonly StyledProperty<bool> IsSplitProperty =
         AvaloniaProperty.Register<UsageRing, bool>(nameof(IsSplit));
@@ -205,6 +173,28 @@ internal sealed class UsageRing : Control
         }
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (Avalonia.Application.Current is not { } app)
+        {
+            return;
+        }
+
+        app.ActualThemeVariantChanged += OnThemeVariantChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (Avalonia.Application.Current is not { } app)
+        {
+            return;
+        }
+
+        app.ActualThemeVariantChanged -= OnThemeVariantChanged;
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
@@ -217,28 +207,31 @@ internal sealed class UsageRing : Control
         }
 
         var center = new Point(Bounds.Width / 2.0, Bounds.Height / 2.0);
-        var isDark = ActualThemeVariant == ThemeVariant.Dark;
-        var trackBrush = TrackBrush ?? (isDark ? _darkTrackBrush : _lightTrackBrush);
-        var trackPen = new Pen(trackBrush, thickness, lineCap: PenLineCap.Round);
+        var trackPen = new Pen(TrackBrush ?? ThemeBrushes.UsageTrack, thickness, lineCap: PenLineCap.Round);
         var fillOpacity = IsStale ? 0.65 : 1.0;
 
-        RenderRingBody(context, trackPen, center, radius, thickness, isDark, fillOpacity);
+        RenderRingBody(context, trackPen, center, radius, thickness, fillOpacity);
         if (State == UsageIndicatorState.Normal || diameter < 19.0)
         {
             return;
         }
 
-        DrawStatusBadge(context, State, isDark);
+        DrawStatusBadge(context, State);
+    }
+
+    private void OnThemeVariantChanged(object? sender, EventArgs args)
+    {
+        InvalidateVisual();
     }
 
     private void RenderRingBody(
         DrawingContext context, Pen trackPen, in Point center, double radius,
-        double thickness, bool isDark, double fillOpacity)
+        double thickness, double fillOpacity)
     {
         if (State == UsageIndicatorState.Unavailable)
         {
             var dashedPen = new Pen(
-                isDark ? _darkUnavailableBrush : _lightUnavailableBrush,
+                ThemeBrushes.UsageUnavailable,
                 thickness,
                 dashStyle: _unavailableDashStyle,
                 lineCap: PenLineCap.Round);
@@ -248,30 +241,29 @@ internal sealed class UsageRing : Control
 
         if (!IsSplit)
         {
-            RenderSingleRing(context, trackPen, center, radius, thickness, isDark, fillOpacity);
+            RenderSingleRing(context, trackPen, center, radius, thickness, fillOpacity);
             return;
         }
 
         DrawArcSegment(context, trackPen, center, radius, UPPER_START_DEGREES, UPPER_SPAN_DEGREES,
-            PrimaryPercent, isDark, fillOpacity);
+            PrimaryPercent, fillOpacity);
         DrawArcSegment(context, trackPen, center, radius, LOWER_START_DEGREES, -LOWER_SPAN_DEGREES,
-            SecondaryPercent, isDark, fillOpacity);
+            SecondaryPercent, fillOpacity);
     }
 
     private void RenderSingleRing(
         DrawingContext context, Pen trackPen, in Point center, double radius,
-        double thickness, bool isDark, double fillOpacity)
+        double thickness, double fillOpacity)
     {
         if (State == UsageIndicatorState.UsingCredits)
         {
-            context.DrawEllipse(null, CreateCreditsPen(thickness, isDark, fillOpacity), center, radius, radius);
+            context.DrawEllipse(null, CreateCreditsPen(thickness, fillOpacity), center, radius, radius);
             return;
         }
 
         var isExhausted = State == UsageIndicatorState.Exhausted;
-        var basePen = isExhausted ? CreateDepletedTrackPen(thickness, isDark, fillOpacity) : trackPen;
-        var washBrush = isDark ? _darkWashBrush : _lightWashBrush;
-        var baseFill = isExhausted ? washBrush : null;
+        var basePen = isExhausted ? CreateDepletedTrackPen(thickness, fillOpacity) : trackPen;
+        var baseFill = isExhausted ? ThemeBrushes.UsageWash : null;
         context.DrawEllipse(baseFill, basePen, center, radius, radius);
 
         if (!IsConnected || PrimaryPercent is not { } primary)
@@ -285,7 +277,7 @@ internal sealed class UsageRing : Control
             return;
         }
 
-        var pen = new Pen(CreateFillBrush(clamped, isExhausted, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
+        var pen = new Pen(CreateFillBrush(clamped, isExhausted, fillOpacity), thickness, lineCap: PenLineCap.Round);
         if (clamped >= 99.9)
         {
             context.DrawEllipse(null, pen, center, radius, radius);
@@ -297,20 +289,20 @@ internal sealed class UsageRing : Control
 
     private void DrawArcSegment(
         DrawingContext context, Pen normalTrackPen, in Point center, double radius,
-        double startDegrees, double sweepDegrees, double? remainingPercent, bool isDark, double fillOpacity)
+        double startDegrees, double sweepDegrees, double? remainingPercent, double fillOpacity)
     {
         var thickness = normalTrackPen.Thickness;
         if (State == UsageIndicatorState.UsingCredits && (!IsConnected || remainingPercent is null or <= 0.05))
         {
-            var creditsTrackPen = new Pen(isDark ? _darkCreditsTrackBrush : _lightCreditsTrackBrush, thickness, lineCap: PenLineCap.Round);
-            var creditsPen = CreateCreditsPen(thickness, isDark, fillOpacity);
+            var creditsTrackPen = new Pen(ThemeBrushes.UsageCreditsTrack, thickness, lineCap: PenLineCap.Round);
+            var creditsPen = CreateCreditsPen(thickness, fillOpacity);
             DrawArc(context, creditsTrackPen, center, radius, startDegrees, sweepDegrees);
             DrawArc(context, creditsPen, center, radius, startDegrees, sweepDegrees);
             return;
         }
 
         var isExhausted = State == UsageIndicatorState.Exhausted;
-        var segmentTrack = isExhausted ? CreateDepletedTrackPen(thickness, isDark, fillOpacity) : normalTrackPen;
+        var segmentTrack = isExhausted ? CreateDepletedTrackPen(thickness, fillOpacity) : normalTrackPen;
         DrawArc(context, segmentTrack, center, radius, startDegrees, sweepDegrees);
         if (!IsConnected || remainingPercent is not { } percent || percent <= 0.05)
         {
@@ -318,32 +310,29 @@ internal sealed class UsageRing : Control
         }
 
         var clamped = Math.Clamp(percent, 0, 100);
-        var pen = new Pen(CreateFillBrush(clamped, isExhausted, isDark, fillOpacity), thickness, lineCap: PenLineCap.Round);
+        var pen = new Pen(CreateFillBrush(clamped, isExhausted, fillOpacity), thickness, lineCap: PenLineCap.Round);
         DrawArc(context, pen, center, radius, startDegrees, sweepDegrees * clamped / 100.0);
     }
 
-    private static Pen CreateDepletedTrackPen(double thickness, bool isDark, double fillOpacity)
+    private static Pen CreateDepletedTrackPen(double thickness, double fillOpacity)
     {
-        var color = isDark ? Color.FromArgb(145, 248, 113, 113) : Color.FromArgb(145, 220, 38, 38);
-        return new(new SolidColorBrush(color, fillOpacity), thickness, lineCap: PenLineCap.Round);
+        return new(new SolidColorBrush(ThemeBrushes.StatusDanger.Color, fillOpacity * 0.57), thickness, lineCap: PenLineCap.Round);
     }
 
-    private static Pen CreateCreditsPen(double thickness, bool isDark, double fillOpacity)
+    private static Pen CreateCreditsPen(double thickness, double fillOpacity)
     {
-        var color = isDark ? Color.FromRgb(167, 139, 250) : Color.FromRgb(124, 58, 237);
-        return new(new SolidColorBrush(color, fillOpacity), thickness, lineCap: PenLineCap.Round);
+        return new(new SolidColorBrush(ThemeBrushes.StatusCredits.Color, fillOpacity), thickness, lineCap: PenLineCap.Round);
     }
 
-    private void DrawStatusBadge(DrawingContext context, UsageIndicatorState state, bool isDark)
+    private void DrawStatusBadge(DrawingContext context, UsageIndicatorState state)
     {
         const double badgeRadius = 3.8;
         var badgeCenter = new Point(Bounds.Width - badgeRadius - 0.3, Bounds.Height - badgeRadius - 0.3);
-        var cutoutPen = isDark ? _darkCutoutPen : _lightCutoutPen;
         IBrush? badgeBrush = state switch
         {
-            UsageIndicatorState.UsingCredits => isDark ? _darkCreditsBadgeBrush : _lightCreditsBadgeBrush,
-            UsageIndicatorState.Exhausted => _exhaustedBadgeBrush,
-            UsageIndicatorState.Unavailable => isDark ? _darkUnavailableBadgeBrush : _lightUnavailableBadgeBrush,
+            UsageIndicatorState.UsingCredits => ThemeBrushes.StatusCredits,
+            UsageIndicatorState.Exhausted => ThemeBrushes.StatusDanger,
+            UsageIndicatorState.Unavailable => ThemeBrushes.StatusWarning,
             _ => null,
         };
 
@@ -352,7 +341,7 @@ internal sealed class UsageRing : Control
             return;
         }
 
-        context.DrawEllipse(badgeBrush, cutoutPen, badgeCenter, badgeRadius, badgeRadius);
+        context.DrawEllipse(badgeBrush, _cutoutPen, badgeCenter, badgeRadius, badgeRadius);
 
         switch (state)
         {
@@ -380,20 +369,20 @@ internal sealed class UsageRing : Control
         }
     }
 
-    private static SolidColorBrush CreateFillBrush(double remainingPercent, bool exhausted, bool isDark, double opacity)
+    private static SolidColorBrush CreateFillBrush(double remainingPercent, bool exhausted, double opacity)
     {
         Color color;
         if (exhausted || remainingPercent <= 10)
         {
-            color = isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38);
+            color = ThemeBrushes.StatusDanger.Color;
         }
         else if (remainingPercent <= 25)
         {
-            color = isDark ? Color.FromRgb(251, 191, 36) : Color.FromRgb(217, 119, 6);
+            color = ThemeBrushes.StatusWarning.Color;
         }
         else
         {
-            color = isDark ? Color.FromRgb(91, 185, 116) : Color.FromRgb(90, 155, 80);
+            color = ThemeBrushes.StatusSuccess.Color;
         }
 
         return new(color, opacity);

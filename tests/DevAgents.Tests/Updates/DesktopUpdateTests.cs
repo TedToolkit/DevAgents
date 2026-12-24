@@ -12,7 +12,6 @@ using Avalonia.Threading;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
-using DevAgents.Application.Repositories;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -30,7 +29,6 @@ internal sealed class DesktopUpdateTests
             using var appearance = new AppearanceFixture().CreateService();
             using var workspace = new WorkspaceFixture();
             var model = new WorkspaceViewModel(
-                new RepositoryCatalog([]),
                 new DesktopChatFixture(),
                 runtime,
                 new EngineeringToolsService(new StubToolLocator()),

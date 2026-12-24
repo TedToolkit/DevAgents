@@ -65,6 +65,19 @@ public static class WorkspacePaths
         return current;
     }
 
+    public static bool SamePath(string? first, string? second)
+    {
+        if (string.IsNullOrWhiteSpace(first) || string.IsNullOrWhiteSpace(second))
+        {
+            return false;
+        }
+
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(ResolvePhysical(Path.GetFullPath(first)), ResolvePhysical(Path.GetFullPath(second)), comparison);
+    }
+
     private static string ResolvePhysical(string path, int depth = 0)
     {
         if (depth > 64)

@@ -4,14 +4,11 @@
         xmlns:icons="using:Material.Icons.Avalonia"
         x:Class="DevAgents.Desktop.Views.ConfirmationDialog" x:DataType="models:ConfirmationRequest"
         Title="{Binding Title}" Width="460" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
-        WindowStartupLocation="CenterOwner" Background="{DynamicResource PrototypePanelBrush}">
-    <Window.Styles>
-        <StyleInclude Source="avares://DevAgents.Desktop/Styles/WorkspaceShellStyles.axaml" />
-    </Window.Styles>
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource SurfacePanelBrush}">
     <StackPanel Margin="22" Spacing="20">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
             <icons:MaterialIcon Kind="AlertCircleOutline" Width="28" Height="28" VerticalAlignment="Top"
-                                Foreground="{DynamicResource PrototypeDangerTextBrush}" IsVisible="{Binding IsDestructive}" />
+                                Foreground="{DynamicResource TextDangerBrush}" IsVisible="{Binding IsDestructive}" />
             <TextBlock Grid.Column="1" x:Name="ConfirmationMessage" Text="{Binding Message}" TextWrapping="Wrap" FontSize="15" />
         </Grid>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">

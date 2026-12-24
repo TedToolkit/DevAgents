@@ -3,6 +3,7 @@
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
              xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
              x:Class="DevAgents.Desktop.Views.WorkspaceConnectionView" x:DataType="vm:WorkspaceBrowserViewModel">
@@ -44,9 +45,9 @@
                         <TextBlock Text="{DynamicResource Loc.Connection.New}" VerticalAlignment="Center" />
                     </StackPanel>
                     <Button.Flyout>
-                        <Flyout Placement="Bottom"
+                        <controls:WorkspaceFlyout Placement="Bottom"
                                 Opening="EditorFlyoutOpening" Closed="EditorFlyoutClosed">
-                            <Border Classes="panel" Width="440" Padding="18">
+                            <Border Width="440" Padding="6">
                                 <StackPanel Spacing="14">
                                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                                         <TextBlock Text="{DynamicResource Loc.Connection.New}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"
@@ -116,7 +117,7 @@
                                             <icons:MaterialIcon Kind="Github" Width="26" Height="26" VerticalAlignment="Center" />
                                             <TextBlock Text="{DynamicResource Loc.Connection.GitHubDeviceCode}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="8" Padding="12,10">
+                                        <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="8" Padding="12,10">
                                             <Grid ColumnDefinitions="*,Auto">
                                                 <SelectableTextBlock x:Name="DeviceUserCode" Text="{Binding DeviceChallenge.UserCode}" FontSize="22" FontWeight="SemiBold"
                                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -135,7 +136,7 @@
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
-                        </Flyout>
+                        </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
             </StackPanel>

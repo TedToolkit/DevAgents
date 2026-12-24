@@ -17,9 +17,9 @@ using Avalonia.VisualTree;
 using DevAgents.Application.Appearance;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
-using DevAgents.Application.Repositories;
 using DevAgents.Application.Workspaces;
 using DevAgents.Desktop;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
@@ -48,12 +48,11 @@ internal sealed class DesktopAppearanceTests
                 using var appearance = new AppearanceService(store, cultureProvider);
                 var runtimeFixture = new RuntimeFixture();
                 using var runtime = runtimeFixture.CreateService();
-                var repositories = new RepositoryCatalog([]);
                 var tools = new EngineeringToolsService(new StubPassenger());
                 using var workspaceFixture = new WorkspaceFixture();
                 var workspace = workspaceFixture.Service;
 
-                var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
+                var model = new WorkspaceViewModel(new DesktopChatFixture(),
                     runtime, tools, workspace, appearance);
                 var settings = new RuntimeSettingsView() { DataContext = model, };
                 var window = new Window() { Content = settings, };
@@ -118,7 +117,6 @@ internal sealed class DesktopAppearanceTests
                     await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("外观");
                     await Assert.That(settings.FindControl<TextBlock>("PassengerAvailability")!.Text).IsEqualTo("可用");
                     await Assert.That(model.RunStatus).IsEqualTo("空闲");
-                    await Assert.That(model.RepositoryStatus).IsEqualTo("尚未检查仓库。");
                     await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("搜索 Issues");
                     await Assert.That(model.LanguageOptions[systemIndex].Label).IsEqualTo("跟随系统");
                     await Assert.That(model.LanguageOptions[englishIndex].Label).IsEqualTo("English");
@@ -273,6 +271,200 @@ internal sealed class DesktopAppearanceTests
             }
         }
     }
+
+    /// <summary>Every localization resource referenced by a desktop view is available at runtime.</summary>
+    [Test]
+    public async Task DesktopMarkupUsesRegisteredLocalizationResourcesAsync()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "DevAgents.slnx")))
+        {
+            root = root.Parent ?? throw new DirectoryNotFoundException("Repository root not found.");
+        }
+
+        var desktop = Path.Combine(root.FullName, "src", "DevAgents.Desktop");
+        var files = Directory.EnumerateFiles(desktop, "*.axaml", SearchOption.AllDirectories)
+            .Where(file => Path.GetRelativePath(desktop, file).Split(Path.DirectorySeparatorChar)[0] is not ("bin" or "obj"));
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            var markup = await File.ReadAllTextAsync(file).ConfigureAwait(false);
+            keys.UnionWith(_localizedResourceRegex.Matches(markup).Select(match => match.Value));
+        }
+
+        await Assert.That(keys.Count).IsGreaterThan(0);
+        var resources = DesktopLocalizationResources.Build();
+        var missing = keys.Where(key => !resources.TryGetValue(key, out var value) || value is not string { Length: > 0, })
+            .Order(StringComparer.Ordinal).ToArray();
+        await Assert.That(missing).IsEmpty();
+    }
+
+    [Test]
+    public async Task ThemeResourcesAndBrushesUpdateBetweenLightAndDarkThemesAsync()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "DevAgents.slnx")))
+        {
+            root = root.Parent ?? throw new DirectoryNotFoundException("Repository root not found.");
+        }
+
+        var themeColorsPath = Path.Combine(root.FullName, "src", "DevAgents.Desktop", "Styles", "ThemeColors.axaml");
+        var themeColorsMarkup = await File.ReadAllTextAsync(themeColorsPath).ConfigureAwait(false);
+        await Assert.That(themeColorsMarkup).DoesNotContain("Prototype");
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
+        {
+            var app = Avalonia.Application.Current!;
+            var previous = app.RequestedThemeVariant;
+            string[] expectedKeys =
+            [
+                "PopupSurfaceBrush",
+                "PopupBorderBrush",
+                "StatusInfoBrush",
+                "StatusSuccessBrush",
+                "StatusWarningBrush",
+                "StatusDangerBrush",
+                "StatusNeutralBrush",
+                "StatusCreditsBrush",
+                "GraphEdgeBrush",
+                "AnnotationHighlightBrush",
+                "UsageTrackBrush",
+            ];
+
+            try
+            {
+                app.RequestedThemeVariant = ThemeVariant.Light;
+                Dispatcher.UIThread.RunJobs();
+                foreach (var key in expectedKeys)
+                {
+                    if (!app.TryGetResource(key, ThemeVariant.Light, out var lightValue)
+                        || lightValue is not Avalonia.Media.ISolidColorBrush)
+                    {
+                        throw new InvalidOperationException($"Missing Light theme brush resource '{key}'.");
+                    }
+                }
+
+                var lightStatusInfo = ThemeBrushes.StatusInfo.Color;
+                var lightGraphEdge = ThemeBrushes.GraphEdge.Color;
+                var lightUsageTrack = ThemeBrushes.UsageTrack.Color;
+
+                app.RequestedThemeVariant = ThemeVariant.Dark;
+                Dispatcher.UIThread.RunJobs();
+                foreach (var key in expectedKeys)
+                {
+                    if (!app.TryGetResource(key, ThemeVariant.Dark, out var darkValue)
+                        || darkValue is not Avalonia.Media.ISolidColorBrush)
+                    {
+                        throw new InvalidOperationException($"Missing Dark theme brush resource '{key}'.");
+                    }
+                }
+
+                if (ThemeBrushes.StatusInfo.Color == lightStatusInfo || ThemeBrushes.GraphEdge.Color == lightGraphEdge
+                    || ThemeBrushes.UsageTrack.Color == lightUsageTrack)
+                {
+                    throw new InvalidOperationException("ThemeBrushes did not update when RequestedThemeVariant switched to Dark.");
+                }
+            }
+            finally
+            {
+                app.RequestedThemeVariant = previous;
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            return Task.FromResult(true);
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task StatusDiagramHighlightsOnlyOutgoingAndRoutesWithoutOverlapAsync()
+    {
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Failed))
+            .IsEquivalentTo([TaskDisplayStatus.Queued, TaskDisplayStatus.Paused, TaskDisplayStatus.Cancelled,]);
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Blocked))
+            .IsEquivalentTo([TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled,]);
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Paused))
+            .IsEquivalentTo([TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled,]);
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Queued))
+            .IsEquivalentTo([TaskDisplayStatus.Running, TaskDisplayStatus.Paused, TaskDisplayStatus.Cancelled,]);
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Cancelled)).IsEmpty();
+
+        var coreEdges = TaskStatusDiagramEdges.CoreTransitions
+            .Select(edge => TaskStatusDiagramEdges.Route(edge.From, edge.To))
+            .ToArray();
+        AssertNoOverlappingSegments(coreEdges);
+
+        foreach (var status in Enum.GetValues<TaskDisplayStatus>())
+        {
+            var outgoing = TaskStatusDiagramEdges.OutgoingTargets(status)
+                .Select(target => TaskStatusDiagramEdges.Route(status, target))
+                .ToArray();
+            AssertNoOverlappingSegments(outgoing);
+        }
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
+        {
+            var diagram = new TaskStatusDiagramView() { CurrentStatus = TaskDisplayStatus.Failed, };
+            var canvas = diagram.FindControl<Canvas>("NodeCanvas")!;
+            var buttons = canvas.Children.OfType<Button>().ToDictionary(button => (TaskDisplayStatus)button.Tag!);
+
+            if (!buttons[TaskDisplayStatus.Failed].Classes.Contains("active")
+                || !buttons[TaskDisplayStatus.Queued].Classes.Contains("reachable")
+                || !buttons[TaskDisplayStatus.Paused].Classes.Contains("reachable")
+                || !buttons[TaskDisplayStatus.Cancelled].Classes.Contains("reachable")
+                || buttons[TaskDisplayStatus.Running].Classes.Contains("reachable"))
+            {
+                throw new InvalidOperationException("Reachable outgoing nodes were not marked cleanly.");
+            }
+
+            return Task.FromResult(true);
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static void AssertNoOverlappingSegments(IReadOnlyList<IReadOnlyList<Avalonia.Point>> routes)
+    {
+        var segments = routes.SelectMany(route => Enumerable.Range(0, route.Count - 1)
+            .Select(index => (Start: route[index], End: route[index + 1], Route: route))).ToArray();
+
+        for (var i = 0; i < segments.Length; i++)
+        {
+            for (var j = i + 1; j < segments.Length; j++)
+            {
+                var a = segments[i];
+                var b = segments[j];
+                if (ReferenceEquals(a.Route, b.Route))
+                {
+                    continue;
+                }
+
+                var aHorizontal = Math.Abs(a.Start.Y - a.End.Y) < 0.1;
+                var bHorizontal = Math.Abs(b.Start.Y - b.End.Y) < 0.1;
+                if (aHorizontal && bHorizontal && Math.Abs(a.Start.Y - b.Start.Y) < 0.1)
+                {
+                    var minA = Math.Min(a.Start.X, a.End.X);
+                    var maxA = Math.Max(a.Start.X, a.End.X);
+                    var minB = Math.Min(b.Start.X, b.End.X);
+                    var maxB = Math.Max(b.Start.X, b.End.X);
+                    if (Math.Min(maxA, maxB) - Math.Max(minA, minB) > 0.1)
+                    {
+                        throw new InvalidOperationException($"Horizontal segment overlap at Y={a.Start.Y}.");
+                    }
+                }
+                else if (!aHorizontal && !bHorizontal && Math.Abs(a.Start.X - b.Start.X) < 0.1)
+                {
+                    var minA = Math.Min(a.Start.Y, a.End.Y);
+                    var maxA = Math.Max(a.Start.Y, a.End.Y);
+                    var minB = Math.Min(b.Start.Y, b.End.Y);
+                    var maxB = Math.Max(b.Start.Y, b.End.Y);
+                    if (Math.Min(maxA, maxB) - Math.Max(minA, minB) > 0.1)
+                    {
+                        throw new InvalidOperationException($"Vertical segment overlap at X={a.Start.X}.");
+                    }
+                }
+            }
+        }
+    }
+
+    private static readonly Regex _localizedResourceRegex = new(@"\bLoc\.[A-Za-z0-9_.]+", RegexOptions.Compiled);
 
     private static readonly Regex _placeholderRegex = new(@"\{\{[^}]+\}\}", RegexOptions.Compiled);
 

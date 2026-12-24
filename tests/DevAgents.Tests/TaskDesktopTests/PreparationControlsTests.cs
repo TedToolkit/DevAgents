@@ -7,7 +7,9 @@
 
 using System.Text.Json;
 
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -19,6 +21,7 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Tasks;
@@ -91,6 +94,25 @@ internal sealed class PreparationControlsTests
                 await Assert.That(prepareButton.IsEnabled).IsTrue();
                 await Assert.That(prepareButton.Background is ISolidColorBrush brush && brush.Color.B > brush.Color.G
                     && brush.Color.B > brush.Color.R).IsTrue();
+                window.UpdateLayout();
+                var halves = prepareButton.GetVisualDescendants().OfType<Button>().ToArray();
+                await Assert.That(halves.Length).IsEqualTo(2);
+                await Assert.That(halves.All(part => Equals(part.Background, prepareButton.Background))).IsTrue();
+
+                var hoverPoint = prepareButton.TranslatePoint(new Point(12, prepareButton.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(hoverPoint);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(prepareButton.IsPointerOver).IsTrue();
+                await Assert.That(prepareButton.Opacity).IsEqualTo(1d);
+                await Assert.That(prepareButton.Effect).IsNotNull();
+                await Assert.That(halves.All(part => Equals(part.Background, prepareButton.Background))).IsTrue();
+
+                var prepareLabel = prepareButton.GetVisualDescendants().OfType<TextBlock>()
+                    .First(item => item.Text == Localization.Tasks.PrepareOnly);
+                await Assert.That(prepareLabel.Foreground is ISolidColorBrush { Color: var color, } && color.R > 230
+                    && color.G > 230 && color.B > 230).IsTrue();
+                window.MouseMove(new Point(1, 1));
+                Dispatcher.UIThread.RunJobs();
                 var prepareMenu = (MenuFlyout)prepareButton.Flyout!;
                 prepareMenu.ShowAt(prepareButton);
                 Dispatcher.UIThread.RunJobs();
@@ -127,24 +149,99 @@ internal sealed class PreparationControlsTests
                 await Assert.That(model.ProjectTasks.Single().Task.QueueOrder).IsNull();
 
                 browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;
-                var taskList = browser.FindControl<ListBox>("TaskList")!;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var searchBox = browser.FindControl<TextBox>("TaskSearchBox")!;
+                var statusFilter = browser.FindControl<Button>("TaskStatusFilterButton")!;
+                var inputLeft = searchBox.TranslatePoint(new Avalonia.Point(searchBox.Padding.Left, 0), browser);
+                var filterLeft = statusFilter.TranslatePoint(new Avalonia.Point(statusFilter.Padding.Left, 0), browser);
+                await Assert.That(inputLeft?.X).IsEqualTo(filterLeft?.X);
+                var taskList = browser.FindControl<ItemsControl>("TaskList")!;
                 model.TaskSearch = "not-a-matching-task";
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(taskList.ItemCount).IsEqualTo(0);
                 model.TaskSearch = task.Reference;
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(taskList.ItemCount).IsEqualTo(1);
-                taskList.SelectedIndex = 0;
+                window.UpdateLayout();
+                await Assert.That(taskList.GetVisualDescendants().OfType<CheckBox>().Any()).IsFalse();
+                var rowAction = taskList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "PrimaryTaskActionButton");
+                await Assert.That(rowAction.IsEnabled).IsTrue();
+                await Assert.That(model.IsTaskDetailOpen).IsFalse();
+                var taskTitle = taskList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "TaskTitleButton");
+                taskTitle.Command!.Execute(taskTitle.CommandParameter);
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.TaskDetail.Contains("Observable result", StringComparison.Ordinal)).IsTrue();
-                await Assert.That(model.TaskDetail.Contains("Existing behavior stays intact", StringComparison.Ordinal)).IsTrue();
-                var queue = browser.FindControl<Button>("QueueTaskButton")!;
+                var detailPage = browser.FindControl<TaskDetailView>("TaskDetailPage")!;
+                await Assert.That(detailPage.IsEffectivelyVisible).IsTrue();
+                await Assert.That(model.IsTaskDetailOpen).IsTrue();
+                await Assert.That(model.IsEditingTaskDefinition).IsFalse();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                await Assert.That(model.CanEditTaskDefinition).IsTrue();
+                detailPage.GetVisualDescendants().OfType<TextBox>().First(box => box.IsEffectivelyVisible)
+                    .Text = "Owner-confirmed task title";
+                await Assert.That(model.IsEditingTaskDefinition).IsTrue();
+                model.DefinitionEditor!.AddScopeCommand.Execute(null);
+                model.DefinitionEditor.Scope[^1].Text = "Cover the explicit owner requirement.";
+                var save = detailPage.FindControl<Button>("SaveTaskDefinitionButton")!;
+                await ((IAsyncRelayCommand)save.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.IsEditingTaskDefinition).IsFalse();
+                await Assert.That(model.SelectedTask!.Task.Current.Title).IsEqualTo("Owner-confirmed task title");
+                await Assert.That(model.SelectedTask.Task.Current.Revision).IsEqualTo(2);
+                await Assert.That(model.SelectedTask.Task.Current.Scope.Contains("Cover the explicit owner requirement.")).IsTrue();
+                await Assert.That(model.SelectedTask.Task.Current.Sources.Count).IsEqualTo(2);
+                await Assert.That(model.ViewedTaskDefinition?.Revision).IsEqualTo(2);
+                await Assert.That(model.TaskDetailAcceptance.Select(item => item.Criterion.Outcome)).Contains("Observable result");
+                model.ViewTaskDefinitionCommand.Execute(model.SelectedTask.Task.Revisions[0]);
+                await Assert.That(model.IsViewingHistoricalDefinition).IsTrue();
+                Dispatcher.UIThread.RunJobs();
+                var inputs = detailPage.GetVisualDescendants().OfType<TextBox>().Where(box => box.IsEffectivelyVisible);
+                await Assert.That(inputs.All(box => box.IsReadOnly)).IsTrue();
+                model.ViewTaskDefinitionCommand.Execute(model.SelectedTask.Task.Current);
+                await Assert.That(model.IsViewingHistoricalDefinition).IsFalse();
+                var detailTabs = detailPage.FindControl<TabControl>("TaskDetailTabs")!;
+                detailTabs.SelectedIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.TaskDetailTab).IsEqualTo(0);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                detailTabs.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var points = inputs.Where(box => box.DataContext is TaskBulletEditor).ToArray();
+                await Assert.That(points.Length).IsEqualTo(model.DefinitionEditor!.Scope.Count + model.DefinitionEditor.Constraints.Count);
+                await Assert.That(points.All(point => !point.IsReadOnly)).IsTrue();
+                detailTabs.SelectedIndex = 2;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var criterionText = detailPage.GetVisualDescendants().OfType<TextBox>().Where(item => item.IsEffectivelyVisible)
+                    .Select(item => item.Text).ToArray();
+                await Assert.That(string.Join(" | ", criterionText)).Contains("Observable result");
+                await Assert.That(criterionText.Contains("Existing behavior stays intact")).IsTrue();
+                var queue = detailPage.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "PrimaryTaskActionButton");
                 await Assert.That(queue.IsEnabled).IsTrue();
-                await ((IAsyncRelayCommand)queue.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await ((IAsyncRelayCommand)queue.Command!).ExecuteAsync(queue.CommandParameter).ConfigureAwait(true);
                 var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(true);
                 await Assert.That(view.Tasks.Single().Task.Id).IsEqualTo(task.Id);
                 await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNotNull();
                 await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+
+                model.CloseTaskDetailCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.IsTaskDetailOpen).IsFalse();
+                await Assert.That(model.TaskSearch).IsEqualTo(task.Reference);
+                await Assert.That(taskList.ItemCount).IsEqualTo(1);
+                window.UpdateLayout();
+                var pause = taskList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "PrimaryTaskActionButton");
+                await Assert.That(pause.IsEnabled).IsTrue();
+                await ((IAsyncRelayCommand)pause.Command!).ExecuteAsync(pause.CommandParameter).ConfigureAwait(true);
+                await Assert.That(model.ProjectTasks.Single().Status).IsEqualTo(PreparedTaskStatus.Paused);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var start = taskList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "PrimaryTaskActionButton");
+                await Assert.That(start.IsEnabled).IsTrue();
+                await ((IAsyncRelayCommand)start.Command!).ExecuteAsync(start.CommandParameter).ConfigureAwait(true);
+                await Assert.That(model.ProjectTasks.Single().Status).IsEqualTo(PreparedTaskStatus.Ready);
 
                 model.SelectedProjectTab = 0;
                 fixture.Issues = [original with { State = "closed", },];
@@ -244,17 +341,22 @@ internal sealed class PreparationControlsTests
                     Dispatcher.UIThread.RunJobs();
                 }
 
-                browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;
-                browser.FindControl<ComboBox>("PreparationRequests")!.SelectedIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var badge = browser.FindControl<ItemsControl>("IssueList")!.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "IssuePreparationBadge");
+                await Assert.That(badge.IsEffectivelyVisible).IsTrue();
+                badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.PreparationDetail.Contains("What outcome is required?", StringComparison.Ordinal)).IsTrue();
-                var retry = browser.FindControl<Button>("RetryPreparationButton")!;
-                await Assert.That(retry.IsEnabled).IsTrue();
-                await ((IAsyncRelayCommand)retry.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.CanRetryPreparation).IsTrue();
+                await model.RetryPreparationCommand.ExecuteAsync(null).ConfigureAwait(true);
                 var task = model.ProjectTasks.Single().Task;
                 await Assert.That(task.Current.Sources.Single().Source.Revision).IsEqualTo(current.Revision);
                 await Assert.That(task.QueueOrder).IsNull();
                 await Assert.That(model.PreparationRequests.Count).IsEqualTo(2);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(badge.IsEffectivelyVisible).IsFalse();
             }
             finally
             {

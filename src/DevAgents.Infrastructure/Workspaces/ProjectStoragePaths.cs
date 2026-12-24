@@ -44,6 +44,11 @@ internal static class ProjectStoragePaths
         return Path.Combine(SubdirectoryFor(checkout, "tasks"), "state.json");
     }
 
+    internal static string TaskPreviewFile(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "tasks"), "preview.json");
+    }
+
     internal static string ConversationStateFile(string checkout)
     {
         return Path.Combine(SubdirectoryFor(checkout, "conversations"), "state.json");

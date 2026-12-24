@@ -22,11 +22,13 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private WorkspaceScopeOverrides _effectiveOverrides = new(
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
-        DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY);
+        DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
+        DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE);
 
     private WorkspaceScopeOverrides _parentOverrides = new(
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
-        DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY);
+        DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
+        DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE);
 
     private bool _applyingScopeSettings;
 
@@ -54,11 +56,26 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(CanEditDefaultIssueQuery))]
     public partial bool InheritDefaultIssueQuery { get; set; } = true;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditDefaultDeliveryMode))]
+    public partial bool InheritDefaultDeliveryMode { get; set; } = true;
+
     public bool IsConnectionInherited
     {
         get
         {
-            return _currentOverrides.ConnectionId is null;
+            return CanInheritScopeConnection && _currentOverrides.ConnectionId is null
+                && (SelectedProject is not { } project || _parentOverrides.ConnectionId is null
+                    || (project.Registration.ConnectionId == _parentOverrides.ConnectionId
+                        && project.Registration.ConnectionAccountId == _parentOverrides.ConnectionAccountId));
+        }
+    }
+
+    public bool CanInheritScopeConnection
+    {
+        get
+        {
+            return HasConnectionScope && (HasProject || SelectedGroup?.NamespacePath.Contains('/', StringComparison.Ordinal) == true);
         }
     }
 
@@ -100,6 +117,65 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return !InheritDefaultIssueQuery || !CanInheritScopeSettings;
+        }
+    }
+
+    public bool DefaultIssueQueryAssignedToMe
+    {
+        get
+        {
+            return DefaultIssueQuery.Contains("assignee:@me", StringComparison.OrdinalIgnoreCase);
+        }
+
+        set
+        {
+            var query = value ? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY : "";
+            if (DefaultIssueQueryAssignedToMe == value && string.Equals(DefaultIssueQuery, query, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            DefaultIssueQuery = query;
+        }
+    }
+
+    public bool CanEditDefaultDeliveryMode
+    {
+        get
+        {
+            return !InheritDefaultDeliveryMode || !CanInheritScopeSettings;
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    public IReadOnlyList<string> DefaultDeliveryModeOptions
+    {
+        get
+        {
+            return
+            [
+                Localization.Tasks.DeliveryModeDirectCommit,
+                Localization.Tasks.DeliveryModePullRequest,
+                Localization.Tasks.DeliveryModePullRequestSquashMerge,
+            ];
+        }
+    }
+
+    public int DefaultDeliveryModeIndex
+    {
+        get
+        {
+            return (int)DefaultDeliveryMode;
+        }
+
+        set
+        {
+            if (value is < 0 or > 2)
+            {
+                return;
+            }
+
+            DefaultDeliveryMode = (TaskDeliveryMode)value;
         }
     }
 
@@ -147,8 +223,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return;
             }
 
-            _applyingScopeSettings = true;
-            try
+            WithApplyingScopeSettings(() =>
             {
                 _currentOverrides = settings.Overrides;
                 _effectiveOverrides = settings.Effective;
@@ -158,19 +233,19 @@ internal sealed partial class WorkspaceBrowserViewModel
                     .ToString(CultureInfo.InvariantCulture);
                 InheritDefaultIssueQuery = CanInheritScopeSettings && settings.Overrides.DefaultIssueQuery is null;
                 DefaultIssueQuery = settings.Effective.DefaultIssueQuery ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
-            }
-            finally
-            {
-                _applyingScopeSettings = false;
-            }
+                InheritDefaultDeliveryMode = CanInheritScopeSettings && settings.Overrides.DefaultDeliveryMode is null;
+                DefaultDeliveryMode = settings.Effective.DefaultDeliveryMode ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+            });
 
             OnPropertyChanged(nameof(HeaderConnection));
             OnPropertyChanged(nameof(HasConnectionScope));
             OnPropertyChanged(nameof(ProjectConnections));
             OnPropertyChanged(nameof(FilteredProjectConnections));
             OnPropertyChanged(nameof(CanInheritScopeSettings));
+            OnPropertyChanged(nameof(CanInheritScopeConnection));
             OnPropertyChanged(nameof(CanEditScopeInterval));
             OnPropertyChanged(nameof(CanEditDefaultIssueQuery));
+            OnPropertyChanged(nameof(CanEditDefaultDeliveryMode));
             OnPropertyChanged(nameof(IsConnectionInherited));
             OnPropertyChanged(nameof(InheritedConnection));
             OnPropertyChanged(nameof(ShowConnectionPrompt));
@@ -191,61 +266,105 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnInheritIntervalChanged(bool value)
     {
-        if (!_applyingScopeSettings && !_applying && !_switching && CanInheritScopeSettings && CanChangeScopeSettings)
+        if (!CanMutateScopeSetting(CanInheritScopeSettings))
         {
-            var effectiveInterval = (value ? _parentOverrides.IssueSyncIntervalSeconds : _effectiveOverrides.IssueSyncIntervalSeconds)
-                ?? ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS;
-            _applyingScopeSettings = true;
-            try
-            {
-                _effectiveOverrides = _effectiveOverrides with { IssueSyncIntervalSeconds = effectiveInterval, };
-                Interval = effectiveInterval.ToString(CultureInfo.InvariantCulture);
-            }
-            finally
-            {
-                _applyingScopeSettings = false;
-            }
-
-            QueueScopeSettings(_currentOverrides with
-            {
-                IssueSyncIntervalSeconds = value ? null : effectiveInterval,
-            });
+            return;
         }
+
+        var effectiveInterval = (value ? _parentOverrides.IssueSyncIntervalSeconds : _effectiveOverrides.IssueSyncIntervalSeconds)
+            ?? ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS;
+        WithApplyingScopeSettings(() =>
+        {
+            _effectiveOverrides = _effectiveOverrides with { IssueSyncIntervalSeconds = effectiveInterval, };
+            Interval = effectiveInterval.ToString(CultureInfo.InvariantCulture);
+        });
+
+        QueueScopeSettings(_currentOverrides with
+        {
+            IssueSyncIntervalSeconds = value ? null : effectiveInterval,
+        });
     }
 
     partial void OnInheritDefaultIssueQueryChanged(bool value)
     {
-        if (!_applyingScopeSettings && !_applying && !_switching && CanInheritScopeSettings && CanChangeScopeSettings)
+        if (!CanMutateScopeSetting(CanInheritScopeSettings))
         {
-            var effectiveQuery = (value ? _parentOverrides.DefaultIssueQuery : _effectiveOverrides.DefaultIssueQuery)
-                ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
-            _applyingScopeSettings = true;
-            try
-            {
-                _effectiveOverrides = _effectiveOverrides with { DefaultIssueQuery = effectiveQuery, };
-                DefaultIssueQuery = effectiveQuery;
-            }
-            finally
-            {
-                _applyingScopeSettings = false;
-            }
-
-            QueueScopeSettings(_currentOverrides with
-            {
-                DefaultIssueQuery = value ? null : effectiveQuery,
-            });
+            return;
         }
+
+        var effectiveQuery = (value ? _parentOverrides.DefaultIssueQuery : _effectiveOverrides.DefaultIssueQuery)
+            ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
+        WithApplyingScopeSettings(() =>
+        {
+            _effectiveOverrides = _effectiveOverrides with { DefaultIssueQuery = effectiveQuery, };
+            DefaultIssueQuery = effectiveQuery;
+        });
+
+        QueueScopeSettings(_currentOverrides with
+        {
+            DefaultIssueQuery = value ? null : effectiveQuery,
+        });
     }
 
     private void SaveDefaultIssueQuery(string query)
     {
-        if (_applyingScopeSettings || _applying || _switching || !CanChangeScopeSettings || !CanEditDefaultIssueQuery)
+        if (!CanMutateScopeSetting(CanEditDefaultIssueQuery))
         {
             return;
         }
 
         _effectiveOverrides = _effectiveOverrides with { DefaultIssueQuery = query, };
         QueueScopeSettings(_currentOverrides with { DefaultIssueQuery = query, });
+    }
+
+    partial void OnInheritDefaultDeliveryModeChanged(bool value)
+    {
+        if (!CanMutateScopeSetting(CanInheritScopeSettings))
+        {
+            return;
+        }
+
+        var effectiveMode = (value ? _parentOverrides.DefaultDeliveryMode : _effectiveOverrides.DefaultDeliveryMode)
+            ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+        WithApplyingScopeSettings(() =>
+        {
+            _effectiveOverrides = _effectiveOverrides with { DefaultDeliveryMode = effectiveMode, };
+            DefaultDeliveryMode = effectiveMode;
+        });
+
+        QueueScopeSettings(_currentOverrides with
+        {
+            DefaultDeliveryMode = value ? null : effectiveMode,
+        });
+    }
+
+    private void SaveDefaultDeliveryMode(TaskDeliveryMode mode)
+    {
+        if (!CanMutateScopeSetting(CanEditDefaultDeliveryMode))
+        {
+            return;
+        }
+
+        _effectiveOverrides = _effectiveOverrides with { DefaultDeliveryMode = mode, };
+        QueueScopeSettings(_currentOverrides with { DefaultDeliveryMode = mode, });
+    }
+
+    private bool CanMutateScopeSetting(bool canEdit = true)
+    {
+        return !_applyingScopeSettings && !_applying && !_switching && CanChangeScopeSettings && canEdit;
+    }
+
+    private void WithApplyingScopeSettings(Action apply)
+    {
+        _applyingScopeSettings = true;
+        try
+        {
+            apply();
+        }
+        finally
+        {
+            _applyingScopeSettings = false;
+        }
     }
 
     private void QueueScopeSettings(WorkspaceScopeOverrides overrides)
@@ -302,14 +421,31 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [RelayCommand]
-    private void InheritScopeConnection()
+    private async Task InheritScopeConnectionAsync(CancellationToken cancellationToken)
     {
-        if (!HasConnectionScope || _switching || IsConnectionInherited || !CanChangeScopeSettings)
+        if (!CanInheritScopeConnection || _switching || IsConnectionInherited || !CanChangeScopeSettings)
         {
             return;
         }
 
-        QueueScopeSettings(_currentOverrides with { ConnectionId = null, ConnectionAccountId = null, });
+        var scope = CurrentSettingsScope();
+        await _settingsSave.ConfigureAwait(true);
+        if (CurrentSettingsScope() != scope)
+        {
+            return;
+        }
+
+        var overrides = _currentOverrides with { ConnectionId = null, ConnectionAccountId = null, };
+        if (SelectedProject is { } project && InheritedConnection is { } parent
+            && (project.Registration.ConnectionId != parent.Connection.Id
+                || project.Registration.ConnectionAccountId != parent.Connection.AccountId)
+            && (!parent.Connected || !await ChangeProjectConnectionAsync(project, parent, cancellationToken).ConfigureAwait(true)))
+        {
+            return;
+        }
+
+        QueueScopeSettings(scope, overrides);
+        await _settingsSave.ConfigureAwait(true);
     }
 
     private bool MatchesGroupConnection(ConnectionObservation connection)

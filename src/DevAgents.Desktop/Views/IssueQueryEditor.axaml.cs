@@ -14,6 +14,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
@@ -22,6 +23,8 @@ namespace DevAgents.Desktop.Views;
 internal sealed partial class IssueQueryEditor : UserControl
 {
     private string? _appliedQuery;
+
+    private bool _clearingQuery;
 
     public IssueQueryEditor()
     {
@@ -33,6 +36,11 @@ internal sealed partial class IssueQueryEditor : UserControl
 
     private void QueryTextChanged(object? sender, TextChangedEventArgs args)
     {
+        if (_clearingQuery)
+        {
+            return;
+        }
+
         if (DataContext is WorkspaceBrowserViewModel model && IssueSearchBox.IsKeyboardFocusWithin
             && model.IssueQueryText != (IssueSearchBox.Text ?? ""))
         {
@@ -236,6 +244,7 @@ internal sealed partial class IssueQueryEditor : UserControl
         };
         list.Classes.Add("issueFilterOptions");
         var empty = new TextBlock() { Text = Localization.Issues.NoFilterValues, IsVisible = options.Length == 0, };
+        empty.Classes.Add("muted");
         var panel = new StackPanel() { Width = 240, Spacing = 4, };
         panel.Children.Add(input);
         panel.Children.Add(list);
@@ -264,7 +273,7 @@ internal sealed partial class IssueQueryEditor : UserControl
         input.Focus();
     }
 
-    private void OpenTimeFilter(Button button, WorkspaceBrowserViewModel model)
+    private static void OpenTimeFilter(Button button, WorkspaceBrowserViewModel model)
     {
         var time = new IssueTimeFilterView();
         time.Initialize(model.Search);
@@ -277,14 +286,14 @@ internal sealed partial class IssueQueryEditor : UserControl
         flyout.ShowAt(button);
     }
 
-    private Flyout CreateFilterFlyout(Control content)
+    private static WorkspaceFlyout CreateFilterFlyout(Control content)
     {
-        var background = Avalonia.Application.Current?.TryGetResource("PrototypePanelBrush", ActualThemeVariant, out var value) == true
-            && value is IBrush brush ? brush : Brushes.White;
-        var border = new Border() { Background = background, Padding = new(6), CornerRadius = new(8), Child = content, };
-        var flyout = new Flyout() { Content = border, Placement = PlacementMode.BottomEdgeAlignedRight, };
-        PopupCoordinator.Register(flyout);
-        return flyout;
+        return new()
+        {
+            IsCompact = true,
+            Placement = PlacementMode.BottomEdgeAlignedLeft,
+            Content = new Border() { Child = content, },
+        };
     }
 
     private void RemoveFilter(object? sender, RoutedEventArgs args)
@@ -317,10 +326,20 @@ internal sealed partial class IssueQueryEditor : UserControl
             return;
         }
 
-        model.ClearIssueQuery();
-        IssueSearchBox.SetCurrentValue(TextBox.TextProperty, "");
-        IssueSearchBox.CaretIndex = 0;
-        QuerySuggestions.IsVisible = false;
-        _appliedQuery = model.IssueQueryText;
+        _clearingQuery = true;
+        _appliedQuery = "";
+        try
+        {
+            PopupCoordinator.CloseActive();
+            model.ClearIssueQuery();
+            IssueSearchBox.SetCurrentValue(TextBox.TextProperty, "");
+            IssueSearchBox.CaretIndex = 0;
+            QuerySuggestions.ItemsSource = Array.Empty<IssueQuerySuggestion>();
+            QuerySuggestions.IsVisible = false;
+        }
+        finally
+        {
+            _clearingQuery = false;
+        }
     }
 }

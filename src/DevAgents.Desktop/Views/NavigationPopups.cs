@@ -9,6 +9,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
@@ -66,7 +67,7 @@ internal static class NavigationPopups
         var actions = new StackPanel() { Orientation = Orientation.Horizontal, Spacing = 3, };
         var surface = new Border() { Child = actions, };
         surface.Classes.Add("navigationActionPopup");
-        var flyout = new Flyout() { Content = surface, };
+        var flyout = new WorkspaceFlyout() { IsFrameless = true, Content = surface, };
         foreach (var action in items)
         {
             var button = IconButton(action.Icon, action.Label);
@@ -83,7 +84,6 @@ internal static class NavigationPopups
             actions.Children.Add(button);
         }
 
-        PopupCoordinator.Register(flyout);
         flyout.ShowAt(anchor, true);
     }
 

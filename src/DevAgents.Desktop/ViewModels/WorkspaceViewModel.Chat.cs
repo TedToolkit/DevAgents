@@ -38,7 +38,6 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     [NotifyPropertyChangedFor(nameof(PreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasPreparationQuestions))]
@@ -59,7 +58,6 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     public partial string Prompt { get; set; } = "";
 
@@ -80,7 +78,6 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
     [NotifyPropertyChangedFor(nameof(CanClearChat))]
@@ -104,7 +101,6 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(IsRevisingProposal))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanAnalyzeIssueFromChat))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     public partial string RevisionTargetTitle { get; set; } = "";
 
@@ -199,14 +195,6 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public bool CanAnalyzeIssueFromChat
-    {
-        get
-        {
-            return CanSendChat && !IsRevisingProposal && ChatScope?.IssueId is not null;
-        }
-    }
-
     public bool CanOpenIssueChat
     {
         get
@@ -219,7 +207,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return Browser.ProjectChatContext is not null && Browser.SelectedTask is not null;
+            return Browser.ProjectChatContext is not null && Browser.SelectedTask is { IsSample: false, };
         }
     }
 
@@ -227,7 +215,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return Browser.ProjectChatContext is not null && Browser.SelectedPreparation is not null;
+            return Browser.ProjectChatContext is not null && Browser.SelectedPreparation?.Request is { IsSample: false, };
         }
     }
 
@@ -316,6 +304,11 @@ internal sealed partial class WorkspaceViewModel
             {
                 OpenTaskChat();
             }
+            else if (!Browser.IsRestoringTaskSelection && _selectedChatTask is null
+                && (ChatScope?.TaskId is not null || (previous is not null && ChatScope is null)))
+            {
+                SelectChatScope(Browser.ProjectChatContext);
+            }
         }
         else if (property == nameof(Browser.SelectedPreparation))
         {
@@ -326,10 +319,15 @@ internal sealed partial class WorkspaceViewModel
             OnPropertyChanged(nameof(HasChatContent));
             var previous = _selectedChatPreparation;
             _selectedChatPreparation = Browser.SelectedPreparation?.Request.Id;
-            if (!Browser.IsRestoringTaskSelection && Browser.SelectedProjectTab == 1
+            if (!Browser.IsRestoringTaskSelection
                 && _selectedChatPreparation is not null && previous != _selectedChatPreparation)
             {
                 OpenPreparationChat();
+            }
+            else if (!Browser.IsRestoringTaskSelection && _selectedChatPreparation is null && previous is not null
+                && ChatScope is null)
+            {
+                SelectChatForProjectTab();
             }
         }
 
@@ -343,25 +341,10 @@ internal sealed partial class WorkspaceViewModel
 
     private void SelectChatForProjectTab()
     {
-        if (Browser.SelectedProjectTab == 1)
+        if (Browser.SelectedProjectTab == 1 && Browser.IsTaskDetailOpen && Browser.SelectedTask is not null)
         {
-            if (Browser.SelectedPreparation is not null && ChatScope?.PreparationId == Browser.SelectedPreparation.Request.Id)
-            {
-                OpenPreparationChat();
-                return;
-            }
-
-            if (Browser.SelectedTask is not null)
-            {
-                OpenTaskChat();
-                return;
-            }
-
-            if (Browser.SelectedPreparation is not null)
-            {
-                OpenPreparationChat();
-                return;
-            }
+            OpenTaskChat();
+            return;
         }
 
         SelectChatScope(Browser.IssueChatContext ?? Browser.ProjectChatContext);
@@ -456,7 +439,7 @@ internal sealed partial class WorkspaceViewModel
 
         if (scope.TaskId is { } task)
         {
-            var reference = Browser.ProjectTasks.FirstOrDefault(item => item.Task.Id == task)?.Task.Reference
+            var reference = Browser.ProjectTasks.FirstOrDefault(item => item.Task.Id == task)?.Task.DisplayReference
                 ?? new ProjectObjectReference(ProjectObjectKind.Task, task).ToString();
             return $"{name} › {Localization.Nav.Tasks} › {reference}";
         }
@@ -491,6 +474,12 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private void OpenTaskChat()
     {
+        if (Browser.SelectedTask?.IsSample == true)
+        {
+            SelectChatScopeCore(null, null, false);
+            return;
+        }
+
         if (Browser.ProjectChatContext is not { } scope || Browser.SelectedTask is not { } task)
         {
             return;
@@ -502,6 +491,12 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private void OpenPreparationChat()
     {
+        if (Browser.SelectedPreparation?.Request.IsSample == true)
+        {
+            SelectChatScopeCore(null, null, false);
+            return;
+        }
+
         if (Browser.ProjectChatContext is not { } scope || Browser.SelectedPreparation is not { } preparation)
         {
             return;
@@ -672,7 +667,6 @@ internal sealed partial class WorkspaceViewModel
         PrepareIssueCommand.Cancel();
         ReviseTaskCommand.Cancel();
         ClarifyPreparationCommand.Cancel();
-        AnalyzeIssueFromChatCommand.Cancel();
     }
 
 #pragma warning disable RCS1231 // Generated command signatures require value parameters.
@@ -692,12 +686,6 @@ internal sealed partial class WorkspaceViewModel
     private Task ReviseTaskAsync(CancellationToken cancellationToken)
     {
         return SendChatIntentAsync(ChatIntent.ReviseTask, cancellationToken);
-    }
-
-    [RelayCommand]
-    private Task AnalyzeIssueFromChatAsync(CancellationToken cancellationToken)
-    {
-        return SendChatIntentAsync(ChatIntent.AnalyzeIssueDefinition, cancellationToken);
     }
 
     [RelayCommand]
@@ -746,12 +734,6 @@ internal sealed partial class WorkspaceViewModel
 
         Prompt = "";
         CancelRevision();
-        if (intent == ChatIntent.AnalyzeIssueDefinition)
-        {
-            await Browser.RefreshManagedIssueDataAsync().ConfigureAwait(true);
-            return;
-        }
-
         if (intent != ChatIntent.ClarifyPreparation)
         {
             return;
