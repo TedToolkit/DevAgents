@@ -141,6 +141,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             await _taskService.EditDefinitionAsync(editor.Key.Root, editor.Key.ProjectStateId, editor.Key.Project, editor.Key.TaskId,
                 editor.ExpectedRevision, editor.CreateEdit(), cancellationToken).ConfigureAwait(true);
+            if (_definitionDrafts.TryGetValue(editor.Key, out var saved) && ReferenceEquals(saved, editor))
+            {
+                _definitionDrafts.Remove(editor.Key);
+            }
+
             if (ReferenceEquals(DefinitionEditor, editor))
             {
                 CancelTaskDefinitionEdit();
