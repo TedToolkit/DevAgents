@@ -15,6 +15,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -30,6 +31,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private readonly IManagedIssueService? _managedIssueService;
 
     private readonly IProjectObjectResolver? _projectObjectResolver;
+
+    private readonly WorkspaceServiceOptions _workspaceOptions;
 
     private readonly AvaloniaList<ObservedIssue> _aggregateIssueRows = [];
 
@@ -76,12 +79,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private Task _settingsSave = Task.CompletedTask;
 
     public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null,
-        IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null)
+        IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null,
+        WorkspaceServiceOptions? workspaceOptions = null)
     {
         _workspace = workspace;
         _taskService = tasks;
         _managedIssueService = managedIssues;
         _projectObjectResolver = resolver;
+        _workspaceOptions = workspaceOptions ?? new();
         RefreshLocalization();
         NavigationActivated += (_, _) => RecordNavigation();
         RecordNavigation();
@@ -754,6 +759,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [ObservableProperty]
     public partial string Interval { get; set; } =
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS.ToString(CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
+    public partial string DefaultIssueQuery { get; set; } = WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
 
     public void RefreshLocalization()
     {
@@ -1850,6 +1858,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     partial void OnIntervalChanged(string value)
     {
         SaveSettings();
+    }
+
+    partial void OnDefaultIssueQueryChanged(string value)
+    {
+        SaveDefaultIssueQuery(value);
     }
 
     partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> oldValue, IReadOnlyList<ConnectionObservation> newValue)

@@ -15,6 +15,7 @@ using DevAgents.Application.Projects;
 using DevAgents.Application.Repositories;
 using DevAgents.Application.Runtimes;
 using DevAgents.Application.Tasks;
+using DevAgents.Application.Updates;
 using DevAgents.Application.Workspaces;
 using DevAgents.Infrastructure.Agents;
 
@@ -80,5 +81,7 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(ReferenceEquals(runtime, provider.GetRequiredService<RuntimeService>())).IsTrue();
         var appearance = provider.GetRequiredService<IAppearanceService>();
         await Assert.That(ReferenceEquals(appearance, provider.GetRequiredService<AppearanceService>())).IsTrue();
+        var updates = provider.GetRequiredService<IApplicationUpdateService>();
+        await Assert.That(ReferenceEquals(updates, provider.GetRequiredService<ApplicationUpdateService>())).IsTrue();
     }
 }

@@ -14,13 +14,66 @@ internal sealed record RuntimeUsagePopupSection(
     string Title,
     string? AccountSubtitle,
     IReadOnlyList<RuntimeUsagePopupGroup> Groups,
-    string? EmptyMessage)
+    string? EmptyMessage,
+    UsageIndicatorState IndicatorState = UsageIndicatorState.Normal,
+    string? StatusBadge = null,
+    RuntimeUsagePopupCredits? Credits = null,
+    Guid? ProfileId = null,
+    bool CanReconnect = false)
 {
     public bool HasAccountSubtitle
     {
         get
         {
             return !string.IsNullOrWhiteSpace(AccountSubtitle);
+        }
+    }
+
+    public bool HasStatusBadge
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(StatusBadge);
+        }
+    }
+
+    public bool HasCredits
+    {
+        get
+        {
+            return Credits is not null;
+        }
+    }
+
+    public bool IsUsingCredits
+    {
+        get
+        {
+            return IndicatorState == UsageIndicatorState.UsingCredits;
+        }
+    }
+
+    public bool IsExhausted
+    {
+        get
+        {
+            return IndicatorState == UsageIndicatorState.Exhausted;
+        }
+    }
+
+    public bool IsUnavailable
+    {
+        get
+        {
+            return IndicatorState == UsageIndicatorState.Unavailable;
+        }
+    }
+
+    public bool ShowOpenSettingsAction
+    {
+        get
+        {
+            return IsUnavailable && !CanReconnect;
         }
     }
 

@@ -7,5 +7,11 @@
 
 namespace DevAgents.Application.Contracts.Dtos;
 
-public sealed record WorkspaceScopeOverrides(int? IssueSyncIntervalSeconds = null, Guid? ConnectionId = null,
-    long? ConnectionAccountId = null);
+public sealed record WorkspaceScopeOverrides(
+    int? IssueSyncIntervalSeconds = null,
+    Guid? ConnectionId = null,
+    long? ConnectionAccountId = null,
+    string? DefaultIssueQuery = null)
+{
+    public const string DEFAULT_ISSUE_QUERY = "assignee:@me ";
+}

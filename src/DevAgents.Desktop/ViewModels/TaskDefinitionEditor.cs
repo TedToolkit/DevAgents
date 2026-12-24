@@ -14,7 +14,9 @@ using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 
-namespace DevAgents.Desktop.Models;
+using DevAgents.Desktop.Models;
+
+namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskDefinitionEditor : ObservableObject
 {

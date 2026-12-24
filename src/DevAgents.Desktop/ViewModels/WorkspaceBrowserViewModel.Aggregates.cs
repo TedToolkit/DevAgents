@@ -419,7 +419,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         node.Preview = preview;
         if (synchronize || SameWorkspacePath(RootDirectory, node.Path))
         {
-            node.NextSynchronizationAt = preview.NextSynchronizationAt ?? DateTimeOffset.UtcNow.AddMinutes(synchronize ? 5 : 1);
+            var fallback = synchronize ? _workspaceOptions.IdleSyncFallbackInterval : _workspaceOptions.PreviewRefreshInterval;
+            node.NextSynchronizationAt = preview.NextSynchronizationAt ?? DateTimeOffset.UtcNow.Add(fallback);
         }
 
         RefreshAggregateScope();
@@ -445,8 +446,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private async Task MonitorCatalogAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-        var nextContentRead = DateTimeOffset.UtcNow.AddMinutes(1);
+        using var timer = new PeriodicTimer(_workspaceOptions.SchedulerTickInterval);
+        var nextContentRead = DateTimeOffset.UtcNow.Add(_workspaceOptions.CatalogDiskRefreshInterval);
         try
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(true))
@@ -455,7 +456,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 if (!IsCatalogLoading && (now >= nextContentRead || WorkspaceNodes.Any(node => node.Available
                     && (node.NextSynchronizationAt is null || node.NextSynchronizationAt <= now))))
                 {
-                    nextContentRead = now.AddMinutes(1);
+                    nextContentRead = now.Add(_workspaceOptions.CatalogDiskRefreshInterval);
                     RequestCatalogRefresh();
                     await _catalogRefreshTask.ConfigureAwait(true);
                 }
@@ -646,7 +647,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private string AggregateIssueQuery()
     {
-        return _aggregateIssueQueries.GetValueOrDefault(CurrentSettingsScope(), IssueQuery.DEFAULT_QUERY);
+        return _aggregateIssueQueries.GetValueOrDefault(
+            CurrentSettingsScope(),
+            _effectiveOverrides.DefaultIssueQuery ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY);
     }
 
     private IEnumerable<ScopeProject> GetScopeProjects()

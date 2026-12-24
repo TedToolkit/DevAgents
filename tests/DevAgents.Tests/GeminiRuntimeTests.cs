@@ -63,6 +63,56 @@ internal sealed class GeminiRuntimeTests
     }
 
     [Test]
+    public async Task AgyCreditsMappingHandlesBalanceZeroDisabledAndUnavailableAsync()
+    {
+        var active = GeminiUsageMapping.MapAgyCredits(
+            """{"command":{"name":"credits","data":{"remaining_credits":42,"upgrade_uri":"https://antigravity.google/g1-upgrade"}}}""",
+            overageEnabled: true);
+        await Assert.That(active).IsNotNull();
+        await Assert.That(active!.RemainingBalance).IsEqualTo(42m);
+        await Assert.That(active.HasAvailableCredits).IsTrue();
+        await Assert.That(active.CanUseForOverage).IsTrue();
+
+        var zero = GeminiUsageMapping.MapAgyCredits(
+            """{"command":{"name":"credits","data":{"remaining_credits":0}}}""",
+            overageEnabled: true);
+        await Assert.That(zero).IsNotNull();
+        await Assert.That(zero!.RemainingBalance).IsEqualTo(0m);
+        await Assert.That(zero.HasAvailableCredits).IsFalse();
+        await Assert.That(zero.CanUseForOverage).IsFalse();
+
+        var disabled = GeminiUsageMapping.MapAgyCredits(
+            """{"command":{"name":"credits","data":{"remaining_credits":42}}}""",
+            overageEnabled: false);
+        await Assert.That(disabled).IsNotNull();
+        await Assert.That(disabled!.HasAvailableCredits).IsTrue();
+        await Assert.That(disabled.OverageEnabled).IsFalse();
+        await Assert.That(disabled.CanUseForOverage).IsFalse();
+
+        var unsupported = GeminiUsageMapping.MapAgyCredits(
+            """{"command":{"name":"credits","data":{"workspace_tier":"team_standard"}}}""",
+            overageEnabled: true);
+        await Assert.That(unsupported).IsNull();
+
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-agy-credits-{Guid.NewGuid():N}");
+        var agyDir = Path.Combine(root, "antigravity-cli");
+        Directory.CreateDirectory(agyDir);
+        try
+        {
+            await Assert.That(GeminiUsageMapping.IsAgyG1CreditsEnabled(root)).IsFalse();
+            await File.WriteAllTextAsync(Path.Combine(agyDir, "settings.json"), """{"useG1Credits":true}""").ConfigureAwait(false);
+            await Assert.That(GeminiUsageMapping.IsAgyG1CreditsEnabled(root)).IsTrue();
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
+    [Test]
     public async Task MissingExecutableReportsMissingRuntimeAsync()
     {
         var missingPath = Path.Combine(Path.GetTempPath(), $"missing-gemini-{Guid.NewGuid():N}", "gemini.exe");

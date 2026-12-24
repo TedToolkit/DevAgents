@@ -237,7 +237,7 @@ internal sealed partial class WorkspaceViewModel
 
     internal async Task MonitorChatAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        using var timer = new PeriodicTimer(_workspaceOptions.ChatRefreshInterval);
         try
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(true))

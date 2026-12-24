@@ -8,13 +8,23 @@
 using System.Diagnostics.CodeAnalysis;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Projects;
 
 namespace DevAgents.Application.Connections;
 
-internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCredentialStore credentials,
-    IEnumerable<IProjectProvider> providers, IGitHubDeviceAuthClient? githubDeviceAuth)
+internal sealed class ConnectionService(
+    IConnectionCatalogStore store,
+    IHostCredentialStore credentials,
+    IEnumerable<IProjectProvider> providers,
+    IGitHubDeviceAuthClient? githubDeviceAuth,
+    ProviderClientOptions? providerOptions = null,
+    FileLockOptions? fileLockOptions = null)
 {
+    private readonly ProviderClientOptions _providerOptions = providerOptions ?? new();
+
+    private readonly FileLockOptions _fileLockOptions = fileLockOptions ?? new();
+
     private readonly Dictionary<RepositoryPlatform, IProjectProvider> _providers = providers.ToDictionary(item => item.Platform);
 
     public IProjectProvider Provider(RepositoryPlatform platform)
@@ -31,7 +41,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
 
     public async Task<IConnectionCatalogClaim> ClaimAsync(CancellationToken cancellationToken)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        var deadline = DateTimeOffset.UtcNow.Add(_fileLockOptions.LockTimeout);
         while (true)
         {
             try
@@ -47,7 +57,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
                     throw new IOException("Connections are being updated by another DevAgents process. Try again shortly.", exception);
                 }
 
-                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(_fileLockOptions.LockRetryDelay, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -278,7 +288,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
         var credential = catalogClaim is null
             ? await ReadCredentialAsync(connection, cancellationToken).ConfigureAwait(false)
             : await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
-        if (credential?.ExpiresAt is { } expiresAt && expiresAt <= DateTimeOffset.UtcNow.AddMinutes(1)
+        if (credential?.ExpiresAt is { } expiresAt && expiresAt <= DateTimeOffset.UtcNow.Add(_providerOptions.TokenRefreshLeadTime)
             && credential.RefreshToken is not null)
         {
             return await RenewCredentialAsync(connection, credential, cancellationToken, catalogClaim).ConfigureAwait(false);
@@ -303,7 +313,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
         }
 
         IConnectionCatalogClaim? claim;
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        var deadline = DateTimeOffset.UtcNow.Add(_fileLockOptions.LockTimeout);
         while ((claim = await TryClaimCurrentAsync(connection, cancellationToken).ConfigureAwait(false)) is null)
         {
             if (!await IsCurrentAsync(connection, cancellationToken).ConfigureAwait(false))
@@ -316,7 +326,7 @@ internal sealed class ConnectionService(IConnectionCatalogStore store, IHostCred
                 throw new ProviderReadException("GitHub authorization renewal is busy. Refresh to retry.", false, true);
             }
 
-            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(_fileLockOptions.LockRetryDelay, cancellationToken).ConfigureAwait(false);
         }
 
         await using var lifetime = claim.ConfigureAwait(false);

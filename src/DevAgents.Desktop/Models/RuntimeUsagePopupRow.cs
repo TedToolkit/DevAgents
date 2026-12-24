@@ -12,8 +12,7 @@ internal sealed record RuntimeUsagePopupRow(
     string? ResetLabel,
     string RemainingLabel,
     double? RemainingPercent,
-    bool IsStale,
-    bool IsExhausted)
+    bool IsStale)
 {
     public bool HasResetLabel
     {

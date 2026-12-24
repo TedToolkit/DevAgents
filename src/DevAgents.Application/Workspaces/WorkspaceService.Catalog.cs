@@ -8,6 +8,8 @@
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
 
+using Microsoft.Extensions.Options;
+
 namespace DevAgents.Application.Workspaces;
 
 public sealed partial class WorkspaceService
@@ -94,7 +96,8 @@ public sealed partial class WorkspaceService
     internal WorkspaceService CreateCatalogWorkspace()
     {
         return new(manifests, credentials, providers, git, history, logger, catalogStore, cache,
-            managedObjects, githubDeviceAuth, catalogTasks, taskPreviews)
+            managedObjects, githubDeviceAuth, catalogTasks, Options.Create(_workspaceOptions),
+            Options.Create(_providerOptions), Options.Create(_fileLockOptions), taskPreviews)
         { _invalidCredentials = _invalidCredentials, };
     }
 
@@ -112,7 +115,7 @@ public sealed partial class WorkspaceService
             var now = DateTimeOffset.UtcNow;
             var next = _slots.Values.Select(slot => slot.Observation.Issues.State == IssueSyncState.Disconnected
                 ? now.AddSeconds(EffectiveInterval(slot.Observation.Registration)) : slot.Due)
-                .DefaultIfEmpty(now.AddMinutes(5)).Min();
+                .DefaultIfEmpty(now.Add(_workspaceOptions.IdleSyncFallbackInterval)).Min();
             return preview with { NextSynchronizationAt = next, };
         }
         finally
@@ -202,7 +205,7 @@ public sealed partial class WorkspaceService
         var options = new ParallelOptions()
         {
             CancellationToken = cancellationToken,
-            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
+            MaxDegreeOfParallelism = _workspaceOptions.ResolveParallelism(),
         };
         if (!active)
         {

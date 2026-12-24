@@ -11,6 +11,7 @@ using System.Text;
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Runtimes;
 using DevAgents.Infrastructure.EngineeringTools;
@@ -22,14 +23,22 @@ using JKToolKit.CodexSDK.AppServer.ThreadRead;
 using JKToolKit.CodexSDK.Exec;
 using JKToolKit.CodexSDK.Models;
 
+using Microsoft.Extensions.Options;
+
 using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Infrastructure.Agents;
 
 [Singleton<IAgentRuntime>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider time, IEngineeringToolLocator tools) : IAgentRuntime
+public sealed class CodexAgentRuntime(
+    CodexRuntimeOptions options,
+    TimeProvider time,
+    IEngineeringToolLocator tools,
+    IOptions<AgentRuntimeOptions>? runtimeOptions = null) : IAgentRuntime
 {
     private const string PROVIDER = "openai";
+
+    private readonly AgentRuntimeOptions _runtimeOptions = runtimeOptions?.Value ?? new();
 
     public event EventHandler? CapabilitiesChanged;
 
@@ -51,7 +60,7 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         string workingDirectory, string? credentialVariable, string? profileDirectory, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        timeout.CancelAfter(_runtimeOptions.CodexProbeTimeout);
         try
         {
             var codex = await StartAsync(workingDirectory, timeout.Token, credentialVariable, profileDirectory)
@@ -84,13 +93,13 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
     {
         ArgumentNullException.ThrowIfNull(browser);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(5));
+        timeout.CancelAfter(_runtimeOptions.StandardTimeout);
         try
         {
             var codex = await StartAsync(Environment.CurrentDirectory, timeout.Token, profileDirectory: profileDirectory)
                 .ConfigureAwait(false);
             await using var lifetime = codex.ConfigureAwait(false);
-            await SignInNativeAsync(codex, browser, timeout.Token).ConfigureAwait(false);
+            await SignInNativeAsync(codex, browser, _runtimeOptions.CleanupTimeout, timeout.Token).ConfigureAwait(false);
             return await ReadSnapshotAsync(codex, Environment.CurrentDirectory, timeout.Token).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsMissingExecutable(exception))
@@ -109,7 +118,7 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
     }
 
     private static async Task SignInNativeAsync(
-        CodexAppServerClient codex, IProgress<Uri> browser, CancellationToken cancellationToken)
+        CodexAppServerClient codex, IProgress<Uri> browser, TimeSpan cleanupTimeout, CancellationToken cancellationToken)
     {
         var result = await codex.StartAccountLoginAsync(new AccountLoginStartOptions.ChatGptBrowser(), cancellationToken)
             .ConfigureAwait(false);
@@ -148,7 +157,7 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
         {
             if (!completed)
             {
-                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                using var cleanup = new CancellationTokenSource(cleanupTimeout);
                 try
                 {
                     await codex.CancelAccountLoginAsync(login.LoginId, cleanup.Token).ConfigureAwait(false);
@@ -166,7 +175,10 @@ public sealed class CodexAgentRuntime(CodexRuntimeOptions options, TimeProvider 
     {
         ArgumentNullException.ThrowIfNull(request);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(10));
+        var executionTimeout = request.Preference.AgentExecutionTimeoutMinutes is { } minutes and > 0
+            ? TimeSpan.FromMinutes(minutes)
+            : _runtimeOptions.ExecutionTimeout;
+        timeout.CancelAfter(executionTimeout);
         try
         {
             return await ExecuteAsync(request, progress, timeout.Token).ConfigureAwait(false);

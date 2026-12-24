@@ -13,15 +13,26 @@ public sealed record RuntimePreference(
     string? ReasoningEffort = null,
     Guid? SelectedProfileId = null,
     IReadOnlyList<RuntimeAccountProfile>? Profiles = null,
-    int? UsageRefreshIntervalSeconds = null)
+    int? UsageRefreshIntervalSeconds = null,
+    int? AgentExecutionTimeoutMinutes = null)
 {
     public const int DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS = 60;
+
+    public const int DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES = 10;
 
     public int EffectiveUsageRefreshIntervalSeconds
     {
         get
         {
             return UsageRefreshIntervalSeconds ?? DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS;
+        }
+    }
+
+    public int EffectiveAgentExecutionTimeoutMinutes
+    {
+        get
+        {
+            return AgentExecutionTimeoutMinutes ?? DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES;
         }
     }
 }

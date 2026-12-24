@@ -13,7 +13,7 @@ namespace DevAgents.Desktop.Services;
 
 internal static class IssueQuery
 {
-    public const string DEFAULT_QUERY = "assignee:@me ";
+    public const string DEFAULT_QUERY = WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
 
     private static readonly string[] _qualifiers =
         ["author", "label", "milestone", "assignee", "type", "no", "sort", "priority", "effort", "created", "updated", "project",];

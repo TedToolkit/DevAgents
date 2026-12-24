@@ -673,6 +673,15 @@
                                              IsReadOnly="{Binding !CanEditScopeInterval}" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DefaultIssueQueryInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.DefaultIssueQuery}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DefaultIssueQueryDescription}"
+                                                       CanInherit="{Binding CanInheritScopeSettings}" IsInherited="{Binding InheritDefaultIssueQuery, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <TextBox x:Name="DefaultIssueQueryInput" Text="{Binding DefaultIssueQuery, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditDefaultIssueQuery}"
+                                             IsReadOnly="{Binding !CanEditDefaultIssueQuery}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
                             <Panel IsVisible="{Binding !ShowScopeHeader}">
                                 <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </Panel>

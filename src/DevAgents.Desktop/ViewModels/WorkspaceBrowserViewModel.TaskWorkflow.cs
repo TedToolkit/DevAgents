@@ -9,7 +9,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Desktop.Models;
 
 namespace DevAgents.Desktop.ViewModels;
 

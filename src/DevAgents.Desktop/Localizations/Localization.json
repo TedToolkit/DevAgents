@@ -212,7 +212,16 @@
     "UsageRefreshInterval": "Usage refresh interval (seconds)",
     "UsageRefreshIntervalDescription": "Automatic background polling interval for AI usage. Set to 0 to disable background polling.",
     "Refreshing": "Refreshing…",
-    "Connecting": "Connecting…"
+    "Connecting": "Connecting…",
+    "Credits": "Credits",
+    "UsingCredits": "Using Credits",
+    "CreditsLeft": "{{amount}} left",
+    "CreditsUnlimited": "Unlimited",
+    "CreditsOverageOff": "Overage off",
+    "LimitReached": "Limit reached",
+    "CreditsBalanceTooltip": "{{runtime}} · Using Credits ({{balance}})",
+    "AgentExecutionTimeout": "Agent execution timeout (minutes)",
+    "AgentExecutionTimeoutDescription": "Maximum minutes an Agent run may execute before timing out."
   },
   "EngineeringTools": {
     "Tab": "Engineering tools",
@@ -450,7 +459,9 @@
     "IssueRefreshInterval": "Issue refresh interval (seconds)",
     "IssueRefreshIntervalDescription": "Number of seconds between automatic issue synchronizations.",
     "Assignee": "Assignee",
-    "Milestone": "Milestone"
+    "Milestone": "Milestone",
+    "DefaultIssueQuery": "Default Issue query",
+    "DefaultIssueQueryDescription": "Default Issue filter query applied when opening this scope."
   },
   "Setup": {
     "Tab": "Setup",
@@ -567,5 +578,31 @@
     "NeedsInput": "Needs input",
     "Failed": "Failed",
     "Interrupted": "Interrupted"
+  },
+  "Updates": {
+    "AutoCheck": "Check for updates automatically",
+    "AutoCheckDescription": "Check GitHub Releases at startup and once a day.",
+    "AvailableVersion": "Available version",
+    "Channel": "Release channel",
+    "ChannelDescription": "Choose between stable releases and prereleases.",
+    "ChannelPrerelease": "Prerelease",
+    "ChannelStable": "Stable",
+    "CheckForUpdates": "Check for updates",
+    "Checking": "Checking for updates...",
+    "CurrentVersion": "Current version",
+    "Downloading": "Downloading update...",
+    "IndicatorAvailable": "Update {{version}}",
+    "IndicatorDownloading": "Downloading {{version}} ({{percent}}%)",
+    "IndicatorFailed": "Update {{version}} failed",
+    "IndicatorReady": "Restart to update to {{version}}",
+    "IndicatorRestarting": "Restarting to {{version}}...",
+    "NoReleaseNotes": "No release notes provided.",
+    "OpenReleasePage": "Open release page",
+    "ReleaseNotes": "Release notes",
+    "Restarting": "Restarting to update...",
+    "RestartToUpdate": "Restart to update",
+    "Retry": "Retry",
+    "Title": "Application updates",
+    "UpToDate": "DevAgents is up to date."
   }
 }

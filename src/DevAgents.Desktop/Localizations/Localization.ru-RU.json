@@ -212,7 +212,16 @@
     "UsageRefreshInterval": "Usage refresh interval (seconds)",
     "UsageRefreshIntervalDescription": "Automatic background polling interval for AI usage. Set to 0 to disable background polling.",
     "Refreshing": "Refreshing…",
-    "Connecting": "Connecting…"
+    "Connecting": "Connecting…",
+    "Credits": "Кредиты",
+    "CreditsBalanceTooltip": "{{runtime}} · Кредиты ({{balance}})",
+    "CreditsLeft": "Осталось {{amount}}",
+    "CreditsOverageOff": "Превышение выкл.",
+    "CreditsUnlimited": "Безлимит",
+    "LimitReached": "Лимит исчерпан",
+    "UsingCredits": "Используются кредиты",
+    "AgentExecutionTimeout": "Тайм-аут выполнения агента (мин)",
+    "AgentExecutionTimeoutDescription": "Максимальное время выполнения агента в минутах до тайм-аута."
   },
   "EngineeringTools": {
     "Tab": "Инструменты разработки",
@@ -450,7 +459,9 @@
     "IssueRefreshInterval": "Интервал обновления Issue (секунды)",
     "IssueRefreshIntervalDescription": "Время в секундах между автоматическими синхронизациями Issue.",
     "Assignee": "Исполнитель",
-    "Milestone": "Этап"
+    "Milestone": "Этап",
+    "DefaultIssueQuery": "Запрос Issue по умолчанию",
+    "DefaultIssueQueryDescription": "Фильтр Issue по умолчанию при открытии этой области."
   },
   "Setup": {
     "Tab": "Настройка",
@@ -567,5 +578,31 @@
     "NeedsInput": "Нужны данные",
     "Failed": "Ошибка",
     "Interrupted": "Прервано"
+  },
+  "Updates": {
+    "AutoCheck": "Проверять обновления автоматически",
+    "AutoCheckDescription": "Проверять GitHub Releases при запуске и раз в день.",
+    "AvailableVersion": "Доступная версия",
+    "Channel": "Канал обновлений",
+    "ChannelDescription": "Выбор между стабильными и предварительными выпусками.",
+    "ChannelPrerelease": "Предварительный",
+    "ChannelStable": "Стабильный",
+    "CheckForUpdates": "Проверить обновления",
+    "Checking": "Проверка обновлений...",
+    "CurrentVersion": "Текущая версия",
+    "Downloading": "Скачивание обновления...",
+    "IndicatorAvailable": "Обновление {{version}}",
+    "IndicatorDownloading": "Скачивание {{version}} ({{percent}}%)",
+    "IndicatorFailed": "Ошибка обновления {{version}}",
+    "IndicatorReady": "Перезапустить для {{version}}",
+    "IndicatorRestarting": "Перезапуск на {{version}}...",
+    "NoReleaseNotes": "Примечания к выпуску отсутствуют.",
+    "OpenReleasePage": "Открыть страницу выпуска",
+    "ReleaseNotes": "Примечания к выпуску",
+    "Restarting": "Перезапуск для обновления...",
+    "RestartToUpdate": "Перезапустить для обновления",
+    "Retry": "Повторить",
+    "Title": "Обновления приложения",
+    "UpToDate": "Установлена последняя версия DevAgents."
   }
 }

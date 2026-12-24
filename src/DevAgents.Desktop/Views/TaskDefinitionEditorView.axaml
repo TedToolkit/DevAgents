@@ -4,7 +4,7 @@
              xmlns:models="using:DevAgents.Desktop.Models"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:icons="using:Material.Icons.Avalonia"
-             x:Class="DevAgents.Desktop.Views.TaskDefinitionEditorView" x:Name="Editor" x:DataType="models:TaskDefinitionEditor">
+             x:Class="DevAgents.Desktop.Views.TaskDefinitionEditorView" x:Name="Editor" x:DataType="vm:TaskDefinitionEditor">
     <UserControl.Styles>
         <Style Selector="TextBlock.fieldLabel">
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -61,14 +61,14 @@
                         <StackPanel Grid.Column="1" Spacing="5">
                             <ItemsControl ItemsSource="{Binding Scope}">
                                 <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="models:TaskBulletEditor">
+                                    <DataTemplate x:DataType="vm:TaskBulletEditor">
                                         <Grid ColumnDefinitions="12,*,Auto" ColumnSpacing="5" Margin="0,2">
                                             <TextBlock Text="•" VerticalAlignment="Center" />
                                             <TextBox Grid.Column="1" Text="{Binding Text, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="True"
                                                      IsReadOnly="{Binding !$parent[views:TaskDefinitionEditorView].IsEditable}" />
                                             <Button Grid.Column="2" Classes="breadcrumb" ToolTip.Tip="{DynamicResource Loc.Tasks.RemoveItem}"
                                                     IsVisible="{Binding $parent[views:TaskDefinitionEditorView].IsEditable}"
-                                                    Command="{Binding $parent[views:TaskDefinitionEditorView].((models:TaskDefinitionEditor)DataContext).RemoveScopeCommand}" CommandParameter="{Binding .}">
+                                                    Command="{Binding $parent[views:TaskDefinitionEditorView].((vm:TaskDefinitionEditor)DataContext).RemoveScopeCommand}" CommandParameter="{Binding .}">
                                                 <icons:MaterialIcon Kind="Close" Width="16" Height="16" />
                                             </Button>
                                         </Grid>
@@ -89,14 +89,14 @@
                         <StackPanel Grid.Column="1" Spacing="5">
                             <ItemsControl ItemsSource="{Binding Constraints}">
                                 <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="models:TaskBulletEditor">
+                                    <DataTemplate x:DataType="vm:TaskBulletEditor">
                                         <Grid ColumnDefinitions="12,*,Auto" ColumnSpacing="5" Margin="0,2">
                                             <TextBlock Text="•" VerticalAlignment="Center" />
                                             <TextBox Grid.Column="1" Text="{Binding Text, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="True"
                                                      IsReadOnly="{Binding !$parent[views:TaskDefinitionEditorView].IsEditable}" />
                                             <Button Grid.Column="2" Classes="breadcrumb" ToolTip.Tip="{DynamicResource Loc.Tasks.RemoveItem}"
                                                     IsVisible="{Binding $parent[views:TaskDefinitionEditorView].IsEditable}"
-                                                    Command="{Binding $parent[views:TaskDefinitionEditorView].((models:TaskDefinitionEditor)DataContext).RemoveConstraintCommand}" CommandParameter="{Binding .}">
+                                                    Command="{Binding $parent[views:TaskDefinitionEditorView].((vm:TaskDefinitionEditor)DataContext).RemoveConstraintCommand}" CommandParameter="{Binding .}">
                                                 <icons:MaterialIcon Kind="Close" Width="16" Height="16" />
                                             </Button>
                                         </Grid>
@@ -127,7 +127,7 @@
                     <TextBlock Text="{DynamicResource Loc.Tasks.AcceptanceDescription}" Classes="fieldDescription" />
                     <ItemsControl ItemsSource="{Binding Criteria}">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="models:TaskCriterionEditor">
+                            <DataTemplate x:DataType="vm:TaskCriterionEditor">
                                 <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,8">
                                     <Grid ColumnDefinitions="76,*" ColumnSpacing="12">
                                         <StackPanel Spacing="3">

@@ -1,16 +1,17 @@
 // -----------------------------------------------------------------------
-// <copyright file="TaskBulletEditor.cs" company="TedToolkit">
+// <copyright file="UpdaterPrepareStatus.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
 // </copyright>
 // -----------------------------------------------------------------------
 
-using CommunityToolkit.Mvvm.ComponentModel;
+namespace DevAgents.Application.Updates;
 
-namespace DevAgents.Desktop.Models;
-
-internal sealed partial class TaskBulletEditor(string text) : ObservableObject
+public enum UpdaterPrepareStatus
 {
-    [ObservableProperty]
-    public partial string Text { get; set; } = text;
+    Ready = 0,
+
+    Unavailable = 1,
+
+    Failed = 2,
 }

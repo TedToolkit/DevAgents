@@ -39,14 +39,54 @@ internal static class CodexUsageMapping
 
         included ??= ReadReached(result.RateLimits) ? false : null;
         var paidExcluded = !string.IsNullOrWhiteSpace(result.AccountId) && HasZeroSpendCap(result.RateLimits);
+        RuntimeCredits? credits = null;
         if (result.RateLimitsByLimitId is { Count: > 0, } mapped)
         {
-            paidExcluded &= mapped.TryGetValue("codex", out var primary) && HasZeroSpendCap(primary)
+            var hasPrimary = mapped.TryGetValue("codex", out var primary);
+            paidExcluded &= hasPrimary && HasZeroSpendCap(primary)
                 && !mapped.Values.Any(bucket => HasConflictingPaidEvidence(bucket));
+            if (hasPrimary)
+            {
+                credits = ReadCredits(primary);
+            }
         }
 
+        credits ??= ReadCredits(result.RateLimits);
+
         return new(windows.Count > 0 ? ObservationState.Current : ObservationState.Unknown,
-            observedAt, windows, included, paidExcluded, observedAt);
+            observedAt, windows, included, paidExcluded, observedAt, credits);
+    }
+
+    internal static RuntimeCredits? ReadCredits(in JsonElement bucket)
+    {
+        if (!TryProperty(bucket, "credits", out var credits) || credits.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var hasCredits = TryProperty(credits, "hasCredits", out var hc) && hc.ValueKind == JsonValueKind.True;
+        var isUnlimited = TryProperty(credits, "unlimited", out var ul) && ul.ValueKind == JsonValueKind.True;
+        decimal? balance = TryProperty(credits, "balance", out var balanceElement)
+            ? TryReadDecimal(balanceElement)
+            : null;
+        var spendBlocked = (TryProperty(bucket, "spendControlReached", out var reached)
+                && reached.ValueKind == JsonValueKind.True)
+            || (TryProperty(bucket, "individualLimit", out var limit)
+                && TryProperty(limit, "limit", out var amount)
+                && IsZero(amount));
+
+        var effectiveHasCredits = isUnlimited || (balance is { } b ? b > 0m : hasCredits);
+        bool? overageEnabled = null;
+        if (spendBlocked)
+        {
+            overageEnabled = false;
+        }
+        else if (effectiveHasCredits)
+        {
+            overageEnabled = true;
+        }
+
+        return new(effectiveHasCredits, isUnlimited, balance, overageEnabled);
     }
 
     public static bool HasConflictingPaidEvidence(in JsonElement bucket)
@@ -88,15 +128,20 @@ internal static class CodexUsageMapping
         return !TryProperty(credits, "balance", out var balance) || IsZero(balance);
     }
 
-    private static bool IsZero(in JsonElement amount)
+    private static decimal? TryReadDecimal(in JsonElement amount)
     {
         return amount.ValueKind switch
         {
-            JsonValueKind.Number => amount.TryGetDecimal(out var number) && number == 0,
-            JsonValueKind.String => decimal.TryParse(amount.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number)
-                && number == 0,
-            _ => false,
+            JsonValueKind.Number when amount.TryGetDecimal(out var number) => number,
+            JsonValueKind.String when decimal.TryParse(
+                amount.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number) => number,
+            _ => null,
         };
+    }
+
+    private static bool IsZero(in JsonElement amount)
+    {
+        return TryReadDecimal(amount) == 0m;
     }
 
     private static void AddWindows(List<UsageWindow> windows, string bucket, in JsonElement value)

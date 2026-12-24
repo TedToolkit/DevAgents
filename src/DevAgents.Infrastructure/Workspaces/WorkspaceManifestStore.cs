@@ -10,17 +10,25 @@ using System.Text;
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Workspaces;
+
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Infrastructure.Workspaces;
 
 [Singleton<IWorkspaceManifestStore>]
-public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRelinkReceiptStore relinks) : IWorkspaceManifestStore
+public sealed class WorkspaceManifestStore(
+    IGitCheckoutInspector git,
+    ProjectRelinkReceiptStore relinks,
+    IOptions<WorkspaceServiceOptions>? workspaceOptions = null) : IWorkspaceManifestStore
 {
     private const string LEGACY_FILE_NAME = "devagents.workspace.json";
+
+    private readonly WorkspaceServiceOptions _workspaceOptions = workspaceOptions?.Value ?? new();
 
     public Task<IAsyncDisposable> ClaimAsync(string root, CancellationToken cancellationToken)
     {
@@ -41,7 +49,8 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
             return null;
         }
 
-        var document = await ReadProjectionAsync(root, checkouts, cancellationToken, true).ConfigureAwait(false);
+        var document = await ReadProjectionAsync(root, checkouts, _workspaceOptions.ResolveParallelism(), cancellationToken, true)
+            .ConfigureAwait(false);
         return document with { Checkouts = checkouts, };
     }
 
@@ -57,14 +66,16 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
         await using var lifetime = claim.ConfigureAwait(false);
         await RecoverRelinksAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
         var legacy = await MigrateAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
-        var document = await ReadProjectionAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
+        var document = await ReadProjectionAsync(root, checkouts, _workspaceOptions.ResolveParallelism(), cancellationToken)
+            .ConfigureAwait(false);
         return document with { LegacyConnections = legacy, Checkouts = checkouts, };
     }
 
     public async Task<WorkspaceDocument?> ReadAsync(string root, CancellationToken cancellationToken)
     {
         var checkouts = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
-        return await ReadProjectionAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
+        return await ReadProjectionAsync(root, checkouts, _workspaceOptions.ResolveParallelism(), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public async Task<WorkspaceDocument> WriteAsync(string root, WorkspaceManifest manifest, string? expectedRevision,
@@ -81,7 +92,8 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
         await using var lifetime = claim.ConfigureAwait(false);
         var checkouts = await git.DiscoverAsync(root, cancellationToken).ConfigureAwait(false);
         await RecoverRelinksAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
-        var current = await ReadProjectionAsync(root, checkouts, cancellationToken).ConfigureAwait(false);
+        var current = await ReadProjectionAsync(root, checkouts, _workspaceOptions.ResolveParallelism(), cancellationToken)
+            .ConfigureAwait(false);
         if (current.Revision != expectedRevision)
         {
             throw new InvalidOperationException("Project or Connection state changed. Reopen the workspace before making changes.");
@@ -209,14 +221,14 @@ public sealed class WorkspaceManifestStore(IGitCheckoutInspector git, ProjectRel
     }
 
     private static async Task<WorkspaceDocument> ReadProjectionAsync(string root, IReadOnlyList<GitCheckout> checkouts,
-        CancellationToken cancellationToken, bool preview = false)
+        int maxDegreeOfParallelism, CancellationToken cancellationToken, bool preview = false)
     {
         var ordered = checkouts.OrderBy(item => item.RelativePath, StringComparer.Ordinal).ToArray();
         var projects = new ProjectRegistration?[ordered.Length];
         var options = new ParallelOptions()
         {
             CancellationToken = cancellationToken,
-            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
+            MaxDegreeOfParallelism = maxDegreeOfParallelism,
         };
         await Parallel.ForEachAsync(Enumerable.Range(0, ordered.Length), options, async (index, token) =>
         {

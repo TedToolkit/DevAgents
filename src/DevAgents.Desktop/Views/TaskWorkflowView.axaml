@@ -50,7 +50,7 @@
                 </Expander>
                 <ItemsControl ItemsSource="{Binding WorkflowGroups}">
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="models:TaskWorkflowGroup">
+                        <DataTemplate x:DataType="vm:TaskWorkflowGroup">
                             <Border Background="{DynamicResource PrototypeSubtleSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
                                     BorderThickness="1" CornerRadius="8" Padding="9" Margin="0,0,0,8">
                                 <StackPanel Spacing="7">
@@ -62,7 +62,7 @@
                                             <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="models:TaskWorkflowStageItem">
+                                            <DataTemplate x:DataType="vm:TaskWorkflowStageItem">
                                                 <Button Classes="workflowCard" Classes.selected="{Binding IsSelected}" Width="158" MinHeight="76"
                                                         Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).SelectWorkflowStageCommand}"
                                                         CommandParameter="{Binding .}">

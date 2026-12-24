@@ -66,7 +66,9 @@ public sealed partial class WorkspaceService
     private WorkspaceScopeSettings ResolveScopeSettings(WorkspaceSettingsScope scope, ProjectRegistration? project = null)
     {
         var values = Volatile.Read(ref _scopeOverrides);
-        var effective = new WorkspaceScopeOverrides(ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS);
+        var effective = new WorkspaceScopeOverrides(
+            ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
+            DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY);
         var parent = effective;
         var overrides = new WorkspaceScopeOverrides();
         var hasExplicitConnection = false;
@@ -92,7 +94,9 @@ public sealed partial class WorkspaceService
 
             effective = new(overrides.IssueSyncIntervalSeconds ?? effective.IssueSyncIntervalSeconds,
                 overrides.ConnectionId ?? automatic?.Connection.Id ?? effective.ConnectionId,
-                overrides.ConnectionAccountId ?? automatic?.Connection.AccountId ?? effective.ConnectionAccountId);
+                overrides.ConnectionId is not null ? overrides.ConnectionAccountId
+                    : automatic?.Connection.AccountId ?? effective.ConnectionAccountId,
+                overrides.DefaultIssueQuery ?? effective.DefaultIssueQuery);
         }
 
         if (project is not null && !hasExplicitConnection)

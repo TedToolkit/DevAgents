@@ -5,14 +5,19 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Reflection;
+
 using DevAgents.Application;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Tasks;
+using DevAgents.Application.Updates;
 using DevAgents.Desktop;
 using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Appearance;
 using DevAgents.Infrastructure.Workspaces;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
@@ -23,16 +28,27 @@ internal static class DevAgentsComposition
 {
     public static ServiceProvider CreateDefault()
     {
+        var configuration = LoadConfiguration();
         var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE");
         var geminiExecutable = Environment.GetEnvironmentVariable("DEVAGENTS_GEMINI_EXECUTABLE");
         var clientId = Environment.GetEnvironmentVariable("DEVAGENTS_GITHUB_OAUTH_CLIENT_ID");
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents");
+        var feedOverride = Environment.GetEnvironmentVariable("DEVAGENTS_UPDATE_RELEASES_URL");
+        var feedUri = Uri.TryCreate(feedOverride, UriKind.Absolute, out var customFeed)
+            && (string.Equals(customFeed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                || (string.Equals(customFeed.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && customFeed.IsLoopback))
+            ? customFeed
+            : UpdateFeedOptions.DefaultReleasesApiUri;
+        var updateSettings = configuration.GetSection(UpdateServiceOptions.SECTION_NAME).Get<UpdateServiceOptions>() ?? new();
         return Create(
             new CodexRuntimeOptions(executable),
             new RuntimePreferenceStoreOptions(Path.Combine(root, "runtime.json")),
             appearance: new AppearancePreferenceStoreOptions(Path.Combine(root, "appearance.json")),
             githubAuth: new(string.IsNullOrWhiteSpace(clientId) ? GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID : clientId.Trim()),
-            gemini: new GeminiRuntimeOptions(geminiExecutable), previewTasks: true);
+            gemini: new GeminiRuntimeOptions(geminiExecutable),
+            updates: UpdateFeedOptions.FromSettings(feedUri, UpdateFeedOptions.DefaultReleasesPageUri, ReadApplicationVersion(),
+                root, updateSettings),
+            configuration: configuration, previewTasks: true);
     }
 
     public static ServiceProvider Create(
@@ -40,16 +56,32 @@ internal static class DevAgentsComposition
         RuntimePreferenceStoreOptions preferences,
         TimeProvider? time = null,
         AppearancePreferenceStoreOptions? appearance = null, GitHubDeviceAuthOptions? githubAuth = null,
-        GeminiRuntimeOptions? gemini = null, bool previewTasks = false)
+        GeminiRuntimeOptions? gemini = null, UpdateFeedOptions? updates = null, IConfiguration? configuration = null,
+        bool previewTasks = false)
     {
-        var appearanceOptions = appearance ?? new(
-            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!, "appearance.json"));
+        var stateRoot = Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!;
+        var config = configuration ?? new ConfigurationBuilder().Build();
+        var appearanceOptions = appearance ?? new(Path.Combine(stateRoot, "appearance.json"));
+        var updateSettings = config.GetSection(UpdateServiceOptions.SECTION_NAME).Get<UpdateServiceOptions>() ?? new();
+        var updateOptions = updates ?? UpdateFeedOptions.FromSettings(
+            UpdateFeedOptions.DefaultReleasesApiUri,
+            UpdateFeedOptions.DefaultReleasesPageUri,
+            ReadApplicationVersion(),
+            stateRoot,
+            updateSettings);
         var services = new ServiceCollection();
+        services.AddOptions();
+        services.Configure<UpdateServiceOptions>(config.GetSection(UpdateServiceOptions.SECTION_NAME));
+        services.Configure<WorkspaceServiceOptions>(config.GetSection(WorkspaceServiceOptions.SECTION_NAME));
+        services.Configure<ProviderClientOptions>(config.GetSection(ProviderClientOptions.SECTION_NAME));
+        services.Configure<AgentRuntimeOptions>(config.GetSection(AgentRuntimeOptions.SECTION_NAME));
+        services.Configure<FileLockOptions>(config.GetSection(FileLockOptions.SECTION_NAME));
         services.AddSingleton(runtime);
         services.AddSingleton(gemini ?? new());
         services.AddSingleton(preferences);
         services.AddSingleton(appearanceOptions);
         services.AddSingleton(githubAuth ?? new(GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID));
+        services.AddSingleton(updateOptions);
         services.AddSingleton(time ?? TimeProvider.System);
         services.AddLogging(ConfigureLogging);
         services.AddDevAgentsModule();
@@ -60,6 +92,45 @@ internal static class DevAgentsComposition
         }
 
         return services.BuildServiceProvider(new ServiceProviderOptions() { ValidateOnBuild = true, ValidateScopes = true, });
+    }
+
+    private static IConfigurationRoot LoadConfiguration()
+    {
+        var builder = new ConfigurationBuilder()
+            .SetBasePath(AppContext.BaseDirectory);
+        Stream? embeddedStream = null;
+        var assembly = typeof(DevAgentsComposition).Assembly;
+        var resourceName = assembly.GetManifestResourceNames()
+            .FirstOrDefault(name => name.EndsWith("appsettings.json", StringComparison.Ordinal));
+        if (resourceName is not null)
+        {
+            embeddedStream = assembly.GetManifestResourceStream(resourceName);
+            if (embeddedStream is not null)
+            {
+                builder.AddJsonStream(embeddedStream);
+            }
+        }
+
+        using (embeddedStream)
+        {
+            return builder
+                .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
+                .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
+                .AddEnvironmentVariables("DEVAGENTS__")
+                .Build();
+        }
+    }
+
+    private static string ReadApplicationVersion()
+    {
+        var informational = typeof(DevAgentsComposition).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(informational))
+        {
+            return informational.Split('+', 2)[0];
+        }
+
+        return typeof(DevAgentsComposition).Assembly.GetName().Version?.ToString() ?? "0.1.0";
     }
 
     internal static void ConfigureLogging(ILoggingBuilder logging)

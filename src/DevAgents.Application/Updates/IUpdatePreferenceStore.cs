@@ -1,10 +1,17 @@
 // -----------------------------------------------------------------------
-// <copyright file="TaskWorkflowGroup.cs" company="TedToolkit">
+// <copyright file="IUpdatePreferenceStore.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
 // </copyright>
 // -----------------------------------------------------------------------
 
-namespace DevAgents.Desktop.Models;
+using DevAgents.Application.Contracts.Dtos;
 
-internal sealed record TaskWorkflowGroup(string Title, string? Description, IReadOnlyList<TaskWorkflowStageItem> Stages);
+namespace DevAgents.Application.Updates;
+
+public interface IUpdatePreferenceStore
+{
+    ApplicationUpdatePreference Read();
+
+    void Write(ApplicationUpdatePreference preference);
+}

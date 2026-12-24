@@ -13,7 +13,7 @@ using DevAgents.Application.Contracts.Dtos;
 
 using Material.Icons;
 
-namespace DevAgents.Desktop.Models;
+namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskWorkflowStageItem(TaskWorkflowStage stage) : ObservableObject
 {

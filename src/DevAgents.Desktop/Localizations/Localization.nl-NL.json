@@ -212,7 +212,16 @@
     "UsageRefreshInterval": "Usage refresh interval (seconds)",
     "UsageRefreshIntervalDescription": "Automatic background polling interval for AI usage. Set to 0 to disable background polling.",
     "Refreshing": "Refreshing…",
-    "Connecting": "Connecting…"
+    "Connecting": "Connecting…",
+    "Credits": "Credits",
+    "CreditsBalanceTooltip": "{{runtime}} · Credits actief ({{balance}})",
+    "CreditsLeft": "{{amount}} over",
+    "CreditsOverageOff": "Oververbruik uit",
+    "CreditsUnlimited": "Onbeperkt",
+    "LimitReached": "Limiet bereikt",
+    "UsingCredits": "Credits actief",
+    "AgentExecutionTimeout": "Time-out agentuitvoering (minuten)",
+    "AgentExecutionTimeoutDescription": "Maximaal aantal minuten dat een agentrun mag duren vóór een time-out."
   },
   "EngineeringTools": {
     "Tab": "Ontwikkeltools",
@@ -450,7 +459,9 @@
     "IssueRefreshInterval": "Vernieuwingsinterval voor Issues (seconden)",
     "IssueRefreshIntervalDescription": "Tijd in seconden tussen automatische synchronisaties van Issues.",
     "Assignee": "Toegewezen persoon",
-    "Milestone": "Mijlpaal"
+    "Milestone": "Mijlpaal",
+    "DefaultIssueQuery": "Standaard Issue-query",
+    "DefaultIssueQueryDescription": "Standaard Issue-filterquery bij het openen van dit bereik."
   },
   "Setup": {
     "Tab": "Configuratie",
@@ -567,5 +578,31 @@
     "NeedsInput": "Invoer vereist",
     "Failed": "Mislukt",
     "Interrupted": "Onderbroken"
+  },
+  "Updates": {
+    "AutoCheck": "Automatisch controleren op updates",
+    "AutoCheckDescription": "Controleer GitHub Releases bij het opstarten en eenmaal per dag.",
+    "AvailableVersion": "Beschikbare versie",
+    "Channel": "Releasekanaal",
+    "ChannelDescription": "Kies tussen stabiele releases en prereleases.",
+    "ChannelPrerelease": "Prerelease",
+    "ChannelStable": "Stabiel",
+    "CheckForUpdates": "Controleren op updates",
+    "Checking": "Controleren op updates...",
+    "CurrentVersion": "Huidige versie",
+    "Downloading": "Update downloaden...",
+    "IndicatorAvailable": "Update {{version}}",
+    "IndicatorDownloading": "Downloaden {{version}} ({{percent}}%)",
+    "IndicatorFailed": "Update {{version}} mislukt",
+    "IndicatorReady": "Herstarten voor {{version}}",
+    "IndicatorRestarting": "Herstarten naar {{version}}...",
+    "NoReleaseNotes": "Geen release-opmerkingen beschikbaar.",
+    "OpenReleasePage": "Releasepagina openen",
+    "ReleaseNotes": "Release-opmerkingen",
+    "Restarting": "Herstarten voor update...",
+    "RestartToUpdate": "Herstarten om bij te werken",
+    "Retry": "Opnieuw proberen",
+    "Title": "Applicatie-updates",
+    "UpToDate": "DevAgents is up-to-date."
   }
 }
