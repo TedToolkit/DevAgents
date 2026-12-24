@@ -13,7 +13,6 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Desktop;
 using DevAgents.Application.EngineeringTools;
-using DevAgents.Application.Repositories;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -47,7 +46,6 @@ internal sealed class DesktopTrayAndLifecycleTests
                 using var runtime = new RuntimeFixture().CreateService();
                 using var workspace = new WorkspaceFixture();
                 var model = new WorkspaceViewModel(
-                    new RepositoryCatalog([]),
                     new DesktopChatFixture(),
                     runtime,
                     new EngineeringToolsService(new StubPassenger()),
@@ -111,7 +109,6 @@ internal sealed class DesktopTrayAndLifecycleTests
                 using var runtime = new RuntimeFixture().CreateService();
                 using var workspace = new WorkspaceFixture();
                 var model = new WorkspaceViewModel(
-                    new RepositoryCatalog([]),
                     new DesktopChatFixture(),
                     runtime,
                     new EngineeringToolsService(new StubPassenger()),

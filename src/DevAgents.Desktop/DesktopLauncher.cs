@@ -60,16 +60,4 @@ public static class DesktopLauncher
         lifetime.MainWindow = mainWindow;
         return lifetime.Start(args);
     }
-
-    private static int RunPrototypeDesktop(Func<Window> createWindow, string[] args)
-    {
-        using var lifetime = new ClassicDesktopStyleApplicationLifetime()
-        {
-            Args = args,
-            ShutdownMode = ShutdownMode.OnLastWindowClose,
-        };
-        AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
-        lifetime.MainWindow = createWindow();
-        return lifetime.Start(args);
-    }
 }

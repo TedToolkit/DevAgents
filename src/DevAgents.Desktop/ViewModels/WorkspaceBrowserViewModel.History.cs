@@ -86,9 +86,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private NavigationLocation CreateCurrentLocation()
     {
-        var detailTab = IsTaskDetailOpen
-            ? TaskDetailTab
-            : (IsIssueDetailOpen ? IssueDetailTab : 0);
+        var detailTab = IsTaskDetailOpen ? TaskDetailTab : 0;
         return new(IsAtRoot ? null : RootDirectory, IsAtRoot ? null : SelectedGroup?.Key,
             IsAtRoot ? null : SelectedEntry?.RelativePath, SelectedProjectTab, IsIssueDetailOpen ? IssueDetailSource?.Issue.Url : null,
             IsIssueDetailOpen ? IssueDetailSource?.Issue.Id : null,
