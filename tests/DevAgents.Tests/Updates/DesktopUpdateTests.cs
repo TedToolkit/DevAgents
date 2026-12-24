@@ -95,6 +95,11 @@ internal sealed class DesktopUpdateTests
                 settingsWindow.UpdateLayout();
                 await Assert.That(settings.FindControl<TextBlock>("CurrentVersionText")!.Text).IsEqualTo("2026.12.23.0");
                 await Assert.That(settings.FindControl<TextBlock>("AvailableVersionText")!.Text).IsEqualTo("2026.12.24.1");
+                var releaseNotesExpander = settings.FindControl<Expander>("ReleaseNotesExpander")!;
+                await Assert.That(releaseNotesExpander.IsExpanded).IsFalse();
+                releaseNotesExpander.IsExpanded = true;
+                Dispatcher.UIThread.RunJobs();
+                settingsWindow.UpdateLayout();
                 var releaseMarkdown = settings.FindControl<MarkdownDocumentView>("ReleaseNotesMarkdown")!;
                 await Assert.That(releaseMarkdown.Markdown).Contains("Release highlights");
                 await Assert.That(releaseMarkdown.Bounds.Height).IsGreaterThan(0);

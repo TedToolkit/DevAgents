@@ -57,7 +57,9 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(results.Single(item => item.EffectiveTarget == "release").TaskIds.Count).IsEqualTo(1);
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
         await Assert.That(fixture.PlanningRevisions).IsEquivalentTo([new string('a', 40), new string('b', 40),]);
+        var readsBefore = fixture.Reads;
         var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.Reads - readsBefore).IsEqualTo(1);
         await Assert.That(view.Tasks.Count).IsEqualTo(3);
         foreach (var task in view.Tasks)
         {

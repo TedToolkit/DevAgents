@@ -36,9 +36,6 @@ internal sealed partial class WorkspaceViewModel
     public partial string UpdateIndicatorText { get; set; } = "";
 
     [ObservableProperty]
-    public partial string UpdateIndicatorTooltip { get; set; } = "";
-
-    [ObservableProperty]
     public partial MaterialIconKind UpdateIndicatorIcon { get; set; } = MaterialIconKind.ArrowDownCircleOutline;
 
     [ObservableProperty]
@@ -304,7 +301,6 @@ internal sealed partial class WorkspaceViewModel
         if (!state.HasNotice)
         {
             UpdateIndicatorText = "";
-            UpdateIndicatorTooltip = "";
             IsUpdateIndicatorWarning = false;
             IsUpdateIndicatorBusy = false;
             return;
@@ -332,8 +328,6 @@ internal sealed partial class WorkspaceViewModel
             ApplicationUpdateStage.Failed => MaterialIconKind.AlertCircleOutline,
             _ => isSecurity ? MaterialIconKind.ShieldAlertOutline : MaterialIconKind.ArrowDownCircleOutline,
         };
-
-        UpdateIndicatorTooltip = BuildIndicatorTooltip(state);
     }
 
     private static string FormatUpdateStatusText(ApplicationUpdateState state)
@@ -346,37 +340,5 @@ internal sealed partial class WorkspaceViewModel
             ApplicationUpdateStage.Restarting => Localization.Updates.Restarting,
             _ => state.StatusMessage ?? "",
         };
-    }
-
-    private static string BuildIndicatorTooltip(ApplicationUpdateState state)
-    {
-        var lines = new List<string>() { $"{Localization.Updates.CurrentVersion}: {state.CurrentVersion}", };
-        if (state.AvailableRelease is { } release)
-        {
-            lines.Add($"{Localization.Updates.AvailableVersion}: {release.Version}");
-            if (!string.IsNullOrWhiteSpace(release.SecuritySummary))
-            {
-                lines.Add(release.SecuritySummary);
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(state.FailureMessage))
-        {
-            lines.Add(state.FailureMessage);
-        }
-        else if (!string.IsNullOrWhiteSpace(state.StatusMessage))
-        {
-            lines.Add(state.StatusMessage);
-        }
-
-        var actionHint = state.Stage switch
-        {
-            ApplicationUpdateStage.Ready => Localization.Updates.RestartToUpdate,
-            ApplicationUpdateStage.Failed => Localization.Updates.Retry,
-            ApplicationUpdateStage.Available when state.CanSelfUpdate => Localization.Updates.CheckForUpdates,
-            _ => Localization.Updates.OpenReleasePage,
-        };
-        lines.Add(actionHint);
-        return string.Join(Environment.NewLine, lines);
     }
 }

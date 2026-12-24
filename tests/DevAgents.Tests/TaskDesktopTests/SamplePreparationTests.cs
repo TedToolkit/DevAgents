@@ -132,10 +132,18 @@ internal sealed class SamplePreparationTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var title = list.GetVisualDescendants().OfType<Button>().First(button => button.Name == "TaskTitleButton");
+                await Assert.That(TrimmedTextTooltip.GetEnabled(title)).IsTrue();
                 title.Command!.Execute(title.CommandParameter);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.IsTaskDetailOpen).IsTrue();
                 await Assert.That(model.TaskDetailTab).IsEqualTo(0);
+                var detailView = browser.FindControl<TaskDetailView>("TaskDetailPage")!;
+                await Assert.That(detailView.FindControl<SettingRow>("TaskTargetBranchRow")).IsNull();
+                await Assert.That(detailView.FindControl<Button>("TaskTargetBranchLink")).IsNotNull();
+                var detailStatusButton = detailView.FindControl<Button>("TaskDetailStatusButton")!;
+                await Assert.That(detailStatusButton.Content is Material.Icons.Avalonia.MaterialIcon).IsTrue();
+                await Assert.That(ToolTip.GetTip(detailStatusButton)?.ToString())
+                    .IsEqualTo(TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(model.SelectedTask!)));
                 var tab = browser.GetVisualDescendants().OfType<TabControl>().Single(item => item.Name == "TaskDetailTabs");
                 await Assert.That(((TabItem)tab.Items[0]!).Header).IsEqualTo(Localization.Tasks.Overview);
                 await Assert.That(model.TaskDetailSources.Single().Snapshot!.Issue.Title).IsEqualTo("Work");
@@ -236,9 +244,16 @@ internal sealed class SamplePreparationTests
 
                 var statusFlowButton = browser.FindControl<Button>("TaskStatusFlowButton")!;
                 await Assert.That(statusFlowButton.Flyout is WorkspaceFlyout { Content: TaskStatusDiagramView, }).IsTrue();
-                var detailStatusButton = browser.FindControl<TaskDetailView>("TaskDetailPage")!
-                    .FindControl<Button>("TaskDetailStatusButton")!;
+                await Assert.That(statusFlowButton.Content is Material.Icons.Avalonia.MaterialIcon
+                {
+                    Kind: Material.Icons.MaterialIconKind.StateMachine,
+                }).IsTrue();
                 await Assert.That(detailStatusButton.Flyout is WorkspaceFlyout { Content: TaskStatusDiagramView, }).IsTrue();
+                var mainWindow = new MainWindow();
+                var summaryButton = mainWindow.FindControl<Button>("TaskStatusSummaryButton")!;
+                var summaryFlyout = (WorkspaceFlyout)summaryButton.Flyout!;
+                await Assert.That(summaryFlyout.Content is Control summaryContent
+                    && summaryContent.GetVisualDescendants().OfType<TaskStatusDiagramView>().Any()).IsFalse();
                 var diagram = (TaskStatusDiagramView)((WorkspaceFlyout)detailStatusButton.Flyout!).Content!;
                 diagram.InspectStatus(TaskDisplayStatus.Failed);
                 await Assert.That(diagram.InspectedStatus).IsEqualTo(TaskDisplayStatus.Failed);

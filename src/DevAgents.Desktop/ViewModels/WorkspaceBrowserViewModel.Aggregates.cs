@@ -121,7 +121,10 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnVisibleAggregateTasksChanged(IReadOnlyList<AggregateTaskItem> value)
     {
-        OnPropertyChanged(nameof(DependencyGraph));
+        if (ShowTaskCanvas)
+        {
+            OnPropertyChanged(nameof(DependencyGraph));
+        }
     }
 
     partial void OnAggregateReviewsChanged(IReadOnlyList<AggregateReviewItem> value)
@@ -131,6 +134,11 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void RefreshAggregateTaskFilter()
     {
+        if (!IsAggregateScope || _resettingTaskFilters)
+        {
+            return;
+        }
+
         var generation = ++_aggregateTaskFilterGeneration;
         var tasks = AggregateTasks;
         if (TaskStatusFilter is not null || tasks.Any(item => TaskStatusPresentation.Resolve(item.Task) == TaskDisplayStatus.Cancelled))
@@ -557,7 +565,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var tasks = projects.SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
             new AggregateTaskItem(project.Path, project.Entry.DisplayName, project.Registration.LastKnownFullName ?? project.Path,
                 task, new(project.Root.Path, project.Registration.ProjectStateId, project.Registration.Identity, task.Id),
-                new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task.Id))))).ToArray();
+                new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task))))).ToArray();
         var reviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Select(review =>
             new AggregateReviewItem(project.Path, review, new AsyncRelayCommand(() => OpenScopeReviewAsync(project, review.Id)))))
             .ToArray();
@@ -635,10 +643,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         try
         {
             SetIssueQuery(AggregateIssueQuery(), true);
-            TaskSearch = "";
-            TaskStatusFilter = null;
-            TaskBranchFilter = null;
-            TaskProjectFilter = null;
+            _resettingTaskFilters = true;
+            try
+            {
+                TaskSearch = "";
+                TaskStatusFilter = null;
+                TaskBranchFilter = null;
+                TaskProjectFilter = null;
+            }
+            finally
+            {
+                _resettingTaskFilters = false;
+            }
+
             ReviewSearch = "";
             PreparationSelection = [];
             SelectedIssue = null;
@@ -727,17 +744,32 @@ internal sealed partial class WorkspaceBrowserViewModel
         });
     }
 
-    private Task OpenScopeTaskAsync(ScopeProject project, int id)
+    private Task OpenScopeTaskAsync(ScopeProject project, PreparedTask previewTask)
     {
         return WithNavigationHistoryAsync(async () =>
         {
-            if (!await OpenScopeProjectAsync(project).ConfigureAwait(true))
+            var immediate = CreateImmediateTaskOverview(previewTask);
+            _openingDirectTask = true;
+            try
             {
-                return;
+                SelectedProjectTab = 1;
+                OpenTaskDetail(immediate);
+
+                if (!await OpenScopeProjectAsync(project).ConfigureAwait(true))
+                {
+                    return;
+                }
+
+                SelectedProjectTab = 1;
+                var existing = ProjectTasks.FirstOrDefault(item => item.Task.Id == previewTask.Id);
+                OpenTaskDetail(existing ?? immediate);
+            }
+            finally
+            {
+                _openingDirectTask = false;
             }
 
-            SelectedProjectTab = 1;
-            await LoadTaskDataAsync().ConfigureAwait(true);
+            await LoadTaskDataAsync(reuse: true).ConfigureAwait(true);
             if (!SameWorkspacePath(RootDirectory, project.Root.Path)
                 || SelectedProject?.Registration.ProjectStateId != project.Registration.ProjectStateId
                 || SelectedProject.Registration.Identity != project.Registration.Identity)
@@ -745,13 +777,26 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return;
             }
 
-            if (ProjectTasks.FirstOrDefault(item => item.Task.Id == id) is not { } task)
+            if (!IsTaskDetailOpen
+                && ProjectTasks.FirstOrDefault(item => item.Task.Id == previewTask.Id) is { } loaded)
             {
-                return;
+                OpenTaskDetail(loaded);
             }
-
-            OpenTaskDetail(task);
         });
+    }
+
+    private static TaskOverview CreateImmediateTaskOverview(PreparedTask task)
+    {
+        var isSample = task.Id <= 0;
+        return task.LastControlAction switch
+        {
+            TaskControlAction.Cancel => new(task, PreparedTaskStatus.Cancelled, null, IsSample: isSample),
+            TaskControlAction.Pause => new(task, PreparedTaskStatus.Paused, null, CanQueue: true, CanCancel: true, IsSample: isSample),
+            TaskControlAction.Start when task.Current.Prerequisites.Count > 0
+                => new(task, PreparedTaskStatus.Blocked, null, CanCancel: true, IsSample: isSample),
+            TaskControlAction.Start => new(task, PreparedTaskStatus.Ready, null, CanPause: true, CanCancel: true, IsSample: isSample),
+            _ => new(task, PreparedTaskStatus.Backlog, null, CanQueue: true, CanCancel: true, IsSample: isSample),
+        };
     }
 
     private Task OpenScopeReviewAsync(ScopeProject project, int id)

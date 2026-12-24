@@ -5,7 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using Avalonia.Input;
 using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -57,14 +56,6 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(HasSearchShortcutHint))]
     public partial string SearchShortcutHint { get; set; } =
         DesktopShortcuts.GetDisplayGesture(DesktopShortcutId.SearchNavigation, null);
-
-    [ObservableProperty]
-    public partial KeyGesture? ShowShortcutsMenuGesture { get; set; } =
-        DesktopShortcuts.TryToKeyGesture(DesktopShortcutId.ShowShortcuts, null);
-
-    [ObservableProperty]
-    public partial KeyGesture? ExitMenuGesture { get; set; } =
-        DesktopShortcuts.TryToKeyGesture(DesktopShortcutId.ExitApplication, null);
 
     public bool HasDesktopPreferenceStatus
     {
@@ -250,8 +241,6 @@ internal sealed partial class WorkspaceViewModel
         SearchShortcutHint = string.IsNullOrWhiteSpace(searchGesture)
             ? ""
             : DesktopShortcuts.FormatForDisplay(searchGesture);
-        ShowShortcutsMenuGesture = DesktopShortcuts.TryToKeyGesture(DesktopShortcutId.ShowShortcuts, _shortcutOverrides);
-        ExitMenuGesture = DesktopShortcuts.TryToKeyGesture(DesktopShortcutId.ExitApplication, _shortcutOverrides);
     }
 
     private async Task SaveDesktopPreferenceAsync(DesktopPreference preference)

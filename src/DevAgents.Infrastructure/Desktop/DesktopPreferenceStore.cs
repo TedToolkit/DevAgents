@@ -9,6 +9,7 @@ using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Desktop;
+using DevAgents.Infrastructure.Persistence;
 
 using TedToolkit.DependencyInjection;
 
@@ -64,24 +65,7 @@ public sealed class DesktopPreferenceStore(DesktopPreferenceStoreOptions options
     public void Write(DesktopPreference preference)
     {
         ArgumentNullException.ThrowIfNull(preference);
-        var normalized = Normalize(preference);
-        var destination = Path.GetFullPath(options.Path);
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(stream, normalized, DesktopPreferenceJsonContext.Default.DesktopPreference);
-                stream.Flush(true);
-            }
-
-            File.Move(temporary, destination, true);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
+        AtomicJsonFile.Write(options.Path, Normalize(preference), DesktopPreferenceJsonContext.Default.DesktopPreference);
     }
 
     private static DesktopPreference Normalize(DesktopPreference preference)

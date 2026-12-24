@@ -447,16 +447,9 @@ internal sealed class DesktopTrayController : IDisposable
 
     private void OnUpdateClicked(object? sender, EventArgs args)
     {
-        var command = _viewModel.CheckForUpdatesCommand;
-        if (_viewModel.CanRestartToUpdate)
-        {
-            command = _viewModel.RestartToUpdateCommand;
-        }
-        else if (_viewModel.CanDownloadUpdate)
-        {
-            command = _viewModel.DownloadUpdateCommand;
-        }
-
+        var command = _viewModel.CanRestartToUpdate || _viewModel.CanDownloadUpdate
+            ? _viewModel.ActivateUpdateIndicatorCommand
+            : _viewModel.CheckForUpdatesCommand;
         if (!command.CanExecute(null))
         {
             return;

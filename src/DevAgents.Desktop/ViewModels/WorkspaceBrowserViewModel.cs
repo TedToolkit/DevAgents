@@ -1431,7 +1431,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             ResetIssueDetail();
         }
 
-        if (IsTaskDetailOpen)
+        if (IsTaskDetailOpen && !_openingDirectTask)
         {
             ResetTaskDetail();
         }
@@ -1598,10 +1598,19 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                     _resettingIssueScope = false;
                 }
 
-                TaskSearch = "";
-                TaskStatusFilter = null;
-                TaskBranchFilter = null;
-                TaskProjectFilter = null;
+                _resettingTaskFilters = true;
+                try
+                {
+                    TaskSearch = "";
+                    TaskStatusFilter = null;
+                    TaskBranchFilter = null;
+                    TaskProjectFilter = null;
+                }
+                finally
+                {
+                    _resettingTaskFilters = false;
+                }
+
                 ReviewSearch = "";
                 PreparationSelection = [];
                 ClearTaskData();

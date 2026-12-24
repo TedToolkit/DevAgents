@@ -109,14 +109,6 @@ internal static class DesktopShortcuts
         return FormatForDisplay(GetEffectiveGesture(id, overrides));
     }
 
-    public static KeyGesture? TryToKeyGesture(DesktopShortcutId id, IReadOnlyDictionary<string, string>? overrides)
-    {
-        var canonical = GetEffectiveGesture(id, overrides);
-        return TryParseGesture(canonical, out var key, out var modifiers)
-            ? new(key, modifiers)
-            : null;
-    }
-
     public static string FormatTooltip(
         string label,
         DesktopShortcutId id,

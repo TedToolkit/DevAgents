@@ -7,7 +7,6 @@
 
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 
@@ -202,16 +201,6 @@ internal sealed partial class RuntimeSettingsView : UserControl
         }
 
         await viewModel.ResetShortcutCommand.ExecuteAsync(item.Id).ConfigureAwait(true);
-    }
-
-    private void PopupFlyoutOpening(object? sender, EventArgs args)
-    {
-        if (sender is not FlyoutBase flyout)
-        {
-            return;
-        }
-
-        PopupCoordinator.Register(flyout);
     }
 
     private void CloseConnectAiFlyout(object? sender, RoutedEventArgs args)

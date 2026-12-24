@@ -54,10 +54,6 @@ internal static partial class Program
                     .RunAsync(args, Console.Out, Console.Error, CancellationToken.None)
                     .GetAwaiter().GetResult();
             }
-            else if (args is ["--prototype"])
-            {
-                exitCode = DesktopLauncher.Run(provider, args);
-            }
             else
             {
                 var singleInstance = provider.GetRequiredService<ISingleInstanceCoordinator>();
