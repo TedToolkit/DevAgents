@@ -85,8 +85,7 @@ public sealed class SampleTaskService(WorkspaceService workspace, TaskPreparatio
         }
 
         var registration = CurrentProject(project).Registration;
-        if (registration.ProjectStateId != projectStateId || !string.Equals(root, workspace.State.Root,
-                OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        if (registration.ProjectStateId != projectStateId || !WorkspacePaths.SamePath(root, workspace.State.Root))
         {
             throw new InvalidOperationException("The selected Project changed. Reopen the Task before editing.");
         }
@@ -170,8 +169,7 @@ public sealed class SampleTaskService(WorkspaceService workspace, TaskPreparatio
         CancellationToken cancellationToken)
     {
         var state = workspace.State;
-        if (string.Equals(root, state.Root, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        if (WorkspacePaths.SamePath(root, state.Root))
         {
             return RequireProject(state.Projects, projectStateId, project);
         }

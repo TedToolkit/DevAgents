@@ -299,8 +299,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         var current = workspace.State;
-        if (string.Equals(root, current.Root, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+        if (WorkspacePaths.SamePath(root, current.Root)
             && ProjectLocation(current, project) is var location && location.ProjectStateId == projectStateId)
         {
             return await PrepareAtLocationAsync(project, location, selection, queue, allowMultiple, cancellationToken)
@@ -527,8 +526,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         CancellationToken cancellationToken)
     {
         var location = ProjectLocation(workspace.State, project);
-        if (location.ProjectStateId != projectStateId || !string.Equals(root, workspace.State.Root,
-                OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        if (location.ProjectStateId != projectStateId || !WorkspacePaths.SamePath(root, workspace.State.Root))
         {
             throw new InvalidOperationException("The selected Project changed. Reopen the Task before editing.");
         }
@@ -600,8 +598,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         TaskControlAction action, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
-        if (string.Equals(root, workspace.State.Root, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+        if (WorkspacePaths.SamePath(root, workspace.State.Root)
             && ProjectLocation(workspace.State, project).ProjectStateId == projectStateId)
         {
             await ControlAsync(project, id, action, cancellationToken).ConfigureAwait(false);
