@@ -7,6 +7,7 @@
 
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 
 using DevAgents.Desktop.Models;
@@ -28,12 +29,18 @@ internal sealed partial class RuntimeSettingsView : UserControl
             GeminiQuickInstallBlock.Command = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
         }
 
+        AddHandler(KeyDownEvent, OnSettingsKeyDown, RoutingStrategies.Tunnel);
         SelectGeneral();
     }
 
     public void SelectGeneral()
     {
         SelectSection(RuntimeSettingsSection.General);
+    }
+
+    public void SelectShortcuts()
+    {
+        SelectSection(RuntimeSettingsSection.Shortcuts);
     }
 
     public void SelectAi()
@@ -48,9 +55,15 @@ internal sealed partial class RuntimeSettingsView : UserControl
 
     public void SelectSection(RuntimeSettingsSection section)
     {
+        if (section != RuntimeSettingsSection.Shortcuts && DataContext is WorkspaceViewModel viewModel)
+        {
+            viewModel.CancelShortcutRecording();
+        }
+
         var (panel, activeNav) = section switch
         {
-            RuntimeSettingsSection.Ai => ((Control)AiPanel, AiNavButton),
+            RuntimeSettingsSection.Shortcuts => ((Control)ShortcutsPanel, ShortcutsNavButton),
+            RuntimeSettingsSection.Ai => (AiPanel, AiNavButton),
             RuntimeSettingsSection.Connections => (ConnectionsPanel, ConnectionsNavButton),
             _ => (GeneralPanel, GeneralNavButton),
         };
@@ -60,10 +73,12 @@ internal sealed partial class RuntimeSettingsView : UserControl
     private void ShowSection(Control panel, Button activeNav)
     {
         GeneralPanel.IsVisible = ReferenceEquals(panel, GeneralPanel);
+        ShortcutsPanel.IsVisible = ReferenceEquals(panel, ShortcutsPanel);
         AiPanel.IsVisible = ReferenceEquals(panel, AiPanel);
         ConnectionsPanel.IsVisible = ReferenceEquals(panel, ConnectionsPanel);
 
         GeneralNavButton.Classes.Set("active", ReferenceEquals(activeNav, GeneralNavButton));
+        ShortcutsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ShortcutsNavButton));
         AiNavButton.Classes.Set("active", ReferenceEquals(activeNav, AiNavButton));
         ConnectionsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ConnectionsNavButton));
     }
@@ -71,6 +86,11 @@ internal sealed partial class RuntimeSettingsView : UserControl
     private void GeneralNavClicked(object? sender, RoutedEventArgs args)
     {
         SelectGeneral();
+    }
+
+    private void ShortcutsNavClicked(object? sender, RoutedEventArgs args)
+    {
+        SelectShortcuts();
     }
 
     private void AiNavClicked(object? sender, RoutedEventArgs args)
@@ -95,7 +115,43 @@ internal sealed partial class RuntimeSettingsView : UserControl
 
     private void CloseClicked(object? sender, RoutedEventArgs args)
     {
+        if (DataContext is WorkspaceViewModel viewModel)
+        {
+            viewModel.CancelShortcutRecording();
+        }
+
         CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async void OnSettingsKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel { IsRecordingShortcut: true, } viewModel)
+        {
+            return;
+        }
+
+        if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+        {
+            viewModel.CancelShortcutRecording();
+            args.Handled = true;
+            return;
+        }
+
+        if ((args.Key is Key.Back or Key.Delete) && args.KeyModifiers == KeyModifiers.None)
+        {
+            args.Handled = true;
+            await viewModel.ClearRecordingShortcutAsync().ConfigureAwait(true);
+            return;
+        }
+
+        if (!DesktopShortcuts.TryCapture(args, out var canonical))
+        {
+            args.Handled = true;
+            return;
+        }
+
+        args.Handled = true;
+        await viewModel.ApplyRecordedShortcutAsync(canonical).ConfigureAwait(true);
     }
 
     private void PopupFlyoutOpening(object? sender, EventArgs args)

@@ -585,6 +585,13 @@
     "CloseWindow": "Venster sluiten / naar systeemvak",
     "ExitApplication": "DevAgents afsluiten",
     "DismissOverlay": "Dialoog sluiten / terug naar lijst",
-    "PageHistoryNote": "Buiten tekstvakken navigeren Ctrl+Z / Ctrl+Y door de paginageschiedenis."
+    "PageHistoryNote": "Buiten tekstvakken navigeren Ctrl+Z / Ctrl+Y door de paginageschiedenis.",
+    "ResetDefault": "Standaard herstellen",
+    "Tab": "Sneltoetsen",
+    "RecordingHint": "Druk op een combinatie, Backspace om te wissen of Esc om te annuleren.",
+    "PressKeys": "Druk op toetsen…",
+    "ConflictMessage": "{{shortcut}} is al toegewezen aan {{action}}.",
+    "ResetAll": "Alles herstellen",
+    "Unassigned": "Niet toegewezen"
   }
 }

@@ -585,6 +585,13 @@
     "CloseWindow": "Fermer / masquer dans la barre",
     "ExitApplication": "Quitter DevAgents",
     "DismissOverlay": "Fermer la fenêtre / retour liste",
-    "PageHistoryNote": "Hors des champs texte, Ctrl+Z / Ctrl+Y naviguent dans l'historique."
+    "PageHistoryNote": "Hors des champs texte, Ctrl+Z / Ctrl+Y naviguent dans l'historique.",
+    "ResetDefault": "Réinitialiser",
+    "Tab": "Raccourcis",
+    "RecordingHint": "Saisissez une combinaison, Retour arrière pour effacer ou Échap pour annuler.",
+    "PressKeys": "Appuyez sur une touche…",
+    "ConflictMessage": "{{shortcut}} est déjà attribué à {{action}}.",
+    "ResetAll": "Tout réinitialiser",
+    "Unassigned": "Non attribué"
   }
 }

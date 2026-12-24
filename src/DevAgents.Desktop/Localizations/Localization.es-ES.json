@@ -585,6 +585,13 @@
     "CloseWindow": "Cerrar ventana / ocultar en bandeja",
     "ExitApplication": "Salir de DevAgents",
     "DismissOverlay": "Cerrar diálogo / volver a la lista",
-    "PageHistoryNote": "Fuera de los cuadros de texto, Ctrl+Z / Ctrl+Y navegan por el historial."
+    "PageHistoryNote": "Fuera de los cuadros de texto, Ctrl+Z / Ctrl+Y navegan por el historial.",
+    "ResetDefault": "Restablecer",
+    "Tab": "Atajos",
+    "RecordingHint": "Pulsa una combinación, Retroceso para quitar o Esc para cancelar.",
+    "PressKeys": "Pulsa teclas…",
+    "ConflictMessage": "{{shortcut}} ya está asignado a {{action}}.",
+    "ResetAll": "Restablecer todo",
+    "Unassigned": "Sin asignar"
   }
 }

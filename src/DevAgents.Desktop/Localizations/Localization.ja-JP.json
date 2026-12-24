@@ -585,6 +585,13 @@
     "CloseWindow": "ウィンドウを閉じる / トレイに隠す",
     "ExitApplication": "DevAgents を終了",
     "DismissOverlay": "ダイアログを閉じる / 一覧へ戻る",
-    "PageHistoryNote": "テキスト入力欄以外では Ctrl+Z / Ctrl+Y でページ履歴を戻す・進めることができます。"
+    "PageHistoryNote": "テキスト入力欄以外では Ctrl+Z / Ctrl+Y でページ履歴を戻す・進めることができます。",
+    "ResetDefault": "既定に戻す",
+    "Tab": "ショートカット",
+    "RecordingHint": "新しいキーを押すか、Backspace で解除、Esc でキャンセルします。",
+    "PressKeys": "キーを押してください…",
+    "ConflictMessage": "{{shortcut}} はすでに {{action}} に割り当てられています。",
+    "ResetAll": "すべて既定に戻す",
+    "Unassigned": "未割り当て"
   }
 }

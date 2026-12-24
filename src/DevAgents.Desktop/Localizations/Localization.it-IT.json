@@ -585,6 +585,13 @@
     "CloseWindow": "Chiudi finestra / area di notifica",
     "ExitApplication": "Esci da DevAgents",
     "DismissOverlay": "Chiudi dialogo / torna alla lista",
-    "PageHistoryNote": "Fuori dai campi di testo, Ctrl+Z / Ctrl+Y navigano nella cronologia."
+    "PageHistoryNote": "Fuori dai campi di testo, Ctrl+Z / Ctrl+Y navigano nella cronologia.",
+    "ResetDefault": "Ripristina predefinito",
+    "Tab": "Scorciatoie",
+    "RecordingHint": "Premi una combinazione, Backspace per rimuovere o Esc per annullare.",
+    "PressKeys": "Premi i tasti…",
+    "ConflictMessage": "{{shortcut}} è già assegnato a {{action}}.",
+    "ResetAll": "Ripristina tutto",
+    "Unassigned": "Non assegnato"
   }
 }

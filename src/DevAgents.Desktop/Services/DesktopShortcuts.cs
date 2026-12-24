@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
+
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
@@ -16,6 +18,58 @@ namespace DevAgents.Desktop.Services;
 
 internal static class DesktopShortcuts
 {
+    private static readonly DesktopShortcutDefinition[] _definitions =
+    [
+        new(DesktopShortcutId.NavigateBack, "navigateBack",
+            () => Localization.Shortcuts.NavigateBack,
+            () => OperatingSystem.IsMacOS() ? "Meta+OemOpenBrackets" : "Alt+Left",
+            AllowInsideTextInput: true),
+        new(DesktopShortcutId.NavigateForward, "navigateForward",
+            () => Localization.Shortcuts.NavigateForward,
+            () => OperatingSystem.IsMacOS() ? "Meta+OemCloseBrackets" : "Alt+Right",
+            AllowInsideTextInput: true),
+        new(DesktopShortcutId.SearchNavigation, "searchNavigation",
+            () => Localization.Shortcuts.SearchNavigation,
+            () => OperatingSystem.IsMacOS() ? "Meta+K" : "Ctrl+K",
+            AllowInsideTextInput: true),
+        new(DesktopShortcutId.RefreshScope, "refreshScope",
+            () => Localization.Shortcuts.RefreshScope,
+            () => OperatingSystem.IsMacOS() ? "Meta+R" : "F5",
+            AllowInsideTextInput: true),
+        new(DesktopShortcutId.ToggleNavigation, "toggleNavigation",
+            () => Localization.Shortcuts.ToggleNavigation,
+            () => OperatingSystem.IsMacOS() ? "Meta+B" : "Ctrl+B",
+            AllowInsideTextInput: true),
+        new(DesktopShortcutId.ToggleChat, "toggleChat",
+            () => Localization.Shortcuts.ToggleChat,
+            () => OperatingSystem.IsMacOS() ? "Meta+J" : "Ctrl+J",
+            AllowInsideTextInput: true),
+        new(DesktopShortcutId.SendChat, "sendChat",
+            () => Localization.Shortcuts.SendChat,
+            () => OperatingSystem.IsMacOS() ? "Meta+Enter" : "Ctrl+Enter",
+            AllowInsideTextInput: true),
+        new(DesktopShortcutId.OpenSettings, "openSettings",
+            () => Localization.Shortcuts.OpenSettings,
+            () => OperatingSystem.IsMacOS() ? "Meta+OemComma" : "Ctrl+OemComma",
+            AllowInsideTextInput: true),
+        new(DesktopShortcutId.ShowShortcuts, "showShortcuts",
+            () => Localization.Shortcuts.ShowShortcuts,
+            () => OperatingSystem.IsMacOS() ? "Meta+OemQuestion" : "Ctrl+OemQuestion",
+            AllowInsideTextInput: true),
+        new(DesktopShortcutId.CloseWindow, "closeWindow",
+            () => Localization.Shortcuts.CloseWindow,
+            () => OperatingSystem.IsMacOS() ? "Meta+W" : "Alt+F4",
+            AllowInsideTextInput: true),
+        new(DesktopShortcutId.ExitApplication, "exitApplication",
+            () => Localization.Shortcuts.ExitApplication,
+            () => OperatingSystem.IsMacOS() ? "Meta+Q" : "Ctrl+Q",
+            AllowInsideTextInput: true),
+        new(DesktopShortcutId.DismissOverlay, "dismissOverlay",
+            () => Localization.Shortcuts.DismissOverlay,
+            () => "Escape",
+            AllowInsideTextInput: true),
+    ];
+
     public static KeyModifiers PrimaryModifier
     {
         get
@@ -24,118 +78,210 @@ internal static class DesktopShortcuts
         }
     }
 
-    public static string PrimaryKeyLabel
+    public static string GetKey(DesktopShortcutId id)
     {
-        get
+        return FindDefinition(id).Key;
+    }
+
+    public static string GetLabel(DesktopShortcutId id)
+    {
+        return FindDefinition(id).Label();
+    }
+
+    public static string GetDefaultGesture(DesktopShortcutId id)
+    {
+        return FindDefinition(id).DefaultGesture();
+    }
+
+    public static string GetEffectiveGesture(DesktopShortcutId id, IReadOnlyDictionary<string, string>? overrides)
+    {
+        var definition = FindDefinition(id);
+        if (overrides is not null && overrides.TryGetValue(definition.Key, out var custom))
         {
-            return OperatingSystem.IsMacOS() ? "⌘" : "Ctrl";
+            return custom;
         }
+
+        return definition.DefaultGesture();
     }
 
-    public static string NavigateBackDisplay
+    public static string GetDisplayGesture(DesktopShortcutId id, IReadOnlyDictionary<string, string>? overrides)
     {
-        get
+        return FormatForDisplay(GetEffectiveGesture(id, overrides));
+    }
+
+    public static KeyGesture? TryToKeyGesture(DesktopShortcutId id, IReadOnlyDictionary<string, string>? overrides)
+    {
+        var canonical = GetEffectiveGesture(id, overrides);
+        return TryParseGesture(canonical, out var key, out var modifiers)
+            ? new(key, modifiers)
+            : null;
+    }
+
+    public static string FormatTooltip(
+        string label,
+        DesktopShortcutId id,
+        IReadOnlyDictionary<string, string>? overrides)
+    {
+        var canonical = GetEffectiveGesture(id, overrides);
+        if (string.IsNullOrWhiteSpace(canonical))
         {
-            return OperatingSystem.IsMacOS() ? "⌘[" : "Alt+←";
+            return label;
         }
+
+        var display = FormatForDisplay(canonical);
+        return string.IsNullOrWhiteSpace(display) ? label : $"{label} ({display})";
     }
 
-    public static string NavigateForwardDisplay
+    public static string FormatForDisplay(string? canonicalGesture)
     {
-        get
+        if (string.IsNullOrWhiteSpace(canonicalGesture) || !TryParseGesture(canonicalGesture, out var key, out var modifiers))
         {
-            return OperatingSystem.IsMacOS() ? "⌘]" : "Alt+→";
+            return Localization.Shortcuts.Unassigned;
         }
-    }
 
-    public static string ToggleNavigationDisplay
-    {
-        get
+        var parts = new List<string>(4);
+        if ((modifiers & KeyModifiers.Control) != 0)
         {
-            return OperatingSystem.IsMacOS() ? "⌘B" : "Ctrl+B";
+            parts.Add("Ctrl");
         }
-    }
 
-    public static string ToggleChatDisplay
-    {
-        get
+        if ((modifiers & KeyModifiers.Shift) != 0)
         {
-            return OperatingSystem.IsMacOS() ? "⌘J" : "Ctrl+J";
+            parts.Add(OperatingSystem.IsMacOS() ? "⇧" : "Shift");
         }
-    }
 
-    public static string OpenSettingsDisplay
-    {
-        get
+        if ((modifiers & KeyModifiers.Alt) != 0)
         {
-            return OperatingSystem.IsMacOS() ? "⌘," : "Ctrl+,";
+            parts.Add(OperatingSystem.IsMacOS() ? "⌥" : "Alt");
         }
-    }
 
-    public static string SendChatDisplay
-    {
-        get
+        if ((modifiers & KeyModifiers.Meta) != 0)
         {
-            return OperatingSystem.IsMacOS() ? "⌘↵" : "Ctrl+Enter";
+            parts.Add(OperatingSystem.IsMacOS() ? "⌘" : "Win");
         }
+
+        parts.Add(FormatKeyName(key));
+        return OperatingSystem.IsMacOS() && (modifiers & KeyModifiers.Meta) != 0 && parts.Count > 1
+            ? string.Concat(parts)
+            : string.Join('+', parts);
     }
 
-    public static KeyGesture ShowShortcutsGesture
+    public static bool TryCapture(KeyEventArgs args, out string canonicalGesture)
     {
-        get
+        ArgumentNullException.ThrowIfNull(args);
+        if (IsBareModifier(args.Key))
         {
-            return new(Key.OemQuestion, PrimaryModifier);
+            canonicalGesture = "";
+            return false;
         }
+
+        var modifiers = NormalizeModifiers(args.KeyModifiers);
+        canonicalGesture = FormatCanonical(args.Key, modifiers);
+        return !string.IsNullOrWhiteSpace(canonicalGesture);
     }
 
-    public static KeyGesture ExitApplicationGesture
+    public static bool TryParseGesture(string? canonicalGesture, out Key key, out KeyModifiers modifiers)
     {
-        get
+        key = Key.None;
+        modifiers = KeyModifiers.None;
+        if (string.IsNullOrWhiteSpace(canonicalGesture))
         {
-            return new(Key.Q, PrimaryModifier);
+            return false;
         }
+
+        var tokens = canonicalGesture.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length == 0)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < tokens.Length - 1; i++)
+        {
+            switch (tokens[i].ToUpperInvariant())
+            {
+                case "CTRL":
+                case "CONTROL":
+                    modifiers |= KeyModifiers.Control;
+                    break;
+
+                case "SHIFT":
+                    modifiers |= KeyModifiers.Shift;
+                    break;
+
+                case "ALT":
+                    modifiers |= KeyModifiers.Alt;
+                    break;
+
+                case "META":
+                case "CMD":
+                case "COMMAND":
+                case "WIN":
+                    modifiers |= KeyModifiers.Meta;
+                    break;
+
+                default:
+                    return false;
+            }
+        }
+
+        return Enum.TryParse(tokens[^1], ignoreCase: true, out key) && key != Key.None && !IsBareModifier(key);
     }
 
-    public static string FormatTooltip(string label, string shortcut)
+    public static DesktopShortcutId? FindConflict(
+        DesktopShortcutId targetId,
+        string canonicalGesture,
+        IReadOnlyDictionary<string, string>? overrides)
     {
-        return $"{label} ({shortcut})";
+        if (string.IsNullOrWhiteSpace(canonicalGesture) || !TryParseGesture(canonicalGesture, out var key, out var modifiers))
+        {
+            return null;
+        }
+
+        foreach (var definition in _definitions)
+        {
+            if (definition.Id == targetId)
+            {
+                continue;
+            }
+
+            var existing = GetEffectiveGesture(definition.Id, overrides);
+            if (TryParseGesture(existing, out var existingKey, out var existingModifiers)
+                && existingKey == key
+                && existingModifiers == modifiers)
+            {
+                return definition.Id;
+            }
+        }
+
+        return null;
     }
 
-    public static IReadOnlyList<DesktopShortcutGroup> BuildGroups()
+    public static IReadOnlyList<DesktopShortcutGroup> BuildGroups(
+        IReadOnlyDictionary<string, string>? overrides,
+        DesktopShortcutId? recordingId = null)
     {
-        var primary = PrimaryKeyLabel;
-        var closeWindowKeys = OperatingSystem.IsMacOS()
-            ? (IReadOnlyList<string>)["⌘W",]
-            : ["Alt+F4", "Ctrl+W",];
-        var backKeys = OperatingSystem.IsMacOS()
-            ? (IReadOnlyList<string>)["⌘[", "⌘Z",]
-            : ["Alt+←", "Ctrl+Z",];
-        var forwardKeys = OperatingSystem.IsMacOS()
-            ? (IReadOnlyList<string>)["⌘]", "⇧⌘Z",]
-            : ["Alt+→", "Ctrl+Y",];
-
         return
         [
             new(Localization.Shortcuts.NavigationGroup,
             [
-                new(Localization.Shortcuts.NavigateBack, backKeys),
-                new(Localization.Shortcuts.NavigateForward, forwardKeys),
-                new(Localization.Shortcuts.SearchNavigation, [$"{primary}+K",]),
-                new(Localization.Shortcuts.RefreshScope, ["F5", $"{primary}+R",]),
+                BuildItem(DesktopShortcutId.NavigateBack, overrides, recordingId),
+                BuildItem(DesktopShortcutId.NavigateForward, overrides, recordingId),
+                BuildItem(DesktopShortcutId.SearchNavigation, overrides, recordingId),
+                BuildItem(DesktopShortcutId.RefreshScope, overrides, recordingId),
             ]),
             new(Localization.Shortcuts.PanelsGroup,
             [
-                new(Localization.Shortcuts.ToggleNavigation, [$"{primary}+B",]),
-                new(Localization.Shortcuts.ToggleChat, [$"{primary}+J",]),
-                new(Localization.Shortcuts.SendChat, [SendChatDisplay,]),
-                new(Localization.Shortcuts.OpenSettings, [$"{primary}+,",]),
-                new(Localization.Shortcuts.ShowShortcuts, [$"{primary}+/", "F1",]),
+                BuildItem(DesktopShortcutId.ToggleNavigation, overrides, recordingId),
+                BuildItem(DesktopShortcutId.ToggleChat, overrides, recordingId),
+                BuildItem(DesktopShortcutId.SendChat, overrides, recordingId),
+                BuildItem(DesktopShortcutId.OpenSettings, overrides, recordingId),
+                BuildItem(DesktopShortcutId.ShowShortcuts, overrides, recordingId),
             ]),
             new(Localization.Shortcuts.WindowGroup,
             [
-                new(Localization.Shortcuts.CloseWindow, closeWindowKeys),
-                new(Localization.Shortcuts.ExitApplication, [$"{primary}+Q",]),
-                new(Localization.Shortcuts.DismissOverlay, ["Esc",]),
+                BuildItem(DesktopShortcutId.CloseWindow, overrides, recordingId),
+                BuildItem(DesktopShortcutId.ExitApplication, overrides, recordingId),
+                BuildItem(DesktopShortcutId.DismissOverlay, overrides, recordingId),
             ]),
         ];
     }
@@ -154,153 +300,110 @@ internal static class DesktopShortcuts
         KeyEventArgs args,
         bool isTextInput,
         bool isChatPromptInput,
+        IReadOnlyDictionary<string, string>? overrides,
         DesktopShortcutActions actions)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(actions);
 
-        var primary = PrimaryModifier;
-        var modifiers = args.KeyModifiers;
-        var hasPrimary = (modifiers & primary) == primary;
-        var hasAlt = (modifiers & KeyModifiers.Alt) == KeyModifiers.Alt;
-        var hasShift = (modifiers & KeyModifiers.Shift) == KeyModifiers.Shift;
-        var hasExtraOnPrimary = (modifiers & ~primary) != KeyModifiers.None;
-
-        if (args.Key == Key.F4 && modifiers == KeyModifiers.Alt)
+        if (IsBareModifier(args.Key))
         {
-            actions.CloseWindow();
-            args.Handled = true;
-            return true;
-        }
-
-        if (args.Key == Key.F5 && modifiers == KeyModifiers.None)
-        {
-            actions.RefreshScope();
-            args.Handled = true;
-            return true;
-        }
-
-        if (args.Key == Key.F1 && modifiers == KeyModifiers.None)
-        {
-            actions.ToggleShortcuts();
-            args.Handled = true;
-            return true;
-        }
-
-        if (args.Key == Key.Escape && modifiers == KeyModifiers.None)
-        {
-            if (actions.DismissOverlayOrDetail())
-            {
-                args.Handled = true;
-                return true;
-            }
-
             return false;
         }
 
-        if (args.Key == Key.BrowserBack && modifiers == KeyModifiers.None)
+        var key = args.Key;
+        var modifiers = NormalizeModifiers(args.KeyModifiers);
+
+        foreach (var definition in _definitions)
+        {
+            var effective = GetEffectiveGesture(definition.Id, overrides);
+            if (!TryParseGesture(effective, out var targetKey, out var targetModifiers)
+                || targetKey != key
+                || targetModifiers != modifiers)
+            {
+                continue;
+            }
+
+            if (definition.Id == DesktopShortcutId.SendChat && !isChatPromptInput)
+            {
+                continue;
+            }
+
+            if (isTextInput && ShouldPreserveTextEditing(key, modifiers))
+            {
+                continue;
+            }
+
+            if (!Dispatch(definition.Id, actions))
+            {
+                continue;
+            }
+
+            args.Handled = true;
+            return true;
+        }
+
+        return HandleSecondaryAliases(args, key, modifiers, isTextInput, overrides, actions);
+    }
+
+    private static bool HandleSecondaryAliases(
+        KeyEventArgs args,
+        Key key,
+        KeyModifiers modifiers,
+        bool isTextInput,
+        IReadOnlyDictionary<string, string>? overrides,
+        DesktopShortcutActions actions)
+    {
+        var primary = PrimaryModifier;
+
+        if (key == Key.BrowserBack && modifiers == KeyModifiers.None
+            && !string.IsNullOrWhiteSpace(GetEffectiveGesture(DesktopShortcutId.NavigateBack, overrides)))
         {
             actions.NavigateBack();
             args.Handled = true;
             return true;
         }
 
-        if (args.Key == Key.BrowserForward && modifiers == KeyModifiers.None)
+        if (key == Key.BrowserForward && modifiers == KeyModifiers.None
+            && !string.IsNullOrWhiteSpace(GetEffectiveGesture(DesktopShortcutId.NavigateForward, overrides)))
         {
             actions.NavigateForward();
             args.Handled = true;
             return true;
         }
 
-        if (hasAlt && !hasPrimary && !hasShift)
+        if (key == Key.F1 && modifiers == KeyModifiers.None
+            && !string.IsNullOrWhiteSpace(GetEffectiveGesture(DesktopShortcutId.ShowShortcuts, overrides)))
         {
-            if (args.Key == Key.Left)
-            {
-                actions.NavigateBack();
-                args.Handled = true;
-                return true;
-            }
-
-            if (args.Key == Key.Right)
-            {
-                actions.NavigateForward();
-                args.Handled = true;
-                return true;
-            }
+            actions.ToggleShortcuts();
+            args.Handled = true;
+            return true;
         }
 
-        if (hasPrimary && !hasExtraOnPrimary)
+        if (!OperatingSystem.IsMacOS() && key == Key.W && modifiers == primary
+            && !string.IsNullOrWhiteSpace(GetEffectiveGesture(DesktopShortcutId.CloseWindow, overrides)))
         {
-            switch (args.Key)
-            {
-                case Key.B:
-                    actions.ToggleNavigation();
-                    args.Handled = true;
-                    return true;
-
-                case Key.J:
-                    actions.ToggleChat();
-                    args.Handled = true;
-                    return true;
-
-                case Key.K:
-                    actions.SearchNavigation();
-                    args.Handled = true;
-                    return true;
-
-                case Key.R:
-                    actions.RefreshScope();
-                    args.Handled = true;
-                    return true;
-
-                case Key.OemComma:
-                    actions.OpenSettings();
-                    args.Handled = true;
-                    return true;
-
-                case Key.OemQuestion:
-                    actions.ToggleShortcuts();
-                    args.Handled = true;
-                    return true;
-
-                case Key.W:
-                    actions.CloseWindow();
-                    args.Handled = true;
-                    return true;
-
-                case Key.Q:
-                    actions.ExitApplication();
-                    args.Handled = true;
-                    return true;
-
-                case Key.OemOpenBrackets when OperatingSystem.IsMacOS():
-                    actions.NavigateBack();
-                    args.Handled = true;
-                    return true;
-
-                case Key.OemCloseBrackets when OperatingSystem.IsMacOS():
-                    actions.NavigateForward();
-                    args.Handled = true;
-                    return true;
-
-                case Key.Enter when isChatPromptInput:
-                    actions.SendChat();
-                    args.Handled = true;
-                    return true;
-
-                case Key.Z when !isTextInput:
-                    actions.NavigateBack();
-                    args.Handled = true;
-                    return true;
-
-                case Key.Y when !isTextInput:
-                    actions.NavigateForward();
-                    args.Handled = true;
-                    return true;
-            }
+            actions.CloseWindow();
+            args.Handled = true;
+            return true;
         }
 
-        if (!hasPrimary || !hasShift || hasAlt || args.Key != Key.Z || isTextInput)
+        if (isTextInput)
+        {
+            return false;
+        }
+
+        if (key == Key.Z && modifiers == primary
+            && !string.IsNullOrWhiteSpace(GetEffectiveGesture(DesktopShortcutId.NavigateBack, overrides)))
+        {
+            actions.NavigateBack();
+            args.Handled = true;
+            return true;
+        }
+
+        var isForwardAlias = (key == Key.Y && modifiers == primary)
+            || (key == Key.Z && modifiers == (primary | KeyModifiers.Shift));
+        if (!isForwardAlias || string.IsNullOrWhiteSpace(GetEffectiveGesture(DesktopShortcutId.NavigateForward, overrides)))
         {
             return false;
         }
@@ -309,4 +412,176 @@ internal static class DesktopShortcuts
         args.Handled = true;
         return true;
     }
+
+    private static bool Dispatch(DesktopShortcutId id, DesktopShortcutActions actions)
+    {
+        switch (id)
+        {
+            case DesktopShortcutId.NavigateBack:
+                actions.NavigateBack();
+                return true;
+
+            case DesktopShortcutId.NavigateForward:
+                actions.NavigateForward();
+                return true;
+
+            case DesktopShortcutId.SearchNavigation:
+                actions.SearchNavigation();
+                return true;
+
+            case DesktopShortcutId.RefreshScope:
+                actions.RefreshScope();
+                return true;
+
+            case DesktopShortcutId.ToggleNavigation:
+                actions.ToggleNavigation();
+                return true;
+
+            case DesktopShortcutId.ToggleChat:
+                actions.ToggleChat();
+                return true;
+
+            case DesktopShortcutId.SendChat:
+                actions.SendChat();
+                return true;
+
+            case DesktopShortcutId.OpenSettings:
+                actions.OpenSettings();
+                return true;
+
+            case DesktopShortcutId.ShowShortcuts:
+                actions.ToggleShortcuts();
+                return true;
+
+            case DesktopShortcutId.CloseWindow:
+                actions.CloseWindow();
+                return true;
+
+            case DesktopShortcutId.ExitApplication:
+                actions.ExitApplication();
+                return true;
+
+            case DesktopShortcutId.DismissOverlay:
+                return actions.DismissOverlayOrDetail();
+
+            default:
+                return false;
+        }
+    }
+
+    private static DesktopShortcutItem BuildItem(
+        DesktopShortcutId id,
+        IReadOnlyDictionary<string, string>? overrides,
+        DesktopShortcutId? recordingId)
+    {
+        var definition = FindDefinition(id);
+        var defaultGesture = definition.DefaultGesture();
+        var effectiveGesture = GetEffectiveGesture(id, overrides);
+        var isRecording = recordingId == id;
+        var isCustomized = overrides?.ContainsKey(definition.Key) == true
+            && !string.Equals(effectiveGesture, defaultGesture, StringComparison.Ordinal);
+        var isAssigned = !string.IsNullOrWhiteSpace(effectiveGesture);
+        var display = isRecording
+            ? Localization.Shortcuts.PressKeys
+            : FormatForDisplay(effectiveGesture);
+        return new(id, definition.Label(), display, isAssigned, isCustomized, isRecording);
+    }
+
+    private static DesktopShortcutDefinition FindDefinition(DesktopShortcutId id)
+    {
+        foreach (var definition in _definitions)
+        {
+            if (definition.Id == id)
+            {
+                return definition;
+            }
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(id));
+    }
+
+    private static bool ShouldPreserveTextEditing(Key key, KeyModifiers modifiers)
+    {
+        if (modifiers == KeyModifiers.None || modifiers == KeyModifiers.Shift)
+        {
+            return key is not (Key.Escape or Key.F1 or Key.F2 or Key.F3 or Key.F4 or Key.F5 or Key.F6
+                or Key.F7 or Key.F8 or Key.F9 or Key.F10 or Key.F11 or Key.F12);
+        }
+
+        var primary = PrimaryModifier;
+        return (modifiers == primary && key is Key.A or Key.C or Key.V or Key.X or Key.Z or Key.Y)
+            || (modifiers == (primary | KeyModifiers.Shift) && key == Key.Z);
+    }
+
+    private static bool IsBareModifier(Key key)
+    {
+        return key is Key.None
+            or Key.LeftCtrl or Key.RightCtrl
+            or Key.LeftAlt or Key.RightAlt
+            or Key.LeftShift or Key.RightShift
+            or Key.LWin or Key.RWin;
+    }
+
+    private static KeyModifiers NormalizeModifiers(KeyModifiers modifiers)
+    {
+        return modifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Alt | KeyModifiers.Meta);
+    }
+
+    private static string FormatCanonical(Key key, KeyModifiers modifiers)
+    {
+        var parts = new List<string>(5);
+        if ((modifiers & KeyModifiers.Control) != 0)
+        {
+            parts.Add("Ctrl");
+        }
+
+        if ((modifiers & KeyModifiers.Shift) != 0)
+        {
+            parts.Add("Shift");
+        }
+
+        if ((modifiers & KeyModifiers.Alt) != 0)
+        {
+            parts.Add("Alt");
+        }
+
+        if ((modifiers & KeyModifiers.Meta) != 0)
+        {
+            parts.Add("Meta");
+        }
+
+        parts.Add(key.ToString());
+        return string.Join('+', parts);
+    }
+
+    private static string FormatKeyName(Key key)
+    {
+        return key switch
+        {
+            Key.Left => "←",
+            Key.Right => "→",
+            Key.Up => "↑",
+            Key.Down => "↓",
+            Key.Escape => "Esc",
+            Key.Enter => OperatingSystem.IsMacOS() ? "↵" : "Enter",
+            Key.OemComma => ",",
+            Key.OemPeriod => ".",
+            Key.OemQuestion => "/",
+            Key.OemOpenBrackets => "[",
+            Key.OemCloseBrackets => "]",
+            Key.OemMinus => "-",
+            Key.OemPlus => "+",
+            Key.Space => "Space",
+            Key.Back => "Backspace",
+            >= Key.D0 and <= Key.D9 => (key - Key.D0).ToString(CultureInfo.InvariantCulture),
+            _ => key.ToString(),
+        };
+    }
+
+    private sealed record DesktopShortcutDefinition(
+        DesktopShortcutId Id,
+        string Key,
+        Func<string> Label,
+        Func<string> DefaultGesture,
+        bool AllowInsideTextInput);
 }

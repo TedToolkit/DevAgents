@@ -26,10 +26,20 @@ internal sealed class DesktopPreferenceStoreTests
 
             foreach (var closeToTray in new[] { false, true, })
             {
-                var preference = new DesktopPreference(closeToTray);
+                var preference = new DesktopPreference(
+                    closeToTray,
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["toggleNavigation"] = "Ctrl+Shift+B",
+                        ["navigateBack"] = "",
+                    });
                 store.Write(preference);
                 await Assert.That(new DesktopPreferenceStore(new DesktopPreferenceStoreOptions(path)).Read()).IsEqualTo(preference);
             }
+
+            store.Write(new DesktopPreference(true, new Dictionary<string, string>(StringComparer.Ordinal)));
+            var emptyOverrides = new DesktopPreferenceStore(new DesktopPreferenceStoreOptions(path)).Read();
+            await Assert.That(emptyOverrides.ShortcutOverrides).IsNull();
 
             await Assert.That(Directory.GetFiles(root).Length).IsEqualTo(1);
         }
@@ -46,6 +56,8 @@ internal sealed class DesktopPreferenceStoreTests
     [Arguments("{")]
     [Arguments("{}")]
     [Arguments("{\"closeToTray\":\"yes\"}")]
+    [Arguments("{\"closeToTray\":true,\"shortcutOverrides\":[]}")]
+    [Arguments("{\"closeToTray\":true,\"shortcutOverrides\":{\"toggleNavigation\":123}}")]
     [Arguments("{\"closeToTray\":true,\"extra\":1}")]
     public async Task InvalidPreferencesAreRejectedAsync(string content)
     {

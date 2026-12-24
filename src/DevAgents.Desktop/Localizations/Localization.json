@@ -585,6 +585,13 @@
     "CloseWindow": "Close window / hide to tray",
     "ExitApplication": "Exit DevAgents",
     "DismissOverlay": "Close dialog / back to list",
-    "PageHistoryNote": "Ctrl+Z / Ctrl+Y navigate page history outside text inputs."
+    "PageHistoryNote": "Ctrl+Z / Ctrl+Y navigate page history outside text inputs.",
+    "ResetDefault": "Reset to default",
+    "Tab": "Shortcuts",
+    "RecordingHint": "Press a key combination, Backspace to unassign, or Esc to cancel.",
+    "PressKeys": "Press keys…",
+    "ConflictMessage": "{{shortcut}} is already assigned to {{action}}.",
+    "ResetAll": "Reset all defaults",
+    "Unassigned": "Unassigned"
   }
 }

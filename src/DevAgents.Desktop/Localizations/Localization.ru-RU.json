@@ -585,6 +585,13 @@
     "CloseWindow": "Закрыть окно / скрыть в трей",
     "ExitApplication": "Выйти из DevAgents",
     "DismissOverlay": "Закрыть окно / к списку",
-    "PageHistoryNote": "Вне текстовых полей Ctrl+Z / Ctrl+Y переключают историю страниц."
+    "PageHistoryNote": "Вне текстовых полей Ctrl+Z / Ctrl+Y переключают историю страниц.",
+    "ResetDefault": "Сбросить по умолчанию",
+    "Tab": "Сочетания",
+    "RecordingHint": "Нажмите комбинацию клавиш, Backspace для очистки или Esc для отмены.",
+    "PressKeys": "Нажмите клавиши…",
+    "ConflictMessage": "{{shortcut}} уже назначено для {{action}}.",
+    "ResetAll": "Сбросить все",
+    "Unassigned": "Не назначено"
   }
 }

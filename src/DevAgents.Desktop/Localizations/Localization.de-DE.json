@@ -585,6 +585,13 @@
     "CloseWindow": "Fenster schließen / in Infobereich",
     "ExitApplication": "DevAgents beenden",
     "DismissOverlay": "Dialog schließen / zur Liste",
-    "PageHistoryNote": "Außerhalb von Textfeldern steuern Strg+Z / Strg+Y den Seitenverlauf."
+    "PageHistoryNote": "Außerhalb von Textfeldern steuern Strg+Z / Strg+Y den Seitenverlauf.",
+    "ResetDefault": "Auf Standard zurücksetzen",
+    "Tab": "Tastenkürzel",
+    "RecordingHint": "Tastenkombination drücken, Rücktaste zum Löschen oder Esc zum Abbrechen.",
+    "PressKeys": "Tasten drücken…",
+    "ConflictMessage": "{{shortcut}} ist bereits {{action}} zugewiesen.",
+    "ResetAll": "Alle zurücksetzen",
+    "Unassigned": "Nicht zugewiesen"
   }
 }

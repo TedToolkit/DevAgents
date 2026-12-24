@@ -31,8 +31,25 @@ public sealed class DesktopPreferenceStore(DesktopPreferenceStoreOptions options
                 throw new JsonException("The desktop preference is incomplete.");
             }
 
-            return root.Deserialize(DesktopPreferenceJsonContext.Default.DesktopPreference)
+            if (root.TryGetProperty("shortcutOverrides", out var overrides) && overrides.ValueKind != JsonValueKind.Null)
+            {
+                if (overrides.ValueKind != JsonValueKind.Object)
+                {
+                    throw new JsonException("Shortcut overrides must be a JSON object.");
+                }
+
+                foreach (var property in overrides.EnumerateObject())
+                {
+                    if (property.Value.ValueKind != JsonValueKind.String)
+                    {
+                        throw new JsonException("Shortcut override values must be strings.");
+                    }
+                }
+            }
+
+            var preference = root.Deserialize(DesktopPreferenceJsonContext.Default.DesktopPreference)
                 ?? throw new JsonException("Desktop preference is empty.");
+            return Normalize(preference);
         }
         catch (FileNotFoundException)
         {
@@ -47,6 +64,7 @@ public sealed class DesktopPreferenceStore(DesktopPreferenceStoreOptions options
     public void Write(DesktopPreference preference)
     {
         ArgumentNullException.ThrowIfNull(preference);
+        var normalized = Normalize(preference);
         var destination = Path.GetFullPath(options.Path);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -54,7 +72,7 @@ public sealed class DesktopPreferenceStore(DesktopPreferenceStoreOptions options
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                JsonSerializer.Serialize(stream, preference, DesktopPreferenceJsonContext.Default.DesktopPreference);
+                JsonSerializer.Serialize(stream, normalized, DesktopPreferenceJsonContext.Default.DesktopPreference);
                 stream.Flush(true);
             }
 
@@ -64,5 +82,18 @@ public sealed class DesktopPreferenceStore(DesktopPreferenceStoreOptions options
         {
             File.Delete(temporary);
         }
+    }
+
+    private static DesktopPreference Normalize(DesktopPreference preference)
+    {
+        if (preference.ShortcutOverrides is not { Count: > 0, })
+        {
+            return preference with { ShortcutOverrides = null, };
+        }
+
+        return preference with
+        {
+            ShortcutOverrides = new Dictionary<string, string>(preference.ShortcutOverrides, StringComparer.Ordinal),
+        };
     }
 }

@@ -98,9 +98,11 @@
                     <MenuFlyout>
                         <MenuItem Header="{DynamicResource Loc.Menu.CloseWorkspace}" Command="{Binding Browser.CloseWorkspaceCommand}" IsEnabled="{Binding Browser.IsOpen}" />
                         <MenuItem Header="{DynamicResource Loc.Menu.Repository}" Command="{Binding OpenRepositoryCommand}" IsEnabled="{Binding Browser.IsViewingWorkspace}" />
-                        <MenuItem x:Name="ShortcutsMenuItem" Header="{DynamicResource Loc.Shortcuts.MenuItem}" Click="OpenShortcuts" />
+                        <MenuItem x:Name="ShortcutsMenuItem" Header="{DynamicResource Loc.Shortcuts.MenuItem}"
+                                  InputGesture="{Binding ShowShortcutsMenuGesture}" Click="OpenShortcuts" />
                         <Separator />
-                        <MenuItem x:Name="ExitMenuItem" Header="{DynamicResource Loc.Menu.Exit}" Click="ExitClicked" />
+                        <MenuItem x:Name="ExitMenuItem" Header="{DynamicResource Loc.Menu.Exit}"
+                                  InputGesture="{Binding ExitMenuGesture}" Click="ExitClicked" />
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
@@ -130,6 +132,22 @@
                                             <icons:MaterialIcon Kind="Magnify" Width="15" Height="15" Foreground="{DynamicResource PrototypeMutedTextBrush}"
                                                                 Margin="8,0,0,0" VerticalAlignment="Center" />
                                         </TextBox.InnerLeftContent>
+                                        <TextBox.InnerRightContent>
+                                            <Border Background="{DynamicResource PrototypeInsetBrush}"
+                                                    BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                                                    BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,6,0"
+                                                    VerticalAlignment="Center" IsHitTestVisible="False">
+                                                <Border.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="HasSearchShortcutHint" />
+                                                        <Binding Path="!IsKeyboardFocusWithin" ElementName="NavigationSearchBox" />
+                                                        <Binding Path="Browser.NavigationSearch" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+                                                    </MultiBinding>
+                                                </Border.IsVisible>
+                                                <TextBlock Text="{Binding SearchShortcutHint}" FontSize="10.5"
+                                                           Foreground="{DynamicResource PrototypeMutedTextBrush}" />
+                                            </Border>
+                                        </TextBox.InnerRightContent>
                                     </TextBox>
                                 <Button Grid.Column="1" x:Name="AddWorkspaceButton" Classes="breadcrumb" HorizontalAlignment="Right" Click="OpenFolderClicked"
                                         IsEnabled="{Binding !Browser.IsBusy}" ToolTip.Tip="{DynamicResource Loc.Welcome.AddWorkspace}" AutomationProperties.Name="{DynamicResource Loc.Welcome.AddWorkspace}">

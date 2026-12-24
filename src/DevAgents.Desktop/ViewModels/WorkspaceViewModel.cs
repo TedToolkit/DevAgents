@@ -117,6 +117,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             ApplyDesktopPreferenceState(_desktopPreferences.State);
         }
+        else
+        {
+            RefreshShortcutPresentation();
+        }
 
         ApplyState(runtime.State);
         if (_updates is not null)

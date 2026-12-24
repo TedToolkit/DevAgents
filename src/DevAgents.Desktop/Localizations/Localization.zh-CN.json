@@ -585,6 +585,13 @@
     "CloseWindow": "关闭窗口 / 隐藏到托盘",
     "ExitApplication": "退出 DevAgents",
     "DismissOverlay": "关闭弹窗 / 返回列表",
-    "PageHistoryNote": "在非文本输入框中，Ctrl+Z / Ctrl+Y 可直接撤销或重做页面导航。"
+    "PageHistoryNote": "在非文本输入框中，Ctrl+Z / Ctrl+Y 可直接撤销或重做页面导航。",
+    "ResetDefault": "恢复默认",
+    "Tab": "快捷键",
+    "RecordingHint": "请按下新的组合键，按 Backspace 清除绑定，按 Esc 取消。",
+    "PressKeys": "请按下快捷键…",
+    "ConflictMessage": "{{shortcut}} 已被 {{action}} 占用。",
+    "ResetAll": "全部恢复默认",
+    "Unassigned": "未设置"
   }
 }

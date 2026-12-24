@@ -54,8 +54,6 @@ internal sealed partial class MainWindow : SukiWindow
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
         NavigationTreeInput.Attach(NavigationTree, ShowNavigationActions);
         PopupCoordinator.Register(MainMenuButton.Flyout);
-        ShortcutsMenuItem.InputGesture = DesktopShortcuts.ShowShortcutsGesture;
-        ExitMenuItem.InputGesture = DesktopShortcuts.ExitApplicationGesture;
         DialogHost.Manager = _dialogs;
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel);
@@ -156,15 +154,19 @@ internal sealed partial class MainWindow : SukiWindow
 
     internal void ToggleShortcutsOverlay()
     {
-        if (_activeOverlay is KeyboardShortcutsView)
+        if (DataContext is not WorkspaceViewModel viewModel)
         {
+            return;
+        }
+
+        if (_activeOverlay is RuntimeSettingsView)
+        {
+            viewModel.CancelShortcutRecording();
             _dialogs.DismissDialog();
             return;
         }
 
-        var shortcuts = new KeyboardShortcutsView();
-        shortcuts.CloseRequested += (_, _) => _dialogs.DismissDialog();
-        ShowOverlay(shortcuts);
+        ShowSettings(viewModel, RuntimeSettingsSection.Shortcuts);
     }
 
     private void OnOpened(object? sender, EventArgs args)
@@ -546,7 +548,7 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs args)
     {
-        if (DataContext is not WorkspaceViewModel viewModel)
+        if (DataContext is not WorkspaceViewModel viewModel || viewModel.IsRecordingShortcut)
         {
             return;
         }
@@ -623,7 +625,7 @@ internal sealed partial class MainWindow : SukiWindow
                 return true;
             });
 
-        DesktopShortcuts.HandleKeyDown(args, isTextInput, isChatPromptInput, actions);
+        DesktopShortcuts.HandleKeyDown(args, isTextInput, isChatPromptInput, viewModel.ShortcutOverrides, actions);
     }
 
     private void OnWindowPointerPressed(object? sender, PointerPressedEventArgs args)

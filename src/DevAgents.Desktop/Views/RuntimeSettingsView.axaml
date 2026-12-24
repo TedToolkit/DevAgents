@@ -64,6 +64,12 @@
                                 <TextBlock Text="{DynamicResource Loc.Settings.GeneralTab}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="ShortcutsNavButton" Classes="settingsNav" Click="ShortcutsNavClicked">
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <icons:MaterialIcon Kind="KeyboardOutline" Width="17" Height="17" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Shortcuts.Tab}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="AiNavButton" Classes="settingsNav" Click="AiNavClicked">
                             <StackPanel Orientation="Horizontal" Spacing="9">
                                 <icons:MaterialIcon Kind="Creation" Width="17" Height="17" VerticalAlignment="Center" />
@@ -279,6 +285,75 @@
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
+                        </StackPanel>
+
+                        <!-- Shortcuts -->
+                        <StackPanel x:Name="ShortcutsPanel" Spacing="14" IsVisible="False">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource Loc.Shortcuts.RecordingHint}" Classes="muted" TextWrapping="Wrap"
+                                               IsVisible="{Binding IsRecordingShortcut}" />
+                                    <TextBlock Text="{DynamicResource Loc.Shortcuts.PageHistoryNote}" Classes="muted" TextWrapping="Wrap"
+                                               IsVisible="{Binding !IsRecordingShortcut}" />
+                                </StackPanel>
+                                <Button x:Name="ResetAllShortcutsButton" Grid.Column="1"
+                                        Command="{Binding ResetAllShortcutsCommand}"
+                                        IsEnabled="{Binding HasCustomShortcuts}"
+                                        VerticalAlignment="Center"
+                                        Content="{DynamicResource Loc.Shortcuts.ResetAll}" />
+                            </Grid>
+                            <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="6" Padding="10"
+                                    IsVisible="{Binding HasShortcutFeedback}">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                    <icons:MaterialIcon Kind="AlertCircleOutline" Width="17" Height="17"
+                                                        Foreground="{DynamicResource PrototypeNoticeBrush}" VerticalAlignment="Top" />
+                                    <TextBlock x:Name="ShortcutFeedbackText" Grid.Column="1" Text="{Binding ShortcutFeedback}"
+                                               TextWrapping="Wrap" Classes="muted" />
+                                </Grid>
+                            </Border>
+                            <ItemsControl x:Name="ShortcutGroupsList" ItemsSource="{Binding ShortcutGroups}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:DesktopShortcutGroup">
+                                        <StackPanel Spacing="6" Margin="0,0,0,14">
+                                            <TextBlock Text="{Binding Title}" Classes="section" FontSize="13" />
+                                            <Border Classes="panel" Padding="14,6">
+                                                <ItemsControl ItemsSource="{Binding Items}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="models:DesktopShortcutItem">
+                                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,5">
+                                                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center"
+                                                                           Foreground="{DynamicResource PrototypeDetailTextBrush}" />
+                                                                <Button Grid.Column="1"
+                                                                        Classes="breadcrumb"
+                                                                        Classes.active="{Binding IsRecording}"
+                                                                        Padding="10,4"
+                                                                        Command="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).BeginShortcutRecordingCommand}"
+                                                                        CommandParameter="{Binding Id}">
+                                                                    <Border Background="{DynamicResource PrototypeInsetBrush}"
+                                                                            BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                                                                            BorderThickness="1" CornerRadius="5" Padding="8,2">
+                                                                        <TextBlock Text="{Binding DisplayGesture}"
+                                                                                   FontSize="12" FontWeight="Medium"
+                                                                                   Foreground="{DynamicResource PrototypeHeadingBrush}" />
+                                                                    </Border>
+                                                                </Button>
+                                                                <Button Grid.Column="2" Classes="breadcrumb" Padding="5"
+                                                                        IsVisible="{Binding IsCustomized}"
+                                                                        ToolTip.Tip="{DynamicResource Loc.Shortcuts.ResetDefault}"
+                                                                        AutomationProperties.Name="{DynamicResource Loc.Shortcuts.ResetDefault}"
+                                                                        Command="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).ResetShortcutCommand}"
+                                                                        CommandParameter="{Binding Id}">
+                                                                    <icons:MaterialIcon Kind="Restore" Width="15" Height="15" />
+                                                                </Button>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </Border>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
 
                         <!-- AI (mirrors Connections layout) -->

@@ -7,4 +7,10 @@
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed record DesktopShortcutItem(string Label, IReadOnlyList<string> Keys);
+internal sealed record DesktopShortcutItem(
+    DesktopShortcutId Id,
+    string Label,
+    string DisplayGesture,
+    bool IsAssigned,
+    bool IsCustomized,
+    bool IsRecording);

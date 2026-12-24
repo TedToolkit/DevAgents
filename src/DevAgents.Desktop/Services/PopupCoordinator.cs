@@ -156,7 +156,7 @@ internal static class PopupCoordinator
         foreach (var popup in _openPopups)
         {
             if (ContainsPointer(popup.Child, topLevel, position)
-                || ContainsPointer(popup.PlacementTarget, topLevel, position))
+                || (KeepOnPlacementTarget(popup) && ContainsPointer(popup.PlacementTarget, topLevel, position)))
             {
                 AddAncestors(popup, keep);
             }
@@ -170,6 +170,13 @@ internal static class PopupCoordinator
 
         // Let the input event reach the underlying control before releasing a native popup host.
         Dispatcher.UIThread.Post(() => ClosePopups(dismiss), DispatcherPriority.Input);
+    }
+
+    private static bool KeepOnPlacementTarget(Popup popup)
+    {
+        return popup.Placement != PlacementMode.Pointer
+            && popup.Child is not ContextMenu
+            && popup.Parent is not ContextMenu;
     }
 
     private static bool ContainsPointer(Control? control, TopLevel root, in Point point)
@@ -200,7 +207,16 @@ internal static class PopupCoordinator
         for (var index = popups.Length - 1; index >= 0; index--)
         {
             var popup = popups[index];
-            if (popup.IsOpen)
+            if (!popup.IsOpen)
+            {
+                continue;
+            }
+
+            if (popup.Parent is ContextMenu contextMenu)
+            {
+                contextMenu.Close();
+            }
+            else
             {
                 popup.SetCurrentValue(Popup.IsOpenProperty, false);
             }
