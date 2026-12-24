@@ -49,7 +49,7 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
     {
         get
         {
-            return new ProjectObjectReference(ProjectObjectKind.Task, Id).ToString();
+            return DisplayReference;
         }
     }
 }

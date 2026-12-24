@@ -15,4 +15,5 @@ namespace DevAgents.Infrastructure.Tasks;
     RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(TaskProjectData))]
+[JsonSerializable(typeof(TaskProjectStore.PreviewDocument))]
 internal sealed partial class TaskProjectJsonContext : JsonSerializerContext;

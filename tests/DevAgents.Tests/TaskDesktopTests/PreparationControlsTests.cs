@@ -168,10 +168,9 @@ internal sealed class PreparationControlsTests
                 await Assert.That(model.IsEditingTaskDefinition).IsFalse();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var editor = detailPage.GetVisualDescendants().OfType<TaskDefinitionEditorView>().Single();
-                await Assert.That(editor.IsEffectivelyVisible).IsTrue();
-                await Assert.That(editor.IsEditable).IsTrue();
-                editor.GetVisualDescendants().OfType<TextBox>().First().Text = "Owner-confirmed task title";
+                await Assert.That(model.CanEditTaskDefinition).IsTrue();
+                detailPage.GetVisualDescendants().OfType<TextBox>().First(box => box.IsEffectivelyVisible)
+                    .Text = "Owner-confirmed task title";
                 await Assert.That(model.IsEditingTaskDefinition).IsTrue();
                 model.DefinitionEditor!.AddScopeCommand.Execute(null);
                 model.DefinitionEditor.Scope[^1].Text = "Cover the explicit owner requirement.";
@@ -194,10 +193,10 @@ internal sealed class PreparationControlsTests
                 await Assert.That(model.TaskDetailTab).IsEqualTo(0);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
-                editor.FindControl<ListBox>("DetailSections")!.SelectedIndex = 2;
+                detailTabs.SelectedIndex = 2;
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var criterionText = editor.GetVisualDescendants().OfType<TextBox>().Where(item => item.IsEffectivelyVisible)
+                var criterionText = detailPage.GetVisualDescendants().OfType<TextBox>().Where(item => item.IsEffectivelyVisible)
                     .Select(item => item.Text).ToArray();
                 await Assert.That(string.Join(" | ", criterionText)).Contains("Observable result");
                 await Assert.That(criterionText.Contains("Existing behavior stays intact")).IsTrue();

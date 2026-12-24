@@ -165,10 +165,12 @@ internal static class RepositoryLocalProjectStore
         RequireRelinkIdle(sourcePath);
         await using var sourceChat = ClaimHistory(ProjectStoragePaths.ConversationStateFile(sourcePath)).ConfigureAwait(false);
         await using var sourceTasks = ClaimHistory(ProjectStoragePaths.TaskStateFile(sourcePath)).ConfigureAwait(false);
+        await using var sourcePreviews = ClaimHistory(ProjectStoragePaths.TaskPreviewFile(sourcePath)).ConfigureAwait(false);
         await using var sourceIssues = ClaimHistory(Path.Combine(ProjectStoragePaths.SubdirectoryFor(sourcePath, "issues"), "state.json"))
             .ConfigureAwait(false);
         await using var destinationChat = ClaimHistory(ProjectStoragePaths.ConversationStateFile(destinationPath)).ConfigureAwait(false);
         await using var destinationTasks = ClaimHistory(ProjectStoragePaths.TaskStateFile(destinationPath)).ConfigureAwait(false);
+        await using var destinationPreviews = ClaimHistory(ProjectStoragePaths.TaskPreviewFile(destinationPath)).ConfigureAwait(false);
         await using var destinationIssues = ClaimHistory(
             Path.Combine(ProjectStoragePaths.SubdirectoryFor(destinationPath, "issues"), "state.json")).ConfigureAwait(false);
         if (current?.RelinkSource != sourcePath || current.Removed != true)
@@ -233,6 +235,8 @@ internal static class RepositoryLocalProjectStore
         RequireRelinkIdle(source);
         await CopyFileAsync(ProjectStoragePaths.TaskStateFile(source), ProjectStoragePaths.TaskStateFile(destination), cancellationToken)
             .ConfigureAwait(false);
+        await CopyFileAsync(ProjectStoragePaths.TaskPreviewFile(source), ProjectStoragePaths.TaskPreviewFile(destination),
+            cancellationToken).ConfigureAwait(false);
         await CopyFileAsync(ProjectStoragePaths.TaskStateFile(source) + ".v2", ProjectStoragePaths.TaskStateFile(destination) + ".v2",
             cancellationToken)
             .ConfigureAwait(false);

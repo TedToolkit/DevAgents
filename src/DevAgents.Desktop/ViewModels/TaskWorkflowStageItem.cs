@@ -45,6 +45,21 @@ internal sealed partial class TaskWorkflowStageItem(TaskWorkflowStage stage) : O
         }
     }
 
+    public string DisplayTitle
+    {
+        get
+        {
+            return Stage.Title switch
+            {
+                "Acceptance · Red" => "Acceptance test",
+                "Acceptance · Verify" => "Verify acceptance",
+                "Red · Regression test" => "Regression test",
+                "Green · Code" => "Implement",
+                _ => Stage.Title,
+            };
+        }
+    }
+
     public string State
     {
         get

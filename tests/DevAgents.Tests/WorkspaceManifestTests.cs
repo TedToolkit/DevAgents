@@ -282,6 +282,10 @@ internal sealed class WorkspaceManifestTests
                 .ConfigureAwait(false);
         }
 
+        var previews = new TaskPreviewStore(taskStore);
+        var sample = await previews.GenerateAsync(registration, [source,], false, fixture.Checkout, DateTimeOffset.UnixEpoch,
+            CancellationToken.None).ConfigureAwait(false);
+
         var originalEvidence = "{\"schemaVersion\":2}\r\n"u8.ToArray();
         var backupPath = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json.v2");
         await File.WriteAllBytesAsync(backupPath, originalEvidence, CancellationToken.None).ConfigureAwait(false);
@@ -316,6 +320,9 @@ internal sealed class WorkspaceManifestTests
         var restored = await taskStore.ReadAsync(current.ProjectStateId, identity, replacement, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(restored.Preparations.Single().Id).IsEqualTo(request.Id);
+        var restoredPreviews = await previews.ReadAsync(current.ProjectStateId, identity, replacement, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(restoredPreviews.Preparations.Single().Id).IsEqualTo(sample.Id);
         await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json"))).IsTrue();
         var copiedEvidence = await File.ReadAllBytesAsync(Path.Combine(replacement, ".devagents", "tasks", "state.json.v2"),
             CancellationToken.None).ConfigureAwait(false);

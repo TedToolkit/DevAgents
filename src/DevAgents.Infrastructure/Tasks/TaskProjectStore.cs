@@ -22,7 +22,7 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Infrastructure.Tasks;
 
 [Singleton<ITaskProjectStore>]
-public sealed class TaskProjectStore : ITaskProjectStore
+public sealed partial class TaskProjectStore : ITaskProjectStore
 {
     private readonly string _root;
 

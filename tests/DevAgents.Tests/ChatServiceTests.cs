@@ -45,8 +45,8 @@ internal sealed class ChatServiceTests
         var admitted = await fixture.Tasks.PrepareAsync(context.Project, [source.Reference,], false, CancellationToken.None)
             .ConfigureAwait(false);
         var initialRuns = fixture.Runtime.RunCalls;
-        var previews = new TaskPreviewStore();
-        var sampleService = new SampleTaskService(fixture.Workspace.Service, fixture.Tasks, fixture.TaskStore,
+        var previews = new TaskPreviewStore(fixture.TaskStore);
+        var sampleService = new SampleTaskService(fixture.Workspace.Service, fixture.Tasks,
             previews, TimeProvider.System);
         var sample = await sampleService.PrepareAsync(context.Project, [source.Reference,], false, CancellationToken.None)
             .ConfigureAwait(false);
@@ -68,13 +68,30 @@ internal sealed class ChatServiceTests
         await Assert.That(() => chat.SendAsync(preparationScope, "Sample guidance", ChatIntent.Discuss,
                 null, null, CancellationToken.None))
             .Throws<InvalidOperationException>();
-        await Assert.That((await fixture.Chat.ReadAsync(taskScope, CancellationToken.None).ConfigureAwait(false)).Messages).IsEmpty();
+        await Assert.That(() => fixture.Chat.ReadAsync(taskScope, CancellationToken.None)).Throws<InvalidOperationException>();
         await Assert.That((await fixture.Chat.ReadAsync(preparationScope, CancellationToken.None).ConfigureAwait(false)).Messages)
             .IsEmpty();
         await Assert.That(fixture.Runtime.RunCalls).IsEqualTo(initialRuns);
 
-        var aboveHighWater = previews.Generate(observation.Registration, [source,], false, 10050, TimeProvider.System.GetUtcNow());
-        await Assert.That(aboveHighWater.TaskIds.All(id => id > 10050)).IsTrue();
+        var anotherSample = await previews.GenerateAsync(observation.Registration, [source,], false, fixture.Workspace.Checkout,
+            TimeProvider.System.GetUtcNow(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(anotherSample.TaskIds.All(id => id < 0 && !sample.TaskIds.Contains(id))).IsTrue();
+
+        var previewFile = Path.Combine(fixture.Workspace.Checkout, ".devagents", "tasks", "preview.json");
+        await File.WriteAllTextAsync(previewFile, "{", CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => chat.SendAsync(preparationScope, "Stale sample scope", ChatIntent.Discuss,
+                null, null, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That((await chat.ReadAsync(preparationScope, CancellationToken.None).ConfigureAwait(false)).Messages).IsEmpty();
+        var admittedScope = context with { PreparationId = admitted.Id, };
+        await Assert.That((await chat.ReadAsync(admittedScope, CancellationToken.None).ConfigureAwait(false)).Messages).IsEmpty();
+        var admittedOnly = await sampleService.ReadAsync(context.Project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(admittedOnly.Tasks.Single().Task.Id).IsEqualTo(admitted.TaskIds.Single());
+        await Assert.That(() => sampleService.ControlAsync(context.Project, sampleId, TaskControlAction.Cancel, CancellationToken.None))
+            .Throws<System.Text.Json.JsonException>();
+        await sampleService.QueueAsync(context.Project, admitted.TaskIds.Single(), CancellationToken.None).ConfigureAwait(false);
+        var admittedAfter = await fixture.Tasks.ReadAsync(context.Project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(admittedAfter.Tasks.Single().Task.QueueOrder).IsNotNull();
     }
 
     [Test]

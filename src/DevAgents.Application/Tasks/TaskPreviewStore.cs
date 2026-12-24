@@ -11,45 +11,30 @@ using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Application.Tasks;
 
-/// <summary>Session-local illustrative Tasks for reviewing the Task contract and workflow presentation.</summary>
-public sealed class TaskPreviewStore
+/// <summary>Repository-local illustrative Tasks for reviewing the Task contract and workflow presentation.</summary>
+public sealed class TaskPreviewStore(ITaskProjectStore store)
 {
     internal const string SAMPLE_NOTICE = "Sample preview. No agent has executed or verified this Task.";
 
-    private readonly Dictionary<(Guid StateId, RepositoryIdentity Project), TaskProjectView> _projects = [];
-
-    private readonly object _gate = new();
-
-    internal TaskProjectView Read(in Guid stateId, RepositoryIdentity project)
+    internal Task<TaskProjectView> ReadAsync(in Guid stateId, RepositoryIdentity project, string checkout,
+        in CancellationToken cancellationToken)
     {
-        lock (_gate)
-        {
-            return _projects.GetValueOrDefault((stateId, project)) ?? new([], [], [], []);
-        }
+        return store.ReadPreviewAsync(stateId, project, checkout, cancellationToken);
     }
 
-    internal TaskProjectView ReadForDisplay(in Guid stateId, RepositoryIdentity project, int admittedHighWater)
+    internal async Task<TaskProjectView> ReadForDisplayAsync(Guid stateId, RepositoryIdentity project, string checkout,
+        int admittedHighWater, CancellationToken cancellationToken)
     {
-        lock (_gate)
+        var view = await ReadAsync(stateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        var number = admittedHighWater;
+        return view with
         {
-            var view = Read(stateId, project);
-            if (view.Tasks.Count == 0 || view.Tasks.All(item => item.Task.PreviewNumber > admittedHighWater))
-            {
-                return view;
-            }
-
-            var number = admittedHighWater;
-            view = view with
-            {
-                Tasks = view.Tasks.Select(item => item with { Task = item.Task with { PreviewNumber = ++number, }, }).ToArray(),
-            };
-            _projects[(stateId, project)] = view;
-            return view;
-        }
+            Tasks = view.Tasks.Select(item => item with { Task = item.Task with { PreviewNumber = ++number, }, }).ToArray(),
+        };
     }
 
-    internal TaskPreparation Generate(ProjectRegistration project, IReadOnlyList<ObservedIssue> sources, bool queue,
-        int admittedHighWater, in DateTimeOffset now)
+    internal Task<TaskPreparation> GenerateAsync(ProjectRegistration project, IReadOnlyList<ObservedIssue> sources, bool queue,
+        string checkout, in DateTimeOffset now, in CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(project.LastKnownDefaultBranch);
         if (sources.Count == 0)
@@ -57,13 +42,10 @@ public sealed class TaskPreviewStore
             throw new ArgumentException("Select at least one Issue to prepare.", nameof(sources));
         }
 
-        lock (_gate)
+        var timestamp = now;
+        return store.UpdatePreviewAsync(project.ProjectStateId, project.Identity, checkout, previous =>
         {
-            var previous = ReadForDisplay(project.ProjectStateId, project.Identity, admittedHighWater);
-            var nextId = Math.Max(checked(admittedHighWater + 10000),
-                previous.Tasks.Select(item => item.Task.Id).DefaultIfEmpty().Max());
-            var nextPreview = Math.Max(admittedHighWater,
-                previous.Tasks.Select(item => item.Task.PreviewNumber ?? 0).DefaultIfEmpty().Max());
+            var nextId = previous.Tasks.Select(item => item.Task.Id).DefaultIfEmpty().Min();
             var tasks = new List<TaskOverview>();
             var inventories = new List<RequirementInventory>();
             foreach (var source in sources.DistinctBy(item => item.Reference))
@@ -71,11 +53,11 @@ public sealed class TaskPreviewStore
                 var branch = IssueTargetBranch.Resolve(source.Issue, project.LastKnownDefaultBranch).Branch;
                 var count = sources.Count == 1 ? RandomNumberGenerator.GetInt32(2, 4) : RandomNumberGenerator.GetInt32(1, 3);
                 var examples = ChooseExamples(count);
-                var firstId = nextId + 1;
+                var firstId = checked(nextId - 1);
                 for (var index = 0; index < count; index++)
                 {
                     var example = examples[index];
-                    var id = ++nextId;
+                    var id = checked(--nextId);
                     var criteria = new TaskCriterion[]
                     {
                         new("AC-1", example.Outcome, example.Proof),
@@ -97,10 +79,9 @@ public sealed class TaskPreviewStore
                         [example.Constraint,],
                         criteria, branch, "Preview — target commit not inspected", [new(source.Reference, coverage),], prerequisites,
                         example.Deliverable);
-                    var task = new PreparedTask(id, [definition,], queue ? id : null,
-                        ControlHistory: queue ? [new(TaskControlAction.Start, now, 1),] : null,
-                        WorkflowRevisions: [Workflow(example, queue && index == 0 ? now : null),])
-                    { PreviewNumber = ++nextPreview, };
+                    var task = new PreparedTask(id, [definition,], queue ? -(long)id : null,
+                        ControlHistory: queue ? [new(TaskControlAction.Start, timestamp, 1),] : null,
+                        WorkflowRevisions: [Workflow(example, queue && index == 0 ? timestamp : null),]);
                     TaskWorkflowValidation.Validate(task);
                     tasks.Add(Overview(task));
                 }
@@ -111,27 +92,27 @@ public sealed class TaskPreviewStore
                 string.Join(", ", targets), queue, PreparationStatus.Prepared, [], tasks.Select(item => item.Task.Id).ToArray(), [],
                 "Locally generated examples for reviewing Task definitions and workflow stages.", SAMPLE_NOTICE, IsSample: true);
             var snapshots = previous.IssueSnapshots.Concat(sources).DistinctBy(item => item.Reference).ToArray();
-            _projects[(project.ProjectStateId, project.Identity)] = new(
-                [.. previous.Tasks, .. tasks,], [.. previous.Preparations, preparation,],
+            var next = new TaskProjectView([.. previous.Tasks, .. tasks,], [.. previous.Preparations, preparation,],
                 snapshots, MergeInventories(previous.Inventories, inventories));
-            return preparation;
-        }
+            return (next, preparation);
+        }, cancellationToken);
     }
 
-    internal bool TryControl(in Guid stateId, RepositoryIdentity project, int id, TaskControlAction action, in DateTimeOffset now)
+    internal Task<bool> TryControlAsync(in Guid stateId, RepositoryIdentity project, string checkout, int id, TaskControlAction action,
+        in DateTimeOffset now, in CancellationToken cancellationToken)
     {
-        lock (_gate)
+        var timestamp = now;
+        return store.UpdatePreviewAsync(stateId, project, checkout, view =>
         {
-            var view = Read(stateId, project);
             var current = view.Tasks.FirstOrDefault(item => item.Task.Id == id);
             if (current is null)
             {
-                return false;
+                return (view, false);
             }
 
             if (current.Task.LastControlAction == action)
             {
-                return true;
+                return (view, true);
             }
 
             var allowed = action switch
@@ -148,42 +129,42 @@ public sealed class TaskPreviewStore
 
             var task = current.Task with
             {
-                QueueOrder = action == TaskControlAction.Start ? current.Task.QueueOrder ?? id : current.Task.QueueOrder,
-                ControlHistory = [.. current.Task.ControlHistory ?? [], new(action, now, current.Task.Current.Revision),],
+                QueueOrder = action == TaskControlAction.Start ? current.Task.QueueOrder ?? -(long)id : current.Task.QueueOrder,
+                ControlHistory = [.. current.Task.ControlHistory ?? [], new(action, timestamp, current.Task.Current.Revision),],
             };
-            _projects[(stateId, project)] = view with
+            var next = view with
             {
                 Tasks = view.Tasks.Select(item => item.Task.Id == id ? Overview(task) : item).ToArray(),
             };
-            return true;
-        }
+            return (next, true);
+        }, cancellationToken);
     }
 
-    internal bool TryEdit(in Guid stateId, RepositoryIdentity project, int id, int expectedRevision, TaskDefinitionEdit edit)
+    internal Task<bool> TryEditAsync(in Guid stateId, RepositoryIdentity project, string checkout, int id, int expectedRevision,
+        TaskDefinitionEdit edit, in CancellationToken cancellationToken)
     {
-        lock (_gate)
+        return store.UpdatePreviewAsync(stateId, project, checkout, view =>
         {
-            var view = Read(stateId, project);
             var current = view.Tasks.FirstOrDefault(item => item.Task.Id == id);
             if (current is null)
             {
-                return false;
+                return (view, false);
             }
 
             var definition = TaskDefinitionEditing.Apply(current.Task, expectedRevision, edit);
             if (!TaskDefinitionEditing.HasChanges(current.Task.Current, definition))
             {
-                return true;
+                return (view, true);
             }
 
             var task = current.Task with { Revisions = [.. current.Task.Revisions, definition,], };
             TaskWorkflowValidation.Validate(task);
-            _projects[(stateId, project)] = view with
+            var next = view with
             {
                 Tasks = view.Tasks.Select(item => item.Task.Id == id ? Overview(task) : item).ToArray(),
             };
-            return true;
-        }
+            return (next, true);
+        }, cancellationToken);
     }
 
     internal static IReadOnlyList<RequirementInventory> MergeInventories(IReadOnlyList<RequirementInventory> first,

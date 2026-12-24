@@ -12,6 +12,9 @@
         <services:TaskPresentationConverter x:Key="TaskPresentation" />
     </UserControl.Resources>
     <UserControl.Styles>
+        <Style Selector="Border.workflowGroup.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
+        </Style>
         <Style Selector="Button.workflowCard">
             <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
@@ -52,11 +55,10 @@
                 <ItemsControl ItemsSource="{Binding WorkflowGroups}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:TaskWorkflowGroup">
-                            <Border Background="{DynamicResource PrototypeSubtleSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
-                                    BorderThickness="1" CornerRadius="8" Padding="9" Margin="0,0,0,8">
+                            <Border Classes="panel workflowGroup" Classes.selected="{Binding IsSelected}" Padding="8" Margin="0,0,0,8">
                                 <StackPanel Spacing="7">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                                        <Button Classes="workflowCard" Classes.selected="{Binding IsSelected}" HorizontalAlignment="Stretch"
+                                        <Button Classes="breadcrumb workflowGroupHeader" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                                 Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).SelectWorkflowGroupCommand}"
                                                 CommandParameter="{Binding .}">
                                             <StackPanel Spacing="3">
@@ -64,12 +66,12 @@
                                                 <TextBlock Text="{Binding DurationText}" Classes="muted" ToolTip.Tip="{DynamicResource Loc.Tasks.RecordedTime}" />
                                             </StackPanel>
                                         </Button>
-                                        <ToggleButton Grid.Column="1" Padding="5" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                        <ToggleButton Grid.Column="1" Padding="5" VerticalAlignment="Top" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
                                                       AutomationProperties.Name="{DynamicResource Loc.Tasks.ToggleWorkflowGroup}"
                                                       ToolTip.Tip="{DynamicResource Loc.Tasks.ToggleWorkflowGroup}">
                                             <Panel>
-                                                <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16" IsVisible="{Binding IsExpanded}" />
-                                                <icons:MaterialIcon Kind="ChevronRight" Width="16" Height="16" IsVisible="{Binding !IsExpanded}" />
+                                                <icons:MaterialIcon Kind="ChevronUp" Width="16" Height="16" IsVisible="{Binding IsExpanded}" />
+                                                <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16" IsVisible="{Binding !IsExpanded}" />
                                             </Panel>
                                         </ToggleButton>
                                     </Grid>
@@ -79,19 +81,26 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:TaskWorkflowStageItem">
-                                                <Button Classes="workflowCard" Classes.selected="{Binding IsSelected}" Width="158" MinHeight="76"
+                                                <Button Classes="workflowCard" Classes.selected="{Binding IsSelected}" Width="158" MinHeight="61"
+                                                        AutomationProperties.Name="{Binding Stage.Title}"
                                                         Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).SelectWorkflowStageCommand}"
                                                         CommandParameter="{Binding .}">
+                                                    <ToolTip.Tip>
+                                                        <StackPanel MaxWidth="280" Spacing="4">
+                                                            <TextBlock Text="{Binding Stage.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding State}" Foreground="{Binding Brush}" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding Latest.Summary}" TextWrapping="Wrap" IsVisible="{Binding HasAttempts}" />
+                                                        </StackPanel>
+                                                    </ToolTip.Tip>
                                                     <StackPanel Spacing="5">
                                                         <Grid ColumnDefinitions="17,*" ColumnSpacing="5">
                                                             <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding KindBrush}" Width="16" Height="16" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding Stage.Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" TextWrapping="Wrap" FontWeight="SemiBold" />
                                                         </Grid>
-                                                        <TextBlock Text="{Binding State}" Foreground="{Binding Brush}" FontSize="12" TextWrapping="Wrap" />
-                                                        <TextBlock Text="{Binding DurationText}" Classes="muted" ToolTip.Tip="{DynamicResource Loc.Tasks.RecordedTime}" />
-                                                        <TextBlock Text="{Binding Latest.Actor}" Classes="muted" IsVisible="{Binding HasAttempts}" />
-                                                        <TextBlock Text="{Binding Latest.Summary}" FontSize="11" TextWrapping="Wrap" MaxLines="2"
-                                                                   TextTrimming="CharacterEllipsis" IsVisible="{Binding HasAttempts}" />
+                                                        <WrapPanel ItemSpacing="6" LineSpacing="2">
+                                                            <TextBlock Text="{Binding State}" Foreground="{Binding Brush}" FontSize="12" />
+                                                            <TextBlock Text="{Binding DurationText}" Classes="muted" FontSize="12" />
+                                                        </WrapPanel>
                                                     </StackPanel>
                                                 </Button>
                                             </DataTemplate>

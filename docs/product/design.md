@@ -182,6 +182,8 @@ A Task always has an explicit target branch, independently of its isolated candi
 Each accepted Task revision is retained with every linked source Issue Definition and native revision, its acceptance coverage and governing context. Non-material native metadata updates synchronize automatically. Material Issue content changes, Issue Definition changes, closure while queued or active suspend affected subsequent operations. An agent assesses impact and the owner chooses replan, continue or cancel. Definition revisions preserve prior execution evidence and explicitly reconcile material source changes. Native Issue edits follow their own publication authority.
 ### Status and task assignment
 
+See [Task status in DevAgents](task-status.md) for the controls and transitions available in the current desktop build.
+
 The maintainer confirmed a single user-facing task lifecycle on 2026-12-18. Tasks enter the queue with a validated Task Definition; a prepared task may remain in Backlog when explicitly deferred by the owner. An available agent takes a queued task when its required inputs, prerequisites and project policy permit execution. A task has one execution status. Queue, Pause, Resume, Retry, and Cancel are ordinary task actions.
 
 Explicit selection of fresh, open Issues authorizes preparation and queue admission. Task assignment occurs after validation and satisfaction of required prerequisites. Issue metadata and task status do not grant repository mutation permissions. The project capability policy governs operations available to assigned agents. Changes to issue metadata or content from collaborators are observed and reconciled with current task state.

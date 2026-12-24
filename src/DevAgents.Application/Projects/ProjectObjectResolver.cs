@@ -139,7 +139,7 @@ public sealed class ProjectObjectResolver(IWorkspaceService workspaces, ITaskSer
             ?? view.Tasks.SingleOrDefault(item => item.IsSample && item.Task.PreviewNumber == reference.Number)
             ?? throw UnknownReference();
         return new(project.Identity, project.ProjectStateId, project.LastKnownFullName,
-            new(ProjectObjectKind.Task, task.Task.Id), task.Task.Current.Title);
+            reference, task.Task.Current.Title, PreviewTaskId: task.IsSample ? task.Task.Id : null);
     }
 
     private async Task<ProjectObjectResolution> ResolveReviewAsync(ProjectRegistration project, ProjectObjectReference reference,

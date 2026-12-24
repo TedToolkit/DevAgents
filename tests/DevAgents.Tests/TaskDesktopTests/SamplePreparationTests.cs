@@ -33,7 +33,7 @@ internal sealed class SamplePreparationTests
     [Test]
     public async Task PrepareShowsSampleTasksWithoutAgentOrBranchVerificationAsync()
     {
-        var previews = new TaskPreviewStore();
+        var previews = new TaskPreviewStore(new TaskProjectStore());
         using var fixture = new WorkspaceFixture(taskPreviews: previews);
         fixture.Issues = [fixture.Issues.Single() with { Body = "Target branch: preview-missing", },];
         fixture.UnavailableBranch = "preview-missing";
@@ -42,7 +42,7 @@ internal sealed class SamplePreparationTests
         var runtimeFixture = new RuntimeFixture();
         using var runtime = runtimeFixture.CreateService();
         var admitted = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
-        var service = new SampleTaskService(fixture.Service, admitted, store, previews, TimeProvider.System);
+        var service = new SampleTaskService(fixture.Service, admitted, previews, TimeProvider.System);
 
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
@@ -71,7 +71,7 @@ internal sealed class SamplePreparationTests
                     runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
                 var resolver = new ProjectObjectResolver(fixture.Service, service, managed);
                 var resolved = await resolver.ResolveAsync("&1", project, cancellation.Token).ConfigureAwait(true);
-                await Assert.That(resolved.Reference.Number).IsEqualTo(first.Task.Id);
+                await Assert.That(resolved.PreviewTaskId).IsEqualTo(first.Task.Id);
                 await Assert.That(TaskStatusPresentation.Resolve(first)).IsEqualTo(TaskDisplayStatus.Backlog);
                 var definition = first.Task.Current;
                 await Assert.That(definition.TargetBranch).IsEqualTo("preview-missing");
@@ -129,23 +129,26 @@ internal sealed class SamplePreparationTests
                 await Assert.That(model.IsTaskDetailOpen).IsTrue();
                 await Assert.That(model.TaskDetailTab).IsEqualTo(0);
                 var tab = browser.GetVisualDescendants().OfType<TabControl>().Single(item => item.Name == "TaskDetailTabs");
-                await Assert.That(((TabItem)tab.Items[0]!).Header).IsEqualTo(Localization.Tasks.Details);
+                await Assert.That(((TabItem)tab.Items[0]!).Header).IsEqualTo(Localization.Tasks.Overview);
                 await Assert.That(model.TaskDetailSources.Single().Snapshot!.Issue.Title).IsEqualTo("Work");
                 await Assert.That(model.TaskDetailAcceptance.All(item => item.Sources.Count > 0)).IsTrue();
                 await Assert.That(model.HasDefinitionHistory).IsFalse();
-                await Assert.That(((TabItem)tab.Items[1]!).Header).IsEqualTo(Localization.Tasks.Workflow);
-                await Assert.That(((TabItem)tab.Items[2]!).Header).IsEqualTo(Localization.Tasks.Delivery);
+                await Assert.That(((TabItem)tab.Items[1]!).Header).IsEqualTo(Localization.Tasks.Implementation);
+                await Assert.That(((TabItem)tab.Items[2]!).Header).IsEqualTo(Localization.Tasks.AcceptanceCriteria);
+                await Assert.That(((TabItem)tab.Items[3]!).Header).IsEqualTo(Localization.Tasks.RelatedWork);
+                await Assert.That(((TabItem)tab.Items[4]!).Header).IsEqualTo(Localization.Tasks.Workflow);
+                await Assert.That(((TabItem)tab.Items[5]!).Header).IsEqualTo(Localization.Tasks.Delivery);
                 await Assert.That(model.TaskSummaryTotal).IsEqualTo(model.ProjectTasks.Count);
                 await Assert.That(model.SelectedTask?.Blocker).IsNull();
                 await Assert.That(model.ProjectTasks.All(item => item.Task.Current.Kind == "Development")).IsTrue();
 
-                tab.SelectedIndex = 1;
+                tab.SelectedIndex = 4;
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 await Assert.That(model.WorkflowGroups.Count).IsGreaterThan(1);
                 var group = model.WorkflowGroups[1];
                 var groupButton = browser.GetVisualDescendants().OfType<Button>()
-                    .Single(button => ReferenceEquals(button.DataContext, group) && button.Classes.Contains("workflowCard"));
+                    .Single(button => ReferenceEquals(button.DataContext, group) && button.Classes.Contains("workflowGroupHeader"));
                 groupButton.Command!.Execute(groupButton.CommandParameter);
                 await Assert.That(model.SelectedWorkflowGroup).IsSameReferenceAs(group);
                 await Assert.That(model.SelectedWorkflowStage).IsNull();
@@ -220,6 +223,15 @@ internal sealed class SamplePreparationTests
                 var paused = await service.ReadAsync(project, cancellation.Token).ConfigureAwait(true);
                 await Assert.That(paused.Tasks.Single(item => item.Task.Id == first.Task.Id).Status).IsEqualTo(PreparedTaskStatus.Paused);
                 await service.ControlAsync(project, first.Task.Id, TaskControlAction.Cancel, cancellation.Token).ConfigureAwait(true);
+                var reopened = new SampleTaskService(fixture.Service, admitted,
+                    new TaskPreviewStore(new TaskProjectStore()), TimeProvider.System);
+                var restored = await reopened.ReadAsync(project, cancellation.Token).ConfigureAwait(true);
+                var restoredEdit = restored.Tasks.Single(item => item.Task.Id == editedTaskId);
+                await Assert.That(restoredEdit.Task.Current.Revision).IsEqualTo(2);
+                await Assert.That(restoredEdit.Task.Current.Objective).IsEqualTo("Owner-edited sample objective.");
+                await Assert.That(restored.Tasks.Single(item => item.Task.Id == first.Task.Id).Status)
+                    .IsEqualTo(PreparedTaskStatus.Cancelled);
+                await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "preview.json"))).IsTrue();
                 var catalog = await fixture.Service.ReadCatalogPreviewAsync(fixture.Root, cancellation.Token).ConfigureAwait(true);
                 await Assert.That(catalog.Projects.Single().Tasks.Count).IsEqualTo(model.ProjectTasks.Count);
                 await Assert.That(catalog.Projects.Single().Tasks.Single(item => item.Id == first.Task.Id).LastControlAction)

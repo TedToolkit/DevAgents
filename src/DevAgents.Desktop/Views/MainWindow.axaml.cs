@@ -272,12 +272,6 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void UsageFlyoutOpening(object? sender, EventArgs args)
     {
-        if (sender is not FlyoutBase flyout)
-        {
-            return;
-        }
-
-        PopupCoordinator.Register(flyout);
         if (DataContext is not WorkspaceViewModel viewModel)
         {
             return;

@@ -8,4 +8,4 @@
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record ProjectObjectResolution(RepositoryIdentity Project, Guid ProjectStateId, string ProjectName,
-    ProjectObjectReference Reference, string Title, Uri? NativeUrl = null);
+    ProjectObjectReference Reference, string Title, Uri? NativeUrl = null, int? PreviewTaskId = null);

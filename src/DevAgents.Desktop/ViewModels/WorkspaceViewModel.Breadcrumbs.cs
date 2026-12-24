@@ -77,9 +77,12 @@ internal sealed partial class WorkspaceViewModel
                     crumbs.Add(new(Browser.TaskDetailReference, new RelayCommand(() => Browser.TaskDetailTab = 0), TabIcon(1)));
                     var detailTab = Browser.TaskDetailTab switch
                     {
-                        1 => Localization.Tasks.Workflow,
-                        2 => Localization.Tasks.Delivery,
-                        _ => Localization.Tasks.Details,
+                        1 => Localization.Tasks.Implementation,
+                        2 => Localization.Tasks.AcceptanceCriteria,
+                        3 => Localization.Tasks.RelatedWork,
+                        4 => Localization.Tasks.Workflow,
+                        5 => Localization.Tasks.Delivery,
+                        _ => Localization.Tasks.Overview,
                     };
                     crumbs.Add(new(detailTab, null, MaterialIconKind.FileDocumentOutline));
                 }
