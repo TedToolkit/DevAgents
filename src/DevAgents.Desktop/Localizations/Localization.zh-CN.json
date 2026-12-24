@@ -229,6 +229,13 @@
     "UsageRefreshIntervalDescription": "后台自动刷新 AI 用量的时间间隔，设为 0 可关闭后台自动刷新。",
     "Refreshing": "刷新中…",
     "Connecting": "连接中…",
+    "Credits": "Credits",
+    "UsingCredits": "使用 Credits 中",
+    "CreditsLeft": "剩余 {{amount}}",
+    "CreditsUnlimited": "无限制",
+    "CreditsOverageOff": "未开启超额",
+    "LimitReached": "额度已用尽",
+    "CreditsBalanceTooltip": "{{runtime}} · 使用 Credits 中（{{balance}}）",
     "AgentExecutionTimeout": "Agent 执行超时（分钟）",
     "AgentExecutionTimeoutDescription": "单次 Agent 运行在超时前允许执行的最大分钟数。"
   },

@@ -93,28 +93,24 @@ internal static class RuntimeUsagePresenter
     {
         var items = new List<RuntimeStatusItem>(snapshots.Count);
         foreach (var snapshot in snapshots.Where(item =>
-            item.Connection == RuntimeConnection.Connected
-            || (item.IsRegistered && item.Connection == RuntimeConnection.Unknown)))
+            item.Connection == RuntimeConnection.Connected || item.IsRegistered))
         {
+            if (snapshot.Connection == RuntimeConnection.Unknown)
+            {
+                items.Add(CreateInactiveStatusItem(snapshot, isLoading: true));
+                continue;
+            }
+
             if (snapshot.Connection != RuntimeConnection.Connected)
             {
-                items.Add(new(
-                    snapshot.Runtime,
-                    IsConnected: false,
-                    IsStale: false,
-                    IsExhausted: false,
-                    IsSplit: false,
-                    PrimaryPercent: null,
-                    SecondaryPercent: null,
-                    ProfileId: snapshot.ProfileId,
-                    IsLoading: true));
+                items.Add(CreateInactiveStatusItem(snapshot, isLoading: false));
                 continue;
             }
 
             var buckets = OrderBuckets(snapshot.Usage.Windows);
             if (buckets.Length <= 1)
             {
-                items.Add(CreateStatusItem(snapshot, snapshot.Runtime, snapshot.Usage.Windows));
+                items.Add(CreateStatusItem(snapshot, snapshot.Runtime, snapshot.Usage.Windows, isMultiBucket: false));
                 continue;
             }
 
@@ -122,7 +118,7 @@ internal static class RuntimeUsagePresenter
             {
                 var bucketWindows = bucket.ToArray();
                 var iconRuntime = ResolveBucketBrandRuntime(snapshot.Runtime, bucket.Key, bucketWindows[0].Name);
-                items.Add(CreateStatusItem(snapshot, iconRuntime, bucketWindows));
+                items.Add(CreateStatusItem(snapshot, iconRuntime, bucketWindows, isMultiBucket: true));
             }
         }
 
@@ -159,51 +155,137 @@ internal static class RuntimeUsagePresenter
         IReadOnlyList<RuntimeSnapshot> snapshots, in DateTimeOffset now)
     {
         var sections = new List<RuntimeUsagePopupSection>();
-        foreach (var snapshot in snapshots.Where(item => item.Connection == RuntimeConnection.Connected))
+        foreach (var snapshot in snapshots.Where(item =>
+            item.Connection == RuntimeConnection.Connected
+            || (item.IsRegistered && item.Connection != RuntimeConnection.Unknown)))
         {
             var title = FormatRuntimeName(snapshot.Runtime);
-            var accountParts = new List<string>(2);
-            if (!string.IsNullOrWhiteSpace(snapshot.AccountName)
-                && !string.Equals(snapshot.AccountName.Trim(), title, StringComparison.OrdinalIgnoreCase))
+            var accountSubtitle = BuildAccountSubtitle(snapshot, title);
+            if (snapshot.Connection != RuntimeConnection.Connected)
             {
-                accountParts.Add(snapshot.AccountName.Trim());
+                var connectionLabel = FormatConnectionLabel(snapshot);
+                var canReconnect = snapshot.ProfileId is { } id && id != Guid.Empty
+                    && snapshot.Connection is RuntimeConnection.SignInRequired or RuntimeConnection.Failed;
+                sections.Add(new(
+                    snapshot.Runtime,
+                    title,
+                    accountSubtitle,
+                    [],
+                    snapshot.Diagnostic ?? connectionLabel,
+                    UsageIndicatorState.Unavailable,
+                    connectionLabel,
+                    ProfileId: snapshot.ProfileId,
+                    CanReconnect: canReconnect));
+                continue;
             }
 
-            if (!string.IsNullOrWhiteSpace(snapshot.Plan))
-            {
-                accountParts.Add(snapshot.Plan.Trim());
-            }
+            var popupCredits = BuildPopupCredits(snapshot.Usage.Credits);
 
-            var accountSubtitle = accountParts.Count > 0 ? string.Join(" · ", accountParts) : null;
             if (snapshot.Usage.Windows.Count == 0)
             {
-                sections.Add(new(snapshot.Runtime, title, accountSubtitle, [], Localization.Agents.NoUsageWindows));
+                var emptyState = ResolveUsageState(snapshot.Usage, snapshot.Usage.Windows, isMultiBucket: false);
+                sections.Add(new(
+                    snapshot.Runtime,
+                    title,
+                    accountSubtitle,
+                    [],
+                    Localization.Agents.NoUsageWindows,
+                    emptyState,
+                    FormatStatusBadge(emptyState, includeNormal: false),
+                    popupCredits));
                 continue;
             }
 
             var buckets = OrderBuckets(snapshot.Usage.Windows);
-            var isStale = snapshot.Usage.State == ObservationState.Stale;
-            var isExhausted = snapshot.Usage.OrdinaryUsageAllowed is false;
-            var groups = new List<RuntimeUsagePopupGroup>(buckets.Length);
+            var isMultiBucket = buckets.Length > 1;
+            var bucketStates = buckets
+                .Select(bucket => ResolveUsageState(snapshot.Usage, bucket.ToArray(), isMultiBucket))
+                .ToArray();
+            var groups = BuildPopupGroups(snapshot, buckets, bucketStates, title, now);
+            var sectionState = isMultiBucket ? UsageIndicatorState.Normal : bucketStates[0];
+            var statusBadge = isMultiBucket ? null : FormatStatusBadge(sectionState, includeNormal: false);
 
-            foreach (var bucket in buckets)
-            {
-                var firstWindowName = bucket.First().Name;
-                var groupTitle = buckets.Length == 1
-                    ? null
-                    : FormatBucketTitle(bucket.Key, firstWindowName, title);
-                var timestamp = now;
-                var rows = bucket
-                    .OrderByDescending(window => window.DurationMinutes ?? -1)
-                    .Select(window => CreatePopupRow(window, timestamp, isStale, isExhausted))
-                    .ToArray();
-                groups.Add(new(groupTitle, rows));
-            }
-
-            sections.Add(new(snapshot.Runtime, title, accountSubtitle, groups, null));
+            sections.Add(new(
+                snapshot.Runtime,
+                title,
+                accountSubtitle,
+                groups,
+                null,
+                sectionState,
+                statusBadge,
+                popupCredits));
         }
 
         return sections;
+    }
+
+    private static RuntimeStatusItem CreateInactiveStatusItem(RuntimeSnapshot snapshot, bool isLoading)
+    {
+        var state = isLoading ? UsageIndicatorState.Normal : UsageIndicatorState.Unavailable;
+        var tooltip = isLoading
+            ? null
+            : $"{FormatRuntimeName(snapshot.Runtime)} · {FormatConnectionLabel(snapshot)}";
+        return new(
+            snapshot.Runtime,
+            IsConnected: false,
+            IsStale: false,
+            IsSplit: false,
+            PrimaryPercent: null,
+            SecondaryPercent: null,
+            ProfileId: snapshot.ProfileId,
+            IsLoading: isLoading,
+            State: state,
+            Tooltip: tooltip);
+    }
+
+    private static string? BuildAccountSubtitle(RuntimeSnapshot snapshot, string title)
+    {
+        var accountParts = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(snapshot.AccountName)
+            && !string.Equals(snapshot.AccountName.Trim(), title, StringComparison.OrdinalIgnoreCase))
+        {
+            accountParts.Add(snapshot.AccountName.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(snapshot.Plan))
+        {
+            accountParts.Add(snapshot.Plan.Trim());
+        }
+
+        return accountParts.Count > 0 ? string.Join(" · ", accountParts) : null;
+    }
+
+    private static List<RuntimeUsagePopupGroup> BuildPopupGroups(
+        RuntimeSnapshot snapshot,
+        IGrouping<string, UsageWindow>[] buckets,
+        UsageIndicatorState[] bucketStates,
+        string fallbackTitle,
+        in DateTimeOffset now)
+    {
+        var isMultiBucket = buckets.Length > 1;
+        var isStale = snapshot.Usage.State == ObservationState.Stale;
+        var showGroupBadges = isMultiBucket && bucketStates.Any(state => state != UsageIndicatorState.Normal);
+        var groups = new List<RuntimeUsagePopupGroup>(buckets.Length);
+
+        for (var i = 0; i < buckets.Length; i++)
+        {
+            var bucket = buckets[i];
+            var firstWindowName = bucket.First().Name;
+            var groupTitle = isMultiBucket ? FormatBucketTitle(bucket.Key, firstWindowName, fallbackTitle) : null;
+            var timestamp = now;
+            var rows = bucket
+                .OrderByDescending(window => window.DurationMinutes ?? -1)
+                .Select(window => CreatePopupRow(window, timestamp, isStale))
+                .ToArray();
+            var bucketState = bucketStates[i];
+            var brandRuntime = isMultiBucket
+                ? ResolveBucketBrandRuntime(snapshot.Runtime, bucket.Key, firstWindowName)
+                : (RuntimeKind?)null;
+            var groupBadge = showGroupBadges ? FormatStatusBadge(bucketState, includeNormal: true) : null;
+            groups.Add(new(groupTitle, rows, brandRuntime, bucketState, groupBadge));
+        }
+
+        return groups;
     }
 
     private static IGrouping<string, UsageWindow>[] OrderBuckets(IReadOnlyList<UsageWindow> windows)
@@ -216,18 +298,22 @@ internal static class RuntimeUsagePresenter
     }
 
     private static RuntimeStatusItem CreateStatusItem(
-        RuntimeSnapshot snapshot, RuntimeKind iconRuntime, IReadOnlyList<UsageWindow> windows)
+        RuntimeSnapshot snapshot, RuntimeKind iconRuntime, IReadOnlyList<UsageWindow> windows, bool isMultiBucket)
     {
         var layout = UsageRingLayout.FromBucketWindows(windows);
+        var state = ResolveUsageState(snapshot.Usage, windows, isMultiBucket);
+
         return new(
             iconRuntime,
             IsConnected: true,
             IsStale: snapshot.Usage.State == ObservationState.Stale,
-            IsExhausted: snapshot.Usage.OrdinaryUsageAllowed is false,
             IsSplit: layout.IsSplit,
             PrimaryPercent: layout.PrimaryPercent,
             SecondaryPercent: layout.SecondaryPercent,
-            ProfileId: snapshot.ProfileId);
+            ProfileId: snapshot.ProfileId,
+            IsLoading: false,
+            State: state,
+            Tooltip: FormatStatusTooltip(iconRuntime, state, layout, snapshot.Usage.Credits));
     }
 
     private static RuntimeKind ResolveBucketBrandRuntime(
@@ -251,7 +337,7 @@ internal static class RuntimeUsagePresenter
     }
 
     private static RuntimeUsagePopupRow CreatePopupRow(
-        UsageWindow window, in DateTimeOffset now, bool isStale, bool isExhausted)
+        UsageWindow window, in DateTimeOffset now, bool isStale)
     {
         var remaining = UsageRingLayout.RemainingPercent(window.UsedPercent);
         var remainingText = remaining is { } value
@@ -263,8 +349,91 @@ internal static class RuntimeUsagePresenter
             FormatResetDuration(window.ResetsAt, now),
             remainingText,
             remaining,
-            isStale,
-            isExhausted);
+            isStale);
+    }
+
+    private static UsageIndicatorState ResolveUsageState(
+        RuntimeUsage usage, IReadOnlyList<UsageWindow> windows, bool isMultiBucket)
+    {
+        var windowDepleted = windows.Any(window => UsageRingLayout.RemainingPercent(window.UsedPercent) is <= 0.05);
+        var allowAccountFallback = !isMultiBucket || windows.All(window => window.UsedPercent is null);
+        var isExhausted = windowDepleted || (allowAccountFallback && usage.OrdinaryUsageAllowed is false);
+        if (!isExhausted)
+        {
+            return UsageIndicatorState.Normal;
+        }
+
+        return usage.Credits is { CanUseForOverage: true, }
+            ? UsageIndicatorState.UsingCredits
+            : UsageIndicatorState.Exhausted;
+    }
+
+    private static string? FormatStatusBadge(UsageIndicatorState state, bool includeNormal)
+    {
+        return state switch
+        {
+            UsageIndicatorState.UsingCredits => Localization.Agents.UsingCredits,
+            UsageIndicatorState.Exhausted => Localization.Agents.LimitReached,
+            UsageIndicatorState.Normal when includeNormal => Localization.Common.Available,
+            _ => null,
+        };
+    }
+
+    private static RuntimeUsagePopupCredits? BuildPopupCredits(RuntimeCredits? credits)
+    {
+        if (credits is not { HasAvailableCredits: true, })
+        {
+            return null;
+        }
+
+        var statusLabel = credits.OverageEnabled is false ? Localization.Agents.CreditsOverageOff : null;
+        return new(Localization.Agents.Credits, statusLabel, FormatCreditsBalance(credits));
+    }
+
+    private static string FormatCreditsBalance(RuntimeCredits credits)
+    {
+        if (credits.IsUnlimited)
+        {
+            return Localization.Agents.CreditsUnlimited;
+        }
+
+        if (credits.RemainingBalance is { } balance)
+        {
+            return Localization.Agents.CreditsLeft(balance.ToString("0.##", CultureInfo.CurrentCulture));
+        }
+
+        return Localization.Common.Available;
+    }
+
+    private static string FormatStatusTooltip(
+        RuntimeKind runtime, UsageIndicatorState state, UsageRingLayout layout, RuntimeCredits? credits)
+    {
+        var name = FormatRuntimeName(runtime);
+        if (state == UsageIndicatorState.UsingCredits && credits is not null)
+        {
+            return Localization.Agents.CreditsBalanceTooltip(name, FormatCreditsBalance(credits));
+        }
+
+        if (state == UsageIndicatorState.Exhausted)
+        {
+            return $"{name} · {Localization.Agents.LimitReached}";
+        }
+
+        if (layout.PrimaryPercent is { } primary)
+        {
+            var primaryText = Localization.Agents.PercentLeft(
+                Math.Round(primary, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.CurrentCulture));
+            if (layout.IsSplit && layout.SecondaryPercent is { } secondary)
+            {
+                var secondaryText = Localization.Agents.PercentLeft(
+                    Math.Round(secondary, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.CurrentCulture));
+                return $"{name} · {primaryText} / {secondaryText}";
+            }
+
+            return $"{name} · {primaryText}";
+        }
+
+        return name;
     }
 
     private static string FormatBucketTitle(string bucketKey, string firstName, string fallback)

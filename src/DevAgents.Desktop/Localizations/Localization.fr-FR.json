@@ -229,6 +229,13 @@
     "UsageRefreshIntervalDescription": "Automatic background polling interval for AI usage. Set to 0 to disable background polling.",
     "Refreshing": "Refreshing…",
     "Connecting": "Connecting…",
+    "Credits": "Crédits",
+    "CreditsBalanceTooltip": "{{runtime}} · Crédits actifs ({{balance}})",
+    "CreditsLeft": "{{amount}} restants",
+    "CreditsOverageOff": "Dépassement désactivé",
+    "CreditsUnlimited": "Illimité",
+    "LimitReached": "Limite atteinte",
+    "UsingCredits": "Crédits actifs",
     "AgentExecutionTimeout": "Délai d'exécution de l'agent (minutes)",
     "AgentExecutionTimeoutDescription": "Durée maximale en minutes avant expiration d'une exécution d'agent."
   },

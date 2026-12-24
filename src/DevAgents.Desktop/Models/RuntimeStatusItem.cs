@@ -13,9 +13,24 @@ internal sealed record RuntimeStatusItem(
     RuntimeKind Runtime,
     bool IsConnected,
     bool IsStale,
-    bool IsExhausted,
     bool IsSplit,
     double? PrimaryPercent,
     double? SecondaryPercent,
     Guid? ProfileId = null,
-    bool IsLoading = false);
+    bool IsLoading = false,
+    UsageIndicatorState State = UsageIndicatorState.Normal,
+    string? Tooltip = null)
+{
+    public double LogoOpacity
+    {
+        get
+        {
+            return State switch
+            {
+                UsageIndicatorState.Unavailable => 0.45,
+                UsageIndicatorState.Exhausted => 0.65,
+                _ => 1.0,
+            };
+        }
+    }
+}

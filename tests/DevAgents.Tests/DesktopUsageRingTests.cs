@@ -15,6 +15,7 @@ using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Repositories;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -22,6 +23,8 @@ namespace DevAgents.Tests;
 
 internal sealed class DesktopUsageRingTests
 {
+    private static readonly bool[] _splitModes = [false, true,];
+
     [Test]
     public async Task UsageRingLayoutSplitsFiveHourAndWeeklyWindowsAsync()
     {
@@ -123,7 +126,7 @@ internal sealed class DesktopUsageRingTests
                     PrimaryPercent = 80,
                     SecondaryPercent = 95,
                     IsStale = true,
-                    IsExhausted = true,
+                    State = UsageIndicatorState.Exhausted,
                 };
                 probeRing.Measure(new Size(24, 24));
                 probeRing.Arrange(new Rect(0, 0, 24, 24));
@@ -221,6 +224,228 @@ internal sealed class DesktopUsageRingTests
             await Assert.That(row.FindControl<Button>("ReconnectButton")!.IsVisible).IsTrue();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task PresenterAndUsageRingDistinguishCreditsExhaustedAndUnavailableStatesAsync()
+    {
+        var now = RuntimeFixture.ObservedAt;
+        var exhaustedWindows = new[]
+        {
+            new UsageWindow("codex", "5h", 100, 300, now.AddHours(4)),
+            new UsageWindow("codex", "Weekly", 60, 10080, now.AddDays(5)),
+        };
+
+        var usingCreditsSnapshot = new RuntimeSnapshot(
+            RuntimeKind.Codex,
+            RuntimeConnection.Connected,
+            true,
+            "key-1",
+            "Plus",
+            ObservationState.Current,
+            now,
+            [],
+            new RuntimeUsage(
+                ObservationState.Current,
+                now,
+                exhaustedWindows,
+                false,
+                false,
+                now,
+                new RuntimeCredits(true, false, 100m, true)),
+            null,
+            AccountName: "dev@example.com");
+
+        var zeroCreditsSnapshot = usingCreditsSnapshot with
+        {
+            Usage = usingCreditsSnapshot.Usage with
+            {
+                Credits = new(false, false, 0m, true),
+            },
+        };
+
+        var overageDisabledSnapshot = usingCreditsSnapshot with
+        {
+            Usage = usingCreditsSnapshot.Usage with
+            {
+                Credits = new(true, false, 42m, false),
+            },
+        };
+
+        var unavailableRegistered = new RuntimeSnapshot(
+            RuntimeKind.Gemini,
+            RuntimeConnection.SignInRequired,
+            true,
+            null,
+            null,
+            ObservationState.Unknown,
+            null,
+            [],
+            new RuntimeUsage(ObservationState.Unknown, null, [], null, false),
+            "Sign in with Google to use Gemini.",
+            ProfileId: new Guid("22222222-2222-2222-2222-222222222222"),
+            IsRegistered: true);
+
+        var unregisteredDisconnected = unavailableRegistered with
+        {
+            ProfileId = new Guid("33333333-3333-3333-3333-333333333333"),
+            IsRegistered = false,
+        };
+
+        var creditsIndicators = RuntimeUsagePresenter.BuildStatusIndicators([usingCreditsSnapshot,]);
+        await Assert.That(creditsIndicators.Count).IsEqualTo(1);
+        await Assert.That(creditsIndicators[0].State).IsEqualTo(UsageIndicatorState.UsingCredits);
+        await Assert.That(creditsIndicators[0].LogoOpacity).IsEqualTo(1.0);
+
+        var zeroIndicators = RuntimeUsagePresenter.BuildStatusIndicators([zeroCreditsSnapshot,]);
+        await Assert.That(zeroIndicators.Count).IsEqualTo(1);
+        await Assert.That(zeroIndicators[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(zeroIndicators[0].LogoOpacity).IsEqualTo(0.65);
+
+        var disabledIndicators = RuntimeUsagePresenter.BuildStatusIndicators([overageDisabledSnapshot,]);
+        await Assert.That(disabledIndicators[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
+
+        var unavailableIndicators = RuntimeUsagePresenter.BuildStatusIndicators([unavailableRegistered, unregisteredDisconnected,]);
+        await Assert.That(unavailableIndicators.Count).IsEqualTo(1);
+        await Assert.That(unavailableIndicators[0].State).IsEqualTo(UsageIndicatorState.Unavailable);
+        await Assert.That(unavailableIndicators[0].LogoOpacity).IsEqualTo(0.45);
+
+        var popupSections = RuntimeUsagePresenter.BuildPopupSections(
+            [usingCreditsSnapshot, zeroCreditsSnapshot, overageDisabledSnapshot, unavailableRegistered, unregisteredDisconnected,], now);
+        await Assert.That(popupSections.Count).IsEqualTo(4);
+        await Assert.That(popupSections[0].IndicatorState).IsEqualTo(UsageIndicatorState.UsingCredits);
+        await Assert.That(popupSections[0].Credits).IsNotNull();
+        await Assert.That(popupSections[0].Credits!.HasStatusLabel).IsFalse();
+        await Assert.That(popupSections[0].Credits!.BalanceLabel).Contains("100");
+        await Assert.That(popupSections[0].Groups[0].Rows[1].RemainingPercent).IsEqualTo(0.0);
+
+        await Assert.That(popupSections[1].IndicatorState).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(popupSections[1].HasCredits).IsFalse();
+
+        await Assert.That(popupSections[2].IndicatorState).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(popupSections[2].Credits).IsNotNull();
+        await Assert.That(popupSections[2].Credits!.HasStatusLabel).IsTrue();
+
+        await Assert.That(popupSections[3].IndicatorState).IsEqualTo(UsageIndicatorState.Unavailable);
+        await Assert.That(popupSections[3].HasEmptyMessage).IsTrue();
+        await Assert.That(popupSections[3].ProfileId).IsEqualTo(unavailableRegistered.ProfileId);
+        await Assert.That(popupSections[3].CanReconnect).IsTrue();
+        await Assert.That(popupSections[3].ShowOpenSettingsAction).IsFalse();
+
+        var missingRegistered = unavailableRegistered with
+        {
+            Connection = RuntimeConnection.MissingRuntime,
+            Diagnostic = "Antigravity CLI (agy) was not found.",
+        };
+        var missingPopup = RuntimeUsagePresenter.BuildPopupSections([missingRegistered,], now);
+        await Assert.That(missingPopup.Count).IsEqualTo(1);
+        await Assert.That(missingPopup[0].CanReconnect).IsFalse();
+        await Assert.That(missingPopup[0].ShowOpenSettingsAction).IsTrue();
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
+        {
+            foreach (var state in Enum.GetValues<UsageIndicatorState>())
+            {
+                foreach (var split in _splitModes)
+                {
+                    var ring = new UsageRing()
+                    {
+                        Width = 22,
+                        Height = 22,
+                        IsConnected = state != UsageIndicatorState.Unavailable,
+                        IsSplit = split,
+                        PrimaryPercent = 0,
+                        SecondaryPercent = split ? 40 : null,
+                        State = state,
+                    };
+                    ring.Measure(new Size(22, 22));
+                    ring.Arrange(new Rect(0, 0, 22, 22));
+                }
+            }
+
+            return Task.FromResult(true);
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task MultiPoolGeminiEvaluatesAndDisplaysPerPoolStatusIndependentlyAsync()
+    {
+        var now = RuntimeFixture.ObservedAt;
+        var geminiMultiPoolCredits = new RuntimeSnapshot(
+            RuntimeKind.Gemini,
+            RuntimeConnection.Connected,
+            true,
+            "gem-1",
+            "Google AI Pro",
+            ObservationState.Current,
+            now,
+            [],
+            new RuntimeUsage(
+                ObservationState.Current,
+                now,
+                [
+                    new UsageWindow("Gemini Models", "Gemini Models (5h)", 100, 300, now.AddHours(2)),
+                    new UsageWindow("Gemini Models", "Gemini Models (Weekly)", 100, 10080, now.AddDays(5)),
+                    new UsageWindow("Claude and GPT models", "Claude and GPT models (5h)", 0, 300, null),
+                    new UsageWindow("Claude and GPT models", "Claude and GPT models (Weekly)", 0, 10080, null),
+                ],
+                false,
+                true,
+                now,
+                new RuntimeCredits(true, false, 42m, true)),
+            null,
+            AccountName: "user@gmail.com");
+
+        var geminiMultiIndicators = RuntimeUsagePresenter.BuildStatusIndicators([geminiMultiPoolCredits,]);
+        await Assert.That(geminiMultiIndicators.Count).IsEqualTo(2);
+        await Assert.That(geminiMultiIndicators[0].Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(geminiMultiIndicators[0].State).IsEqualTo(UsageIndicatorState.UsingCredits);
+        await Assert.That(geminiMultiIndicators[1].Runtime).IsEqualTo(RuntimeKind.ClaudeCode);
+        await Assert.That(geminiMultiIndicators[1].State).IsEqualTo(UsageIndicatorState.Normal);
+
+        var geminiCreditsPopup = RuntimeUsagePresenter.BuildPopupSections([geminiMultiPoolCredits,], now);
+        await Assert.That(geminiCreditsPopup.Count).IsEqualTo(1);
+        await Assert.That(geminiCreditsPopup[0].HasStatusBadge).IsFalse();
+        await Assert.That(geminiCreditsPopup[0].Groups.Count).IsEqualTo(2);
+        await Assert.That(geminiCreditsPopup[0].Groups[0].BrandRuntime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(geminiCreditsPopup[0].Groups[0].State).IsEqualTo(UsageIndicatorState.UsingCredits);
+        await Assert.That(geminiCreditsPopup[0].Groups[0].HasStatusBadge).IsTrue();
+        await Assert.That(geminiCreditsPopup[0].Groups[1].BrandRuntime).IsEqualTo(RuntimeKind.ClaudeCode);
+        await Assert.That(geminiCreditsPopup[0].Groups[1].State).IsEqualTo(UsageIndicatorState.Normal);
+        await Assert.That(geminiCreditsPopup[0].Groups[1].HasStatusBadge).IsTrue();
+        await Assert.That(geminiCreditsPopup[0].Credits).IsNotNull();
+
+        var geminiZeroCredits = geminiMultiPoolCredits with
+        {
+            Usage = geminiMultiPoolCredits.Usage with { Credits = new(false, false, 0m, true), },
+        };
+        var geminiZeroIndicators = RuntimeUsagePresenter.BuildStatusIndicators([geminiZeroCredits,]);
+        await Assert.That(geminiZeroIndicators[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(geminiZeroIndicators[1].State).IsEqualTo(UsageIndicatorState.Normal);
+
+        var geminiZeroPopup = RuntimeUsagePresenter.BuildPopupSections([geminiZeroCredits,], now);
+        await Assert.That(geminiZeroPopup[0].Groups[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(geminiZeroPopup[0].Groups[1].State).IsEqualTo(UsageIndicatorState.Normal);
+        await Assert.That(geminiZeroPopup[0].HasCredits).IsFalse();
+
+        var geminiAllHealthy = geminiMultiPoolCredits with
+        {
+            Usage = new(
+                ObservationState.Current,
+                now,
+                [
+                    new UsageWindow("Gemini Models", "Gemini Models (5h)", 14, 300, now.AddHours(2)),
+                    new UsageWindow("Claude and GPT models", "Claude and GPT models (5h)", 0, 300, null),
+                ],
+                true,
+                true,
+                now,
+                new RuntimeCredits(true, false, 42m, true)),
+        };
+        var geminiHealthyPopup = RuntimeUsagePresenter.BuildPopupSections([geminiAllHealthy,], now);
+        await Assert.That(geminiHealthyPopup[0].HasStatusBadge).IsFalse();
+        await Assert.That(geminiHealthyPopup[0].Groups[0].HasStatusBadge).IsFalse();
+        await Assert.That(geminiHealthyPopup[0].Groups[1].HasStatusBadge).IsFalse();
     }
 
     private sealed class StubPassenger : IEngineeringToolLocator

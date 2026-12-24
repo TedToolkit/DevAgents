@@ -43,7 +43,36 @@ internal sealed class CodexProtocolTests
         await Assert.That(result.Usage.Windows.Count).IsEqualTo(3);
         await Assert.That(result.Usage.PaidFallbackExcluded).IsFalse();
         await Assert.That(result.Usage.OrdinaryUsageAllowed).IsTrue();
+        await Assert.That(result.Usage.Credits).IsNotNull();
+        await Assert.That(result.Usage.Credits!.HasAvailableCredits).IsTrue();
+        await Assert.That(result.Usage.Credits!.RemainingBalance).IsEqualTo(100m);
+        await Assert.That(result.Usage.Credits!.CanUseForOverage).IsTrue();
         await Assert.That(fixture.ReadRequests().Count(request => request.GetProperty("method").GetString() == "model/list")).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task CodexCreditsMappingHandlesZeroBalanceUnlimitedAndSpendControlAsync()
+    {
+        using var zeroDoc = JsonDocument.Parse("""{"credits":{"hasCredits":false,"unlimited":false,"balance":"0"}}""");
+        var zeroCredits = CodexUsageMapping.ReadCredits(zeroDoc.RootElement);
+        await Assert.That(zeroCredits).IsNotNull();
+        await Assert.That(zeroCredits!.HasAvailableCredits).IsFalse();
+        await Assert.That(zeroCredits.CanUseForOverage).IsFalse();
+
+        using var unlimitedDoc = JsonDocument.Parse("""{"credits":{"hasCredits":false,"unlimited":true,"balance":null}}""");
+        var unlimitedCredits = CodexUsageMapping.ReadCredits(unlimitedDoc.RootElement);
+        await Assert.That(unlimitedCredits).IsNotNull();
+        await Assert.That(unlimitedCredits!.IsUnlimited).IsTrue();
+        await Assert.That(unlimitedCredits.HasAvailableCredits).IsTrue();
+        await Assert.That(unlimitedCredits.CanUseForOverage).IsTrue();
+
+        using var spendBlockedDoc = JsonDocument.Parse(
+            """{"spendControlReached":true,"credits":{"hasCredits":true,"unlimited":false,"balance":"50"}}""");
+        var spendBlocked = CodexUsageMapping.ReadCredits(spendBlockedDoc.RootElement);
+        await Assert.That(spendBlocked).IsNotNull();
+        await Assert.That(spendBlocked!.HasAvailableCredits).IsTrue();
+        await Assert.That(spendBlocked.OverageEnabled).IsFalse();
+        await Assert.That(spendBlocked.CanUseForOverage).IsFalse();
     }
 
     /// <summary>Missing Codex installations are reported consistently before account discovery or browser sign-in.</summary>

@@ -467,7 +467,8 @@
                                         <Panel IsVisible="{Binding IsSingleRing}">
                                             <Grid Width="22" Height="22" VerticalAlignment="Center" UseLayoutRounding="False"
                                                   DataContext="{Binding SingleRing}"
-                                                  x:DataType="models:RuntimeStatusItem">
+                                                  x:DataType="models:RuntimeStatusItem"
+                                                  ToolTip.Tip="{Binding Tooltip}">
                                                 <controls:UsageRing Width="22" Height="22"
                                                                     IsVisible="{Binding !IsLoading}"
                                                                     IsSplit="{Binding IsSplit}"
@@ -475,12 +476,13 @@
                                                                     SecondaryPercent="{Binding SecondaryPercent}"
                                                                     IsConnected="{Binding IsConnected}"
                                                                     IsStale="{Binding IsStale}"
-                                                                    IsExhausted="{Binding IsExhausted}"
+                                                                    State="{Binding State}"
                                                                     StrokeThickness="2.0" />
                                                 <suki:CircleProgressBar Width="22" Height="22" StrokeWidth="2.0"
                                                                         IsIndeterminate="True"
                                                                         IsVisible="{Binding IsLoading}" />
                                                 <controls:RuntimeBrandLogo Runtime="{Binding Runtime}"
+                                                                           Opacity="{Binding LogoOpacity}"
                                                                            Width="14" Height="14"
                                                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Grid>
@@ -500,7 +502,8 @@
                                                 </ItemsControl.ItemsPanel>
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="models:RuntimeStatusItem">
-                                                        <Grid Width="20" Height="20" VerticalAlignment="Center" UseLayoutRounding="False">
+                                                        <Grid Width="20" Height="20" VerticalAlignment="Center" UseLayoutRounding="False"
+                                                              ToolTip.Tip="{Binding Tooltip}">
                                                             <controls:UsageRing Width="20" Height="20"
                                                                                 IsVisible="{Binding !IsLoading}"
                                                                                 IsSplit="{Binding IsSplit}"
@@ -508,12 +511,13 @@
                                                                                 SecondaryPercent="{Binding SecondaryPercent}"
                                                                                 IsConnected="{Binding IsConnected}"
                                                                                 IsStale="{Binding IsStale}"
-                                                                                IsExhausted="{Binding IsExhausted}"
+                                                                                State="{Binding State}"
                                                                                 StrokeThickness="1.9" />
                                                             <suki:CircleProgressBar Width="20" Height="20" StrokeWidth="1.9"
                                                                                     IsIndeterminate="True"
                                                                                     IsVisible="{Binding IsLoading}" />
                                                             <controls:RuntimeBrandLogo Runtime="{Binding Runtime}"
+                                                                                       Opacity="{Binding LogoOpacity}"
                                                                                        Width="12" Height="12"
                                                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                         </Grid>
@@ -558,7 +562,7 @@
                                                         BorderThickness="1" CornerRadius="8" Padding="11,9" Margin="0,0,0,8">
                                                     <StackPanel Spacing="8">
                                                         <!-- Level 1: Software / Account Header -->
-                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                                             <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="16" Height="16"
                                                                                        VerticalAlignment="Center" />
                                                             <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
@@ -568,6 +572,21 @@
                                                                 <TextBlock Text="{Binding AccountSubtitle}" IsVisible="{Binding HasAccountSubtitle}"
                                                                            Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
                                                             </StackPanel>
+                                                            <Border Grid.Column="2"
+                                                                    Classes="usageStatusPill"
+                                                                    IsVisible="{Binding HasStatusBadge}">
+                                                                <Panel>
+                                                                    <TextBlock Text="{Binding StatusBadge}" FontSize="11" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource PrototypeCreditsTextBrush}"
+                                                                               IsVisible="{Binding IsUsingCredits}" />
+                                                                    <TextBlock Text="{Binding StatusBadge}" FontSize="11" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource PrototypeDangerTextBrush}"
+                                                                               IsVisible="{Binding IsExhausted}" />
+                                                                    <TextBlock Text="{Binding StatusBadge}" FontSize="11" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource PrototypeWarningTextBrush}"
+                                                                               IsVisible="{Binding IsUnavailable}" />
+                                                                </Panel>
+                                                            </Border>
                                                         </Grid>
                                                         <Separator IsVisible="{Binding HasGroups}" />
                                                         <!-- Level 2: Quota / Billing Pools -->
@@ -575,10 +594,34 @@
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate x:DataType="models:RuntimeUsagePopupGroup">
                                                                     <StackPanel Spacing="4" Margin="0,0,0,6">
-                                                                        <TextBlock Text="{Binding Title}" IsVisible="{Binding HasTitle}"
-                                                                                   FontSize="12" FontWeight="SemiBold"
-                                                                                   Foreground="{DynamicResource PrototypeDetailTextBrush}"
-                                                                                   Margin="0,2,0,2" />
+                                                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="0,2,0,2"
+                                                                              IsVisible="{Binding HasHeader}">
+                                                                            <controls:RuntimeBrandLogo Runtime="{Binding DisplayBrandRuntime}"
+                                                                                                       IsVisible="{Binding HasBrandRuntime}"
+                                                                                                       Width="13" Height="13"
+                                                                                                       VerticalAlignment="Center" />
+                                                                            <TextBlock Grid.Column="1" Text="{Binding Title}"
+                                                                                       IsVisible="{Binding HasTitle}"
+                                                                                       FontSize="12" FontWeight="SemiBold"
+                                                                                       Foreground="{DynamicResource PrototypeDetailTextBrush}"
+                                                                                       VerticalAlignment="Center"
+                                                                                       TextTrimming="CharacterEllipsis" />
+                                                                            <Border Grid.Column="2"
+                                                                                    Classes="usageStatusPill compact"
+                                                                                    IsVisible="{Binding HasStatusBadge}">
+                                                                                <Panel>
+                                                                                    <TextBlock Text="{Binding StatusBadge}" FontSize="10.5" FontWeight="SemiBold"
+                                                                                               Foreground="{DynamicResource PrototypeConnectionSuccessBrush}"
+                                                                                               IsVisible="{Binding IsNormal}" />
+                                                                                    <TextBlock Text="{Binding StatusBadge}" FontSize="10.5" FontWeight="SemiBold"
+                                                                                               Foreground="{DynamicResource PrototypeCreditsTextBrush}"
+                                                                                               IsVisible="{Binding IsUsingCredits}" />
+                                                                                    <TextBlock Text="{Binding StatusBadge}" FontSize="10.5" FontWeight="SemiBold"
+                                                                                               Foreground="{DynamicResource PrototypeDangerTextBrush}"
+                                                                                               IsVisible="{Binding IsExhausted}" />
+                                                                                </Panel>
+                                                                            </Border>
+                                                                        </Grid>
                                                                         <ItemsControl ItemsSource="{Binding Rows}">
                                                                             <ItemsControl.ItemTemplate>
                                                                                 <DataTemplate x:DataType="models:RuntimeUsagePopupRow">
@@ -600,7 +643,6 @@
                                                                                                                 IsConnected="True"
                                                                                                                 PrimaryPercent="{Binding RemainingPercent}"
                                                                                                                 IsStale="{Binding IsStale}"
-                                                                                                                IsExhausted="{Binding IsExhausted}"
                                                                                                                 VerticalAlignment="Center" />
                                                                                         </StackPanel>
                                                                                     </Grid>
@@ -611,8 +653,36 @@
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
+                                                        <Separator IsVisible="{Binding HasCredits}" />
+                                                        <Panel IsVisible="{Binding HasCredits}">
+                                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8"
+                                                                  DataContext="{Binding Credits}" x:DataType="models:RuntimeUsagePopupCredits">
+                                                                <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource PrototypeDetailTextBrush}"
+                                                                           VerticalAlignment="Center" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding StatusLabel}"
+                                                                           IsVisible="{Binding HasStatusLabel}"
+                                                                           FontSize="11.5" Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding BalanceLabel}" FontSize="12.5"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource PrototypeSecondaryTextBrush}"
+                                                                           VerticalAlignment="Center" />
+                                                            </Grid>
+                                                        </Panel>
                                                         <TextBlock Text="{Binding EmptyMessage}" IsVisible="{Binding HasEmptyMessage}"
                                                                    Classes="muted" TextWrapping="Wrap" />
+                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8"
+                                                                    IsVisible="{Binding IsUnavailable}">
+                                                            <Button Classes="breadcrumb"
+                                                                    Content="{DynamicResource Loc.Common.Reconnect}"
+                                                                    IsVisible="{Binding CanReconnect}"
+                                                                    Click="ReconnectFromUsageFlyout" />
+                                                            <Button Classes="breadcrumb"
+                                                                    Content="{DynamicResource Loc.StatusBar.OpenAgentSettings}"
+                                                                    IsVisible="{Binding ShowOpenSettingsAction}"
+                                                                    Click="OpenSettingsFromUsageFlyout" />
+                                                        </StackPanel>
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>
