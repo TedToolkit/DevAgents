@@ -127,6 +127,7 @@
             <Setter Property="Padding" Value="4" />
         </Style>
         <Style Selector="SplitButton.primary">
+            <Setter Property="Transitions" Value="{x:Null}" />
             <Setter Property="Background" Value="{DynamicResource PrototypePrimaryActionBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource PrototypeActionForegroundBrush}" />
             <Setter Property="BorderThickness" Value="0" />
