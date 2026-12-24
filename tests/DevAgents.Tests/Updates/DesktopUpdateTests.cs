@@ -82,7 +82,8 @@ internal sealed class DesktopUpdateTests
             settings.SelectGeneral();
             await Assert.That(settings.FindControl<TextBlock>("CurrentVersionText")!.Text).IsEqualTo("2026.12.23.0");
             await Assert.That(settings.FindControl<TextBlock>("AvailableVersionText")!.Text).IsEqualTo("2026.12.24.1");
-            await Assert.That(settings.FindControl<TextBlock>("ReleaseNotesText")!.Text).Contains("Release highlights");
+            await Assert.That(settings.FindControl<MarkdownDocumentView>("ReleaseNotesMarkdown")!.Markdown)
+                .Contains("Release highlights");
 
             await monitorCts.CancelAsync().ConfigureAwait(true);
             await monitorTask.ConfigureAwait(true);

@@ -249,16 +249,15 @@
                                                 </StackPanel>
                                             </Grid>
                                             <TextBlock Text="{DynamicResource Loc.Updates.ReleaseNotes}" FontWeight="SemiBold" />
-                                            <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="6" Padding="10" MaxHeight="160">
-                                                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                                                    <StackPanel>
-                                                        <TextBlock x:Name="ReleaseNotesText" Text="{Binding AvailableUpdateReleaseNotes}"
-                                                                   TextWrapping="Wrap" Classes="muted"
-                                                                   IsVisible="{Binding HasAvailableUpdateReleaseNotes}" />
-                                                        <TextBlock Text="{DynamicResource Loc.Updates.NoReleaseNotes}"
-                                                                   Classes="muted" IsVisible="{Binding !HasAvailableUpdateReleaseNotes}" />
-                                                    </StackPanel>
-                                                </ScrollViewer>
+                                            <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="6" Padding="10" MaxHeight="220">
+                                                <Panel>
+                                                    <views:MarkdownDocumentView x:Name="ReleaseNotesMarkdown"
+                                                                                Markdown="{Binding AvailableUpdateReleaseNotes}"
+                                                                                BaseUri="{Binding UpdateReleasesPageUri}"
+                                                                                IsVisible="{Binding HasAvailableUpdateReleaseNotes}" />
+                                                    <TextBlock Text="{DynamicResource Loc.Updates.NoReleaseNotes}"
+                                                               Classes="muted" IsVisible="{Binding !HasAvailableUpdateReleaseNotes}" />
+                                                </Panel>
                                             </Border>
                                         </StackPanel>
 
