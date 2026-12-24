@@ -12,6 +12,9 @@ using System.Text.Json.Serialization.Metadata;
 
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
+
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
@@ -32,10 +35,14 @@ public sealed class GitHubDeviceAuthClient : IGitHubDeviceAuthClient, IDisposabl
 
     private readonly HttpClient _httpClient;
 
-    public GitHubDeviceAuthClient(GitHubDeviceAuthOptions options, TimeProvider time)
+    public GitHubDeviceAuthClient(
+        GitHubDeviceAuthOptions options,
+        TimeProvider time,
+        IOptions<ProviderClientOptions>? providerOptions = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(time);
+        var effectiveProvider = providerOptions?.Value ?? new();
         _clientId = string.IsNullOrWhiteSpace(options.ClientId) ? null : options.ClientId.Trim();
         _scope = string.IsNullOrWhiteSpace(options.Scope) ? GitHubDeviceAuthOptions.DEFAULT_SCOPE : options.Scope.Trim();
         var baseAddress = options.OAuthBaseUri.AbsoluteUri;
@@ -49,7 +56,7 @@ public sealed class GitHubDeviceAuthClient : IGitHubDeviceAuthClient, IDisposabl
             AllowAutoRedirect = false,
             UseCookies = false,
         };
-        _httpClient = new(_httpHandler, false) { Timeout = TimeSpan.FromSeconds(15), };
+        _httpClient = new(_httpHandler, false) { Timeout = effectiveProvider.GitHubApiTimeout, };
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         _httpClient.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("DevAgents", "0.1.0"));
     }

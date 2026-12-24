@@ -6,7 +6,10 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Repositories;
+
+using Microsoft.Extensions.Options;
 
 using Octokit;
 
@@ -15,8 +18,10 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Infrastructure;
 
 [Singleton<IRepositoryProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-public sealed class GitHubRepositoryProvider : IRepositoryProvider
+public sealed class GitHubRepositoryProvider(IOptions<ProviderClientOptions>? providerOptions = null) : IRepositoryProvider
 {
+    private readonly ProviderClientOptions _providerOptions = providerOptions?.Value ?? new();
+
     public RepositoryPlatform Platform
     {
         get
@@ -58,12 +63,12 @@ public sealed class GitHubRepositoryProvider : IRepositoryProvider
         }
     }
 
-    private static (GitHubClient Client, string Owner, string Name) Connect(Application.Contracts.Dtos.RepositoryReference repository)
+    private (GitHubClient Client, string Owner, string Name) Connect(Application.Contracts.Dtos.RepositoryReference repository)
     {
         var token = RepositoryConnection.ReadCredential(repository);
         var segments = RepositoryConnection.ParseProjectPath(repository.Project, 2, 2);
         var client = new GitHubClient(new Connection(new ProductHeaderValue("DevAgents"), repository.ApiBaseUri));
-        client.SetRequestTimeout(TimeSpan.FromSeconds(30));
+        client.SetRequestTimeout(_providerOptions.GitHubRepositoryTimeout);
         if (token is not null)
         {
             client.Credentials = new(token);

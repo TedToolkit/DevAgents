@@ -9,17 +9,22 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Workspaces;
 using DevAgents.Infrastructure.Workspaces;
+
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Infrastructure.Issues;
 
 [Singleton<IManagedProjectStore>]
-public sealed class ManagedProjectStore : IManagedProjectStore
+public sealed class ManagedProjectStore(IOptions<FileLockOptions>? fileLockOptions = null) : IManagedProjectStore
 {
+    private readonly FileLockOptions _fileLockOptions = fileLockOptions?.Value ?? new();
+
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The returned claim owns the lock stream.")]
     public async Task<IManagedProjectClaim> ClaimAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
@@ -32,7 +37,8 @@ public sealed class ManagedProjectStore : IManagedProjectStore
         var path = Path.Combine(directory, "state.json");
         ProjectStoragePaths.RequireOrdinaryFile(path);
         ProjectStoragePaths.RequireOrdinaryFile(path + ".lock");
-        var claim = await AcquireAsync(path + ".lock", cancellationToken).ConfigureAwait(false);
+        var claim = await AcquireAsync(path + ".lock", _fileLockOptions.ProjectStoreRetryDelay, cancellationToken)
+            .ConfigureAwait(false);
         try
         {
             await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
@@ -47,7 +53,7 @@ public sealed class ManagedProjectStore : IManagedProjectStore
         }
     }
 
-    private static async Task<FileStream> AcquireAsync(string path, CancellationToken cancellationToken)
+    private static async Task<FileStream> AcquireAsync(string path, TimeSpan retryDelay, CancellationToken cancellationToken)
     {
         while (true)
         {
@@ -58,7 +64,7 @@ public sealed class ManagedProjectStore : IManagedProjectStore
             }
             catch (IOException)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(retryDelay, cancellationToken).ConfigureAwait(false);
             }
         }
     }

@@ -6,7 +6,10 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Repositories;
+
+using Microsoft.Extensions.Options;
 
 using NGitLab;
 using NGitLab.Models;
@@ -16,8 +19,10 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Infrastructure;
 
 [Singleton<IRepositoryProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-public sealed class GitLabRepositoryProvider : IRepositoryProvider
+public sealed class GitLabRepositoryProvider(IOptions<ProviderClientOptions>? providerOptions = null) : IRepositoryProvider
 {
+    private readonly ProviderClientOptions _providerOptions = providerOptions?.Value ?? new();
+
     public RepositoryPlatform Platform
     {
         get
@@ -29,7 +34,7 @@ public sealed class GitLabRepositoryProvider : IRepositoryProvider
     public async Task<RepositorySnapshot> InspectAsync(RepositoryReference repository, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);
-        var (client, path) = Connect(repository);
+        var (client, path) = Connect(repository, _providerOptions.GitLabApiTimeout);
         try
         {
             var result = await client.Projects.GetByNamespacedPathAsync(path, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -44,7 +49,7 @@ public sealed class GitLabRepositoryProvider : IRepositoryProvider
     public async Task<IReadOnlyList<RepositoryIssue>> ListIssuesAsync(RepositoryReference repository, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);
-        var (client, path) = Connect(repository);
+        var (client, path) = Connect(repository, _providerOptions.GitLabApiTimeout);
         try
         {
             var project = await client.Projects.GetByNamespacedPathAsync(path, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -67,7 +72,7 @@ public sealed class GitLabRepositoryProvider : IRepositoryProvider
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentException.ThrowIfNullOrWhiteSpace(repository.CredentialVariable);
-        var (client, path) = Connect(repository);
+        var (client, path) = Connect(repository, new ProviderClientOptions().GitLabApiTimeout);
         try
         {
             var project = await client.Projects.GetByNamespacedPathAsync(path, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -81,12 +86,12 @@ public sealed class GitLabRepositoryProvider : IRepositoryProvider
         }
     }
 
-    private static (GitLabClient Client, string ProjectPath) Connect(RepositoryReference repository)
+    private static (GitLabClient Client, string ProjectPath) Connect(RepositoryReference repository, in TimeSpan timeout)
     {
         var token = RepositoryConnection.ReadCredential(repository);
         var path = string.Join('/', RepositoryConnection.ParseProjectPath(repository.Project, 2));
         var options = RequestOptions.Default;
-        options.HttpClientTimeout = TimeSpan.FromSeconds(30);
+        options.HttpClientTimeout = timeout;
         var server = repository.ApiBaseUri.AbsoluteUri.TrimEnd('/');
         var client = token is null ? new GitLabClient(server, options) : new GitLabClient(server, token, options);
         return (client, path);

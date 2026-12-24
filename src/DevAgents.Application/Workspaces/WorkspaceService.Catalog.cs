@@ -112,7 +112,7 @@ public sealed partial class WorkspaceService
             var now = DateTimeOffset.UtcNow;
             var next = _slots.Values.Select(slot => slot.Observation.Issues.State == IssueSyncState.Disconnected
                 ? now.AddSeconds(EffectiveInterval(slot.Observation.Registration)) : slot.Due)
-                .DefaultIfEmpty(now.AddMinutes(5)).Min();
+                .DefaultIfEmpty(now.Add(_workspaceOptions.IdleSyncFallbackInterval)).Min();
             return preview with { NextSynchronizationAt = next, };
         }
         finally
@@ -202,7 +202,7 @@ public sealed partial class WorkspaceService
         var options = new ParallelOptions()
         {
             CancellationToken = cancellationToken,
-            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
+            MaxDegreeOfParallelism = _workspaceOptions.ResolveParallelism(),
         };
         if (!active)
         {

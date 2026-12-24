@@ -12,12 +12,14 @@ using System.Text;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
@@ -28,18 +30,33 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     IEnumerable<IProjectProvider> providers, IGitCheckoutInspector git, IWorkspaceHistoryStore history,
     ILogger<WorkspaceService> logger, IConnectionCatalogStore catalogStore, IWorkspaceCacheStore? cache = null,
     IManagedProjectStore? managedObjects = null, IGitHubDeviceAuthClient? githubDeviceAuth = null,
-    ITaskProjectStore? catalogTasks = null)
+    ITaskProjectStore? catalogTasks = null, IOptions<WorkspaceServiceOptions>? workspaceOptions = null,
+    IOptions<ProviderClientOptions>? providerOptions = null, IOptions<FileLockOptions>? fileLockOptions = null)
     : IWorkspaceService, IDisposable
 {
-    private readonly ConnectionService _connections = new(catalogStore, credentials, providers, githubDeviceAuth);
+    private readonly WorkspaceServiceOptions _workspaceOptions = workspaceOptions?.Value ?? new();
+
+    private readonly FileLockOptions _fileLockOptions = fileLockOptions?.Value ?? new();
+
+    private readonly ConnectionService _connections = new(catalogStore, credentials, providers, githubDeviceAuth,
+        providerOptions?.Value, fileLockOptions?.Value);
 
     private readonly SemaphoreSlim _gate = new(1);
 
-    private readonly SemaphoreSlim _refreshConcurrency = new(4, 4);
+    private readonly SemaphoreSlim _refreshConcurrency = CreateConcurrencyGate(
+        (workspaceOptions?.Value ?? new()).MaxRefreshConcurrency);
 
-    private readonly SemaphoreSlim _metadataConcurrency = new(4, 4);
+    private readonly SemaphoreSlim _metadataConcurrency = CreateConcurrencyGate(
+        (workspaceOptions?.Value ?? new()).MaxMetadataConcurrency);
 
-    private readonly SemaphoreSlim _avatarConcurrency = new(4, 4);
+    private readonly SemaphoreSlim _avatarConcurrency = CreateConcurrencyGate(
+        (workspaceOptions?.Value ?? new()).MaxAvatarConcurrency);
+
+    private static SemaphoreSlim CreateConcurrencyGate(int count)
+    {
+        var bounded = Math.Max(1, count);
+        return new(bounded, bounded);
+    }
 
     private readonly Dictionary<RepositoryIdentity, RefreshSlot> _slots = [];
 
@@ -304,7 +321,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         var options = new ParallelOptions()
         {
             CancellationToken = cancellationToken,
-            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
+            MaxDegreeOfParallelism = _workspaceOptions.ResolveParallelism(),
         };
         await Parallel.ForEachAsync(cacheReads, options, async (read, token) =>
         {
@@ -332,7 +349,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private async Task<IConnectionCatalogClaim?> WaitForCatalogClaimAsync(CancellationToken cancellationToken)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        var deadline = DateTimeOffset.UtcNow.Add(_fileLockOptions.LockTimeout);
         while (!cancellationToken.IsCancellationRequested)
         {
             var claim = await _connections.TryClaimAsync(cancellationToken).ConfigureAwait(false);
@@ -350,7 +367,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 return null;
             }
 
-            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(_fileLockOptions.LockRetryDelay, cancellationToken).ConfigureAwait(false);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -942,7 +959,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     public async Task MonitorAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        using var timer = new PeriodicTimer(_workspaceOptions.SchedulerTickInterval);
         try
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
@@ -1072,7 +1089,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             try
             {
                 var verified = await flight.WaitAsync(cancellationToken).ConfigureAwait(false);
-                if (verified.VerifiedAt.AddMinutes(5) > DateTimeOffset.UtcNow)
+                if (verified.VerifiedAt.Add(_workspaceOptions.AccountVerificationCacheDuration) > DateTimeOffset.UtcNow)
                 {
                     return verified.Account;
                 }
@@ -1146,9 +1163,9 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
             var projectProvider = Provider(project.Identity.Provider);
             var initialMetadataRead = slot.Repository is null;
-            var cachedRepository = !refreshPresentation && slot.MetadataAt.AddMinutes(30) > startedAt
+            var cachedRepository = !refreshPresentation && slot.MetadataAt.Add(_workspaceOptions.MetadataCacheDuration) > startedAt
                 && slot.MetadataFingerprint == fingerprint ? slot.Repository : null;
-            if (cachedRepository is null || slot.MetadataAt.AddMinutes(5) <= startedAt)
+            if (cachedRepository is null || slot.MetadataAt.Add(_workspaceOptions.MetadataMinimumRefreshInterval) <= startedAt)
             {
                 var account = refreshPresentation
                     ? await projectProvider.VerifyAccountAsync(connection.ApiBaseUri, token, cancellationToken).ConfigureAwait(false)
@@ -1289,7 +1306,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             LogSynchronizationRejected(project.Identity.RepositoryId, failure.AuthorityInvalid, failure.Transient);
             invalidAuthority = failure.AuthorityInvalid;
             verified = !invalidAuthority && (verified || (fingerprint is not null && slot.CredentialFingerprint == fingerprint));
-            var retry = failure.RetryAt ?? (failure.Transient ? DateTimeOffset.UtcNow.AddSeconds(30) : null);
+            var retry = failure.RetryAt ?? (failure.Transient ? DateTimeOffset.UtcNow.Add(_workspaceOptions.TransientRetryDelay) : null);
             observation = failure.Transient && verified && fingerprint == slot.CredentialFingerprint && prior.FinishedAt is not null
                 ? prior with { State = IssueSyncState.Stale, Diagnostic = failure.Message, RetryAt = retry, }
                 : Empty(verified ? IssueSyncState.Unavailable : IssueSyncState.Disconnected, failure.Message, retry);
@@ -1668,7 +1685,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 var next = new GroupAvatarRead(now, new(() => ReadGroupAvatarAsync(provider, project.Identity.ApiBaseUri, path,
                     token, cancellationToken)));
                 var read = _groupAvatarReads.AddOrUpdate((connection.CredentialId, path), next, (_, previous) =>
-                    now - previous.StartedAt >= TimeSpan.FromMinutes(30)
+                    now - previous.StartedAt >= _workspaceOptions.GroupAvatarCacheDuration
                     || (refresh && previous.Read.IsValueCreated && previous.Read.Value.IsCompleted) ? next : previous);
                 var image = await read.Read.Value.ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -1698,7 +1715,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             await _avatarConcurrency.WaitAsync(cancellationToken).ConfigureAwait(false);
             acquired = true;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            deadline.CancelAfter(_workspaceOptions.GroupAvatarRequestTimeout);
             var image = await provider.ReadGroupAvatarAsync(apiBaseUri, path, token, deadline.Token).ConfigureAwait(false);
             return image is { Length: > 0, } ? Convert.ToBase64String(image) : null;
         }
@@ -2105,7 +2122,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private Task ScheduleAttachmentAsync(WorkspaceManifest manifest, CatalogConnection? connection = null)
     {
-        _nextAttachmentAttempt = DateTimeOffset.UtcNow.AddMinutes(5);
+        _nextAttachmentAttempt = DateTimeOffset.UtcNow.Add(_workspaceOptions.AttachmentRetryInterval);
         if (_workspaceCancellation is not { } cancellation)
         {
             return Task.CompletedTask;
@@ -2661,7 +2678,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private async Task<IConnectionCatalogClaim?> WaitForCurrentConnectionAsync(CatalogConnection connection,
         CancellationToken cancellationToken)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        var deadline = DateTimeOffset.UtcNow.Add(_fileLockOptions.LockTimeout);
         while (true)
         {
             var claim = await _connections.TryClaimCurrentAsync(connection, cancellationToken).ConfigureAwait(false);
@@ -2676,7 +2693,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 return null;
             }
 
-            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(_fileLockOptions.ProjectStoreRetryDelay, cancellationToken).ConfigureAwait(false);
         }
     }
 

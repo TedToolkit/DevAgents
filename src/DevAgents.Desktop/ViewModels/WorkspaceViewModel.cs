@@ -14,9 +14,12 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
+
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
@@ -39,6 +42,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private readonly IAppearanceService _appearance;
 
+    private readonly IApplicationUpdateService? _updates;
+
+    private readonly WorkspaceServiceOptions _workspaceOptions;
+
+    private readonly AgentRuntimeOptions _runtimeOptions;
+
     private bool _hasProjectBreadcrumb;
 
     private bool _breadcrumbRefreshQueued;
@@ -58,15 +67,21 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     public WorkspaceViewModel(IRepositoryService repositories, IChatService chat,
         IRuntimeService runtime, IEngineeringToolsService engineeringTools, IWorkspaceService workspace,
         IAppearanceService appearance, ITaskService? tasks = null, IManagedIssueService? managedIssues = null,
-        IProjectObjectResolver? resolver = null)
+        IProjectObjectResolver? resolver = null, IApplicationUpdateService? updates = null,
+        IOptions<WorkspaceServiceOptions>? workspaceOptions = null,
+        IOptions<AgentRuntimeOptions>? runtimeOptions = null)
     {
         _repositories = repositories;
         _chat = chat;
         _runtime = runtime;
         _engineeringTools = engineeringTools;
         _appearance = appearance;
+        _updates = updates;
+        _workspaceOptions = workspaceOptions?.Value ?? new();
+        _runtimeOptions = runtimeOptions?.Value ?? new();
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
-        Browser = new(workspace, tasks: tasks, managedIssues: managedIssues, resolver: resolver);
+        Browser = new(workspace, tasks: tasks, managedIssues: managedIssues, resolver: resolver,
+            workspaceOptions: _workspaceOptions);
         Browser.ContextChanging += (_, _) =>
         {
             ClearSecondaryViews();
@@ -95,6 +110,15 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ApiAddress = repositories.DefaultApiAddress(Platform);
         ApplyAppearanceState(appearance.State);
         ApplyState(runtime.State);
+        if (_updates is not null)
+        {
+            ApplyUpdateState(_updates.State);
+        }
+        else
+        {
+            RefreshUpdateLocalization();
+        }
+
         RefreshEngineeringTools();
         RefreshChatScopeTitle();
         SelectChatScope(null);
@@ -369,9 +393,24 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         _runtime.Changed += RuntimeChanged;
         _appearance.Changed += AppearanceChanged;
+        if (_updates is not null)
+        {
+            _updates.Changed += UpdateServiceChanged;
+            _updates.RestartShutdownRequested += UpdateRestartRequested;
+        }
+
         try
         {
-            await Task.Run(() => _runtime.MonitorAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+            var runtimeTask = Task.Run(() => _runtime.MonitorAsync(cancellationToken), cancellationToken);
+            if (_updates is null)
+            {
+                await runtimeTask.ConfigureAwait(false);
+            }
+            else
+            {
+                var updateTask = Task.Run(() => _updates.MonitorAsync(cancellationToken), cancellationToken);
+                await Task.WhenAll(runtimeTask, updateTask).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -385,6 +424,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             _runtime.Changed -= RuntimeChanged;
             _appearance.Changed -= AppearanceChanged;
+            if (_updates is not null)
+            {
+                _updates.Changed -= UpdateServiceChanged;
+                _updates.RestartShutdownRequested -= UpdateRestartRequested;
+            }
         }
     }
 
@@ -395,6 +439,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         var commands = new IAsyncRelayCommand[]
         {
             CheckConnectionCommand,
+            CheckForUpdatesCommand, RestartToUpdateCommand, ActivateUpdateIndicatorCommand,
             RefreshAiProfileCommand, AddAiProfileCommand, ReconnectAiProfileCommand,
             InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
             ClarifyPreparationCommand, AnalyzeIssueFromChatCommand, ApproveDecisionCommand, RejectDecisionCommand,
@@ -412,7 +457,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             command.Cancel();
         }
 
-        var tasks = commands.Select(command => command.ExecutionTask).Append(_preferenceSave).Append(_appearanceSave).OfType<Task>();
+        var tasks = commands.Select(command => command.ExecutionTask)
+            .Append(_preferenceSave)
+            .Append(_appearanceSave)
+            .Append(_updatePreferenceSave)
+            .OfType<Task>();
         try
         {
             await Task.WhenAll(tasks).ConfigureAwait(true);
@@ -487,6 +536,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         RefreshEngineeringTools();
         Browser.RefreshLocalization();
         RefreshChatLocalization();
+        RefreshUpdateLocalization();
         OnPropertyChanged(nameof(HeaderBreadcrumbs));
     }
 

@@ -11,7 +11,10 @@ using System.Net;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Projects;
+
+using Microsoft.Extensions.Options;
 
 using Octokit;
 
@@ -24,13 +27,19 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
 {
     private readonly Uri? _endpoint;
 
-    public GitHubProjectProvider()
+    private readonly ProviderClientOptions _providerOptions;
+
+    public GitHubProjectProvider(IOptions<ProviderClientOptions>? providerOptions = null)
     {
+        _providerOptions = providerOptions?.Value ?? new();
+        ProjectAvatarReader.Configure(_providerOptions);
     }
 
-    internal GitHubProjectProvider(Uri endpoint)
+    internal GitHubProjectProvider(Uri endpoint, ProviderClientOptions? providerOptions = null)
     {
         _endpoint = endpoint;
+        _providerOptions = providerOptions ?? new();
+        ProjectAvatarReader.Configure(_providerOptions);
     }
 
     [Singleton<IGitHubIssuePublisher>]
@@ -56,7 +65,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         cancellationToken.ThrowIfCancellationRequested();
         var connection = new Connection(new ProductHeaderValue("DevAgents"), endpoint);
         var client = new GitHubClient(connection) { Credentials = new(token), };
-        client.SetRequestTimeout(TimeSpan.FromSeconds(15));
+        client.SetRequestTimeout(_providerOptions.GitHubApiTimeout);
         try
         {
             var issue = await client.Issue.Create(project.RepositoryId, new NewIssue(title) { Body = body, })
@@ -194,7 +203,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         cancellationToken.ThrowIfCancellationRequested();
         var connection = new Connection(new ProductHeaderValue("DevAgents"), _endpoint ?? apiBaseUri);
         var client = new GitHubClient(connection) { Credentials = new(token), };
-        client.SetRequestTimeout(TimeSpan.FromSeconds(15));
+        client.SetRequestTimeout(_providerOptions.GitHubApiTimeout);
         var target = repositoryName is null ? operation : $"{operation} for {repositoryName}";
         try
         {
@@ -267,7 +276,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             .FirstOrDefault(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
     }
 
-    private static DateTimeOffset RetryAt(ApiException exception)
+    private DateTimeOffset RetryAt(ApiException exception)
     {
         if (Header(exception, "Retry-After") is { } value
             && int.TryParse(value, CultureInfo.InvariantCulture, out var seconds) && seconds >= 0)
@@ -282,7 +291,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             return DateTimeOffset.FromUnixTimeSeconds(timestamp);
         }
 
-        return DateTimeOffset.UtcNow.AddMinutes(1);
+        return DateTimeOffset.UtcNow.Add(_providerOptions.RateLimitFallbackDelay);
     }
 
     private static NativeRepository Map(Repository repository)
