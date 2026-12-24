@@ -11,4 +11,4 @@ namespace DevAgents.Application.Tasks;
 
 internal sealed record TaskWorkspaceContext(Guid WorkspaceId, string Root, ProjectRegistration Registration, string ManifestRevision,
     object Slot, string CredentialFingerprint, Guid CredentialId, string WorkingDirectory, IReadOnlyList<ObservedIssue> Sources,
-    TaskBranchContext Target);
+    TaskBranchContext Target, string? RepositoryDefaultBranch = null);

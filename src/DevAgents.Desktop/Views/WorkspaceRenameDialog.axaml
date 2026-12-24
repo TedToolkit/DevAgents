@@ -2,11 +2,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.WorkspaceRenameDialog" Width="420" KeyDown="DialogKeyDown">
-    <Border Background="{DynamicResource PrototypeCanvasBrush}" CornerRadius="9" Padding="22,14">
+    <Border Background="{DynamicResource SurfacePanelBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
+            BorderThickness="1" CornerRadius="8" Padding="22,14">
         <StackPanel Spacing="16">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                    <icons:MaterialIcon Kind="PencilOutline" Width="19" Height="19" Foreground="{DynamicResource PrototypeAccentTextBrush}" />
+                    <icons:MaterialIcon Kind="PencilOutline" Width="19" Height="19" Foreground="{DynamicResource AccentTextBrush}" />
                     <TextBlock Text="{DynamicResource Loc.Welcome.RenameWorkspace}" FontSize="16" FontWeight="SemiBold" />
                 </StackPanel>
                 <Button Grid.Column="1" Classes="breadcrumb" Click="CancelClicked" ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"

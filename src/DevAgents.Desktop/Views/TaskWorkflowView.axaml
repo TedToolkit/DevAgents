@@ -1,0 +1,286 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.TaskWorkflowView" x:DataType="vm:WorkspaceBrowserViewModel">
+    <UserControl.Resources>
+        <services:TaskWorkflowDurationConverter x:Key="WorkflowDuration" />
+        <services:TaskPresentationConverter x:Key="TaskPresentation" />
+    </UserControl.Resources>
+    <UserControl.Styles>
+        <Style Selector="Border.workflowGroup.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="Button.workflowCard">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="9" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Button.workflowCard:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Button.workflowCard.selected">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="1.25*,*" ColumnSpacing="12" RowSpacing="10" Margin="0,12,8,4">
+        <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="7">
+            <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="{DynamicResource LinkBrush}" />
+            <TextBlock Text="{DynamicResource Loc.Tasks.ExecutionWorkflow}" Classes="section" />
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10">
+                <TextBlock Text="{DynamicResource Loc.Tasks.NoExecutionEvidence}" Classes="muted" TextWrapping="Wrap"
+                    IsVisible="{Binding !HasWorkflowGroups}" />
+                <Expander Header="{DynamicResource Loc.Tasks.WorkflowHistory}" IsVisible="{Binding HasWorkflowHistory}">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="{Binding ViewedWorkflow.Revision, StringFormat='r{0}'}" FontWeight="SemiBold" />
+                        <ItemsControl ItemsSource="{Binding WorkflowHistory}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:TaskWorkflowRevision">
+                                    <Button Classes="breadcrumb" Content="{Binding Revision, StringFormat='r{0}'}"
+                                        Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).ViewWorkflowRevisionCommand}"
+                                        CommandParameter="{Binding .}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Expander>
+                <ItemsControl ItemsSource="{Binding WorkflowGroups}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TaskWorkflowGroup">
+                            <Border Classes="panel workflowGroup" Classes.selected="{Binding IsSelected}" Padding="8" Margin="0,0,0,8">
+                                <StackPanel Spacing="7">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                                        <Button Classes="breadcrumb workflowGroupHeader" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).SelectWorkflowGroupCommand}"
+                                            CommandParameter="{Binding .}">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Grid.Column="1" Text="{Binding DurationText}" Classes="muted" VerticalAlignment="Center"
+                                                    IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                    ToolTip.Tip="{DynamicResource Loc.Tasks.RecordedTime}" />
+                                            </Grid>
+                                        </Button>
+                                        <ToggleButton Grid.Column="1" Classes="workflowDisclosure" Padding="4" VerticalAlignment="Center" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                            AutomationProperties.Name="{DynamicResource Loc.Tasks.ToggleWorkflowGroup}"
+                                            ToolTip.Tip="{DynamicResource Loc.Tasks.ToggleWorkflowGroup}">
+                                            <Panel>
+                                                <icons:MaterialIcon Kind="ChevronUp" Width="16" Height="16" IsVisible="{Binding IsExpanded}" />
+                                                <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16" IsVisible="{Binding !IsExpanded}" />
+                                            </Panel>
+                                        </ToggleButton>
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding Stages}" IsVisible="{Binding IsExpanded}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:TaskWorkflowStageItem">
+                                                <Button Classes="workflowCard" Classes.selected="{Binding IsSelected}" Width="158"
+                                                    AutomationProperties.Name="{Binding Stage.Title}"
+                                                    Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).SelectWorkflowStageCommand}"
+                                                    CommandParameter="{Binding .}">
+                                                    <ToolTip.Tip>
+                                                        <StackPanel MaxWidth="280" Spacing="4">
+                                                            <TextBlock Text="{Binding Stage.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding State}" Foreground="{Binding Brush}" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding Latest.Summary}" TextWrapping="Wrap" IsVisible="{Binding HasAttempts}" />
+                                                        </StackPanel>
+                                                    </ToolTip.Tip>
+                                                    <StackPanel Spacing="2">
+                                                        <Grid ColumnDefinitions="17,*" ColumnSpacing="5">
+                                                            <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding KindBrush}" Width="16" Height="16" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                                        </Grid>
+                                                        <WrapPanel ItemSpacing="6" LineSpacing="2">
+                                                            <TextBlock Text="{Binding State}" Foreground="{Binding Brush}" FontSize="12" />
+                                                            <TextBlock Text="{Binding DurationText}" Classes="muted" FontSize="12"
+                                                                IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                        </WrapPanel>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Expander Header="{DynamicResource Loc.Tasks.DefinitionHistory}" IsVisible="{Binding HasDefinitionHistory}">
+                    <StackPanel Spacing="5" IsEnabled="{Binding !IsEditingTaskDefinition}">
+                        <TextBlock Text="{Binding ViewedTaskDefinition.Revision, StringFormat='r{0}'}" FontWeight="SemiBold" />
+                        <ItemsControl ItemsSource="{Binding SelectedTask.Task.Revisions}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="5" LineSpacing="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:TaskDefinition">
+                                    <Button Classes="breadcrumb" Content="{Binding Revision, StringFormat='r{0}'}" ToolTip.Tip="{Binding Title}"
+                                        Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).ViewTaskDefinitionCommand}"
+                                        CommandParameter="{Binding .}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Expander>
+
+                <Expander Header="{DynamicResource Loc.Tasks.Requests}">
+                    <StackPanel Spacing="6">
+                        <ItemsControl ItemsSource="{Binding TaskPreparationHistory}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:TaskPreparationItem">
+                                    <Expander Header="{Binding SourceLabel}" IsExpanded="True" Margin="0,4">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="{Binding Request.Status, Converter={StaticResource TaskPresentation}}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Request.Rationale}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Request.Diagnostic}" TextWrapping="Wrap" Classes="muted" />
+                                            <ItemsControl ItemsSource="{Binding Request.InputAttempts}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="dto:PreparationInputAttempt">
+                                                        <Expander Header="{Binding CapturedAt, StringFormat='{}{0:g}'}" Margin="0,3">
+                                                            <ItemsControl ItemsSource="{Binding Sources}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate x:DataType="dto:PreparationIssueInput">
+                                                                        <StackPanel Spacing="4" Margin="0,4">
+                                                                            <WrapPanel ItemSpacing="6">
+                                                                                <TextBlock Text="{Binding IssueId, StringFormat='#{0}'}" FontWeight="SemiBold" />
+                                                                                <TextBlock Text="{Binding Annotation.Revision, StringFormat='r{0}'}" Classes="muted" IsVisible="{Binding Annotation, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                                            </WrapPanel>
+                                                                            <SelectableTextBlock Text="{Binding Annotation.DisplayMarkdown}" TextWrapping="Wrap" />
+                                                                        </StackPanel>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </Expander>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <ItemsControl ItemsSource="{Binding Request.Attempts}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="dto:PreparationAttempt">
+                                                        <StackPanel Margin="0,3" Spacing="3">
+                                                            <TextBlock Text="{Binding StartedAt, StringFormat='{}{0:g}'}" FontWeight="SemiBold" />
+                                                            <WrapPanel ItemSpacing="7">
+                                                                <TextBlock Text="{Binding Runtime}" />
+                                                                <TextBlock Text="{Binding ModelId}" Classes="muted" />
+                                                                <TextBlock Text="{Binding RunId}" Classes="muted" />
+                                                            </WrapPanel>
+                                                            <TextBlock Text="{Binding Diagnostic}" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Expander>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                    </StackPanel>
+                </Expander>
+                <Expander Header="{DynamicResource Loc.Tasks.ControlHistory}">
+                    <StackPanel Spacing="4">
+                        <ItemsControl ItemsSource="{Binding SelectedTask.Task.ControlHistory}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:TaskControlEvent">
+                                    <WrapPanel ItemSpacing="8" Margin="0,4">
+                                        <TextBlock Text="{Binding At, StringFormat='{}{0:g}'}" Classes="muted" />
+                                        <TextBlock Text="{Binding Action}" FontWeight="SemiBold" />
+                                    </WrapPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10">
+                <StackPanel IsVisible="{Binding SelectedWorkflowGroup, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="8">
+                    <TextBlock Text="{Binding SelectedWorkflowGroup.Title}" Classes="section" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SelectedWorkflowGroup.Description}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="5"
+                        IsVisible="{Binding SelectedWorkflowGroup.DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.RecordedTime}" Classes="muted" />
+                        <TextBlock Text="{Binding SelectedWorkflowGroup.DurationText}" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding SelectedWorkflowGroup.Stages}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TaskWorkflowStageItem">
+                                <Button Classes="nav" Margin="0,2"
+                                    Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).SelectWorkflowStageCommand}"
+                                    CommandParameter="{Binding .}">
+                                    <Grid ColumnDefinitions="17,*,Auto" ColumnSpacing="6">
+                                        <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding KindBrush}" Width="16" Height="16" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock Text="{Binding Stage.Title}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding State}" Foreground="{Binding Brush}" FontSize="12" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding DurationText}" Classes="muted"
+                                            IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding SelectedWorkflowStage, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Top" Spacing="8">
+                    <Grid ColumnDefinitions="20,*" ColumnSpacing="6">
+                        <icons:MaterialIcon Kind="{Binding SelectedWorkflowStage.Icon}" Foreground="{Binding SelectedWorkflowStage.KindBrush}" Width="18" Height="18" />
+                        <TextBlock Grid.Column="1" Text="{Binding SelectedWorkflowStage.Stage.Title}" Classes="section" TextWrapping="Wrap" />
+                    </Grid>
+                    <TextBlock Text="{Binding SelectedWorkflowStage.State}" Foreground="{Binding SelectedWorkflowStage.Brush}" FontWeight="SemiBold" />
+                    <StackPanel Orientation="Horizontal" Spacing="5"
+                        IsVisible="{Binding SelectedWorkflowStage.DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.RecordedTime}" Classes="muted" />
+                        <TextBlock Text="{Binding SelectedWorkflowStage.DurationText}" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <TextBlock Text="{DynamicResource Loc.Tasks.NoExecutionEvidence}" Classes="muted" TextWrapping="Wrap"
+                        IsVisible="{Binding !SelectedWorkflowStage.HasAttempts}" />
+                    <ItemsControl ItemsSource="{Binding SelectedWorkflowStage.Stage.Attempts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="dto:TaskWorkflowAttempt">
+                                <StackPanel Spacing="6" Margin="0,4">
+                                    <WrapPanel ItemSpacing="8">
+                                        <TextBlock Text="{Binding Actor}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding State}" Classes="muted" />
+                                        <TextBlock Text="{Binding ., Converter={StaticResource WorkflowDuration}}" Classes="muted"
+                                            IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            ToolTip.Tip="{DynamicResource Loc.Tasks.RecordedTime}" />
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding StartedAt, StringFormat='{}{0:g}'}" Classes="muted" />
+                                    <TextBlock Text="{Binding FinishedAt, StringFormat='{}{0:g}'}" Classes="muted" />
+                                    <WrapPanel ItemSpacing="7">
+                                        <TextBlock Text="{Binding Runtime}" />
+                                        <TextBlock Text="{Binding ModelId}" Classes="muted" TextWrapping="Wrap" />
+                                    </WrapPanel>
+                                    <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                                    <SelectableTextBlock Text="{Binding CandidateRevision}" Classes="muted" TextWrapping="Wrap" />
+                                    <ItemsControl ItemsSource="{Binding Evidence}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="dto:TaskWorkflowEvidence">
+                                                <StackPanel Spacing="4" Margin="0,4">
+                                                    <TextBlock Text="{Binding Kind}" FontWeight="SemiBold" />
+                                                    <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                                                    <SelectableTextBlock Text="{Binding ArtifactReference}" Classes="muted" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

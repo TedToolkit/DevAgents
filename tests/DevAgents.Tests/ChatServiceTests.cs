@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -21,7 +22,6 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
-using DevAgents.Application.Repositories;
 using DevAgents.Application.Runtimes;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop.ViewModels;
@@ -34,6 +34,66 @@ namespace DevAgents.Tests;
 
 internal sealed class ChatServiceTests
 {
+    [Test]
+    public async Task SampleTasksDoNotShareAdmittedTaskOrChatStateAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var observation = fixture.Workspace.Service.State.Projects.Single();
+        var source = observation.Issues.Issues.Single();
+        fixture.Runtime.Result = TaskPreparationServiceTests.PrepareAsyncTests.CreateRuntime(source).Result;
+        var admitted = await fixture.Tasks.PrepareAsync(context.Project, [source.Reference,], false, CancellationToken.None)
+            .ConfigureAwait(false);
+        var initialRuns = fixture.Runtime.RunCalls;
+        var previews = new TaskPreviewStore(fixture.TaskStore);
+        var sampleService = new SampleTaskService(fixture.Workspace.Service, fixture.Tasks,
+            previews, TimeProvider.System);
+        var sample = await sampleService.PrepareAsync(context.Project, [source.Reference,], false, CancellationToken.None)
+            .ConfigureAwait(false);
+        var view = await sampleService.ReadAsync(context.Project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Tasks.Count).IsEqualTo(admitted.TaskIds.Count + sample.TaskIds.Count);
+        await Assert.That(view.Tasks.Where(item => sample.TaskIds.Contains(item.Task.Id)).All(item => item.IsSample)).IsTrue();
+
+        var sampleId = sample.TaskIds[0];
+        await sampleService.ControlAsync(context.Project, sampleId, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+        var real = await fixture.Tasks.ReadAsync(context.Project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(real.Tasks.Single().Task.Id).IsEqualTo(admitted.TaskIds.Single());
+        await Assert.That(real.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Backlog);
+
+        var chat = fixture.CreateChat(previews);
+        var taskScope = context with { TaskId = sampleId, };
+        var preparationScope = context with { PreparationId = sample.Id, };
+        await Assert.That(() => chat.SendAsync(taskScope, "Sample question", ChatIntent.Discuss, null, null, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => chat.SendAsync(preparationScope, "Sample guidance", ChatIntent.Discuss,
+                null, null, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => fixture.Chat.ReadAsync(taskScope, CancellationToken.None)).Throws<InvalidOperationException>();
+        await Assert.That((await fixture.Chat.ReadAsync(preparationScope, CancellationToken.None).ConfigureAwait(false)).Messages)
+            .IsEmpty();
+        await Assert.That(fixture.Runtime.RunCalls).IsEqualTo(initialRuns);
+
+        var anotherSample = await previews.GenerateAsync(observation.Registration, [source,], false, fixture.Workspace.Checkout,
+            TimeProvider.System.GetUtcNow(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(anotherSample.TaskIds.All(id => id < 0 && !sample.TaskIds.Contains(id))).IsTrue();
+
+        var previewFile = Path.Combine(fixture.Workspace.Checkout, ".devagents", "tasks", "preview.json");
+        await File.WriteAllTextAsync(previewFile, "{", CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => chat.SendAsync(preparationScope, "Stale sample scope", ChatIntent.Discuss,
+                null, null, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That((await chat.ReadAsync(preparationScope, CancellationToken.None).ConfigureAwait(false)).Messages).IsEmpty();
+        var admittedScope = context with { PreparationId = admitted.Id, };
+        await Assert.That((await chat.ReadAsync(admittedScope, CancellationToken.None).ConfigureAwait(false)).Messages).IsEmpty();
+        var admittedOnly = await sampleService.ReadAsync(context.Project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(admittedOnly.Tasks.Single().Task.Id).IsEqualTo(admitted.TaskIds.Single());
+        await Assert.That(() => sampleService.ControlAsync(context.Project, sampleId, TaskControlAction.Cancel, CancellationToken.None))
+            .Throws<System.Text.Json.JsonException>();
+        await sampleService.QueueAsync(context.Project, admitted.TaskIds.Single(), CancellationToken.None).ConfigureAwait(false);
+        var admittedAfter = await fixture.Tasks.ReadAsync(context.Project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(admittedAfter.Tasks.Single().Task.QueueOrder).IsNotNull();
+    }
+
     [Test]
     public async Task ApplicationChatDoesNotRequireOrReuseAProjectConversationAsync()
     {
@@ -123,7 +183,7 @@ internal sealed class ChatServiceTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             using var appearance = new AppearanceFixture().CreateService();
-            var model = new WorkspaceViewModel(new RepositoryCatalog([]), fixture.Chat, fixture.RuntimeSettings,
+            var model = new WorkspaceViewModel(fixture.Chat, fixture.RuntimeSettings,
                 new EngineeringToolsService(new StubPassenger()), fixture.Workspace.Service, appearance, fixture.Tasks);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -166,12 +226,11 @@ internal sealed class ChatServiceTests
                 model.Browser.SelectedProjectTab = 1;
                 Dispatcher.UIThread.RunJobs();
                 var browser = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
-                browser.FindControl<ComboBox>("PreparationRequests")!.SelectedItem = model.Browser.PreparationRequests
-                    .Single(item => item.Request.Id == preparation.Id);
-                Dispatcher.UIThread.RunJobs();
-                var taskList = browser.FindControl<ListBox>("TaskList")!;
+                var taskList = browser.FindControl<ItemsControl>("TaskList")!;
                 await Assert.That(taskList.Bounds.Height > 50).IsTrue();
-                taskList.SelectedItem = model.Browser.ProjectTasks.Single();
+                window.UpdateLayout();
+                var taskTitle = taskList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "TaskTitleButton");
+                taskTitle.Command!.Execute(taskTitle.CommandParameter);
                 await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.ChatScope?.TaskId).IsEqualTo(original.Id);
 
@@ -206,7 +265,7 @@ internal sealed class ChatServiceTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             using var appearance = new AppearanceFixture().CreateService();
-            var model = new WorkspaceViewModel(new RepositoryCatalog([]), fixture.Chat, fixture.RuntimeSettings,
+            var model = new WorkspaceViewModel(fixture.Chat, fixture.RuntimeSettings,
                 new EngineeringToolsService(new StubPassenger()), fixture.Workspace.Service, appearance, fixture.Tasks);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -928,11 +987,11 @@ internal sealed class ChatServiceTests
 
         internal ManagedIssueService ManagedIssues { get; }
 
-        internal ChatService CreateChat()
+        internal ChatService CreateChat(TaskPreviewStore? previews = null)
         {
             return new(Workspace.Service, new ChatProjectStore(_chatRoot), TaskStore, Tasks,
                 _agents, new IssueWorkflow(_agents), Publisher, _clock, ManagedIssues,
-                new ProjectObjectResolver(Workspace.Service, Tasks, ManagedIssues));
+                new ProjectObjectResolver(Workspace.Service, Tasks, ManagedIssues), previews);
         }
 
         internal async Task<ChatContext> OpenAsync()

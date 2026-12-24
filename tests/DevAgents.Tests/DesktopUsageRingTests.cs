@@ -12,7 +12,6 @@ using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
-using DevAgents.Application.Repositories;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -76,9 +75,7 @@ internal sealed class DesktopUsageRingTests
             await runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(true);
             using var appearance = new AppearanceFixture().CreateService();
             using var workspace = new WorkspaceFixture();
-            var model = new WorkspaceViewModel(
-                new RepositoryCatalog([]),
-                new DesktopChatFixture(),
+            var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime,
                 new EngineeringToolsService(new StubPassenger()),
                 workspace.Service,
@@ -151,9 +148,7 @@ internal sealed class DesktopUsageRingTests
             await runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(true);
             using var appearance = new AppearanceFixture().CreateService();
             using var workspace = new WorkspaceFixture();
-            var model = new WorkspaceViewModel(
-                new RepositoryCatalog([]),
-                new DesktopChatFixture(),
+            var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime,
                 new EngineeringToolsService(new StubPassenger()),
                 workspace.Service,
@@ -197,9 +192,7 @@ internal sealed class DesktopUsageRingTests
             using var runtime = fixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             using var workspace = new WorkspaceFixture();
-            var model = new WorkspaceViewModel(
-                new RepositoryCatalog([]),
-                new DesktopChatFixture(),
+            var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime,
                 new EngineeringToolsService(new StubPassenger()),
                 workspace.Service,

@@ -61,9 +61,13 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         var targets = data.Tasks.ToDictionary(task => task.Id, task => task.Current.TargetBranch);
         var revised = data.RevisionReceipts?.Where(receipt => receipt?.Scope?.TaskId.HasValue == true)
             .Select(receipt => (receipt.Scope.TaskId!.Value, receipt.DefinitionRevision)).ToHashSet() ?? [];
+        var humanEdited = data.RevisionReceipts?.Where(receipt => receipt is { HumanEdited: true, Scope.TaskId: not null, })
+            .Select(receipt => (receipt.Scope.TaskId!.Value, receipt.DefinitionRevision)).ToHashSet() ?? [];
         foreach (var task in data.Tasks)
         {
-            ValidateRevisions(task, inventories, targets, revised);
+            ValidateRevisions(task, inventories, targets, revised, humanEdited);
+            ValidateControlHistory(task);
+            TaskWorkflowValidation.Validate(task);
         }
 
         ValidateRevisionReceipts(data);
@@ -71,6 +75,26 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         ValidatePreparations(data.Preparations, targets.Keys.ToHashSet(), snapshots);
         ValidateReceipts(data, snapshots, inventories, revised);
         TaskAdmission.ValidateGraph(data.Tasks);
+    }
+
+    private static void ValidateControlHistory(PreparedTask task)
+    {
+        TaskControlAction? previous = null;
+        foreach (var item in task.ControlHistory ?? [])
+        {
+            var canRetryStart = item is { Action: TaskControlAction.Start, } && previous == TaskControlAction.Start
+                && TaskWorkflowValidation.HasFailedAttempt(task, item.DefinitionRevision, item.At);
+            if (item is null || !Enum.IsDefined(item.Action) || item.At == default
+                || (previous == item.Action && !canRetryStart)
+                || previous == TaskControlAction.Cancel
+                || task.Revisions.All(definition => definition.Revision != item.DefinitionRevision)
+                || (item.Action != TaskControlAction.Cancel && task.QueueOrder is null))
+            {
+                throw new InvalidDataException("The Task control history contains an invalid transition.");
+            }
+
+            previous = item.Action;
+        }
     }
 
     private static Dictionary<TaskIssueSelection, ObservedIssue> ValidateSnapshots(TaskProjectData data)
@@ -122,9 +146,10 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
     private static void ValidateRevisions(PreparedTask task,
         Dictionary<TaskIssueSelection, RequirementInventory> inventories, Dictionary<int, string> targets,
-        HashSet<(int TaskId, int Revision)> revised)
+        HashSet<(int TaskId, int Revision)> revised, HashSet<(int TaskId, int Revision)> humanEdited)
     {
         TaskDefinition? prior = null;
+        var hasHumanEdit = false;
         foreach (var definition in task.Revisions)
         {
             if (definition is null || definition.Revision != (prior?.Revision ?? 0) + 1)
@@ -132,8 +157,9 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 throw new InvalidDataException("A persisted Task definition or revision is invalid.");
             }
 
+            hasHumanEdit |= humanEdited.Contains((task.Id, definition.Revision));
             ValidateDefinition(definition);
-            ValidateSources(definition, inventories);
+            ValidateSources(definition, inventories, allowOwnerCriteria: hasHumanEdit);
             ValidatePrerequisites(task.Id, definition.Prerequisites, targets);
             if (prior is not null && !revised.Contains((task.Id, definition.Revision)) && !PreservesIntent(prior, definition))
             {
@@ -144,11 +170,25 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         }
     }
 
-    internal static void ValidateRevisionCandidate(TaskProjectData data, PreparedTask task, TaskDefinition definition)
+    internal static void ValidateRevisionCandidate(TaskProjectData data, PreparedTask task, TaskDefinition definition,
+        bool isHumanEdited = false)
     {
         ValidateDefinition(definition);
-        ValidateSources(definition, data.Inventories.ToDictionary(item => item.Source));
-        RequireSameAllocation(task.Current, definition);
+        var hasHumanEdit = isHumanEdited || data.RevisionReceipts?.Any(receipt =>
+            receipt is { HumanEdited: true, Scope.TaskId: var taskId, } && taskId == task.Id) == true;
+        ValidateSources(definition, data.Inventories.ToDictionary(item => item.Source), allowOwnerCriteria: hasHumanEdit);
+        if (isHumanEdited)
+        {
+            if (!TaskDefinitionEditing.HasChanges(task.Current, definition) || definition.Revision != task.Current.Revision + 1)
+            {
+                throw new InvalidDataException("An owner edit must increment the revision and change the Task definition.");
+            }
+        }
+        else
+        {
+            RequireSameAllocation(task.Current, definition);
+        }
+
         ValidatePrerequisites(task.Id, definition.Prerequisites,
             data.Tasks.ToDictionary(item => item.Id, item => item.Current.TargetBranch));
         var updated = data.Tasks.Select(item => item.Id == task.Id
@@ -180,8 +220,10 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         {
             if (receipt?.Scope is not { TaskId: { } taskId, PreparationId: null, } scope
                 || scope.Project != data.Project || scope.WorkspaceId == Guid.Empty
-                || receipt.ProposalId == Guid.Empty || receipt.ProposalRevision <= 0 || receipt.ApprovedAt == default
-                || !approvals.Add((receipt.ProposalId, receipt.ProposalRevision))
+                || receipt.ApprovedAt == default
+                || (receipt.HumanEdited ? receipt.ProposalId != Guid.Empty || receipt.ProposalRevision != 0
+                    : receipt.ProposalId == Guid.Empty || receipt.ProposalRevision <= 0
+                        || !approvals.Add((receipt.ProposalId, receipt.ProposalRevision)))
                 || !tasks.TryGetValue(taskId, out var task) || !revised.Add((taskId, receipt.DefinitionRevision))
                 || receipt.PreviousRevision <= 0 || receipt.DefinitionRevision != receipt.PreviousRevision + 1
                 || receipt.DefinitionRevision > task.Revisions.Count || string.IsNullOrWhiteSpace(receipt.ContextDigest))
@@ -191,9 +233,31 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
             var previous = task.Revisions[receipt.PreviousRevision - 1];
             var definition = task.Revisions[receipt.DefinitionRevision - 1];
+            if (receipt.HumanEdited)
+            {
+                if (!TaskDefinitionEditing.HasChanges(previous, definition))
+                {
+                    throw new InvalidDataException("An owner edit receipt must record a material definition change.");
+                }
+
+                TaskDefinitionEditing.ValidateHumanRevision(previous, definition);
+                if (receipt.Attempt is not null || receipt.LegacyIdentity || scope.IssueId is not null
+                    || scope.WorkspaceId != data.WorkspaceId
+                    || receipt.PreviousDefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(previous)
+                    || receipt.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition)
+                    || receipt.PayloadDigest != TaskRevisionProof.ReceiptDigest(receipt with { PayloadDigest = "", }))
+                {
+                    throw new InvalidDataException("The owner edit receipt does not bind to its immutable definitions.");
+                }
+
+                continue;
+            }
+
             RequireSameAllocation(previous, definition);
+
+            var attempt = receipt.Attempt ?? throw new InvalidDataException("The Planner revision receipt is missing its attempt.");
             var draft = new TaskRevisionDraft(scope, receipt.PreviousRevision, definition, receipt.PayloadDigest, receipt.ContextDigest,
-                receipt.Attempt, receipt.LegacyIdentity ? LegacyTaskState.LegacyIds(data) : null);
+                attempt, receipt.LegacyIdentity ? LegacyTaskState.LegacyIds(data) : null);
             if (receipt.PreviousDefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(previous, draft.LegacyTaskIds)
                 || receipt.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(definition, draft.LegacyTaskIds)
                 || receipt.PayloadDigest != TaskRevisionProof.PayloadDigest(draft))
@@ -227,7 +291,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         throw new InvalidDataException("A Task definition requires a concrete change scope, target, and verifiable acceptance criteria.");
     }
 
-    private static void ValidateSources(TaskDefinition definition, Dictionary<TaskIssueSelection, RequirementInventory> inventories)
+    private static void ValidateSources(TaskDefinition definition, Dictionary<TaskIssueSelection, RequirementInventory> inventories,
+        bool allowOwnerCriteria = false)
     {
         var criteria = definition.AcceptanceCriteria.ToDictionary(item => item.Id, StringComparer.Ordinal);
         var issueIds = new HashSet<long>();
@@ -237,7 +302,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             if (source is null || source.Source is null || !issueIds.Add(source.Source.IssueId)
                 || !inventories.TryGetValue(source.Source, out var inventory)
                 || (source.Definition is { } reference && !IssueDefinitionPlanning.ValidReference(reference, source.Source))
-                || source.Coverage is not { Count: > 0, } || source.Coverage.Any(item => item is null)
+                || source.Coverage is null || (!allowOwnerCriteria && source.Coverage.Count == 0)
+                || source.Coverage.Any(item => item is null)
                 || source.Coverage.Select(item => item.RequirementId).Distinct().Count() != source.Coverage.Count)
             {
                 throw new InvalidDataException("A persisted Task source association is malformed or repeated.");
@@ -246,11 +312,12 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             foreach (var coverage in source.Coverage)
             {
                 var requirement = inventory.Requirements.SingleOrDefault(item => item.Id == coverage.RequirementId);
-                mappedCriteria.UnionWith(ResolveCoverage(requirement, definition.TargetBranch, coverage.CriterionIds, criteria));
+                mappedCriteria.UnionWith(ResolveCoverage(requirement, definition.TargetBranch, coverage.CriterionIds, criteria,
+                    !allowOwnerCriteria));
             }
         }
 
-        if (mappedCriteria.SetEquals(criteria.Keys))
+        if (allowOwnerCriteria || mappedCriteria.SetEquals(criteria.Keys))
         {
             return;
         }
@@ -259,7 +326,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     }
 
     internal static string[] ResolveCoverage(SourceRequirement? requirement, string targetBranch, IReadOnlyList<string> keys,
-        Dictionary<string, TaskCriterion> criteria)
+        Dictionary<string, TaskCriterion> criteria, bool requireKindMatch = true)
     {
         if (requirement is null || requirement.TargetBranch != targetBranch || keys is not { Count: > 0, }
             || keys.Distinct(StringComparer.Ordinal).Count() != keys.Count
@@ -269,8 +336,9 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         }
 
         var mapped = keys.Select(key => criteria[key]).ToArray();
-        var compatible = requirement.Kind == TaskCriterionKind.Frame ? mapped.All(item => item.Kind == TaskCriterionKind.Frame)
-            : mapped.Any(item => item.Kind == TaskCriterionKind.Outcome);
+        var compatible = !requireKindMatch || (requirement.Kind == TaskCriterionKind.Frame
+            ? mapped.All(item => item.Kind == TaskCriterionKind.Frame)
+            : mapped.Any(item => item.Kind == TaskCriterionKind.Outcome));
         if (!compatible)
         {
             throw new InvalidDataException("An Outcome or Frame requirement has incompatible acceptance coverage.");
@@ -371,6 +439,42 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             }
 
             ValidateClarifications(preparation);
+            ValidateInputAttempts(preparation);
+        }
+    }
+
+    private static void ValidateInputAttempts(TaskPreparation preparation)
+    {
+        var inputs = preparation.InputAttempts ?? [];
+        if (inputs.Any(item => item is null) || !inputs.Select(attempt => attempt.Number).SequenceEqual(Enumerable.Range(1, inputs.Count)))
+        {
+            throw new InvalidDataException("Preparation input attempt history is invalid.");
+        }
+
+        foreach (var attempt in inputs)
+        {
+            if (attempt.CapturedAt == default || attempt.Sources?.Any(source => source is null
+                    || source.IssueId <= 0 || source.Source is null || source.Discussion is null
+                    || (source.Annotation is { } annotation && !ManagedProjectData.IsValidAnnotation(annotation))) != false
+                || attempt.Sources.Count != preparation.Sources.Count
+                || !attempt.Sources.Select(source => source.Source).ToHashSet().SetEquals(preparation.Sources)
+                || attempt.Sources.Select(source => source.IssueId).Distinct().Count() != attempt.Sources.Count)
+            {
+                throw new InvalidDataException("A preparation input attempt has invalid source evidence.");
+            }
+
+            foreach (var input in attempt.Sources)
+            {
+                IssueDiscussionEvidence.Validate(input.Discussion, input.Source);
+            }
+
+            var definitions = attempt.Definitions ?? [];
+            if (definitions.Any(definition => definition is null || !IssueDefinitionPlanning.ValidReference(definition, definition.Source)
+                    || attempt.Sources.All(source => source.IssueId != definition.IssueId || source.Source != definition.Source))
+                || definitions.Select(definition => definition.IssueId).Distinct().Count() != definitions.Count)
+            {
+                throw new InvalidDataException("A preparation input attempt has invalid Issue Definition evidence.");
+            }
         }
     }
 

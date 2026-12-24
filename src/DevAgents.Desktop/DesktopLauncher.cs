@@ -10,7 +10,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 
 using DevAgents.Application.Contracts.Services;
-using DevAgents.Desktop.Prototype.Services;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
@@ -23,13 +22,6 @@ public static class DesktopLauncher
 {
     public static int Run(IServiceProvider provider, string[] args)
     {
-        if (args is ["--prototype"])
-        {
-#pragma warning disable CS0618
-            return RunDesktop(() => new PrototypeWorkspaceSession().CreateInitialWindow(), []);
-#pragma warning restore CS0618
-        }
-
         var appearance = provider.GetRequiredService<IAppearanceService>();
         var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
         return RunDesktop(() =>

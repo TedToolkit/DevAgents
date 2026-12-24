@@ -89,6 +89,15 @@ internal sealed class WorkspaceOpeningTests
         var workspace = new WorkspaceSettingsScope(root);
         var group = new WorkspaceSettingsScope(root, RepositoryPlatform.GitHub, "github.com", "owner");
         var projectScope = group with { ProjectStateId = project.ProjectStateId, };
+        var rootSettings = await fixture.Service.ReadScopeSettingsAsync(group, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(rootSettings.Overrides.ConnectionId).IsNull();
+        await Assert.That(rootSettings.Effective.ConnectionId).IsEqualTo(project.ConnectionId);
+        var childSettings = await fixture.Service.ReadScopeSettingsAsync(group with { NamespacePath = "owner/sub", },
+                CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(childSettings.Overrides.ConnectionId).IsNull();
+        await Assert.That(childSettings.Parent.ConnectionId).IsEqualTo(project.ConnectionId);
+        await Assert.That(childSettings.Effective.ConnectionId).IsEqualTo(project.ConnectionId);
         await fixture.Service.RenameRecentWorkspaceAsync(root, "My workspace", CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.UpdateScopeSettingsAsync(application, new(600), CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.UpdateScopeSettingsAsync(workspace, new(120), CancellationToken.None).ConfigureAwait(false);

@@ -49,7 +49,7 @@ internal sealed class MarkdownTitle : TextBlock
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property != MarkdownProperty)
+        if (change.Property != MarkdownProperty && change.Property != FontWeightProperty)
         {
             return;
         }
@@ -66,48 +66,48 @@ internal sealed class MarkdownTitle : TextBlock
 
             if (inlines.Count > 0)
             {
-                inlines.Add(new Run(" "));
+                inlines.Add(new Run(" ") { FontWeight = FontWeight, });
             }
 
-            AppendInlines(content, inlines);
+            AppendInlines(content, inlines, FontWeight);
         }
 
         if (inlines.Count == 0)
         {
-            inlines.Add(new Run(text));
+            inlines.Add(new Run(text) { FontWeight = FontWeight, });
         }
 
         Inlines = inlines;
     }
 
-    private static void AppendInlines(ContainerInline source, InlineCollection target)
+    private static void AppendInlines(ContainerInline source, InlineCollection target, FontWeight weight)
     {
         foreach (var item in source)
         {
             switch (item)
             {
                 case LiteralInline literal:
-                    target.Add(new Run(literal.Content.ToString()));
+                    target.Add(new Run(literal.Content.ToString()) { FontWeight = weight, });
                     break;
 
                 case CodeInline code:
-                    target.Add(new Run(code.Content) { FontFamily = FontFamily.Parse("Consolas, monospace"), });
+                    target.Add(new Run(code.Content) { FontFamily = FontFamily.Parse("Consolas, monospace"), FontWeight = weight, });
                     break;
 
                 case HtmlEntityInline entity:
-                    target.Add(new Run(entity.Transcoded.ToString()));
+                    target.Add(new Run(entity.Transcoded.ToString()) { FontWeight = weight, });
                     break;
 
                 case AutolinkInline link:
-                    target.Add(new Run(link.Url) { TextDecorations = Avalonia.Media.TextDecorations.Underline, });
+                    target.Add(new Run(link.Url) { TextDecorations = Avalonia.Media.TextDecorations.Underline, FontWeight = weight, });
                     break;
 
                 case LineBreakInline:
-                    target.Add(new Run(" "));
+                    target.Add(new Run(" ") { FontWeight = weight, });
                     break;
 
                 case EmphasisInline emphasis:
-                    var styled = new Span();
+                    var styled = new Span() { FontWeight = weight, };
                     if (emphasis.DelimiterChar == '~')
                     {
                         styled.TextDecorations = Avalonia.Media.TextDecorations.Strikethrough;
@@ -121,18 +121,18 @@ internal sealed class MarkdownTitle : TextBlock
                         styled.FontStyle = FontStyle.Italic;
                     }
 
-                    AppendInlines(emphasis, styled.Inlines);
+                    AppendInlines(emphasis, styled.Inlines, styled.FontWeight);
                     target.Add(styled);
                     break;
 
                 case LinkInline link:
                     var label = new Span() { TextDecorations = Avalonia.Media.TextDecorations.Underline, };
-                    AppendInlines(link, label.Inlines);
+                    AppendInlines(link, label.Inlines, weight);
                     target.Add(label);
                     break;
 
                 case ContainerInline container:
-                    AppendInlines(container, target);
+                    AppendInlines(container, target, weight);
                     break;
             }
         }

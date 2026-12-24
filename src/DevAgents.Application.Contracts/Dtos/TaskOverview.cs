@@ -7,4 +7,5 @@
 
 namespace DevAgents.Application.Contracts.Dtos;
 
-public sealed record TaskOverview(PreparedTask Task, PreparedTaskStatus Status, string? Blocker, bool CanQueue = false);
+public sealed record TaskOverview(PreparedTask Task, PreparedTaskStatus Status, string? Blocker, bool CanQueue = false,
+    bool CanPause = false, bool CanCancel = false, bool IsSample = false);

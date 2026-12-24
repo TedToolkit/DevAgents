@@ -1,12 +1,60 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskListRow" x:Name="Row">
-    <Grid ColumnDefinitions="80,*,Auto" ColumnSpacing="8" Margin="5">
-        <TextBlock Text="{Binding #Row.Task.Reference}" Classes="muted" />
-        <StackPanel Grid.Column="1" Spacing="3">
-            <TextBlock Text="{Binding #Row.Task.Current.Title}" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding #Row.ProjectPath}" Classes="muted" IsVisible="{Binding #Row.ProjectPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <UserControl.Resources>
+        <services:TaskDownstreamCountConverter x:Key="TaskDownstreamCount" />
+    </UserControl.Resources>
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+        <Button x:Name="TaskTitleButton" Classes="issueTitle" Command="{Binding #Row.OpenCommand}"
+                CommandParameter="{Binding #Row.DataContext}" HorizontalAlignment="Stretch" FontWeight="Bold"
+                ToolTip.Tip="{Binding #Row.Task.Current.Title}" AutomationProperties.Name="{Binding #Row.Task.Current.Title}">
+            <views:MarkdownTitle x:Name="TaskListTitle" Markdown="{Binding #Row.Task.Current.Title}" FontWeight="Bold"
+                                 TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                 MaxWidth="{Binding #TaskTitleButton.Bounds.Width}" />
+        </Button>
+        <WrapPanel Grid.Row="1" ItemSpacing="7" LineSpacing="4">
+            <Button Classes="breadcrumb issueMetadata link" Padding="3,1" ToolTip.Tip="{Binding #Row.Project.FullName}"
+                    Command="{Binding #Row.Browser.FilterTaskProjectCommand}" CommandParameter="{Binding #Row.Project.ProjectPath}"
+                    IsVisible="{Binding #Row.Project, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock x:Name="TaskProjectLabel" Text="{Binding #Row.Project.ProjectName}" FontWeight="SemiBold" />
+            </Button>
+            <TextBlock Text="{Binding #Row.Task.DisplayReference}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
+                       VerticalAlignment="Center" />
+            <Button x:Name="TaskRowBranchButton" Classes="breadcrumb issueMetadata" Padding="3,1" Command="{Binding #Row.Browser.FilterTaskBranchCommand}"
+                    CommandParameter="{Binding #Row.Task.Current.TargetBranch}" ToolTip.Tip="{Binding #Row.Task.Current.TargetBranch}">
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                    <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding #Row.Task.Current.TargetBranch}" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="220" />
+                </StackPanel>
+            </Button>
+        </WrapPanel>
+        <StackPanel Grid.Column="1" Grid.RowSpan="2" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Right">
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.Tasks.RelatedIssues}">
+                    <icons:MaterialIcon Kind="LinkVariant" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock Text="{Binding #Row.Task.Current.Sources.Count}" Classes="muted" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.Tasks.Dependencies}">
+                    <icons:MaterialIcon Kind="SourceMerge" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock Text="{Binding #Row.Task.Current.Prerequisites.Count}" Classes="muted" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.Tasks.DownstreamTasks}">
+                    <icons:MaterialIcon Kind="ArrowRightCircleOutline" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock x:Name="TaskDownstreamNumber" Classes="muted" VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource Loc.Tasks.DownstreamTasks}">
+                        <TextBlock.Text>
+                            <MultiBinding Converter="{StaticResource TaskDownstreamCount}">
+                                <Binding Path="#Row.Browser" />
+                                <Binding Path="#Row.DataContext" />
+                                <Binding Path="#Row.Browser.TaskDownstreamCounts" />
+                            </MultiBinding>
+                        </TextBlock.Text>
+                    </TextBlock>
+                </StackPanel>
+            </StackPanel>
+            <views:TaskActionButton Browser="{Binding #Row.Browser}" Row="{Binding #Row.DataContext}" HorizontalAlignment="Right" />
         </StackPanel>
-        <TextBlock Grid.Column="2" Text="{Binding #Row.Status}" IsVisible="{Binding #Row.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </Grid>
 </UserControl>

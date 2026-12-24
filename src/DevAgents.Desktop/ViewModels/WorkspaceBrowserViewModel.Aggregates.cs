@@ -101,6 +101,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial IReadOnlyList<AggregateReviewItem> AggregateReviews { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasVisibleAggregateTasks))]
     public partial IReadOnlyList<AggregateTaskItem> VisibleAggregateTasks { get; set; } = [];
 
     [ObservableProperty]
@@ -109,7 +110,18 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnAggregateTasksChanged(IReadOnlyList<AggregateTaskItem> value)
     {
+        _aggregateDownstreamCounts = CountDownstreamTasks(value.Select(item => ((TaskSelectionKey?)item.Selection, item.Task)));
+        OnPropertyChanged(nameof(TaskDownstreamCounts));
         RefreshAggregateTaskFilter();
+        RefreshTaskStatusSummary();
+        RefreshTaskControlAvailability();
+        OnPropertyChanged(nameof(TaskBranchOptions));
+        OnPropertyChanged(nameof(TaskProjectOptions));
+    }
+
+    partial void OnVisibleAggregateTasksChanged(IReadOnlyList<AggregateTaskItem> value)
+    {
+        OnPropertyChanged(nameof(DependencyGraph));
     }
 
     partial void OnAggregateReviewsChanged(IReadOnlyList<AggregateReviewItem> value)
@@ -121,10 +133,35 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         var generation = ++_aggregateTaskFilterGeneration;
         var tasks = AggregateTasks;
+        if (TaskStatusFilter is not null || tasks.Any(item => TaskStatusPresentation.Resolve(item.Task) == TaskDisplayStatus.Cancelled))
+        {
+            tasks = tasks.Where(item => MatchesTaskStatusFilter(TaskStatusPresentation.Resolve(item.Task))).ToArray();
+        }
+
         var query = TaskSearch;
+        if (TaskBranchFilter is { } branch)
+        {
+            tasks = tasks.Where(item => item.Task.Current.TargetBranch == branch).ToArray();
+        }
+
+        if (TaskProjectFilter is { } project)
+        {
+            tasks = tasks.Where(item => item.ProjectPath == project).ToArray();
+        }
+
         _aggregateTaskFilterWork = FilterAggregateRowsAsync(_aggregateTaskFilterWork, tasks, query,
-            item => MatchesTask(item.Task, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase),
+            item => MatchesTask(item.Task, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(item.Task))
+                    .Contains(query, StringComparison.OrdinalIgnoreCase),
             () => generation == _aggregateTaskFilterGeneration, rows => VisibleAggregateTasks = rows);
+    }
+
+    public bool HasVisibleAggregateTasks
+    {
+        get
+        {
+            return VisibleAggregateTasks.Count > 0;
+        }
     }
 
     private void RefreshAggregateReviewFilter()
@@ -442,6 +479,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (previous?.Aggregate != availability.IsAggregateScope)
         {
             OnPropertyChanged(nameof(IsAggregateScope));
+            OnPropertyChanged(nameof(TaskDownstreamCounts));
+            RefreshTaskStatusSummary();
         }
 
         if (previous?.Header != availability.ShowScopeHeader)
@@ -515,7 +554,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
             .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
         var tasks = projects.SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
-            new AggregateTaskItem(project.Path, task, new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task.Id))))).ToArray();
+            new AggregateTaskItem(project.Path, project.Entry.DisplayName, project.Registration.LastKnownFullName ?? project.Path,
+                task, new(project.Root.Path, project.Registration.ProjectStateId, project.Registration.Identity, task.Id),
+                new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task.Id))))).ToArray();
         var reviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Select(review =>
             new AggregateReviewItem(project.Path, review, new AsyncRelayCommand(() => OpenScopeReviewAsync(project, review.Id)))))
             .ToArray();
@@ -524,6 +565,11 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ApplyAggregateProjection(AggregateProjection projection)
     {
+        static (string Path, string Name, string FullName, PreparedTask Task) TaskDisplay(AggregateTaskItem item)
+        {
+            return (item.ProjectPath, item.ProjectName, item.FullName, item.Task);
+        }
+
         var previousOwners = _issueOwners;
         var sameProjects = _scopeProjects.Length == projection.Projects.Length && _scopeProjects.Zip(projection.Projects)
             .All(pair => SameOwner(pair.First, pair.Second) && pair.First.Path == pair.Second.Path);
@@ -555,8 +601,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         ApplyIssueOptions(projection.Options);
 
-        if (!sameProjects || !AggregateTasks.Select(item => (item.ProjectPath, item.Task))
-                .SequenceEqual(projection.Tasks.Select(item => (item.ProjectPath, item.Task))))
+        if (!sameProjects || !AggregateTasks.Select(TaskDisplay).SequenceEqual(projection.Tasks.Select(TaskDisplay)))
         {
             AggregateTasks = projection.Tasks;
         }
@@ -590,6 +635,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             SetIssueQuery(AggregateIssueQuery(), true);
             TaskSearch = "";
+            TaskStatusFilter = null;
+            TaskBranchFilter = null;
+            TaskProjectFilter = null;
             ReviewSearch = "";
             PreparationSelection = [];
             SelectedIssue = null;
@@ -696,7 +744,12 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return;
             }
 
-            SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == id);
+            if (ProjectTasks.FirstOrDefault(item => item.Task.Id == id) is not { } task)
+            {
+                return;
+            }
+
+            OpenTaskDetail(task);
         });
     }
 

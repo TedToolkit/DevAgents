@@ -19,12 +19,12 @@
                 <TextBlock x:Name="LoadingStatusText" Classes="muted" FontSize="11" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel x:Name="ConnectedStatusPanel" Orientation="Horizontal" Spacing="5">
-                <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeConnectionSuccessBrush}" VerticalAlignment="Center" />
-                <TextBlock x:Name="ConnectedStatusText" Foreground="{DynamicResource PrototypeConnectionSuccessBrush}" FontSize="11" />
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource StatusSuccessBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="ConnectedStatusText" Foreground="{DynamicResource StatusSuccessBrush}" FontSize="11" />
             </StackPanel>
             <StackPanel x:Name="DisconnectedStatusPanel" Orientation="Horizontal" Spacing="5">
-                <Ellipse Width="7" Height="7" Fill="{DynamicResource PrototypeDangerTextBrush}" VerticalAlignment="Center" />
-                <TextBlock x:Name="DisconnectedStatusText" Foreground="{DynamicResource PrototypeDangerTextBrush}" FontSize="11" />
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource TextDangerBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="DisconnectedStatusText" Foreground="{DynamicResource TextDangerBrush}" FontSize="11" />
             </StackPanel>
             <TextBlock x:Name="StatusFootnoteText" Text="{Binding #Row.StatusFootnote}" Classes="muted" FontSize="11" />
         </StackPanel>

@@ -46,7 +46,6 @@ internal sealed partial class MainWindow : SukiWindow
         StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
         NavigationTreeInput.Attach(NavigationTree, ShowNavigationActions);
-        PopupCoordinator.Register(MainMenuButton.Flyout);
         DialogHost.Manager = _dialogs;
         Opened += OnOpened;
         Closing += OnClosing;
@@ -174,11 +173,6 @@ internal sealed partial class MainWindow : SukiWindow
         }
     }
 
-    private void ExitClicked(object? sender, RoutedEventArgs args)
-    {
-        Close();
-    }
-
     private async void OpenFolderClicked(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel)
@@ -278,12 +272,6 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void UsageFlyoutOpening(object? sender, EventArgs args)
     {
-        if (sender is not FlyoutBase flyout)
-        {
-            return;
-        }
-
-        PopupCoordinator.Register(flyout);
         if (DataContext is not WorkspaceViewModel viewModel)
         {
             return;
@@ -390,7 +378,7 @@ internal sealed partial class MainWindow : SukiWindow
     private void NavigationTreeTapped(object? sender, TappedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel
-            || (!viewModel.ShowReviews && !viewModel.ShowRepository)
+            || !viewModel.ShowReviews
             || args.Source is not Control control
             || control.FindAncestorOfType<ToggleButton>() is not null
             || control.FindAncestorOfType<TreeViewItem>() is null)

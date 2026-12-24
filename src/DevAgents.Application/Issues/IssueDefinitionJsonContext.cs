@@ -15,6 +15,7 @@ namespace DevAgents.Application.Issues;
     RespectNullableAnnotations = true, UseStringEnumConverter = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(IssueDefinitionDraft))]
 [JsonSerializable(typeof(IssueDefinition))]
+[JsonSerializable(typeof(IssueAnnotation))]
 [JsonSerializable(typeof(ObservedIssue))]
 [JsonSerializable(typeof(NativeIssueDiscussion))]
 [JsonSerializable(typeof(Dictionary<string, string>))]

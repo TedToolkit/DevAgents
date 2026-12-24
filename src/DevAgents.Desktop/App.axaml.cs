@@ -17,6 +17,7 @@ internal sealed class App : Avalonia.Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        ThemeBrushes.Attach(this);
         DesktopLocalizationResources.Apply(this);
         PopupCoordinator.Initialize();
     }

@@ -64,6 +64,42 @@ public sealed partial class GitCheckoutInspector(
         ProjectStoragePaths.DIRECTORY_NAME,
     };
 
+    public async Task<PlanningCheckout> OpenPlanningCheckoutAsync(string checkout, string revision, CancellationToken cancellationToken)
+    {
+        if (!ShaPattern().IsMatch(revision))
+        {
+            throw new InvalidOperationException("Planning requires an exact verified commit revision.");
+        }
+
+        await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
+        var parent = ProjectStoragePaths.SubdirectoryFor(checkout, "worktrees");
+        Directory.CreateDirectory(parent);
+        var directory = Path.Combine(parent, "prepare-" + Guid.NewGuid().ToString("N"));
+        var hooks = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+        try
+        {
+            if (await RunAsync(checkout, ["--no-replace-objects", "--no-lazy-fetch", "-c", $"core.hooksPath={hooks}",
+                    "worktree", "add", "--detach", "--", directory, revision,], cancellationToken).ConfigureAwait(false) is null)
+            {
+                throw new InvalidOperationException("The verified planning revision could not be opened in an isolated checkout.");
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException)
+        {
+            _ = await RunAsync(checkout, ["worktree", "remove", "--force", "--", directory,], CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+
+        return new(directory, async () =>
+        {
+            if (await RunAsync(checkout, ["worktree", "remove", "--force", "--", directory,], CancellationToken.None)
+                    .ConfigureAwait(false) is null)
+            {
+                throw new InvalidOperationException("The temporary planning checkout could not be removed.");
+            }
+        });
+    }
+
     public async Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
     {
         var path = WorkspacePaths.Resolve(root, ".");

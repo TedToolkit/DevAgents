@@ -11,9 +11,8 @@
              x:DataType="vm:WorkspaceViewModel"
              Width="780" Height="550">
     <UserControl.Styles>
-        <StyleInclude Source="avares://DevAgents.Desktop/Styles/WorkspaceShellStyles.axaml" />
         <Style Selector="Border.settingIcon">
-            <Setter Property="Background" Value="{DynamicResource PrototypeInsetBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Width" Value="36" />
             <Setter Property="Height" Value="36" />
@@ -26,24 +25,24 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="10,8" />
-            <Setter Property="Foreground" Value="{DynamicResource PrototypeDetailTextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
         <Style Selector="Button.settingsNav:pointerover">
-            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
         <Style Selector="Button.settingsNav.active">
-            <Setter Property="Background" Value="{DynamicResource PrototypeSelectionBorderBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
+            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource PrototypeAccentTextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
     </UserControl.Styles>
-    <Border Background="{DynamicResource PrototypeCanvasBrush}" CornerRadius="9" ClipToBounds="True">
+    <Border Background="{DynamicResource SurfaceCanvasBrush}" CornerRadius="9" ClipToBounds="True">
         <Grid RowDefinitions="Auto,*">
-            <Border BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="0,0,0,1" Padding="18,11">
+            <Border BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="0,0,0,1" Padding="18,11">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                        <icons:MaterialIcon Kind="CogOutline" Foreground="{DynamicResource PrototypeAccentTextBrush}" Width="19" Height="19" />
+                        <icons:MaterialIcon Kind="CogOutline" Foreground="{DynamicResource AccentTextBrush}" Width="19" Height="19" />
                         <TextBlock Text="{DynamicResource Loc.Settings.Title}" FontSize="16" FontWeight="SemiBold" />
                     </StackPanel>
                     <Button Grid.Column="1" Classes="breadcrumb" Click="CloseClicked" ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"
@@ -53,8 +52,8 @@
                 </Grid>
             </Border>
             <Grid Grid.Row="1" ColumnDefinitions="172,*">
-                <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}"
-                        BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                <Border Background="{DynamicResource SurfaceRaisedBrush}"
+                        BorderBrush="{DynamicResource BorderOutlineBrush}"
                         BorderThickness="0,0,1,0"
                         Padding="10,12">
                     <StackPanel Spacing="4">
@@ -105,11 +104,11 @@
                                                       SelectedItem="{Binding SelectedTheme}" HorizontalAlignment="Stretch"
                                                       AutomationProperties.Name="{DynamicResource Loc.Appearance.Theme}" />
                                         </Grid>
-                                        <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="6" Padding="10"
+                                        <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="10"
                                                 IsVisible="{Binding HasAppearanceStatus}">
                                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                                 <icons:MaterialIcon Kind="InformationOutline" Width="17" Height="17"
-                                                                    Foreground="{DynamicResource PrototypeNoticeBrush}" VerticalAlignment="Top" />
+                                                                    Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Top" />
                                                 <TextBlock x:Name="AppearanceDiagnostic" Grid.Column="1" Text="{Binding AppearanceStatus}"
                                                            TextWrapping="Wrap" Classes="muted" />
                                             </Grid>
@@ -124,7 +123,7 @@
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                             <Border Classes="settingIcon">
                                                 <icons:MaterialIcon Kind="CodeBraces" Width="21" Height="21"
-                                                                    Foreground="{DynamicResource PrototypeAccentTextBrush}" />
+                                                                    Foreground="{DynamicResource AccentTextBrush}" />
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource Loc.EngineeringTools.Passenger}" FontSize="15" FontWeight="SemiBold" />
@@ -151,7 +150,7 @@
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                             <Border Classes="settingIcon">
                                                 <icons:MaterialIcon Kind="ArrowDownCircleOutline" Width="21" Height="21"
-                                                                    Foreground="{DynamicResource PrototypeAccentTextBrush}" />
+                                                                    Foreground="{DynamicResource AccentTextBrush}" />
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -192,11 +191,11 @@
                                         <TextBlock x:Name="UpdateStatusMessageText" Text="{Binding UpdateStatusText}" Classes="muted" TextWrapping="Wrap"
                                                    IsVisible="{Binding UpdateStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-                                        <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="6" Padding="10"
+                                        <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="10"
                                                 IsVisible="{Binding HasUpdateFailure}">
                                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                                 <icons:MaterialIcon Kind="AlertCircleOutline" Width="17" Height="17"
-                                                                    Foreground="{DynamicResource PrototypeNoticeBrush}" VerticalAlignment="Top" />
+                                                                    Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Top" />
                                                 <TextBlock x:Name="UpdateFailureTextBlock" Grid.Column="1" Text="{Binding UpdateFailureText}"
                                                            TextWrapping="Wrap" Classes="muted" />
                                             </Grid>
@@ -219,7 +218,7 @@
                                                 </StackPanel>
                                             </Grid>
                                             <TextBlock Text="{DynamicResource Loc.Updates.ReleaseNotes}" FontWeight="SemiBold" />
-                                            <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="6" Padding="10" MaxHeight="160">
+                                            <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="10" MaxHeight="160">
                                                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                                                     <StackPanel>
                                                         <TextBlock x:Name="ReleaseNotesText" Text="{Binding AvailableUpdateReleaseNotes}"
@@ -276,7 +275,7 @@
                                                     <views:AccountStatusRow.LeadingContent>
                                                         <Border Classes="settingIcon">
                                                             <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="19" Height="19"
-                                                                                       IconBrush="{DynamicResource PrototypeAccentTextBrush}" />
+                                                                                       IconBrush="{DynamicResource AccentTextBrush}" />
                                                         </Border>
                                                     </views:AccountStatusRow.LeadingContent>
                                                     <views:AccountStatusRow.TrailingActions>
@@ -308,8 +307,8 @@
                                             <TextBlock Text="{DynamicResource Loc.Agents.AddAi}" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <Button.Flyout>
-                                            <Flyout Placement="Bottom" Opening="PopupFlyoutOpening">
-                                                <Border Classes="panel" Width="440" Padding="18">
+                                            <controls:WorkspaceFlyout Placement="Bottom" Opening="PopupFlyoutOpening">
+                                                <Border Width="440" Padding="6">
                                                     <StackPanel Spacing="14">
                                                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                                                             <TextBlock Text="{DynamicResource Loc.Agents.AddAi}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -409,7 +408,7 @@
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Border>
-                                            </Flyout>
+                                            </controls:WorkspaceFlyout>
                                         </Button.Flyout>
                                     </Button>
                                 </StackPanel>

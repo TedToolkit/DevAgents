@@ -13,8 +13,18 @@ public sealed record ManagedIssue(int Id, IReadOnlyList<ObservedIssue> Observati
     string? Diagnostic = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeIssueDiscussion? Discussion = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskIssueSelection? CurrentSource = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CurrentDefinitionVersion = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CurrentDefinitionVersion = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IssueAnnotation>? AnnotationHistory = null)
 {
+    [JsonIgnore]
+    public IssueAnnotation? CurrentAnnotation
+    {
+        get
+        {
+            return AnnotationHistory is { Count: > 0, } history ? history[^1] : null;
+        }
+    }
+
     [JsonIgnore]
     public bool ObservationStale { get; init; }
 
@@ -47,6 +57,7 @@ public sealed record ManagedIssue(int Id, IReadOnlyList<ObservedIssue> Observati
         get
         {
             return ObservationStale || (Current is not null && (Current.Source != Source.Reference
+                || Current.Provenance.Annotation != CurrentAnnotation
                 || (Discussion is not null && (Discussion.Source != Source.Reference || !Discussion.IsAvailable
                     || Discussion.Digest != Current.Provenance.Discussion?.Digest))));
         }

@@ -2,8 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="DevAgents.Desktop.Views.SettingRow"
              x:Name="Row">
-    <Border Background="{DynamicResource PrototypePanelBrush}"
-            BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+    <Border Background="{DynamicResource SurfacePanelBrush}"
+            BorderBrush="{DynamicResource BorderOutlineBrush}"
             BorderThickness="1"
             CornerRadius="8"
             Padding="14,10">

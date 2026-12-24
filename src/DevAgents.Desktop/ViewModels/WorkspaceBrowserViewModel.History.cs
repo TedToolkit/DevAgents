@@ -42,10 +42,12 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        var detailTab = IsTaskDetailOpen ? TaskDetailTab : 0;
         var location = new NavigationLocation(IsAtRoot ? null : RootDirectory, IsAtRoot ? null : SelectedGroup?.Key,
             IsAtRoot ? null : SelectedEntry?.RelativePath, SelectedProjectTab, IsIssueDetailOpen ? IssueDetailSource?.Issue.Url : null,
             IsIssueDetailOpen ? IssueDetailSource?.Issue.Id : null,
-            IsIssueDetailOpen ? IssueDetailTab : 0);
+            detailTab,
+            IsTaskDetailOpen ? SelectedTask?.Task.Id : null);
         if (_navigationHistoryIndex >= 0 && _navigationHistory[_navigationHistoryIndex] == location)
         {
             return;
@@ -190,6 +192,22 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
+        if (location.TaskId is { } taskId)
+        {
+            if (!await NavigateToResolvedTaskAsync(taskId).ConfigureAwait(true))
+            {
+                return false;
+            }
+
+            TaskDetailTab = location.DetailTab;
+            return true;
+        }
+
+        if (IsTaskDetailOpen)
+        {
+            ResetTaskDetail();
+        }
+
         if (location.IssueUrl is not { } url)
         {
             if (IsIssueDetailOpen)
@@ -206,23 +224,15 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
-        if (!IsIssueDetailOpen || IssueDetailSource?.Issue.Url != url || IssueDetailSource?.Issue.Id != location.IssueId)
+        if (IsIssueDetailOpen && IssueDetailSource?.Issue.Url == url && IssueDetailSource?.Issue.Id == location.IssueId)
         {
-            ShowIssueDetail(source.Issue.Id);
+            return true;
         }
 
-        IssueDetailTab = location.DetailTab;
+        ShowIssueDetail(source.Issue.Id);
         return true;
     }
 
-    partial void OnIssueDetailTabChanged(int value)
-    {
-        if (IsIssueDetailOpen)
-        {
-            RecordNavigation();
-        }
-    }
-
     private sealed record NavigationLocation(string? Root, string? GroupKey, string? EntryPath, int Tab, Uri? IssueUrl,
-        long? IssueId, int DetailTab);
+        long? IssueId, int DetailTab, int? TaskId);
 }

@@ -11,7 +11,10 @@ public sealed record WorkspaceScopeOverrides(
     int? IssueSyncIntervalSeconds = null,
     Guid? ConnectionId = null,
     long? ConnectionAccountId = null,
-    string? DefaultIssueQuery = null)
+    string? DefaultIssueQuery = null,
+    TaskDeliveryMode? DefaultDeliveryMode = null)
 {
     public const string DEFAULT_ISSUE_QUERY = "assignee:@me ";
+
+    public const TaskDeliveryMode DEFAULT_DELIVERY_MODE = TaskDeliveryMode.PullRequest;
 }

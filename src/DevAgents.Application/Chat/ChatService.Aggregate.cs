@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Workspaces;
 
 namespace DevAgents.Application.Chat;
 
@@ -171,8 +172,7 @@ internal sealed partial class ChatService
 
     private static bool MatchesWorkspace(AggregateChatScope scope, string path)
     {
-        return scope.WorkspacePath is null || string.Equals(scope.WorkspacePath, path,
-            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        return scope.WorkspacePath is null || WorkspacePaths.SamePath(scope.WorkspacePath, path);
     }
 
     private static bool MatchesGroup(AggregateChatScope scope, ProjectRegistration project)

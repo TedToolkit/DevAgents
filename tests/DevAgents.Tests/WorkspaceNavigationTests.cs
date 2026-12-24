@@ -23,7 +23,6 @@ using Avalonia.VisualTree;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
-using DevAgents.Application.Repositories;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -314,12 +313,12 @@ internal sealed class WorkspaceNavigationTests
 
                 model.SelectedProjectTab = 0;
                 await model.OpenScopeIssueAsync(model.VisibleIssues.Single()).ConfigureAwait(true);
-                model.IssueDetailTab = 1;
+                var issueReference = model.IssueDetailReference;
                 model.CloseIssueDetailCommand.Execute(null);
                 await Assert.That(model.IsIssueDetailOpen).IsFalse();
                 await model.NavigateBackCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.IsIssueDetailOpen).IsTrue();
-                await Assert.That(model.IssueDetailTab).IsEqualTo(1);
+                await Assert.That(model.IssueDetailReference).IsEqualTo(issueReference);
                 await model.NavigateForwardCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.IsIssueDetailOpen).IsFalse();
             }
@@ -423,9 +422,8 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
+            var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime, tools, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -589,9 +587,8 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
+            var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime, tools, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -859,7 +856,7 @@ internal sealed class WorkspaceNavigationTests
         {
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var model = new WorkspaceViewModel(new RepositoryCatalog([]), new DesktopChatFixture(), runtime,
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
                 new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1098,8 +1095,10 @@ internal sealed class WorkspaceNavigationTests
             var browser = new WorkspaceBrowserViewModel(fixture.Service);
             var command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => { });
             var tasks = Enumerable.Range(1, 300).Select(id => new AggregateTaskItem($"group/project-{id}",
+                $"project-{id}", $"owner/group/project-{id}",
                 new(id, [new(1, "development", $"Task-{id}", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),],
-                    null), command)).ToArray();
+                    null), new(fixture.Root, Guid.NewGuid(), new(RepositoryPlatform.GitHub, new("https://api.github.com"), id), id),
+                command)).ToArray();
             var reviews = Enumerable.Range(1, 300).Select(id => new AggregateReviewItem($"group/project-{id}",
                 new(id, id, id, new($"https://github.com/owner/repo/pull/{id}"), [$"candidate-{id}",]), command)).ToArray();
             browser.AggregateTasks = tasks;
@@ -1124,6 +1123,10 @@ internal sealed class WorkspaceNavigationTests
             browser.ReviewSearch = "";
             await Assert.That(browser.VisibleAggregateTasks).IsSameReferenceAs(tasks);
             await Assert.That(browser.VisibleAggregateReviews).IsSameReferenceAs(reviews);
+            browser.FilterTaskProjectCommand.Execute("group/project-300");
+            await Assert.That(browser.VisibleAggregateTasks.Single().Task.Id).IsEqualTo(300);
+            browser.ClearTaskSearchCommand.Execute(null);
+            await Assert.That(browser.VisibleAggregateTasks).IsSameReferenceAs(tasks);
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }
@@ -1149,9 +1152,8 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var repositories = new RepositoryCatalog([]);
             var tools = new EngineeringToolsService(new StubPassenger());
-            var model = new WorkspaceViewModel(repositories, new DesktopChatFixture(),
+            var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime, tools, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1433,6 +1435,17 @@ internal sealed class WorkspaceNavigationTests
             Queued = queue;
             return Task.FromResult(new TaskPreparation(Guid.NewGuid(), selection, "main", queue, PreparationStatus.Prepared,
                 [], [], [], null, null));
+        }
+
+        public Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+            TaskControlAction action, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
         }
 
         public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)

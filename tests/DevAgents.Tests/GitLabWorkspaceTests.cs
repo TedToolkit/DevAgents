@@ -557,5 +557,11 @@ internal sealed class GitLabWorkspaceTests
         {
             throw new NotSupportedException();
         }
+
+        public Task<DevAgents.Application.Projects.PlanningCheckout> OpenPlanningCheckoutAsync(string checkout, string revision,
+            CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
     }
 }

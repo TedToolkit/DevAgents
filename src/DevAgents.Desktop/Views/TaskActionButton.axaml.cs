@@ -1,0 +1,77 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskActionButton.axaml.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
+using DevAgents.Desktop.ViewModels;
+
+namespace DevAgents.Desktop.Views;
+
+internal sealed partial class TaskActionButton : UserControl
+{
+    public static readonly StyledProperty<WorkspaceBrowserViewModel?> BrowserProperty =
+        AvaloniaProperty.Register<TaskActionButton, WorkspaceBrowserViewModel?>(nameof(Browser));
+
+    public static readonly StyledProperty<object?> RowProperty =
+        AvaloniaProperty.Register<TaskActionButton, object?>(nameof(Row));
+
+    public TaskActionButton()
+    {
+        InitializeComponent();
+        PopupCoordinator.Register(TaskActionsMenuButton.Flyout);
+    }
+
+    public WorkspaceBrowserViewModel? Browser
+    {
+        get
+        {
+            return GetValue(BrowserProperty);
+        }
+
+        set
+        {
+            SetValue(BrowserProperty, value);
+        }
+    }
+
+    public object? Row
+    {
+        get
+        {
+            return GetValue(RowProperty);
+        }
+
+        set
+        {
+            SetValue(RowProperty, value);
+        }
+    }
+
+    private async void CancelTask(object? sender, RoutedEventArgs args)
+    {
+        if (Browser is not { } model || Row is not { } row || !model.CanControlRow(row, TaskControlAction.Cancel)
+            || model.SelectionKey(row) is not { } key || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var request = new ConfirmationRequest(Localization.Tasks.CancelConfirmationTitle, Localization.Tasks.CancelConfirmationMessage,
+            Localization.Tasks.ConfirmCancelTasks, Localization.Tasks.KeepTasks, true);
+        if (!await ConfirmationDialog.ConfirmAsync(owner, request).ConfigureAwait(true)
+            || model.SelectionKey(row) != key || !model.CanControlRow(row, TaskControlAction.Cancel))
+        {
+            return;
+        }
+
+        await model.CancelTaskCommand.ExecuteAsync(row).ConfigureAwait(true);
+    }
+}

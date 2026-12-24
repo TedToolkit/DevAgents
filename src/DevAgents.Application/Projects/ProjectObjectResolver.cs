@@ -135,8 +135,11 @@ public sealed class ProjectObjectResolver(IWorkspaceService workspaces, ITaskSer
         CancellationToken cancellationToken)
     {
         var view = await tasks.ReadAsync(project.Identity, cancellationToken).ConfigureAwait(false);
-        var task = view.Tasks.SingleOrDefault(item => item.Task.Id == reference.Number) ?? throw UnknownReference();
-        return new(project.Identity, project.ProjectStateId, project.LastKnownFullName, reference, task.Task.Current.Title);
+        var task = view.Tasks.SingleOrDefault(item => item.Task.Id == reference.Number)
+            ?? view.Tasks.SingleOrDefault(item => item.IsSample && item.Task.PreviewNumber == reference.Number)
+            ?? throw UnknownReference();
+        return new(project.Identity, project.ProjectStateId, project.LastKnownFullName,
+            reference, task.Task.Current.Title, PreviewTaskId: task.IsSample ? task.Task.Id : null);
     }
 
     private async Task<ProjectObjectResolution> ResolveReviewAsync(ProjectRegistration project, ProjectObjectReference reference,

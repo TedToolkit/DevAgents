@@ -547,18 +547,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
-        var registration = project.Registration with
-        {
-            ConnectionId = connection.Connection.Id,
-            ConnectionAccountId = connection.Connection.AccountId,
-        };
-        var updated = false;
-        await RunAsync(async () =>
-        {
-            await _workspace.UpdateSettingsAsync(registration, cancellationToken).ConfigureAwait(true);
-            updated = true;
-        }).ConfigureAwait(true);
-        if (updated)
+        if (await ChangeProjectConnectionAsync(project, connection, cancellationToken).ConfigureAwait(true))
         {
             QueueScopeSettings(scope, overrides);
             await _settingsSave.ConfigureAwait(true);
@@ -570,6 +559,23 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         SelectedProjectTab = 0;
+    }
+
+    private async Task<bool> ChangeProjectConnectionAsync(ProjectObservation project, ConnectionObservation connection,
+        CancellationToken cancellationToken)
+    {
+        var registration = project.Registration with
+        {
+            ConnectionId = connection.Connection.Id,
+            ConnectionAccountId = connection.Connection.AccountId,
+        };
+        var updated = false;
+        await RunAsync(async () =>
+        {
+            await _workspace.UpdateSettingsAsync(registration, cancellationToken).ConfigureAwait(true);
+            updated = true;
+        }).ConfigureAwait(true);
+        return updated;
     }
 
     public string ConnectButtonText
@@ -755,7 +761,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS.ToString(CultureInfo.InvariantCulture);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DefaultIssueQueryAssignedToMe))]
     public partial string DefaultIssueQuery { get; set; } = WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DefaultDeliveryModeIndex))]
+    public partial TaskDeliveryMode DefaultDeliveryMode { get; set; } = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
 
     public void RefreshLocalization()
     {
@@ -777,6 +788,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             {
                 ApplySettings(SelectedProject);
             }
+
+            OnPropertyChanged(nameof(DefaultDeliveryModeOptions));
+            OnPropertyChanged(nameof(TaskCriterionKindOptions));
 
             OnPropertyChanged(nameof(UnmanagedRemoteMessage));
             OnPropertyChanged(nameof(ConnectButtonText));
@@ -840,6 +854,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             CancelCatalogRefresh();
             await _catalogRefreshTask.ConfigureAwait(true);
             await _settingsSave.ConfigureAwait(true);
+            _ = await FlushIssueAnnotationsAsync().ConfigureAwait(true);
             await _workspace.CloseAsync(CancellationToken.None).ConfigureAwait(true);
         }
     }
@@ -859,6 +874,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         try
         {
             await _settingsSave.ConfigureAwait(true);
+            if (!await FlushIssueAnnotationsAsync().ConfigureAwait(true))
+            {
+                Status = Localization.Issues.AnnotationSaveFailed;
+                return;
+            }
+
             _workspaceGeneration++;
             if (_pendingNavigationItem is null)
             {
@@ -916,10 +937,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             _switching = false;
             OnPropertyChanged(nameof(CanPrepareIssues));
-            OnPropertyChanged(nameof(CanPrepareDetailIssue));
-            OnPropertyChanged(nameof(CanAnalyzeIssue));
+            OnPropertyChanged(nameof(CanEditIssueAnnotations));
             OnPropertyChanged(nameof(CanChangeScopeSettings));
-            OnPropertyChanged(nameof(CanQueueTask));
+            RefreshTaskControlAvailability();
             OnPropertyChanged(nameof(CanRetryPreparation));
             if (selectSingleProject)
             {
@@ -930,8 +950,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private async Task CloseWorkspaceAsync(CancellationToken cancellationToken)
+    internal async Task CloseWorkspaceAsync(CancellationToken cancellationToken)
     {
         if (_switching)
         {
@@ -943,6 +962,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         try
         {
             await _settingsSave.ConfigureAwait(true);
+            if (!await FlushIssueAnnotationsAsync().ConfigureAwait(true))
+            {
+                Status = Localization.Issues.AnnotationSaveFailed;
+                return;
+            }
+
             _workspaceGeneration++;
             await RunAsync(() => _workspace.CloseAsync(cancellationToken)).ConfigureAwait(true);
             IsAtRoot = true;
@@ -1394,7 +1419,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     private void SelectEntryCore(WorkspaceProjectEntry entry)
     {
-        if (!IsAtRoot && !ShowManagement && !IsIssueDetailOpen && ReferenceEquals(SelectedEntry, entry))
+        if (!IsAtRoot && !ShowManagement && ShowProjectOverview && ReferenceEquals(SelectedEntry, entry))
         {
             return;
         }
@@ -1403,6 +1428,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         if (IsIssueDetailOpen)
         {
             ResetIssueDetail();
+        }
+
+        if (IsTaskDetailOpen)
+        {
+            ResetTaskDetail();
         }
 
         WithNavigationSync(() =>
@@ -1568,6 +1598,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 }
 
                 TaskSearch = "";
+                TaskStatusFilter = null;
+                TaskBranchFilter = null;
+                TaskProjectFilter = null;
                 ReviewSearch = "";
                 PreparationSelection = [];
                 ClearTaskData();
@@ -1608,7 +1641,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId);
 
         OnPropertyChanged(nameof(CanPrepareIssues));
-        OnPropertyChanged(nameof(CanQueueTask));
+        RefreshTaskControlAvailability();
         OnPropertyChanged(nameof(CanRetryPreparation));
         var becameAuthoritative = oldValue?.IsStartupPreview == true && value?.IsStartupPreview == false;
         if ((scopeChanged || becameAuthoritative) && value?.IsStartupPreview != true)
@@ -1840,8 +1873,20 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         SaveDefaultIssueQuery(value);
     }
 
+    partial void OnDefaultDeliveryModeChanged(TaskDeliveryMode value)
+    {
+        DefinitionEditor?.UpdateInheritedDeliveryMode(value);
+        SaveDefaultDeliveryMode(value);
+    }
+
     partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> oldValue, IReadOnlyList<ConnectionObservation> newValue)
     {
+        if (_settingsSave.IsCompleted && !oldValue.Select(item => (item.Connection.Id, item.Connected))
+                .SequenceEqual(newValue.Select(item => (item.Connection.Id, item.Connected))))
+        {
+            _loadedSettingsScope = null;
+        }
+
         EnsureConnectedProjectTab();
         InvalidateChangedCatalogAuthority(oldValue, newValue);
         if (IsAggregateScope)
@@ -1860,6 +1905,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     partial void OnSelectedProjectTabChanged(int value)
     {
+        if (value != 1 && IsTaskDetailOpen)
+        {
+            ResetTaskDetail();
+        }
+
         EnsureConnectedProjectTab();
         RecordNavigation();
     }
@@ -1874,6 +1924,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         if (IsIssueDetailOpen)
         {
             ResetIssueDetail();
+        }
+
+        if (IsTaskDetailOpen)
+        {
+            ResetTaskDetail();
         }
 
         if (SelectedProjectTab is < 0 or >= 3)

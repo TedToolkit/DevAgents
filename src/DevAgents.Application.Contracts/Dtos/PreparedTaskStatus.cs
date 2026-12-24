@@ -14,4 +14,8 @@ public enum PreparedTaskStatus
     Ready = 1,
 
     Blocked = 2,
+
+    Paused = 3,
+
+    Cancelled = 4,
 }

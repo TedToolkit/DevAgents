@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.IssueQueryEditor" x:DataType="vm:WorkspaceBrowserViewModel">
     <UserControl.Resources>
@@ -18,38 +19,34 @@
     </UserControl.Resources>
     <Border Classes="composer">
         <StackPanel Spacing="5">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" MinHeight="38">
-            <ItemsControl ItemsSource="{Binding IssueQueryChips}" MaxWidth="350" VerticalAlignment="Center">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><WrapPanel ItemSpacing="4" LineSpacing="4" /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
+            <controls:QueryFlowPanel Chips="{Binding IssueQueryChips}" MinHeight="38">
+                <controls:QueryFlowPanel.ChipTemplate>
                     <DataTemplate x:DataType="services:IssueQueryChip">
-                        <Button Classes="queryChip"
+                        <Button Classes="queryChip" Margin="0,0,5,0"
                                 Click="RemoveFilter" ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}">
-                            <StackPanel Orientation="Horizontal" Spacing="3">
-                                <TextBlock Text="{Binding Prefix}" Foreground="{DynamicResource PrototypeLinkBrush}" FontSize="12" />
-                                <Border Width="9" Height="9" CornerRadius="3" VerticalAlignment="Center"
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="3">
+                                <TextBlock Text="{Binding Prefix}" Foreground="{DynamicResource LinkBrush}" FontSize="12" />
+                                <Border Grid.Column="1" Width="9" Height="9" CornerRadius="3" VerticalAlignment="Center"
                                         IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                         Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
-                                <TextBlock Text="{Binding DisplayValue}" ToolTip.Tip="{Binding Tooltip}" FontSize="12" Foreground="{DynamicResource PrototypeDetailTextBrush}" />
-                                <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
-                            </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding DisplayValue}" ToolTip.Tip="{Binding Tooltip}" TextTrimming="CharacterEllipsis"
+                                           FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <icons:MaterialIcon Grid.Column="3" Kind="Close" Width="12" Height="12" />
+                            </Grid>
                         </Button>
                     </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBox x:Name="IssueSearchBox" Classes="composerInput" Text="{Binding IssueQueryText, Mode=OneWay}" Grid.Column="1" MinWidth="105" VerticalAlignment="Center"
+                </controls:QueryFlowPanel.ChipTemplate>
+            <TextBox x:Name="IssueSearchBox" Classes="composerInput" Margin="0" Padding="3,6" Text="{Binding IssueQueryText, Mode=OneWay}" MinWidth="105" VerticalAlignment="Center" TextWrapping="Wrap"
                      PlaceholderText="{DynamicResource Loc.Issues.SearchQueryPlaceholder}"
                      TextChanged="QueryTextChanged" GotFocus="QueryFocused" LostFocus="QueryLostFocus" />
-            </Grid>
+            </controls:QueryFlowPanel>
             <ListBox x:Name="QuerySuggestions" Classes="issueFilterOptions" IsVisible="False" MaxHeight="165"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" LostFocus="QueryLostFocus">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="services:IssueQuerySuggestion">
                         <Button Classes="nav" Click="ChooseSuggestion" Padding="4,1" MinHeight="24">
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <TextBlock Text="{Binding Option.Prefix}" Foreground="{DynamicResource PrototypeLinkBrush}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Option.Prefix}" Foreground="{DynamicResource LinkBrush}" FontWeight="SemiBold" />
                                 <Border Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center"
                                         IsVisible="{Binding Option.Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                         Background="{Binding Option.Color, Converter={StaticResource IssueLabelBrush}}" />
@@ -61,11 +58,11 @@
             </ListBox>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                 <WrapPanel ItemSpacing="7" LineSpacing="3" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <Button x:Name="IssueProjectsFilter" Classes="breadcrumb" Tag="project" Click="OpenFilter" IsVisible="{Binding IsAggregateScope}"
+                    <Button x:Name="IssueProjectsFilter" Classes="breadcrumb" Margin="0" Padding="3,2" Tag="project" Click="OpenFilter" IsVisible="{Binding IsAggregateScope}"
                             ToolTip.Tip="{DynamicResource Loc.Nav.Projects}" AutomationProperties.Name="{DynamicResource Loc.Nav.Projects}">
                         <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="SourceRepository" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
                     </Button>
-                    <Button Classes="breadcrumb" Tag="label" Click="OpenFilter" ToolTip.Tip="{DynamicResource Loc.Issues.FilterLabels}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterLabels}">
+                    <Button Classes="breadcrumb" Margin="0" Padding="3,2" Tag="label" Click="OpenFilter" ToolTip.Tip="{DynamicResource Loc.Issues.FilterLabels}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterLabels}">
                         <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="TagOutline" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
                     </Button>
                     <Button Classes="breadcrumb" Tag="assignee" Click="OpenFilter" ToolTip.Tip="{DynamicResource Loc.Issues.FilterAssignees}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterAssignees}">

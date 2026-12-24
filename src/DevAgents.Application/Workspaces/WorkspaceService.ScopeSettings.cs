@@ -29,7 +29,8 @@ public sealed partial class WorkspaceService
         ArgumentNullException.ThrowIfNull(overrides);
         if (overrides.IssueSyncIntervalSeconds is <= 0
             || (overrides.ConnectionId is null) != (overrides.ConnectionAccountId is null)
-            || (overrides.ConnectionId is not null && scope.Provider is null))
+            || (overrides.ConnectionId is not null && scope.Provider is null)
+            || (overrides.DefaultDeliveryMode is not null && !Enum.IsDefined(overrides.DefaultDeliveryMode.Value)))
         {
             throw new ArgumentException("The workspace scope settings are invalid.", nameof(overrides));
         }
@@ -68,9 +69,11 @@ public sealed partial class WorkspaceService
         var values = Volatile.Read(ref _scopeOverrides);
         var effective = new WorkspaceScopeOverrides(
             ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
-            DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY);
+            DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
+            DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE);
         var parent = effective;
         var overrides = new WorkspaceScopeOverrides();
+        var hasExplicitConnection = false;
         foreach (var current in ScopeAncestors(scope).Reverse())
         {
             parent = effective;
@@ -81,13 +84,25 @@ public sealed partial class WorkspaceService
                 ?? (current.ProjectIdentity is null ? null : values.GetValueOrDefault(ScopeKey(current with { ProjectIdentity = null, })))
                 ?? FindLegacyGroupOverrides(values, current)
                 ?? new(interval);
+            hasExplicitConnection |= overrides.ConnectionId is not null;
+            ConnectionObservation? automatic = null;
+            if (overrides.ConnectionId is null && current is { ProjectStateId: null, Provider: { } provider, NamespacePath: { } path, }
+                && !path.Contains('/', StringComparison.Ordinal))
+            {
+                automatic = State.Connections.FirstOrDefault(item => item.Connected && item.Connection.Provider == provider
+                    && string.Equals(RepositoryIdentity.ServerLabel(provider, item.Connection.ApiBaseUri), current.Server,
+                        StringComparison.OrdinalIgnoreCase));
+            }
+
             effective = new(overrides.IssueSyncIntervalSeconds ?? effective.IssueSyncIntervalSeconds,
-                overrides.ConnectionId ?? effective.ConnectionId,
-                overrides.ConnectionId is null ? effective.ConnectionAccountId : overrides.ConnectionAccountId,
-                overrides.DefaultIssueQuery ?? effective.DefaultIssueQuery);
+                overrides.ConnectionId ?? automatic?.Connection.Id ?? effective.ConnectionId,
+                overrides.ConnectionId is not null ? overrides.ConnectionAccountId
+                    : automatic?.Connection.AccountId ?? effective.ConnectionAccountId,
+                overrides.DefaultIssueQuery ?? effective.DefaultIssueQuery,
+                overrides.DefaultDeliveryMode ?? effective.DefaultDeliveryMode);
         }
 
-        if (project is not null && effective.ConnectionId is null)
+        if (project is not null && !hasExplicitConnection)
         {
             effective = effective with { ConnectionId = project.ConnectionId, ConnectionAccountId = project.ConnectionAccountId, };
         }

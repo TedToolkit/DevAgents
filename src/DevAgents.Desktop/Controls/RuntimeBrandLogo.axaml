@@ -4,7 +4,7 @@
              x:Class="DevAgents.Desktop.Controls.RuntimeBrandLogo">
     <UserControl.Styles>
         <Style Selector="controls|RuntimeBrandLogo">
-            <Setter Property="IconBrush" Value="{DynamicResource PrototypeDetailTextBrush}" />
+            <Setter Property="IconBrush" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
     </UserControl.Styles>
     <Grid UseLayoutRounding="False">
