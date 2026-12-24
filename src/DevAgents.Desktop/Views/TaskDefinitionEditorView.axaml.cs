@@ -32,4 +32,9 @@ internal sealed partial class TaskDefinitionEditorView : UserControl
     {
         InitializeComponent();
     }
+
+    private void SectionChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        SectionScroll?.ScrollToHome();
+    }
 }

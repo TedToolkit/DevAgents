@@ -5,6 +5,7 @@
              xmlns:icons="using:Material.Icons.Avalonia"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:media="using:Avalonia.Media"
              xmlns:controls="using:DevAgents.Desktop.Controls"
              x:Class="DevAgents.Desktop.Views.TaskDependencyCanvas" x:DataType="vm:WorkspaceBrowserViewModel">
     <UserControl.Resources>
@@ -37,13 +38,13 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="models:TaskGraphNode">
-                                <Border Width="292" Height="84" Background="{DynamicResource PrototypePanelBrush}"
+                                <Border Width="292" Height="{Binding Height}" Background="{DynamicResource PrototypePanelBrush}"
                                         BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="7" Padding="8,6">
                                     <Grid RowDefinitions="*,Auto" RowSpacing="3">
                                         <Button Command="{Binding Open}" Classes="issueTitle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                                 ToolTip.Tip="{Binding Context}">
-                                            <TextBlock Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap" MaxLines="2"
-                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontFamily="{x:Static media:FontFamily.Default}"
+                                                       FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center" />
                                         </Button>
                                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="7">
                                             <StackPanel VerticalAlignment="Center" Spacing="2">

@@ -194,7 +194,10 @@ internal sealed class PreparationControlsTests
                 await Assert.That(model.TaskDetailTab).IsEqualTo(0);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
-                var criterionText = detailPage.GetVisualDescendants().OfType<TextBox>()
+                editor.FindControl<ListBox>("DetailSections")!.SelectedIndex = 2;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var criterionText = editor.GetVisualDescendants().OfType<TextBox>().Where(item => item.IsEffectivelyVisible)
                     .Select(item => item.Text).ToArray();
                 await Assert.That(string.Join(" | ", criterionText)).Contains("Observable result");
                 await Assert.That(criterionText.Contains("Existing behavior stays intact")).IsTrue();

@@ -110,6 +110,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnAggregateTasksChanged(IReadOnlyList<AggregateTaskItem> value)
     {
+        _aggregateDownstreamCounts = CountDownstreamTasks(value.Select(item => ((TaskSelectionKey?)item.Selection, item.Task)));
+        OnPropertyChanged(nameof(TaskDownstreamCounts));
         RefreshAggregateTaskFilter();
         RefreshTaskStatusSummary();
         RefreshTaskControlAvailability();
@@ -477,6 +479,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (previous?.Aggregate != availability.IsAggregateScope)
         {
             OnPropertyChanged(nameof(IsAggregateScope));
+            OnPropertyChanged(nameof(TaskDownstreamCounts));
             RefreshTaskStatusSummary();
         }
 

@@ -472,6 +472,14 @@
     "NeedsVerificationDetail": "Requiere verificación · {{detail}}"
   },
   "Tasks": {
+    "DownstreamTasks": "Tareas activas que dependen directamente de esta",
+    "OverviewSectionDescription": "Define el objetivo, el contexto y la rama antes de empezar.",
+    "ImplementationSectionDescription": "Define los cambios permitidos, las restricciones y el entregable.",
+    "RelatedSectionDescription": "Revisa los Issues de origen y las tareas previas.",
+    "PlanningStagesDescription": "Revisa los requisitos y establece las comprobaciones de aceptación.",
+    "VerificationStagesDescription": "Verifica los cambios, revisa el resultado y prepara la entrega.",
+    "RecordedTime": "Tiempo registrado",
+    "ToggleWorkflowGroup": "Expandir o contraer etapas",
     "WorkflowHistory": "Historial del flujo",
     "Details": "Detalles",
     "Overview": "Resumen",

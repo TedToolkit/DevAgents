@@ -472,6 +472,14 @@
     "NeedsVerificationDetail": "需要验证 · {{detail}}"
   },
   "Tasks": {
+    "DownstreamTasks": "直接依赖此任务的未取消任务",
+    "OverviewSectionDescription": "开始前确认任务目标、背景和目标分支。",
+    "ImplementationSectionDescription": "明确允许修改的范围、约束条件和应交付的成果。",
+    "RelatedSectionDescription": "核对来源 Issue 和需要先完成的前置任务。",
+    "PlanningStagesDescription": "核对需求并确定验收检查。",
+    "VerificationStagesDescription": "验证变更、评审结果并准备交付。",
+    "RecordedTime": "已记录耗时",
+    "ToggleWorkflowGroup": "展开或折叠阶段",
     "WorkflowHistory": "工作流历史",
     "Details": "详情",
     "Overview": "概览",

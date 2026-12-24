@@ -5,6 +5,29 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using CommunityToolkit.Mvvm.ComponentModel;
+
+using DevAgents.Desktop.Services;
+
 namespace DevAgents.Desktop.ViewModels;
 
-internal sealed record TaskWorkflowGroup(string Title, string? Description, IReadOnlyList<TaskWorkflowStageItem> Stages);
+internal sealed partial class TaskWorkflowGroup(int id, string title, string description, IReadOnlyList<TaskWorkflowStageItem> stages)
+    : ObservableObject
+{
+    public int Id { get; } = id;
+
+    public string Title { get; } = title;
+
+    public string Description { get; } = description;
+
+    public IReadOnlyList<TaskWorkflowStageItem> Stages { get; } = stages;
+
+    public string DurationText { get; } = TaskWorkflowDurationConverter.Format(
+        TaskWorkflowDurationConverter.Total(stages.Select(item => item.RecordedDuration)));
+
+    [ObservableProperty]
+    public partial bool IsExpanded { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+}

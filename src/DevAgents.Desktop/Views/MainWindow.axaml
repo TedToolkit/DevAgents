@@ -386,10 +386,9 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <icons:MaterialIcon Kind="ChevronUp" Width="12" Height="12" />
                     </StackPanel>
                     <Button.Flyout>
-                        <Flyout Placement="TopEdgeAlignedLeft">
+                        <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
                             <StackPanel Spacing="6" MinWidth="220">
                                 <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontWeight="SemiBold" />
                                 <ItemsControl ItemsSource="{Binding Browser.TaskStatusSummary}">
@@ -404,7 +403,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
-                        </Flyout>
+                        </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
                 <Button x:Name="UpdateStatusButton" Grid.Column="1" HorizontalAlignment="Right"

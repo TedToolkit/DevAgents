@@ -47,14 +47,6 @@
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="15,9" />
         </Style>
-        <Style Selector="SplitButton.primary:pointerover /template/ Button">
-            <Setter Property="Foreground" Value="{DynamicResource PrototypeActionForegroundBrush}" />
-            <Setter Property="Background" Value="#1D52BA" />
-        </Style>
-        <Style Selector="SplitButton.primary:pointerover /template/ Button /template/ ContentPresenter">
-            <Setter Property="Foreground" Value="{DynamicResource PrototypeActionForegroundBrush}" />
-            <Setter Property="Background" Value="#1D52BA" />
-        </Style>
         <Style Selector="Button.breadcrumb">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />

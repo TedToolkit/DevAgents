@@ -182,7 +182,41 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnProjectTasksChanged(IReadOnlyList<TaskOverview> value)
     {
+        _projectDownstreamCounts = CountDownstreamTasks(value.Select(item => (SelectionKey(item), item.Task)));
+        OnPropertyChanged(nameof(TaskDownstreamCounts));
         RefreshTaskStatusSummary();
+    }
+
+    private IReadOnlyDictionary<TaskSelectionKey, int> _projectDownstreamCounts = new Dictionary<TaskSelectionKey, int>();
+
+    private IReadOnlyDictionary<TaskSelectionKey, int> _aggregateDownstreamCounts = new Dictionary<TaskSelectionKey, int>();
+
+    public IReadOnlyDictionary<TaskSelectionKey, int> TaskDownstreamCounts
+    {
+        get
+        {
+            return IsAggregateScope ? _aggregateDownstreamCounts : _projectDownstreamCounts;
+        }
+    }
+
+    private static Dictionary<TaskSelectionKey, int> CountDownstreamTasks(IEnumerable<(TaskSelectionKey? Key, PreparedTask Task)> tasks)
+    {
+        var counts = new Dictionary<TaskSelectionKey, int>();
+        foreach (var (key, task) in tasks)
+        {
+            if (key is null || task.LastControlAction == TaskControlAction.Cancel)
+            {
+                continue;
+            }
+
+            foreach (var id in task.Current.Prerequisites.Select(item => item.TaskId).OfType<int>().Distinct())
+            {
+                var prerequisite = key with { TaskId = id, };
+                counts[prerequisite] = counts.GetValueOrDefault(prerequisite) + 1;
+            }
+        }
+
+        return counts;
     }
 
     [ObservableProperty]

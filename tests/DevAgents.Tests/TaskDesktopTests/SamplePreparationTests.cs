@@ -65,6 +65,7 @@ internal sealed class SamplePreparationTests
 
                 await Assert.That(model.ProjectTasks.Count is 2 or 3).IsTrue();
                 var first = model.ProjectTasks[0];
+                await Assert.That(model.TaskDownstreamCounts[model.SelectionKey(first)!]).IsEqualTo(1);
                 await Assert.That(first.Task.DisplayReference).IsEqualTo("&1");
                 var managed = new ManagedIssueService(fixture.Service, new ManagedProjectStore(), store,
                     runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
@@ -135,12 +136,26 @@ internal sealed class SamplePreparationTests
                 await Assert.That(((TabItem)tab.Items[1]!).Header).IsEqualTo(Localization.Tasks.Workflow);
                 await Assert.That(((TabItem)tab.Items[2]!).Header).IsEqualTo(Localization.Tasks.Delivery);
                 await Assert.That(model.TaskSummaryTotal).IsEqualTo(model.ProjectTasks.Count);
+                await Assert.That(model.SelectedTask?.Blocker).IsNull();
                 await Assert.That(model.ProjectTasks.All(item => item.Task.Current.Kind == "Development")).IsTrue();
 
                 tab.SelectedIndex = 1;
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 await Assert.That(model.WorkflowGroups.Count).IsGreaterThan(1);
+                var group = model.WorkflowGroups[1];
+                var groupButton = browser.GetVisualDescendants().OfType<Button>()
+                    .Single(button => ReferenceEquals(button.DataContext, group) && button.Classes.Contains("workflowCard"));
+                groupButton.Command!.Execute(groupButton.CommandParameter);
+                await Assert.That(model.SelectedWorkflowGroup).IsSameReferenceAs(group);
+                await Assert.That(model.SelectedWorkflowStage).IsNull();
+                group.IsExpanded = false;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.GetVisualDescendants().OfType<Button>().Any(button =>
+                    button.IsEffectivelyVisible && group.Stages.Any(stage => ReferenceEquals(button.DataContext, stage))
+                    && button.Classes.Contains("workflowCard"))).IsFalse();
+                group.IsExpanded = true;
+                Dispatcher.UIThread.RunJobs();
                 var stageButton = browser.GetVisualDescendants().OfType<Button>()
                     .First(button => button.DataContext is TaskWorkflowStageItem { IsSelected: false, });
                 stageButton.Command!.Execute(stageButton.CommandParameter);
@@ -170,11 +185,12 @@ internal sealed class SamplePreparationTests
                 var workflow = first.Task.WorkflowRevisions!.Single();
                 var now = TimeProvider.System.GetUtcNow();
                 var needsInput = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.NeedsInput, TaskWorkflowActor.Human,
-                    now, now, null, "Sample owner decision", []);
+                    now, now.AddSeconds(5), null, "Sample owner decision", []);
                 var staged = workflow with
                 {
                     Stages = [workflow.Stages[0] with { Attempts = [needsInput,], }, .. workflow.Stages.Skip(1),],
                 };
+                await Assert.That(new TaskWorkflowStageItem(staged.Stages[0]).DurationText).IsEqualTo("00:00:05");
                 var waiting = first.Task with { QueueOrder = 1, WorkflowRevisions = [staged,], };
                 await Assert.That(TaskStatusPresentation.Resolve(waiting)).IsEqualTo(TaskDisplayStatus.NeedsInput);
                 await Assert.That(TaskStatusPresentation.Resolve(first with { Task = waiting, Status = PreparedTaskStatus.Ready, }))

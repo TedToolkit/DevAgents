@@ -36,6 +36,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     public partial TaskWorkflowStageItem? SelectedWorkflowStage { get; set; }
 
+    [ObservableProperty]
+    public partial TaskWorkflowGroup? SelectedWorkflowGroup { get; set; }
+
     public bool HasWorkflowGroups
     {
         get
@@ -75,6 +78,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             WorkflowGroups = [];
             SelectedWorkflowStage = null;
+            SelectedWorkflowGroup = null;
             return;
         }
 
@@ -83,22 +87,34 @@ internal sealed partial class WorkspaceBrowserViewModel
             (TaskWorkflowStageKind.Verification or TaskWorkflowStageKind.Review or TaskWorkflowStageKind.Delivery)).ToArray();
         if (before.Length > 0)
         {
-            groups.Add(new(Localization.Tasks.PlanningStages, null, before.Select(stage => new TaskWorkflowStageItem(stage)).ToArray()));
+            groups.Add(new(0, Localization.Tasks.PlanningStages, Localization.Tasks.PlanningStagesDescription,
+                before.Select(stage => new TaskWorkflowStageItem(stage)).ToArray()));
         }
 
         groups.AddRange(workflow.Slices.Select(slice =>
-            new TaskWorkflowGroup(slice.Title, slice.Objective, slice.Stages.Select(stage => new TaskWorkflowStageItem(stage)).ToArray())));
+            new TaskWorkflowGroup(slice.Id, slice.Title, slice.Objective,
+                slice.Stages.Select(stage => new TaskWorkflowStageItem(stage)).ToArray())));
 
         var after = workflow.Stages.Skip(before.Length).ToArray();
         if (after.Length > 0)
         {
-            groups.Add(new(Localization.Tasks.VerificationStages, null, after.Select(stage => new TaskWorkflowStageItem(stage)).ToArray()));
+            groups.Add(new(-1, Localization.Tasks.VerificationStages, Localization.Tasks.VerificationStagesDescription,
+                after.Select(stage => new TaskWorkflowStageItem(stage)).ToArray()));
         }
 
         var selectedId = SelectedWorkflowStage?.Stage.Id;
+        var selectedGroupId = SelectedWorkflowGroup?.Id;
+        var collapsed = WorkflowGroups.Where(item => !item.IsExpanded).Select(item => item.Id).ToHashSet();
+        foreach (var group in groups)
+        {
+            group.IsExpanded = !collapsed.Contains(group.Id);
+        }
+
         WorkflowGroups = groups;
+        SelectedWorkflowGroup = groups.FirstOrDefault(item => item.Id == selectedGroupId);
         var stages = groups.SelectMany(item => item.Stages).ToArray();
-        SelectedWorkflowStage = stages.FirstOrDefault(item => item.Stage.Id == selectedId) ?? stages.FirstOrDefault();
+        SelectedWorkflowStage = SelectedWorkflowGroup is null
+            ? stages.FirstOrDefault(item => item.Stage.Id == selectedId) ?? stages.FirstOrDefault() : null;
     }
 
     partial void OnSelectedWorkflowStageChanged(TaskWorkflowStageItem? oldValue, TaskWorkflowStageItem? newValue)
@@ -114,9 +130,30 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    partial void OnSelectedWorkflowGroupChanged(TaskWorkflowGroup? oldValue, TaskWorkflowGroup? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.IsSelected = false;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.IsSelected = true;
+        }
+    }
+
+    [RelayCommand]
+    private void SelectWorkflowGroup(TaskWorkflowGroup group)
+    {
+        SelectedWorkflowStage = null;
+        SelectedWorkflowGroup = group;
+    }
+
     [RelayCommand]
     private void SelectWorkflowStage(TaskWorkflowStageItem stage)
     {
+        SelectedWorkflowGroup = null;
         SelectedWorkflowStage = stage;
     }
 }

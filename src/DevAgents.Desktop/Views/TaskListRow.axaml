@@ -1,8 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskListRow" x:Name="Row">
+    <UserControl.Resources>
+        <services:TaskDownstreamCountConverter x:Key="TaskDownstreamCount" />
+    </UserControl.Resources>
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="3">
         <Button x:Name="TaskTitleButton" Classes="issueTitle" Command="{Binding #Row.OpenCommand}"
                 CommandParameter="{Binding #Row.DataContext}" HorizontalAlignment="Stretch" FontWeight="Bold"
@@ -34,6 +38,18 @@
                 <icons:MaterialIcon Kind="SourceMerge" Width="14" Height="14" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
                 <TextBlock Text="{Binding #Row.Task.Current.Prerequisites.Count}" Classes="muted" VerticalAlignment="Center" />
             </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.Tasks.DownstreamTasks}">
+                    <icons:MaterialIcon Kind="ArrowRightCircleOutline" Width="14" Height="14" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
+                    <TextBlock Classes="muted" VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource Loc.Tasks.DownstreamTasks}">
+                        <TextBlock.Text>
+                            <MultiBinding Converter="{StaticResource TaskDownstreamCount}">
+                                <Binding Path="#Row.Browser" />
+                                <Binding Path="#Row.DataContext" />
+                                <Binding Path="#Row.Browser.TaskDownstreamCounts" />
+                            </MultiBinding>
+                        </TextBlock.Text>
+                    </TextBlock>
+                </StackPanel>
             </StackPanel>
             <views:TaskActionButton Browser="{Binding #Row.Browser}" Row="{Binding #Row.DataContext}" HorizontalAlignment="Right" />
         </StackPanel>

@@ -11,6 +11,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 using DevAgents.Application.Contracts.Dtos;
 
+using DevAgents.Desktop.Services;
+
 using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
@@ -23,6 +25,17 @@ internal sealed partial class TaskWorkflowStageItem(TaskWorkflowStage stage) : O
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
+
+    public TimeSpan? RecordedDuration { get; } =
+        TaskWorkflowDurationConverter.Total(stage.Attempts.Select(TaskWorkflowDurationConverter.Recorded));
+
+    public string DurationText
+    {
+        get
+        {
+            return TaskWorkflowDurationConverter.Format(RecordedDuration);
+        }
+    }
 
     public bool HasAttempts
     {
@@ -52,14 +65,31 @@ internal sealed partial class TaskWorkflowStageItem(TaskWorkflowStage stage) : O
     {
         get
         {
-            return Latest?.State switch
+            return Stage.Kind switch
             {
-                TaskWorkflowAttemptState.Running => MaterialIconKind.PlayCircleOutline,
-                TaskWorkflowAttemptState.Passed => MaterialIconKind.CheckCircleOutline,
-                TaskWorkflowAttemptState.Failed => MaterialIconKind.AlertCircleOutline,
-                TaskWorkflowAttemptState.Interrupted => MaterialIconKind.PauseCircleOutline,
-                TaskWorkflowAttemptState.NeedsInput => MaterialIconKind.AccountAlertOutline,
+                TaskWorkflowStageKind.Planning => MaterialIconKind.ClipboardTextOutline,
+                TaskWorkflowStageKind.AcceptanceTest or TaskWorkflowStageKind.Test => MaterialIconKind.TestTube,
+                TaskWorkflowStageKind.Implementation => MaterialIconKind.CodeBraces,
+                TaskWorkflowStageKind.Refactoring => MaterialIconKind.AutoFix,
+                TaskWorkflowStageKind.Verification => MaterialIconKind.CheckDecagramOutline,
+                TaskWorkflowStageKind.Review => MaterialIconKind.EyeOutline,
+                TaskWorkflowStageKind.IssueCoordination => MaterialIconKind.LinkVariant,
+                TaskWorkflowStageKind.Delivery => MaterialIconKind.PackageVariantClosed,
                 _ => MaterialIconKind.CircleOutline,
+            };
+        }
+    }
+
+    public IBrush KindBrush
+    {
+        get
+        {
+            return Stage.Kind switch
+            {
+                TaskWorkflowStageKind.AcceptanceTest or TaskWorkflowStageKind.Test => Brushes.IndianRed,
+                TaskWorkflowStageKind.Implementation => Brushes.SeaGreen,
+                TaskWorkflowStageKind.Refactoring => Brushes.RoyalBlue,
+                _ => Brushes.SlateGray,
             };
         }
     }

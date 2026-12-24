@@ -15,6 +15,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
@@ -408,8 +409,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         var list = new ListBox() { ItemsSource = options, MaxHeight = 250, };
         list.Classes.Add("issueFilterOptions");
         var panel = new StackPanel() { Width = 240, Spacing = 4, Children = { input, list, }, };
-        var flyout = new Flyout() { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft, };
-        PopupCoordinator.Register(flyout);
+        var flyout = new WorkspaceFlyout() { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft, };
         input.TextChanged += (_, _) =>
             list.ItemsSource = options.Where(branch => branch.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase)).ToArray();
         list.SelectionChanged += (_, _) =>

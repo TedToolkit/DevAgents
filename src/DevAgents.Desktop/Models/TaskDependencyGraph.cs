@@ -8,6 +8,8 @@
 using System.Windows.Input;
 
 using Avalonia;
+using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 
 namespace DevAgents.Desktop.Models;
 
@@ -16,7 +18,7 @@ internal sealed record TaskDependencyGraph(IReadOnlyList<TaskGraphNode> Nodes, I
 {
     internal const double NODE_WIDTH = 292;
 
-    internal const double NODE_HEIGHT = 84;
+    private const double MIN_NODE_HEIGHT = 84;
 
     private const double COLUMN_GAP = 56;
 
@@ -58,27 +60,31 @@ internal sealed record TaskDependencyGraph(IReadOnlyList<TaskGraphNode> Nodes, I
             GetLevel(key, []);
         }
 
-        var rows = new Dictionary<int, int>();
+        var nextRows = new Dictionary<int, double>();
         var nodes = new Dictionary<GraphKey, TaskGraphNode>();
         foreach (var key in entries.Keys.OrderBy(key => levels[key]))
         {
             var level = levels[key];
-            var row = rows.GetValueOrDefault(level);
-            rows[level] = row + 1;
+            var y = nextRows.GetValueOrDefault(level, PADDING);
             var entry = entries[key];
+            var typeface = new Typeface(FontFamily.Default, weight: FontWeight.Bold);
+            using var title = new TextLayout(entry.Title, typeface, 14, Brushes.Transparent,
+                textWrapping: TextWrapping.Wrap, maxWidth: NODE_WIDTH - 18);
+            var nodeHeight = Math.Max(MIN_NODE_HEIGHT, Math.Ceiling(title.Height) + 58);
             nodes.Add(key, new(entry.Reference, entry.Title, entry.Context, entry.Status,
-                PADDING + (level * (NODE_WIDTH + COLUMN_GAP)), PADDING + (row * (NODE_HEIGHT + ROW_GAP)), entry.Open, entry.Row));
+                PADDING + (level * (NODE_WIDTH + COLUMN_GAP)), y, nodeHeight, entry.Open, entry.Row));
+            nextRows[level] = y + nodeHeight + ROW_GAP;
         }
 
         var edges = prerequisites.SelectMany(pair => pair.Value.Select(source =>
         {
             var from = nodes[source];
             var to = nodes[pair.Key];
-            return new TaskGraphEdge(new Point(from.X + NODE_WIDTH, from.Y + (NODE_HEIGHT / 2)),
-                new Point(to.X, to.Y + (NODE_HEIGHT / 2)));
+            return new TaskGraphEdge(new Point(from.X + NODE_WIDTH, from.Y + (from.Height / 2)),
+                new Point(to.X, to.Y + (to.Height / 2)));
         })).ToArray();
         var width = Math.Max(400, nodes.Values.Max(node => node.X) + NODE_WIDTH + PADDING);
-        var height = Math.Max(300, nodes.Values.Max(node => node.Y) + NODE_HEIGHT + PADDING);
+        var height = Math.Max(300, nodes.Values.Max(node => node.Y + node.Height) + PADDING);
         return new(nodes.Values.ToArray(), edges, width, height);
 
         void AddTask(TaskGraphItem item)

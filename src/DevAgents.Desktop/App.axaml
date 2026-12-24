@@ -126,5 +126,30 @@
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="4" />
         </Style>
+        <Style Selector="SplitButton.primary:pointerover /template/ Button">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeActionForegroundBrush}" />
+            <Setter Property="Background" Value="#1D52BA" />
+        </Style>
+        <Style Selector="SplitButton.primary:pointerover /template/ Button /template/ ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeActionForegroundBrush}" />
+            <Setter Property="Background" Value="#1D52BA" />
+        </Style>
+        <Style Selector="FlyoutPresenter.workspacePopup">
+            <Setter Property="Background" Value="{DynamicResource PrototypePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
     </Application.Styles>
 </Application>

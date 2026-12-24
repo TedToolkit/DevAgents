@@ -198,15 +198,20 @@ internal sealed class IssueDesktopTests
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            var flyout = new Flyout() { Content = new TextBlock() { Text = "Filter", }, };
-            PopupCoordinator.Register(flyout);
+            var content = new TextBlock() { Text = "Filter", };
+            var flyout = new WorkspaceFlyout() { Content = content, };
             var anchor = new Button()
             {
                 Content = "Open",
                 Flyout = flyout,
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
             };
-            var outside = new Button() { Content = "Outside", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, };
+            var outside = new Border()
+            {
+                Width = 180,
+                Background = Brushes.Transparent,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+            };
             var panel = new Grid();
             panel.Children.Add(anchor);
             panel.Children.Add(outside);
@@ -218,6 +223,11 @@ internal sealed class IssueDesktopTests
                 flyout.ShowAt(anchor);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(flyout.IsOpen).IsTrue();
+                var presenter = content.GetVisualAncestors().OfType<ContentControl>()
+                    .Single(item => item.Classes.Contains("workspacePopup"));
+                var surface = content.GetVisualAncestors().OfType<Border>().First();
+                await Assert.That(presenter.IsVisualAncestorOf(surface)).IsTrue();
+                await Assert.That(surface.Background is ISolidColorBrush { Color.A: 255, }).IsTrue();
                 var point = outside.TranslatePoint(new Point(outside.Bounds.Width / 2, outside.Bounds.Height / 2), window)!.Value;
                 window.MouseDown(point, MouseButton.Left);
                 window.MouseUp(point, MouseButton.Left);

@@ -198,13 +198,13 @@ public sealed class TaskPreviewStore
     {
         return task.LastControlAction switch
         {
-            TaskControlAction.Cancel => new(task, PreparedTaskStatus.Cancelled, SAMPLE_NOTICE, IsSample: true),
-            TaskControlAction.Pause => new(task, PreparedTaskStatus.Paused, SAMPLE_NOTICE, CanQueue: true, CanCancel: true, IsSample: true),
+            TaskControlAction.Cancel => new(task, PreparedTaskStatus.Cancelled, null, IsSample: true),
+            TaskControlAction.Pause => new(task, PreparedTaskStatus.Paused, null, CanQueue: true, CanCancel: true, IsSample: true),
             TaskControlAction.Start when task.Current.Prerequisites.Count > 0
-                => new(task, PreparedTaskStatus.Blocked, SAMPLE_NOTICE + " Prerequisite evidence is pending.",
+                => new(task, PreparedTaskStatus.Blocked, "Prerequisite evidence is pending.",
                     CanPause: true, CanCancel: true, IsSample: true),
-            TaskControlAction.Start => new(task, PreparedTaskStatus.Ready, SAMPLE_NOTICE, CanPause: true, CanCancel: true, IsSample: true),
-            _ => new(task, PreparedTaskStatus.Backlog, SAMPLE_NOTICE, CanQueue: true, CanCancel: true, IsSample: true),
+            TaskControlAction.Start => new(task, PreparedTaskStatus.Ready, null, CanPause: true, CanCancel: true, IsSample: true),
+            _ => new(task, PreparedTaskStatus.Backlog, null, CanQueue: true, CanCancel: true, IsSample: true),
         };
     }
 

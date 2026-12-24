@@ -26,6 +26,8 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     {
         Key = key;
         ExpectedRevision = definition.Revision;
+        TargetBranch = definition.TargetBranch;
+        PlanningRevision = definition.PlanningRevision;
         Title = definition.Title;
         Objective = definition.Objective;
         Context = definition.Context;
@@ -53,6 +55,10 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     public TaskSelectionKey Key { get; }
 
     public int ExpectedRevision { get; }
+
+    public string TargetBranch { get; }
+
+    public string PlanningRevision { get; }
 
     public bool IsDirty
     {

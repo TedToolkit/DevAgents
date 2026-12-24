@@ -472,6 +472,14 @@
     "NeedsVerificationDetail": "Verificatie vereist · {{detail}}"
   },
   "Tasks": {
+    "DownstreamTasks": "Actieve taken die hier direct van afhangen",
+    "OverviewSectionDescription": "Leg doel, achtergrond en branch vast voor de start.",
+    "ImplementationSectionDescription": "Bepaal toegestane wijzigingen, beperkingen en het resultaat.",
+    "RelatedSectionDescription": "Controleer bronissues en voorafgaande taken.",
+    "PlanningStagesDescription": "Bekijk de vereisten en bepaal de acceptatiecontroles.",
+    "VerificationStagesDescription": "Verifieer de wijzigingen, beoordeel het resultaat en bereid levering voor.",
+    "RecordedTime": "Geregistreerde tijd",
+    "ToggleWorkflowGroup": "Stappen uit- of samenvouwen",
     "WorkflowHistory": "Workflowgeschiedenis",
     "Details": "Details",
     "Overview": "Overzicht",

@@ -323,6 +323,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         DefinitionEditor = null;
         DefinitionEditMessage = "";
         SelectedWorkflowStage = null;
+        SelectedWorkflowGroup = null;
+        WorkflowGroups = [];
         ViewedWorkflow = null;
         ResetIssueDetail();
         IsTaskDetailOpen = false;

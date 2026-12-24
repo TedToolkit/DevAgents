@@ -16,9 +16,41 @@
             <Setter Property="FontSize" Value="12" />
         </Style>
     </UserControl.Styles>
-    <StackPanel Spacing="18">
-        <StackPanel Spacing="8">
+    <Grid ColumnDefinitions="160,*" ColumnSpacing="14">
+        <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                BorderThickness="0,0,1,0" Padding="0,2,8,0">
+            <ListBox x:Name="DetailSections" SelectedIndex="0" VerticalAlignment="Top" SelectionChanged="SectionChanged">
+                <ListBoxItem x:Name="OverviewSection">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <icons:MaterialIcon Kind="TextBoxOutline" Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Overview}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem x:Name="ImplementationSection">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <icons:MaterialIcon Kind="CodeBraces" Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Implementation}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem x:Name="AcceptanceSection">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Loc.Tasks.AcceptanceCriteria}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem x:Name="RelatedSection">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <icons:MaterialIcon Kind="LinkVariant" Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Loc.Tasks.RelatedWork}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ListBoxItem>
+            </ListBox>
+        </Border>
+        <ScrollViewer Grid.Column="1" x:Name="SectionScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,2,8,8">
+        <StackPanel Spacing="8" IsVisible="{Binding #OverviewSection.IsSelected}">
             <TextBlock Text="{DynamicResource Loc.Tasks.Overview}" Classes="section" />
+            <TextBlock Text="{DynamicResource Loc.Tasks.OverviewSectionDescription}" Classes="fieldDescription" />
             <Border Classes="panel" Padding="14">
                 <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="154,*" ColumnSpacing="12">
@@ -46,11 +78,21 @@
                         <TextBox Grid.Column="1" Text="{Binding Context, Mode=TwoWay}" IsReadOnly="{Binding !#Editor.IsEditable}"
                                  AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" />
                     </Grid>
+                    <Separator />
+                    <Grid ColumnDefinitions="154,*" ColumnSpacing="12">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Target}" Classes="fieldLabel" />
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding TargetBranch}" TextWrapping="Wrap" />
+                    </Grid>
+                    <Grid ColumnDefinitions="154,*" ColumnSpacing="12">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.PlanningCommit}" Classes="fieldLabel" />
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding PlanningRevision}" TextWrapping="Wrap" />
+                    </Grid>
                 </StackPanel>
             </Border>
         </StackPanel>
-        <StackPanel Spacing="8">
+        <StackPanel Spacing="8" IsVisible="{Binding #ImplementationSection.IsSelected}">
             <TextBlock Text="{DynamicResource Loc.Tasks.Implementation}" Classes="section" />
+            <TextBlock Text="{DynamicResource Loc.Tasks.ImplementationSectionDescription}" Classes="fieldDescription" />
             <Border Classes="panel" Padding="14">
                 <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="154,*" ColumnSpacing="12">
@@ -120,7 +162,7 @@
                 </StackPanel>
             </Border>
         </StackPanel>
-        <StackPanel Spacing="8">
+        <StackPanel Spacing="8" IsVisible="{Binding #AcceptanceSection.IsSelected}">
             <TextBlock Text="{DynamicResource Loc.Tasks.AcceptanceCriteria}" Classes="section" />
             <Border Classes="panel" Padding="14">
                 <StackPanel Spacing="9">
@@ -167,5 +209,63 @@
                 </StackPanel>
             </Border>
         </StackPanel>
-    </StackPanel>
+
+                        <StackPanel Spacing="8" IsVisible="{Binding #RelatedSection.IsSelected}"
+                                    DataContext="{Binding $parent[views:TaskDetailView].DataContext}" x:DataType="vm:WorkspaceBrowserViewModel">
+                            <TextBlock Text="{DynamicResource Loc.Tasks.RelatedWork}" Classes="section" />
+                            <TextBlock Text="{DynamicResource Loc.Tasks.RelatedSectionDescription}" Classes="fieldDescription" />
+                            <Border Classes="panel" Padding="14">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="{DynamicResource Loc.Tasks.Dependencies}" FontWeight="SemiBold" />
+
+                                    <StackPanel Spacing="6" Margin="3,3,3,8">
+                                        <TextBlock Text="—" Classes="muted" IsVisible="{Binding !HasTaskDetailDependencies}" />
+                                        <ItemsControl ItemsSource="{Binding TaskDetailDependencies}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:TaskDetailDependencyItem">
+                                                    <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1" Padding="0,6">
+                                                        <StackPanel Spacing="4">
+                                                            <Button Classes="breadcrumb" HorizontalAlignment="Left" IsVisible="{Binding CanOpen}"
+                                                                    Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskPrerequisiteCommand}"
+                                                                    CommandParameter="{Binding Prerequisite}">
+                                                                <WrapPanel ItemSpacing="7">
+                                                                    <icons:MaterialIcon Kind="SourceMerge" Width="15" Height="15" />
+                                                                    <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" />
+                                                                    <TextBlock Text="{Binding Task.Current.Title}" TextWrapping="Wrap" />
+                                                                </WrapPanel>
+                                                            </Button>
+                                                            <TextBlock Text="{Binding Reference}" IsVisible="{Binding !CanOpen}" Classes="muted" TextWrapping="Wrap" />
+                                                            <SelectableTextBlock Text="{Binding Prerequisite.RequiredOutcome}" Classes="muted" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                    <Separator />
+                                    <TextBlock Text="{DynamicResource Loc.Tasks.RelatedIssues}" FontWeight="SemiBold" />
+
+                                    <StackPanel Spacing="6" Margin="3,3,3,8">
+                                        <ItemsControl ItemsSource="{Binding TaskDetailSources}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:TaskDetailSourceItem">
+                                                    <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1" Padding="0,6">
+                                                        <Button Classes="breadcrumb" HorizontalAlignment="Left" Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskSourceCommand}" CommandParameter="{Binding .}">
+                                                            <WrapPanel ItemSpacing="7">
+                                                                <icons:MaterialIcon Kind="LinkVariant" Width="15" Height="15" />
+                                                                <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" />
+                                                                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                                            </WrapPanel>
+                                                        </Button>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

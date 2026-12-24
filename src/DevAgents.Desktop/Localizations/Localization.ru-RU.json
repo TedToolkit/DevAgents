@@ -472,6 +472,14 @@
     "NeedsVerificationDetail": "Требуется проверка · {{detail}}"
   },
   "Tasks": {
+    "DownstreamTasks": "Активные задачи с прямой зависимостью",
+    "OverviewSectionDescription": "Определите цель, контекст и ветку перед началом.",
+    "ImplementationSectionDescription": "Определите допустимые изменения, ограничения и результат.",
+    "RelatedSectionDescription": "Проверьте исходные задачи и предварительные зависимости.",
+    "PlanningStagesDescription": "Проверьте требования и определите проверки приёмки.",
+    "VerificationStagesDescription": "Проверьте изменения, оцените результат и подготовьте поставку.",
+    "RecordedTime": "Учтённое время",
+    "ToggleWorkflowGroup": "Развернуть или свернуть этапы",
     "WorkflowHistory": "История рабочего процесса",
     "Details": "Детали",
     "Overview": "Обзор",
