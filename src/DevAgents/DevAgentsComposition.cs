@@ -13,6 +13,7 @@ using DevAgents.Application.Updates;
 using DevAgents.Desktop;
 using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Appearance;
+using DevAgents.Infrastructure.Desktop;
 using DevAgents.Infrastructure.Workspaces;
 
 using Microsoft.Extensions.Configuration;
@@ -77,6 +78,8 @@ internal static class DevAgentsComposition
         services.AddSingleton(gemini ?? new());
         services.AddSingleton(preferences);
         services.AddSingleton(appearanceOptions);
+        services.AddSingleton(new DesktopPreferenceStoreOptions(Path.Combine(stateRoot, "desktop.json")));
+        services.AddSingleton(new SingleInstanceOptions(stateRoot));
         services.AddSingleton(githubAuth ?? new(GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID));
         services.AddSingleton(updateOptions);
         services.AddSingleton(time ?? TimeProvider.System);
