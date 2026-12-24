@@ -274,8 +274,8 @@ public sealed partial class WorkspaceService
         var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
         var tasks = catalogTasks is null ? null : await catalogTasks.ReadAsync(project.ProjectStateId, project.Identity, checkout,
             cancellationToken).ConfigureAwait(false);
-        var visibleTasks = (tasks?.Tasks ?? []).Concat(taskPreviews?.Read(project.ProjectStateId, project.Identity)
-            .Tasks.Select(item => item.Task) ?? []).ToArray();
+        var visibleTasks = (tasks?.Tasks ?? []).Concat(taskPreviews?.ReadForDisplay(project.ProjectStateId, project.Identity,
+            tasks?.TaskHighWater ?? 0).Tasks.Select(item => item.Task) ?? []).ToArray();
         if (managedObjects is null)
         {
             return new(observation, [], visibleTasks, []);

@@ -5,12 +5,29 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
 
 namespace DevAgents.Desktop.Views;
 
 internal sealed partial class TaskDefinitionEditorView : UserControl
 {
+    public static readonly StyledProperty<bool> IsEditableProperty =
+        AvaloniaProperty.Register<TaskDefinitionEditorView, bool>(nameof(IsEditable));
+
+    public bool IsEditable
+    {
+        get
+        {
+            return GetValue(IsEditableProperty);
+        }
+
+        set
+        {
+            SetValue(IsEditableProperty, value);
+        }
+    }
+
     public TaskDefinitionEditorView()
     {
         InitializeComponent();

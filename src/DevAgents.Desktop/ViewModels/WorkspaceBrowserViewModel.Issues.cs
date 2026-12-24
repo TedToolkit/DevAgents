@@ -116,7 +116,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 var status = TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(task));
                 text.AppendLine(CultureInfo.CurrentCulture,
-                    $"{task.Task.Reference} · {status} · {task.Task.Current.Title}");
+                    $"{task.Task.DisplayReference} · {status} · {task.Task.Current.Title}");
                 foreach (var source in task.Task.Current.Sources.Where(item => item.Source.IssueId == _detailNativeId))
                 {
                     text.AppendLine(CultureInfo.CurrentCulture, $"  {Localization.Issues.SourceRevision}: {source.Source.Revision}");

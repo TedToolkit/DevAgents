@@ -3,7 +3,7 @@
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskListRow" x:Name="Row">
-    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="3">
         <Button x:Name="TaskTitleButton" Classes="issueTitle" Command="{Binding #Row.OpenCommand}"
                 CommandParameter="{Binding #Row.DataContext}" HorizontalAlignment="Stretch" FontWeight="Bold"
                 ToolTip.Tip="{Binding #Row.Task.Current.Title}" AutomationProperties.Name="{Binding #Row.Task.Current.Title}">
@@ -11,10 +11,10 @@
                                  TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                  MaxWidth="{Binding #TaskTitleButton.Bounds.Width}" />
         </Button>
-        <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" ItemSpacing="7" LineSpacing="4">
+        <WrapPanel Grid.Row="1" ItemSpacing="7" LineSpacing="4">
             <TextBlock Text="{Binding #Row.ProjectPath}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}"
                        IsVisible="{Binding #Row.ProjectPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding #Row.Task.Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeDetailTextBrush}"
+            <TextBlock Text="{Binding #Row.Task.DisplayReference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeDetailTextBrush}"
                        VerticalAlignment="Center" />
             <Button x:Name="TaskRowBranchButton" Classes="breadcrumb issueMetadata" Padding="3,1" Command="{Binding #Row.BranchCommand}"
                     CommandParameter="{Binding #Row.Task.Current.TargetBranch}" ToolTip.Tip="{Binding #Row.Task.Current.TargetBranch}">
@@ -24,7 +24,8 @@
                 </StackPanel>
             </Button>
         </WrapPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <StackPanel Grid.Column="1" Grid.RowSpan="2" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Right">
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
             <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.Tasks.RelatedIssues}">
                 <icons:MaterialIcon Kind="LinkVariant" Width="14" Height="14" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
                 <TextBlock Text="{Binding #Row.Task.Current.Sources.Count}" Classes="muted" VerticalAlignment="Center" />
@@ -33,6 +34,8 @@
                 <icons:MaterialIcon Kind="SourceMerge" Width="14" Height="14" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
                 <TextBlock Text="{Binding #Row.Task.Current.Prerequisites.Count}" Classes="muted" VerticalAlignment="Center" />
             </StackPanel>
+            </StackPanel>
+            <views:TaskActionButton Browser="{Binding #Row.Browser}" Row="{Binding #Row.DataContext}" HorizontalAlignment="Right" />
         </StackPanel>
     </Grid>
 </UserControl>

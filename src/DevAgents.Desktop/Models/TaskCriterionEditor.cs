@@ -5,11 +5,14 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using CommunityToolkit.Mvvm.ComponentModel;
+
 using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed class TaskCriterionEditor(TaskCriterion criterion)
+internal sealed partial class TaskCriterionEditor(TaskCriterion criterion, IReadOnlyList<TaskAcceptanceSourceItem> sources)
+    : ObservableObject
 {
     public string Id
     {
@@ -19,9 +22,15 @@ internal sealed class TaskCriterionEditor(TaskCriterion criterion)
         }
     }
 
-    public string Outcome { get; set; } = criterion.Outcome;
+    public TaskCriterionKind Kind { get; } = criterion.Kind;
 
-    public string Proof { get; set; } = criterion.Proof;
+    public IReadOnlyList<TaskAcceptanceSourceItem> Sources { get; } = sources;
+
+    [ObservableProperty]
+    public partial string Outcome { get; set; } = criterion.Outcome;
+
+    [ObservableProperty]
+    public partial string Proof { get; set; } = criterion.Proof;
 
     internal TaskCriterion CreateCriterion()
     {

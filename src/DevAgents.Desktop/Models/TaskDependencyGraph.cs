@@ -14,11 +14,11 @@ namespace DevAgents.Desktop.Models;
 internal sealed record TaskDependencyGraph(IReadOnlyList<TaskGraphNode> Nodes, IReadOnlyList<TaskGraphEdge> Edges,
     double Width, double Height)
 {
-    internal const double NODE_WIDTH = 240;
+    internal const double NODE_WIDTH = 292;
 
-    internal const double NODE_HEIGHT = 68;
+    internal const double NODE_HEIGHT = 84;
 
-    private const double COLUMN_GAP = 48;
+    private const double COLUMN_GAP = 56;
 
     private const double ROW_GAP = 8;
 
@@ -67,7 +67,7 @@ internal sealed record TaskDependencyGraph(IReadOnlyList<TaskGraphNode> Nodes, I
             rows[level] = row + 1;
             var entry = entries[key];
             nodes.Add(key, new(entry.Reference, entry.Title, entry.Context, entry.Status,
-                PADDING + (level * (NODE_WIDTH + COLUMN_GAP)), PADDING + (row * (NODE_HEIGHT + ROW_GAP)), entry.Open));
+                PADDING + (level * (NODE_WIDTH + COLUMN_GAP)), PADDING + (row * (NODE_HEIGHT + ROW_GAP)), entry.Open, entry.Row));
         }
 
         var edges = prerequisites.SelectMany(pair => pair.Value.Select(source =>
@@ -87,7 +87,7 @@ internal sealed record TaskDependencyGraph(IReadOnlyList<TaskGraphNode> Nodes, I
             var definition = item.Task.Current;
             var context = string.IsNullOrEmpty(item.ProjectPath)
                 ? definition.TargetBranch : $"{item.ProjectPath} · {definition.TargetBranch}";
-            if (!entries.TryAdd(key, new(item.Task.Reference, definition.Title, context, item.Status, item.Open)))
+            if (!entries.TryAdd(key, new(item.Task.DisplayReference, definition.Title, context, item.Status, item.Open, item.Row)))
             {
                 return;
             }
@@ -104,7 +104,8 @@ internal sealed record TaskDependencyGraph(IReadOnlyList<TaskGraphNode> Nodes, I
                 else
                 {
                     entries.TryAdd(source, new(dependency.ExternalIssue ?? $"&{dependency.TaskId}",
-                        dependency.RequiredOutcome, dependency.TargetBranch ?? item.ProjectPath, Localization.Tasks.Prerequisites, null));
+                        dependency.RequiredOutcome, dependency.TargetBranch ?? item.ProjectPath,
+                        Localization.Tasks.Prerequisites, null, null));
                     prerequisites.TryAdd(source, []);
                 }
 
@@ -136,5 +137,5 @@ internal sealed record TaskDependencyGraph(IReadOnlyList<TaskGraphNode> Nodes, I
 
     private sealed record GraphKey(TaskSelectionKey Owner, string? External);
 
-    private sealed record NodeInfo(string Reference, string Title, string Context, string Status, ICommand? Open);
+    private sealed record NodeInfo(string Reference, string Title, string Context, string Status, ICommand? Open, object? Row);
 }

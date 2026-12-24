@@ -28,6 +28,26 @@ public sealed class TaskPreviewStore
         }
     }
 
+    internal TaskProjectView ReadForDisplay(in Guid stateId, RepositoryIdentity project, int admittedHighWater)
+    {
+        lock (_gate)
+        {
+            var view = Read(stateId, project);
+            if (view.Tasks.Count == 0 || view.Tasks.All(item => item.Task.PreviewNumber > admittedHighWater))
+            {
+                return view;
+            }
+
+            var number = admittedHighWater;
+            view = view with
+            {
+                Tasks = view.Tasks.Select(item => item with { Task = item.Task with { PreviewNumber = ++number, }, }).ToArray(),
+            };
+            _projects[(stateId, project)] = view;
+            return view;
+        }
+    }
+
     internal TaskPreparation Generate(ProjectRegistration project, IReadOnlyList<ObservedIssue> sources, bool queue,
         int admittedHighWater, in DateTimeOffset now)
     {
@@ -39,9 +59,11 @@ public sealed class TaskPreviewStore
 
         lock (_gate)
         {
-            var previous = Read(project.ProjectStateId, project.Identity);
+            var previous = ReadForDisplay(project.ProjectStateId, project.Identity, admittedHighWater);
             var nextId = Math.Max(checked(admittedHighWater + 10000),
                 previous.Tasks.Select(item => item.Task.Id).DefaultIfEmpty().Max());
+            var nextPreview = Math.Max(admittedHighWater,
+                previous.Tasks.Select(item => item.Task.PreviewNumber ?? 0).DefaultIfEmpty().Max());
             var tasks = new List<TaskOverview>();
             var inventories = new List<RequirementInventory>();
             foreach (var source in sources.DistinctBy(item => item.Reference))
@@ -77,7 +99,8 @@ public sealed class TaskPreviewStore
                         example.Deliverable);
                     var task = new PreparedTask(id, [definition,], queue ? id : null,
                         ControlHistory: queue ? [new(TaskControlAction.Start, now, 1),] : null,
-                        WorkflowRevisions: [Workflow(example, queue && index == 0 ? now : null),]);
+                        WorkflowRevisions: [Workflow(example, queue && index == 0 ? now : null),])
+                    { PreviewNumber = ++nextPreview, };
                     TaskWorkflowValidation.Validate(task);
                     tasks.Add(Overview(task));
                 }

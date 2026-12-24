@@ -28,7 +28,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     internal bool CanControlRow(object? row, TaskControlAction action)
     {
-        return row is not null && _taskService is not null && !_switching && !TaskBusy && DefinitionEditor is null
+        return row is not null && _taskService is not null && !_switching && !TaskBusy && !IsEditingTaskDefinition
             && (IsAggregateScope ? AggregateTasks.Any(item => ReferenceEquals(item, row))
                 : ProjectTasks.Any(item => ReferenceEquals(item, row)))
             && SelectionKey(row) is { } key && CanControlTask(key, action);

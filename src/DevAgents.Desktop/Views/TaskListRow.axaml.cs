@@ -11,6 +11,7 @@ using Avalonia;
 using Avalonia.Controls;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
 
@@ -28,9 +29,25 @@ internal sealed partial class TaskListRow : UserControl
     public static readonly StyledProperty<ICommand?> BranchCommandProperty =
         AvaloniaProperty.Register<TaskListRow, ICommand?>(nameof(BranchCommand));
 
+    public static readonly StyledProperty<WorkspaceBrowserViewModel?> BrowserProperty =
+        AvaloniaProperty.Register<TaskListRow, WorkspaceBrowserViewModel?>(nameof(Browser));
+
     public TaskListRow()
     {
         InitializeComponent();
+    }
+
+    public WorkspaceBrowserViewModel? Browser
+    {
+        get
+        {
+            return GetValue(BrowserProperty);
+        }
+
+        set
+        {
+            SetValue(BrowserProperty, value);
+        }
     }
 
     public PreparedTask? Task

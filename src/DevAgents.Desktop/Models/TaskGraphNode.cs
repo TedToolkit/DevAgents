@@ -10,4 +10,4 @@ using System.Windows.Input;
 namespace DevAgents.Desktop.Models;
 
 internal sealed record TaskGraphNode(string Reference, string Title, string Context, string Status,
-    double X, double Y, ICommand? Open);
+    double X, double Y, ICommand? Open, object? Row);

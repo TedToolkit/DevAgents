@@ -86,12 +86,12 @@ internal sealed partial class TaskDependencyCanvas : UserControl
 
     private void ZoomOut(object? sender, RoutedEventArgs args)
     {
-        ZoomAt(TaskGraphViewport.Bounds.Center, 1 / 1.15);
+        ZoomAt(new Rect(TaskGraphViewport.Bounds.Size).Center, 1 / 1.15);
     }
 
     private void ZoomIn(object? sender, RoutedEventArgs args)
     {
-        ZoomAt(TaskGraphViewport.Bounds.Center, 1.15);
+        ZoomAt(new Rect(TaskGraphViewport.Bounds.Size).Center, 1.15);
     }
 
     private void ZoomAt(in Point point, double factor)

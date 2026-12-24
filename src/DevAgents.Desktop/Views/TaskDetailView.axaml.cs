@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 
 namespace DevAgents.Desktop.Views;
 
@@ -15,23 +14,5 @@ internal sealed partial class TaskDetailView : UserControl
     public TaskDetailView()
     {
         InitializeComponent();
-    }
-
-    private void ExpandDefinition(object? sender, RoutedEventArgs args)
-    {
-        SetDefinitionSections(true);
-    }
-
-    private void CollapseDefinition(object? sender, RoutedEventArgs args)
-    {
-        SetDefinitionSections(false);
-    }
-
-    private void SetDefinitionSections(bool expanded)
-    {
-        foreach (var section in DefinitionSections.Children.OfType<Expander>())
-        {
-            section.IsExpanded = expanded;
-        }
     }
 }

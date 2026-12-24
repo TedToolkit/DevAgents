@@ -3,8 +3,13 @@
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:models="using:DevAgents.Desktop.Models"
              xmlns:icons="using:Material.Icons.Avalonia"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:controls="using:DevAgents.Desktop.Controls"
              x:Class="DevAgents.Desktop.Views.TaskDependencyCanvas" x:DataType="vm:WorkspaceBrowserViewModel">
+    <UserControl.Resources>
+        <services:TaskDisplayStatusConverter x:Key="TaskDisplayStatus" />
+    </UserControl.Resources>
     <Border>
         <Grid RowDefinitions="Auto,*" RowSpacing="8">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
@@ -32,16 +37,27 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="models:TaskGraphNode">
-                                <Border Width="240" Height="68" BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1">
-                                    <Button Command="{Binding Open}" Classes="nav" Padding="6,3" VerticalAlignment="Stretch"
-                                            HorizontalContentAlignment="Stretch" ToolTip.Tip="{Binding Title}">
-                                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="2">
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6"><TextBlock Text="{Binding Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" /><TextBlock Grid.Column="1" Text="{Binding Status}" Classes="muted" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" /></Grid>
-                                            <TextBlock Grid.Row="1" Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap"
-                                                       TextTrimming="CharacterEllipsis" MaxLines="2" FontSize="12" />
-                                            <TextBlock Grid.Row="2" Text="{Binding Context}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                                <Border Width="292" Height="84" Background="{DynamicResource PrototypePanelBrush}"
+                                        BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="7" Padding="8,6">
+                                    <Grid RowDefinitions="*,Auto" RowSpacing="3">
+                                        <Button Command="{Binding Open}" Classes="issueTitle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                ToolTip.Tip="{Binding Context}">
+                                            <TextBlock Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap" MaxLines="2"
+                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        </Button>
+                                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="7">
+                                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                                                <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" />
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <icons:MaterialIcon Kind="{Binding Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
+                                                                        Foreground="{Binding Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"
+                                                                        Width="14" Height="14" />
+                                                    <TextBlock Text="{Binding Status}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <views:TaskActionButton Grid.Column="1" Browser="{Binding $parent[views:TaskDependencyCanvas].DataContext}" Row="{Binding Row}" />
                                         </Grid>
-                                    </Button>
+                                    </Grid>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

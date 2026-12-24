@@ -15,6 +15,8 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
+    private readonly Dictionary<TaskSelectionKey, TaskDefinitionEditor> _definitionDrafts = [];
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowProjectOverview))]
     public partial bool IsTaskDetailOpen { get; set; }
@@ -35,16 +37,59 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     public partial string DefinitionEditMessage { get; set; } = "";
 
-    partial void OnDefinitionEditorChanged(TaskDefinitionEditor? value)
+    partial void OnDefinitionEditorChanged(TaskDefinitionEditor? oldValue, TaskDefinitionEditor? newValue)
     {
+        if (oldValue is not null)
+        {
+            oldValue.Changed -= OnDefinitionContentChanged;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.Changed += OnDefinitionContentChanged;
+        }
+
         RefreshTaskControlAvailability();
+    }
+
+    private void OnDefinitionContentChanged(object? sender, EventArgs args)
+    {
+        if (sender is TaskDefinitionEditor editor)
+        {
+            _definitionDrafts[editor.Key] = editor;
+        }
+
+        OnPropertyChanged(nameof(IsEditingTaskDefinition));
+        RefreshTaskControlAvailability();
+    }
+
+    partial void OnViewedTaskDefinitionChanged(TaskDefinition? value)
+    {
+        if (DefinitionEditor is not { IsDirty: true, } editor || SelectedTask is not { } selected
+            || SelectionKey(selected) != editor.Key)
+        {
+            RebuildDefinitionEditor();
+        }
+
+        RefreshWorkflowPresentation();
+    }
+
+    private void RebuildDefinitionEditor()
+    {
+        if (ViewedTaskDefinition is not { } definition || SelectedTask is not { } selected || SelectionKey(selected) is not { } key)
+        {
+            DefinitionEditor = null;
+            return;
+        }
+
+        DefinitionEditor = _definitionDrafts.GetValueOrDefault(key) ?? new(key, definition, TaskDetailAcceptance);
     }
 
     public bool IsEditingTaskDefinition
     {
         get
         {
-            return DefinitionEditor is not null;
+            return DefinitionEditor?.IsDirty == true;
         }
     }
 
@@ -52,7 +97,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !_switching && !TaskBusy && DefinitionEditor is null
+            return _taskService is not null && !_switching && !TaskBusy && DefinitionEditor is not null
                 && HasConnectedProject && SelectedProject is { IsStartupPreview: false, }
                 && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
                 && task.LastControlAction != TaskControlAction.Cancel
@@ -61,29 +106,22 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [RelayCommand]
-    private void BeginTaskDefinitionEdit()
-    {
-        if (!CanEditTaskDefinition || ViewedTaskDefinition is not { } definition || SelectedTask is not { } selected
-            || SelectionKey(selected) is not { } key)
-        {
-            return;
-        }
-
-        DefinitionEditMessage = "";
-        DefinitionEditor = new(key, definition);
-    }
-
-    [RelayCommand]
     private void CancelTaskDefinitionEdit()
     {
-        DefinitionEditor = null;
+        if (DefinitionEditor is { } editor)
+        {
+            _definitionDrafts.Remove(editor.Key);
+        }
+
+        RebuildDefinitionEditor();
         DefinitionEditMessage = "";
     }
 
     [RelayCommand]
     private async Task SaveTaskDefinitionAsync(CancellationToken cancellationToken)
     {
-        if (_taskService is null || _switching || TaskBusy || DefinitionEditor is not { } editor || SelectedTask is not { } selected
+        if (_taskService is null || _switching || TaskBusy || DefinitionEditor is not { IsDirty: true, } editor
+            || SelectedTask is not { } selected
             || !HasConnectedProject || SelectedProject is not { IsStartupPreview: false, } || SelectionKey(selected) != editor.Key)
         {
             return;
@@ -202,7 +240,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return SelectedTask?.Task.Reference ?? "";
+            return SelectedTask?.Task.DisplayReference ?? "";
         }
     }
 
@@ -234,7 +272,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (newValue is null)
         {
-            CancelTaskDefinitionEdit();
+            DefinitionEditor = null;
+            DefinitionEditMessage = "";
             IsTaskDetailOpen = false;
             ViewedTaskDefinition = null;
             return;
@@ -245,6 +284,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             var revision = ViewedTaskDefinition?.Revision;
             ViewedTaskDefinition = revision == oldValue?.Task.Current.Revision ? newValue.Task.Current
                 : newValue.Task.Revisions.FirstOrDefault(item => item.Revision == revision) ?? newValue.Task.Current;
+            RefreshWorkflowPresentation();
             return;
         }
 
@@ -275,11 +315,19 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ShowTaskDetail(TaskOverview task)
     {
-        CancelTaskDefinitionEdit();
+        DefinitionEditor = null;
+        DefinitionEditMessage = "";
+        SelectedWorkflowStage = null;
+        ViewedWorkflow = null;
         ResetIssueDetail();
         IsTaskDetailOpen = false;
         TaskDetailTab = 0;
         ViewedTaskDefinition = task.Task.Current;
+        if (DefinitionEditor is null)
+        {
+            RebuildDefinitionEditor();
+        }
+
         IsTaskDetailOpen = true;
         RecordNavigation();
     }
@@ -293,7 +341,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ResetTaskDetail()
     {
-        CancelTaskDefinitionEdit();
+        DefinitionEditor = null;
+        DefinitionEditMessage = "";
         IsTaskDetailOpen = false;
         SelectedTask = null;
         ViewedTaskDefinition = null;

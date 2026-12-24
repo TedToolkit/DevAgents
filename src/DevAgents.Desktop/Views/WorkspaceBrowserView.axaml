@@ -505,6 +505,14 @@
                                             <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
                                         </StackPanel>
                                     </Button>
+                                    <Button Classes="queryChip" Margin="0,0,5,0" Command="{Binding FilterTaskProjectCommand}"
+                                            CommandParameter="{Binding TaskProjectFilter}" IsVisible="{Binding TaskProjectFilter, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <TextBlock Text="{DynamicResource Loc.Chat.ProjectScope}" Foreground="{DynamicResource PrototypeLinkBrush}" FontSize="12" />
+                                            <TextBlock Text="{Binding TaskProjectFilter}" FontSize="12" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                                            <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
+                                        </StackPanel>
+                                    </Button>
                                     <TextBox x:Name="TaskSearchBox" Classes="composerInput" Margin="0" Padding="3,6" Text="{Binding TaskSearch}"
                                              PlaceholderText="{DynamicResource Loc.Tasks.SearchPlaceholder}" MinWidth="105" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 </controls:QueryFlowPanel>
@@ -545,6 +553,13 @@
                                             </MenuFlyout>
                                         </Button.Flyout>
                                     </Button>
+                                    <Button x:Name="TaskProjectFilterButton" Classes="breadcrumb" HorizontalAlignment="Left" Margin="0" Padding="3,2"
+                                            Click="OpenTaskProjectFilter" IsVisible="{Binding IsAggregateScope}" ToolTip.Tip="{DynamicResource Loc.Chat.ProjectScope}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <icons:MaterialIcon Kind="SourceRepository" Width="17" Height="17" />
+                                            <icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button x:Name="TaskBranchFilterButton" Classes="breadcrumb" HorizontalAlignment="Left" Margin="0" Padding="3,2"
                                             Click="OpenTaskBranchFilter" ToolTip.Tip="{DynamicResource Loc.Tasks.Branch}">
                                         <StackPanel Orientation="Horizontal" Spacing="3">
@@ -583,14 +598,13 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:AggregateTaskItem">
                                         <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1" Padding="6,10">
-                                            <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                                            <Grid ColumnDefinitions="20,*" ColumnSpacing="8">
                                                 <icons:MaterialIcon Kind="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
                                                                     Foreground="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"
                                                                     ToolTip.Tip="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Tooltip}"
                                                                     Width="18" Height="18" VerticalAlignment="Center" />
-                                                <views:TaskListRow Grid.Column="1" Task="{Binding Task}" ProjectPath="{Binding ProjectPath}" OpenCommand="{Binding Open}"
+                                                <views:TaskListRow Grid.Column="1" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}" Task="{Binding Task}" ProjectPath="{Binding ProjectPath}" OpenCommand="{Binding Open}"
                                                     BranchCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).FilterTaskBranchCommand}" />
-                                                <views:TaskActionButton Grid.Column="2" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}" Row="{Binding .}" />
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -603,7 +617,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="dto:TaskOverview">
                                     <Border BorderBrush="{DynamicResource PrototypeDividerBrush}" BorderThickness="0,0,0,1" Padding="6,10">
-                                        <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                                        <Grid ColumnDefinitions="20,*" ColumnSpacing="8">
                                             <StackPanel VerticalAlignment="Center" Spacing="2">
                                             <icons:MaterialIcon x:Name="TaskRowStatusIcon" Kind="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
                                                                 Foreground="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"
@@ -613,10 +627,9 @@
                                                                 IsVisible="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Warning}"
                                                                 Foreground="{DynamicResource PrototypeWarningTextBrush}" ToolTip.Tip="{Binding Blocker}" />
                                             </StackPanel>
-                                            <views:TaskListRow Grid.Column="1" Task="{Binding Task}"
+                                            <views:TaskListRow Grid.Column="1" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}" Task="{Binding Task}"
                                                 OpenCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskDetailCommand}"
                                                 BranchCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).FilterTaskBranchCommand}" />
-                                            <views:TaskActionButton Grid.Column="2" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}" Row="{Binding .}" />
                                         </Grid>
                                     </Border>
                                 </DataTemplate>

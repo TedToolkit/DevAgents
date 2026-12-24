@@ -439,7 +439,7 @@ internal sealed partial class WorkspaceViewModel
 
         if (scope.TaskId is { } task)
         {
-            var reference = Browser.ProjectTasks.FirstOrDefault(item => item.Task.Id == task)?.Task.Reference
+            var reference = Browser.ProjectTasks.FirstOrDefault(item => item.Task.Id == task)?.Task.DisplayReference
                 ?? new ProjectObjectReference(ProjectObjectKind.Task, task).ToString();
             return $"{name} › {Localization.Nav.Tasks} › {reference}";
         }

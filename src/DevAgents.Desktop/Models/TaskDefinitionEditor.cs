@@ -6,34 +6,114 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed partial class TaskDefinitionEditor(TaskSelectionKey key, TaskDefinition definition)
+internal sealed partial class TaskDefinitionEditor : ObservableObject
 {
-    public TaskSelectionKey Key { get; } = key;
+    private bool _dirty;
 
-    public int ExpectedRevision { get; } = definition.Revision;
+    public TaskDefinitionEditor(TaskSelectionKey key, TaskDefinition definition, IReadOnlyList<TaskAcceptanceItem> acceptance)
+    {
+        Key = key;
+        ExpectedRevision = definition.Revision;
+        Title = definition.Title;
+        Objective = definition.Objective;
+        Context = definition.Context;
+        Scope = new(definition.Scope.Select(item => new TaskBulletEditor(item)));
+        Constraints = new(definition.Constraints.Select(item => new TaskBulletEditor(item)));
+        Deliverable = definition.Deliverable;
+        Criteria = acceptance.Select(item => new TaskCriterionEditor(item.Criterion, item.Sources)).ToArray();
+        PropertyChanged += ContentChanged;
+        foreach (var item in Scope.Concat(Constraints))
+        {
+            item.PropertyChanged += ContentChanged;
+        }
 
-    public string Title { get; set; } = definition.Title;
+        foreach (var item in Criteria)
+        {
+            item.PropertyChanged += ContentChanged;
+        }
 
-    public string Objective { get; set; } = definition.Objective;
+        Scope.CollectionChanged += PointsChanged;
+        Constraints.CollectionChanged += PointsChanged;
+    }
 
-    public string Context { get; set; } = definition.Context;
+    public event EventHandler? Changed;
 
-    public ObservableCollection<TaskBulletEditor> Scope { get; } = new(definition.Scope.Select(item => new TaskBulletEditor(item)));
+    public TaskSelectionKey Key { get; }
 
-    public ObservableCollection<TaskBulletEditor> Constraints { get; } =
-        new(definition.Constraints.Select(item => new TaskBulletEditor(item)));
+    public int ExpectedRevision { get; }
 
-    public string Deliverable { get; set; } = definition.Deliverable;
+    public bool IsDirty
+    {
+        get
+        {
+            return _dirty;
+        }
+    }
 
-    public IReadOnlyList<TaskCriterionEditor> Criteria { get; } =
-        definition.AcceptanceCriteria.Select(item => new TaskCriterionEditor(item)).ToArray();
+    [ObservableProperty]
+    public partial string Title { get; set; }
+
+    [ObservableProperty]
+    public partial string Objective { get; set; }
+
+    [ObservableProperty]
+    public partial string Context { get; set; }
+
+    public ObservableCollection<TaskBulletEditor> Scope { get; }
+
+    public ObservableCollection<TaskBulletEditor> Constraints { get; }
+
+    [ObservableProperty]
+    public partial string Deliverable { get; set; }
+
+    public IReadOnlyList<TaskCriterionEditor> Criteria { get; }
+
+    private void ContentChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        MarkDirty();
+    }
+
+    private void PointsChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        if (args.OldItems is not null)
+        {
+            foreach (TaskBulletEditor item in args.OldItems)
+            {
+                item.PropertyChanged -= ContentChanged;
+            }
+        }
+
+        if (args.NewItems is not null)
+        {
+            foreach (TaskBulletEditor item in args.NewItems)
+            {
+                item.PropertyChanged += ContentChanged;
+            }
+        }
+
+        MarkDirty();
+    }
+
+    private void MarkDirty()
+    {
+        if (_dirty)
+        {
+            return;
+        }
+
+        _dirty = true;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     [RelayCommand]
     private void AddScope()

@@ -27,7 +27,8 @@ public sealed class SampleTaskService(WorkspaceService workspace, TaskPreparatio
     {
         var registration = CurrentProject(project).Registration;
         var admitted = await admittedTasks.ReadAsync(project, cancellationToken).ConfigureAwait(false);
-        var sample = previews.Read(registration.ProjectStateId, project);
+        var sample = previews.ReadForDisplay(registration.ProjectStateId, project,
+            admitted.Tasks.Select(item => item.Task.Id).DefaultIfEmpty().Max());
         return new([.. admitted.Tasks, .. sample.Tasks,], [.. admitted.Preparations, .. sample.Preparations,],
             admitted.IssueSnapshots.Concat(sample.IssueSnapshots).DistinctBy(item => item.Reference).ToArray(),
             TaskPreviewStore.MergeInventories(admitted.Inventories, sample.Inventories));

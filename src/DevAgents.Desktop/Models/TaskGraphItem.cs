@@ -11,4 +11,4 @@ using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed record TaskGraphItem(TaskSelectionKey Key, PreparedTask Task, string ProjectPath, string Status, ICommand Open);
+internal sealed record TaskGraphItem(TaskSelectionKey Key, PreparedTask Task, string ProjectPath, string Status, ICommand Open, object Row);

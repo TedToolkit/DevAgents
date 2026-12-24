@@ -14,6 +14,8 @@ using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Issues;
+using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Controls;
@@ -21,6 +23,7 @@ using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
+using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Tasks;
 
 namespace DevAgents.Tests.TaskDesktopTests;
@@ -62,6 +65,12 @@ internal sealed class SamplePreparationTests
 
                 await Assert.That(model.ProjectTasks.Count is 2 or 3).IsTrue();
                 var first = model.ProjectTasks[0];
+                await Assert.That(first.Task.DisplayReference).IsEqualTo("&1");
+                var managed = new ManagedIssueService(fixture.Service, new ManagedProjectStore(), store,
+                    runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+                var resolver = new ProjectObjectResolver(fixture.Service, service, managed);
+                var resolved = await resolver.ResolveAsync("&1", project, cancellation.Token).ConfigureAwait(true);
+                await Assert.That(resolved.Reference.Number).IsEqualTo(first.Task.Id);
                 await Assert.That(TaskStatusPresentation.Resolve(first)).IsEqualTo(TaskDisplayStatus.Backlog);
                 var definition = first.Task.Current;
                 await Assert.That(definition.TargetBranch).IsEqualTo("preview-missing");
@@ -119,19 +128,33 @@ internal sealed class SamplePreparationTests
                 await Assert.That(model.IsTaskDetailOpen).IsTrue();
                 await Assert.That(model.TaskDetailTab).IsEqualTo(0);
                 var tab = browser.GetVisualDescendants().OfType<TabControl>().Single(item => item.Name == "TaskDetailTabs");
-                await Assert.That(((TabItem)tab.Items[0]!).Header).IsEqualTo(Localization.Tasks.Definition);
+                await Assert.That(((TabItem)tab.Items[0]!).Header).IsEqualTo(Localization.Tasks.Details);
                 await Assert.That(model.TaskDetailSources.Single().Snapshot!.Issue.Title).IsEqualTo("Work");
                 await Assert.That(model.TaskDetailAcceptance.All(item => item.Sources.Count > 0)).IsTrue();
                 await Assert.That(model.HasDefinitionHistory).IsFalse();
-                await Assert.That(((TabItem)tab.Items[1]!).Header).IsEqualTo(Localization.Tasks.AcceptanceCriteria);
-                await Assert.That(((TabItem)tab.Items[2]!).Header).IsEqualTo(Localization.Tasks.Workflow);
-                await Assert.That(((TabItem)tab.Items[3]!).Header).IsEqualTo(Localization.Tasks.Delivery);
+                await Assert.That(((TabItem)tab.Items[1]!).Header).IsEqualTo(Localization.Tasks.Workflow);
+                await Assert.That(((TabItem)tab.Items[2]!).Header).IsEqualTo(Localization.Tasks.Delivery);
                 await Assert.That(model.TaskSummaryTotal).IsEqualTo(model.ProjectTasks.Count);
                 await Assert.That(model.ProjectTasks.All(item => item.Task.Current.Kind == "Development")).IsTrue();
 
+                tab.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                await Assert.That(model.WorkflowGroups.Count).IsGreaterThan(1);
+                var stageButton = browser.GetVisualDescendants().OfType<Button>()
+                    .First(button => button.DataContext is TaskWorkflowStageItem { IsSelected: false, });
+                stageButton.Command!.Execute(stageButton.CommandParameter);
+                await Assert.That(model.SelectedWorkflowStage).IsSameReferenceAs((TaskWorkflowStageItem)stageButton.DataContext!);
+                tab.SelectedIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+
                 model.OpenTaskDetail(model.ProjectTasks[1]);
-                model.BeginTaskDefinitionEditCommand.Execute(null);
+                await Assert.That(model.CanEditTaskDefinition).IsTrue();
                 model.DefinitionEditor!.Objective = "Owner-edited sample objective.";
+                var editedTaskId = model.SelectedTask!.Task.Id;
+                model.OpenTaskDetail(model.ProjectTasks[0]);
+                model.OpenTaskDetail(model.ProjectTasks.Single(item => item.Task.Id == editedTaskId));
+                await Assert.That(model.DefinitionEditor!.Objective).IsEqualTo("Owner-edited sample objective.");
                 await model.SaveTaskDefinitionCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.SelectedTask!.Task.Current.Objective).IsEqualTo("Owner-edited sample objective.");
                 await Assert.That(model.SelectedTask.Task.Current.Revision).IsEqualTo(2);

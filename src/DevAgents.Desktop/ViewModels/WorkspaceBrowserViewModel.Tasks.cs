@@ -208,6 +208,30 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial string? TaskBranchFilter { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
+    public partial string? TaskProjectFilter { get; set; }
+
+    public IReadOnlyList<string> TaskProjectOptions
+    {
+        get
+        {
+            return AggregateTasks.Select(item => item.ProjectPath).Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+    }
+
+    [RelayCommand]
+    private void FilterTaskProject(string? project)
+    {
+        TaskProjectFilter = project == TaskProjectFilter ? null : project;
+    }
+
+    partial void OnTaskProjectFilterChanged(string? value)
+    {
+        RefreshAggregateTaskFilter();
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DependencyGraph))]
     public partial bool ShowTaskCanvas { get; set; }
 
@@ -215,7 +239,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return !string.IsNullOrWhiteSpace(TaskSearch) || TaskStatusFilter is not null || TaskBranchFilter is not null;
+            return !string.IsNullOrWhiteSpace(TaskSearch) || TaskStatusFilter is not null
+                || TaskBranchFilter is not null || TaskProjectFilter is not null;
         }
     }
 
@@ -320,6 +345,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         TaskSearch = "";
         TaskStatusFilter = null;
         TaskBranchFilter = null;
+        TaskProjectFilter = null;
     }
 
     private void RefreshProjectTaskRows()
@@ -372,7 +398,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             if (IsAggregateScope)
             {
                 var all = AggregateTasks.Select(item => new TaskGraphItem(item.Selection, item.Task, item.ProjectPath,
-                    TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(item.Task)), item.Open)).ToArray();
+                    TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(item.Task)), item.Open, item)).ToArray();
                 return TaskDependencyGraph.Create(all, VisibleAggregateTasks.Select(item => item.Selection));
             }
 
@@ -380,7 +406,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 .Where(item => item.Key is not null)
                 .Select(item => new TaskGraphItem(item.Key!, item.Task.Task, "",
                     TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(item.Task)),
-                    new RelayCommand(() => OpenTaskDetail(item.Task)))).ToArray();
+                    new RelayCommand(() => OpenTaskDetail(item.Task)), item.Task)).ToArray();
             return TaskDependencyGraph.Create(projectTasks, VisibleProjectTasks.Select(SelectionKey).OfType<TaskSelectionKey>());
         }
     }
@@ -388,6 +414,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private static bool MatchesTask(PreparedTask task, string query)
     {
         return task.Reference.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || task.DisplayReference.Contains(query, StringComparison.OrdinalIgnoreCase)
             || task.Current.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
             || task.Current.Objective.Contains(query, StringComparison.OrdinalIgnoreCase)
             || task.Current.TargetBranch.Contains(query, StringComparison.OrdinalIgnoreCase)
@@ -817,6 +844,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         RefreshProjectTaskRows();
         OnPropertyChanged(nameof(TaskStatusFilterText));
         RefreshTaskStatusSummary();
+        RefreshWorkflowPresentation();
         OnPropertyChanged(nameof(PreparationDetail));
     }
 

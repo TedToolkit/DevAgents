@@ -1122,6 +1122,10 @@ internal sealed class WorkspaceNavigationTests
             browser.ReviewSearch = "";
             await Assert.That(browser.VisibleAggregateTasks).IsSameReferenceAs(tasks);
             await Assert.That(browser.VisibleAggregateReviews).IsSameReferenceAs(reviews);
+            browser.FilterTaskProjectCommand.Execute("group/project-300");
+            await Assert.That(browser.VisibleAggregateTasks.Single().Task.Id).IsEqualTo(300);
+            browser.ClearTaskSearchCommand.Execute(null);
+            await Assert.That(browser.VisibleAggregateTasks).IsSameReferenceAs(tasks);
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

@@ -9,6 +9,7 @@ using System.Text.Json;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -92,6 +93,17 @@ internal sealed class PreparationControlsTests
                 await Assert.That(prepareButton.IsEnabled).IsTrue();
                 await Assert.That(prepareButton.Background is ISolidColorBrush brush && brush.Color.B > brush.Color.G
                     && brush.Color.B > brush.Color.R).IsTrue();
+                window.UpdateLayout();
+                var hoverPoint = prepareButton.TranslatePoint(new Point(12, prepareButton.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(hoverPoint);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(prepareButton.IsPointerOver).IsTrue();
+                var prepareLabel = prepareButton.GetVisualDescendants().OfType<TextBlock>()
+                    .First(item => item.Text == Localization.Tasks.PrepareOnly);
+                await Assert.That(prepareLabel.Foreground is ISolidColorBrush { Color: var color, } && color.R > 230
+                    && color.G > 230 && color.B > 230).IsTrue();
+                window.MouseMove(new Point(1, 1));
+                Dispatcher.UIThread.RunJobs();
                 var prepareMenu = (MenuFlyout)prepareButton.Flyout!;
                 prepareMenu.ShowAt(prepareButton);
                 Dispatcher.UIThread.RunJobs();
@@ -153,14 +165,14 @@ internal sealed class PreparationControlsTests
                 var detailPage = browser.FindControl<TaskDetailView>("TaskDetailPage")!;
                 await Assert.That(detailPage.IsEffectivelyVisible).IsTrue();
                 await Assert.That(model.IsTaskDetailOpen).IsTrue();
-                var editButton = detailPage.FindControl<Button>("EditTaskDefinitionButton")!;
-                await Assert.That(editButton.IsEffectivelyVisible).IsTrue();
-                editButton.Command!.Execute(null);
+                await Assert.That(model.IsEditingTaskDefinition).IsFalse();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var editor = detailPage.GetVisualDescendants().OfType<TaskDefinitionEditorView>().Single();
                 await Assert.That(editor.IsEffectivelyVisible).IsTrue();
+                await Assert.That(editor.IsEditable).IsTrue();
                 editor.GetVisualDescendants().OfType<TextBox>().First().Text = "Owner-confirmed task title";
+                await Assert.That(model.IsEditingTaskDefinition).IsTrue();
                 model.DefinitionEditor!.AddScopeCommand.Execute(null);
                 model.DefinitionEditor.Scope[^1].Text = "Cover the explicit owner requirement.";
                 var save = detailPage.FindControl<Button>("SaveTaskDefinitionButton")!;
@@ -177,12 +189,12 @@ internal sealed class PreparationControlsTests
                 model.ViewTaskDefinitionCommand.Execute(model.SelectedTask.Task.Current);
                 await Assert.That(model.IsViewingHistoricalDefinition).IsFalse();
                 var detailTabs = detailPage.FindControl<TabControl>("TaskDetailTabs")!;
-                detailTabs.SelectedIndex = 1;
+                detailTabs.SelectedIndex = 0;
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.TaskDetailTab).IsEqualTo(1);
+                await Assert.That(model.TaskDetailTab).IsEqualTo(0);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
-                var criterionText = detailPage.GetVisualDescendants().OfType<SelectableTextBlock>()
+                var criterionText = detailPage.GetVisualDescendants().OfType<TextBox>()
                     .Select(item => item.Text).ToArray();
                 await Assert.That(string.Join(" | ", criterionText)).Contains("Observable result");
                 await Assert.That(criterionText.Contains("Existing behavior stays intact")).IsTrue();

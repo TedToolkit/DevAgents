@@ -389,7 +389,21 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             return;
         }
 
-        var options = model.TaskBranchOptions;
+        OpenTaskFilter(button, model.TaskBranchOptions, model.FilterTaskBranchCommand);
+    }
+
+    private void OpenTaskProjectFilter(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button button || DataContext is not WorkspaceBrowserViewModel model)
+        {
+            return;
+        }
+
+        OpenTaskFilter(button, model.TaskProjectOptions, model.FilterTaskProjectCommand);
+    }
+
+    private static void OpenTaskFilter(Button button, IReadOnlyList<string> options, System.Windows.Input.ICommand command)
+    {
         var input = new TextBox() { PlaceholderText = Localization.Issues.FilterSearch, };
         var list = new ListBox() { ItemsSource = options, MaxHeight = 250, };
         list.Classes.Add("issueFilterOptions");
@@ -405,7 +419,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
                 return;
             }
 
-            model.FilterTaskBranchCommand.Execute(branch);
+            command.Execute(branch);
             flyout.Hide();
         };
         flyout.ShowAt(button);

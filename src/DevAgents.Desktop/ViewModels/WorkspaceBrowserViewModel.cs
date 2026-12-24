@@ -1584,6 +1584,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 TaskSearch = "";
                 TaskStatusFilter = null;
                 TaskBranchFilter = null;
+                TaskProjectFilter = null;
                 ReviewSearch = "";
                 PreparationSelection = [];
                 ClearTaskData();

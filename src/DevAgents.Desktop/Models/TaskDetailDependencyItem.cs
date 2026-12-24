@@ -17,7 +17,7 @@ internal sealed record TaskDetailDependencyItem(TaskPrerequisite Prerequisite, P
     {
         get
         {
-            return Task?.Reference ?? Prerequisite.ExternalIssue
+            return Task?.DisplayReference ?? Prerequisite.ExternalIssue
                 ?? string.Create(CultureInfo.InvariantCulture, $"&{Prerequisite.TaskId}");
         }
     }

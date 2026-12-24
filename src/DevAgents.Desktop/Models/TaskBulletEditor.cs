@@ -5,9 +5,12 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using CommunityToolkit.Mvvm.ComponentModel;
+
 namespace DevAgents.Desktop.Models;
 
-internal sealed class TaskBulletEditor(string text)
+internal sealed partial class TaskBulletEditor(string text) : ObservableObject
 {
-    public string Text { get; set; } = text;
+    [ObservableProperty]
+    public partial string Text { get; set; } = text;
 }

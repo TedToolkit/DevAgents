@@ -33,6 +33,18 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
     }
 
     [JsonIgnore]
+    public int? PreviewNumber { get; init; }
+
+    [JsonIgnore]
+    public string DisplayReference
+    {
+        get
+        {
+            return new ProjectObjectReference(ProjectObjectKind.Task, PreviewNumber ?? Id).ToString();
+        }
+    }
+
+    [JsonIgnore]
     public string Reference
     {
         get
