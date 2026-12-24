@@ -74,21 +74,33 @@ internal sealed class DesktopShortcutsTests
         await Assert.That(undoInsideText.Handled).IsFalse();
         await Assert.That(backCalls).IsEqualTo(1);
 
-        var altLeft = new KeyEventArgs()
-        {
-            Key = Key.Left,
-            KeyModifiers = KeyModifiers.Alt,
-        };
-        await Assert.That(DesktopShortcuts.HandleKeyDown(altLeft, isTextInput: true, isChatPromptInput: false, null, actions))
+        var navBack = OperatingSystem.IsMacOS()
+            ? new KeyEventArgs()
+            {
+                Key = Key.OemOpenBrackets,
+                KeyModifiers = KeyModifiers.Meta,
+            }
+            : new KeyEventArgs()
+            {
+                Key = Key.Left,
+                KeyModifiers = KeyModifiers.Alt,
+            };
+        await Assert.That(DesktopShortcuts.HandleKeyDown(navBack, isTextInput: true, isChatPromptInput: false, null, actions))
             .IsTrue();
         await Assert.That(backCalls).IsEqualTo(2);
 
-        var altRight = new KeyEventArgs()
-        {
-            Key = Key.Right,
-            KeyModifiers = KeyModifiers.Alt,
-        };
-        await Assert.That(DesktopShortcuts.HandleKeyDown(altRight, isTextInput: true, isChatPromptInput: false, null, actions))
+        var navForward = OperatingSystem.IsMacOS()
+            ? new KeyEventArgs()
+            {
+                Key = Key.OemCloseBrackets,
+                KeyModifiers = KeyModifiers.Meta,
+            }
+            : new KeyEventArgs()
+            {
+                Key = Key.Right,
+                KeyModifiers = KeyModifiers.Alt,
+            };
+        await Assert.That(DesktopShortcuts.HandleKeyDown(navForward, isTextInput: true, isChatPromptInput: false, null, actions))
             .IsTrue();
         await Assert.That(forwardCalls).IsEqualTo(3);
     }
@@ -254,7 +266,7 @@ internal sealed class DesktopShortcutsTests
 
                     var tipFound = Avalonia.Application.Current!.TryFindResource("Loc.Menu.ToggleProjectNavigationTip", out var tip);
                     await Assert.That(tipFound).IsTrue();
-                    await Assert.That(tip?.ToString()).Contains("Ctrl+Shift+B");
+                    await Assert.That(tip?.ToString()).Contains(DesktopShortcuts.FormatForDisplay("Ctrl+Shift+B"));
 
                     await model.ResetAllShortcutsCommand.ExecuteAsync(null).ConfigureAwait(true);
                     await Assert.That(model.HasCustomShortcuts).IsFalse();
