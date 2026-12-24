@@ -105,12 +105,36 @@
                                                       SelectedItem="{Binding SelectedTheme}" HorizontalAlignment="Stretch"
                                                       AutomationProperties.Name="{DynamicResource Loc.Appearance.Theme}" />
                                         </Grid>
-                                        <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="6" Padding="10"
+                                            <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="6" Padding="10"
                                                 IsVisible="{Binding HasAppearanceStatus}">
                                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                                 <icons:MaterialIcon Kind="InformationOutline" Width="17" Height="17"
                                                                     Foreground="{DynamicResource PrototypeNoticeBrush}" VerticalAlignment="Top" />
                                                 <TextBlock x:Name="AppearanceDiagnostic" Grid.Column="1" Text="{Binding AppearanceStatus}"
+                                                           TextWrapping="Wrap" Classes="muted" />
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel x:Name="SystemTraySection" Spacing="8">
+                                <TextBlock x:Name="SystemTrayHeading" Text="{DynamicResource Loc.Tray.SettingsSectionTitle}" Classes="section" />
+                                <Border Classes="panel">
+                                    <StackPanel Spacing="12" IsEnabled="{Binding !IsDesktopPreferenceBusy}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource Loc.Tray.CloseToTray}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{DynamicResource Loc.Tray.CloseToTrayDescription}" Classes="muted" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <ToggleSwitch x:Name="CloseToTraySwitch" Grid.Column="1" IsChecked="{Binding CloseToTray}"
+                                                          AutomationProperties.Name="{DynamicResource Loc.Tray.CloseToTray}" />
+                                        </Grid>
+                                        <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="6" Padding="10"
+                                                IsVisible="{Binding HasDesktopPreferenceStatus}">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                <icons:MaterialIcon Kind="InformationOutline" Width="17" Height="17"
+                                                                    Foreground="{DynamicResource PrototypeNoticeBrush}" VerticalAlignment="Top" />
+                                                <TextBlock x:Name="DesktopPreferenceDiagnostic" Grid.Column="1" Text="{Binding DesktopPreferenceStatus}"
                                                            TextWrapping="Wrap" Classes="muted" />
                                             </Grid>
                                         </Border>

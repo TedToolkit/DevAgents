@@ -23,23 +23,53 @@ public static class DesktopLauncher
 {
     public static int Run(IServiceProvider provider, string[] args)
     {
+        return Run(provider, args, null);
+    }
+
+    public static int Run(IServiceProvider provider, string[] args, ISingleInstanceLease? singleInstance)
+    {
         if (args is ["--prototype"])
         {
 #pragma warning disable CS0618
-            return RunDesktop(() => new PrototypeWorkspaceSession().CreateInitialWindow(), []);
+            return RunPrototypeDesktop(() => new PrototypeWorkspaceSession().CreateInitialWindow(), []);
 #pragma warning restore CS0618
         }
 
         var appearance = provider.GetRequiredService<IAppearanceService>();
         var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
-        return RunDesktop(() =>
+        using var lifetime = new ClassicDesktopStyleApplicationLifetime()
         {
-            DesktopAppearanceApplier.Apply(Avalonia.Application.Current, appearance.State);
-            return new MainWindow() { DataContext = viewModel, };
-        }, args);
+            Args = args,
+            ShutdownMode = ShutdownMode.OnExplicitShutdown,
+        };
+        AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
+        DesktopAppearanceApplier.Apply(Avalonia.Application.Current, appearance.State);
+
+        var mainWindow = new MainWindow() { DataContext = viewModel, };
+        using var tray = new DesktopTrayController(
+            Avalonia.Application.Current,
+            lifetime,
+            mainWindow,
+            viewModel,
+            appearance,
+            singleInstance);
+        mainWindow.CanHideToTray = () => tray.IsTrayAvailable && viewModel.CloseToTray;
+        if (!tray.IsTrayAvailable)
+        {
+            lifetime.ShutdownMode = ShutdownMode.OnLastWindowClose;
+        }
+
+        mainWindow.Closed += (_, _) =>
+        {
+            tray.Dispose();
+            lifetime.Shutdown();
+        };
+
+        lifetime.MainWindow = mainWindow;
+        return lifetime.Start(args);
     }
 
-    private static int RunDesktop(Func<Window> createWindow, string[] args)
+    private static int RunPrototypeDesktop(Func<Window> createWindow, string[] args)
     {
         using var lifetime = new ClassicDesktopStyleApplicationLifetime()
         {

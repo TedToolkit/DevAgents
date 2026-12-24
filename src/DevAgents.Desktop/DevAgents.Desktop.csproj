@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="..\..\assets\icon.ico" Link="Assets\icon.ico" />
+    <AvaloniaResource Include="..\..\assets\icon.png" Link="Assets\icon.png" />
     <AdditionalFiles Include="Localizations\Localization*.json" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
