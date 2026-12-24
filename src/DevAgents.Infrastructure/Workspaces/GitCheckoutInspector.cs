@@ -11,16 +11,33 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Workspaces;
+
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Infrastructure.Workspaces;
 
 [Singleton<IGitCheckoutInspector>]
-public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
+public sealed partial class GitCheckoutInspector(
+    IOptions<ProviderClientOptions>? providerOptions = null,
+    IOptions<WorkspaceServiceOptions>? workspaceOptions = null) : IGitCheckoutInspector
 {
+    private static TimeSpan _defaultGitTimeout = new ProviderClientOptions().GitCommandTimeout;
+
+    private readonly WorkspaceServiceOptions _workspaceOptions = InitOptions(workspaceOptions?.Value, providerOptions?.Value);
+
+    private static WorkspaceServiceOptions InitOptions(
+        WorkspaceServiceOptions? workspaceOptions,
+        ProviderClientOptions? providerOptions)
+    {
+        _defaultGitTimeout = (providerOptions ?? new()).GitCommandTimeout;
+        return workspaceOptions ?? new();
+    }
+
     private static readonly string[] _requiredPaths =
     [
         "docs/product/README.md",
@@ -123,7 +140,7 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
             var parallelOptions = new ParallelOptions()
             {
                 CancellationToken = cancellationToken,
-                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 4, 8),
+                MaxDegreeOfParallelism = _workspaceOptions.ResolveParallelism(),
             };
             await Parallel.ForEachAsync(candidates, parallelOptions, async (candidate, token) =>
             {
@@ -792,7 +809,7 @@ public sealed partial class GitCheckoutInspector : IGitCheckoutInspector
         {
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Git could not be started.");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            deadline.CancelAfter(TimeSpan.FromSeconds(30));
+            deadline.CancelAfter(_defaultGitTimeout);
             try
             {
                 if (stdin is not null)

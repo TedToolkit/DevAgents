@@ -14,15 +14,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 
 namespace DevAgents.Infrastructure.Workspaces;
 
 internal static class ProjectAvatarReader
 {
-    private const int MAX_IMAGE_SIZE = 512 * 1024;
-
-    private const int MAX_SHARED_AVATARS = 128;
-
     private static readonly ConcurrentDictionary<Uri, SharedAvatar> _githubAccountImages = [];
 
     private static readonly HttpClient _client = new(new HttpClientHandler()
@@ -31,7 +28,14 @@ internal static class ProjectAvatarReader
         UseCookies = false,
         CheckCertificateRevocationList = true,
     })
-    { Timeout = TimeSpan.FromSeconds(3), };
+    { Timeout = new ProviderClientOptions().AvatarRequestTimeout, };
+
+    private static ProviderClientOptions _providerOptions = new();
+
+    internal static void Configure(ProviderClientOptions options)
+    {
+        _providerOptions = options ?? new();
+    }
 
     internal static async Task<byte[]?> ReadGitHubAsync(Uri apiBaseUri, NativeRepository repository, string token,
         CancellationToken cancellationToken)
@@ -70,20 +74,23 @@ internal static class ProjectAvatarReader
     {
         cancellationToken.ThrowIfCancellationRequested();
         var now = DateTimeOffset.UtcNow;
-        if (_githubAccountImages.Count >= MAX_SHARED_AVATARS)
+        var maxSharedAvatars = _providerOptions.MaxSharedAvatars;
+        if (_githubAccountImages.Count >= maxSharedAvatars)
         {
             foreach (var expired in _githubAccountImages.Where(item => item.Value.ExpiresAt <= now))
             {
                 _githubAccountImages.TryRemove(expired);
             }
 
-            if (_githubAccountImages.Count >= MAX_SHARED_AVATARS && !_githubAccountImages.ContainsKey(uri))
+            if (_githubAccountImages.Count >= maxSharedAvatars && !_githubAccountImages.ContainsKey(uri))
             {
                 return await ReadAsync(uri, null, cancellationToken).ConfigureAwait(false);
             }
         }
 
-        var candidate = new SharedAvatar(now.AddMinutes(5), new(() => ReadAsync(uri, null, CancellationToken.None)));
+        var candidate = new SharedAvatar(
+            now.Add(_providerOptions.SharedAvatarCacheDuration),
+            new(() => ReadAsync(uri, null, CancellationToken.None)));
         var shared = _githubAccountImages.AddOrUpdate(uri, candidate,
             (_, existing) => existing.ExpiresAt > now ? existing : candidate);
         var bytes = await shared.Read.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -134,7 +141,7 @@ internal static class ProjectAvatarReader
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            deadline.CancelAfter(TimeSpan.FromSeconds(3));
+            deadline.CancelAfter(_providerOptions.AvatarRequestTimeout);
             var query = new JsonObject()
             {
                 ["query"] = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) "
@@ -198,16 +205,17 @@ internal static class ProjectAvatarReader
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            deadline.CancelAfter(TimeSpan.FromSeconds(3));
+            deadline.CancelAfter(_providerOptions.AvatarRequestTimeout);
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             if (token is not null)
             {
                 request.Headers.Add("PRIVATE-TOKEN", token);
             }
 
+            var maxImageSize = _providerOptions.MaxAvatarImageBytes;
             using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
                 .ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MAX_IMAGE_SIZE
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > maxImageSize
                 || response.Content.Headers.ContentType?.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) != true)
             {
                 return null;
@@ -229,7 +237,7 @@ internal static class ProjectAvatarReader
                         return image.Length > 0 ? image.ToArray() : null;
                     }
 
-                    if (image.Length + count > MAX_IMAGE_SIZE)
+                    if (image.Length + count > maxImageSize)
                     {
                         return null;
                     }

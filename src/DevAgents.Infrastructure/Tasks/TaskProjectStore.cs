@@ -11,8 +11,11 @@ using System.Text;
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Tasks;
 using DevAgents.Infrastructure.Workspaces;
+
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
@@ -23,14 +26,18 @@ public sealed class TaskProjectStore : ITaskProjectStore
 {
     private readonly string _root;
 
-    public TaskProjectStore()
-        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "tasks"))
+    private readonly FileLockOptions _fileLockOptions;
+
+    public TaskProjectStore(IOptions<FileLockOptions>? fileLockOptions = null)
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "tasks"),
+            fileLockOptions?.Value)
     {
     }
 
-    internal TaskProjectStore(string root)
+    internal TaskProjectStore(string root, FileLockOptions? fileLockOptions = null)
     {
         _root = Path.GetFullPath(root);
+        _fileLockOptions = fileLockOptions ?? new();
     }
 
     public async Task<TaskProjectData> ReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
@@ -109,7 +116,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The returned ProjectClaim owns the stream; the failure path disposes it.")]
-    private static async Task<ITaskProjectClaim> ClaimCoreAsync(string path, Guid workspaceId, RepositoryIdentity project, string? checkout,
+    private async Task<ITaskProjectClaim> ClaimCoreAsync(string path, Guid workspaceId, RepositoryIdentity project, string? checkout,
         string? legacy, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -144,7 +151,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
         }
     }
 
-    private static async Task MigrateAsync(string source, string destination, Guid projectStateId, RepositoryIdentity project,
+    private async Task MigrateAsync(string source, string destination, Guid projectStateId, RepositoryIdentity project,
         CancellationToken cancellationToken)
     {
         ProjectStoragePaths.RequireOrdinaryFile(source);
@@ -177,7 +184,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
         }
     }
 
-    private static async Task<FileStream> AcquireAsync(string path, CancellationToken cancellationToken)
+    private async Task<FileStream> AcquireAsync(string path, CancellationToken cancellationToken)
     {
         while (true)
         {
@@ -188,7 +195,7 @@ public sealed class TaskProjectStore : ITaskProjectStore
             }
             catch (IOException)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(_fileLockOptions.ProjectStoreRetryDelay, cancellationToken).ConfigureAwait(false);
             }
         }
     }

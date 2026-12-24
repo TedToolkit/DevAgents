@@ -235,7 +235,9 @@
     "CreditsOverageOff": "Excedente desactivado",
     "CreditsUnlimited": "Ilimitado",
     "LimitReached": "Límite alcanzado",
-    "UsingCredits": "Usando créditos"
+    "UsingCredits": "Usando créditos",
+    "AgentExecutionTimeout": "Tiempo límite de ejecución del agente (minutos)",
+    "AgentExecutionTimeoutDescription": "Minutos máximos que una ejecución de agente puede tardar antes de expirar."
   },
   "EngineeringTools": {
     "Tab": "Herramientas de ingeniería",
@@ -456,7 +458,9 @@
     "IssueRefreshInterval": "Intervalo de actualización de Issues (segundos)",
     "IssueRefreshIntervalDescription": "Tiempo en segundos entre sincronizaciones automáticas de Issues.",
     "Assignee": "Responsable",
-    "Milestone": "Hito"
+    "Milestone": "Hito",
+    "DefaultIssueQuery": "Consulta de Issues predeterminada",
+    "DefaultIssueQueryDescription": "Filtro de Issues predeterminado al abrir este ámbito."
   },
   "Setup": {
     "Tab": "Configuración inicial",
@@ -515,5 +519,31 @@
     "NeedsInput": "Requiere información",
     "Failed": "Fallida",
     "Interrupted": "Interrumpida"
+  },
+  "Updates": {
+    "AutoCheck": "Buscar actualizaciones automáticamente",
+    "AutoCheckDescription": "Comprobar GitHub Releases al iniciar y una vez al día.",
+    "AvailableVersion": "Versión disponible",
+    "Channel": "Canal de versiones",
+    "ChannelDescription": "Elegir entre versiones estables y preliminares.",
+    "ChannelPrerelease": "Preliminar",
+    "ChannelStable": "Estable",
+    "CheckForUpdates": "Buscar actualizaciones",
+    "Checking": "Buscando actualizaciones...",
+    "CurrentVersion": "Versión actual",
+    "Downloading": "Descargando actualización...",
+    "IndicatorAvailable": "Actualización {{version}}",
+    "IndicatorDownloading": "Descargando {{version}} ({{percent}}%)",
+    "IndicatorFailed": "Error al actualizar a {{version}}",
+    "IndicatorReady": "Reiniciar para actualizar a {{version}}",
+    "IndicatorRestarting": "Reiniciando a {{version}}...",
+    "NoReleaseNotes": "No hay notas de la versión.",
+    "OpenReleasePage": "Abrir página de versión",
+    "ReleaseNotes": "Notas de la versión",
+    "Restarting": "Reiniciando para actualizar...",
+    "RestartToUpdate": "Reiniciar para actualizar",
+    "Retry": "Reintentar",
+    "Title": "Actualizaciones de la aplicación",
+    "UpToDate": "DevAgents está actualizado."
   }
 }

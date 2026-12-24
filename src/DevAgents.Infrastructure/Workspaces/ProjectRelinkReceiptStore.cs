@@ -6,7 +6,10 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Workspaces;
+
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
@@ -17,14 +20,18 @@ public sealed class ProjectRelinkReceiptStore
 {
     private readonly string _directory;
 
-    public ProjectRelinkReceiptStore()
-        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "relinks"))
+    private readonly FileLockOptions _fileLockOptions;
+
+    public ProjectRelinkReceiptStore(IOptions<FileLockOptions>? fileLockOptions = null)
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "relinks"),
+            fileLockOptions?.Value)
     {
     }
 
-    internal ProjectRelinkReceiptStore(string directory)
+    internal ProjectRelinkReceiptStore(string directory, FileLockOptions? fileLockOptions = null)
     {
         _directory = Path.GetFullPath(directory);
+        _fileLockOptions = fileLockOptions ?? new();
     }
 
     internal async Task<IAsyncDisposable> ClaimAsync(CancellationToken cancellationToken)
@@ -33,7 +40,7 @@ public sealed class ProjectRelinkReceiptStore
         Directory.CreateDirectory(_directory);
         var path = Path.Combine(_directory, "projects.lock");
         ProjectStoragePaths.RequireOrdinaryFile(path);
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        var deadline = DateTimeOffset.UtcNow.Add(_fileLockOptions.LockTimeout);
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -43,7 +50,7 @@ public sealed class ProjectRelinkReceiptStore
             }
             catch (IOException) when (DateTimeOffset.UtcNow < deadline)
             {
-                await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(_fileLockOptions.ProjectStoreRetryDelay, cancellationToken).ConfigureAwait(false);
             }
         }
     }

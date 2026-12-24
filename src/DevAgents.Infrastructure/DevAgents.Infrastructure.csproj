@@ -8,6 +8,7 @@
     <PackageReference Include="NGitLab" />
     <PackageReference Include="Octokit" />
     <PackageReference Include="TedToolkit.DependencyInjection" />
+    <PackageReference Include="Velopack" />
     <ProjectReference Include="../DevAgents.Application/DevAgents.Application.csproj" />
   </ItemGroup>
 </Project>

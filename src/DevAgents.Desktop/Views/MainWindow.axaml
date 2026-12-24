@@ -429,6 +429,25 @@
                         <icons:MaterialIcon Kind="CloseCircleOutline" Width="15" Height="15" /><TextBlock Text="0" FontSize="12" />
                     </StackPanel>
                 </StackPanel>
+                <Button x:Name="UpdateStatusButton" Grid.Column="1" HorizontalAlignment="Right"
+                        Classes="breadcrumb updateIndicator"
+                        Classes.warning="{Binding IsUpdateIndicatorWarning}"
+                        IsVisible="{Binding ShowUpdateIndicator}"
+                        IsEnabled="{Binding !IsUpdateIndicatorBusy}"
+                        ToolTip.Tip="{Binding UpdateIndicatorTooltip}"
+                        AutomationProperties.Name="{Binding UpdateIndicatorText}"
+                        Click="UpdateStatusClicked"
+                        RightTapped="UpdateStatusRightTapped"
+                        VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <icons:MaterialIcon Kind="{Binding UpdateIndicatorIcon}" Width="14" Height="14"
+                                            IsVisible="{Binding !IsUpdateIndicatorBusy}" />
+                        <suki:CircleProgressBar Width="12" Height="12" StrokeWidth="2" IsIndeterminate="True"
+                                                IsVisible="{Binding IsUpdateIndicatorBusy}" />
+                        <TextBlock x:Name="UpdateStatusText" Text="{Binding UpdateIndicatorText}"
+                                   FontSize="12" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <Button x:Name="RuntimeUsageButton" Grid.Column="2" Classes="breadcrumb usageIndicator"
                         IsVisible="{Binding HasConnectedRuntimeIndicators}"
                         AutomationProperties.Name="{DynamicResource Loc.StatusBar.SubscriptionUsage}"

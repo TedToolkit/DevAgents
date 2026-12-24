@@ -13,8 +13,11 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Runtimes;
+
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
@@ -22,8 +25,13 @@ namespace DevAgents.Infrastructure.Agents;
 
 [Singleton<IAgentRuntime>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
 public sealed partial class GeminiAgentRuntime(
-    GeminiRuntimeOptions options, TimeProvider time, IEngineeringToolLocator tools) : IAgentRuntime
+    GeminiRuntimeOptions options,
+    TimeProvider time,
+    IEngineeringToolLocator tools,
+    IOptions<AgentRuntimeOptions>? runtimeOptions = null) : IAgentRuntime
 {
+    private readonly AgentRuntimeOptions _runtimeOptions = runtimeOptions?.Value ?? new();
+
     private static readonly string[] _clearedEnvironmentVariables =
     [
         "GEMINI_API_KEY",
@@ -71,7 +79,7 @@ public sealed partial class GeminiAgentRuntime(
         string workingDirectory, string? credentialVariable, string? profileDirectory, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        timeout.CancelAfter(_runtimeOptions.GeminiProbeTimeout);
         GeminiInstallation.ResolvedGeminiExecutable resolved;
         try
         {
@@ -107,7 +115,7 @@ public sealed partial class GeminiAgentRuntime(
     {
         ArgumentNullException.ThrowIfNull(browser);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(5));
+        timeout.CancelAfter(_runtimeOptions.StandardTimeout);
         GeminiInstallation.ResolvedGeminiExecutable resolved;
         try
         {
@@ -169,7 +177,10 @@ public sealed partial class GeminiAgentRuntime(
     {
         ArgumentNullException.ThrowIfNull(request);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(10));
+        var executionTimeout = request.Preference.AgentExecutionTimeoutMinutes is { } minutes and > 0
+            ? TimeSpan.FromMinutes(minutes)
+            : _runtimeOptions.ExecutionTimeout;
+        timeout.CancelAfter(executionTimeout);
         string? tempSchemaPath = null;
         try
         {
