@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.Controls;
 
@@ -36,10 +37,32 @@ internal sealed class TaskGraphEdges : Control
         }
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (Avalonia.Application.Current is not { } app)
+        {
+            return;
+        }
+
+        app.ActualThemeVariantChanged += OnThemeVariantChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (Avalonia.Application.Current is not { } app)
+        {
+            return;
+        }
+
+        app.ActualThemeVariantChanged -= OnThemeVariantChanged;
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        var pen = new Pen(Brushes.SlateGray, 1.5);
+        var pen = new Pen(ThemeBrushes.GraphEdge, 1.5);
         foreach (var edge in Edges ?? [])
         {
             var midX = (edge.Start.X + edge.End.X) / 2;
@@ -51,5 +74,10 @@ internal sealed class TaskGraphEdges : Control
             context.DrawLine(pen, edge.End, new Point(edge.End.X - 7, edge.End.Y - 4));
             context.DrawLine(pen, edge.End, new Point(edge.End.X - 7, edge.End.Y + 4));
         }
+    }
+
+    private void OnThemeVariantChanged(object? sender, EventArgs args)
+    {
+        InvalidateVisual();
     }
 }

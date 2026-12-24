@@ -183,8 +183,9 @@ public sealed class TaskPreviewStore(ITaskProjectStore store)
             TaskControlAction.Pause => new(task, PreparedTaskStatus.Paused, null, CanQueue: true, CanCancel: true, IsSample: true),
             TaskControlAction.Start when task.Current.Prerequisites.Count > 0
                 => new(task, PreparedTaskStatus.Blocked, "Prerequisite evidence is pending.",
-                    CanPause: true, CanCancel: true, IsSample: true),
-            TaskControlAction.Start => new(task, PreparedTaskStatus.Ready, null, CanPause: true, CanCancel: true, IsSample: true),
+                    CanQueue: false, CanPause: false, CanCancel: true, IsSample: true),
+            TaskControlAction.Start => new(task, PreparedTaskStatus.Ready, null,
+                CanQueue: TaskWorkflowValidation.HasFailedAttempt(task), CanPause: true, CanCancel: true, IsSample: true),
             _ => new(task, PreparedTaskStatus.Backlog, null, CanQueue: true, CanCancel: true, IsSample: true),
         };
     }

@@ -15,6 +15,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
@@ -104,7 +105,8 @@ internal sealed class PopupCoordinatorTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var picker = view.FindControl<Button>("ProjectConnectionPicker")!;
-                var connection = (Flyout)picker.Flyout!;
+                var connection = (WorkspaceFlyout)picker.Flyout!;
+                await Assert.That(connection.FlyoutPresenterClasses.Contains("workspacePopup")).IsTrue();
                 var setting = view.FindControl<InheritedSettingRow>("IntervalInheritanceMode")!;
                 await Assert.That(setting.Description).IsNotNullOrEmpty();
                 var inheritance = setting.FindControl<Button>("InheritanceSwitch")!;
@@ -142,6 +144,7 @@ internal sealed class PopupCoordinatorTests
                 model.PreparationMessage = "Preparation information";
                 var indicator = view.FindControl<ScopeDiagnosticsButton>("ProjectDiagnosticsIndicator")!;
                 var diagnostics = indicator.FindControl<Button>("DiagnosticsButton")!;
+                await Assert.That(diagnostics.Flyout is WorkspaceFlyout { IsCompact: true, }).IsTrue();
                 await Assert.That(model.ScopeDiagnostics.First().IsError).IsTrue();
                 await Assert.That(model.ScopeDiagnostics.Any(item => item.IsWarning && item.Message == "Reference warning")).IsTrue();
                 await Assert.That(model.ScopeDiagnostics.Any(item => item.IsInfo && item.Message == "Preparation information")).IsTrue();

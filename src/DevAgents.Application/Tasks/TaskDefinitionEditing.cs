@@ -21,18 +21,19 @@ internal static class TaskDefinitionEditing
         }
 
         if (task.LastControlAction == TaskControlAction.Cancel
-            || (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause))
+            || (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause && current.Prerequisites.Count == 0))
         {
             throw new InvalidOperationException("Pause the Task before editing its definition.");
         }
 
         if (edit.Scope is null || edit.Constraints is null || edit.AcceptanceCriteria is not { Count: > 0, } criteria
-            || criteria.Any(item => item is null) || !current.AcceptanceCriteria.Select(item => (item.Id, item.Kind))
-                .SequenceEqual(criteria.Select(item => (item.Id, item.Kind))))
+            || criteria.Any(item => item is null)
+            || (edit.DeliveryMode is not null && !Enum.IsDefined(edit.DeliveryMode.Value)))
         {
-            throw new InvalidDataException("Retain the existing acceptance criterion identities and source coverage.");
+            throw new InvalidDataException("A Task definition requires at least one valid acceptance criterion.");
         }
 
+        var criterionIds = criteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var definition = current with
         {
             Revision = current.Revision + 1,
@@ -41,8 +42,10 @@ internal static class TaskDefinitionEditing
             Context = edit.Context,
             Scope = edit.Scope.ToArray(),
             Constraints = edit.Constraints.ToArray(),
-            AcceptanceCriteria = edit.AcceptanceCriteria.ToArray(),
+            AcceptanceCriteria = criteria.ToArray(),
+            Sources = PruneSources(current.Sources, criterionIds),
             Deliverable = edit.Deliverable,
+            DeliveryMode = edit.DeliveryMode,
         };
         TaskProjectData.ValidateDefinition(definition);
         ValidateHumanRevision(current, definition);
@@ -51,6 +54,7 @@ internal static class TaskDefinitionEditing
 
     internal static void ValidateHumanRevision(TaskDefinition previous, TaskDefinition definition)
     {
+        var criterionIds = definition.AcceptanceCriteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var candidate = previous with
         {
             Revision = previous.Revision + 1,
@@ -60,16 +64,31 @@ internal static class TaskDefinitionEditing
             Scope = definition.Scope,
             Constraints = definition.Constraints,
             AcceptanceCriteria = definition.AcceptanceCriteria,
+            Sources = PruneSources(previous.Sources, criterionIds),
             Deliverable = definition.Deliverable,
+            DeliveryMode = definition.DeliveryMode,
         };
-        if (previous.AcceptanceCriteria.Select(item => (item.Id, item.Kind))
-                .SequenceEqual(definition.AcceptanceCriteria.Select(item => (item.Id, item.Kind)))
+        if ((definition.DeliveryMode is null || Enum.IsDefined(definition.DeliveryMode.Value))
             && VerifiedTaskAdmission.DefinitionDigest(candidate) == VerifiedTaskAdmission.DefinitionDigest(definition))
         {
             return;
         }
 
-        throw new InvalidDataException("An owner edit must retain its planning target, dependencies and source coverage.");
+        throw new InvalidDataException("An owner edit must retain its planning target, dependencies and source linkage.");
+    }
+
+    private static TaskSource[] PruneSources(IReadOnlyList<TaskSource> sources, IReadOnlySet<string> criterionIds)
+    {
+        return sources.Select(source => source with
+        {
+            Coverage = source.Coverage
+                .Select(coverage => coverage with
+                {
+                    CriterionIds = coverage.CriterionIds.Where(criterionIds.Contains).ToArray(),
+                })
+                .Where(coverage => coverage.CriterionIds.Count > 0)
+                .ToArray(),
+        }).ToArray();
     }
 
     internal static bool HasChanges(TaskDefinition current, TaskDefinition replacement)

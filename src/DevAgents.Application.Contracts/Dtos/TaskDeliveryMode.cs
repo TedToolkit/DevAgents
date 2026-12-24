@@ -1,13 +1,17 @@
 // -----------------------------------------------------------------------
-// <copyright file="PrototypeGraphEdge.cs" company="TedToolkit">
+// <copyright file="TaskDeliveryMode.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
 // </copyright>
 // -----------------------------------------------------------------------
 
-using Avalonia;
+namespace DevAgents.Application.Contracts.Dtos;
 
-namespace DevAgents.Desktop.Prototype.Models;
+public enum TaskDeliveryMode
+{
+    DirectCommit = 0,
 
-[Obsolete("Prototype UI is illustrative only and will be removed once production Desktop views are complete.")]
-internal sealed record PrototypeGraphEdge(Point Start, Point End);
+    PullRequest = 1,
+
+    PullRequestSquashMerge = 2,
+}

@@ -104,7 +104,8 @@ internal sealed class ApplyRevisionAsyncTests
             .ConfigureAwait(false)).Tasks.Single();
         var current = original.Current;
         var edit = new TaskDefinitionEdit("Owner-confirmed change", current.Objective, current.Context,
-            current.Scope, current.Constraints, current.AcceptanceCriteria, current.Deliverable);
+            current.Scope, current.Constraints, current.AcceptanceCriteria, current.Deliverable,
+            TaskDeliveryMode.PullRequestSquashMerge);
         await Assert.That(() => service.EditDefinitionAsync(fixture.Root, projectStateId, project, original.Id, 1,
             edit, CancellationToken.None))
             .Throws<InvalidOperationException>();
@@ -125,6 +126,7 @@ internal sealed class ApplyRevisionAsyncTests
         var task = updated.Tasks.Single();
         await Assert.That(task.Revisions.Count).IsEqualTo(2);
         await Assert.That(task.Current.Title).IsEqualTo(edit.Title);
+        await Assert.That(task.Current.DeliveryMode).IsEqualTo(TaskDeliveryMode.PullRequestSquashMerge);
         await Assert.That(task.Current.Sources.Single().Source).IsEqualTo(current.Sources.Single().Source);
         await Assert.That(task.LastControlAction).IsEqualTo(TaskControlAction.Pause);
         await Assert.That(updated.RevisionReceipts!.Single().HumanEdited).IsTrue();
@@ -137,5 +139,48 @@ internal sealed class ApplyRevisionAsyncTests
         await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None))
             .Throws<InvalidDataException>();
+    }
+
+    [Test]
+    public async Task HumanEditCanAddChangeKindAndRemoveAcceptanceCriteriaAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = PrepareAsyncTests.CreateRuntime(source);
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var path = Path.Combine(fixture.Root, "task-state");
+        var store = new TaskProjectStore(path);
+        var service = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System);
+        await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var original = (await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false)).Tasks.Single();
+        var current = original.Current;
+        var first = current.AcceptanceCriteria[0];
+
+        var added = new TaskDefinitionEdit(current.Title, current.Objective, current.Context, current.Scope, current.Constraints,
+            [first with { Kind = TaskCriterionKind.Frame, },
+                new("AC-owner-1", "Owner-added edge verification", "Run the focused edge test", TaskCriterionKind.Outcome),],
+            current.Deliverable);
+        await service.EditDefinitionAsync(fixture.Root, projectStateId, project, original.Id, 1, added, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var removed = new TaskDefinitionEdit(current.Title, current.Objective, current.Context, current.Scope, current.Constraints,
+            [new("AC-owner-1", "Owner-added edge verification", "Run the focused edge test", TaskCriterionKind.Outcome),],
+            current.Deliverable);
+        await service.EditDefinitionAsync(fixture.Root, projectStateId, project, original.Id, 2, removed, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var reopened = new TaskProjectStore(path);
+        var updated = await reopened.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        var task = updated.Tasks.Single();
+        await Assert.That(task.Current.Revision).IsEqualTo(3);
+        await Assert.That(task.Current.AcceptanceCriteria.Count).IsEqualTo(1);
+        await Assert.That(task.Current.AcceptanceCriteria.Single().Id).IsEqualTo("AC-owner-1");
+        await Assert.That(task.Current.Sources.Single().Source).IsEqualTo(current.Sources.Single().Source);
+        await Assert.That(task.Current.Sources.Single().Coverage).IsEmpty();
     }
 }

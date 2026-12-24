@@ -11,6 +11,32 @@ namespace DevAgents.Application.Tasks;
 
 internal static class TaskWorkflowValidation
 {
+    internal static bool HasFailedAttempt(PreparedTask task, int? definitionRevision = null, DateTimeOffset? before = null)
+    {
+        var revision = definitionRevision ?? task.Current.Revision;
+        var workflow = task.WorkflowRevisions?.LastOrDefault(item => item.DefinitionRevision == revision);
+        if (workflow is null)
+        {
+            return false;
+        }
+
+        var attempt = workflow.Stages.Concat(workflow.Slices.SelectMany(slice => slice.Stages))
+            .SelectMany(stage => stage.Attempts)
+            .Where(item => before is not { } cutoff || (item.FinishedAt ?? item.StartedAt) <= cutoff)
+            .OrderBy(item => item.StartedAt)
+            .ThenBy(item => item.Number)
+            .LastOrDefault();
+        if (attempt is null || attempt.State is not (TaskWorkflowAttemptState.Failed or TaskWorkflowAttemptState.Interrupted))
+        {
+            return false;
+        }
+
+        var started = task.ControlHistory
+            ?.LastOrDefault(item => item.Action == TaskControlAction.Start && item.DefinitionRevision == revision
+                && (before is not { } cutoff || item.At < cutoff));
+        return started is null || (attempt.FinishedAt ?? attempt.StartedAt) >= started.At;
+    }
+
     internal static void Validate(PreparedTask task)
     {
         var revisions = task.WorkflowRevisions ?? [];

@@ -7,18 +7,19 @@
     <UserControl.Resources>
         <services:TaskDisplayStatusConverter x:Key="TaskDisplayStatus" />
     </UserControl.Resources>
-    <Border IsVisible="{Binding #Action.Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Active}"
-            BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="6" VerticalAlignment="Center">
+    <Border Classes="taskActionGroup"
+            IsVisible="{Binding #Action.Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Active}"
+            VerticalAlignment="Center">
         <Grid ColumnDefinitions="Auto,Auto">
-            <Button x:Name="PrimaryTaskActionButton" Classes="breadcrumb" Padding="8,4" MinWidth="70"
+            <Button x:Name="PrimaryTaskActionButton" Classes="taskAction" Padding="8,4" MinWidth="70"
                     Command="{Binding #Action.Browser.ApplyPrimaryTaskActionCommand}" CommandParameter="{Binding #Action.Row}">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <icons:MaterialIcon Kind="{Binding #Action.Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=PrimaryIcon}" Width="15" Height="15" />
                     <TextBlock Text="{Binding #Action.Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=PrimaryText}" />
                 </StackPanel>
             </Button>
-            <Border Grid.Column="1" BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1,0,0,0">
-                <Button x:Name="TaskActionsMenuButton" Classes="breadcrumb" Padding="3,4" IsEnabled="{Binding !#Action.Browser.TaskBusy}"
+            <Border Grid.Column="1" BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1,0,0,0">
+                <Button x:Name="TaskActionsMenuButton" Classes="taskAction" Padding="3,4" IsEnabled="{Binding !#Action.Browser.TaskBusy}"
                         ToolTip.Tip="{DynamicResource Loc.Tasks.CancelTask}">
                     <icons:MaterialIcon Kind="ChevronDown" Width="15" Height="15" />
                     <Button.Flyout>

@@ -38,8 +38,8 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="models:TaskGraphNode">
-                                <Border Width="292" Height="{Binding Height}" Background="{DynamicResource PrototypePanelBrush}"
-                                        BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="7" Padding="8,6">
+                                <Border Width="292" Height="{Binding Height}" Background="{DynamicResource SurfacePanelBrush}"
+                                        BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1" CornerRadius="7" Padding="8,6">
                                     <Grid RowDefinitions="*,Auto" RowSpacing="3">
                                         <Button Command="{Binding Open}" Classes="issueTitle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                                 AutomationProperties.Name="{Binding Title}">
@@ -55,7 +55,7 @@
                                         </Button>
                                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="7">
                                             <StackPanel VerticalAlignment="Center" Spacing="2">
-                                                <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" />
+                                                <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                                     <icons:MaterialIcon Kind="{Binding Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
                                                                         Foreground="{Binding Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"

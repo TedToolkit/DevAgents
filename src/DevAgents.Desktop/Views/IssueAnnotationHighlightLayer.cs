@@ -14,6 +14,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 using MarkView.Avalonia.Rendering;
@@ -24,8 +25,6 @@ internal sealed class IssueAnnotationHighlightLayer : Control
 {
     public static readonly StyledProperty<IReadOnlyList<IssueAnnotationCommentViewModel>> AnnotationsProperty =
         AvaloniaProperty.Register<IssueAnnotationHighlightLayer, IReadOnlyList<IssueAnnotationCommentViewModel>>(nameof(Annotations), []);
-
-    private static readonly IBrush _highlight = new SolidColorBrush(Color.FromArgb(88, 255, 221, 79));
 
     private MarkdownDocumentView? _document;
 
@@ -59,6 +58,28 @@ internal sealed class IssueAnnotationHighlightLayer : Control
         document.AddHandler(ScrollViewer.ScrollChangedEvent, (_, _) => Refresh(), RoutingStrategies.Bubble, true);
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (Avalonia.Application.Current is not { } app)
+        {
+            return;
+        }
+
+        app.ActualThemeVariantChanged += OnThemeVariantChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (Avalonia.Application.Current is not { } app)
+        {
+            return;
+        }
+
+        app.ActualThemeVariantChanged -= OnThemeVariantChanged;
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -75,8 +96,13 @@ internal sealed class IssueAnnotationHighlightLayer : Control
         base.Render(context);
         foreach (var marker in _highlights)
         {
-            context.DrawRectangle(_highlight, null, marker.Bounds, 2, 2);
+            context.DrawRectangle(ThemeBrushes.AnnotationHighlight, null, marker.Bounds, 2, 2);
         }
+    }
+
+    private void OnThemeVariantChanged(object? sender, EventArgs args)
+    {
+        InvalidateVisual();
     }
 
     internal IssueAnnotationCommentViewModel? AnnotationAt(Point point)

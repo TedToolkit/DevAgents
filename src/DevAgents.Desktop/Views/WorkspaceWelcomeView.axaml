@@ -16,7 +16,7 @@
             <Setter Property="CornerRadius" Value="6" />
         </Style>
         <Style Selector="Button.recentItem:pointerover">
-            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
     </UserControl.Styles>
     <StackPanel Spacing="20" Margin="28" MaxWidth="550" HorizontalAlignment="Stretch" VerticalAlignment="Center">

@@ -5,6 +5,7 @@
              xmlns:models="using:DevAgents.Desktop.Models"
              xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskDetailView" x:DataType="vm:WorkspaceBrowserViewModel">
     <UserControl.Resources>
@@ -29,24 +30,28 @@
     <Grid Margin="20,20,20,15" RowDefinitions="Auto,*,Auto" RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Spacing="8">
-                <TextBlock Text="{Binding SelectedTask.Task.Current.Title}" FontSize="26" FontWeight="Bold" TextWrapping="Wrap" />
-                <WrapPanel ItemSpacing="12" LineSpacing="4">
-                    <TextBlock Text="{Binding TaskDetailReference}" FontWeight="SemiBold" Foreground="{DynamicResource PrototypeLinkBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <icons:MaterialIcon Kind="{Binding SelectedTask, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
-                            Foreground="{Binding SelectedTask, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}" Width="16" Height="16" />
-                        <TextBlock Text="{Binding SelectedTask, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Text}" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <icons:MaterialIcon Kind="SourceBranch" Width="16" Height="16" />
-                        <TextBlock Text="{Binding SelectedTask.Task.Current.TargetBranch}" Classes="muted" />
-                    </StackPanel>
-                </WrapPanel>
+                <views:MarkdownTitle Markdown="{Binding SelectedTask.Task.Current.Title}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding SelectedTask.Blocker}" Classes="muted" TextWrapping="Wrap"
                     IsVisible="{Binding SelectedTask.Blocker, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <TextBlock Text="{DynamicResource Loc.Tasks.HistoricalDefinition}" Classes="muted" IsVisible="{Binding IsViewingHistoricalDefinition}" />
             </StackPanel>
-            <views:TaskActionButton Grid.Column="1" Browser="{Binding .}" Row="{Binding SelectedTask}" IsEnabled="{Binding !IsEditingTaskDefinition}" VerticalAlignment="Top" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Top">
+                <Button x:Name="TaskDetailStatusButton" Classes="breadcrumb" Padding="6,4" VerticalAlignment="Center"
+                        ToolTip.Tip="{DynamicResource Loc.Tasks.StatusFlow}" AutomationProperties.Name="{DynamicResource Loc.Tasks.StatusFlow}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <icons:MaterialIcon Kind="{Binding SelectedTask, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
+                            Foreground="{Binding SelectedTask, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}" Width="16" Height="16" />
+                        <TextBlock Text="{Binding SelectedTask, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Text}"
+                            VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <controls:WorkspaceFlyout Placement="BottomEdgeAlignedRight" IsCompact="True">
+                            <views:TaskStatusDiagramView CurrentStatus="{Binding SelectedTask, Converter={StaticResource TaskDisplayStatus}}" />
+                        </controls:WorkspaceFlyout>
+                    </Button.Flyout>
+                </Button>
+                <views:TaskActionButton Browser="{Binding .}" Row="{Binding SelectedTask}" IsEnabled="{Binding !IsEditingTaskDefinition}" />
+            </StackPanel>
         </Grid>
         <TabControl Grid.Row="1" x:Name="TaskDetailTabs" SelectedIndex="{Binding TaskDetailTab}" VerticalContentAlignment="Stretch">
             <TabItem Header="{DynamicResource Loc.Tasks.Overview}">
@@ -61,20 +66,47 @@
                         <StackPanel Spacing="5">
                             <TextBlock Text="{DynamicResource Loc.Tasks.Objective}" Classes="section" TextWrapping="Wrap" />
                             <TextBlock Text="{DynamicResource Loc.Tasks.ObjectiveDescription}" Classes="muted" TextWrapping="Wrap" />
-                            <TextBox Text="{Binding Objective, Mode=TwoWay}" AcceptsReturn="True" MinHeight="64" />
+                            <TextBox Text="{Binding Objective, Mode=TwoWay}" AcceptsReturn="True" />
                         </StackPanel>
                         <StackPanel Spacing="5">
                             <TextBlock Text="{DynamicResource Loc.Tasks.Context}" Classes="section" TextWrapping="Wrap" />
                             <TextBlock Text="{DynamicResource Loc.Tasks.ContextDescription}" Classes="muted" TextWrapping="Wrap" />
-                            <TextBox Text="{Binding Context, Mode=TwoWay}" AcceptsReturn="True" MinHeight="64" />
+                            <TextBox Text="{Binding Context, Mode=TwoWay}" AcceptsReturn="True" />
                         </StackPanel>
-                        <StackPanel Spacing="5">
-                            <TextBlock Text="{DynamicResource Loc.Tasks.Target}" Classes="section" TextWrapping="Wrap" />
-                            <SelectableTextBlock Text="{Binding TargetBranch}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Spacing="5">
-                            <TextBlock Text="{DynamicResource Loc.Tasks.PlanningCommit}" Classes="section" TextWrapping="Wrap" />
-                            <SelectableTextBlock Text="{Binding PlanningRevision}" TextWrapping="Wrap" />
+                        <StackPanel Spacing="10">
+                            <views:SettingRow x:Name="TaskTargetBranchRow" Label="{DynamicResource Loc.Tasks.Target}" EditorWidth="NaN">
+                                <views:SettingRow.Editor>
+                                    <Panel HorizontalAlignment="Right">
+                                        <Button x:Name="TaskTargetBranchLink" Classes="breadcrumb issueMetadata link" Padding="3,2"
+                                                Click="OpenTaskTargetBranch"
+                                                ToolTip.Tip="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).TaskTargetBranchUrl}"
+                                                IsVisible="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).TaskTargetBranchUrl, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <icons:MaterialIcon Kind="SourceBranch" Width="15" Height="15" />
+                                                <TextBlock Text="{Binding TargetBranch}" FontWeight="SemiBold" />
+                                                <icons:MaterialIcon Kind="OpenInNew" Width="13" Height="13" />
+                                            </StackPanel>
+                                        </Button>
+                                        <SelectableTextBlock Text="{Binding TargetBranch}" TextWrapping="Wrap"
+                                                             IsVisible="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).TaskTargetBranchUrl, Converter={x:Static ObjectConverters.IsNull}}" />
+                                    </Panel>
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+                            <views:InheritedSettingRow x:Name="TaskDeliveryModeInheritanceMode"
+                                                       Label="{DynamicResource Loc.Tasks.DeliveryMode}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DefaultDeliveryModeDescription}"
+                                                       EditorWidth="230"
+                                                       CanInherit="True"
+                                                       IsInherited="{Binding InheritDeliveryMode, Mode=TwoWay}"
+                                                       IsEnabled="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}">
+                                <views:InheritedSettingRow.Editor>
+                                    <ComboBox x:Name="TaskDeliveryModeSelector"
+                                              ItemsSource="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).DefaultDeliveryModeOptions}"
+                                              SelectedIndex="{Binding EffectiveDeliveryModeIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding !InheritDeliveryMode}"
+                                              HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
@@ -108,7 +140,7 @@
                         <StackPanel Spacing="5">
                             <TextBlock Text="{DynamicResource Loc.Tasks.Deliverable}" Classes="section" TextWrapping="Wrap" />
                             <TextBlock Text="{DynamicResource Loc.Tasks.DeliverableDescription}" Classes="muted" TextWrapping="Wrap" />
-                            <TextBox Text="{Binding Deliverable, Mode=TwoWay}" AcceptsReturn="True" MinHeight="64" />
+                            <TextBox Text="{Binding Deliverable, Mode=TwoWay}" AcceptsReturn="True" />
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
@@ -121,48 +153,80 @@
                         <ItemsControl ItemsSource="{Binding Criteria}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TaskCriterionEditor">
-                                    <StackPanel Spacing="5" Margin="0,0,0,16">
-                                        <WrapPanel ItemSpacing="8">
-                                            <TextBlock Text="{Binding Id}" Classes="section" />
-                                            <TextBlock Text="{Binding Kind}" Classes="muted" VerticalAlignment="Center" />
-                                        </WrapPanel>
-                                        <TextBox Text="{Binding Outcome, Mode=TwoWay}" AcceptsReturn="True" MinHeight="48" />
-                                        <Expander Header="{DynamicResource Loc.Tasks.ProofAndSources}" HorizontalAlignment="Stretch">
-                                            <StackPanel Spacing="5">
-                                                <TextBlock Text="{DynamicResource Loc.Tasks.Proof}" FontWeight="SemiBold" />
-                                                <TextBox Text="{Binding Proof, Mode=TwoWay}" AcceptsReturn="True" MinHeight="48" />
+                                    <Border Classes="panel" Padding="14" Margin="0,0,0,10">
+                                        <StackPanel Spacing="10">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <WrapPanel ItemSpacing="8" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Id}" Classes="section" VerticalAlignment="Center" />
+                                                    <Border Classes="metaBadge"
+                                                            IsVisible="{Binding !$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}">
+                                                        <TextBlock Text="{Binding KindLabel}" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                                                    </Border>
+                                                    <ComboBox ItemsSource="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).TaskCriterionKindOptions}"
+                                                              SelectedIndex="{Binding KindIndex, Mode=TwoWay}"
+                                                              IsVisible="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
+                                                              MinWidth="168" />
+                                                </WrapPanel>
+                                                <Button Grid.Column="1" Classes="breadcrumb" ToolTip.Tip="{DynamicResource Loc.Tasks.RemoveItem}"
+                                                        Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).DefinitionEditor.RemoveCriterionCommand}"
+                                                        CommandParameter="{Binding .}">
+                                                    <Button.IsVisible>
+                                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                            <Binding Path="$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition" />
+                                                            <Binding Path="$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).DefinitionEditor.CanRemoveCriterion" />
+                                                        </MultiBinding>
+                                                    </Button.IsVisible>
+                                                    <icons:MaterialIcon Kind="Close" Width="16" Height="16" />
+                                                </Button>
+                                            </Grid>
+                                            <TextBox Text="{Binding Outcome, Mode=TwoWay}" AcceptsReturn="True"
+                                                     PlaceholderText="{DynamicResource Loc.Tasks.CriterionOutcomePlaceholder}" />
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="{DynamicResource Loc.Tasks.Proof}" Classes="muted" FontWeight="SemiBold" />
+                                                <TextBox Text="{Binding Proof, Mode=TwoWay}" AcceptsReturn="True"
+                                                         PlaceholderText="{DynamicResource Loc.Tasks.CriterionProofPlaceholder}" />
+                                            </StackPanel>
+                                            <Border BorderBrush="{DynamicResource BorderDividerBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0"
+                                                    IsVisible="{Binding HasSources}">
                                                 <ItemsControl ItemsSource="{Binding Sources}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate x:DataType="models:TaskAcceptanceSourceItem">
-                                                            <StackPanel Spacing="3" Margin="0,3">
-                                                                <Button Classes="breadcrumb" HorizontalAlignment="Left"
-                                                                    Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskSourceCommand}"
-                                                                    CommandParameter="{Binding Issue}" ToolTip.Tip="{Binding Issue.Title}">
-                                                                    <WrapPanel ItemSpacing="5">
+                                                            <StackPanel Spacing="2" Margin="0,2">
+                                                                <Button Classes="breadcrumb issueMetadata link" HorizontalAlignment="Left" Padding="3,1"
+                                                                        Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskSourceCommand}"
+                                                                        CommandParameter="{Binding Issue}" ToolTip.Tip="{Binding Issue.Title}">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="5">
                                                                         <icons:MaterialIcon Kind="LinkVariant" Width="14" Height="14" />
-                                                                        <TextBlock Text="{Binding Issue.Reference}" FontWeight="SemiBold" />
-                                                                    </WrapPanel>
+                                                                        <TextBlock Text="{Binding Issue.Reference}" FontWeight="SemiBold" FontSize="12" />
+                                                                    </StackPanel>
                                                                 </Button>
-                                                                <TextBlock Text="{Binding Requirement}" Classes="muted" TextWrapping="Wrap" />
+                                                                <TextBlock Text="{Binding Requirement}" Classes="muted" TextWrapping="Wrap" Margin="3,0,0,0" />
                                                             </StackPanel>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                            </StackPanel>
-                                        </Expander>
-                                    </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <Button Classes="breadcrumb" Command="{Binding AddCriterionCommand}"
+                                IsVisible="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <icons:MaterialIcon Kind="Plus" Width="15" Height="15" />
+                                <TextBlock Text="{DynamicResource Loc.Tasks.AddItem}" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem Header="{DynamicResource Loc.Tasks.RelatedWork}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,7,8,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,12,8,4">
                     <StackPanel Spacing="10">
+                        <StackPanel Spacing="6" Margin="0,0,0,8" IsVisible="{Binding HasTaskDetailDependencies}">
                         <TextBlock Text="{DynamicResource Loc.Tasks.Dependencies}" Classes="section" />
-                        <StackPanel Spacing="6" Margin="0,0,0,8">
-                            <TextBlock Text="—" Classes="muted" IsVisible="{Binding !HasTaskDetailDependencies}" />
+                        <StackPanel Spacing="6">
                             <ItemsControl ItemsSource="{Binding TaskDetailDependencies}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:TaskDetailDependencyItem">
@@ -182,6 +246,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                        </StackPanel>
                         </StackPanel>
                         <TextBlock Text="{DynamicResource Loc.Tasks.RelatedIssues}" Classes="section" />
                         <StackPanel Spacing="6" Margin="0,0,0,8">
@@ -205,16 +270,16 @@
             <TabItem Header="{DynamicResource Loc.Tasks.Workflow}">
                 <views:TaskWorkflowView />
             </TabItem>
-            <TabItem Header="{DynamicResource Loc.Tasks.Delivery}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="12" Margin="0,10,8,0">
+            <TabItem Header="{DynamicResource Loc.Tasks.Delivery}" IsVisible="{Binding HasDeliveryEvidence}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,8,4">
+                    <StackPanel Spacing="12">
                         <TextBlock Text="{DynamicResource Loc.Tasks.NoDeliveryEvidence}" Classes="muted" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
         </TabControl>
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding IsEditingTaskDefinition}">
-            <TextBlock Text="{Binding DefinitionEditMessage}" Foreground="{DynamicResource PrototypeWarningTextBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding DefinitionEditMessage}" Foreground="{DynamicResource StatusWarningBrush}" TextWrapping="Wrap" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                 <Button Content="{DynamicResource Loc.Tasks.CancelTask}" Command="{Binding CancelTaskDefinitionEditCommand}" IsEnabled="{Binding !TaskBusy}" />
                 <Button x:Name="SaveTaskDefinitionButton" Classes="primary" Content="{DynamicResource Loc.Tasks.SaveDefinition}"

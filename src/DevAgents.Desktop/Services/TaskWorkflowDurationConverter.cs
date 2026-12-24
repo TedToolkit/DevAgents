@@ -34,7 +34,7 @@ internal sealed class TaskWorkflowDurationConverter : IValueConverter
     internal static string Format(TimeSpan? duration)
     {
         return duration is { } value
-            ? TimeSpan.FromSeconds(Math.Floor(value.TotalSeconds)).ToString("c", CultureInfo.InvariantCulture) : "—";
+            ? TimeSpan.FromSeconds(Math.Floor(value.TotalSeconds)).ToString("c", CultureInfo.InvariantCulture) : "";
     }
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)

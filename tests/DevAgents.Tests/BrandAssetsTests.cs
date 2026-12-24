@@ -13,7 +13,6 @@ using Avalonia.Styling;
 
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.Controls;
-using DevAgents.Desktop.Prototype.Views;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -78,15 +77,6 @@ internal sealed class BrandAssetsTests
             await Assert.That(mainLogo).IsNotNull();
             var welcomeLogo = new WorkspaceWelcomeView().FindControl<DevAgentsLogo>("WelcomeLogo");
             await Assert.That(welcomeLogo).IsNotNull();
-#pragma warning disable CS0618
-            var prototypeWindow = new PrototypeWindow();
-            await Assert.That(prototypeWindow.Icon).IsNotNull();
-            var prototypeLogo = prototypeWindow.FindControl<DevAgentsLogo>("TitleBarLogo");
-            await Assert.That(prototypeLogo).IsNotNull();
-
-            var settingsWindow = new PrototypeSettingsWindow();
-            await Assert.That(settingsWindow.Icon).IsNotNull();
-#pragma warning restore CS0618
 
             foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark, })
             {

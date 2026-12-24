@@ -9,4 +9,5 @@ namespace DevAgents.Application.Contracts.Dtos;
 
 /// <summary>The owner's editable Task content, retaining its source and dependency identities.</summary>
 public sealed record TaskDefinitionEdit(string Title, string Objective, string Context, IReadOnlyList<string> Scope,
-    IReadOnlyList<string> Constraints, IReadOnlyList<TaskCriterion> AcceptanceCriteria, string Deliverable);
+    IReadOnlyList<string> Constraints, IReadOnlyList<TaskCriterion> AcceptanceCriteria, string Deliverable,
+    TaskDeliveryMode? DeliveryMode = null);

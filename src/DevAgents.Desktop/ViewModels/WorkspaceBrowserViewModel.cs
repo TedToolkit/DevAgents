@@ -761,7 +761,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS.ToString(CultureInfo.InvariantCulture);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DefaultIssueQueryAssignedToMe))]
     public partial string DefaultIssueQuery { get; set; } = WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DefaultDeliveryModeIndex))]
+    public partial TaskDeliveryMode DefaultDeliveryMode { get; set; } = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
 
     public void RefreshLocalization()
     {
@@ -783,6 +788,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             {
                 ApplySettings(SelectedProject);
             }
+
+            OnPropertyChanged(nameof(DefaultDeliveryModeOptions));
+            OnPropertyChanged(nameof(TaskCriterionKindOptions));
 
             OnPropertyChanged(nameof(UnmanagedRemoteMessage));
             OnPropertyChanged(nameof(ConnectButtonText));
@@ -1863,6 +1871,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     partial void OnDefaultIssueQueryChanged(string value)
     {
         SaveDefaultIssueQuery(value);
+    }
+
+    partial void OnDefaultDeliveryModeChanged(TaskDeliveryMode value)
+    {
+        DefinitionEditor?.UpdateInheritedDeliveryMode(value);
+        SaveDefaultDeliveryMode(value);
     }
 
     partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> oldValue, IReadOnlyList<ConnectionObservation> newValue)

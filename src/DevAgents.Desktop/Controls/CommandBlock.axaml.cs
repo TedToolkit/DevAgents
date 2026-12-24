@@ -74,7 +74,7 @@ internal sealed partial class CommandBlock : UserControl
             await clipboard.SetTextAsync(Command).ConfigureAwait(true);
             CopyIcon.Kind = MaterialIconKind.Check;
             CopyLabel.Text = Localization.Agents.CopiedShort;
-            if (this.TryFindResource("PrototypeConnectionSuccessBrush", ActualThemeVariant, out var resource)
+            if (this.TryFindResource("StatusSuccessBrush", ActualThemeVariant, out var resource)
                 && resource is IBrush successBrush)
             {
                 CopyButton.Foreground = successBrush;

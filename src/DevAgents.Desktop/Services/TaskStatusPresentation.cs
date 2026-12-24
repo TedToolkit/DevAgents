@@ -73,13 +73,16 @@ internal static class TaskStatusPresentation
 
     internal static TaskControlAction PrimaryAction(object? row)
     {
-        var task = row switch
+        var status = row switch
         {
-            TaskOverview overview => overview.Task,
-            AggregateTaskItem aggregate => aggregate.Task,
-            _ => null,
+            TaskOverview overview => Resolve(overview),
+            AggregateTaskItem aggregate => Resolve(aggregate.Task),
+            PreparedTask task => Resolve(task),
+            TaskDisplayStatus display => display,
+            _ => (TaskDisplayStatus?)null,
         };
-        return task?.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
+        return status is TaskDisplayStatus.Backlog or TaskDisplayStatus.Paused or TaskDisplayStatus.Failed
+            or TaskDisplayStatus.Blocked
             ? TaskControlAction.Start : TaskControlAction.Pause;
     }
 
@@ -119,12 +122,11 @@ internal static class TaskStatusPresentation
     {
         return status switch
         {
-            TaskDisplayStatus.Queued => Brushes.RoyalBlue,
-            TaskDisplayStatus.Running => Brushes.SeaGreen,
-            TaskDisplayStatus.NeedsInput => Brushes.DarkGoldenrod,
-            TaskDisplayStatus.Blocked => Brushes.IndianRed,
-            TaskDisplayStatus.Failed => Brushes.Firebrick,
-            _ => Brushes.SlateGray,
+            TaskDisplayStatus.Queued => ThemeBrushes.StatusInfo,
+            TaskDisplayStatus.Running => ThemeBrushes.StatusSuccess,
+            TaskDisplayStatus.NeedsInput => ThemeBrushes.StatusWarning,
+            TaskDisplayStatus.Blocked or TaskDisplayStatus.Failed => ThemeBrushes.StatusDanger,
+            _ => ThemeBrushes.StatusNeutral,
         };
     }
 }

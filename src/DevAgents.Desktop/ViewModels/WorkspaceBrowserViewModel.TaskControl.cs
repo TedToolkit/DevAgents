@@ -68,8 +68,10 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             return action switch
             {
-                TaskControlAction.Start => task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause,
-                TaskControlAction.Pause => task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause,
+                TaskControlAction.Start => task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
+                    || TaskStatusPresentation.Resolve(task) == TaskDisplayStatus.Failed,
+                TaskControlAction.Pause => task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
+                    && task.Current.Prerequisites.Count == 0,
                 TaskControlAction.Cancel => true,
                 _ => false,
             };

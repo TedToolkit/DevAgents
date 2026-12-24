@@ -118,7 +118,7 @@ public sealed class VerifiedTaskAdmission
         }
 
         TaskDefinitionEditing.ValidateHumanRevision(task.Current, definition);
-        TaskProjectData.ValidateRevisionCandidate(previous, task, definition);
+        TaskProjectData.ValidateRevisionCandidate(previous, task, definition, isHumanEdited: true);
         var receipt = new TaskRevisionReceipt(scope, Guid.Empty, 0, task.Current.Revision, definition.Revision,
             DefinitionDigest(task.Current), DefinitionDigest(definition), "", contextDigest, editedAt, null, HumanEdited: true);
         receipt = receipt with { PayloadDigest = TaskRevisionProof.ReceiptDigest(receipt), };

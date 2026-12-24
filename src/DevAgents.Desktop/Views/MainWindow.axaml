@@ -14,9 +14,6 @@
                  Icon="avares://DevAgents.Desktop/Assets/icon.ico"
                  BackgroundStyle="Flat" WindowStartupLocation="CenterScreen"
                  Width="1460" Height="880" MinWidth="1060" MinHeight="680">
-    <suki:SukiWindow.Styles>
-        <StyleInclude Source="avares://DevAgents.Desktop/Styles/WorkspaceShellStyles.axaml" />
-    </suki:SukiWindow.Styles>
     <suki:SukiWindow.Hosts>
         <suki:SukiDialogHost x:Name="DialogHost" />
     </suki:SukiWindow.Hosts>
@@ -40,7 +37,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="5">
                     <icons:MaterialIcon Kind="FolderOutline" Width="16" Height="16" />
                     <TextBlock Text="{Binding Browser.Title}" FontFamily="Segoe UI" FontSize="14"
-                               Foreground="{DynamicResource PrototypeDetailTextBrush}" />
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
                 </StackPanel>
             </Button>
             <ItemsControl x:Name="HeaderBreadcrumbs" ItemsSource="{Binding HeaderBreadcrumbs}" IsVisible="{Binding Browser.IsViewingWorkspace}">
@@ -50,14 +47,14 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="models:WorkspaceBreadcrumb">
                         <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" RightTapped="BreadcrumbRightTapped">
-                            <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="{DynamicResource PrototypeMutedTextBrush}" />
+                            <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="{DynamicResource TextMutedBrush}" />
                             <Button Classes="breadcrumb" Command="{Binding Navigate}" IsVisible="{Binding IsLink}">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <Grid Width="16" Height="16" IsVisible="{Binding HasIcon}">
                                         <icons:MaterialIcon Kind="{Binding DisplayIcon}" IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" Width="16" Height="16" />
                                         <Image Source="{Binding Avatar}" Stretch="Uniform" />
                                     </Grid>
-                                    <TextBlock Text="{Binding Label}" FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource PrototypeDetailTextBrush}" />
+                                    <TextBlock Text="{Binding Label}" FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 </StackPanel>
                             </Button>
                             <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding !IsLink}" VerticalAlignment="Center">
@@ -65,7 +62,7 @@
                                     <icons:MaterialIcon Kind="{Binding DisplayIcon}" IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" Width="16" Height="16" />
                                     <Image Source="{Binding Avatar}" Stretch="Uniform" />
                                 </Grid>
-                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource PrototypeSecondaryTextBrush}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" />
                             </StackPanel>
                         </StackPanel>
                     </DataTemplate>
@@ -93,7 +90,7 @@
             </Button>
         </StackPanel>
     </suki:SukiWindow.RightWindowTitleBarControls>
-    <Grid RowDefinitions="*,Auto" Background="{DynamicResource PrototypeCanvasBrush}">
+    <Grid RowDefinitions="*,Auto" Background="{DynamicResource SurfaceCanvasBrush}">
         <Grid x:Name="OpenWorkspaceSurface" SizeChanged="WorkspaceSurfaceSizeChanged">
             <SplitView x:Name="NavigationSplitView" Classes="workspacePane"
                        DisplayMode="Inline"
@@ -106,7 +103,7 @@
                     <Grid x:Name="NavigationPaneContent"
                           Width="{Binding NavigationPaneLength}"
                           HorizontalAlignment="Right">
-                        <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                        <Border Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                                 BorderThickness="0,0,1,0" Padding="11,16">
                             <Grid RowDefinitions="Auto,*" RowSpacing="10">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
@@ -114,7 +111,7 @@
                                              PlaceholderText="{DynamicResource Loc.Nav.SearchProjectsPlaceholder}"
                                              AutomationProperties.Name="{DynamicResource Loc.Nav.SearchProjectsPlaceholder}">
                                         <TextBox.InnerLeftContent>
-                                            <icons:MaterialIcon Kind="Magnify" Width="15" Height="15" Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                            <icons:MaterialIcon Kind="Magnify" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}"
                                                                 Margin="8,0,0,0" VerticalAlignment="Center" />
                                         </TextBox.InnerLeftContent>
                                     </TextBox>
@@ -186,8 +183,8 @@
                         </SplitView.Content>
                         <SplitView.Pane>
                             <Grid x:Name="ChatPaneContent" Width="{Binding ChatPaneLength}" HorizontalAlignment="Left">
-            <Border x:Name="ChatPanel" Background="{DynamicResource PrototypePanelBrush}"
-                    BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1,0,0,0"
+            <Border x:Name="ChatPanel" Background="{DynamicResource SurfacePanelBrush}"
+                    BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1,0,0,0"
                     Padding="17,20,17,15">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
@@ -224,11 +221,11 @@
                             <StackPanel Spacing="12">
                                 <TextBlock Text="{DynamicResource Loc.Chat.NoResponse}" IsVisible="{Binding !HasChatContent}" Classes="muted"
                                            HorizontalAlignment="Center" Margin="0,15" />
-                                <Border IsVisible="{Binding HasPreparationQuestions}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                                <Border IsVisible="{Binding HasPreparationQuestions}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                                         BorderThickness="1" CornerRadius="7" Padding="10">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="{DynamicResource Loc.Tasks.NeedsInput}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource PrototypeAccentTextBrush}" />
+                                                   Foreground="{DynamicResource AccentTextBrush}" />
                                         <ItemsControl ItemsSource="{Binding PreparationQuestions}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="dto:PreparationQuestion">
@@ -242,12 +239,12 @@
                                 <ItemsControl ItemsSource="{Binding ChatDecisions}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:ChatDecisionItem">
-                                            <Border BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1"
+                                            <Border BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1"
                                                     CornerRadius="7" Padding="10" Margin="0,0,0,10">
                                                 <StackPanel Spacing="6">
                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                                         <TextBlock Text="{Binding Status}" FontWeight="SemiBold"
-                                                                   Foreground="{DynamicResource PrototypeAccentTextBrush}" />
+                                                                   Foreground="{DynamicResource AccentTextBrush}" />
                                                         <TextBlock Grid.Column="1" Text="{Binding Version}" Classes="muted" />
                                                     </Grid>
                                                     <TextBlock Text="{Binding Decision.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -255,13 +252,13 @@
                                                     <SelectableTextBlock Text="{Binding Decision.Destination}" IsVisible="{Binding HasDistinctDestination}"
                                                                          TextWrapping="Wrap" FontSize="12" />
                                                     <ScrollViewer MaxHeight="210" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-                                                                  Background="{DynamicResource PrototypeInsetBrush}" Padding="8">
+                                                                  Background="{DynamicResource SurfaceInsetBrush}" Padding="8">
                                                         <SelectableTextBlock x:Name="DecisionMarkdownPreview" Text="{Binding Decision.Markdown}"
                                                                              TextWrapping="Wrap" FontSize="12" />
                                                     </ScrollViewer>
                                                     <TextBlock Text="{Binding Decision.Diagnostic}" IsVisible="{Binding HasDiagnostic}" TextWrapping="Wrap" />
                                                     <SelectableTextBlock Text="{Binding Decision.Issue.Url}" IsVisible="{Binding HasIssue}"
-                                                                         Foreground="{DynamicResource PrototypeLinkBrush}" TextWrapping="Wrap" />
+                                                                         Foreground="{DynamicResource LinkBrush}" TextWrapping="Wrap" />
                                                     <Button x:Name="OpenPublishedIssueButton" Content="{DynamicResource Loc.Issues.OpenOnGitHub}"
                                                             IsVisible="{Binding HasIssue}" HorizontalAlignment="Left" Click="OpenPublishedIssue" />
                                                     <WrapPanel IsEnabled="{Binding !$parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).IsChatBusy}">
@@ -292,7 +289,7 @@
                                                     <TextBlock Text="{Binding Author}" FontWeight="SemiBold" />
                                                     <TextBlock Grid.Column="1" Text="{Binding At, StringFormat='{}{0:g}'}" Classes="muted" FontSize="11" />
                                                 </Grid>
-                                                <Border Background="{DynamicResource PrototypeInsetBrush}" CornerRadius="7" Padding="10,9">
+                                                <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="7" Padding="10,9">
                                                     <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
                                                 </Border>
                                                 <TextBlock Text="{Binding RunId}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
@@ -367,7 +364,7 @@
                 </SplitView.Content>
             </SplitView>
         </Grid>
-        <Border Grid.Row="1" Background="{DynamicResource PrototypeFooterBrush}" BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+        <Border Grid.Row="1" Background="{DynamicResource SurfaceFooterBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                 BorderThickness="0,1,0,0" Padding="12,2">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
                 <Button x:Name="TaskStatusSummaryButton" Classes="breadcrumb usageIndicator" IsVisible="{Binding Browser.IsOpen}"
@@ -389,9 +386,17 @@
                     </StackPanel>
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
-                            <StackPanel Spacing="6" Width="285">
-                                <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontWeight="SemiBold" />
-                                <ItemsControl ItemsSource="{Binding Browser.TaskStatusSummary}">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <ToggleButton Grid.Column="1" x:Name="TaskStatusSummaryDiagramToggle" Classes="workflowDisclosure"
+                                                  ToolTip.Tip="{DynamicResource Loc.Tasks.StatusFlow}"
+                                                  AutomationProperties.Name="{DynamicResource Loc.Tasks.StatusFlow}">
+                                        <icons:MaterialIcon Kind="SitemapOutline" Width="16" Height="16" />
+                                    </ToggleButton>
+                                </Grid>
+                                <ItemsControl Width="285" ItemsSource="{Binding Browser.TaskStatusSummary}"
+                                              IsVisible="{Binding !#TaskStatusSummaryDiagramToggle.IsChecked}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:TaskStatusChoice">
                                             <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8" Margin="0,3">
@@ -402,6 +407,8 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                                <views:TaskStatusDiagramView StatusCounts="{Binding Browser.TaskStatusSummary}"
+                                                             IsVisible="{Binding #TaskStatusSummaryDiagramToggle.IsChecked}" />
                             </StackPanel>
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
@@ -465,8 +472,8 @@
                                             </Grid>
                                         </Panel>
                                         <Border IsVisible="{Binding IsMultiRing}"
-                                                Background="{DynamicResource PrototypeInsetBrush}"
-                                                BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                                                Background="{DynamicResource SurfaceInsetBrush}"
+                                                BorderBrush="{DynamicResource BorderOutlineBrush}"
                                                 BorderThickness="1"
                                                 CornerRadius="12"
                                                 Padding="3,1"
@@ -512,7 +519,7 @@
                             <StackPanel Width="334" Spacing="10">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                     <TextBlock Text="{DynamicResource Loc.StatusBar.UsageTitle}"
-                                               FontSize="13" Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                               FontSize="13" Foreground="{DynamicResource TextMutedBrush}"
                                                VerticalAlignment="Center" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                                         <Button Classes="breadcrumb" Command="{Binding CheckConnectionCommand}"
@@ -533,8 +540,8 @@
                                 <ItemsControl ItemsSource="{Binding UsagePopupSections}" IsVisible="{Binding HasUsagePopupSections}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:RuntimeUsagePopupSection">
-                                            <Border Background="{DynamicResource PrototypeRaisedSurfaceBrush}"
-                                                    BorderBrush="{DynamicResource PrototypeOutlineBrush}"
+                                            <Border Background="{DynamicResource SurfaceRaisedBrush}"
+                                                    BorderBrush="{DynamicResource BorderOutlineBrush}"
                                                     BorderThickness="1" CornerRadius="8" Padding="11,9" Margin="0,0,0,8">
                                                 <StackPanel Spacing="8">
                                                     <!-- Level 1: Software / Account Header -->
@@ -543,7 +550,7 @@
                                                                                    VerticalAlignment="Center" />
                                                         <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
-                                                                       Foreground="{DynamicResource PrototypeHeadingBrush}"
+                                                                       Foreground="{DynamicResource TextHeadingBrush}"
                                                                        TextTrimming="CharacterEllipsis" />
                                                             <TextBlock Text="{Binding AccountSubtitle}" IsVisible="{Binding HasAccountSubtitle}"
                                                                        Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
@@ -553,13 +560,13 @@
                                                                 IsVisible="{Binding HasStatusBadge}">
                                                             <Panel>
                                                                 <TextBlock Text="{Binding StatusBadge}" FontSize="11" FontWeight="SemiBold"
-                                                                           Foreground="{DynamicResource PrototypeCreditsTextBrush}"
+                                                                           Foreground="{DynamicResource StatusCreditsBrush}"
                                                                            IsVisible="{Binding IsUsingCredits}" />
                                                                 <TextBlock Text="{Binding StatusBadge}" FontSize="11" FontWeight="SemiBold"
-                                                                           Foreground="{DynamicResource PrototypeDangerTextBrush}"
+                                                                           Foreground="{DynamicResource TextDangerBrush}"
                                                                            IsVisible="{Binding IsExhausted}" />
                                                                 <TextBlock Text="{Binding StatusBadge}" FontSize="11" FontWeight="SemiBold"
-                                                                           Foreground="{DynamicResource PrototypeWarningTextBrush}"
+                                                                           Foreground="{DynamicResource StatusWarningBrush}"
                                                                            IsVisible="{Binding IsUnavailable}" />
                                                             </Panel>
                                                         </Border>
@@ -579,7 +586,7 @@
                                                                         <TextBlock Grid.Column="1" Text="{Binding Title}"
                                                                                    IsVisible="{Binding HasTitle}"
                                                                                    FontSize="12" FontWeight="SemiBold"
-                                                                                   Foreground="{DynamicResource PrototypeDetailTextBrush}"
+                                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                    VerticalAlignment="Center"
                                                                                    TextTrimming="CharacterEllipsis" />
                                                                         <Border Grid.Column="2"
@@ -587,13 +594,13 @@
                                                                                 IsVisible="{Binding HasStatusBadge}">
                                                                             <Panel>
                                                                                 <TextBlock Text="{Binding StatusBadge}" FontSize="10.5" FontWeight="SemiBold"
-                                                                                           Foreground="{DynamicResource PrototypeConnectionSuccessBrush}"
+                                                                                           Foreground="{DynamicResource StatusSuccessBrush}"
                                                                                            IsVisible="{Binding IsNormal}" />
                                                                                 <TextBlock Text="{Binding StatusBadge}" FontSize="10.5" FontWeight="SemiBold"
-                                                                                           Foreground="{DynamicResource PrototypeCreditsTextBrush}"
+                                                                                           Foreground="{DynamicResource StatusCreditsBrush}"
                                                                                            IsVisible="{Binding IsUsingCredits}" />
                                                                                 <TextBlock Text="{Binding StatusBadge}" FontSize="10.5" FontWeight="SemiBold"
-                                                                                           Foreground="{DynamicResource PrototypeDangerTextBrush}"
+                                                                                           Foreground="{DynamicResource TextDangerBrush}"
                                                                                            IsVisible="{Binding IsExhausted}" />
                                                                             </Panel>
                                                                         </Border>
@@ -603,15 +610,15 @@
                                                                             <DataTemplate x:DataType="models:RuntimeUsagePopupRow">
                                                                                 <Grid ColumnDefinitions="86,*,Auto" ColumnSpacing="8" Margin="0,3,0,3">
                                                                                     <TextBlock Text="{Binding Label}" FontSize="12.5"
-                                                                                               Foreground="{DynamicResource PrototypeSecondaryTextBrush}"
+                                                                                               Foreground="{DynamicResource TextSecondaryBrush}"
                                                                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                                                     <TextBlock Grid.Column="1" Text="{Binding ResetLabel}" IsVisible="{Binding HasResetLabel}"
-                                                                                               FontSize="11.5" Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                                                                               FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"
                                                                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                                                                                         <TextBlock Text="{Binding RemainingLabel}" MinWidth="54" TextAlignment="Right"
                                                                                                    FontSize="12.5"
-                                                                                                   Foreground="{DynamicResource PrototypeSecondaryTextBrush}"
+                                                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                                                                                    VerticalAlignment="Center" />
                                                                                         <controls:UsageRing Width="17" Height="17"
                                                                                                             StrokeThickness="2.1"
@@ -634,15 +641,15 @@
                                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8"
                                                               DataContext="{Binding Credits}" x:DataType="models:RuntimeUsagePopupCredits">
                                                             <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="SemiBold"
-                                                                       Foreground="{DynamicResource PrototypeDetailTextBrush}"
+                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                                                        VerticalAlignment="Center" />
                                                             <TextBlock Grid.Column="1" Text="{Binding StatusLabel}"
                                                                        IsVisible="{Binding HasStatusLabel}"
-                                                                       FontSize="11.5" Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                                                       FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"
                                                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                             <TextBlock Grid.Column="2" Text="{Binding BalanceLabel}" FontSize="12.5"
                                                                        FontWeight="SemiBold"
-                                                                       Foreground="{DynamicResource PrototypeSecondaryTextBrush}"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
                                                                        VerticalAlignment="Center" />
                                                         </Grid>
                                                     </Panel>

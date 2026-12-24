@@ -25,12 +25,12 @@
                         <Button Classes="queryChip" Margin="0,0,5,0"
                                 Click="RemoveFilter" ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}">
                             <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="3">
-                                <TextBlock Text="{Binding Prefix}" Foreground="{DynamicResource PrototypeLinkBrush}" FontSize="12" />
+                                <TextBlock Text="{Binding Prefix}" Foreground="{DynamicResource LinkBrush}" FontSize="12" />
                                 <Border Grid.Column="1" Width="9" Height="9" CornerRadius="3" VerticalAlignment="Center"
                                         IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                         Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
                                 <TextBlock Grid.Column="2" Text="{Binding DisplayValue}" ToolTip.Tip="{Binding Tooltip}" TextTrimming="CharacterEllipsis"
-                                           FontSize="12" Foreground="{DynamicResource PrototypeDetailTextBrush}" />
+                                           FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <icons:MaterialIcon Grid.Column="3" Kind="Close" Width="12" Height="12" />
                             </Grid>
                         </Button>
@@ -46,7 +46,7 @@
                     <DataTemplate x:DataType="services:IssueQuerySuggestion">
                         <Button Classes="nav" Click="ChooseSuggestion" Padding="4,1" MinHeight="24">
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <TextBlock Text="{Binding Option.Prefix}" Foreground="{DynamicResource PrototypeLinkBrush}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Option.Prefix}" Foreground="{DynamicResource LinkBrush}" FontWeight="SemiBold" />
                                 <Border Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center"
                                         IsVisible="{Binding Option.Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                         Background="{Binding Option.Color, Converter={StaticResource IssueLabelBrush}}" />

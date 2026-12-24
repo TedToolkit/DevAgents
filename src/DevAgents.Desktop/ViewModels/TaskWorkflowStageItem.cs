@@ -101,10 +101,10 @@ internal sealed partial class TaskWorkflowStageItem(TaskWorkflowStage stage) : O
         {
             return Stage.Kind switch
             {
-                TaskWorkflowStageKind.AcceptanceTest or TaskWorkflowStageKind.Test => Brushes.IndianRed,
-                TaskWorkflowStageKind.Implementation => Brushes.SeaGreen,
-                TaskWorkflowStageKind.Refactoring => Brushes.RoyalBlue,
-                _ => Brushes.SlateGray,
+                TaskWorkflowStageKind.AcceptanceTest or TaskWorkflowStageKind.Test => ThemeBrushes.StatusDanger,
+                TaskWorkflowStageKind.Implementation => ThemeBrushes.StatusSuccess,
+                TaskWorkflowStageKind.Refactoring => ThemeBrushes.StatusInfo,
+                _ => ThemeBrushes.StatusNeutral,
             };
         }
     }
@@ -115,11 +115,11 @@ internal sealed partial class TaskWorkflowStageItem(TaskWorkflowStage stage) : O
         {
             return Latest?.State switch
             {
-                TaskWorkflowAttemptState.Running => Brushes.RoyalBlue,
-                TaskWorkflowAttemptState.Passed => Brushes.SeaGreen,
-                TaskWorkflowAttemptState.Failed => Brushes.Firebrick,
-                TaskWorkflowAttemptState.NeedsInput => Brushes.DarkGoldenrod,
-                _ => Brushes.SlateGray,
+                TaskWorkflowAttemptState.Running => ThemeBrushes.StatusInfo,
+                TaskWorkflowAttemptState.Passed => ThemeBrushes.StatusSuccess,
+                TaskWorkflowAttemptState.Failed => ThemeBrushes.StatusDanger,
+                TaskWorkflowAttemptState.NeedsInput => ThemeBrushes.StatusWarning,
+                _ => ThemeBrushes.StatusNeutral,
             };
         }
     }

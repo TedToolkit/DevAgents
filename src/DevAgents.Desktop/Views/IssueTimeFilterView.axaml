@@ -12,7 +12,7 @@
             <Button Classes="breadcrumb" Tag="6" Click="QuickDate" Content="{DynamicResource Loc.Issues.DateLastWeek}" />
             <Button Classes="breadcrumb" Tag="29" Click="QuickDate" Content="{DynamicResource Loc.Issues.DateLastMonth}" />
         </WrapPanel>
-        <Border Height="1" Background="{DynamicResource PrototypeOutlineBrush}" />
+        <Border Height="1" Background="{DynamicResource BorderOutlineBrush}" />
         <ComboBox x:Name="ComparisonSelector" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="ComparisonChanged">
             <ComboBoxItem Tag="" Content="{DynamicResource Loc.Issues.DateOn}" />
             <ComboBoxItem Tag="&gt;=" Content="{DynamicResource Loc.Issues.DateOnOrAfter}" />
@@ -26,7 +26,7 @@
         <CalendarDatePicker x:Name="EndDatePicker" HorizontalAlignment="Stretch" IsVisible="False"
                             SelectedDateChanged="DateChanged" DateValidationError="InvalidDateEntered" />
         <TextBlock x:Name="InvalidRangeMessage" IsVisible="False" FontSize="12" TextWrapping="Wrap"
-                   Text="{DynamicResource Loc.Issues.DateRangeInvalid}" Foreground="{DynamicResource PrototypeDangerTextBrush}" />
+                   Text="{DynamicResource Loc.Issues.DateRangeInvalid}" Foreground="{DynamicResource TextDangerBrush}" />
         <Button x:Name="ApplyTimeFilterButton" Classes="primary" HorizontalAlignment="Right"
                 Click="ApplyDate" Content="{DynamicResource Loc.Issues.DateApply}" />
     </StackPanel>

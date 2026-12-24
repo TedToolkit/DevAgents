@@ -28,6 +28,9 @@ internal sealed partial class InheritedSettingRow : UserControl
     public static readonly StyledProperty<Control?> EditorProperty =
         AvaloniaProperty.Register<InheritedSettingRow, Control?>(nameof(Editor));
 
+    public static readonly StyledProperty<double> EditorWidthProperty =
+        AvaloniaProperty.Register<InheritedSettingRow, double>(nameof(EditorWidth), 140);
+
     public InheritedSettingRow()
     {
         InitializeComponent();
@@ -95,6 +98,19 @@ internal sealed partial class InheritedSettingRow : UserControl
         set
         {
             SetValue(EditorProperty, value);
+        }
+    }
+
+    public double EditorWidth
+    {
+        get
+        {
+            return GetValue(EditorWidthProperty);
+        }
+
+        set
+        {
+            SetValue(EditorWidthProperty, value);
         }
     }
 

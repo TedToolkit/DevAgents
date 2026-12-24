@@ -499,7 +499,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             throw new InvalidOperationException("A cancelled Task cannot be restarted.");
         }
 
-        if (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause)
+        if (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
+            && !TaskWorkflowValidation.HasFailedAttempt(task))
         {
             return;
         }
@@ -579,7 +580,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             return;
         }
 
-        if (task.LastControlAction == TaskControlAction.Cancel || (action == TaskControlAction.Pause && task.QueueOrder is null))
+        if (task.LastControlAction == TaskControlAction.Cancel
+            || (action == TaskControlAction.Pause && (task.QueueOrder is null || task.Current.Prerequisites.Count > 0)))
         {
             throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
         }
@@ -932,13 +934,15 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             return new(task, PreparedTaskStatus.Paused, blocker, blocker is null, CanCancel: true);
         }
 
-        if (blocker is null && task.Current.Prerequisites.Count > 0)
+        var isPrerequisiteBlocked = task.Current.Prerequisites.Count > 0;
+        if (blocker is null && isPrerequisiteBlocked)
         {
             blocker = "Prerequisite outcomes are outstanding.";
         }
 
-        return blocker is null ? new(task, PreparedTaskStatus.Ready, null, CanPause: true, CanCancel: true)
-            : new(task, PreparedTaskStatus.Blocked, blocker, CanPause: true, CanCancel: true);
+        var canRetryFailed = !isPrerequisiteBlocked && TaskWorkflowValidation.HasFailedAttempt(task);
+        return blocker is null ? new(task, PreparedTaskStatus.Ready, null, CanQueue: canRetryFailed, CanPause: true, CanCancel: true)
+            : new(task, PreparedTaskStatus.Blocked, blocker, CanQueue: canRetryFailed, CanPause: !isPrerequisiteBlocked, CanCancel: true);
     }
 
     private async Task<IReadOnlyList<IssueDefinition>?> CurrentTaskDefinitionsAsync(RepositoryIdentity project, TaskDefinition task,

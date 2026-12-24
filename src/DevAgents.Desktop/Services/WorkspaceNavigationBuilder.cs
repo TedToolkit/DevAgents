@@ -46,6 +46,26 @@ internal static partial class WorkspaceNavigationBuilder
         return entry?.FullName is { } fullName ? GetRepositoryUrl(entry, fullName) : null;
     }
 
+    public static Uri? GetBranchUrl(WorkspaceProjectEntry? entry, string? branch)
+    {
+        if (string.IsNullOrWhiteSpace(branch) || GetRepositoryUrl(entry) is not { } repository)
+        {
+            return null;
+        }
+
+        var escaped = string.Join('/', SplitSegments(branch).Select(Uri.EscapeDataString));
+        if (string.IsNullOrEmpty(escaped))
+        {
+            return null;
+        }
+
+        var prefix = repository.AbsolutePath.TrimEnd('/');
+        var path = entry?.Provider == RepositoryPlatform.GitLab
+            ? $"{prefix}/-/tree/{escaped}"
+            : $"{prefix}/tree/{escaped}";
+        return new UriBuilder(repository) { Path = path, }.Uri;
+    }
+
     public static Uri? GetGroupUrl(WorkspaceProjectGroup? group)
     {
         return group is { IsLocal: false, } ? group.AllProjects.Select(entry => GetRepositoryUrl(entry, group.NamespacePath))

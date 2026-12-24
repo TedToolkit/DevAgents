@@ -20,34 +20,29 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskDefinitionEditor : ObservableObject
 {
+    private TaskDeliveryMode _inheritedDeliveryMode;
+
     private bool _dirty;
 
-    public TaskDefinitionEditor(TaskSelectionKey key, TaskDefinition definition, IReadOnlyList<TaskAcceptanceItem> acceptance)
+    public TaskDefinitionEditor(TaskSelectionKey key, TaskDefinition definition, IReadOnlyList<TaskAcceptanceItem> acceptance,
+        TaskDeliveryMode inheritedDeliveryMode = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE)
     {
+        _inheritedDeliveryMode = inheritedDeliveryMode;
         Key = key;
         ExpectedRevision = definition.Revision;
         TargetBranch = definition.TargetBranch;
-        PlanningRevision = definition.PlanningRevision;
         Title = definition.Title;
         Objective = definition.Objective;
         Context = definition.Context;
         Scope = new(definition.Scope.Select(item => new TaskBulletEditor(item)));
         Constraints = new(definition.Constraints.Select(item => new TaskBulletEditor(item)));
         Deliverable = definition.Deliverable;
-        Criteria = acceptance.Select(item => new TaskCriterionEditor(item.Criterion, item.Sources)).ToArray();
+        DeliveryMode = definition.DeliveryMode;
+        Criteria = new(acceptance.Select(item => new TaskCriterionEditor(item.Criterion, item.Sources)));
         PropertyChanged += ContentChanged;
-        foreach (var item in Scope.Concat(Constraints))
-        {
-            item.PropertyChanged += ContentChanged;
-        }
-
-        foreach (var item in Criteria)
-        {
-            item.PropertyChanged += ContentChanged;
-        }
-
-        Scope.CollectionChanged += PointsChanged;
-        Constraints.CollectionChanged += PointsChanged;
+        WatchCollection(Scope);
+        WatchCollection(Constraints);
+        WatchCollection(Criteria, () => OnPropertyChanged(nameof(CanRemoveCriterion)));
     }
 
     public event EventHandler? Changed;
@@ -57,8 +52,6 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     public int ExpectedRevision { get; }
 
     public string TargetBranch { get; }
-
-    public string PlanningRevision { get; }
 
     public bool IsDirty
     {
@@ -84,32 +77,106 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     [ObservableProperty]
     public partial string Deliverable { get; set; }
 
-    public IReadOnlyList<TaskCriterionEditor> Criteria { get; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InheritDeliveryMode), nameof(EffectiveDeliveryModeIndex))]
+    public partial TaskDeliveryMode? DeliveryMode { get; set; }
+
+    public bool InheritDeliveryMode
+    {
+        get
+        {
+            return DeliveryMode is null;
+        }
+
+        set
+        {
+            if (value == InheritDeliveryMode)
+            {
+                return;
+            }
+
+            DeliveryMode = value ? null : _inheritedDeliveryMode;
+        }
+    }
+
+    public int EffectiveDeliveryModeIndex
+    {
+        get
+        {
+            return (int)(DeliveryMode ?? _inheritedDeliveryMode);
+        }
+
+        set
+        {
+            if (InheritDeliveryMode || value is < 0 or > 2)
+            {
+                return;
+            }
+
+            DeliveryMode = (TaskDeliveryMode)value;
+        }
+    }
+
+    internal void UpdateInheritedDeliveryMode(TaskDeliveryMode mode)
+    {
+        _inheritedDeliveryMode = mode;
+        if (DeliveryMode is not null)
+        {
+            return;
+        }
+
+        OnPropertyChanged(nameof(EffectiveDeliveryModeIndex));
+    }
+
+    public ObservableCollection<TaskCriterionEditor> Criteria { get; }
+
+    public bool CanRemoveCriterion
+    {
+        get
+        {
+            return Criteria.Count > 1;
+        }
+    }
 
     private void ContentChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(InheritDeliveryMode) or nameof(EffectiveDeliveryModeIndex) or nameof(CanRemoveCriterion))
+        {
+            return;
+        }
+
         MarkDirty();
     }
 
-    private void PointsChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    private void WatchCollection<T>(ObservableCollection<T> items, Action? onChanged = null)
+        where T : INotifyPropertyChanged
     {
-        if (args.OldItems is not null)
+        foreach (var item in items)
         {
-            foreach (TaskBulletEditor item in args.OldItems)
-            {
-                item.PropertyChanged -= ContentChanged;
-            }
+            item.PropertyChanged += ContentChanged;
         }
 
-        if (args.NewItems is not null)
+        items.CollectionChanged += (_, args) =>
         {
-            foreach (TaskBulletEditor item in args.NewItems)
+            if (args.OldItems is not null)
             {
-                item.PropertyChanged += ContentChanged;
+                foreach (T item in args.OldItems)
+                {
+                    item.PropertyChanged -= ContentChanged;
+                }
             }
-        }
 
-        MarkDirty();
+            if (args.NewItems is not null)
+            {
+                foreach (T item in args.NewItems)
+                {
+                    item.PropertyChanged += ContentChanged;
+                }
+            }
+
+            onChanged?.Invoke();
+            MarkDirty();
+        };
     }
 
     private void MarkDirty()
@@ -146,10 +213,34 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         Constraints.Remove(item);
     }
 
+    [RelayCommand]
+    private void AddCriterion()
+    {
+        var used = Criteria.Select(item => item.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var index = 1;
+        while (used.Contains($"AC-{index}"))
+        {
+            index++;
+        }
+
+        Criteria.Add(new(new($"AC-{index}", "", ""), []));
+    }
+
+    [RelayCommand]
+    private void RemoveCriterion(TaskCriterionEditor item)
+    {
+        if (Criteria.Count <= 1)
+        {
+            return;
+        }
+
+        Criteria.Remove(item);
+    }
+
     internal TaskDefinitionEdit CreateEdit()
     {
         return new((Title ?? "").Trim(), (Objective ?? "").Trim(), (Context ?? "").Trim(), Points(Scope), Points(Constraints),
-            Criteria.Select(item => item.CreateCriterion()).ToArray(), (Deliverable ?? "").Trim());
+            Criteria.Select(item => item.CreateCriterion()).ToArray(), (Deliverable ?? "").Trim(), DeliveryMode);
     }
 
     private static string[] Points(IEnumerable<TaskBulletEditor> items)

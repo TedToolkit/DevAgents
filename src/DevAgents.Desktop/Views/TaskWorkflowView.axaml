@@ -12,16 +12,8 @@
         <services:TaskPresentationConverter x:Key="TaskPresentation" />
     </UserControl.Resources>
     <UserControl.Styles>
-        <Style Selector="ToggleButton.workflowDisclosure /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Foreground" Value="{DynamicResource PrototypeMutedTextBrush}" />
-        </Style>
-        <Style Selector="ToggleButton.workflowDisclosure:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
-        </Style>
         <Style Selector="Border.workflowGroup.selected">
-            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
         </Style>
         <Style Selector="Button.workflowCard">
             <Setter Property="Background" Value="Transparent" />
@@ -31,15 +23,15 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
         <Style Selector="Button.workflowCard:pointerover">
-            <Setter Property="Background" Value="{DynamicResource PrototypeListHoverBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
         <Style Selector="Button.workflowCard.selected">
-            <Setter Property="Background" Value="{DynamicResource PrototypeSelectedSurfaceBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
         </Style>
     </UserControl.Styles>
-    <Grid RowDefinitions="Auto,*" ColumnDefinitions="1.25*,*" ColumnSpacing="12" RowSpacing="10" Margin="0,8,8,0">
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="1.25*,*" ColumnSpacing="12" RowSpacing="10" Margin="0,12,8,4">
         <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="7">
-            <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="{DynamicResource PrototypeLinkBrush}" />
+            <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="{DynamicResource LinkBrush}" />
             <TextBlock Text="{DynamicResource Loc.Tasks.ExecutionWorkflow}" Classes="section" />
         </StackPanel>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -73,6 +65,7 @@
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                 <TextBlock Grid.Column="1" Text="{Binding DurationText}" Classes="muted" VerticalAlignment="Center"
+                                                    IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                                     ToolTip.Tip="{DynamicResource Loc.Tasks.RecordedTime}" />
                                             </Grid>
                                         </Button>
@@ -109,7 +102,8 @@
                                                         </Grid>
                                                         <WrapPanel ItemSpacing="6" LineSpacing="2">
                                                             <TextBlock Text="{Binding State}" Foreground="{Binding Brush}" FontSize="12" />
-                                                            <TextBlock Text="{Binding DurationText}" Classes="muted" FontSize="12" />
+                                                            <TextBlock Text="{Binding DurationText}" Classes="muted" FontSize="12"
+                                                                IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                                         </WrapPanel>
                                                     </StackPanel>
                                                 </Button>
@@ -213,7 +207,8 @@
                 <StackPanel IsVisible="{Binding SelectedWorkflowGroup, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="8">
                     <TextBlock Text="{Binding SelectedWorkflowGroup.Title}" Classes="section" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding SelectedWorkflowGroup.Description}" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="5">
+                    <StackPanel Orientation="Horizontal" Spacing="5"
+                        IsVisible="{Binding SelectedWorkflowGroup.DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <TextBlock Text="{DynamicResource Loc.Tasks.RecordedTime}" Classes="muted" />
                         <TextBlock Text="{Binding SelectedWorkflowGroup.DurationText}" FontWeight="SemiBold" />
                     </StackPanel>
@@ -229,7 +224,8 @@
                                             <TextBlock Text="{Binding Stage.Title}" TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding State}" Foreground="{Binding Brush}" FontSize="12" TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="{Binding DurationText}" Classes="muted" />
+                                        <TextBlock Grid.Column="2" Text="{Binding DurationText}" Classes="muted"
+                                            IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                     </Grid>
                                 </Button>
                             </DataTemplate>
@@ -242,7 +238,8 @@
                         <TextBlock Grid.Column="1" Text="{Binding SelectedWorkflowStage.Stage.Title}" Classes="section" TextWrapping="Wrap" />
                     </Grid>
                     <TextBlock Text="{Binding SelectedWorkflowStage.State}" Foreground="{Binding SelectedWorkflowStage.Brush}" FontWeight="SemiBold" />
-                    <StackPanel Orientation="Horizontal" Spacing="5">
+                    <StackPanel Orientation="Horizontal" Spacing="5"
+                        IsVisible="{Binding SelectedWorkflowStage.DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <TextBlock Text="{DynamicResource Loc.Tasks.RecordedTime}" Classes="muted" />
                         <TextBlock Text="{Binding SelectedWorkflowStage.DurationText}" FontWeight="SemiBold" />
                     </StackPanel>
@@ -256,6 +253,7 @@
                                         <TextBlock Text="{Binding Actor}" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding State}" Classes="muted" />
                                         <TextBlock Text="{Binding ., Converter={StaticResource WorkflowDuration}}" Classes="muted"
+                                            IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             ToolTip.Tip="{DynamicResource Loc.Tasks.RecordedTime}" />
                                     </WrapPanel>
                                     <TextBlock Text="{Binding StartedAt, StringFormat='{}{0:g}'}" Classes="muted" />

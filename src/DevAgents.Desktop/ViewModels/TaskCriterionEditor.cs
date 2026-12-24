@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using DevAgents.Application.Contracts.Dtos;
 
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -24,9 +25,47 @@ internal sealed partial class TaskCriterionEditor(TaskCriterion criterion, IRead
         }
     }
 
-    public TaskCriterionKind Kind { get; } = criterion.Kind;
-
     public IReadOnlyList<TaskAcceptanceSourceItem> Sources { get; } = sources;
+
+    public bool HasSources
+    {
+        get
+        {
+            return Sources.Count > 0;
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(KindIndex), nameof(KindLabel))]
+    public partial TaskCriterionKind Kind { get; set; } = criterion.Kind;
+
+    public int KindIndex
+    {
+        get
+        {
+            return (int)Kind;
+        }
+
+        set
+        {
+            if (value is not (0 or 1))
+            {
+                return;
+            }
+
+            Kind = (TaskCriterionKind)value;
+        }
+    }
+
+    public string KindLabel
+    {
+        get
+        {
+            return Kind == TaskCriterionKind.Frame
+                ? Localization.Tasks.CriterionKindFrame
+                : Localization.Tasks.CriterionKindOutcome;
+        }
+    }
 
     [ObservableProperty]
     public partial string Outcome { get; set; } = criterion.Outcome;
@@ -36,6 +75,6 @@ internal sealed partial class TaskCriterionEditor(TaskCriterion criterion, IRead
 
     internal TaskCriterion CreateCriterion()
     {
-        return criterion with { Outcome = (Outcome ?? "").Trim(), Proof = (Proof ?? "").Trim(), };
+        return criterion with { Outcome = (Outcome ?? "").Trim(), Proof = (Proof ?? "").Trim(), Kind = Kind, };
     }
 }

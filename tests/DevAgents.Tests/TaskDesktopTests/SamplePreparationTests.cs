@@ -225,6 +225,23 @@ internal sealed class SamplePreparationTests
                 };
                 var unconfirmedExecution = queued with { WorkflowRevisions = [historicalRunning,], };
                 await Assert.That(TaskStatusPresentation.Resolve(unconfirmedExecution)).IsEqualTo(TaskDisplayStatus.Queued);
+                var failedAttempt = needsInput with { State = TaskWorkflowAttemptState.Failed, };
+                var failedWorkflow = workflow with
+                {
+                    Stages = [workflow.Stages[0] with { Attempts = [failedAttempt,], }, .. workflow.Stages.Skip(1),],
+                };
+                var failedTask = queued with { WorkflowRevisions = [failedWorkflow,], };
+                await Assert.That(TaskStatusPresentation.Resolve(failedTask)).IsEqualTo(TaskDisplayStatus.Failed);
+                await Assert.That(TaskStatusPresentation.PrimaryAction(failedTask)).IsEqualTo(TaskControlAction.Start);
+
+                var statusFlowButton = browser.FindControl<Button>("TaskStatusFlowButton")!;
+                await Assert.That(statusFlowButton.Flyout is WorkspaceFlyout { Content: TaskStatusDiagramView, }).IsTrue();
+                var detailStatusButton = browser.FindControl<TaskDetailView>("TaskDetailPage")!
+                    .FindControl<Button>("TaskDetailStatusButton")!;
+                await Assert.That(detailStatusButton.Flyout is WorkspaceFlyout { Content: TaskStatusDiagramView, }).IsTrue();
+                var diagram = (TaskStatusDiagramView)((WorkspaceFlyout)detailStatusButton.Flyout!).Content!;
+                diagram.InspectStatus(TaskDisplayStatus.Failed);
+                await Assert.That(diagram.InspectedStatus).IsEqualTo(TaskDisplayStatus.Failed);
 
                 await service.QueueAsync(project, first.Task.Id, cancellation.Token).ConfigureAwait(true);
                 await service.ControlAsync(project, first.Task.Id, TaskControlAction.Pause, cancellation.Token).ConfigureAwait(true);
@@ -252,9 +269,23 @@ internal sealed class SamplePreparationTests
                 await Assert.That(after.Tasks.Count).IsEqualTo(catalog.Projects.Single().Tasks.Count + again.Single().TaskIds.Count);
                 await Assert.That(after.Tasks.Where(item => again.Single().TaskIds.Contains(item.Task.Id))
                     .All(item => item.Status is PreparedTaskStatus.Ready or PreparedTaskStatus.Blocked)).IsTrue();
+                var blockedSample = after.Tasks.FirstOrDefault(item => again.Single().TaskIds.Contains(item.Task.Id)
+                    && item.Status == PreparedTaskStatus.Blocked);
+                if (blockedSample is not null)
+                {
+                    await Assert.That(blockedSample.CanPause).IsFalse();
+                    await Assert.That(blockedSample.CanQueue).IsFalse();
+                    await Assert.That(blockedSample.CanCancel).IsTrue();
+                    await Assert.That(() => service.ControlAsync(project, blockedSample.Task.Id,
+                        TaskControlAction.Pause, cancellation.Token)).Throws<InvalidOperationException>();
+                }
+
                 await Assert.That(after.Tasks.Any(item => again.Single().TaskIds.Contains(item.Task.Id)
                     && TaskStatusPresentation.Resolve(item) == TaskDisplayStatus.NeedsInput)).IsTrue();
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
                 model.SelectGroupCommand.Execute(model.Groups.Single());
+                Dispatcher.UIThread.RunJobs();
                 model.SelectedProjectTab = 1;
                 model.AggregateTasks = [new("repo", "repo", "owner/repo", first.Task, firstKey, title.Command!),];
                 Dispatcher.UIThread.RunJobs();

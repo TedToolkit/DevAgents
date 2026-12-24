@@ -19,4 +19,30 @@ internal sealed class WorkspaceFlyout : Flyout
         FlyoutPresenterClasses.Add("workspacePopup");
         PopupCoordinator.Register(this);
     }
+
+    public bool IsCompact
+    {
+        get
+        {
+            return FlyoutPresenterClasses.Contains("compact");
+        }
+
+        set
+        {
+            FlyoutPresenterClasses.Set("compact", value);
+        }
+    }
+
+    public bool IsFrameless
+    {
+        get
+        {
+            return FlyoutPresenterClasses.Contains("frameless");
+        }
+
+        set
+        {
+            FlyoutPresenterClasses.Set("frameless", value);
+        }
+    }
 }

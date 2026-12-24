@@ -29,7 +29,8 @@ public sealed partial class WorkspaceService
         ArgumentNullException.ThrowIfNull(overrides);
         if (overrides.IssueSyncIntervalSeconds is <= 0
             || (overrides.ConnectionId is null) != (overrides.ConnectionAccountId is null)
-            || (overrides.ConnectionId is not null && scope.Provider is null))
+            || (overrides.ConnectionId is not null && scope.Provider is null)
+            || (overrides.DefaultDeliveryMode is not null && !Enum.IsDefined(overrides.DefaultDeliveryMode.Value)))
         {
             throw new ArgumentException("The workspace scope settings are invalid.", nameof(overrides));
         }
@@ -68,7 +69,8 @@ public sealed partial class WorkspaceService
         var values = Volatile.Read(ref _scopeOverrides);
         var effective = new WorkspaceScopeOverrides(
             ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
-            DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY);
+            DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
+            DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE);
         var parent = effective;
         var overrides = new WorkspaceScopeOverrides();
         var hasExplicitConnection = false;
@@ -96,7 +98,8 @@ public sealed partial class WorkspaceService
                 overrides.ConnectionId ?? automatic?.Connection.Id ?? effective.ConnectionId,
                 overrides.ConnectionId is not null ? overrides.ConnectionAccountId
                     : automatic?.Connection.AccountId ?? effective.ConnectionAccountId,
-                overrides.DefaultIssueQuery ?? effective.DefaultIssueQuery);
+                overrides.DefaultIssueQuery ?? effective.DefaultIssueQuery,
+                overrides.DefaultDeliveryMode ?? effective.DefaultDeliveryMode);
         }
 
         if (project is not null && !hasExplicitConnection)

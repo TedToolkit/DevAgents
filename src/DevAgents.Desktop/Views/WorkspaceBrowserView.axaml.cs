@@ -36,6 +36,8 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         PopupCoordinator.Register(ProjectConnectionPicker.Flyout);
         PopupCoordinator.Register(TaskStatusFilterButton.Flyout);
         ScrollBarAutoReveal.Attach(IssuesScrollViewer);
+        ScrollBarAutoReveal.Attach(AggregateTasksScrollViewer);
+        ScrollBarAutoReveal.Attach(ProjectTasksScrollViewer);
         IssueHighlights.Attach(IssueBodyMarkdown);
         AddHandler(PointerPressedEvent, DismissAnnotationPopupOutside, RoutingStrategies.Tunnel, true);
         IssueAnnotationsPane.PropertyChanged += AnnotationPaneVisibilityChanged;
@@ -408,10 +410,16 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         var input = new TextBox() { PlaceholderText = Localization.Issues.FilterSearch, };
         var list = new ListBox() { ItemsSource = options, MaxHeight = 250, };
         list.Classes.Add("issueFilterOptions");
-        var panel = new StackPanel() { Width = 240, Spacing = 4, Children = { input, list, }, };
-        var flyout = new WorkspaceFlyout() { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft, };
+        var empty = new TextBlock() { Text = Localization.Issues.NoFilterValues, IsVisible = options.Count == 0, };
+        empty.Classes.Add("muted");
+        var panel = new StackPanel() { Width = 240, Spacing = 4, Children = { input, list, empty, }, };
+        var flyout = new WorkspaceFlyout() { IsCompact = true, Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft, };
         input.TextChanged += (_, _) =>
-            list.ItemsSource = options.Where(branch => branch.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase)).ToArray();
+        {
+            var matches = options.Where(branch => branch.Contains(input.Text ?? "", StringComparison.OrdinalIgnoreCase)).ToArray();
+            list.ItemsSource = matches;
+            empty.IsVisible = matches.Length == 0;
+        };
         list.SelectionChanged += (_, _) =>
         {
             if (list.SelectedItem is not string branch)
@@ -423,6 +431,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             flyout.Hide();
         };
         flyout.ShowAt(button);
+        input.Focus();
     }
 
     private async void OpenIssue(object? sender, RoutedEventArgs args)

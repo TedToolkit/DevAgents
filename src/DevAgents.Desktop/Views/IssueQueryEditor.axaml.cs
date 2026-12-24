@@ -14,6 +14,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
@@ -243,6 +244,7 @@ internal sealed partial class IssueQueryEditor : UserControl
         };
         list.Classes.Add("issueFilterOptions");
         var empty = new TextBlock() { Text = Localization.Issues.NoFilterValues, IsVisible = options.Length == 0, };
+        empty.Classes.Add("muted");
         var panel = new StackPanel() { Width = 240, Spacing = 4, };
         panel.Children.Add(input);
         panel.Children.Add(list);
@@ -271,7 +273,7 @@ internal sealed partial class IssueQueryEditor : UserControl
         input.Focus();
     }
 
-    private void OpenTimeFilter(Button button, WorkspaceBrowserViewModel model)
+    private static void OpenTimeFilter(Button button, WorkspaceBrowserViewModel model)
     {
         var time = new IssueTimeFilterView();
         time.Initialize(model.Search);
@@ -284,14 +286,14 @@ internal sealed partial class IssueQueryEditor : UserControl
         flyout.ShowAt(button);
     }
 
-    private Flyout CreateFilterFlyout(Control content)
+    private static WorkspaceFlyout CreateFilterFlyout(Control content)
     {
-        var background = Avalonia.Application.Current?.TryGetResource("PrototypePanelBrush", ActualThemeVariant, out var value) == true
-            && value is IBrush brush ? brush : Brushes.White;
-        var border = new Border() { Background = background, Padding = new(6), CornerRadius = new(8), Child = content, };
-        var flyout = new Flyout() { Content = border, Placement = PlacementMode.BottomEdgeAlignedRight, };
-        PopupCoordinator.Register(flyout);
-        return flyout;
+        return new()
+        {
+            IsCompact = true,
+            Placement = PlacementMode.BottomEdgeAlignedLeft,
+            Content = new Border() { Child = content, },
+        };
     }
 
     private void RemoveFilter(object? sender, RoutedEventArgs args)

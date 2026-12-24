@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -27,12 +28,21 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskDetailSources))]
     [NotifyPropertyChangedFor(nameof(TaskDetailDependencies), nameof(HasTaskDetailDependencies), nameof(TaskDetailAcceptance),
-        nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition))]
+        nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
     public partial TaskDefinition? ViewedTaskDefinition { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition))]
+    [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
     public partial TaskDefinitionEditor? DefinitionEditor { get; set; }
+
+    public Uri? TaskTargetBranchUrl
+    {
+        get
+        {
+            return WorkspaceNavigationBuilder.GetBranchUrl(SelectedEntry,
+                DefinitionEditor?.TargetBranch ?? ViewedTaskDefinition?.TargetBranch);
+        }
+    }
 
     [ObservableProperty]
     public partial string DefinitionEditMessage { get; set; } = "";
@@ -82,7 +92,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        DefinitionEditor = _definitionDrafts.GetValueOrDefault(key) ?? new(key, definition, TaskDetailAcceptance);
+        DefinitionEditor = _definitionDrafts.GetValueOrDefault(key) ?? new(key, definition, TaskDetailAcceptance, DefaultDeliveryMode);
     }
 
     public bool IsEditingTaskDefinition
@@ -101,7 +111,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 && HasConnectedProject && SelectedProject is { IsStartupPreview: false, }
                 && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
                 && task.LastControlAction != TaskControlAction.Cancel
-                && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause);
+                && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
+                    || task.Current.Prerequisites.Count > 0);
         }
     }
 
@@ -214,6 +225,28 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return ViewedTaskDefinition?.Prerequisites.Count > 0;
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    public bool HasDeliveryEvidence
+    {
+        get
+        {
+            return false;
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    public IReadOnlyList<string> TaskCriterionKindOptions
+    {
+        get
+        {
+            return
+            [
+                Localization.Tasks.CriterionKindOutcome,
+                Localization.Tasks.CriterionKindFrame,
+            ];
         }
     }
 
