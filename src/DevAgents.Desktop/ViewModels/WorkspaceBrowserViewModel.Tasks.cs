@@ -797,7 +797,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             var inventories = result.Inventories.ToDictionary(item => item.Source);
             var requests = result.Preparations.Select(request => new TaskPreparationItem(request,
                 string.Join(", ", request.Sources.Select(source => $"#{snapshots[source].Issue.Number}")))).ToArray();
-            var stableTasks = RetainEquivalentRows(previous?.Tasks, result.Tasks, item => item.Task.Id,
+            var stableTasks = RetainEquivalentRows(previous?.Tasks, result.Tasks, item => (item.Task.Id, item.Task.PreviewNumber),
                 ProjectContentJsonContext.Default.TaskOverview);
             var stableRequests = RetainEquivalentRows(previous?.Requests, requests, item => item.Request.Id,
                 ProjectContentJsonContext.Default.TaskPreparationItem);
