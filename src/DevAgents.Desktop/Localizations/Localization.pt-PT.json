@@ -544,7 +544,8 @@
     "RestartToUpdate": "Reiniciar para atualizar",
     "Retry": "Tentar novamente",
     "Title": "Atualizações da aplicação",
-    "UpToDate": "O DevAgents está atualizado."
+    "UpToDate": "O DevAgents está atualizado.",
+    "DownloadUpdate": "Transferir atualização"
   },
   "Tray": {
     "Open": "Abrir DevAgents",

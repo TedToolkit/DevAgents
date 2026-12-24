@@ -544,7 +544,8 @@
     "RestartToUpdate": "Herstarten om bij te werken",
     "Retry": "Opnieuw proberen",
     "Title": "Applicatie-updates",
-    "UpToDate": "DevAgents is up-to-date."
+    "UpToDate": "DevAgents is up-to-date.",
+    "DownloadUpdate": "Update downloaden"
   },
   "Tray": {
     "Open": "DevAgents openen",

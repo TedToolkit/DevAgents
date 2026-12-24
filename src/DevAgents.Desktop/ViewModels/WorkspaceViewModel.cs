@@ -462,7 +462,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         var commands = new IAsyncRelayCommand[]
         {
             CheckConnectionCommand,
-            CheckForUpdatesCommand, RestartToUpdateCommand, ActivateUpdateIndicatorCommand,
+            CheckForUpdatesCommand, DownloadUpdateCommand, RestartToUpdateCommand, ActivateUpdateIndicatorCommand,
             RefreshAiProfileCommand, AddAiProfileCommand, ReconnectAiProfileCommand,
             InspectRepositoryCommand, SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
             ClarifyPreparationCommand, AnalyzeIssueFromChatCommand, ApproveDecisionCommand, RejectDecisionCommand,

@@ -28,8 +28,12 @@ internal sealed class ApplicationUpdateServiceTests
         service.RestartShutdownRequested += (_, _) => restartRequested = true;
 
         var checkedState = await service.CheckForUpdatesAsync(true, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(checkedState.Stage).IsEqualTo(ApplicationUpdateStage.Ready);
+        await Assert.That(checkedState.Stage).IsEqualTo(ApplicationUpdateStage.Available);
         await Assert.That(checkedState.AvailableRelease!.Version).IsEqualTo("2026.12.24.1");
+
+        var downloadedState = await service.DownloadAvailableUpdateAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(downloadedState.Stage).IsEqualTo(ApplicationUpdateStage.Ready);
+        await Assert.That(downloadedState.AvailableRelease!.Version).IsEqualTo("2026.12.24.1");
 
         var restartResult = await service.RequestRestartToUpdateAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(restartResult.Succeeded).IsTrue();
@@ -59,12 +63,15 @@ internal sealed class ApplicationUpdateServiceTests
 
         using var service = CreateService("2026.12.23.0", prefStore, stateStore, feedClient, updater, clock);
 
-        var failedState = await service.CheckForUpdatesAsync(true, CancellationToken.None).ConfigureAwait(false);
+        var availableState = await service.CheckForUpdatesAsync(true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(availableState.Stage).IsEqualTo(ApplicationUpdateStage.Available);
+
+        var failedState = await service.DownloadAvailableUpdateAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(failedState.Stage).IsEqualTo(ApplicationUpdateStage.Failed);
         await Assert.That(failedState.FailureMessage).Contains("checksum");
 
         updater.NextOutcome = UpdaterPrepareOutcome.Ready("Verified");
-        var retried = await service.CheckForUpdatesAsync(true, CancellationToken.None).ConfigureAwait(false);
+        var retried = await service.DownloadAvailableUpdateAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(retried.Stage).IsEqualTo(ApplicationUpdateStage.Ready);
         await Assert.That(retried.FailureMessage).IsNull();
     }
@@ -91,7 +98,10 @@ internal sealed class ApplicationUpdateServiceTests
         var monitorTask = service.MonitorAsync(monitorCts.Token);
         await Task.Delay(50).ConfigureAwait(false);
         await Assert.That(feedClient.ListCalls).IsEqualTo(1);
-        await Assert.That(service.State.Stage).IsEqualTo(ApplicationUpdateStage.Ready);
+        await Assert.That(service.State.Stage).IsEqualTo(ApplicationUpdateStage.Available);
+
+        var readyState = await service.DownloadAvailableUpdateAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(readyState.Stage).IsEqualTo(ApplicationUpdateStage.Ready);
 
         var offState = await service.SetPreferenceAsync(
             new(false, UpdateChannel.Stable), CancellationToken.None).ConfigureAwait(false);
@@ -101,7 +111,7 @@ internal sealed class ApplicationUpdateServiceTests
         var onPrerelease = await service.SetPreferenceAsync(
             new(true, UpdateChannel.Prerelease), CancellationToken.None).ConfigureAwait(false);
         await Assert.That(feedClient.ListCalls).IsEqualTo(2);
-        await Assert.That(onPrerelease.Stage).IsEqualTo(ApplicationUpdateStage.Ready);
+        await Assert.That(onPrerelease.Stage).IsEqualTo(ApplicationUpdateStage.Available);
 
         await monitorCts.CancelAsync().ConfigureAwait(false);
         try

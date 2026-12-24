@@ -474,7 +474,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (SelectedProjectTab > 3)
         {
-            SelectedProjectTab = 0;
+            RunWithoutNavigationHistory(() => SelectedProjectTab = 0);
+            ReplaceCurrentNavigation();
         }
 
         var inputs = GetScopeProjects().ToArray();

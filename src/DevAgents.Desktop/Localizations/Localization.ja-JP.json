@@ -544,7 +544,8 @@
     "RestartToUpdate": "再起動して更新",
     "Retry": "再試行",
     "Title": "アプリケーションの更新",
-    "UpToDate": "DevAgents は最新です。"
+    "UpToDate": "DevAgents は最新です。",
+    "DownloadUpdate": "アップデートをダウンロード"
   },
   "Tray": {
     "Open": "DevAgents を開く",

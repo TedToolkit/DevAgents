@@ -7,6 +7,7 @@
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
@@ -44,11 +45,19 @@ internal sealed class DesktopUpdateTests
             await Assert.That(usageButton).IsNotNull();
             await Assert.That(ReferenceEquals(updateButton.Parent, usageButton.Parent)).IsTrue();
             await Assert.That(Grid.GetColumn(updateButton)).IsLessThan(Grid.GetColumn(usageButton));
+            await Assert.That(ToolTip.GetTip(updateButton)).IsNull();
             await Assert.That(updateButton.IsVisible).IsFalse();
 
             using var monitorCts = new CancellationTokenSource();
             var monitorTask = model.MonitorAsync(monitorCts.Token);
             await Task.Delay(30).ConfigureAwait(true);
+
+            updates.Publish(CreateState(ApplicationUpdateStage.Available, 0));
+            await Task.Delay(30).ConfigureAwait(true);
+            await Assert.That(model.ShowUpdateIndicator).IsTrue();
+            updateButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(30).ConfigureAwait(true);
+            await Assert.That(updates.DownloadRequests).IsEqualTo(1);
 
             updates.Publish(CreateState(ApplicationUpdateStage.Downloading, 42));
             await Task.Delay(30).ConfigureAwait(true);
@@ -68,7 +77,7 @@ internal sealed class DesktopUpdateTests
             await Task.Delay(30).ConfigureAwait(true);
             updateButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(30).ConfigureAwait(true);
-            await Assert.That(updates.CheckRequests).IsEqualTo(1);
+            await Assert.That(updates.DownloadRequests).IsEqualTo(2);
 
             Uri? openedUri = null;
             model.ExternalUpdateUriRequested += (_, uri) => openedUri = uri;
@@ -79,11 +88,23 @@ internal sealed class DesktopUpdateTests
             await Assert.That(openedUri).IsNotNull();
 
             var settings = new RuntimeSettingsView() { DataContext = model, };
-            settings.SelectGeneral();
-            await Assert.That(settings.FindControl<TextBlock>("CurrentVersionText")!.Text).IsEqualTo("2026.12.23.0");
-            await Assert.That(settings.FindControl<TextBlock>("AvailableVersionText")!.Text).IsEqualTo("2026.12.24.1");
-            await Assert.That(settings.FindControl<MarkdownDocumentView>("ReleaseNotesMarkdown")!.Markdown)
-                .Contains("Release highlights");
+            var settingsWindow = new Window() { Width = 860, Height = 640, Content = settings, };
+            settingsWindow.Show();
+            try
+            {
+                settings.SelectGeneral();
+                Dispatcher.UIThread.RunJobs();
+                settingsWindow.UpdateLayout();
+                await Assert.That(settings.FindControl<TextBlock>("CurrentVersionText")!.Text).IsEqualTo("2026.12.23.0");
+                await Assert.That(settings.FindControl<TextBlock>("AvailableVersionText")!.Text).IsEqualTo("2026.12.24.1");
+                var releaseMarkdown = settings.FindControl<MarkdownDocumentView>("ReleaseNotesMarkdown")!;
+                await Assert.That(releaseMarkdown.Markdown).Contains("Release highlights");
+                await Assert.That(releaseMarkdown.Bounds.Height).IsGreaterThan(0);
+            }
+            finally
+            {
+                settingsWindow.Close();
+            }
 
             await monitorCts.CancelAsync().ConfigureAwait(true);
             await monitorTask.ConfigureAwait(true);
@@ -134,6 +155,8 @@ internal sealed class DesktopUpdateTests
 
         public int CheckRequests { get; private set; }
 
+        public int DownloadRequests { get; private set; }
+
         public ApplicationUpdateState State
         {
             get
@@ -151,6 +174,12 @@ internal sealed class DesktopUpdateTests
         public Task<ApplicationUpdateState> CheckForUpdatesAsync(bool userInitiated, CancellationToken cancellationToken)
         {
             CheckRequests++;
+            return Task.FromResult(_state);
+        }
+
+        public Task<ApplicationUpdateState> DownloadAvailableUpdateAsync(CancellationToken cancellationToken)
+        {
+            DownloadRequests++;
             return Task.FromResult(_state);
         }
 

@@ -544,7 +544,8 @@
     "RestartToUpdate": "重启并更新",
     "Retry": "重试",
     "Title": "应用更新",
-    "UpToDate": "DevAgents 已是最新版本。"
+    "UpToDate": "DevAgents 已是最新版本。",
+    "DownloadUpdate": "下载更新"
   },
   "Tray": {
     "Open": "打开 DevAgents",

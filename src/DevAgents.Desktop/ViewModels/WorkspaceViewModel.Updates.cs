@@ -87,6 +87,9 @@ internal sealed partial class WorkspaceViewModel
     public partial int UpdateDownloadProgressPercent { get; set; }
 
     [ObservableProperty]
+    public partial bool CanDownloadUpdate { get; set; }
+
+    [ObservableProperty]
     public partial bool CanRestartToUpdate { get; set; }
 
     [ObservableProperty]
@@ -145,6 +148,17 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
+    private async Task DownloadUpdateAsync(CancellationToken cancellationToken)
+    {
+        if (_updates is null)
+        {
+            return;
+        }
+
+        await _updates.DownloadAvailableUpdateAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
     private async Task RestartToUpdateAsync(CancellationToken cancellationToken)
     {
         if (_updates is null)
@@ -171,25 +185,25 @@ internal sealed partial class WorkspaceViewModel
                 break;
 
             case ApplicationUpdateStage.Failed:
-                await _updates.CheckForUpdatesAsync(true, cancellationToken).ConfigureAwait(true);
+                if (state.CanSelfUpdate && state.AvailableRelease is not null)
+                {
+                    await _updates.DownloadAvailableUpdateAsync(cancellationToken).ConfigureAwait(true);
+                }
+                else
+                {
+                    await _updates.CheckForUpdatesAsync(true, cancellationToken).ConfigureAwait(true);
+                }
+
                 break;
 
             case ApplicationUpdateStage.Available:
                 if (state.CanSelfUpdate)
                 {
-                    await _updates.CheckForUpdatesAsync(true, cancellationToken).ConfigureAwait(true);
+                    await _updates.DownloadAvailableUpdateAsync(cancellationToken).ConfigureAwait(true);
                 }
                 else if (state.AvailableRelease is { } release)
                 {
                     ExternalUpdateUriRequested?.Invoke(this, release.LinkUri);
-                }
-
-                break;
-
-            case ApplicationUpdateStage.Downloading:
-                if (state.AvailableRelease is { } target)
-                {
-                    ExternalUpdateUriRequested?.Invoke(this, target.PageUri);
                 }
 
                 break;
@@ -258,6 +272,7 @@ internal sealed partial class WorkspaceViewModel
             UpdateStatusText = FormatUpdateStatusText(state);
             UpdateFailureText = state.FailureMessage ?? "";
             HasUpdateFailure = !string.IsNullOrWhiteSpace(UpdateFailureText);
+            CanDownloadUpdate = state.Stage == ApplicationUpdateStage.Available && state.CanSelfUpdate;
             CanRestartToUpdate = state.Stage == ApplicationUpdateStage.Ready;
             CanRetryUpdate = state.Stage == ApplicationUpdateStage.Failed;
 

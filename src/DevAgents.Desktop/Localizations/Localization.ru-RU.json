@@ -544,7 +544,8 @@
     "RestartToUpdate": "Перезапустить для обновления",
     "Retry": "Повторить",
     "Title": "Обновления приложения",
-    "UpToDate": "Установлена последняя версия DevAgents."
+    "UpToDate": "Установлена последняя версия DevAgents.",
+    "DownloadUpdate": "Скачать обновление"
   },
   "Tray": {
     "Open": "Открыть DevAgents",

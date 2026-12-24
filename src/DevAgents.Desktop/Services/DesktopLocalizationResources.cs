@@ -369,6 +369,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Updates.ReleaseNotes"] = Localization.Updates.ReleaseNotes,
             ["Loc.Updates.NoReleaseNotes"] = Localization.Updates.NoReleaseNotes,
             ["Loc.Updates.Downloading"] = Localization.Updates.Downloading,
+            ["Loc.Updates.DownloadUpdate"] = Localization.Updates.DownloadUpdate,
             ["Loc.Updates.RestartToUpdate"] = Localization.Updates.RestartToUpdate,
             ["Loc.Updates.Restarting"] = Localization.Updates.Restarting,
             ["Loc.Updates.Retry"] = Localization.Updates.Retry,

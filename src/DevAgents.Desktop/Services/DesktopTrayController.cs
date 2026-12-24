@@ -369,6 +369,13 @@ internal sealed class DesktopTrayController : IDisposable
             return;
         }
 
+        if (_viewModel.CanDownloadUpdate)
+        {
+            _updateItem.Header = Localization.Updates.DownloadUpdate;
+            _updateItem.IsEnabled = true;
+            return;
+        }
+
         if (_viewModel.IsUpdateChecking)
         {
             _updateItem.Header = Localization.Tray.CheckingForUpdates;
@@ -440,9 +447,16 @@ internal sealed class DesktopTrayController : IDisposable
 
     private void OnUpdateClicked(object? sender, EventArgs args)
     {
-        var command = _viewModel.CanRestartToUpdate
-            ? _viewModel.RestartToUpdateCommand
-            : _viewModel.CheckForUpdatesCommand;
+        var command = _viewModel.CheckForUpdatesCommand;
+        if (_viewModel.CanRestartToUpdate)
+        {
+            command = _viewModel.RestartToUpdateCommand;
+        }
+        else if (_viewModel.CanDownloadUpdate)
+        {
+            command = _viewModel.DownloadUpdateCommand;
+        }
+
         if (!command.CanExecute(null))
         {
             return;
@@ -465,6 +479,7 @@ internal sealed class DesktopTrayController : IDisposable
     {
         if (args.PropertyName is not (nameof(WorkspaceViewModel.RunStatus)
             or nameof(WorkspaceViewModel.PendingDecisionCount)
+            or nameof(WorkspaceViewModel.CanDownloadUpdate)
             or nameof(WorkspaceViewModel.CanRestartToUpdate)
             or nameof(WorkspaceViewModel.IsUpdateChecking)
             or nameof(WorkspaceViewModel.IsUpdateDownloading)

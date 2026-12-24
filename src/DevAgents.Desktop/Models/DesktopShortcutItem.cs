@@ -11,6 +11,16 @@ internal sealed record DesktopShortcutItem(
     DesktopShortcutId Id,
     string Label,
     string DisplayGesture,
+    IReadOnlyList<DesktopShortcutKeyToken> DisplayTokens,
     bool IsAssigned,
     bool IsCustomized,
-    bool IsRecording);
+    bool IsRecording)
+{
+    public bool ShowKeyTokens
+    {
+        get
+        {
+            return !IsRecording && IsAssigned && DisplayTokens.Count > 0;
+        }
+    }
+}

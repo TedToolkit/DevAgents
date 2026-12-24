@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -70,6 +71,48 @@ internal sealed partial class RuntimeSettingsView : UserControl
         ShowSection(panel, activeNav);
     }
 
+    internal static async Task HandleShortcutRecordingKeyDownAsync(KeyEventArgs args, WorkspaceViewModel viewModel)
+    {
+        if (args.Handled || !viewModel.IsRecordingShortcut)
+        {
+            return;
+        }
+
+        if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+        {
+            viewModel.CancelShortcutRecording();
+            args.Handled = true;
+            return;
+        }
+
+        if ((args.Key is Key.Back or Key.Delete) && args.KeyModifiers == KeyModifiers.None)
+        {
+            args.Handled = true;
+            await viewModel.ClearRecordingShortcutAsync().ConfigureAwait(true);
+            return;
+        }
+
+        if (!DesktopShortcuts.TryCapture(args, out var canonical))
+        {
+            args.Handled = true;
+            return;
+        }
+
+        args.Handled = true;
+        await viewModel.ApplyRecordedShortcutAsync(canonical).ConfigureAwait(true);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.CancelShortcutRecording();
+    }
+
     private void ShowSection(Control panel, Button activeNav)
     {
         GeneralPanel.IsVisible = ReferenceEquals(panel, GeneralPanel);
@@ -125,33 +168,40 @@ internal sealed partial class RuntimeSettingsView : UserControl
 
     private async void OnSettingsKeyDown(object? sender, KeyEventArgs args)
     {
-        if (DataContext is not WorkspaceViewModel { IsRecordingShortcut: true, } viewModel)
+        if (args.Handled || DataContext is not WorkspaceViewModel { IsRecordingShortcut: true, } viewModel)
         {
             return;
         }
 
-        if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+        await HandleShortcutRecordingKeyDownAsync(args, viewModel).ConfigureAwait(true);
+    }
+
+    private void ShortcutRecordClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not Button { DataContext: DesktopShortcutItem item, })
         {
-            viewModel.CancelShortcutRecording();
-            args.Handled = true;
             return;
         }
 
-        if ((args.Key is Key.Back or Key.Delete) && args.KeyModifiers == KeyModifiers.None)
+        viewModel.BeginShortcutRecordingCommand.Execute(item.Id);
+        if (!viewModel.IsRecordingShortcut)
         {
-            args.Handled = true;
-            await viewModel.ClearRecordingShortcutAsync().ConfigureAwait(true);
             return;
         }
 
-        if (!DesktopShortcuts.TryCapture(args, out var canonical))
+        Focus();
+    }
+
+    private async void ShortcutResetClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not Button { DataContext: DesktopShortcutItem item, })
         {
-            args.Handled = true;
             return;
         }
 
-        args.Handled = true;
-        await viewModel.ApplyRecordedShortcutAsync(canonical).ConfigureAwait(true);
+        await viewModel.ResetShortcutCommand.ExecuteAsync(item.Id).ConfigureAwait(true);
     }
 
     private void PopupFlyoutOpening(object? sender, EventArgs args)

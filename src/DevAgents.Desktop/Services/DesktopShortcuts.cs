@@ -139,44 +139,41 @@ internal static class DesktopShortcuts
             return Localization.Shortcuts.Unassigned;
         }
 
-        var parts = new List<string>(4);
-        if ((modifiers & KeyModifiers.Control) != 0)
-        {
-            parts.Add("Ctrl");
-        }
-
-        if ((modifiers & KeyModifiers.Shift) != 0)
-        {
-            parts.Add(OperatingSystem.IsMacOS() ? "⇧" : "Shift");
-        }
-
-        if ((modifiers & KeyModifiers.Alt) != 0)
-        {
-            parts.Add(OperatingSystem.IsMacOS() ? "⌥" : "Alt");
-        }
-
-        if ((modifiers & KeyModifiers.Meta) != 0)
-        {
-            parts.Add(OperatingSystem.IsMacOS() ? "⌘" : "Win");
-        }
-
-        parts.Add(FormatKeyName(key));
+        var parts = FormatDisplayParts(key, modifiers);
         return OperatingSystem.IsMacOS() && (modifiers & KeyModifiers.Meta) != 0 && parts.Count > 1
             ? string.Concat(parts)
             : string.Join('+', parts);
     }
 
+    public static IReadOnlyList<DesktopShortcutKeyToken> BuildKeyTokens(string? canonicalGesture)
+    {
+        if (string.IsNullOrWhiteSpace(canonicalGesture) || !TryParseGesture(canonicalGesture, out var key, out var modifiers))
+        {
+            return [];
+        }
+
+        var parts = FormatDisplayParts(key, modifiers);
+        var tokens = new DesktopShortcutKeyToken[parts.Count];
+        for (var i = 0; i < parts.Count; i++)
+        {
+            tokens[i] = new(parts[i], i > 0);
+        }
+
+        return tokens;
+    }
+
     public static bool TryCapture(KeyEventArgs args, out string canonicalGesture)
     {
         ArgumentNullException.ThrowIfNull(args);
-        if (IsBareModifier(args.Key))
+        var key = ResolveKey(args, allowImePhysicalFallback: true);
+        if (IsBareModifier(key))
         {
             canonicalGesture = "";
             return false;
         }
 
         var modifiers = NormalizeModifiers(args.KeyModifiers);
-        canonicalGesture = FormatCanonical(args.Key, modifiers);
+        canonicalGesture = FormatCanonical(key, modifiers);
         return !string.IsNullOrWhiteSpace(canonicalGesture);
     }
 
@@ -306,13 +303,12 @@ internal static class DesktopShortcuts
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(actions);
 
-        if (IsBareModifier(args.Key))
+        var modifiers = NormalizeModifiers(args.KeyModifiers);
+        var key = ResolveKey(args, allowImePhysicalFallback: !isTextInput || modifiers != KeyModifiers.None);
+        if (IsBareModifier(key))
         {
             return false;
         }
-
-        var key = args.Key;
-        var modifiers = NormalizeModifiers(args.KeyModifiers);
 
         foreach (var definition in _definitions)
         {
@@ -484,7 +480,10 @@ internal static class DesktopShortcuts
         var display = isRecording
             ? Localization.Shortcuts.PressKeys
             : FormatForDisplay(effectiveGesture);
-        return new(id, definition.Label(), display, isAssigned, isCustomized, isRecording);
+        var tokens = isRecording
+            ? []
+            : BuildKeyTokens(effectiveGesture);
+        return new(id, definition.Label(), display, tokens, isAssigned, isCustomized, isRecording);
     }
 
     private static DesktopShortcutDefinition FindDefinition(DesktopShortcutId id)
@@ -513,13 +512,33 @@ internal static class DesktopShortcuts
             || (modifiers == (primary | KeyModifiers.Shift) && key == Key.Z);
     }
 
+    private static Key ResolveKey(KeyEventArgs args, bool allowImePhysicalFallback)
+    {
+        if (args.Key is not (Key.None or Key.ImeProcessed or Key.DeadCharProcessed or Key.System))
+        {
+            return args.Key;
+        }
+
+        if (!allowImePhysicalFallback && args.Key == Key.ImeProcessed)
+        {
+            return args.Key;
+        }
+
+        return args.PhysicalKey != PhysicalKey.None
+            ? args.PhysicalKey.ToQwertyKey()
+            : args.Key;
+    }
+
     private static bool IsBareModifier(Key key)
     {
         return key is Key.None
             or Key.LeftCtrl or Key.RightCtrl
             or Key.LeftAlt or Key.RightAlt
             or Key.LeftShift or Key.RightShift
-            or Key.LWin or Key.RWin;
+            or Key.LWin or Key.RWin
+            or Key.System
+            or Key.ImeProcessed
+            or Key.DeadCharProcessed;
     }
 
     private static KeyModifiers NormalizeModifiers(KeyModifiers modifiers)
@@ -552,6 +571,33 @@ internal static class DesktopShortcuts
 
         parts.Add(key.ToString());
         return string.Join('+', parts);
+    }
+
+    private static List<string> FormatDisplayParts(Key key, KeyModifiers modifiers)
+    {
+        var parts = new List<string>(4);
+        if ((modifiers & KeyModifiers.Control) != 0)
+        {
+            parts.Add("Ctrl");
+        }
+
+        if ((modifiers & KeyModifiers.Shift) != 0)
+        {
+            parts.Add(OperatingSystem.IsMacOS() ? "⇧" : "Shift");
+        }
+
+        if ((modifiers & KeyModifiers.Alt) != 0)
+        {
+            parts.Add(OperatingSystem.IsMacOS() ? "⌥" : "Alt");
+        }
+
+        if ((modifiers & KeyModifiers.Meta) != 0)
+        {
+            parts.Add(OperatingSystem.IsMacOS() ? "⌘" : "Win");
+        }
+
+        parts.Add(FormatKeyName(key));
+        return parts;
     }
 
     private static string FormatKeyName(Key key)

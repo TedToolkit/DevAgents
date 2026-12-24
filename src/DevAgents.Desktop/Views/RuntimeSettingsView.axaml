@@ -9,6 +9,7 @@
              xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
              x:Class="DevAgents.Desktop.Views.RuntimeSettingsView"
              x:DataType="vm:WorkspaceViewModel"
+             Focusable="True"
              Width="780" Height="550">
     <UserControl.Styles>
         <StyleInclude Source="avares://DevAgents.Desktop/Styles/WorkspaceShellStyles.axaml" />
@@ -36,6 +37,28 @@
             <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource PrototypeAccentTextBrush}" />
+        </Style>
+        <Style Selector="Border.shortcutKeycap">
+            <Setter Property="Background" Value="{DynamicResource PrototypeInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="7,2" />
+            <Setter Property="MinWidth" Value="24" />
+        </Style>
+        <Style Selector="Border.shortcutKeycap.recording">
+            <Setter Property="Background" Value="{DynamicResource PrototypeSelectedSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrototypeLinkBrush}" />
+        </Style>
+        <Style Selector="Border.shortcutKeycap TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeHeadingBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.shortcutKeycap.recording TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeAccentTextBrush}" />
+        </Style>
+        <Style Selector="Border.shortcutKeycap.unassigned TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource PrototypeMutedTextBrush}" />
         </Style>
     </UserControl.Styles>
     <Border Background="{DynamicResource PrototypeCanvasBrush}" CornerRadius="9" ClipToBounds="True">
@@ -240,6 +263,9 @@
                                                     <TextBlock x:Name="AvailableVersionText" Text="{Binding AvailableUpdateVersion}" Classes="muted" VerticalAlignment="Center" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                    <Button Classes="primary" Content="{DynamicResource Loc.Updates.DownloadUpdate}"
+                                                            Command="{Binding DownloadUpdateCommand}"
+                                                            IsVisible="{Binding CanDownloadUpdate}" />
                                                     <Button Classes="primary" Content="{DynamicResource Loc.Updates.RestartToUpdate}"
                                                             Command="{Binding RestartToUpdateCommand}"
                                                             IsVisible="{Binding CanRestartToUpdate}" />
@@ -323,25 +349,49 @@
                                                                 <TextBlock Text="{Binding Label}" VerticalAlignment="Center"
                                                                            Foreground="{DynamicResource PrototypeDetailTextBrush}" />
                                                                 <Button Grid.Column="1"
-                                                                        Classes="breadcrumb"
+                                                                        Classes="breadcrumb shortcutRecordButton"
                                                                         Classes.active="{Binding IsRecording}"
-                                                                        Padding="10,4"
-                                                                        Command="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).BeginShortcutRecordingCommand}"
-                                                                        CommandParameter="{Binding Id}">
-                                                                    <Border Background="{DynamicResource PrototypeInsetBrush}"
-                                                                            BorderBrush="{DynamicResource PrototypeOutlineBrush}"
-                                                                            BorderThickness="1" CornerRadius="5" Padding="8,2">
-                                                                        <TextBlock Text="{Binding DisplayGesture}"
-                                                                                   FontSize="12" FontWeight="Medium"
-                                                                                   Foreground="{DynamicResource PrototypeHeadingBrush}" />
-                                                                    </Border>
+                                                                        Padding="4"
+                                                                        AutomationProperties.Name="{Binding DisplayGesture}"
+                                                                        Click="ShortcutRecordClicked">
+                                                                    <Grid IsHitTestVisible="False">
+                                                                        <ItemsControl ItemsSource="{Binding DisplayTokens}"
+                                                                                      IsVisible="{Binding ShowKeyTokens}">
+                                                                            <ItemsControl.ItemsPanel>
+                                                                                <ItemsPanelTemplate>
+                                                                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
+                                                                                </ItemsPanelTemplate>
+                                                                            </ItemsControl.ItemsPanel>
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate x:DataType="models:DesktopShortcutKeyToken">
+                                                                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                                        <TextBlock Text="+" IsVisible="{Binding ShowSeparatorBefore}"
+                                                                                                   FontSize="11" FontWeight="SemiBold"
+                                                                                                   Foreground="{DynamicResource PrototypeMutedTextBrush}"
+                                                                                                   VerticalAlignment="Center" />
+                                                                                        <Border Classes="shortcutKeycap">
+                                                                                            <TextBlock Text="{Binding Text}" FontSize="12" FontWeight="Medium"
+                                                                                                       HorizontalAlignment="Center" />
+                                                                                        </Border>
+                                                                                    </StackPanel>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                        <Border Classes="shortcutKeycap"
+                                                                                Classes.recording="{Binding IsRecording}"
+                                                                                Classes.unassigned="{Binding !IsAssigned}"
+                                                                                IsVisible="{Binding !ShowKeyTokens}">
+                                                                            <TextBlock Text="{Binding DisplayGesture}"
+                                                                                       FontSize="12" FontWeight="Medium"
+                                                                                       HorizontalAlignment="Center" />
+                                                                        </Border>
+                                                                    </Grid>
                                                                 </Button>
-                                                                <Button Grid.Column="2" Classes="breadcrumb" Padding="5"
+                                                                <Button Grid.Column="2" Classes="breadcrumb shortcutResetButton" Padding="5"
                                                                         IsVisible="{Binding IsCustomized}"
                                                                         ToolTip.Tip="{DynamicResource Loc.Shortcuts.ResetDefault}"
                                                                         AutomationProperties.Name="{DynamicResource Loc.Shortcuts.ResetDefault}"
-                                                                        Command="{Binding $parent[UserControl].((vm:WorkspaceViewModel)DataContext).ResetShortcutCommand}"
-                                                                        CommandParameter="{Binding Id}">
+                                                                        Click="ShortcutResetClicked">
                                                                     <icons:MaterialIcon Kind="Restore" Width="15" Height="15" />
                                                                 </Button>
                                                             </Grid>

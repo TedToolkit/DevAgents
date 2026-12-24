@@ -7,6 +7,7 @@
 
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -120,6 +121,77 @@ internal sealed class DesktopShortcutsTests
     }
 
     [Test]
+    public async Task ImeProcessedKeysResolveViaPhysicalKeyWithoutBreakingTextCompositionAsync()
+    {
+        var settingsCalls = 0;
+        var dismissCalls = 0;
+        var actions = CreateActions(
+            openSettings: () => settingsCalls++,
+            dismissOverlayOrDetail: () =>
+            {
+                dismissCalls++;
+                return true;
+            });
+
+        var imeOpenSettings = new KeyEventArgs()
+        {
+            Key = Key.ImeProcessed,
+            PhysicalKey = PhysicalKey.Comma,
+            KeyModifiers = DesktopShortcuts.PrimaryModifier,
+        };
+        await Assert.That(DesktopShortcuts.TryCapture(imeOpenSettings, out var captured)).IsTrue();
+        await Assert.That(captured).IsEqualTo(OperatingSystem.IsMacOS() ? "Meta+OemComma" : "Ctrl+OemComma");
+        await Assert.That(DesktopShortcuts.HandleKeyDown(imeOpenSettings, isTextInput: true, isChatPromptInput: false, null, actions))
+            .IsTrue();
+        await Assert.That(settingsCalls).IsEqualTo(1);
+
+        var imeEscapeInText = new KeyEventArgs()
+        {
+            Key = Key.ImeProcessed,
+            PhysicalKey = PhysicalKey.Escape,
+            KeyModifiers = KeyModifiers.None,
+        };
+        await Assert.That(DesktopShortcuts.HandleKeyDown(imeEscapeInText, isTextInput: true, isChatPromptInput: false, null, actions))
+            .IsFalse();
+        await Assert.That(dismissCalls).IsEqualTo(0);
+
+        var imeEscapeOutsideText = new KeyEventArgs()
+        {
+            Key = Key.ImeProcessed,
+            PhysicalKey = PhysicalKey.Escape,
+            KeyModifiers = KeyModifiers.None,
+        };
+        await Assert.That(DesktopShortcuts.HandleKeyDown(imeEscapeOutsideText, isTextInput: false, isChatPromptInput: false, null, actions))
+            .IsTrue();
+        await Assert.That(dismissCalls).IsEqualTo(1);
+
+        var unresolvedIme = new KeyEventArgs()
+        {
+            Key = Key.ImeProcessed,
+            PhysicalKey = PhysicalKey.None,
+            KeyModifiers = KeyModifiers.Control,
+        };
+        await Assert.That(DesktopShortcuts.TryCapture(unresolvedIme, out _)).IsFalse();
+        await Assert.That(DesktopShortcuts.HandleKeyDown(unresolvedIme, isTextInput: false, isChatPromptInput: false, null, actions))
+            .IsFalse();
+    }
+
+    [Test]
+    public async Task BuildKeyTokensSplitsMultiKeyGesturesWithSeparatorsAsync()
+    {
+        var altLeft = DesktopShortcuts.BuildKeyTokens("Alt+Left");
+        await Assert.That(altLeft.Count).IsEqualTo(2);
+        await Assert.That(altLeft[0]).IsEqualTo(new DesktopShortcutKeyToken(OperatingSystem.IsMacOS() ? "⌥" : "Alt", false));
+        await Assert.That(altLeft[1]).IsEqualTo(new DesktopShortcutKeyToken("←", true));
+
+        var single = DesktopShortcuts.BuildKeyTokens("F5");
+        await Assert.That(single.Count).IsEqualTo(1);
+        await Assert.That(single[0]).IsEqualTo(new DesktopShortcutKeyToken("F5", false));
+
+        await Assert.That(DesktopShortcuts.BuildKeyTokens("").Count).IsEqualTo(0);
+    }
+
+    [Test]
     [NotInParallel]
     public async Task RuntimeSettingsShortcutsTabEditsPersistsAndResetsShortcutsAsync()
     {
@@ -162,6 +234,12 @@ internal sealed class DesktopShortcutsTests
                         .ToArray();
                     await Assert.That(texts).Contains(Localization.Shortcuts.NavigationGroup);
                     await Assert.That(texts).Contains(Localization.Shortcuts.CloseWindow);
+                    if (!OperatingSystem.IsMacOS())
+                    {
+                        await Assert.That(texts).Contains("Alt");
+                        await Assert.That(texts).Contains("+");
+                        await Assert.That(texts).Contains("←");
+                    }
 
                     model.BeginShortcutRecordingCommand.Execute(DesktopShortcutId.ToggleNavigation);
                     await Assert.That(model.IsRecordingShortcut).IsTrue();
@@ -209,6 +287,205 @@ internal sealed class DesktopShortcutsTests
                 Directory.Delete(root, true);
             }
         }
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task ClickingShortcutButtonInMainWindowSettingsRecordsCancelsAndClearsViaWindowKeyDownAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-shortcuts-ui-{Guid.NewGuid():N}");
+        var desktopPath = Path.Combine(root, "desktop.json");
+        var appearancePath = Path.Combine(root, "appearance.json");
+        try
+        {
+            await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+            {
+                using var desktopPref = new DesktopPreferenceService(
+                    new DesktopPreferenceStore(new DesktopPreferenceStoreOptions(desktopPath)));
+                using var appearance = new AppearanceService(
+                    new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(appearancePath)),
+                    new AppearanceFixture());
+                using var runtime = new RuntimeFixture().CreateService();
+                using var workspace = new WorkspaceFixture();
+                var model = new WorkspaceViewModel(
+                    new RepositoryCatalog([]),
+                    new DesktopChatFixture(),
+                    runtime,
+                    new EngineeringToolsService(new StubPassenger()),
+                    workspace.Service,
+                    appearance,
+                    desktopPreferences: desktopPref);
+
+                var window = new MainWindow() { DataContext = model, };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                try
+                {
+                    window.ToggleShortcutsOverlay();
+                    Dispatcher.UIThread.RunJobs();
+
+                    var settings = window.GetVisualDescendants().OfType<RuntimeSettingsView>().FirstOrDefault();
+                    await Assert.That(settings).IsNotNull();
+
+                    var recordButton = FindShortcutButton(
+                        settings!, "shortcutRecordButton", DesktopShortcutId.ToggleNavigation);
+                    await Assert.That(recordButton).IsNotNull();
+
+                    recordButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.IsRecordingShortcut).IsTrue();
+
+                    var recordingItem = FindShortcutItem(settings!, DesktopShortcutId.ToggleNavigation);
+                    await Assert.That(recordingItem).IsNotNull();
+                    await Assert.That(recordingItem!.DisplayGesture).IsEqualTo(Localization.Shortcuts.PressKeys);
+
+                    var recordArgs = new KeyEventArgs()
+                    {
+                        RoutedEvent = InputElement.KeyDownEvent,
+                        Key = Key.B,
+                        KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift,
+                        Source = window,
+                    };
+                    window.RaiseEvent(recordArgs);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(recordArgs.Handled).IsTrue();
+                    await Assert.That(model.IsRecordingShortcut).IsFalse();
+                    await Assert.That(model.HasCustomShortcuts).IsTrue();
+
+                    var initialNav = model.ShowNavigation;
+                    var oldGestureArgs = new KeyEventArgs()
+                    {
+                        RoutedEvent = InputElement.KeyDownEvent,
+                        Key = Key.B,
+                        KeyModifiers = DesktopShortcuts.PrimaryModifier,
+                        Source = window,
+                    };
+                    window.RaiseEvent(oldGestureArgs);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.ShowNavigation).IsEqualTo(initialNav);
+
+                    var newGestureArgs = new KeyEventArgs()
+                    {
+                        RoutedEvent = InputElement.KeyDownEvent,
+                        Key = Key.B,
+                        KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift,
+                        Source = window,
+                    };
+                    window.RaiseEvent(newGestureArgs);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(newGestureArgs.Handled).IsTrue();
+                    await Assert.That(model.ShowNavigation).IsNotEqualTo(initialNav);
+
+                    var recordButton2 = FindShortcutButton(
+                        settings!, "shortcutRecordButton", DesktopShortcutId.ToggleNavigation);
+                    await Assert.That(recordButton2).IsNotNull();
+                    recordButton2!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.IsRecordingShortcut).IsTrue();
+
+                    var escapeArgs = new KeyEventArgs()
+                    {
+                        RoutedEvent = InputElement.KeyDownEvent,
+                        Key = Key.Escape,
+                        KeyModifiers = KeyModifiers.None,
+                        Source = window,
+                    };
+                    window.RaiseEvent(escapeArgs);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(escapeArgs.Handled).IsTrue();
+                    await Assert.That(model.IsRecordingShortcut).IsFalse();
+                    await Assert.That(window.GetVisualDescendants().OfType<RuntimeSettingsView>().Any()).IsTrue();
+
+                    var resetButton = FindShortcutButton(
+                        settings!, "shortcutResetButton", DesktopShortcutId.ToggleNavigation);
+                    await Assert.That(resetButton).IsNotNull();
+                    resetButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.HasCustomShortcuts).IsFalse();
+
+                    var recordButton3 = FindShortcutButton(
+                        settings!, "shortcutRecordButton", DesktopShortcutId.ToggleNavigation);
+                    await Assert.That(recordButton3).IsNotNull();
+                    recordButton3!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.IsRecordingShortcut).IsTrue();
+
+                    var backspaceArgs = new KeyEventArgs()
+                    {
+                        RoutedEvent = InputElement.KeyDownEvent,
+                        Key = Key.Back,
+                        KeyModifiers = KeyModifiers.None,
+                        Source = window,
+                    };
+                    window.RaiseEvent(backspaceArgs);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(backspaceArgs.Handled).IsTrue();
+                    await Assert.That(model.IsRecordingShortcut).IsFalse();
+                    await Assert.That(model.HasCustomShortcuts).IsTrue();
+
+                    var recordButton4 = FindShortcutButton(
+                        settings!, "shortcutRecordButton", DesktopShortcutId.ToggleChat);
+                    await Assert.That(recordButton4).IsNotNull();
+                    recordButton4!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.IsRecordingShortcut).IsTrue();
+
+                    window.ToggleShortcutsOverlay();
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.IsRecordingShortcut).IsFalse();
+
+                    var openSettingsArgs = new KeyEventArgs()
+                    {
+                        RoutedEvent = InputElement.KeyDownEvent,
+                        Key = Key.ImeProcessed,
+                        PhysicalKey = PhysicalKey.Comma,
+                        KeyModifiers = DesktopShortcuts.PrimaryModifier,
+                        Source = window,
+                    };
+                    window.RaiseEvent(openSettingsArgs);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(openSettingsArgs.Handled).IsTrue();
+                    await Assert.That(window.GetVisualDescendants().OfType<RuntimeSettingsView>().Any()).IsTrue();
+                }
+                finally
+                {
+                    window.Close();
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                using var reopened = new DesktopPreferenceService(
+                    new DesktopPreferenceStore(new DesktopPreferenceStoreOptions(desktopPath)));
+                await Assert.That(reopened.State.Preference.ShortcutOverrides).IsNotNull();
+                await Assert.That(reopened.State.Preference.ShortcutOverrides!["toggleNavigation"]).IsEqualTo("");
+                return true;
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
+    private static Button? FindShortcutButton(RuntimeSettingsView settings, string className, DesktopShortcutId id)
+    {
+        return settings.GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(button => button.Classes.Contains(className)
+                && button.DataContext is DesktopShortcutItem item
+                && item.Id == id);
+    }
+
+    private static DesktopShortcutItem? FindShortcutItem(RuntimeSettingsView settings, DesktopShortcutId id)
+    {
+        return settings.GetVisualDescendants()
+            .OfType<Button>()
+            .Where(button => button.Classes.Contains("shortcutRecordButton"))
+            .Select(button => button.DataContext)
+            .OfType<DesktopShortcutItem>()
+            .FirstOrDefault(item => item.Id == id);
     }
 
     private static bool Dispatch(

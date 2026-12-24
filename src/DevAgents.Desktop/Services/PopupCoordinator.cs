@@ -174,9 +174,17 @@ internal static class PopupCoordinator
 
     private static bool KeepOnPlacementTarget(Popup popup)
     {
-        return popup.Placement != PlacementMode.Pointer
-            && popup.Child is not ContextMenu
-            && popup.Parent is not ContextMenu;
+        if (popup.Placement is PlacementMode.Pointer or PlacementMode.AnchorAndGravity)
+        {
+            return false;
+        }
+
+        if (popup.Child is ContextMenu || popup.Parent is ContextMenu)
+        {
+            return false;
+        }
+
+        return popup.PlacementTarget is Button or ComboBox or MenuItem;
     }
 
     private static bool ContainsPointer(Control? control, TopLevel root, in Point point)

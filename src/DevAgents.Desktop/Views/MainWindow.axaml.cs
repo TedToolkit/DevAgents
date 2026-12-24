@@ -495,6 +495,12 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void ShowSettings(WorkspaceViewModel viewModel, RuntimeSettingsSection section)
     {
+        if (_activeOverlay is RuntimeSettingsView existingSettings)
+        {
+            existingSettings.SelectSection(section);
+            return;
+        }
+
         var settings = new RuntimeSettingsView() { DataContext = viewModel, };
         settings.SelectSection(section);
         settings.CloseRequested += (_, _) => _dialogs.DismissDialog();
@@ -538,6 +544,11 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         control.DetachedFromVisualTree -= OnOverlayDetached;
+        if (control is RuntimeSettingsView && DataContext is WorkspaceViewModel viewModel)
+        {
+            viewModel.CancelShortcutRecording();
+        }
+
         if (!ReferenceEquals(_activeOverlay, control))
         {
             return;
@@ -546,10 +557,16 @@ internal sealed partial class MainWindow : SukiWindow
         _activeOverlay = null;
     }
 
-    private void OnWindowKeyDown(object? sender, KeyEventArgs args)
+    private async void OnWindowKeyDown(object? sender, KeyEventArgs args)
     {
-        if (DataContext is not WorkspaceViewModel viewModel || viewModel.IsRecordingShortcut)
+        if (DataContext is not WorkspaceViewModel viewModel)
         {
+            return;
+        }
+
+        if (viewModel.IsRecordingShortcut)
+        {
+            await RuntimeSettingsView.HandleShortcutRecordingKeyDownAsync(args, viewModel).ConfigureAwait(true);
             return;
         }
 

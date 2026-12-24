@@ -41,6 +41,8 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
 
     private string? _readyVersion;
 
+    private IReadOnlyList<GitHubReleaseAssetRecord>? _availableAssets;
+
     private bool _restartToUpdate;
 
     private DateTimeOffset? _lastCheckedAt;
@@ -129,6 +131,50 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
         try
         {
             return await CheckForUpdatesCoreAsync(userInitiated, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+    }
+
+    public async Task<ApplicationUpdateState> DownloadAvailableUpdateAsync(CancellationToken cancellationToken)
+    {
+        await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_readyVersion is not null && State.Stage == ApplicationUpdateStage.Ready)
+            {
+                return State;
+            }
+
+            if (!_updater.CanSelfUpdate)
+            {
+                return State;
+            }
+
+            if (State.AvailableRelease is { } release && _availableAssets is { Count: > 0, } assets)
+            {
+                return await DownloadAndStageAsync(
+                    release,
+                    assets,
+                    _lastCheckedAt ?? _time.GetUtcNow(),
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            var checkedState = await CheckForUpdatesCoreAsync(true, cancellationToken).ConfigureAwait(false);
+            if (checkedState.Stage == ApplicationUpdateStage.Available
+                && checkedState.AvailableRelease is { } refreshedRelease
+                && _availableAssets is { Count: > 0, } refreshedAssets)
+            {
+                return await DownloadAndStageAsync(
+                    refreshedRelease,
+                    refreshedAssets,
+                    _lastCheckedAt ?? _time.GetUtcNow(),
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            return checkedState;
         }
         finally
         {
@@ -350,6 +396,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
 
             if (string.Equals(_readyVersion, available.Version, StringComparison.Ordinal))
             {
+                _availableAssets = selection.Assets;
                 return Publish(State with
                 {
                     Stage = ApplicationUpdateStage.Ready,
@@ -359,20 +406,16 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
                 });
             }
 
-            if (!_updater.CanSelfUpdate || !State.Preference.CheckForUpdates)
+            _availableAssets = selection.Assets;
+            return Publish(State with
             {
-                return Publish(State with
-                {
-                    Stage = ApplicationUpdateStage.Available,
-                    AvailableRelease = available,
-                    DownloadProgressPercent = 0,
-                    StatusMessage = _updater.ManualUpdateReason ?? selection.Summary,
-                    FailureMessage = null,
-                    LastCheckedAt = now,
-                });
-            }
-
-            return await DownloadAndStageAsync(available, selection.Assets, now, cancellationToken).ConfigureAwait(false);
+                Stage = ApplicationUpdateStage.Available,
+                AvailableRelease = available,
+                DownloadProgressPercent = 0,
+                StatusMessage = _updater.CanSelfUpdate ? selection.Summary : (_updater.ManualUpdateReason ?? selection.Summary),
+                FailureMessage = null,
+                LastCheckedAt = now,
+            });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -484,6 +527,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
         }
 
         _readyVersion = null;
+        _availableAssets = null;
         _restartToUpdate = false;
         await _updater.DiscardAsync(CancellationToken.None).ConfigureAwait(false);
     }

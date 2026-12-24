@@ -334,6 +334,43 @@ internal sealed class WorkspaceNavigationTests
     }
 
     [Test]
+    public async Task HistoryDoesNotRecordAutomaticRedirectsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                var group = model.Groups.Single();
+                var project = group.AllProjects.Single();
+                model.SelectGroupCommand.Execute(group);
+                model.SelectedProjectTab = 2;
+
+                // Selecting a project without a verified connection redirects SelectedProjectTab to 3;
+                // Back should still return directly to the group at tab 2 without an extra intermediate step.
+                model.SelectEntryCommand.Execute(project);
+                await Assert.That(model.SelectedEntry).IsSameReferenceAs(project);
+
+                await model.NavigateBackCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.SelectedEntry).IsNull();
+                await Assert.That(model.SelectedGroup).IsSameReferenceAs(group);
+                await Assert.That(model.SelectedProjectTab).IsEqualTo(2);
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task CatalogMergeRetainsExistingGroupRowsAndFilteredProjectionAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
