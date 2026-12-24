@@ -554,8 +554,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
             .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
         var tasks = projects.SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
-            new AggregateTaskItem(project.Path, task, new(project.Root.Path, project.Registration.ProjectStateId,
-                project.Registration.Identity, task.Id), new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task.Id))))).ToArray();
+            new AggregateTaskItem(project.Path, project.Entry.DisplayName, project.Registration.LastKnownFullName ?? project.Path,
+                task, new(project.Root.Path, project.Registration.ProjectStateId, project.Registration.Identity, task.Id),
+                new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task.Id))))).ToArray();
         var reviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Select(review =>
             new AggregateReviewItem(project.Path, review, new AsyncRelayCommand(() => OpenScopeReviewAsync(project, review.Id)))))
             .ToArray();
@@ -564,6 +565,11 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ApplyAggregateProjection(AggregateProjection projection)
     {
+        static (string Path, string Name, string FullName, PreparedTask Task) TaskDisplay(AggregateTaskItem item)
+        {
+            return (item.ProjectPath, item.ProjectName, item.FullName, item.Task);
+        }
+
         var previousOwners = _issueOwners;
         var sameProjects = _scopeProjects.Length == projection.Projects.Length && _scopeProjects.Zip(projection.Projects)
             .All(pair => SameOwner(pair.First, pair.Second) && pair.First.Path == pair.Second.Path);
@@ -595,8 +601,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         ApplyIssueOptions(projection.Options);
 
-        if (!sameProjects || !AggregateTasks.Select(item => (item.ProjectPath, item.Task))
-                .SequenceEqual(projection.Tasks.Select(item => (item.ProjectPath, item.Task))))
+        if (!sameProjects || !AggregateTasks.Select(TaskDisplay).SequenceEqual(projection.Tasks.Select(TaskDisplay)))
         {
             AggregateTasks = projection.Tasks;
         }

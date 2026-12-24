@@ -18,8 +18,9 @@ internal sealed class TaskDownstreamCountConverter : IMultiValueConverter
 {
     public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
-        return values is [WorkspaceBrowserViewModel browser, { } row, IReadOnlyDictionary<TaskSelectionKey, int> counts]
+        var count = values is [WorkspaceBrowserViewModel browser, { } row, IReadOnlyDictionary<TaskSelectionKey, int> counts]
             && browser.SelectionKey(row) is { } key
             ? counts.GetValueOrDefault(key) : 0;
+        return count.ToString(culture);
     }
 }

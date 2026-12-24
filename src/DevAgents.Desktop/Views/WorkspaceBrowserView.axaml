@@ -478,7 +478,6 @@
                             </StackPanel>
                             <TextBlock Grid.Column="1" Text="{Binding PreparationSelectionText}" Classes="muted" VerticalAlignment="Center" />
                             <controls:ChoiceSplitButton Grid.Column="2" x:Name="PrepareMenuButton" Classes="primary" IsEnabled="{Binding CanPrepareIssues}"
-                                                        Background="{DynamicResource PrototypePrimaryActionBrush}" Foreground="{DynamicResource PrototypeActionForegroundBrush}"
                                                         Choices="{Binding PreparationChoices}" SelectedValue="{Binding QueuePreparedTasks, Mode=TwoWay}"
                                                         Command="{Binding PrepareCurrentActionCommand}" />
                         </Grid>
@@ -603,8 +602,8 @@
                                                                     Foreground="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"
                                                                     ToolTip.Tip="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Tooltip}"
                                                                     Width="18" Height="18" VerticalAlignment="Center" />
-                                                <views:TaskListRow Grid.Column="1" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}" Task="{Binding Task}" ProjectPath="{Binding ProjectPath}" OpenCommand="{Binding Open}"
-                                                    BranchCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).FilterTaskBranchCommand}" />
+                                                <views:TaskListRow Grid.Column="1" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}"
+                                                    Task="{Binding Task}" Project="{Binding .}" OpenCommand="{Binding Open}" />
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -628,8 +627,7 @@
                                                                 Foreground="{DynamicResource PrototypeWarningTextBrush}" ToolTip.Tip="{Binding Blocker}" />
                                             </StackPanel>
                                             <views:TaskListRow Grid.Column="1" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}" Task="{Binding Task}"
-                                                OpenCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskDetailCommand}"
-                                                BranchCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).FilterTaskBranchCommand}" />
+                                                OpenCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskDetailCommand}" />
                                         </Grid>
                                     </Border>
                                 </DataTemplate>

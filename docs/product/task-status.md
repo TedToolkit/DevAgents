@@ -14,4 +14,4 @@ Use **Backlog** when a Task is worth keeping and you have yet to decide when to 
 
 The Task control applies to the selected Task. Simply leaving its page or closing the app preserves its current status. For admitted Tasks, Start validates the current target and source context both when it queues a Task and when it resumes one. A failed readiness check leaves the request unqueued or paused and shows the reason. Queue admission alone does not establish live agent activity, and a historical attempt cannot establish that a Task is currently running.
 
-In the desktop app, open the Tasks count at the bottom left and expand **Task status guide** for a quick reference. The local sample Prepare mode saves drafts and status changes and simulates queue admission for UI review. It does not dispatch an agent.
+The Tasks count at the bottom left opens the status totals for the current scope. The local sample Prepare mode saves drafts and status changes and simulates queue admission for UI review. It does not dispatch an agent.

@@ -11,6 +11,7 @@ using Avalonia;
 using Avalonia.Controls;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
@@ -20,14 +21,11 @@ internal sealed partial class TaskListRow : UserControl
     public static readonly StyledProperty<PreparedTask?> TaskProperty =
         AvaloniaProperty.Register<TaskListRow, PreparedTask?>(nameof(Task));
 
-    public static readonly StyledProperty<string?> ProjectPathProperty =
-        AvaloniaProperty.Register<TaskListRow, string?>(nameof(ProjectPath));
+    public static readonly StyledProperty<AggregateTaskItem?> ProjectProperty =
+        AvaloniaProperty.Register<TaskListRow, AggregateTaskItem?>(nameof(Project));
 
     public static readonly StyledProperty<ICommand?> OpenCommandProperty =
         AvaloniaProperty.Register<TaskListRow, ICommand?>(nameof(OpenCommand));
-
-    public static readonly StyledProperty<ICommand?> BranchCommandProperty =
-        AvaloniaProperty.Register<TaskListRow, ICommand?>(nameof(BranchCommand));
 
     public static readonly StyledProperty<WorkspaceBrowserViewModel?> BrowserProperty =
         AvaloniaProperty.Register<TaskListRow, WorkspaceBrowserViewModel?>(nameof(Browser));
@@ -63,16 +61,16 @@ internal sealed partial class TaskListRow : UserControl
         }
     }
 
-    public string? ProjectPath
+    public AggregateTaskItem? Project
     {
         get
         {
-            return GetValue(ProjectPathProperty);
+            return GetValue(ProjectProperty);
         }
 
         set
         {
-            SetValue(ProjectPathProperty, value);
+            SetValue(ProjectProperty, value);
         }
     }
 
@@ -86,19 +84,6 @@ internal sealed partial class TaskListRow : UserControl
         set
         {
             SetValue(OpenCommandProperty, value);
-        }
-    }
-
-    public ICommand? BranchCommand
-    {
-        get
-        {
-            return GetValue(BranchCommandProperty);
-        }
-
-        set
-        {
-            SetValue(BranchCommandProperty, value);
         }
     }
 }

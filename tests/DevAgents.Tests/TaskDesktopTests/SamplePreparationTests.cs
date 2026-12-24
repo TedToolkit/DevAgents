@@ -65,7 +65,8 @@ internal sealed class SamplePreparationTests
 
                 await Assert.That(model.ProjectTasks.Count is 2 or 3).IsTrue();
                 var first = model.ProjectTasks[0];
-                await Assert.That(model.TaskDownstreamCounts[model.SelectionKey(first)!]).IsEqualTo(1);
+                var firstKey = model.SelectionKey(first)!;
+                await Assert.That(model.TaskDownstreamCounts[firstKey]).IsEqualTo(1);
                 await Assert.That(first.Task.DisplayReference).IsEqualTo("&1");
                 var managed = new ManagedIssueService(fixture.Service, new ManagedProjectStore(), store,
                     runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
@@ -94,6 +95,9 @@ internal sealed class SamplePreparationTests
                     .IsEqualTo(model.ProjectTasks.Count);
                 var rowTitle = list.GetVisualDescendants().OfType<MarkdownTitle>().First(item => item.Name == "TaskListTitle");
                 await Assert.That(rowTitle.FontWeight).IsEqualTo(FontWeight.Bold);
+                var counts = list.GetVisualDescendants().OfType<TextBlock>().Where(item => item.Name == "TaskDownstreamNumber");
+                await Assert.That(counts.Single(item => ReferenceEquals(item.DataContext, first)).Text).IsEqualTo("1");
+                await Assert.That(counts.Single(item => ReferenceEquals(item.DataContext, model.ProjectTasks[1])).Text).IsEqualTo("0");
                 var rowBranch = list.GetVisualDescendants().OfType<Button>().First(item => item.Name == "TaskRowBranchButton");
                 rowBranch.Command!.Execute(rowBranch.CommandParameter);
                 await Assert.That(model.TaskBranchFilter).IsEqualTo("preview-missing");
@@ -117,6 +121,10 @@ internal sealed class SamplePreparationTests
                 var node = browser.GetVisualDescendants().OfType<Button>()
                     .First(button => button.DataContext is TaskGraphNode { Open: not null, });
                 await Assert.That(node.Bounds.Width).IsGreaterThan(0);
+                var canvasTitle = node.GetVisualDescendants().OfType<TextBlock>().Single();
+                await Assert.That(canvasTitle.TextTrimming).IsEqualTo(TextTrimming.CharacterEllipsis);
+                await Assert.That(canvasTitle.TextWrapping).IsEqualTo(TextWrapping.NoWrap);
+                await Assert.That(canvasTitle.MaxLines).IsEqualTo(1);
                 node.Command!.Execute(null);
                 await Assert.That(model.IsTaskDetailOpen).IsTrue();
                 model.CloseTaskDetailCommand.Execute(null);
@@ -246,6 +254,18 @@ internal sealed class SamplePreparationTests
                     .All(item => item.Status is PreparedTaskStatus.Ready or PreparedTaskStatus.Blocked)).IsTrue();
                 await Assert.That(after.Tasks.Any(item => again.Single().TaskIds.Contains(item.Task.Id)
                     && TaskStatusPresentation.Resolve(item) == TaskDisplayStatus.NeedsInput)).IsTrue();
+                model.SelectGroupCommand.Execute(model.Groups.Single());
+                model.SelectedProjectTab = 1;
+                model.AggregateTasks = [new("repo", "repo", "owner/repo", first.Task, firstKey, title.Command!),];
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var projectLabel = browser.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Name == "TaskProjectLabel"
+                    && item.IsEffectivelyVisible);
+                await Assert.That(projectLabel.Text).IsEqualTo("repo");
+                var projectButton = projectLabel.GetVisualAncestors().OfType<Button>().First();
+                await Assert.That(ToolTip.GetTip(projectButton)).IsEqualTo("owner/repo");
+                projectButton.Command!.Execute(projectButton.CommandParameter);
+                await Assert.That(model.TaskProjectFilter).IsEqualTo("repo");
                 await Assert.That(runtimeFixture.RunCalls).IsEqualTo(0);
                 return true;
             }

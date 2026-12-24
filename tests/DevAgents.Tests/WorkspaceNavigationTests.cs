@@ -1095,6 +1095,7 @@ internal sealed class WorkspaceNavigationTests
             var browser = new WorkspaceBrowserViewModel(fixture.Service);
             var command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => { });
             var tasks = Enumerable.Range(1, 300).Select(id => new AggregateTaskItem($"group/project-{id}",
+                $"project-{id}", $"owner/group/project-{id}",
                 new(id, [new(1, "development", $"Task-{id}", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),],
                     null), new(fixture.Root, Guid.NewGuid(), new(RepositoryPlatform.GitHub, new("https://api.github.com"), id), id),
                 command)).ToArray();

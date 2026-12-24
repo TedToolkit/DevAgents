@@ -42,9 +42,16 @@
                                         BorderBrush="{DynamicResource PrototypeOutlineBrush}" BorderThickness="1" CornerRadius="7" Padding="8,6">
                                     <Grid RowDefinitions="*,Auto" RowSpacing="3">
                                         <Button Command="{Binding Open}" Classes="issueTitle" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                                ToolTip.Tip="{Binding Context}">
+                                                AutomationProperties.Name="{Binding Title}">
+                                            <ToolTip.Tip>
+                                                <StackPanel MaxWidth="380" Spacing="3">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Context}" Classes="muted" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </ToolTip.Tip>
                                             <TextBlock Text="{Binding Title}" FontWeight="Bold" FontFamily="{x:Static media:FontFamily.Default}"
-                                                       FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                       FontSize="14" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" />
                                         </Button>
                                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="7">
                                             <StackPanel VerticalAlignment="Center" Spacing="2">

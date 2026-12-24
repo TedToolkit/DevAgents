@@ -11,4 +11,5 @@ using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed record AggregateTaskItem(string ProjectPath, PreparedTask Task, TaskSelectionKey Selection, ICommand Open);
+internal sealed record AggregateTaskItem(string ProjectPath, string ProjectName, string FullName, PreparedTask Task,
+    TaskSelectionKey Selection, ICommand Open);

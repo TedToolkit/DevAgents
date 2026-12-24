@@ -8,8 +8,6 @@
 using System.Windows.Input;
 
 using Avalonia;
-using Avalonia.Media;
-using Avalonia.Media.TextFormatting;
 
 namespace DevAgents.Desktop.Models;
 
@@ -18,7 +16,7 @@ internal sealed record TaskDependencyGraph(IReadOnlyList<TaskGraphNode> Nodes, I
 {
     internal const double NODE_WIDTH = 292;
 
-    private const double MIN_NODE_HEIGHT = 84;
+    private const double NODE_HEIGHT = 80;
 
     private const double COLUMN_GAP = 56;
 
@@ -67,13 +65,9 @@ internal sealed record TaskDependencyGraph(IReadOnlyList<TaskGraphNode> Nodes, I
             var level = levels[key];
             var y = nextRows.GetValueOrDefault(level, PADDING);
             var entry = entries[key];
-            var typeface = new Typeface(FontFamily.Default, weight: FontWeight.Bold);
-            using var title = new TextLayout(entry.Title, typeface, 14, Brushes.Transparent,
-                textWrapping: TextWrapping.Wrap, maxWidth: NODE_WIDTH - 18);
-            var nodeHeight = Math.Max(MIN_NODE_HEIGHT, Math.Ceiling(title.Height) + 58);
             nodes.Add(key, new(entry.Reference, entry.Title, entry.Context, entry.Status,
-                PADDING + (level * (NODE_WIDTH + COLUMN_GAP)), y, nodeHeight, entry.Open, entry.Row));
-            nextRows[level] = y + nodeHeight + ROW_GAP;
+                PADDING + (level * (NODE_WIDTH + COLUMN_GAP)), y, NODE_HEIGHT, entry.Open, entry.Row));
+            nextRows[level] = y + NODE_HEIGHT + ROW_GAP;
         }
 
         var edges = prerequisites.SelectMany(pair => pair.Value.Select(source =>

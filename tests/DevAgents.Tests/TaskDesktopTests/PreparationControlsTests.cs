@@ -21,6 +21,7 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Tasks;
@@ -94,10 +95,18 @@ internal sealed class PreparationControlsTests
                 await Assert.That(prepareButton.Background is ISolidColorBrush brush && brush.Color.B > brush.Color.G
                     && brush.Color.B > brush.Color.R).IsTrue();
                 window.UpdateLayout();
+                var halves = prepareButton.GetVisualDescendants().OfType<Button>().ToArray();
+                await Assert.That(halves.Length).IsEqualTo(2);
+                await Assert.That(halves.All(part => Equals(part.Background, prepareButton.Background))).IsTrue();
+
                 var hoverPoint = prepareButton.TranslatePoint(new Point(12, prepareButton.Bounds.Height / 2), window)!.Value;
                 window.MouseMove(hoverPoint);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(prepareButton.IsPointerOver).IsTrue();
+                await Assert.That(prepareButton.Opacity).IsEqualTo(1d);
+                await Assert.That(prepareButton.Effect).IsNotNull();
+                await Assert.That(halves.All(part => Equals(part.Background, prepareButton.Background))).IsTrue();
+
                 var prepareLabel = prepareButton.GetVisualDescendants().OfType<TextBlock>()
                     .First(item => item.Text == Localization.Tasks.PrepareOnly);
                 await Assert.That(prepareLabel.Foreground is ISolidColorBrush { Color: var color, } && color.R > 230
@@ -185,6 +194,9 @@ internal sealed class PreparationControlsTests
                 await Assert.That(model.TaskDetailAcceptance.Select(item => item.Criterion.Outcome)).Contains("Observable result");
                 model.ViewTaskDefinitionCommand.Execute(model.SelectedTask.Task.Revisions[0]);
                 await Assert.That(model.IsViewingHistoricalDefinition).IsTrue();
+                Dispatcher.UIThread.RunJobs();
+                var inputs = detailPage.GetVisualDescendants().OfType<TextBox>().Where(box => box.IsEffectivelyVisible);
+                await Assert.That(inputs.All(box => box.IsReadOnly)).IsTrue();
                 model.ViewTaskDefinitionCommand.Execute(model.SelectedTask.Task.Current);
                 await Assert.That(model.IsViewingHistoricalDefinition).IsFalse();
                 var detailTabs = detailPage.FindControl<TabControl>("TaskDetailTabs")!;
@@ -193,6 +205,12 @@ internal sealed class PreparationControlsTests
                 await Assert.That(model.TaskDetailTab).IsEqualTo(0);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
+                detailTabs.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var points = inputs.Where(box => box.DataContext is TaskBulletEditor).ToArray();
+                await Assert.That(points.Length).IsEqualTo(model.DefinitionEditor!.Scope.Count + model.DefinitionEditor.Constraints.Count);
+                await Assert.That(points.All(point => !point.IsReadOnly)).IsTrue();
                 detailTabs.SelectedIndex = 2;
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();

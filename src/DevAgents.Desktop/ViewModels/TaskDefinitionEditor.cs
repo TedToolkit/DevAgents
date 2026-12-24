@@ -130,20 +130,19 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     }
 
     [RelayCommand]
-    private void RemoveScope(TaskBulletEditor item)
-    {
-        Scope.Remove(item);
-    }
-
-    [RelayCommand]
     private void AddConstraint()
     {
         Constraints.Add(new(""));
     }
 
     [RelayCommand]
-    private void RemoveConstraint(TaskBulletEditor item)
+    private void RemoveItem(TaskBulletEditor item)
     {
+        if (Scope.Remove(item))
+        {
+            return;
+        }
+
         Constraints.Remove(item);
     }
 

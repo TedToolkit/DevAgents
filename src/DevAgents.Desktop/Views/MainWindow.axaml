@@ -402,9 +402,6 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <Expander Header="{DynamicResource Loc.Tasks.StatusGuide}" HorizontalAlignment="Stretch">
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.StatusGuideDescription}" TextWrapping="Wrap" />
-                                </Expander>
                             </StackPanel>
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
