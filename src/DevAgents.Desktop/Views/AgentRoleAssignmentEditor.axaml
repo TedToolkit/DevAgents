@@ -20,6 +20,11 @@
                                             IsVisible="{Binding IsExhausted}"
                                             ToolTip.Tip="{DynamicResource Loc.Tasks.AgentQuotaExhausted}"
                                             VerticalAlignment="Center" />
+                        <icons:MaterialIcon Grid.Column="2" Kind="AlertOutline" Width="14" Height="14"
+                                            Foreground="{DynamicResource StatusWarningBrush}"
+                                            IsVisible="{Binding IsUnavailable}"
+                                            ToolTip.Tip="{DynamicResource Loc.Agents.UnavailableSelectionWarning}"
+                                            VerticalAlignment="Center" />
                     </Grid>
                 </DataTemplate>
             </ComboBox.ItemTemplate>
@@ -32,5 +37,14 @@
                       IsVisible="{Binding HasEffortOptions}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
                       ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentEffortLabel}" />
         </Grid>
+        <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasUnavailableSelection}">
+            <icons:MaterialIcon Kind="AlertCircleOutline" Width="13" Height="13"
+                                Foreground="{DynamicResource StatusWarningBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+            <TextBlock x:Name="UnavailableSelectionWarningText"
+                       Text="{Binding UnavailableSelectionDiagnostic}"
+                       Foreground="{DynamicResource StatusWarningBrush}"
+                       FontSize="11"
+                       TextWrapping="Wrap" />
+        </StackPanel>
     </StackPanel>
 </UserControl>

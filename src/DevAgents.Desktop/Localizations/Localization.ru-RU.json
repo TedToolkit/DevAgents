@@ -245,7 +245,10 @@
     "LimitReached": "Лимит исчерпан",
     "UsingCredits": "Используются кредиты",
     "AgentExecutionTimeout": "Тайм-аут выполнения агента (мин)",
-    "AgentExecutionTimeoutDescription": "Максимальное время выполнения агента в минутах до тайм-аута."
+    "AgentExecutionTimeoutDescription": "Максимальное время выполнения агента в минутах до тайм-аута.",
+    "AllowCreditsOverage": "Разрешить перерасход за счёт Credits",
+    "AllowCreditsOverageDescription": "Продолжать выполнение с использованием доступных Credits аккаунта, когда включённая квота подписки исчерпана.",
+    "UnavailableSelectionWarning": "Сохранённый выбор недоступен в текущем каталоге среды выполнения. Выберите доступный вариант."
   },
   "EngineeringTools": {
     "Tab": "Инструменты разработки",

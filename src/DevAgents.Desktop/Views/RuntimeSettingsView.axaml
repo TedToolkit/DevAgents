@@ -521,6 +521,17 @@
                                 </views:SettingRow.Editor>
                             </views:SettingRow>
 
+                            <views:SettingRow Label="{DynamicResource Loc.Agents.AllowCreditsOverage}"
+                                              Description="{DynamicResource Loc.Agents.AllowCreditsOverageDescription}"
+                                              EditorWidth="NaN">
+                                <views:SettingRow.Editor>
+                                    <ToggleSwitch x:Name="AllowCreditsOverageSwitch"
+                                                  IsChecked="{Binding AllowCreditsOverage}"
+                                                  IsEnabled="{Binding !IsRuntimeBusy}"
+                                                  AutomationProperties.Name="{DynamicResource Loc.Agents.AllowCreditsOverage}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+
                             <views:SettingRow Label="{DynamicResource Loc.Agents.UsageRefreshInterval}"
                                               Description="{DynamicResource Loc.Agents.UsageRefreshIntervalDescription}">
                                 <views:SettingRow.Editor>

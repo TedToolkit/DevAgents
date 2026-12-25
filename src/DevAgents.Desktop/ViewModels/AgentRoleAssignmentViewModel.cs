@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -68,12 +69,19 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasEffortOptions { get; set; }
 
+    [ObservableProperty]
+    public partial bool HasUnavailableSelection { get; set; }
+
+    [ObservableProperty]
+    public partial string? UnavailableSelectionDiagnostic { get; set; }
+
     public void Load(
         IReadOnlyList<RuntimeSnapshot> snapshots,
         AgentRoleAssignment? currentOverride,
         AgentRoleAssignment? parentEffective,
         bool canInherit,
-        bool isControlEnabled)
+        bool isControlEnabled,
+        bool allowCreditsOverage = false)
     {
         _applying = true;
         try
@@ -83,8 +91,9 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             CanInherit = canInherit;
             IsControlEnabled = isControlEnabled;
             IsInherited = canInherit && currentOverride is null;
-            RebuildProfiles();
+            RebuildProfiles(allowCreditsOverage);
             ApplyAssignment(IsInherited ? parentEffective : currentOverride);
+            UpdateUnavailableSelectionState();
             OnPropertyChanged(nameof(CanEdit));
         }
         finally
@@ -133,6 +142,7 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
                 ApplyAssignment(_parentEffective);
             }
 
+            UpdateUnavailableSelectionState();
             OnPropertyChanged(nameof(CanEdit));
         }
         finally
@@ -154,6 +164,7 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         try
         {
             RebuildModels(null, null);
+            UpdateUnavailableSelectionState();
         }
         finally
         {
@@ -174,6 +185,7 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         try
         {
             RebuildEfforts(null);
+            UpdateUnavailableSelectionState();
         }
         finally
         {
@@ -190,18 +202,30 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             return;
         }
 
+        _applying = true;
+        try
+        {
+            UpdateUnavailableSelectionState();
+        }
+        finally
+        {
+            _applying = false;
+        }
+
         _onChanged();
     }
 
-    private void RebuildProfiles()
+    private void RebuildProfiles(bool allowCreditsOverage)
     {
         ProfileOptions.Clear();
         foreach (var snapshot in _snapshots.Where(item => item.IsRegistered || item.Connection == RuntimeConnection.Connected))
         {
             var label = string.IsNullOrWhiteSpace(snapshot.AccountName)
-                ? snapshot.Runtime.ToString()
-                : $"{snapshot.Runtime} · {snapshot.AccountName}";
-            ProfileOptions.Add(new(snapshot.ProfileId, snapshot.Runtime, label, snapshot.Usage.OrdinaryUsageAllowed is false));
+                ? RuntimeUsagePresenter.FormatRuntimeName(snapshot.Runtime)
+                : $"{RuntimeUsagePresenter.FormatRuntimeName(snapshot.Runtime)} · {snapshot.AccountName}";
+            var isExhausted = snapshot.Usage.OrdinaryUsageAllowed is false
+                && !(allowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, });
+            ProfileOptions.Add(new(snapshot.ProfileId, snapshot.Runtime, label, isExhausted));
         }
     }
 
@@ -219,6 +243,21 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
                     profileIndex = i;
                     break;
                 }
+            }
+
+            if (profileIndex < 0 && (assignment.ProfileId is not null || assignment.Runtime is not null))
+            {
+                var runtimeName = assignment.Runtime is { } runtime
+                    ? RuntimeUsagePresenter.FormatRuntimeName(runtime)
+                    : Localization.Common.Unavailable;
+                var label = Localization.Agents.OptionUnavailable(runtimeName);
+                ProfileOptions.Add(new(
+                    assignment.ProfileId,
+                    assignment.Runtime ?? RuntimeKind.Codex,
+                    label,
+                    IsExhausted: false,
+                    IsUnavailable: true));
+                profileIndex = ProfileOptions.Count - 1;
             }
         }
 
@@ -238,7 +277,7 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         var profile = SelectedProfileIndex >= 0 && SelectedProfileIndex < ProfileOptions.Count
             ? ProfileOptions[SelectedProfileIndex]
             : null;
-        var snapshot = ResolveSnapshotForChoice(profile);
+        var snapshot = profile?.IsUnavailable is true ? null : ResolveSnapshotForChoice(profile);
         if (snapshot is not null)
         {
             foreach (var model in snapshot.Models)
@@ -257,6 +296,12 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
                     modelIndex = i;
                     break;
                 }
+            }
+
+            if (modelIndex < 0)
+            {
+                ModelOptions.Add(new(desiredModelId, Localization.Agents.OptionUnavailable(desiredModelId), IsUnavailable: true));
+                modelIndex = ModelOptions.Count - 1;
             }
         }
 
@@ -291,11 +336,11 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         var profile = SelectedProfileIndex >= 0 && SelectedProfileIndex < ProfileOptions.Count
             ? ProfileOptions[SelectedProfileIndex]
             : null;
-        var snapshot = ResolveSnapshotForChoice(profile);
-        var modelId = SelectedModelIndex >= 0 && SelectedModelIndex < ModelOptions.Count
-            ? ModelOptions[SelectedModelIndex].ModelId
+        var snapshot = profile?.IsUnavailable is true ? null : ResolveSnapshotForChoice(profile);
+        var modelChoice = SelectedModelIndex >= 0 && SelectedModelIndex < ModelOptions.Count
+            ? ModelOptions[SelectedModelIndex]
             : null;
-        var model = ResolveModelForSnapshot(snapshot, modelId);
+        var model = modelChoice?.IsUnavailable is true ? null : ResolveModelForSnapshot(snapshot, modelChoice?.ModelId);
 
         if (model is { ReasoningEfforts.Count: > 0, })
         {
@@ -303,21 +348,30 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             {
                 EffortOptions.Add(new(effort, effort));
             }
+        }
 
-            HasEffortOptions = true;
-            var effortIndex = -1;
-            if (!string.IsNullOrWhiteSpace(desiredEffort))
+        var effortIndex = -1;
+        if (!string.IsNullOrWhiteSpace(desiredEffort))
+        {
+            for (var i = 0; i < EffortOptions.Count; i++)
             {
-                for (var i = 0; i < EffortOptions.Count; i++)
+                if (string.Equals(EffortOptions[i].Effort, desiredEffort, StringComparison.Ordinal))
                 {
-                    if (string.Equals(EffortOptions[i].Effort, desiredEffort, StringComparison.Ordinal))
-                    {
-                        effortIndex = i;
-                        break;
-                    }
+                    effortIndex = i;
+                    break;
                 }
             }
 
+            if (effortIndex < 0)
+            {
+                EffortOptions.Add(new(desiredEffort, Localization.Agents.OptionUnavailable(desiredEffort), IsUnavailable: true));
+                effortIndex = EffortOptions.Count - 1;
+            }
+        }
+
+        if (EffortOptions.Count > 0)
+        {
+            HasEffortOptions = true;
             if (effortIndex < 0)
             {
                 for (var i = 0; i < EffortOptions.Count; i++)
@@ -330,7 +384,7 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
                 }
             }
 
-            if (effortIndex < 0 && EffortOptions.Count > 0)
+            if (effortIndex < 0)
             {
                 effortIndex = 0;
             }
@@ -342,6 +396,20 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             HasEffortOptions = false;
             SelectedEffortIndex = -1;
         }
+    }
+
+    private void UpdateUnavailableSelectionState()
+    {
+        var profileUnavailable = SelectedProfileIndex >= 0 && SelectedProfileIndex < ProfileOptions.Count
+            && ProfileOptions[SelectedProfileIndex].IsUnavailable;
+        var modelUnavailable = SelectedModelIndex >= 0 && SelectedModelIndex < ModelOptions.Count
+            && ModelOptions[SelectedModelIndex].IsUnavailable;
+        var effortUnavailable = HasEffortOptions && SelectedEffortIndex >= 0 && SelectedEffortIndex < EffortOptions.Count
+            && EffortOptions[SelectedEffortIndex].IsUnavailable;
+        HasUnavailableSelection = profileUnavailable || modelUnavailable || effortUnavailable;
+        UnavailableSelectionDiagnostic = HasUnavailableSelection
+            ? Localization.Agents.UnavailableSelectionWarning
+            : null;
     }
 
     private RuntimeSnapshot? ResolveSnapshotForChoice(AgentProfileChoice? profile)
@@ -371,7 +439,7 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             : snapshot.Models.FirstOrDefault(item => item.IsDefault);
     }
 
-    internal sealed record AgentModelChoice(string? ModelId, string Label)
+    internal sealed record AgentModelChoice(string? ModelId, string Label, bool IsUnavailable = false)
     {
         public override string ToString()
         {
@@ -379,7 +447,7 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         }
     }
 
-    internal sealed record AgentEffortChoice(string? Effort, string Label)
+    internal sealed record AgentEffortChoice(string? Effort, string Label, bool IsUnavailable = false)
     {
         public override string ToString()
         {

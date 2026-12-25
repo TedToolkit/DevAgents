@@ -245,7 +245,10 @@
     "LimitReached": "Limite raggiunto",
     "UsingCredits": "Crediti attivi",
     "AgentExecutionTimeout": "Timeout esecuzione agente (minuti)",
-    "AgentExecutionTimeoutDescription": "Minuti massimi consentiti per l'esecuzione di un agente prima del timeout."
+    "AgentExecutionTimeoutDescription": "Minuti massimi consentiti per l'esecuzione di un agente prima del timeout.",
+    "AllowCreditsOverage": "Consenti consumo extra con Credits",
+    "AllowCreditsOverageDescription": "Continua l'esecuzione utilizzando i Credits disponibili dell'account quando la quota inclusa nell'abbonamento è esaurita.",
+    "UnavailableSelectionWarning": "La selezione salvata non è disponibile nel catalogo attuale del runtime. Scegli un'opzione disponibile."
   },
   "EngineeringTools": {
     "Tab": "Strumenti di ingegneria",

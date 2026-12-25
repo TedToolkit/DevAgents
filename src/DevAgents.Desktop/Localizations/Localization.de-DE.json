@@ -245,7 +245,10 @@
     "LimitReached": "Limit erreicht",
     "UsingCredits": "Credits aktiv",
     "AgentExecutionTimeout": "Agent-Ausführungszeitlimit (Minuten)",
-    "AgentExecutionTimeoutDescription": "Maximale Laufzeit eines Agent-Laufs in Minuten bis zum Zeitlimit."
+    "AgentExecutionTimeoutDescription": "Maximale Laufzeit eines Agent-Laufs in Minuten bis zum Zeitlimit.",
+    "AllowCreditsOverage": "Credits-Mehrverbrauch zulassen",
+    "AllowCreditsOverageDescription": "Bei erschöpftem Abonnementkontingent mit verfügbaren Konto-Credits weiter ausführen.",
+    "UnavailableSelectionWarning": "Die gespeicherte Auswahl ist im aktuellen Laufzeitkatalog nicht verfügbar. Wählen Sie eine verfügbare Option."
   },
   "EngineeringTools": {
     "Tab": "Entwicklungswerkzeuge",
