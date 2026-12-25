@@ -1,0 +1,232 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.ProjectSetupView"
+             x:DataType="vm:WorkspaceBrowserViewModel">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="18" Margin="0,12,8,16">
+            <StackPanel Spacing="6">
+                <TextBlock Text="{DynamicResource Loc.Setup.DefaultBranch}" Classes="section" />
+                <TextBlock Text="{DynamicResource Loc.Setup.DefaultBranchDescription}" Classes="muted" TextWrapping="Wrap" />
+                <WrapPanel ItemSpacing="8" VerticalAlignment="Center">
+                    <ComboBox x:Name="SetupBranchSelector"
+                              ItemsSource="{Binding SetupBranches}"
+                              SelectedItem="{Binding SelectedSetupBranchOption, Mode=TwoWay}"
+                              IsVisible="{Binding SelectedSetupBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                              MinWidth="180"
+                              MaxWidth="320"
+                              VerticalAlignment="Center">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ProjectSetupBranchOption">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DisplayLabel}" FontSize="13" FontWeight="SemiBold"
+                                               MaxWidth="260" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Panel IsVisible="{Binding SelectedSetupBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <Button x:Name="SetupDefaultBranchLink" Classes="breadcrumb issueMetadata link" Padding="6,3"
+                                Click="OpenDefaultBranch"
+                                ToolTip.Tip="{Binding SelectedSetupBranchUrl}"
+                                IsVisible="{Binding SelectedSetupBranchUrl, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding SelectedSetupBranch}" FontSize="13" FontWeight="SemiBold"
+                                           MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <StackPanel x:Name="SetupDefaultBranchStatic" Orientation="Horizontal" Spacing="5" Margin="4,2"
+                                    ToolTip.Tip="{Binding SelectedSetupBranch}" services:TrimmedTextTooltip.Enabled="True"
+                                    IsVisible="{Binding SelectedSetupBranchUrl, Converter={x:Static ObjectConverters.IsNull}}">
+                            <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding SelectedSetupBranch}" Classes="muted" FontSize="13" FontWeight="SemiBold"
+                                       MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Panel>
+                    <TextBlock x:Name="SetupRevisionTextBlock" Text="{Binding SetupRevisionText}" Classes="muted" VerticalAlignment="Center" />
+                    <Button x:Name="RefreshSetupButton" Classes="breadcrumb" Padding="4" Command="{Binding RefreshCommand}"
+                            ToolTip.Tip="{DynamicResource Loc.Setup.CheckTargetRevision}"
+                            AutomationProperties.Name="{DynamicResource Loc.Setup.CheckTargetRevision}">
+                        <icons:MaterialIcon Kind="Refresh" Width="15" Height="15" />
+                    </Button>
+                </WrapPanel>
+                <TextBlock x:Name="SetupBranchInheritanceHintTextBlock"
+                           Text="{Binding SetupBranchInheritanceHint}"
+                           Classes="muted"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding CanInheritSetup}" />
+                <StackPanel x:Name="SetupBranchDiagnosticPanel" Orientation="Horizontal" Spacing="6"
+                            IsVisible="{Binding SetupBranchDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <icons:MaterialIcon Kind="AlertCircleOutline" Width="15" Height="15"
+                                        Foreground="{DynamicResource StatusWarningBrush}" VerticalAlignment="Top" Margin="0,1,0,0" />
+                    <TextBlock x:Name="SetupBranchDiagnosticTextBlock" Text="{Binding SetupBranchDiagnostic}"
+                               Foreground="{DynamicResource StatusWarningBrush}" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Spacing="5">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <TextBlock Text="{DynamicResource Loc.Setup.VerificationScript}" Classes="section" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" Classes="metaBadge" Padding="8,2" VerticalAlignment="Center">
+                        <TextBlock x:Name="VerificationScriptStatusTextBlock" Text="{Binding VerificationScriptStatusText}" FontSize="11" FontWeight="SemiBold" />
+                    </Border>
+                    <Button x:Name="VerificationInheritanceButton" Grid.Column="2" Classes="breadcrumb"
+                            Width="30" Height="30" Padding="4" VerticalAlignment="Center"
+                            IsVisible="{Binding CanInheritSetup}"
+                            Command="{Binding ToggleVerificationInheritanceCommand}"
+                            AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.Inherited}">
+                        <ToolTip.Tip>
+                            <Panel>
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.Inherited}" IsVisible="{Binding IsVerificationInherited}" />
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.Custom}" IsVisible="{Binding !IsVerificationInherited}" />
+                            </Panel>
+                        </ToolTip.Tip>
+                        <Panel>
+                            <icons:MaterialIcon Kind="LinkVariant" Width="17" Height="17" Foreground="{DynamicResource LinkBrush}"
+                                                IsVisible="{Binding IsVerificationInherited}" />
+                            <icons:MaterialIcon Kind="LinkVariantOff" Width="17" Height="17" Foreground="{DynamicResource TextMutedBrush}"
+                                                IsVisible="{Binding !IsVerificationInherited}" />
+                        </Panel>
+                    </Button>
+                </Grid>
+                <TextBlock Text="{DynamicResource Loc.Setup.VerificationScriptDescription}" Classes="muted" TextWrapping="Wrap" />
+                <TextBox x:Name="VerificationScriptInput"
+                         Text="{Binding VerificationScriptPath, Mode=TwoWay}"
+                         IsEnabled="{Binding CanEditVerification}"
+                         PlaceholderText="{DynamicResource Loc.Setup.VerificationScriptPlaceholder}"
+                         FontFamily="Consolas,Menlo,monospace"
+                         LostFocus="CommitSetupOnLostFocus" />
+                <TextBox x:Name="VerificationPromptInput"
+                         Text="{Binding VerificationPrompt, Mode=TwoWay}"
+                         IsEnabled="{Binding CanEditVerification}"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         PlaceholderText="{DynamicResource Loc.Setup.VerificationPromptPlaceholder}"
+                         LostFocus="CommitSetupOnLostFocus" />
+            </StackPanel>
+
+            <StackPanel Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource Loc.Setup.RepositoryContext}" Classes="section" VerticalAlignment="Center" />
+                    <Button x:Name="RepositoryContextHelpButton"
+                            Classes="breadcrumb"
+                            Padding="3"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="{DynamicResource Loc.Setup.GitIgnoreSyntaxHelpTitle}"
+                            AutomationProperties.Name="{DynamicResource Loc.Setup.GitIgnoreSyntaxHelpTitle}">
+                        <Button.Flyout>
+                            <controls:WorkspaceFlyout Placement="BottomEdgeAlignedLeft" IsCompact="True">
+                                <ScrollViewer MaxHeight="320" MaxWidth="420" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <views:MarkdownDocumentView x:Name="GitIgnoreSyntaxHelpMarkdown"
+                                                                Markdown="{DynamicResource Loc.Setup.GitIgnoreSyntaxHelpMarkdown}"
+                                                                FontSize="12"
+                                                                IsVirtualizationEnabled="False" />
+                                </ScrollViewer>
+                            </controls:WorkspaceFlyout>
+                        </Button.Flyout>
+                        <icons:MaterialIcon Kind="HelpCircleOutline" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}" />
+                    </Button>
+                </StackPanel>
+
+                <TextBlock x:Name="SetupStatusTextBlock" Text="{Binding SetupStatusMessage}"
+                           Foreground="{DynamicResource StatusWarningBrush}" TextWrapping="Wrap"
+                           IsVisible="{Binding SetupStatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                <ItemsControl ItemsSource="{Binding SetupCategories}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ProjectSetupCategoryViewModel">
+                            <StackPanel Spacing="5" Margin="0,0,0,14">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Classes="breadcrumb issueMetadata" Padding="6,2"
+                                            IsVisible="{Binding HasMatches}"
+                                            ToolTip.Tip="{Binding MatchSummary}">
+                                        <Button.Flyout>
+                                            <controls:WorkspaceFlyout Placement="BottomEdgeAlignedRight" IsCompact="True">
+                                                <ScrollViewer MaxHeight="280" MaxWidth="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                                    <ItemsControl ItemsSource="{Binding Matches}" Margin="2">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="dto:ProjectContextMatch">
+                                                                <StackPanel Spacing="1" Margin="0,3" ToolTip.Tip="{Binding Title}">
+                                                                    <TextBlock Text="{Binding Path}" FontFamily="Consolas,Menlo,monospace" FontSize="12" TextWrapping="Wrap" />
+                                                                    <TextBlock Text="{Binding Title}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis"
+                                                                               IsVisible="{Binding Title, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </controls:WorkspaceFlyout>
+                                        </Button.Flyout>
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <icons:MaterialIcon Kind="FileDocumentMultipleOutline" Width="13" Height="13" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding MatchCountText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Grid.Column="2" Classes="breadcrumb"
+                                            Width="30" Height="30" Padding="4" VerticalAlignment="Center"
+                                            IsVisible="{Binding CanInherit}"
+                                            Command="{Binding ToggleInheritanceCommand}"
+                                            AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.Inherited}">
+                                        <ToolTip.Tip>
+                                            <Panel>
+                                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.Inherited}" IsVisible="{Binding IsInherited}" />
+                                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.Custom}" IsVisible="{Binding !IsInherited}" />
+                                            </Panel>
+                                        </ToolTip.Tip>
+                                        <Panel>
+                                            <icons:MaterialIcon Kind="LinkVariant" Width="17" Height="17" Foreground="{DynamicResource LinkBrush}"
+                                                                IsVisible="{Binding IsInherited}" />
+                                            <icons:MaterialIcon Kind="LinkVariantOff" Width="17" Height="17" Foreground="{DynamicResource TextMutedBrush}"
+                                                                IsVisible="{Binding !IsInherited}" />
+                                        </Panel>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                                <TextBox Text="{Binding PatternsText, Mode=TwoWay}"
+                                         IsEnabled="{Binding CanEdit}"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         PlaceholderText="{Binding Placeholder}"
+                                         FontFamily="Consolas,Menlo,monospace"
+                                         LostFocus="CommitSetupOnLostFocus" />
+                                <TextBox Text="{Binding PromptText, Mode=TwoWay}"
+                                         IsEnabled="{Binding CanEdit}"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         PlaceholderText="{DynamicResource Loc.Setup.CategoryPromptPlaceholder}"
+                                         LostFocus="CommitSetupOnLostFocus" />
+                                <ItemsControl ItemsSource="{Binding Warnings}" IsVisible="{Binding HasWarnings}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock Text="{Binding .}" Foreground="{DynamicResource StatusWarningBrush}" FontSize="12" TextWrapping="Wrap" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <Border Height="1" Background="{DynamicResource BorderDividerBrush}" Margin="0,2,0,0" />
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="{DynamicResource Loc.Setup.ContextMapPreview}" Classes="section" />
+                <TextBlock Text="{DynamicResource Loc.Setup.ContextMapPreviewDescription}" Classes="muted" TextWrapping="Wrap" />
+                <views:MarkdownDocumentView x:Name="ContextMapPreviewMarkdown"
+                                            Markdown="{Binding SetupContextMapPreview}"
+                                            BaseUri="{Binding SelectedSetupBranchUrl}"
+                                            FontSize="13"
+                                            IsVirtualizationEnabled="False" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

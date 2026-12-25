@@ -11,4 +11,4 @@ namespace DevAgents.Application.Chat;
 
 internal sealed record ChatProjectContext(string Directory, string Destination, string Branch,
     IReadOnlyDictionary<string, string> Guidance, IReadOnlyList<NativeIssue> Issues, string AuthorityDigest, string? TargetRevision = null,
-    NativeIssueDiscussion? Discussion = null);
+    NativeIssueDiscussion? Discussion = null, ProjectSetupObservation? Setup = null);

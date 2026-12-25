@@ -32,7 +32,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     IManagedProjectStore? managedObjects = null, IGitHubDeviceAuthClient? githubDeviceAuth = null,
     ITaskProjectStore? catalogTasks = null, IOptions<WorkspaceServiceOptions>? workspaceOptions = null,
     IOptions<ProviderClientOptions>? providerOptions = null, IOptions<FileLockOptions>? fileLockOptions = null,
-    TaskPreviewStore? taskPreviews = null)
+    TaskPreviewStore? taskPreviews = null, IProjectSetupStore? setupStore = null)
     : IWorkspaceService, IDisposable
 {
     private readonly WorkspaceServiceOptions _workspaceOptions = workspaceOptions?.Value ?? new();
@@ -344,7 +344,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             lock (publicationGate)
             {
                 read.Slot.Observation = new(project, entry.Guidance, Reevaluate(staleIssues), entry.Diagnostic)
-                { Presentation = entry.Presentation, IsStartupPreview = startupPreview, };
+                { Presentation = entry.Presentation, IsStartupPreview = startupPreview, Setup = entry.Setup, };
                 read.Slot.CredentialId = read.Connection.CredentialId;
                 anyCacheApplied = true;
             }
@@ -1139,6 +1139,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         var workspaceToken = _workspaceCancellation?.Token ?? cancellationToken;
         NativeRepository? repository = null;
         GuidanceObservation? guidance = null;
+        ProjectSetupObservation? setup = null;
         string? localDiagnostic = null;
         IssueObservation observation;
         var prior = slot.Observation.Issues;
@@ -1242,7 +1243,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
             if (!repository.HasIssues)
             {
-                (guidance, localDiagnostic) = await guidanceTask.ConfigureAwait(false);
+                (guidance, setup, localDiagnostic) = await guidanceTask.ConfigureAwait(false);
                 observation = Empty(IssueSyncState.Unavailable, "Issues are disabled for this repository.");
             }
             else
@@ -1278,7 +1279,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                         .DistinctBy(label => label.Name, StringComparer.OrdinalIgnoreCase).ToArray(),
                     accumulated.Select(issue => issue.Milestone).OfType<NativeMilestone>()
                         .DistinctBy(milestone => milestone.Title, StringComparer.OrdinalIgnoreCase).ToArray());
-                (guidance, localDiagnostic) = await guidanceTask.ConfigureAwait(false);
+                (guidance, setup, localDiagnostic) = await guidanceTask.ConfigureAwait(false);
                 observation = new(IssueSyncState.Fresh, observed, choices, startedAt, DateTimeOffset.UtcNow, null, null)
                 { AccountAvatars = prior.AccountAvatars, };
             }
@@ -1489,8 +1490,9 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
             }
 
+            var effectiveSetup = setup ?? slot.Observation.Setup;
             slot.Observation = new(registration, guidance, currentObservation, localDiagnostic)
-            { Presentation = slot.Observation.Presentation, };
+            { Presentation = slot.Observation.Presentation, Setup = effectiveSetup, };
             if (completedProviderRead)
             {
                 slot.RenewalRetried = false;
@@ -1566,13 +1568,15 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Issue synchronization failed for repository {RepositoryId} ({ExceptionType}).")]
     private partial void LogSynchronizationFailed(long repositoryId, string exceptionType);
 
-    private async Task<(GuidanceObservation? Guidance, string? LocalDiagnostic)> InspectProjectGuidanceAsync(
+    private async Task<(GuidanceObservation? Guidance, ProjectSetupObservation? Setup, string? LocalDiagnostic)>
+        InspectProjectGuidanceAsync(
         IProjectProvider projectProvider, string root, ProjectRegistration project, NativeRepository repository,
         bool repositoryReadThisRefresh, string token, CancellationToken cancellationToken)
     {
+        string? checkout = null;
         try
         {
-            var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
+            checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
             var inspected = await git.InspectAsync(root, checkout, cancellationToken).ConfigureAwait(false);
             var remote = inspected.Remotes.FirstOrDefault(item => item.Name == project.RemoteName
                 && ProviderEndpoints.MatchesRemoteHost(item, project.Identity.Provider, project.Identity.ApiBaseUri));
@@ -1612,23 +1616,39 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
                 if (!guidance.RevisionAvailable)
                 {
-                    return (guidance,
+                    var unavailableSetup = setupStore is null
+                        ? null
+                        : await git.InspectProjectSetupAsync(checkout, branch, revision,
+                            await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false), cancellationToken,
+                            branch, project.RemoteName)
+                            .ConfigureAwait(false);
+                    return (guidance, unavailableSetup,
                         "The remote target revision could not be fetched into the checkout. Check repository access and refresh.");
                 }
             }
 
-            return (guidance, null);
+            var savedSetup = setupStore is null
+                ? null
+                : await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false);
+            var setup = await git.InspectProjectSetupAsync(checkout, branch, revision, savedSetup, cancellationToken,
+                branch, project.RemoteName)
+                .ConfigureAwait(false);
+            return (guidance, setup, null);
         }
         catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)
         {
             LogGuidanceFailed(project.Identity.RepositoryId, exception.GetType().Name);
-            return (null, exception.Message);
+            var unavailableSetup = await InspectUnavailableSetupAsync(checkout, repository.DefaultBranch, project.RemoteName,
+                cancellationToken).ConfigureAwait(false);
+            return (null, unavailableSetup, exception.Message);
         }
         catch (Exception exception) when (exception is not ProviderReadException
-            && exception is (IOException or InvalidOperationException or ArgumentException))
+            && exception is (IOException or InvalidOperationException or ArgumentException or InvalidDataException))
         {
             LogGuidanceFailed(project.Identity.RepositoryId, exception.GetType().Name);
-            return (null, "Checkout or target revision needs verification. Check the registered checkout and branch.");
+            var unavailableSetup = await InspectUnavailableSetupAsync(checkout, repository.DefaultBranch, project.RemoteName,
+                cancellationToken).ConfigureAwait(false);
+            return (null, unavailableSetup, "Checkout or target revision needs verification. Check the registered checkout and branch.");
         }
     }
 
@@ -2632,7 +2652,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         var issues = slot.CredentialId == credentialId ? observation.Issues : Empty(IssueSyncState.Pending);
         var snapshot = new CachedProjectObservation(project.Identity, observation.Guidance, issues, observation.Diagnostic,
             credentialId)
-        { Presentation = observation.Presentation, };
+        { Presentation = observation.Presentation, Setup = observation.Setup, };
         TrackFlight(WriteCacheSafeAsync(WorkspacePaths.Resolve(_root, project.CheckoutPath), project, credentialId, snapshot));
     }
 
@@ -3086,6 +3106,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var branch = targetBranch ?? repository.DefaultBranch;
             IReadOnlyDictionary<string, string> guidance = new Dictionary<string, string>();
             string? targetRevision = null;
+            ProjectSetupObservation? setup = null;
             if (includeGuidance)
             {
                 var target = await ReadBranchAsync(directory, context.Project, branch, token, cancellationToken).ConfigureAwait(false);
@@ -3096,6 +3117,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
                 guidance = target.Guidance;
                 targetRevision = target.Revision;
+                setup = target.Setup;
             }
 
             var issues = await Provider(context.Project.Provider)
@@ -3112,7 +3134,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var authority = ChatProjectData.Digest(
                 $"{binding}|{AuthorityFingerprint(connection, credential)}|{directory}|{registration.RemoteName}");
             var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority,
-                targetRevision, discussion);
+                targetRevision, discussion, setup);
             return await action(captured, token, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -3381,20 +3403,34 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var revision = await Provider(identity.Provider)
                 .GetTargetRevisionAsync(identity.ApiBaseUri, identity.RepositoryId, branch, token, cancellationToken)
                 .ConfigureAwait(false);
-            if (repositoryFullName is not null)
+            var registration = Project(identity);
+            var defaultBranch = registration.LastKnownDefaultBranch;
+            var savedSetup = setupStore is null
+                ? null
+                : await setupStore.ReadAsync(directory, cancellationToken).ConfigureAwait(false);
+            var setup = await git.InspectProjectSetupAsync(directory, branch, revision, savedSetup, cancellationToken,
+                defaultBranch, registration.RemoteName).ConfigureAwait(false);
+            if (repositoryFullName is not null && !setup.RevisionAvailable)
             {
-                var observed = await git.InspectGuidanceAsync(directory, branch, revision, cancellationToken).ConfigureAwait(false);
                 var fetchUri = ProviderEndpoints.RepositoryFetchUri(identity, repositoryFullName);
-                if (!observed.RevisionAvailable && !await git.FetchRevisionAsync(directory, fetchUri, revision, identity.Provider, token,
-                        cancellationToken)
+                if (!await git.FetchRevisionAsync(directory, fetchUri, revision, identity.Provider, token, cancellationToken)
                         .ConfigureAwait(false))
                 {
                     return new(branch, revision, new Dictionary<string, string>(), "The target revision could not be fetched.");
                 }
+
+                setup = await git.InspectProjectSetupAsync(directory, branch, revision, savedSetup, cancellationToken,
+                    defaultBranch, registration.RemoteName).ConfigureAwait(false);
             }
 
-            var guidance = await git.ReadGuidanceAsync(directory, branch, revision, cancellationToken).ConfigureAwait(false);
-            return new(branch, revision, guidance);
+            if (!setup.RevisionAvailable)
+            {
+                return new(branch, "", new Dictionary<string, string>(), "The target revision is unavailable in the local checkout.");
+            }
+
+            var contextMap = ProjectContextMapBuilder.BuildPromptContext(setup, ProjectContextRole.Planner);
+            var guidance = new Dictionary<string, string>(StringComparer.Ordinal) { [".devagents/context-map.md"] = contextMap, };
+            return new(branch, revision, guidance, null, setup);
         }
         catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)
         {
@@ -3402,7 +3438,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
         catch (InvalidOperationException exception) when (exception is not ProviderReadException)
         {
-            return new(branch, "", new Dictionary<string, string>(), "Required committed guidance is unavailable for this target.");
+            return new(branch, "", new Dictionary<string, string>(), "The target branch context could not be inspected.");
         }
     }
 

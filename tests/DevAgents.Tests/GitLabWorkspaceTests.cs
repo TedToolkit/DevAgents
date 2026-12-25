@@ -546,6 +546,25 @@ internal sealed class GitLabWorkspaceTests
             throw new NotSupportedException();
         }
 
+        public Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
+            ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken,
+            string? defaultBranch = null, string? remoteName = null)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<ProjectSetupConfiguration> DetectProjectSetupAsync(string checkout, string revision,
+            CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyDictionary<string, string>> ReadProjectContextFilesAsync(string checkout, string revision,
+            IReadOnlyList<string> paths, int maxTotalBytes, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
         public Task<bool> FetchRevisionAsync(string checkout, Uri repository, string revision, RepositoryPlatform provider, string token,
             CancellationToken cancellationToken)
         {

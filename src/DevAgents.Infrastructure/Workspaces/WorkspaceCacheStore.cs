@@ -111,7 +111,11 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
 
                 if (observation.Issues.State == IssueSyncState.Pending && existing.Observation.Issues.FinishedAt is not null)
                 {
-                    observation = existing.Observation with { Presentation = observation.Presentation, };
+                    observation = existing.Observation with
+                    {
+                        Presentation = observation.Presentation,
+                        Setup = observation.Setup ?? existing.Observation.Setup,
+                    };
                 }
             }
 
