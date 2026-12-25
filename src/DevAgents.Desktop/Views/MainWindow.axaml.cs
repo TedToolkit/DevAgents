@@ -56,8 +56,70 @@ internal sealed partial class MainWindow : SukiWindow
         DialogHost.Manager = _dialogs;
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel);
+        DataContextChanged += (_, _) => AttachDeferredSurfaceHooks();
         Opened += OnOpened;
         Closing += OnClosing;
+    }
+
+    private WorkspaceViewModel? _surfaceHookedModel;
+
+    private void AttachDeferredSurfaceHooks()
+    {
+        if (ReferenceEquals(_surfaceHookedModel, DataContext))
+        {
+            return;
+        }
+
+        if (_surfaceHookedModel is not null)
+        {
+            _surfaceHookedModel.PropertyChanged -= OnDeferredSurfaceModelChanged;
+            _surfaceHookedModel.Browser.PropertyChanged -= OnDeferredSurfaceBrowserChanged;
+        }
+
+        _surfaceHookedModel = DataContext as WorkspaceViewModel;
+        if (_surfaceHookedModel is null)
+        {
+            return;
+        }
+
+        _surfaceHookedModel.PropertyChanged += OnDeferredSurfaceModelChanged;
+        _surfaceHookedModel.Browser.PropertyChanged += OnDeferredSurfaceBrowserChanged;
+        EnsureDeferredSurfaces(_surfaceHookedModel);
+    }
+
+    private void OnDeferredSurfaceModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (sender is not WorkspaceViewModel viewModel || args.PropertyName != nameof(WorkspaceViewModel.ShowReviews))
+        {
+            return;
+        }
+
+        EnsureDeferredSurfaces(viewModel);
+    }
+
+    private void OnDeferredSurfaceBrowserChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel || args.PropertyName != nameof(WorkspaceBrowserViewModel.ShowWelcome))
+        {
+            return;
+        }
+
+        EnsureDeferredSurfaces(viewModel);
+    }
+
+    private void EnsureDeferredSurfaces(WorkspaceViewModel viewModel)
+    {
+        if (!viewModel.Browser.ShowWelcome && BrowserSurfaceHost.Content is null)
+        {
+            BrowserSurfaceHost.Content = new WorkspaceBrowserView() { DataContext = viewModel.Browser, };
+        }
+
+        if (!viewModel.ShowReviews || ReviewsSurfaceHost.Content is not null)
+        {
+            return;
+        }
+
+        ReviewsSurfaceHost.Content = new ProjectReviewsView() { DataContext = viewModel.Browser, };
     }
 
     internal Func<bool>? CanHideToTray { get; set; }
@@ -176,6 +238,7 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         _initialized = true;
+        EnsureDeferredSurfaces(viewModel);
         _monitor = Task.WhenAll(viewModel.MonitorAsync(_monitorCancellation.Token),
             viewModel.Browser.MonitorAsync(_monitorCancellation.Token), viewModel.MonitorChatAsync(_monitorCancellation.Token));
         viewModel.PropertyChanged += OnChatChanged;

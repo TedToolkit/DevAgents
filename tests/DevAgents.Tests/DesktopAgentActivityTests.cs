@@ -117,6 +117,16 @@ internal sealed class DesktopAgentActivityTests
                     model.ClearActivitySearchCommand.Execute(null);
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(2);
 
+                    await Assert.That(model.ShowActivityFilters).IsFalse();
+                    model.ToggleActivityFiltersCommand.Execute(null);
+                    await Assert.That(model.ShowActivityFilters).IsTrue();
+
+                    await Assert.That(model.IsCurrentScopeActivityScope).IsFalse();
+                    model.ToggleActivityScopeFilterCommand.Execute(null);
+                    await Assert.That(model.IsCurrentScopeActivityScope).IsTrue();
+                    model.ToggleActivityScopeFilterCommand.Execute(null);
+                    await Assert.That(model.IsCurrentScopeActivityScope).IsFalse();
+
                     // Unavailable target degrades gracefully with diagnostic instead of throwing.
                     await model.ActivateActivityMessageCommand.ExecuteAsync(model.FilteredActivityMessages[0]).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();

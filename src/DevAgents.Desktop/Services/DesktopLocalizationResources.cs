@@ -15,12 +15,33 @@ internal static class DesktopLocalizationResources
 {
     private const string MARKER_KEY = "__DevAgentsLocalizationDictionary";
 
+    private static WeakReference<Avalonia.Application>? _lastApplication;
+
+    private static string? _lastCulture;
+
+    private static string? _lastShortcutSignature;
+
     public static void Apply(Avalonia.Application? application, IReadOnlyDictionary<string, string>? shortcutOverrides = null)
     {
         if (application is null)
         {
             return;
         }
+
+        var culture = TedToolkit.Localizations.LocalizationSettings.Culture;
+        var signature = BuildShortcutSignature(shortcutOverrides);
+        if (_lastApplication is not null
+            && _lastApplication.TryGetTarget(out var previousApp)
+            && ReferenceEquals(previousApp, application)
+            && string.Equals(_lastCulture, culture, StringComparison.Ordinal)
+            && string.Equals(_lastShortcutSignature, signature, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _lastApplication = new(application);
+        _lastCulture = culture;
+        _lastShortcutSignature = signature;
 
         var dictionary = Build(shortcutOverrides);
         var merged = application.Resources.MergedDictionaries;
@@ -34,6 +55,17 @@ internal static class DesktopLocalizationResources
         }
 
         merged.Add(dictionary);
+    }
+
+    private static string BuildShortcutSignature(IReadOnlyDictionary<string, string>? shortcutOverrides)
+    {
+        if (shortcutOverrides is not { Count: > 0, })
+        {
+            return "";
+        }
+
+        return string.Join(';', shortcutOverrides.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => $"{pair.Key}={pair.Value}"));
     }
 
     public static ResourceDictionary Build(IReadOnlyDictionary<string, string>? shortcutOverrides = null)
@@ -486,6 +518,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Activity.SearchPlaceholder"] = Localization.Activity.SearchPlaceholder,
             ["Loc.Activity.MarkAllRead"] = Localization.Activity.MarkAllRead,
             ["Loc.Activity.ClearUpdates"] = Localization.Activity.ClearUpdates,
+            ["Loc.Activity.ToggleFilters"] = Localization.Activity.ToggleFilters,
             ["Loc.Activity.SampleTag"] = Localization.Activity.SampleTag,
         };
     }

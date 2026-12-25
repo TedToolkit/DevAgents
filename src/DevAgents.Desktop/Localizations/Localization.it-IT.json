@@ -728,6 +728,7 @@
     "EventProposalSuperseded": "Superseded by newer proposal: {{title}}",
     "EventChatReplyReceived": "Replied in Chat",
     "EventTaskResumedAfterRestart": "Resumed after restart ({{stage}}): {{title}}",
-    "EventTaskRecoveryNeedsAttention": "Restart recovery needs attention ({{stage}}): {{title}}"
+    "EventTaskRecoveryNeedsAttention": "Restart recovery needs attention ({{stage}}): {{title}}",
+    "ToggleFilters": "Filter & search"
   }
 }

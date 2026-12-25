@@ -80,6 +80,9 @@ internal sealed partial class WorkspaceViewModel
     public partial string ActivityNavigationDiagnostic { get; set; } = "";
 
     [ObservableProperty]
+    public partial bool ShowActivityFilters { get; set; }
+
+    [ObservableProperty]
     public partial bool HasFilteredActivityMessages { get; set; }
 
     [ObservableProperty]
@@ -674,6 +677,20 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
+    private void ToggleActivityFilters()
+    {
+        ShowActivityFilters = !ShowActivityFilters;
+    }
+
+    [RelayCommand]
+    private void ToggleActivityScopeFilter()
+    {
+        ActivityScopeFilter = ActivityScopeFilter == AgentActivityScopeFilter.AllProjects
+            ? AgentActivityScopeFilter.CurrentScope
+            : AgentActivityScopeFilter.AllProjects;
+    }
+
+    [RelayCommand]
     private void ClearActivitySearch()
     {
         ActivitySearchQuery = "";
@@ -736,4 +753,141 @@ internal sealed partial class WorkspaceViewModel
 
         ShowPendingDecisions = true;
     }
+
+#if DEBUG
+    internal void StartDebugActivityDemo(CancellationToken cancellationToken)
+    {
+        if (_activity is null)
+        {
+            return;
+        }
+
+        _ = RunDebugActivityDemoAsync(cancellationToken);
+    }
+
+    private async Task RunDebugActivityDemoAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+            var step = 0;
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var target = CreateDebugDemoTarget(step);
+                var message = step % 8 switch
+                {
+                    0 => new AgentActivityMessage(
+                        Guid.NewGuid(),
+                        default,
+                        AgentActivityRole.Planner,
+                        AgentActivityEventKind.TasksPrepared,
+                        AgentActivityAttention.Informational,
+                        target,
+                        Count: 3,
+                        IsSample: true),
+                    1 => new AgentActivityMessage(
+                        Guid.NewGuid(),
+                        default,
+                        AgentActivityRole.Implementer,
+                        AgentActivityEventKind.TaskStarted,
+                        AgentActivityAttention.Informational,
+                        target,
+                        SubjectTitle: "Implement status bar activity ticker",
+                        IsSample: true),
+                    2 => new AgentActivityMessage(
+                        Guid.NewGuid(),
+                        default,
+                        AgentActivityRole.Architect,
+                        AgentActivityEventKind.ProposalPendingApproval,
+                        AgentActivityAttention.ActionRequired,
+                        target with { ProposalId = Guid.NewGuid(), ProposalRevision = 1, OpenChat = true, },
+                        ReplacementKey: "debug-demo:proposal-1",
+                        SubjectTitle: "Publish issue draft v1",
+                        IsSample: true),
+                    3 => new AgentActivityMessage(
+                        Guid.NewGuid(),
+                        default,
+                        AgentActivityRole.Planner,
+                        AgentActivityEventKind.IssueAnalysisNeedsInput,
+                        AgentActivityAttention.ActionRequired,
+                        target with { ObjectKind = ProjectObjectKind.Issue, ObjectId = 12, OpenChat = true, },
+                        ReplacementKey: "debug-demo:issue-12",
+                        SubjectTitle: "Clarify edge case tolerance",
+                        Count: 2,
+                        IsSample: true),
+                    4 => new AgentActivityMessage(
+                        Guid.NewGuid(),
+                        default,
+                        AgentActivityRole.Coordinator,
+                        AgentActivityEventKind.TaskResumedAfterRestart,
+                        AgentActivityAttention.Informational,
+                        target,
+                        SubjectTitle: "Wire scheduler recovery",
+                        Detail: "Slice 2 · Green",
+                        IsSample: true),
+                    5 => new AgentActivityMessage(
+                        Guid.NewGuid(),
+                        default,
+                        AgentActivityRole.Architect,
+                        AgentActivityEventKind.ProposalPendingApproval,
+                        AgentActivityAttention.ActionRequired,
+                        target with { ProposalId = Guid.NewGuid(), ProposalRevision = 2, OpenChat = true, },
+                        ReplacementKey: "debug-demo:proposal-1",
+                        SubjectTitle: "Publish issue draft v2",
+                        IsSample: true),
+                    6 => new AgentActivityMessage(
+                        Guid.NewGuid(),
+                        default,
+                        AgentActivityRole.Reviewer,
+                        AgentActivityEventKind.ChatReplyReceived,
+                        AgentActivityAttention.Informational,
+                        target with { OpenChat = true, },
+                        IsSample: true),
+                    _ => new AgentActivityMessage(
+                        Guid.NewGuid(),
+                        default,
+                        AgentActivityRole.Implementer,
+                        AgentActivityEventKind.TaskCompleted,
+                        AgentActivityAttention.Informational,
+                        target,
+                        SubjectTitle: "Fix tolerance in surface comparison",
+                        IsSample: true),
+                };
+
+                await _activity!.PublishAsync(message, cancellationToken).ConfigureAwait(false);
+                step++;
+                await Task.Delay(TimeSpan.FromSeconds(step < 12 ? 4 : 8), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private AgentActivityTarget CreateDebugDemoTarget(int step)
+    {
+        var openProjects = Browser.OpenProjectRegistrations;
+        if (!string.IsNullOrWhiteSpace(Browser.RootDirectory) && openProjects.Count > 0)
+        {
+            var project = openProjects[step % openProjects.Count];
+            return new(
+                Browser.RootDirectory,
+                project.ProjectStateId,
+                project.Identity,
+                project.LastKnownFullName ?? $"{project.Identity.Provider} #{project.Identity.RepositoryId}",
+                ProjectObjectKind.Task,
+                (step % 4) + 1);
+        }
+
+        string[] names = ["TedToolkit/Geometry", "TedToolkit/DevAgents", "TedToolkit/Orchestration",];
+        var chosen = names[step % names.Length];
+        return new(
+            "",
+            Guid.Empty,
+            new(RepositoryPlatform.GitHub, new("https://api.github.com/"), 100 + (step % names.Length)),
+            chosen,
+            ProjectObjectKind.Task,
+            (step % 5) + 1);
+    }
+#endif
 }

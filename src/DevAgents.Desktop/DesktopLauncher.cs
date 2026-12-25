@@ -27,8 +27,14 @@ public static class DesktopLauncher
 
     public static int Run(IServiceProvider provider, string[] args, ISingleInstanceLease? singleInstance)
     {
+#if DEBUG
+        var startupClock = System.Diagnostics.Stopwatch.StartNew();
+#endif
         var appearance = provider.GetRequiredService<IAppearanceService>();
         var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
+#if DEBUG
+        Console.Error.WriteLine($"[Startup] Services & ViewModel resolved in {startupClock.ElapsedMilliseconds} ms");
+#endif
         using var lifetime = new ClassicDesktopStyleApplicationLifetime()
         {
             Args = args,
@@ -36,8 +42,19 @@ public static class DesktopLauncher
         };
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
         DesktopAppearanceApplier.Apply(Avalonia.Application.Current, appearance.State);
+#if DEBUG
+        Console.Error.WriteLine($"[Startup] Avalonia & theme initialized at {startupClock.ElapsedMilliseconds} ms");
+#endif
 
         var mainWindow = new MainWindow() { DataContext = viewModel, };
+#if DEBUG
+        using var demoCancellation = new CancellationTokenSource();
+        mainWindow.Opened += (_, _) =>
+        {
+            Console.Error.WriteLine($"[Startup] MainWindow opened at {startupClock.ElapsedMilliseconds} ms");
+            viewModel.StartDebugActivityDemo(demoCancellation.Token);
+        };
+#endif
         using var tray = new DesktopTrayController(
             Avalonia.Application.Current,
             lifetime,
@@ -53,6 +70,9 @@ public static class DesktopLauncher
 
         mainWindow.Closed += (_, _) =>
         {
+#if DEBUG
+            demoCancellation.Cancel();
+#endif
             tray.Dispose();
             lifetime.Shutdown();
         };

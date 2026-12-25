@@ -728,6 +728,7 @@
     "EventProposalSuperseded": "已被新提案替代：{{title}}",
     "EventChatReplyReceived": "在对话中回复了消息",
     "EventTaskResumedAfterRestart": "重启后已从「{{stage}}」继续：{{title}}",
-    "EventTaskRecoveryNeedsAttention": "重启恢复需要介入（{{stage}}）：{{title}}"
+    "EventTaskRecoveryNeedsAttention": "重启恢复需要介入（{{stage}}）：{{title}}",
+    "ToggleFilters": "筛选与搜索"
   }
 }
