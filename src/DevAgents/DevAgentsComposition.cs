@@ -42,6 +42,11 @@ internal static class DevAgentsComposition
             ? customFeed
             : UpdateFeedOptions.DefaultReleasesApiUri;
         var updateSettings = configuration.GetSection(UpdateServiceOptions.SECTION_NAME).Get<UpdateServiceOptions>() ?? new();
+#if DEBUG
+        const bool validate = true;
+#else
+        const bool validate = false;
+#endif
         return Create(
             new CodexRuntimeOptions(executable),
             new RuntimePreferenceStoreOptions(Path.Combine(root, "runtime.json")),
@@ -50,7 +55,7 @@ internal static class DevAgentsComposition
             gemini: new GeminiRuntimeOptions(geminiExecutable),
             updates: UpdateFeedOptions.FromSettings(feedUri, UpdateFeedOptions.DefaultReleasesPageUri, ReadApplicationVersion(),
                 root, updateSettings),
-            configuration: configuration, previewTasks: true);
+            configuration: configuration, previewTasks: true, validateOnBuild: validate);
     }
 
     public static ServiceProvider Create(
@@ -59,7 +64,7 @@ internal static class DevAgentsComposition
         TimeProvider? time = null,
         AppearancePreferenceStoreOptions? appearance = null, GitHubDeviceAuthOptions? githubAuth = null,
         GeminiRuntimeOptions? gemini = null, UpdateFeedOptions? updates = null, IConfiguration? configuration = null,
-        bool previewTasks = false)
+        bool previewTasks = false, bool validateOnBuild = true)
     {
         var stateRoot = Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!;
         var config = configuration ?? new ConfigurationBuilder().Build();
@@ -96,7 +101,11 @@ internal static class DevAgentsComposition
             services.AddSingleton<ITaskService, SampleTaskService>();
         }
 
-        return services.BuildServiceProvider(new ServiceProviderOptions() { ValidateOnBuild = true, ValidateScopes = true, });
+        return services.BuildServiceProvider(new ServiceProviderOptions()
+        {
+            ValidateOnBuild = validateOnBuild,
+            ValidateScopes = validateOnBuild,
+        });
     }
 
     private static IConfigurationRoot LoadConfiguration()

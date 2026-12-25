@@ -55,7 +55,7 @@ try {
         $includeNative = if ($IsMacOS) { 'true' } else { 'false' }
         dotnet publish $project -c Release -r $RuntimeIdentifier --self-contained true `
             -p:PublishSingleFile=$singleFile -p:IncludeNativeLibrariesForSelfExtract=$includeNative `
-            -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false `
+            -p:PublishReadyToRun=true -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false `
             "-p:Version=$Version" -o $publish
         if ($LASTEXITCODE -ne 0) {
             throw "dotnet publish failed with exit code $LASTEXITCODE."
