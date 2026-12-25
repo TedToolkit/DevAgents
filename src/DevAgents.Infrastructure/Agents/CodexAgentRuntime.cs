@@ -436,13 +436,10 @@ public sealed class CodexAgentRuntime(
                 progress?.Report(new AgentRunEvent(delta.Delta));
             }
             else if (notification is ItemCompletedNotification completed
-                && string.Equals(completed.ItemType, "mcpToolCall", StringComparison.Ordinal))
+                && TryReadMcpToolCall(completed, out var callId, out var toolCall)
+                && (callId is null || observedCallIds.Add(callId)))
             {
-                if (TryReadMcpToolCall(completed, out var callId, out var toolCall)
-                    && (callId is null || observedCallIds.Add(callId)))
-                {
-                    calls.Add(toolCall);
-                }
+                calls.Add(toolCall);
             }
             else if (notification is ErrorNotification { WillRetry: false, } failure && IsUsageLimit(failure.Error))
             {
@@ -493,35 +490,32 @@ public sealed class CodexAgentRuntime(
         callId = string.IsNullOrWhiteSpace(completed.ItemId) ? null : completed.ItemId;
         toolCall = default!;
         var item = completed.Item;
-        if (item.ValueKind != JsonValueKind.Object)
+        if (!string.Equals(completed.ItemType, "mcpToolCall", StringComparison.Ordinal)
+            || item.ValueKind != JsonValueKind.Object)
         {
             return false;
         }
 
-        if (callId is null && item.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String)
-        {
-            callId = idElement.GetString();
-        }
-
-        var server = item.TryGetProperty("server", out var serverElement) && serverElement.ValueKind == JsonValueKind.String
-            ? serverElement.GetString()
-            : null;
-        var tool = item.TryGetProperty("tool", out var toolElement) && toolElement.ValueKind == JsonValueKind.String
-            ? toolElement.GetString()
-            : null;
+        callId ??= ReadJsonString(item, "id");
+        var server = ReadJsonString(item, "server");
+        var tool = ReadJsonString(item, "tool");
         if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(tool))
         {
             return false;
         }
 
-        var statusText = item.TryGetProperty("status", out var statusElement) && statusElement.ValueKind == JsonValueKind.String
-            ? statusElement.GetString()
-            : null;
-        var status = string.Equals(statusText, "completed", StringComparison.OrdinalIgnoreCase)
+        var status = string.Equals(ReadJsonString(item, "status"), "completed", StringComparison.OrdinalIgnoreCase)
             ? AgentRunStatus.Completed
             : AgentRunStatus.Failed;
         toolCall = new(server, tool, status);
         return true;
+    }
+
+    private static string? ReadJsonString(in JsonElement element, string property)
+    {
+        return element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
     }
 
     private static bool IsUsageLimit(in JsonElement error)

@@ -44,46 +44,35 @@ public static class RuntimeDispatchPolicy
             return selectionError;
         }
 
+        var canUseCredits = preference.AllowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, };
+        var current = snapshot.Usage.State == ObservationState.Current;
         if (snapshot.Usage.OrdinaryUsageAllowed is false)
         {
-            if (preference.AllowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, })
+            if (canUseCredits)
             {
-                return !isInteractive && snapshot.Usage.State != ObservationState.Current
+                return !isInteractive && !current
                     ? "Current subscription usage is required for automatic execution."
                     : null;
             }
 
-            return !preference.AllowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, }
+            return snapshot.Usage.Credits is { CanUseForOverage: true, }
                 ? $"{snapshot.Runtime} included usage is exhausted. "
                     + "Enable Credits overage in Settings -> AI, switch runtime, or wait for confirmed recovery."
                 : $"{snapshot.Runtime} included usage is exhausted. "
                     + "Switch runtime in Settings -> AI or wait for confirmed recovery.";
         }
 
-        if (snapshot.Usage.OrdinaryUsageAllowed is true)
-        {
-            if (snapshot.Usage.State == ObservationState.Current)
-            {
-                return null;
-            }
-
-            if (!isInteractive)
-            {
-                return "Current subscription usage is required for automatic execution.";
-            }
-
-            return !snapshot.Usage.PaidFallbackExcluded && !preference.AllowCreditsOverage
-                ? $"Included-only execution cannot be established. Check the {snapshot.Runtime} account's paid-credit settings."
-                : null;
-        }
-
-        if (!isInteractive)
+        if (!isInteractive && !(current && snapshot.Usage.OrdinaryUsageAllowed is true))
         {
             return "Current subscription usage is required for automatic execution.";
         }
 
-        return snapshot.Usage.PaidFallbackExcluded
-            || (preference.AllowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, })
+        if (snapshot.Usage.OrdinaryUsageAllowed is true && current)
+        {
+            return null;
+        }
+
+        return snapshot.Usage.PaidFallbackExcluded || canUseCredits
             ? null
             : $"Included-only execution cannot be established. Check the {snapshot.Runtime} account's paid-credit settings.";
     }

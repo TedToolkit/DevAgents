@@ -360,9 +360,11 @@ internal sealed partial class WorkspaceViewModel
 
             ConnectedAiItems = RuntimeUsagePresenter.BuildConnectedAiItems(
                 snapshots, state.Preference, _checkingProfiles, IsCheckingCodex, IsCheckingGemini, IsRuntimeBusy);
-            RuntimeUsageIndicators = RuntimeUsagePresenter.BuildStatusIndicators(snapshots);
+            RuntimeUsageIndicators = RuntimeUsagePresenter.BuildStatusIndicators(
+                snapshots, state.Preference.AllowCreditsOverage);
             RuntimeUsageIndicatorGroups = RuntimeUsagePresenter.BuildStatusGroups(RuntimeUsageIndicators);
-            UsagePopupSections = RuntimeUsagePresenter.BuildPopupSections(snapshots, DateTimeOffset.UtcNow);
+            UsagePopupSections = RuntimeUsagePresenter.BuildPopupSections(
+                snapshots, DateTimeOffset.UtcNow, state.Preference.AllowCreditsOverage);
         }
         finally
         {
@@ -466,57 +468,29 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    private async Task SaveAllowCreditsOverageAsync(bool allowCreditsOverage)
+    private Task SaveAllowCreditsOverageAsync(bool allowCreditsOverage)
     {
-        IsRuntimeBusy = true;
-        try
-        {
-            var current = _runtime.State.Preference;
-            var next = current with { AllowCreditsOverage = allowCreditsOverage, };
-            ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
-        {
-            AccountDiagnostic = exception.Message;
-        }
-        finally
-        {
-            IsRuntimeBusy = false;
-        }
+        return UpdatePreferenceAsync(current => current with { AllowCreditsOverage = allowCreditsOverage, });
     }
 
-    private async Task SaveUsageRefreshIntervalAsync(int seconds)
+    private Task SaveUsageRefreshIntervalAsync(int seconds)
     {
-        IsRuntimeBusy = true;
-        try
-        {
-            var current = _runtime.State.Preference;
-            var storedValue = seconds == RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS
-                ? (int?)null
-                : seconds;
-            var next = current with { UsageRefreshIntervalSeconds = storedValue, };
-            ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
-        {
-            AccountDiagnostic = exception.Message;
-        }
-        finally
-        {
-            IsRuntimeBusy = false;
-        }
+        var storedValue = seconds == RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS ? (int?)null : seconds;
+        return UpdatePreferenceAsync(current => current with { UsageRefreshIntervalSeconds = storedValue, });
     }
 
-    private async Task SaveAgentExecutionTimeoutAsync(int minutes)
+    private Task SaveAgentExecutionTimeoutAsync(int minutes)
+    {
+        var storedValue = minutes == RuntimePreference.DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES ? (int?)null : minutes;
+        return UpdatePreferenceAsync(current => current with { AgentExecutionTimeoutMinutes = storedValue, });
+    }
+
+    private async Task UpdatePreferenceAsync(Func<RuntimePreference, RuntimePreference> transform)
     {
         IsRuntimeBusy = true;
         try
         {
-            var current = _runtime.State.Preference;
-            var storedValue = minutes == RuntimePreference.DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES
-                ? (int?)null
-                : minutes;
-            var next = current with { AgentExecutionTimeoutMinutes = storedValue, };
+            var next = transform(_runtime.State.Preference);
             ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
