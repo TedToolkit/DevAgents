@@ -462,7 +462,7 @@
                 BorderThickness="0,1,0,0" Padding="12,2">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button x:Name="TaskStatusSummaryButton" Classes="breadcrumb usageIndicator" IsVisible="{Binding Browser.IsOpen}"
+                <Button x:Name="TaskStatusSummaryButton" Classes="breadcrumb usageIndicator"
                         AutomationProperties.Name="{DynamicResource Loc.Nav.Tasks}" ToolTip.Tip="{DynamicResource Loc.Nav.Tasks}" VerticalAlignment="Center">
                     <Grid Height="24">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -498,7 +498,8 @@
                                            Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                                 <Border Classes="statusPopupCard">
                                     <StackPanel Spacing="6">
-                                        <Button Classes="statusSummaryHeader" Click="TaskStatusActiveClicked">
+                                        <Button Classes="statusSummaryHeader" Click="TaskStatusActiveClicked"
+                                                IsEnabled="{Binding Browser.HasActiveTasks}">
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                                 <icons:MaterialIcon Kind="ClipboardListOutline" Width="16" Height="16"
                                                                     Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
@@ -516,6 +517,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="models:TaskStatusChoice">
                                                     <Button Classes="statusSummaryItem"
+                                                            IsEnabled="{Binding HasCount}"
                                                             Click="TaskStatusSummaryItemClicked" CommandParameter="{Binding Status}">
                                                         <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
                                                             <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="15" Height="15" VerticalAlignment="Center" />
@@ -535,7 +537,8 @@
                                 </Border>
                                 <Border Classes="statusPopupCard">
                                     <StackPanel Spacing="6">
-                                        <Button Classes="statusSummaryHeader" Click="TaskStatusArchivedClicked">
+                                        <Button Classes="statusSummaryHeader" Click="TaskStatusArchivedClicked"
+                                                IsEnabled="{Binding Browser.HasArchivedTasks}">
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                                 <icons:MaterialIcon Kind="ArchiveOutline" Width="16" Height="16"
                                                                     Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
@@ -553,6 +556,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="models:TaskStatusChoice">
                                                     <Button Classes="statusSummaryItem"
+                                                            IsEnabled="{Binding HasCount}"
                                                             Click="TaskStatusSummaryItemClicked" CommandParameter="{Binding Status}">
                                                         <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
                                                             <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="15" Height="15" VerticalAlignment="Center" />
@@ -574,7 +578,7 @@
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
-                <Border Classes="statusBarDivider" IsVisible="{Binding Browser.IsViewingWorkspace}" />
+                <Border Classes="statusBarDivider" />
                 <Button x:Name="StatusBarAgentSessionsButton" HorizontalAlignment="Left"
                         Classes="breadcrumb usageIndicator"
                         ToolTip.Tip="{Binding AgentSessionsTooltip}"

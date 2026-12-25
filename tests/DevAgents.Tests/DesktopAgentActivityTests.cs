@@ -152,10 +152,22 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.UnreadChatReplyCount).IsEqualTo(0);
 
                     var taskStatusButton = window.FindControl<Button>("TaskStatusSummaryButton")!;
+                    await Assert.That(taskStatusButton.IsVisible).IsTrue();
                     var taskStatusFlyout = (DevAgents.Desktop.Controls.WorkspaceFlyout)taskStatusButton.Flyout!;
                     var taskStatusContent = (Control)taskStatusFlyout.Content!;
+                    taskStatusContent.DataContext = model;
+                    Dispatcher.UIThread.RunJobs();
                     await Assert.That(taskStatusContent.GetVisualDescendants().OfType<Button>()
                         .Any(button => button.Classes.Contains("breadcrumb"))).IsFalse();
+                    await Assert.That(model.Browser.HasActiveTasks).IsFalse();
+                    await Assert.That(model.Browser.HasArchivedTasks).IsFalse();
+                    await Assert.That(model.Browser.ActiveTaskStatusSummary.All(item => !item.HasCount)).IsTrue();
+                    await Assert.That(model.Browser.ArchivedTaskStatusSummary.All(item => !item.HasCount)).IsTrue();
+                    var headerButtons = taskStatusContent.GetVisualDescendants().OfType<Button>()
+                        .Where(button => button.Classes.Contains("statusSummaryHeader"))
+                        .ToArray();
+                    await Assert.That(headerButtons.Length).IsEqualTo(2);
+                    await Assert.That(headerButtons.All(button => !button.IsEnabled)).IsTrue();
 
                     var settingsView = new RuntimeSettingsView() { DataContext = model, };
                     await Assert.That(settingsView.FindControl<SettingRow>("ChatAgentAssignmentRow")).IsNotNull();

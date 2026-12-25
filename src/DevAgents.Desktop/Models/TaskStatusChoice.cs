@@ -39,6 +39,14 @@ internal sealed record TaskStatusChoice(TaskDisplayStatus Status, int Count)
         }
     }
 
+    public bool HasCount
+    {
+        get
+        {
+            return Count > 0;
+        }
+    }
+
     public double CountOpacity
     {
         get

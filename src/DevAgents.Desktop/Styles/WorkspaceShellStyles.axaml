@@ -102,6 +102,10 @@
         <Style Selector="Button.statusSummaryItem:pressed">
             <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
         </Style>
+        <Style Selector="Button.statusSummaryItem:disabled">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Opacity" Value="0.6" />
+        </Style>
         <Style Selector="Button.statusSummaryHeader">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -129,6 +133,22 @@
         </Style>
         <Style Selector="Button.statusSummaryHeader:pressed">
             <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
+        </Style>
+        <Style Selector="Button.statusSummaryHeader:disabled">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Opacity" Value="0.6" />
+        </Style>
+        <Style Selector="MenuItem.danger">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
+        <Style Selector="MenuItem.danger TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
+        <Style Selector="MenuItem.danger:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
+        <Style Selector="MenuItem.danger:pointerover TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
         </Style>
         <Style Selector="Button.primary">
             <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />

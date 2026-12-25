@@ -716,6 +716,22 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public bool HasActiveTasks
+    {
+        get
+        {
+            return _taskSummaryTotal > 0;
+        }
+    }
+
+    public bool HasArchivedTasks
+    {
+        get
+        {
+            return _taskArchivedTotal > 0;
+        }
+    }
+
     private static readonly TaskDisplayStatus[] _statusDisplayOrder =
     [
         TaskDisplayStatus.NeedsInput,
@@ -810,6 +826,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(HasTaskStatusHighlights));
         OnPropertyChanged(nameof(TaskSummaryTotal));
         OnPropertyChanged(nameof(TaskArchivedTotal));
+        OnPropertyChanged(nameof(HasActiveTasks));
+        OnPropertyChanged(nameof(HasArchivedTasks));
     }
 
     internal void OpenTasksByStatus(TaskDisplayStatus status)

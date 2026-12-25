@@ -10,9 +10,10 @@ using System.Globalization;
 
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Media.Imaging;
+using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
@@ -23,6 +24,13 @@ namespace DevAgents.Desktop.Services;
 
 internal sealed class DesktopTrayController : IDisposable
 {
+    private static readonly List<DesktopTrayController> _activeControllers = [];
+
+    static DesktopTrayController()
+    {
+        Control.LoadedEvent.AddClassHandler<MenuItem>(OnTrayMenuItemLoaded);
+    }
+
     private readonly Avalonia.Application? _application;
 
     private readonly IClassicDesktopStyleApplicationLifetime? _lifetime;
@@ -84,9 +92,9 @@ internal sealed class DesktopTrayController : IDisposable
         _updateItem = new();
         _updateItem.Click += OnUpdateClicked;
 
-        ExitIcon = LoadExitDangerIcon();
-        _exitItem = new() { Icon = ExitIcon, };
+        _exitItem = new();
         _exitItem.Click += OnExitClicked;
+        _activeControllers.Add(this);
 
         var menu = new NativeMenu();
         var firstSeparator = new NativeMenuItemSeparator();
@@ -199,7 +207,33 @@ internal sealed class DesktopTrayController : IDisposable
         }
     }
 
-    internal Bitmap? ExitIcon { get; }
+    internal static bool ApplyExitMenuItemStyle(MenuItem menuItem)
+    {
+        if (menuItem.Parent is not MenuFlyoutPresenter)
+        {
+            return false;
+        }
+
+        var root = TopLevel.GetTopLevel(menuItem);
+        var isExit = false;
+        foreach (var controller in _activeControllers)
+        {
+            if (ReferenceEquals(root, controller._window))
+            {
+                continue;
+            }
+
+            if (ReferenceEquals(menuItem.DataContext, controller._exitItem)
+                || (!string.IsNullOrEmpty(controller.ExitHeader) && Equals(menuItem.Header, controller.ExitHeader)))
+            {
+                isExit = true;
+                break;
+            }
+        }
+
+        menuItem.Classes.Set("danger", isExit);
+        return isExit;
+    }
 
     internal void SimulateLeftClick()
     {
@@ -297,7 +331,7 @@ internal sealed class DesktopTrayController : IDisposable
         _settingsItem.Click -= OnSettingsClicked;
         _updateItem.Click -= OnUpdateClicked;
         _exitItem.Click -= OnExitClicked;
-        ExitIcon?.Dispose();
+        _activeControllers.Remove(this);
 
         if (_trayIcon is null)
         {
@@ -356,23 +390,9 @@ internal sealed class DesktopTrayController : IDisposable
         return new(stream);
     }
 
-    private static Bitmap? LoadExitDangerIcon()
+    private static void OnTrayMenuItemLoaded(MenuItem menuItem, RoutedEventArgs args)
     {
-        try
-        {
-            var uri = new Uri("avares://DevAgents.Desktop/Assets/tray-exit-danger.png");
-            if (!AssetLoader.Exists(uri))
-            {
-                return null;
-            }
-
-            using var stream = AssetLoader.Open(uri);
-            return new(stream);
-        }
-        catch (Exception exception) when (IsTrayIntegrationFailure(exception))
-        {
-            return null;
-        }
+        ApplyExitMenuItemStyle(menuItem);
     }
 
     private static bool IsTrayIntegrationFailure(Exception exception)

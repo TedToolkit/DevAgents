@@ -199,7 +199,15 @@ internal sealed class DesktopTrayAndLifecycleTests
                 await Task.Delay(50).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(tray.ExitHeader).IsEqualTo("退出 DevAgents");
-                await Assert.That(tray.ExitIcon).IsNotNull();
+                var trayPresenter = new MenuFlyoutPresenter();
+                var exitMenuItem = new MenuItem() { Header = tray.ExitHeader, };
+                var otherMenuItem = new MenuItem() { Header = tray.SettingsHeader, };
+                trayPresenter.Items.Add(exitMenuItem);
+                trayPresenter.Items.Add(otherMenuItem);
+                await Assert.That(DesktopTrayController.ApplyExitMenuItemStyle(exitMenuItem)).IsTrue();
+                await Assert.That(exitMenuItem.Classes.Contains("danger")).IsTrue();
+                await Assert.That(DesktopTrayController.ApplyExitMenuItemStyle(otherMenuItem)).IsFalse();
+                await Assert.That(otherMenuItem.Classes.Contains("danger")).IsFalse();
 
                 hideToTray = false;
                 var closed = false;
