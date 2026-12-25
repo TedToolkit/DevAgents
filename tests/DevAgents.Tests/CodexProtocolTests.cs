@@ -128,9 +128,9 @@ internal sealed class CodexProtocolTests
         await Assert.That(result.Connection).IsEqualTo(expected);
     }
 
-    /// <summary>Rejects a paid route or an account change before a model turn, even when earlier discovery succeeded.</summary>
+    /// <summary>Rejects an exhausted route without overage opt-in, unknown paid routes, or an account change before a model turn.</summary>
     [Test]
-    [Arguments("paid")]
+    [Arguments("paid-exhausted")]
     [Arguments("contradictory-cap")]
     [Arguments("contradictory-map")]
     [Arguments("account-change")]
@@ -143,6 +143,26 @@ internal sealed class CodexProtocolTests
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Failed);
         await Assert.That(fixture.ReadRequests().Any(item => item.GetProperty("method").GetString() == "turn/start")).IsFalse();
+    }
+
+    /// <summary>Allows included-quota execution even when credits exist and allows exhausted quota when Credits overage is enabled.</summary>
+    [Test]
+    [Arguments("paid", false)]
+    [Arguments("paid-exhausted", true)]
+    public async Task PaidSubscriptionRunsWhenIncludedOrOptedInAsync(string scenario, bool allowCreditsOverage)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(
+            fixture.Workspace,
+            "Read",
+            new RuntimePreference(AllowCreditsOverage: allowCreditsOverage),
+            state.AccountKey!,
+            true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed)).IsTrue();
     }
 
     /// <summary>Uses scoped native thread/turn requests, passes the selected profile and preserves completed MCP result evidence.</summary>
@@ -191,11 +211,46 @@ internal sealed class CodexProtocolTests
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.UsageLimited);
     }
 
-    /// <summary>A native update invalidating the paid-credit guard interrupts the controlled execution.</summary>
+    /// <summary>A native update invalidating the paid-credit guard interrupts the controlled execution, while healthy included-quota updates do not.</summary>
     [Test]
     public async Task PaidPolicyUpdateInterruptsExecutionAsync()
     {
         using var fixture = new CodexProtocolFixture("billing-change");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Interrupted);
+
+        using var healthyFixture = new CodexProtocolFixture("billing-change-healthy");
+        var healthySnapshot = await healthyFixture.Runtime.InspectAsync(
+            healthyFixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var healthyRequest = new AgentRunRequest(
+            healthyFixture.Workspace, "Read", new RuntimePreference(), healthySnapshot.AccountKey!, true);
+        var healthyResult = await healthyFixture.Runtime.RunReadOnlyAsync(
+            healthyRequest, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(healthyResult.Status).IsEqualTo(AgentRunStatus.Completed);
+    }
+
+    /// <summary>Preserves MCP tool call evidence from item/completed notifications and tolerates same-account routing updates.</summary>
+    [Test]
+    public async Task SummaryTurnViewAndRoutingReadyAccountUpdateStillCompleteAsync()
+    {
+        using var fixture = new CodexProtocolFixture("summary-and-routing-ready");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(result.ToolCalls.Any(
+            call => call.Server == "passenger" && call.Tool == "workspace" && call.Status == AgentRunStatus.Completed)).IsTrue();
+    }
+
+    /// <summary>Downgrading authentication mode mid-turn interrupts execution.</summary>
+    [Test]
+    public async Task AccountAuthDowngradeInterruptsExecutionAsync()
+    {
+        using var fixture = new CodexProtocolFixture("account-auth-downgrade");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);

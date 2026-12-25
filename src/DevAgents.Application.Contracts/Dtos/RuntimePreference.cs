@@ -14,7 +14,8 @@ public sealed record RuntimePreference(
     Guid? SelectedProfileId = null,
     IReadOnlyList<RuntimeAccountProfile>? Profiles = null,
     int? UsageRefreshIntervalSeconds = null,
-    int? AgentExecutionTimeoutMinutes = null)
+    int? AgentExecutionTimeoutMinutes = null,
+    bool AllowCreditsOverage = false)
 {
     public const int DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS = 60;
 

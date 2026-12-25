@@ -454,7 +454,10 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 continue;
             }
 
-            var preference = new RuntimePreference(candidate.Runtime, SelectedProfileId: profileId);
+            var preference = new RuntimePreference(
+                candidate.Runtime,
+                SelectedProfileId: profileId,
+                AllowCreditsOverage: state.Preference.AllowCreditsOverage);
             if (RuntimeDispatchPolicy.Evaluate(candidate, preference, true, state.PreferenceError) is null)
             {
                 return (profile, candidate, preference);

@@ -353,7 +353,7 @@ public sealed class CodexAgentRuntime(
         }
 
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var observer = ObserveNativeChangesAsync(codex, execution.Cancel, execution.Token);
+        var observer = ObserveNativeChangesAsync(codex, request, execution.Cancel, execution.Token);
         try
         {
             return await ExecuteTurnAsync(codex, thread, request, progress, execution.Token).ConfigureAwait(false);
@@ -365,7 +365,8 @@ public sealed class CodexAgentRuntime(
         }
     }
 
-    private async Task ObserveNativeChangesAsync(CodexAppServerClient codex, Action cancel, CancellationToken cancellationToken)
+    private async Task ObserveNativeChangesAsync(
+        CodexAppServerClient codex, AgentRunRequest request, Action cancel, CancellationToken cancellationToken)
     {
         try
         {
@@ -374,19 +375,30 @@ public sealed class CodexAgentRuntime(
                 if (notification is AccountRateLimitsUpdatedNotification update)
                 {
                     CapabilitiesChanged?.Invoke(this, EventArgs.Empty);
-                    if (CodexUsageMapping.HasConflictingPaidEvidence(update.RateLimits))
+                    if (!request.Preference.AllowCreditsOverage && CodexUsageMapping.ShouldInterruptIncludedOnlyRun(update.RateLimits))
                     {
                         cancel();
                         return;
                     }
                 }
-                else if (notification is AccountUpdatedNotification)
+                else if (notification is AccountUpdatedNotification accountUpdate)
                 {
                     CapabilitiesChanged?.Invoke(this, EventArgs.Empty);
+                    if (!string.Equals(accountUpdate.AuthModeValue, "chatgpt", StringComparison.OrdinalIgnoreCase))
+                    {
+                        cancel();
+                        return;
+                    }
 
-                    // Account changes invalidate the account-specific execution authority.
-                    cancel();
-                    return;
+                    var refreshed = await ReadSnapshotAsync(codex, request.WorkingDirectory, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (refreshed.AccountKey != request.AccountKey
+                        || RuntimeDispatchPolicy.Evaluate(refreshed, request.Preference, request.IsInteractive) is not null)
+                    {
+                        // Account changes invalidate the account-specific execution authority.
+                        cancel();
+                        return;
+                    }
                 }
             }
         }
@@ -415,11 +427,22 @@ public sealed class CodexAgentRuntime(
         string? modelId = thread.Thread.Model ?? request.Preference.ModelId;
         var changed = false;
         var usageLimited = false;
+        var observedCallIds = new HashSet<string>(StringComparer.Ordinal);
+        var calls = new List<AgentToolCall>();
         await foreach (var notification in turn.Events(cancellationToken).ConfigureAwait(false))
         {
             if (notification is AgentMessageDeltaNotification delta)
             {
                 progress?.Report(new AgentRunEvent(delta.Delta));
+            }
+            else if (notification is ItemCompletedNotification completed
+                && string.Equals(completed.ItemType, "mcpToolCall", StringComparison.Ordinal))
+            {
+                if (TryReadMcpToolCall(completed, out var callId, out var toolCall)
+                    && (callId is null || observedCallIds.Add(callId)))
+                {
+                    calls.Add(toolCall);
+                }
             }
             else if (notification is ErrorNotification { WillRetry: false, } failure && IsUsageLimit(failure.Error))
             {
@@ -437,9 +460,15 @@ public sealed class CodexAgentRuntime(
         }
 
         var result = await turn.RunAsync(cancellationToken).ConfigureAwait(false);
-        var calls = result.Items.OfType<CodexThreadItemMcpToolCall>()
-            .Select(call => new AgentToolCall(call.Server, call.Tool,
-                call.Status == CodexMcpToolCallStatus.Completed ? AgentRunStatus.Completed : AgentRunStatus.Failed)).ToArray();
+        foreach (var call in result.Items.OfType<CodexThreadItemMcpToolCall>())
+        {
+            if (string.IsNullOrEmpty(call.Id) || observedCallIds.Add(call.Id))
+            {
+                calls.Add(new AgentToolCall(call.Server, call.Tool,
+                    call.Status == CodexMcpToolCallStatus.Completed ? AgentRunStatus.Completed : AgentRunStatus.Failed));
+            }
+        }
+
         usageLimited |= result.Error is { } error && IsUsageLimit(error);
         var status = usageLimited ? AgentRunStatus.UsageLimited : MapStatus(result.Status);
         var diagnostic = result.Status == "completed" ? null : "The native run did not complete successfully.";
@@ -455,7 +484,44 @@ public sealed class CodexAgentRuntime(
 
         return new AgentRunResult(Kind, modelId, request.Preference.ReasoningEffort ?? thread.Thread.ReasoningEffort?.Value,
             result.ThreadId, result.TurnId, changed ? AgentRunStatus.Failed : status, result.IsPartial || changed,
-            result.FinalResponse, calls, diagnostic);
+            result.FinalResponse, calls.ToArray(), diagnostic);
+    }
+
+    private static bool TryReadMcpToolCall(
+        ItemCompletedNotification completed, out string? callId, out AgentToolCall toolCall)
+    {
+        callId = string.IsNullOrWhiteSpace(completed.ItemId) ? null : completed.ItemId;
+        toolCall = default!;
+        var item = completed.Item;
+        if (item.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (callId is null && item.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String)
+        {
+            callId = idElement.GetString();
+        }
+
+        var server = item.TryGetProperty("server", out var serverElement) && serverElement.ValueKind == JsonValueKind.String
+            ? serverElement.GetString()
+            : null;
+        var tool = item.TryGetProperty("tool", out var toolElement) && toolElement.ValueKind == JsonValueKind.String
+            ? toolElement.GetString()
+            : null;
+        if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(tool))
+        {
+            return false;
+        }
+
+        var statusText = item.TryGetProperty("status", out var statusElement) && statusElement.ValueKind == JsonValueKind.String
+            ? statusElement.GetString()
+            : null;
+        var status = string.Equals(statusText, "completed", StringComparison.OrdinalIgnoreCase)
+            ? AgentRunStatus.Completed
+            : AgentRunStatus.Failed;
+        toolCall = new(server, tool, status);
+        return true;
     }
 
     private static bool IsUsageLimit(in JsonElement error)
