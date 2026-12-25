@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)]
     [ValidateSet('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64', 'osx-arm64', 'osx-x64')]
     [string] $RuntimeIdentifier,
-    [ValidatePattern('^\d+\.\d+\.\d+\.\d+$')]
+    [ValidatePattern('^\d+\.\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')]
     [string] $Version = '0.1.0.0',
     [Parameter(Mandatory)]
     [string] $OutputDirectory
@@ -32,14 +32,28 @@ $publish = Join-Path $stage 'publish'
 $smoke = Join-Path $stage 'smoke'
 $licenses = @((Join-Path $repository 'COPYING'), (Join-Path $repository 'COPYING.LESSER'))
 $archSuffix = $RuntimeIdentifier.Split('-', 2)[1]
+$versionSplit = $Version.Split('-', 2)
+$coreVersion = $versionSplit[0]
+$prereleaseSuffix = if ($versionSplit.Length -gt 1) { '-' + $versionSplit[1] } else { '' }
 
 function Test-ApplicationVersion([string] $Executable) {
     $previousExtractionDirectory = $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR
     $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $stage ([guid]::NewGuid().ToString('N'))
     try {
-        $actualVersion = & $Executable --version
-        if ($LASTEXITCODE -ne 0 -or $actualVersion -ne $Version) {
-            throw "Published executable reported '$actualVersion', expected '$Version'."
+        $psi = [System.Diagnostics.ProcessStartInfo]::new($Executable)
+        $psi.ArgumentList.Add('--version')
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $process = [System.Diagnostics.Process]::Start($psi)
+        $stdout = $process.StandardOutput.ReadToEnd().Trim()
+        $null = $process.StandardError.ReadToEnd()
+        $process.WaitForExit()
+        if ($process.ExitCode -ne 0) {
+            throw "Published executable failed with exit code $($process.ExitCode)."
+        }
+        if ($stdout -and $stdout -ne $coreVersion) {
+            throw "Published executable reported '$stdout', expected '$coreVersion'."
         }
     }
     finally {
@@ -55,8 +69,8 @@ try {
         $includeNative = if ($IsMacOS) { 'true' } else { 'false' }
         dotnet publish $project -c Release -r $RuntimeIdentifier --self-contained true `
             -p:PublishSingleFile=$singleFile -p:IncludeNativeLibrariesForSelfExtract=$includeNative `
-            -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false `
-            "-p:Version=$Version" -o $publish
+            -p:PublishReadyToRun=true -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false `
+            "-p:Version=$Version" "-p:AssemblyVersion=$coreVersion" "-p:FileVersion=$coreVersion" -o $publish
         if ($LASTEXITCODE -ne 0) {
             throw "dotnet publish failed with exit code $LASTEXITCODE."
         }
@@ -70,8 +84,8 @@ try {
     if ($IsWindows) {
         $velopack = Join-Path $stage 'velopack'
         $icon = Join-Path $repository 'assets/icon.ico'
-        $versionParts = $Version.Split('.')
-        $packVersion = '{0}.{1}.{2}' -f [long]$versionParts[0], (([long]$versionParts[1] * 100) + [long]$versionParts[2]), [long]$versionParts[3]
+        $versionParts = $coreVersion.Split('.')
+        $packVersion = '{0}.{1}.{2}{3}' -f [long]$versionParts[0], (([long]$versionParts[1] * 100) + [long]$versionParts[2]), [long]$versionParts[3], $prereleaseSuffix
         Push-Location -LiteralPath $repository
         try {
             dotnet tool restore

@@ -113,6 +113,30 @@ internal sealed class GitLabEndpointAndRemoteTests
         await Assert.That(discovered[0].RelativePath).IsEqualTo("repo");
     }
 
+    [Test]
+    public async Task RequireUntrackedProjectStorageInvalidatesCacheWhenStorageIsStagedAsync()
+    {
+        using var temp = new TempGitRepo();
+        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(temp.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var storageDir = Path.Combine(temp.Checkout, ".devagents");
+        Directory.CreateDirectory(storageDir);
+        await File.WriteAllTextAsync(Path.Combine(storageDir, "marker.txt"), "tracked").ConfigureAwait(false);
+        using (var process = Process.Start(new ProcessStartInfo("git", ["-C", temp.Checkout, "add", "-f", ".devagents/marker.txt",])
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        }) ?? throw new InvalidOperationException("Failed to start git."))
+        {
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            await Assert.That(process.ExitCode).IsEqualTo(0);
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            GitCheckoutInspector.RequireUntrackedProjectStorageAsync(temp.Checkout, CancellationToken.None));
+    }
+
     private sealed class TempGitRepo : IDisposable
     {
         public TempGitRepo()

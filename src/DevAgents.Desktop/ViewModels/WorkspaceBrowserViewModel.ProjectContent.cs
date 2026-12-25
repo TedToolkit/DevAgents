@@ -15,7 +15,7 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private static readonly SemaphoreSlim _projectReadGate = new(4, 4);
+    private static readonly SemaphoreSlim _projectReadGate = new(6, 6);
 
     private static IReadOnlyList<T> RetainEquivalentRows<T, TKey>(IReadOnlyList<T>? previous, IReadOnlyList<T> current,
         Func<T, TKey> key, JsonTypeInfo<T> type)
@@ -63,13 +63,14 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     private async Task ReadProjectContentAsync<T>(ProjectPageViewModel page, ProjectRegistration registration,
-        ProjectPageViewModel.ReadSlot<T> slot, string diagnosticSource, Func<Task<T>> read, bool reuse, Action<T> publish)
+        ProjectPageViewModel.ReadSlot<T> slot, string diagnosticSource, Func<Task<T>> read, bool reuse, Action<T> publish,
+        WorkspaceProjectEntry? targetEntry = null)
         where T : class
     {
         var root = RootDirectory;
         var workspaceGeneration = _workspaceGeneration;
         var authorityVersion = page.AuthorityVersion;
-        var entry = SelectedEntry;
+        var entry = targetEntry ?? SelectedEntry;
         bool IsCurrentPage()
         {
             return IsCurrentProjectPage(page, authorityVersion, root, registration);

@@ -15,12 +15,33 @@ internal static class DesktopLocalizationResources
 {
     private const string MARKER_KEY = "__DevAgentsLocalizationDictionary";
 
+    private static WeakReference<Avalonia.Application>? _lastApplication;
+
+    private static string? _lastCulture;
+
+    private static string? _lastShortcutSignature;
+
     public static void Apply(Avalonia.Application? application, IReadOnlyDictionary<string, string>? shortcutOverrides = null)
     {
         if (application is null)
         {
             return;
         }
+
+        var culture = TedToolkit.Localizations.LocalizationSettings.Culture;
+        var signature = BuildShortcutSignature(shortcutOverrides);
+        if (_lastApplication is not null
+            && _lastApplication.TryGetTarget(out var previousApp)
+            && ReferenceEquals(previousApp, application)
+            && string.Equals(_lastCulture, culture, StringComparison.Ordinal)
+            && string.Equals(_lastShortcutSignature, signature, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _lastApplication = new(application);
+        _lastCulture = culture;
+        _lastShortcutSignature = signature;
 
         var dictionary = Build(shortcutOverrides);
         var merged = application.Resources.MergedDictionaries;
@@ -34,6 +55,17 @@ internal static class DesktopLocalizationResources
         }
 
         merged.Add(dictionary);
+    }
+
+    private static string BuildShortcutSignature(IReadOnlyDictionary<string, string>? shortcutOverrides)
+    {
+        if (shortcutOverrides is not { Count: > 0, })
+        {
+            return "";
+        }
+
+        return string.Join(';', shortcutOverrides.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => $"{pair.Key}={pair.Value}"));
     }
 
     public static ResourceDictionary Build(IReadOnlyDictionary<string, string>? shortcutOverrides = null)
@@ -490,6 +522,26 @@ internal static class DesktopLocalizationResources
             ["Loc.Setup.Tab"] = Localization.Setup.Tab,
             ["Loc.Setup.EngineeringGuidance"] = Localization.Setup.EngineeringGuidance,
             ["Loc.Setup.CheckTargetRevision"] = Localization.Setup.CheckTargetRevision,
+            ["Loc.Setup.DefaultBranch"] = Localization.Setup.DefaultBranch,
+            ["Loc.Setup.DefaultBranchDescription"] = Localization.Setup.DefaultBranchDescription,
+            ["Loc.Setup.BranchUnavailableGuidance"] = Localization.Setup.BranchUnavailableGuidance,
+            ["Loc.Setup.RevisionUnavailable"] = Localization.Setup.RevisionUnavailable,
+            ["Loc.Setup.VerificationScript"] = Localization.Setup.VerificationScript,
+            ["Loc.Setup.VerificationScriptDescription"] = Localization.Setup.VerificationScriptDescription,
+            ["Loc.Setup.VerificationScriptPlaceholder"] = Localization.Setup.VerificationScriptPlaceholder,
+            ["Loc.Setup.VerificationPromptPlaceholder"] = Localization.Setup.VerificationPromptPlaceholder,
+            ["Loc.Setup.CategoryPromptPlaceholder"] = Localization.Setup.CategoryPromptPlaceholder,
+            ["Loc.Setup.ScriptFound"] = Localization.Setup.ScriptFound,
+            ["Loc.Setup.ScriptMissing"] = Localization.Setup.ScriptMissing,
+            ["Loc.Setup.ScriptNotConfigured"] = Localization.Setup.ScriptNotConfigured,
+            ["Loc.Setup.RepositoryContext"] = Localization.Setup.RepositoryContext,
+            ["Loc.Setup.GitIgnoreSyntaxHelpTitle"] = Localization.Setup.GitIgnoreSyntaxHelpTitle,
+            ["Loc.Setup.GitIgnoreSyntaxHelpMarkdown"] = Localization.Setup.GitIgnoreSyntaxHelpMarkdown,
+            ["Loc.Setup.ContextMapPreview"] = Localization.Setup.ContextMapPreview,
+            ["Loc.Setup.ContextMapPreviewDescription"] = Localization.Setup.ContextMapPreviewDescription,
+            ["Loc.Setup.ContextMapEmpty"] = Localization.Setup.ContextMapEmpty,
+            ["Loc.Setup.CategoryOther"] = Localization.Setup.CategoryOther,
+            ["Loc.Setup.CategoryOtherDescription"] = Localization.Setup.CategoryOtherDescription,
             ["Loc.Updates.Title"] = Localization.Updates.Title,
             ["Loc.Updates.CurrentVersion"] = Localization.Updates.CurrentVersion,
             ["Loc.Updates.CheckForUpdates"] = Localization.Updates.CheckForUpdates,
@@ -519,6 +571,11 @@ internal static class DesktopLocalizationResources
             ["Loc.Shortcuts.ResetAll"] = Localization.Shortcuts.ResetAll,
             ["Loc.Shortcuts.ResetDefault"] = Localization.Shortcuts.ResetDefault,
             ["Loc.Shortcuts.RecordingHint"] = Localization.Shortcuts.RecordingHint,
+            ["Loc.StatusBar.AgentActivity"] = Localization.StatusBar.AgentActivity,
+            ["Loc.Activity.Title"] = Localization.Activity.Title,
+            ["Loc.Activity.EmptyFiltered"] = Localization.Activity.EmptyFiltered,
+            ["Loc.Activity.SearchPlaceholder"] = Localization.Activity.SearchPlaceholder,
+            ["Loc.Activity.ClearUpdates"] = Localization.Activity.ClearUpdates,
         };
     }
 }

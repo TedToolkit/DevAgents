@@ -42,6 +42,7 @@ internal sealed class DependencyRegistrationTests
     }
 
     /// <summary>Resolves the client-facing services and both repository providers from the real composition root.</summary>
+    /// <returns><placeholder>A <see cref="Task"/> representing the asynchronous unit test.</placeholder></returns>
     [Test]
     public async Task GeneratedModulesResolveBothRepositoryProvidersAsync()
     {
@@ -94,5 +95,7 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(provider.GetRequiredService<ISingleInstanceCoordinator>()).IsNotNull();
         var updates = provider.GetRequiredService<IApplicationUpdateService>();
         await Assert.That(ReferenceEquals(updates, provider.GetRequiredService<ApplicationUpdateService>())).IsTrue();
+        var activity = provider.GetRequiredService<IAgentActivityService>();
+        await Assert.That(ReferenceEquals(activity, provider.GetRequiredService<Application.Activity.AgentActivityService>())).IsTrue();
     }
 }

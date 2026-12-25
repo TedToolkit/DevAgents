@@ -15,4 +15,6 @@ public sealed record ProjectObservation(ProjectRegistration Registration, Guidan
     public bool IsRefreshing { get; init; }
 
     public bool IsStartupPreview { get; init; }
+
+    public ProjectSetupObservation? Setup { get; init; }
 }

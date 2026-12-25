@@ -19,4 +19,6 @@ public interface IManagedIssueRepository
 
     Task<IManagedIssueUnitOfWork> BeginUnitOfWorkAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken);
+
+    bool AreEquivalent(ManagedProjectData left, ManagedProjectData right);
 }

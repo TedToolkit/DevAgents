@@ -420,6 +420,48 @@ internal sealed class WorkspaceDesktopTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    [NotInParallel]
+    public async Task OpenFolderEagerlyPreloadsProjectTasksWithoutSelectingProjectAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var issue = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var task = new PreparedTask(42,
+            [new(1, "development", "Implement result", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),], null);
+        var tasks = new DesktopTasks(new([new(task, PreparedTaskStatus.Backlog, null),], [], [issue,], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks);
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root, selectSingleProject: false).ConfigureAwait(true);
+                await Assert.That(model.Browser.SelectedEntry).IsNull();
+
+                var entry = model.Browser.Groups.SelectMany(group => group.AllProjects).Single();
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (entry.Content.Tasks.Value is null && DateTimeOffset.UtcNow < deadline)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    await Task.Delay(20).ConfigureAwait(true);
+                }
+
+                await Assert.That(entry.Content.Tasks.Value).IsNotNull();
+                await Assert.That(entry.Content.Tasks.Value!.Tasks.Single().Task.Id).IsEqualTo(task.Id);
+            }
+            finally
+            {
+                await model.StopAsync().ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class DesktopTasks(TaskProjectView view) : ITaskService
     {
         public Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)

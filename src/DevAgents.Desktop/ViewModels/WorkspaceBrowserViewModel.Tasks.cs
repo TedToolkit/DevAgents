@@ -11,6 +11,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -124,10 +125,105 @@ internal sealed partial class WorkspaceBrowserViewModel
         return true;
     }
 
+    internal async Task<bool> NavigateToActivityTargetAsync(AgentActivityTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (!string.IsNullOrWhiteSpace(target.WorkspaceRoot) && !SameWorkspacePath(RootDirectory, target.WorkspaceRoot))
+        {
+            var isKnownWorkspace = RecentWorkspaces.Any(item => SameWorkspacePath(item.Path, target.WorkspaceRoot))
+                || RegisteredWorkspaceNodes.Any(item => SameWorkspacePath(item.Path, target.WorkspaceRoot));
+            if (!isKnownWorkspace)
+            {
+                return false;
+            }
+
+            await OpenFolderAsync(target.WorkspaceRoot, selectSingleProject: false).ConfigureAwait(true);
+            if (!SameWorkspacePath(RootDirectory, target.WorkspaceRoot))
+            {
+                return false;
+            }
+        }
+
+        var project = _workspace.State.Projects.FirstOrDefault(item =>
+            item.Registration.Identity == target.Project
+            && (target.ProjectStateId == Guid.Empty || item.Registration.ProjectStateId == target.ProjectStateId));
+        if (project is null)
+        {
+            return false;
+        }
+
+        SelectProject(project);
+        if (!HasConnectedProject && (target.ObjectKind is not null || target.PreparationId is not null))
+        {
+            return false;
+        }
+
+        if (target.ObjectKind == ProjectObjectKind.Issue && target.ObjectId is { } issueId)
+        {
+            return await NavigateToManagedIssueAsync(issueId).ConfigureAwait(true);
+        }
+
+        if (target.ObjectKind == ProjectObjectKind.Task && (target.PreviewTaskId ?? target.ObjectId) is { } taskId)
+        {
+            return await NavigateToResolvedTaskAsync(taskId).ConfigureAwait(true);
+        }
+
+        if (target.ObjectKind == ProjectObjectKind.Review && target.ObjectId is { } reviewId)
+        {
+            return await NavigateToReviewAsync(reviewId).ConfigureAwait(true);
+        }
+
+        if (target.PreparationId is { } preparationId)
+        {
+            await LoadTaskDataAsync().ConfigureAwait(true);
+            if (ProjectChatContext?.Project != target.Project)
+            {
+                return false;
+            }
+
+            var preparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == preparationId);
+            if (preparation is null)
+            {
+                return false;
+            }
+
+            var source = ManagedIssues.FirstOrDefault(item => preparation.Request.Sources.Any(selected =>
+                selected.IssueId == item.Source.Issue.Id));
+            if (source is not null)
+            {
+                await NavigateToManagedIssueAsync(source.Id).ConfigureAwait(true);
+            }
+
+            SelectedPreparation = preparation;
+        }
+
+        return true;
+    }
+
+    internal IReadOnlyList<ProjectRegistration> OpenProjectRegistrations
+    {
+        get
+        {
+            return _workspace.State.Projects.Select(item => item.Registration).ToArray();
+        }
+    }
+
+    internal Task ReconcileProjectAfterRestartAsync(RepositoryIdentity project, in CancellationToken cancellationToken)
+    {
+        return _taskService is null
+            ? Task.CompletedTask
+            : _taskService.ReconcileAfterRestartAsync(project, cancellationToken);
+    }
+
     internal string ChatProjectName(RepositoryIdentity identity)
     {
         return _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == identity)
             ?.Registration.LastKnownFullName ?? $"{identity.Provider} #{identity.RepositoryId}";
+    }
+
+    internal Bitmap? TryGetProjectAvatar(RepositoryIdentity project)
+    {
+        return AllEntries.FirstOrDefault(entry => entry.Project?.Registration.Identity == project)?.Avatar;
     }
 
     internal Task RefreshTaskDataAsync()
@@ -1448,6 +1544,62 @@ internal sealed partial class WorkspaceBrowserViewModel
         await LoadManagedIssueDataAsync().ConfigureAwait(true);
     }
 
+    private CancellationTokenSource? _taskPreloadCancellation;
+
+    private long _taskPreloadGeneration;
+
+    private void CancelTaskPreload()
+    {
+        _taskPreloadCancellation?.Cancel();
+        _taskPreloadCancellation?.Dispose();
+        _taskPreloadCancellation = null;
+    }
+
+    private void ScheduleWorkspaceTaskPreload()
+    {
+        if (_taskService is null || !IsOpen || _workspace.State.IsDiscovering)
+        {
+            CancelTaskPreload();
+            return;
+        }
+
+        var generation = Interlocked.Read(ref _workspaceGeneration);
+        if (_taskPreloadGeneration != generation || _taskPreloadCancellation is null)
+        {
+            CancelTaskPreload();
+            _taskPreloadGeneration = generation;
+            _taskPreloadCancellation = CancellationTokenSource.CreateLinkedTokenSource(_windowCancellation);
+        }
+
+        var token = _taskPreloadCancellation.Token;
+        var entries = AllEntries
+            .Where(entry => entry.Project is { IsStartupPreview: false, } && entry.Content.Tasks.Value is null)
+            .ToArray();
+        if (entries.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var entry in entries)
+        {
+            _ = PreloadEntryTasksAsync(entry, token);
+        }
+    }
+
+    private async Task PreloadEntryTasksAsync(WorkspaceProjectEntry entry, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested || entry.Project is not { IsStartupPreview: false, } observation)
+        {
+            return;
+        }
+
+        var page = entry.Content;
+        page.ContentObservationTime ??= observation.Issues.FinishedAt;
+        var previous = page.Tasks.Value;
+        await ReadProjectContentAsync(page, observation.Registration, page.Tasks, nameof(page.Tasks),
+            () => BuildTaskDataAsync(observation.Registration, previous), true, ApplyTaskData, entry).ConfigureAwait(true);
+    }
+
     private Task LoadTaskDataAsync(bool reuse = false)
     {
         if (_taskService is null || SelectedProject is not { } project || _activeProjectPage is not { } page)
@@ -1457,19 +1609,23 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         var previous = page.Tasks.Value;
-        return ReadProjectContentAsync(page, project.Registration, page.Tasks, nameof(page.Tasks), async () =>
-        {
-            var result = await _taskService.ReadAsync(project.Registration.Identity, CancellationToken.None).ConfigureAwait(false);
-            var snapshots = result.IssueSnapshots.ToDictionary(item => item.Reference);
-            var inventories = result.Inventories.ToDictionary(item => item.Source);
-            var requests = result.Preparations.Select(request => new TaskPreparationItem(request,
-                string.Join(", ", request.Sources.Select(source => $"#{snapshots[source].Issue.Number}")))).ToArray();
-            var stableTasks = RetainEquivalentRows(previous?.Tasks, result.Tasks, item => (item.Task.Id, item.Task.PreviewNumber),
-                ProjectContentJsonContext.Default.TaskOverview);
-            var stableRequests = RetainEquivalentRows(previous?.Requests, requests, item => item.Request.Id,
-                ProjectContentJsonContext.Default.TaskPreparationItem);
-            return new ProjectPageViewModel.TaskData(stableTasks, stableRequests, snapshots, inventories);
-        }, reuse, ApplyTaskData);
+        return ReadProjectContentAsync(page, project.Registration, page.Tasks, nameof(page.Tasks),
+            () => BuildTaskDataAsync(project.Registration, previous), reuse, ApplyTaskData);
+    }
+
+    private async Task<ProjectPageViewModel.TaskData> BuildTaskDataAsync(ProjectRegistration registration,
+        ProjectPageViewModel.TaskData? previous)
+    {
+        var result = await _taskService!.ReadAsync(registration.Identity, CancellationToken.None).ConfigureAwait(false);
+        var snapshots = result.IssueSnapshots.ToDictionary(item => item.Reference);
+        var inventories = result.Inventories.ToDictionary(item => item.Source);
+        var requests = result.Preparations.Select(request => new TaskPreparationItem(request,
+            string.Join(", ", request.Sources.Select(source => $"#{snapshots[source].Issue.Number}")))).ToArray();
+        var stableTasks = RetainEquivalentRows(previous?.Tasks, result.Tasks, item => (item.Task.Id, item.Task.PreviewNumber),
+            ProjectContentJsonContext.Default.TaskOverview);
+        var stableRequests = RetainEquivalentRows(previous?.Requests, requests, item => item.Request.Id,
+            ProjectContentJsonContext.Default.TaskPreparationItem);
+        return new(stableTasks, stableRequests, snapshots, inventories);
     }
 
     private void ApplyTaskData(ProjectPageViewModel.TaskData data)

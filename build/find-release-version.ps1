@@ -32,6 +32,7 @@ $matchingVersions = @(
                 throw 'Invalid release record in paginated response.'
             }
             $tag = [string]$release.tag_name
+            if ($release.prerelease -eq $true -or $tag -cmatch '-') { continue }
             if ($tag -cnotin $revisionTags) {
                 if (-not $release.draft -or $release.target_commitish -cne $Revision) { continue }
                 if ($tag -cin $allTags) { throw "Draft release tag '$tag' targets a different revision." }

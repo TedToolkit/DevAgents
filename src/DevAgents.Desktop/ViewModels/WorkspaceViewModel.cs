@@ -46,6 +46,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private readonly IApplicationUpdateService? _updates;
 
+    private readonly IAgentActivityService? _activity;
+
     private readonly WorkspaceServiceOptions _workspaceOptions;
 
     private readonly AgentRuntimeOptions _runtimeOptions;
@@ -70,7 +72,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         IProjectObjectResolver? resolver = null, IApplicationUpdateService? updates = null,
         IOptions<WorkspaceServiceOptions>? workspaceOptions = null,
         IOptions<AgentRuntimeOptions>? runtimeOptions = null,
-        IDesktopPreferenceService? desktopPreferences = null)
+        IDesktopPreferenceService? desktopPreferences = null,
+        IAgentActivityService? activity = null)
     {
         _chat = chat;
         _runtime = runtime;
@@ -79,6 +82,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _tasks = tasks;
         _desktopPreferences = desktopPreferences;
         _updates = updates;
+        _activity = activity;
         _workspaceOptions = workspaceOptions?.Value ?? new();
         _runtimeOptions = runtimeOptions?.Value ?? new();
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
@@ -143,6 +147,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         RefreshEngineeringTools();
         RefreshChatScopeTitle();
         SelectChatScope(null);
+        InitializeActivityFeed();
     }
 
     public bool HasActivePreparations
@@ -427,6 +432,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         _stopping = true;
         _chatGeneration++;
+        DetachActivityFeed();
         var commands = new IAsyncRelayCommand[]
         {
             CheckConnectionCommand,
@@ -525,6 +531,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         RefreshChatLocalization();
         RefreshUpdateLocalization();
         RefreshDesktopPreferenceLocalization();
+        RefreshActivityLocalization();
         OnPropertyChanged(nameof(HeaderBreadcrumbs));
     }
 

@@ -26,6 +26,16 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
 {
     private readonly FileLockOptions _fileLockOptions = fileLockOptions?.Value ?? new();
 
+    public bool AreEquivalent(ManagedProjectData left, ManagedProjectData right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        return ReferenceEquals(left, right)
+            || JsonSerializer.SerializeToUtf8Bytes(left, ManagedProjectJsonContext.Default.ManagedProjectData)
+                .AsSpan()
+                .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(right, ManagedProjectJsonContext.Default.ManagedProjectData));
+    }
+
     public async Task<ManagedProjectData> ReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken)
     {

@@ -48,7 +48,11 @@ public sealed partial class GitCheckoutInspector(
         "build/verify.ps1",
     ];
 
-    private static readonly SemaphoreSlim _processConcurrency = new(8, 8);
+    private static readonly SemaphoreSlim _processConcurrency = new(Math.Clamp(Environment.ProcessorCount * 2, 8, 24),
+        Math.Clamp(Environment.ProcessorCount * 2, 8, 24));
+
+    private static readonly ConcurrentDictionary<string, UntrackedStorageEntry> _untrackedStorageCache = new(
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     private static readonly HashSet<string> _skippedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -61,6 +65,19 @@ public sealed partial class GitCheckoutInspector(
         "output",
         "TestResults",
         "packages",
+        "target",
+        "dist",
+        "build",
+        ".venv",
+        "venv",
+        "vendor",
+        ".gradle",
+        ".cache",
+        "__pycache__",
+        ".next",
+        ".nuxt",
+        ".tox",
+        ".pytest_cache",
         ProjectStoragePaths.DIRECTORY_NAME,
     };
 
@@ -219,10 +236,6 @@ public sealed partial class GitCheckoutInspector(
             var discovered = new ConcurrentBag<GitCheckout>();
             var candidates = FindCheckouts(checkoutRoot, cancellationToken)
                 .Select(directory => (Directory: directory, Preview: PreviewCheckout(checkoutRoot, directory, progress)));
-            if (progress is not null)
-            {
-                candidates = candidates.ToArray();
-            }
 
             var parallelOptions = new ParallelOptions()
             {
@@ -358,6 +371,14 @@ public sealed partial class GitCheckoutInspector(
     internal static async Task RequireUntrackedProjectStorageAsync(string checkout, CancellationToken cancellationToken)
     {
         var path = WorkspacePaths.Resolve(checkout, ".");
+        var fingerprint = ReadUntrackedStorageFingerprint(path);
+        if (fingerprint is { } current
+            && _untrackedStorageCache.TryGetValue(path, out var cached)
+            && cached == current)
+        {
+            return;
+        }
+
         if (!HasGitMarker(path) || await IsLinkedWorktreeAsync(path, cancellationToken).ConfigureAwait(false))
         {
             throw new InvalidOperationException("The project's DevAgents storage requires an independent Git checkout.");
@@ -373,11 +394,49 @@ public sealed partial class GitCheckoutInspector(
             .ConfigureAwait(false);
         if (tracked is "")
         {
+            if (fingerprint is { } verified)
+            {
+                _untrackedStorageCache[path] = verified;
+            }
+
             return;
         }
 
         throw new InvalidOperationException("The project's DevAgents storage must be inside an available Git checkout and untracked.");
     }
+
+    private static UntrackedStorageEntry? ReadUntrackedStorageFingerprint(string checkoutPath)
+    {
+        var gitDirectory = new DirectoryInfo(Path.Combine(checkoutPath, ".git"));
+        if (!gitDirectory.Exists || gitDirectory.LinkTarget is not null)
+        {
+            return null;
+        }
+
+        var headFile = new FileInfo(Path.Combine(gitDirectory.FullName, "HEAD"));
+        if (!headFile.Exists || headFile.LinkTarget is not null)
+        {
+            return null;
+        }
+
+        var indexFile = new FileInfo(Path.Combine(gitDirectory.FullName, "index"));
+        if (indexFile.LinkTarget is not null)
+        {
+            return null;
+        }
+
+        return new(
+            indexFile.Exists,
+            indexFile.Exists ? indexFile.Length : 0L,
+            indexFile.Exists ? indexFile.LastWriteTimeUtc.Ticks : 0L,
+            headFile.LastWriteTimeUtc.Ticks);
+    }
+
+    private readonly record struct UntrackedStorageEntry(
+        bool IndexExists,
+        long IndexLength,
+        long IndexWriteUtcTicks,
+        long HeadWriteUtcTicks);
 
     private static async Task<bool> IsLinkedWorktreeAsync(string directory, CancellationToken cancellationToken)
     {
@@ -421,6 +480,11 @@ public sealed partial class GitCheckoutInspector(
     {
         var relative = WorkspacePaths.GetRelative(root, checkout);
         var path = WorkspacePaths.Resolve(root, relative);
+        if (TryInspectFast(relative, path) is { } fast)
+        {
+            return fast;
+        }
+
         var top = await RunAsync(path, ["rev-parse", "--show-toplevel",], cancellationToken).ConfigureAwait(false);
         if (top is null || Path.GetRelativePath(path, Path.GetFullPath(top.Trim())) != ".")
         {
@@ -714,7 +778,8 @@ public sealed partial class GitCheckoutInspector(
         var headFile = new FileInfo(Path.Combine(gitDir.FullName, "HEAD"));
         var configFile = new FileInfo(Path.Combine(gitDir.FullName, "config"));
         if (!headFile.Exists || headFile.LinkTarget is not null
-            || !configFile.Exists || configFile.LinkTarget is not null)
+            || !configFile.Exists || configFile.LinkTarget is not null
+            || !HasValidHead(headFile.FullName))
         {
             return null;
         }
@@ -739,7 +804,9 @@ public sealed partial class GitCheckoutInspector(
                 }
 
                 var header = trimmed[1..^1].Trim();
-                if (header.StartsWith("include", StringComparison.OrdinalIgnoreCase))
+                if (header.StartsWith("include", StringComparison.OrdinalIgnoreCase)
+                    || header.StartsWith("url ", StringComparison.OrdinalIgnoreCase)
+                    || header.StartsWith("url\"", StringComparison.OrdinalIgnoreCase))
                 {
                     return null;
                 }
@@ -815,13 +882,34 @@ public sealed partial class GitCheckoutInspector(
         foreach (var name in remoteOrder)
         {
             var urls = remoteUrls[name];
-            if (urls.Count == 1 && ReadRemote(name, urls[0]) is { } remote)
+            if (urls.Count != 1)
+            {
+                return null;
+            }
+
+            if (ReadRemote(name, urls[0]) is { } remote)
             {
                 remotes.Add(remote);
             }
         }
 
         return new(relative, remotes, HasOtherRemotes: remoteOrder.Count != remotes.Count);
+    }
+
+    private static bool HasValidHead(string headPath)
+    {
+        foreach (var line in File.ReadLines(headPath))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0)
+            {
+                continue;
+            }
+
+            return trimmed.StartsWith("ref: ", StringComparison.Ordinal) || ShaPattern().IsMatch(trimmed);
+        }
+
+        return false;
     }
 
     [GeneratedRegex(@"\Aremote\s+""([^""]+)""\z", RegexOptions.CultureInvariant)]
@@ -854,6 +942,7 @@ public sealed partial class GitCheckoutInspector(
             return null;
         }
 
+        var utf8NoBom = new System.Text.UTF8Encoding(false);
         var start = new ProcessStartInfo("git")
         {
             UseShellExecute = false,
@@ -861,7 +950,14 @@ public sealed partial class GitCheckoutInspector(
             RedirectStandardInput = stdin is not null,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = utf8NoBom,
+            StandardErrorEncoding = utf8NoBom,
         };
+        if (stdin is not null)
+        {
+            start.StandardInputEncoding = utf8NoBom;
+        }
+
         foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
         {
             start.Environment.Remove(key);

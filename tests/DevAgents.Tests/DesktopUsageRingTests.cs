@@ -90,12 +90,12 @@ internal sealed class DesktopUsageRingTests
                 var usageButton = window.FindControl<Button>("RuntimeUsageButton")!;
                 var usageBar = window.FindControl<ItemsControl>("RuntimeUsageBar")!;
                 await Assert.That(usageBar.IsEffectivelyVisible).IsTrue();
-                await Assert.That(Grid.GetColumn(usageButton)).IsEqualTo(2);
-
                 var statusGrid = (Grid)usageButton.Parent!;
-                var columnTwoControls = statusGrid.Children.Where(child => Grid.GetColumn(child) == 2).ToArray();
-                await Assert.That(columnTwoControls.Length).IsEqualTo(1);
-                await Assert.That(ReferenceEquals(columnTwoControls[0], usageButton)).IsTrue();
+                var lastColumn = statusGrid.ColumnDefinitions.Count - 1;
+                await Assert.That(Grid.GetColumn(usageButton)).IsEqualTo(lastColumn);
+                var lastColumnControls = statusGrid.Children.Where(child => Grid.GetColumn(child) == lastColumn).ToArray();
+                await Assert.That(lastColumnControls.Length).IsEqualTo(1);
+                await Assert.That(ReferenceEquals(lastColumnControls[0], usageButton)).IsTrue();
 
                 await Assert.That(model.RuntimeUsageIndicators.Count).IsEqualTo(1);
                 await Assert.That(model.RuntimeUsageIndicators[0].Runtime).IsEqualTo(RuntimeKind.Codex);

@@ -124,4 +124,11 @@ public interface ITaskService
 
     Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
         TaskControlAction action, CancellationToken cancellationToken);
+
+#pragma warning disable RCS1231 // The asynchronous implementations require a by-value cancellation token.
+    Task ReconcileAfterRestartAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) : Task.CompletedTask;
+    }
+#pragma warning restore RCS1231
 }
