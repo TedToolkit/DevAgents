@@ -426,97 +426,98 @@
                         ToolTip.Tip="{Binding ActivityStatusTooltip}"
                         AutomationProperties.Name="{DynamicResource Loc.StatusBar.AgentActivity}"
                         VerticalAlignment="Center">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*" ColumnSpacing="5" VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="4" VerticalAlignment="Center">
                             <Grid Grid.Column="0" VerticalAlignment="Center">
                                 <icons:MaterialIcon Kind="BullhornOutline" Width="14" Height="14"
                                                     VerticalAlignment="Center"
                                                     Foreground="{DynamicResource TextMutedBrush}"
                                                     IsVisible="{Binding !HasActivityTicker}" />
-                                <Grid IsVisible="{Binding HasActivityTicker}" VerticalAlignment="Center">
-                                    <Border Width="15" Height="15" CornerRadius="3" ClipToBounds="True"
-                                            IsVisible="{Binding CurrentActivityTicker.HasProjectAvatar, FallbackValue=False}">
-                                        <Image Source="{Binding CurrentActivityTicker.ProjectAvatar}" Stretch="UniformToFill" />
-                                    </Border>
-                                    <icons:MaterialIcon Kind="{Binding CurrentActivityTicker.ProjectIcon, FallbackValue=FolderOutline}"
-                                                        Width="14" Height="14"
-                                                        VerticalAlignment="Center"
-                                                        Foreground="{DynamicResource TextMutedBrush}"
-                                                        IsVisible="{Binding !CurrentActivityTicker.HasProjectAvatar, FallbackValue=True}" />
-                                </Grid>
+                                <Border Classes="activityEnvPill" Padding="4,1"
+                                        IsVisible="{Binding HasActivityTicker}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <Border Width="14" Height="14" CornerRadius="3" ClipToBounds="True"
+                                                IsVisible="{Binding CurrentActivityTicker.HasProjectAvatar, FallbackValue=False}">
+                                            <Image Source="{Binding CurrentActivityTicker.ProjectAvatar}" Stretch="UniformToFill" />
+                                        </Border>
+                                        <icons:MaterialIcon Kind="{Binding CurrentActivityTicker.ProjectIcon, FallbackValue=FolderOutline}"
+                                                            Width="13" Height="13"
+                                                            VerticalAlignment="Center"
+                                                            Foreground="{DynamicResource TextMutedBrush}"
+                                                            IsVisible="{Binding !CurrentActivityTicker.HasProjectAvatar, FallbackValue=True}" />
+                                        <TextBlock Text="{Binding CurrentActivityTicker.ObjectReference, FallbackValue=''}"
+                                                   FontSize="10.5" FontWeight="SemiBold"
+                                                   FontFamily="Cascadia Mono, Consolas, monospace"
+                                                   Foreground="{DynamicResource LinkBrush}"
+                                                   VerticalAlignment="Center"
+                                                   IsVisible="{Binding CurrentActivityTicker.HasObjectReference, FallbackValue=False}" />
+                                    </StackPanel>
+                                </Border>
                             </Grid>
-                            <Border Grid.Column="1" Classes="activityCodePill"
-                                    IsVisible="{Binding CurrentActivityTicker.HasObjectReference, FallbackValue=False}">
-                                <TextBlock Text="{Binding CurrentActivityTicker.ObjectReference}"
-                                           FontSize="10.5" FontWeight="SemiBold"
-                                           FontFamily="Cascadia Mono, Consolas, monospace"
-                                           Foreground="{DynamicResource LinkBrush}" />
+                            <Border Grid.Column="1" Classes="activitySubjectPill" Padding="4,1"
+                                    IsVisible="{Binding HasActivityTicker}">
+                                <icons:MaterialIcon Kind="{Binding CurrentActivityTicker.RoleIcon, FallbackValue=RobotOutline}"
+                                                    Width="12" Height="12"
+                                                    VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                             </Border>
-                            <icons:MaterialIcon Grid.Column="2"
-                                                Kind="{Binding CurrentActivityTicker.RoleIcon, FallbackValue=RobotOutline}"
-                                                Width="13" Height="13"
-                                                VerticalAlignment="Center"
-                                                Foreground="{DynamicResource TextMutedBrush}"
-                                                IsVisible="{Binding HasActivityTicker}" />
-                            <icons:MaterialIcon Grid.Column="3"
-                                                Kind="{Binding CurrentActivityTicker.ActionIcon, FallbackValue=InformationOutline}"
-                                                Width="14" Height="14"
-                                                VerticalAlignment="Center"
-                                                Classes="activityActionIcon"
-                                                Classes.success="{Binding CurrentActivityTicker.IsSuccessAccent, FallbackValue=False}"
-                                                Classes.actionRequired="{Binding CurrentActivityTicker.IsActionRequired, FallbackValue=False}"
-                                                Classes.danger="{Binding CurrentActivityTicker.IsDangerAccent, FallbackValue=False}"
-                                                IsVisible="{Binding HasActivityTicker}" />
-                            <TextBlock x:Name="AgentActivityTickerText" Grid.Column="4"
+                            <Border Grid.Column="2" Classes="activityStatePill" Padding="4,1"
+                                    Classes.info="{Binding CurrentActivityTicker.IsInfoAccent, FallbackValue=False}"
+                                    Classes.success="{Binding CurrentActivityTicker.IsSuccessAccent, FallbackValue=False}"
+                                    Classes.warning="{Binding CurrentActivityTicker.IsWarningAccent, FallbackValue=False}"
+                                    Classes.danger="{Binding CurrentActivityTicker.IsDangerAccent, FallbackValue=False}"
+                                    IsVisible="{Binding HasActivityTicker}">
+                                <icons:MaterialIcon Kind="{Binding CurrentActivityTicker.ActionIcon, FallbackValue=InformationOutline}"
+                                                    Width="13" Height="13"
+                                                    VerticalAlignment="Center"
+                                                    Classes="activityActionIcon"
+                                                    Classes.info="{Binding CurrentActivityTicker.IsInfoAccent, FallbackValue=False}"
+                                                    Classes.success="{Binding CurrentActivityTicker.IsSuccessAccent, FallbackValue=False}"
+                                                    Classes.warning="{Binding CurrentActivityTicker.IsWarningAccent, FallbackValue=False}"
+                                                    Classes.danger="{Binding CurrentActivityTicker.IsDangerAccent, FallbackValue=False}" />
+                            </Border>
+                            <TextBlock x:Name="AgentActivityTickerText" Grid.Column="3"
                                        Text="{Binding ActivityTickerText}"
                                        FontSize="12"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                        TextTrimming="CharacterEllipsis"
                                        MaxLines="1"
                                        VerticalAlignment="Center" />
                         </Grid>
                         <Button.Flyout>
                             <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" IsCompact="True" Opening="ActivityFlyoutOpening">
-                                <StackPanel Width="370" Spacing="6">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <TextBlock Text="{DynamicResource Loc.Activity.Title}"
-                                                   FontSize="13" FontWeight="SemiBold"
+                                <StackPanel MinWidth="420" MaxWidth="500" Spacing="6">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource Loc.Activity.Title}"
+                                                   FontSize="12.5" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                    VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                                            <Button Classes="breadcrumb" Classes.active="{Binding ShowActivityFilters}"
-                                                    Command="{Binding ToggleActivityFiltersCommand}"
-                                                    ToolTip.Tip="{DynamicResource Loc.Activity.ToggleFilters}"
-                                                    AutomationProperties.Name="{DynamicResource Loc.Activity.ToggleFilters}"
-                                                    Padding="4">
-                                                <icons:MaterialIcon Kind="Magnify" Width="15" Height="15" />
-                                            </Button>
-                                            <Button Classes="breadcrumb"
-                                                    Command="{Binding ClearCompletedActivityCommand}"
-                                                    IsEnabled="{Binding HasAnyActivityMessages}"
-                                                    ToolTip.Tip="{DynamicResource Loc.Activity.ClearUpdates}"
-                                                    AutomationProperties.Name="{DynamicResource Loc.Activity.ClearUpdates}"
-                                                    Padding="4">
-                                                <icons:MaterialIcon Kind="Broom" Width="15" Height="15" />
-                                            </Button>
-                                        </StackPanel>
+                                        <Border Grid.Column="1" Classes="activitySearchBar">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" VerticalAlignment="Center">
+                                                <icons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="13" Height="13"
+                                                                    Foreground="{DynamicResource TextMutedBrush}"
+                                                                    VerticalAlignment="Center" />
+                                                <TextBox x:Name="ActivitySearchBox" Grid.Column="1"
+                                                         Classes="composerInput activitySearchInput"
+                                                         Text="{Binding ActivitySearchQuery}"
+                                                         PlaceholderText="{DynamicResource Loc.Activity.SearchPlaceholder}"
+                                                         AutomationProperties.Name="{DynamicResource Loc.Activity.SearchPlaceholder}" />
+                                                <Button Grid.Column="2" Classes="breadcrumb clearAction"
+                                                        Command="{Binding ClearActivitySearchCommand}"
+                                                        IsVisible="{Binding HasActivitySearchQuery}"
+                                                        Padding="2" MinHeight="0" VerticalAlignment="Center">
+                                                    <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                        <Button Grid.Column="2" Classes="breadcrumb"
+                                                Command="{Binding ClearCompletedActivityCommand}"
+                                                IsEnabled="{Binding HasAnyActivityMessages}"
+                                                ToolTip.Tip="{DynamicResource Loc.Activity.ClearUpdates}"
+                                                AutomationProperties.Name="{DynamicResource Loc.Activity.ClearUpdates}"
+                                                Padding="4" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="Broom" Width="15" Height="15" />
+                                        </Button>
                                     </Grid>
-                                    <Border Classes="activitySearchBar" IsVisible="{Binding ShowActivityFilters}">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
-                                            <icons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="13" Height="13"
-                                                                Foreground="{DynamicResource TextMutedBrush}"
-                                                                VerticalAlignment="Center" />
-                                            <TextBox x:Name="ActivitySearchBox" Grid.Column="1"
-                                                     Classes="composerInput activitySearchInput"
-                                                     Text="{Binding ActivitySearchQuery}"
-                                                     PlaceholderText="{DynamicResource Loc.Activity.SearchPlaceholder}"
-                                                     AutomationProperties.Name="{DynamicResource Loc.Activity.SearchPlaceholder}" />
-                                            <Button Grid.Column="2" Classes="breadcrumb clearAction"
-                                                    Command="{Binding ClearActivitySearchCommand}"
-                                                    IsVisible="{Binding HasActivitySearchQuery}"
-                                                    Padding="2" MinHeight="0" VerticalAlignment="Center">
-                                                <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
-                                            </Button>
-                                        </Grid>
-                                    </Border>
                                     <Separator />
                                     <Border Classes="noticeBanner" Padding="8,5" CornerRadius="6"
                                             IsVisible="{Binding HasActivityNavigationDiagnostic}">
@@ -524,7 +525,7 @@
                                                    FontSize="12" TextWrapping="Wrap"
                                                    Foreground="{DynamicResource TextWarningBrush}" />
                                     </Border>
-                                    <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                    <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                                   IsVisible="{Binding HasFilteredActivityMessages}">
                                         <ItemsControl x:Name="AgentActivityList" ItemsSource="{Binding FilteredActivityMessages}">
                                             <ItemsControl.ItemTemplate>
@@ -534,29 +535,40 @@
                                                             ToolTip.Tip="{Binding TooltipText}"
                                                             Click="ActivityMessageRowClicked">
                                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                            <StackPanel Grid.Column="0" Spacing="4">
+                                                            <StackPanel Grid.Column="0" Spacing="5">
                                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                                                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                                                        <Border Width="14" Height="14" CornerRadius="3" ClipToBounds="True"
-                                                                                VerticalAlignment="Center"
-                                                                                IsVisible="{Binding HasProjectAvatar}">
-                                                                            <Image Source="{Binding ProjectAvatar}" Stretch="UniformToFill" />
+                                                                        <Border Classes="activityEnvPill">
+                                                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                                <Border Width="14" Height="14" CornerRadius="3" ClipToBounds="True"
+                                                                                        VerticalAlignment="Center"
+                                                                                        IsVisible="{Binding HasProjectAvatar}">
+                                                                                    <Image Source="{Binding ProjectAvatar}" Stretch="UniformToFill" />
+                                                                                </Border>
+                                                                                <icons:MaterialIcon Kind="{Binding ProjectIcon}" Width="13" Height="13"
+                                                                                                    Foreground="{DynamicResource TextMutedBrush}"
+                                                                                                    VerticalAlignment="Center"
+                                                                                                    IsVisible="{Binding !HasProjectAvatar}" />
+                                                                                <TextBlock Text="{Binding ProjectName}" FontSize="11.5" FontWeight="SemiBold"
+                                                                                           Foreground="{DynamicResource TextHeadingBrush}"
+                                                                                           VerticalAlignment="Center" />
+                                                                                <TextBlock Text="{Binding ObjectReference}" FontSize="10.5" FontWeight="SemiBold"
+                                                                                           FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                                           Foreground="{DynamicResource LinkBrush}"
+                                                                                           VerticalAlignment="Center"
+                                                                                           IsVisible="{Binding HasObjectReference}" />
+                                                                            </StackPanel>
                                                                         </Border>
-                                                                        <icons:MaterialIcon Kind="{Binding ProjectIcon}" Width="13" Height="13"
-                                                                                            Foreground="{DynamicResource TextMutedBrush}"
-                                                                                            VerticalAlignment="Center"
-                                                                                            IsVisible="{Binding !HasProjectAvatar}" />
-                                                                        <TextBlock Text="{Binding ProjectName}" FontSize="11.5" FontWeight="SemiBold"
-                                                                                   Foreground="{DynamicResource TextHeadingBrush}"
-                                                                                   VerticalAlignment="Center" />
-                                                                        <Border Classes="activityCodePill" IsVisible="{Binding HasObjectReference}">
-                                                                            <TextBlock Text="{Binding ObjectReference}" FontSize="10.5" FontWeight="SemiBold"
-                                                                                       FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                                       Foreground="{DynamicResource LinkBrush}" />
+                                                                        <Border Classes="activitySubjectPill">
+                                                                            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                                                                <icons:MaterialIcon Kind="{Binding RoleIcon}" Width="12" Height="12"
+                                                                                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                                    VerticalAlignment="Center" />
+                                                                                <TextBlock Text="{Binding AgentRoleLabel}" FontSize="11"
+                                                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                           VerticalAlignment="Center" />
+                                                                            </StackPanel>
                                                                         </Border>
-                                                                        <icons:MaterialIcon Kind="{Binding RoleIcon}" Width="12" Height="12"
-                                                                                            Foreground="{DynamicResource TextMutedBrush}"
-                                                                                            VerticalAlignment="Center" />
                                                                     </StackPanel>
                                                                     <TextBlock Grid.Column="1" Text="{Binding TimestampLabel}" FontSize="10.5"
                                                                                ToolTip.Tip="{Binding FullTimestampLabel}"
@@ -564,25 +576,41 @@
                                                                                HorizontalAlignment="Right"
                                                                                VerticalAlignment="Center" />
                                                                 </Grid>
-                                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-                                                                    <icons:MaterialIcon Grid.Column="0" Kind="{Binding ActionIcon}" Width="14" Height="14"
-                                                                                        VerticalAlignment="Top" Margin="0,2,0,0"
-                                                                                        Classes="activityActionIcon"
-                                                                                        Classes.success="{Binding IsSuccessAccent}"
-                                                                                        Classes.actionRequired="{Binding IsActionRequired}"
-                                                                                        Classes.danger="{Binding IsDangerAccent}" />
-                                                                    <WrapPanel Grid.Column="1" Orientation="Horizontal" ItemSpacing="5" LineSpacing="3">
-                                                                        <TextBlock Text="{Binding DisplayText}" FontSize="12.5" FontWeight="SemiBold"
-                                                                                   TextWrapping="Wrap"
-                                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                                   VerticalAlignment="Center" />
-                                                                        <Border Classes="activityCodePill" IsVisible="{Binding HasCodeDetail}">
-                                                                            <TextBlock Text="{Binding CodeDetail}" FontSize="11"
-                                                                                       FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                                        </Border>
-                                                                    </WrapPanel>
-                                                                </Grid>
+                                                                <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="3">
+                                                                    <Border Classes="activityStatePill"
+                                                                            Classes.info="{Binding IsInfoAccent}"
+                                                                            Classes.success="{Binding IsSuccessAccent}"
+                                                                            Classes.warning="{Binding IsWarningAccent}"
+                                                                            Classes.danger="{Binding IsDangerAccent}"
+                                                                            IsVisible="{Binding HasActionLabel}">
+                                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                            <icons:MaterialIcon Kind="{Binding ActionIcon}" Width="13" Height="13"
+                                                                                                VerticalAlignment="Center"
+                                                                                                Classes="activityActionIcon"
+                                                                                                Classes.info="{Binding IsInfoAccent}"
+                                                                                                Classes.success="{Binding IsSuccessAccent}"
+                                                                                                Classes.warning="{Binding IsWarningAccent}"
+                                                                                                Classes.danger="{Binding IsDangerAccent}" />
+                                                                            <TextBlock Text="{Binding ActionLabel}" FontSize="11" FontWeight="SemiBold"
+                                                                                       VerticalAlignment="Center"
+                                                                                       Classes="activityStateLabel"
+                                                                                       Classes.info="{Binding IsInfoAccent}"
+                                                                                       Classes.success="{Binding IsSuccessAccent}"
+                                                                                       Classes.warning="{Binding IsWarningAccent}"
+                                                                                       Classes.danger="{Binding IsDangerAccent}" />
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                    <TextBlock Text="{Binding PrimaryText}" FontSize="12.5" FontWeight="SemiBold"
+                                                                               TextWrapping="Wrap"
+                                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                               IsVisible="{Binding HasPrimaryText}"
+                                                                               VerticalAlignment="Center" />
+                                                                    <Border Classes="activityCodePill" IsVisible="{Binding HasCodeDetail}">
+                                                                        <TextBlock Text="{Binding CodeDetail}" FontSize="11"
+                                                                                   FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                                    </Border>
+                                                                </WrapPanel>
                                                             </StackPanel>
                                                             <icons:MaterialIcon Grid.Column="1" Kind="ChevronRight" Width="14" Height="14"
                                                                                 Foreground="{DynamicResource TextMutedBrush}"

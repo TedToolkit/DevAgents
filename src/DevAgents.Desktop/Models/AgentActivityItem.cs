@@ -149,7 +149,20 @@ internal sealed record AgentActivityItem(
         {
             return Message.EventKind is AgentActivityEventKind.TaskCompleted
                 or AgentActivityEventKind.ProposalApproved
-                or AgentActivityEventKind.IssueDefinitionGenerated;
+                or AgentActivityEventKind.IssueDefinitionGenerated
+                or AgentActivityEventKind.TasksPrepared;
+        }
+    }
+
+    public bool IsWarningAccent
+    {
+        get
+        {
+            return Message.EventKind is AgentActivityEventKind.ProposalPendingApproval
+                or AgentActivityEventKind.IssueAnalysisNeedsInput
+                or AgentActivityEventKind.TaskPreparationNeedsInput
+                or AgentActivityEventKind.TaskRecoveryNeedsAttention
+                or AgentActivityEventKind.TaskPaused;
         }
     }
 
@@ -160,7 +173,20 @@ internal sealed record AgentActivityItem(
             return Message.EventKind is AgentActivityEventKind.TaskFailed
                 or AgentActivityEventKind.TaskPreparationFailed
                 or AgentActivityEventKind.IssueAnalysisFailed
-                or AgentActivityEventKind.ProposalRejected;
+                or AgentActivityEventKind.ProposalRejected
+                or AgentActivityEventKind.TaskCanceled;
+        }
+    }
+
+    public bool IsInfoAccent
+    {
+        get
+        {
+            return Message.EventKind is AgentActivityEventKind.TaskStarted
+                or AgentActivityEventKind.TaskResumed
+                or AgentActivityEventKind.TaskRetried
+                or AgentActivityEventKind.TaskResumedAfterRestart
+                or AgentActivityEventKind.ChatReplyReceived;
         }
     }
 }

@@ -375,7 +375,7 @@
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="6,2" />
             <Setter Property="MinHeight" Value="0" />
-            <Setter Property="MaxWidth" Value="320" />
+            <Setter Property="MaxWidth" Value="380" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
         </Style>
@@ -391,16 +391,74 @@
             <Setter Property="Padding" Value="5,0.5" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+        <Style Selector="Border.activityEnvPill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.activitySubjectPill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.activityStatePill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.activityStatePill.info">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateInfoSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateInfoBorderBrush}" />
+        </Style>
+        <Style Selector="Border.activityStatePill.success">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateSuccessSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateSuccessBorderBrush}" />
+        </Style>
+        <Style Selector="Border.activityStatePill.warning">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateWarningSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateWarningBorderBrush}" />
+        </Style>
+        <Style Selector="Border.activityStatePill.danger">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateDangerSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateDangerBorderBrush}" />
+        </Style>
         <Style Selector="icons|MaterialIcon.activityActionIcon">
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.activityActionIcon.info">
+            <Setter Property="Foreground" Value="{DynamicResource StatusInfoBrush}" />
         </Style>
         <Style Selector="icons|MaterialIcon.activityActionIcon.success">
             <Setter Property="Foreground" Value="{DynamicResource StatusSuccessBrush}" />
         </Style>
-        <Style Selector="icons|MaterialIcon.activityActionIcon.actionRequired">
-            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        <Style Selector="icons|MaterialIcon.activityActionIcon.warning">
+            <Setter Property="Foreground" Value="{DynamicResource StatusWarningBrush}" />
         </Style>
         <Style Selector="icons|MaterialIcon.activityActionIcon.danger">
+            <Setter Property="Foreground" Value="{DynamicResource StatusDangerBrush}" />
+        </Style>
+        <Style Selector="TextBlock.activityStateLabel">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.activityStateLabel.info">
+            <Setter Property="Foreground" Value="{DynamicResource StatusInfoBrush}" />
+        </Style>
+        <Style Selector="TextBlock.activityStateLabel.success">
+            <Setter Property="Foreground" Value="{DynamicResource StatusSuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.activityStateLabel.warning">
+            <Setter Property="Foreground" Value="{DynamicResource StatusWarningBrush}" />
+        </Style>
+        <Style Selector="TextBlock.activityStateLabel.danger">
             <Setter Property="Foreground" Value="{DynamicResource StatusDangerBrush}" />
         </Style>
         <Style Selector="Border.activitySearchBar">
@@ -408,8 +466,9 @@
             <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="8,2" />
-            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="7,1" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="MinWidth" Value="160" />
         </Style>
         <Style Selector="TextBox.activitySearchInput">
             <Setter Property="Background" Value="Transparent" />

@@ -62,9 +62,6 @@ internal sealed partial class WorkspaceViewModel
     public partial string ActivityNavigationDiagnostic { get; set; } = "";
 
     [ObservableProperty]
-    public partial bool ShowActivityFilters { get; set; }
-
-    [ObservableProperty]
     public partial bool HasFilteredActivityMessages { get; set; }
 
     [ObservableProperty]
@@ -590,12 +587,6 @@ internal sealed partial class WorkspaceViewModel
         catch (IOException)
         {
         }
-    }
-
-    [RelayCommand]
-    private void ToggleActivityFilters()
-    {
-        ShowActivityFilters = !ShowActivityFilters;
     }
 
     [RelayCommand]
