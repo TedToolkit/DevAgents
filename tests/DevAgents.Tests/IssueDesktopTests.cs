@@ -354,13 +354,25 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var prepare = view.FindControl<SplitButton>("PrepareMenuButton")!;
+                var granularity = view.FindControl<ComboBox>("PrepareGranularitySelector")!;
+                var granularityBorder = granularity.GetVisualDescendants().OfType<Border>()
+                    .First(border => border.Name is "PART_BorderElement" or "Background");
                 var chatComposer = window.FindControl<Border>("ChatPanel")!.GetVisualDescendants()
                     .OfType<Border>().Single(border => border.Classes.Contains("composer"));
+                var prepareTop = prepare.TranslatePoint(new Point(0, 0), window);
                 var prepareBottom = prepare.TranslatePoint(new Point(0, prepare.Bounds.Height), window);
+                var granularityTop = granularityBorder.TranslatePoint(new Point(0, 0), window);
+                var granularityBottom = granularityBorder.TranslatePoint(new Point(0, granularityBorder.Bounds.Height), window);
                 var chatBottom = chatComposer.TranslatePoint(new Point(0, chatComposer.Bounds.Height), window);
+                await Assert.That(prepareTop).IsNotNull();
                 await Assert.That(prepareBottom).IsNotNull();
+                await Assert.That(granularityTop).IsNotNull();
+                await Assert.That(granularityBottom).IsNotNull();
                 await Assert.That(chatBottom).IsNotNull();
-                await Assert.That(Math.Abs(prepareBottom!.Value.Y - chatBottom!.Value.Y) <= 1).IsTrue();
+                await Assert.That(Math.Abs(granularityBorder.Bounds.Height - prepare.Bounds.Height) <= 1).IsTrue();
+                await Assert.That(Math.Abs(granularityTop!.Value.Y - prepareTop!.Value.Y) <= 1).IsTrue();
+                await Assert.That(Math.Abs(granularityBottom!.Value.Y - prepareBottom!.Value.Y) <= 1).IsTrue();
+                await Assert.That(Math.Abs(prepareBottom.Value.Y - chatBottom!.Value.Y) <= 1).IsTrue();
 
                 var localReference = list.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "LocalIssueReference");
                 await Assert.That(localReference.Text).IsEqualTo("#1");

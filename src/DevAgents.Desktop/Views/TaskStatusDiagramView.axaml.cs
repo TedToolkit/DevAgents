@@ -217,12 +217,14 @@ internal sealed partial class TaskStatusDiagramView : UserControl
         return status switch
         {
             TaskDisplayStatus.Backlog => Localization.Tasks.StatusFlowBacklog,
+            TaskDisplayStatus.NeedsConfirmation => Localization.Tasks.ConfirmationItemsDescription,
             TaskDisplayStatus.Queued => Localization.Tasks.StatusFlowQueued,
             TaskDisplayStatus.Blocked => Localization.Tasks.StatusFlowBlocked,
             TaskDisplayStatus.Running => Localization.Tasks.StatusFlowRunning,
             TaskDisplayStatus.NeedsInput => Localization.Tasks.StatusFlowNeedsInput,
             TaskDisplayStatus.Paused => Localization.Tasks.StatusFlowPaused,
             TaskDisplayStatus.Failed => Localization.Tasks.StatusFlowFailed,
+            TaskDisplayStatus.Done => Localization.Tasks.StatusFlowDone,
             TaskDisplayStatus.Cancelled => Localization.Tasks.StatusFlowCancelled,
             _ => "",
         };
@@ -232,6 +234,9 @@ internal sealed partial class TaskStatusDiagramView : UserControl
     {
         return status switch
         {
+            TaskDisplayStatus.NeedsConfirmation =>
+                $"{Localization.Tasks.ConfirmAndSave} → {Localization.Tasks.Backlog}"
+                + $"  ·  {Localization.Tasks.CancelTask} → {Localization.Tasks.Cancelled}",
             TaskDisplayStatus.Backlog =>
                 $"{Localization.Tasks.Start} → {Localization.Tasks.QueuedStatus} / {Localization.Tasks.Blocked}"
                 + $"  ·  {Localization.Tasks.CancelTask} → {Localization.Tasks.Cancelled}",

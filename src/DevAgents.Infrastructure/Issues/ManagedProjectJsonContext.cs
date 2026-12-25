@@ -15,4 +15,5 @@ namespace DevAgents.Infrastructure.Issues;
     RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(ManagedProjectData))]
+[JsonSerializable(typeof(IssueIndexDocument))]
 internal sealed partial class ManagedProjectJsonContext : JsonSerializerContext;

@@ -40,6 +40,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private readonly IAppearanceService _appearance;
 
+    private readonly ITaskService? _tasks;
+
     private readonly IDesktopPreferenceService? _desktopPreferences;
 
     private readonly IApplicationUpdateService? _updates;
@@ -77,6 +79,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _runtime = runtime;
         _engineeringTools = engineeringTools;
         _appearance = appearance;
+        _tasks = tasks;
         _desktopPreferences = desktopPreferences;
         _updates = updates;
         _activity = activity;
@@ -84,13 +87,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _runtimeOptions = runtimeOptions?.Value ?? new();
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
         Browser = new(workspace, tasks: tasks, managedIssues: managedIssues, resolver: resolver,
-            workspaceOptions: _workspaceOptions);
+            workspaceOptions: _workspaceOptions, runtime: runtime);
         Browser.ContextChanging += (_, _) =>
         {
             ClearSecondaryViews();
             ResetChatScope();
         };
         Browser.NavigationActivated += (_, _) => ClearSecondaryViews();
+        Browser.TaskFieldSuggestionRequested += RequestTaskFieldSuggestionInChatAsync;
         Browser.PropertyChanged += (_, args) =>
         {
             var projectPresenceChanged = _hasProjectBreadcrumb != Browser.HasProject;
@@ -102,6 +106,28 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 or nameof(Browser.TaskDetailTab) or nameof(Browser.TaskDetailReference))
             {
                 QueueBreadcrumbRefresh();
+            }
+
+            if (args.PropertyName is nameof(Browser.HasActivePreparations)
+                or nameof(Browser.ShowPreparingStatusIndicator)
+                or nameof(Browser.PreparationQueueSummaryText))
+            {
+                OnPropertyChanged(nameof(HasActivePreparations));
+                OnPropertyChanged(nameof(ShowPreparingStatusIndicator));
+                OnPropertyChanged(nameof(PreparationQueueSummaryText));
+            }
+
+            if (args.PropertyName is nameof(Browser.PreparationQueue)
+                or nameof(Browser.IsValidatingTask)
+                or nameof(Browser.IsSuggestingFieldFix))
+            {
+                RefreshActiveAgentWork();
+            }
+
+            if (args.PropertyName is nameof(Browser.RootDirectory) or nameof(Browser.IsOpen))
+            {
+                RefreshActiveAgentWork();
+                _ = RefreshActiveChatSessionsAsync();
             }
 
             if (args.PropertyName == nameof(Browser.IsViewingWorkspace))
@@ -134,7 +160,33 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         RefreshEngineeringTools();
         RefreshChatScopeTitle();
         SelectChatScope(null);
+        ApplicationChatAgentRole = new(AgentRole.Chat, SaveApplicationChatAgentRole);
+        _ = RefreshApplicationChatAgentRoleAsync();
         InitializeActivityFeed();
+    }
+
+    public bool HasActivePreparations
+    {
+        get
+        {
+            return Browser.HasActivePreparations;
+        }
+    }
+
+    public bool ShowPreparingStatusIndicator
+    {
+        get
+        {
+            return Browser.ShowPreparingStatusIndicator;
+        }
+    }
+
+    public string PreparationQueueSummaryText
+    {
+        get
+        {
+            return Browser.PreparationQueueSummaryText;
+        }
     }
 
     public WorkspaceBrowserViewModel Browser { get; }
@@ -255,6 +307,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     partial void OnShowChatChanged(bool value)
     {
         ConstrainPaneWidths();
+        if (value)
+        {
+            MarkChatScopeRead(ChatScope);
+        }
     }
 
     private void ConstrainPaneWidths()
@@ -495,6 +551,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         RefreshUpdateLocalization();
         RefreshDesktopPreferenceLocalization();
         RefreshActivityLocalization();
+        RefreshSessionsLocalization();
         OnPropertyChanged(nameof(HeaderBreadcrumbs));
     }
 

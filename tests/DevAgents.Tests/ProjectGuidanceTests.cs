@@ -154,11 +154,11 @@ internal sealed class ProjectGuidanceTests
 
         var nested = Path.Combine(fixture.Checkout, "plain-directory");
         Directory.CreateDirectory(nested);
-        var taskStore = new TaskProjectStore(Path.Combine(fixture.Root, "legacy"));
+        var taskStore = new FileTaskRepository(Path.Combine(fixture.Root, "legacy"));
         var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, new("https://api.github.com/"), 42);
         foreach (var directory in new[] { nested, linked, })
         {
-            await Assert.That(() => taskStore.ClaimAsync(Guid.NewGuid(), identity, directory, CancellationToken.None))
+            await Assert.That(() => taskStore.BeginUnitOfWorkAsync(Guid.NewGuid(), identity, directory, CancellationToken.None))
                 .Throws<InvalidOperationException>();
             await Assert.That(Directory.Exists(Path.Combine(directory, ".devagents"))).IsFalse();
         }
@@ -289,17 +289,17 @@ internal sealed class ProjectGuidanceTests
         var registration = fixture.Service.State.Projects.Single().Registration;
         var path = Path.Combine(fixture.Checkout, ".devagents", "project.json");
         var original = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-        var tasks = new TaskProjectStore(Path.Combine(fixture.Root, "legacy"));
-        var claim = await tasks.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None)
+        var tasks = new FileTaskRepository(Path.Combine(fixture.Root, "legacy"));
+        var claim = await tasks.BeginUnitOfWorkAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             await GitAsync(fixture.Checkout, "add", "-f", ".devagents/project.json").ConfigureAwait(false);
-            await Assert.That(() => claim.WriteAsync(claim.Data, CancellationToken.None)).Throws<InvalidOperationException>();
+            await Assert.That(() => claim.CommitAsync(claim.Data, CancellationToken.None)).Throws<InvalidOperationException>();
         }
 
         await Assert.That(() => fixture.Store.OpenAsync(fixture.Root, CancellationToken.None)).Throws<InvalidOperationException>();
-        await Assert.That(() => tasks.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None))
+        await Assert.That(() => tasks.BeginUnitOfWorkAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None))
             .Throws<InvalidOperationException>();
         await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(false)).IsEqualTo(original);
     }

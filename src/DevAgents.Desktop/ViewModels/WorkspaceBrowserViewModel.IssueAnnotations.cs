@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -329,7 +331,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return true;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
+            or UnauthorizedAccessException or OperationCanceledException or JsonException)
         {
             session.Diagnostic = exception.Message;
             return false;

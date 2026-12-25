@@ -5,13 +5,15 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Agents.Evaluators;
 using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Application.Tasks;
 
 internal static class TaskDefinitionEditing
 {
-    internal static TaskDefinition Apply(PreparedTask task, int expectedRevision, TaskDefinitionEdit edit)
+    internal static TaskDefinition Apply(PreparedTask task, int expectedRevision, TaskDefinitionEdit edit,
+        bool preserveRevision = false)
     {
         ArgumentNullException.ThrowIfNull(edit);
         var current = task.Current;
@@ -20,53 +22,136 @@ internal static class TaskDefinitionEditing
             throw new InvalidOperationException("The Task definition changed. Reopen it before editing.");
         }
 
+        if (task.IsDone)
+        {
+            throw new InvalidOperationException("Completed Tasks cannot be edited.");
+        }
+
         if (task.LastControlAction == TaskControlAction.Cancel
-            || (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause && current.Prerequisites.Count == 0))
+            || (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
+                && current.Prerequisites.Count == 0 && current.ConfirmationItems is not { Count: > 0, }))
         {
             throw new InvalidOperationException("Pause the Task before editing its definition.");
         }
 
-        if (edit.Scope is null || edit.Constraints is null || edit.AcceptanceCriteria is not { Count: > 0, } criteria
+        if (edit.Scope is null || edit.Constraints is null || edit.AcceptanceCriteria is not { } criteria
             || criteria.Any(item => item is null)
+            || (!current.IsManual && criteria.Count == 0)
             || (edit.DeliveryMode is not null && !Enum.IsDefined(edit.DeliveryMode.Value)))
         {
             throw new InvalidDataException("A Task definition requires at least one valid acceptance criterion.");
         }
 
         var criterionIds = criteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
-        var definition = current with
+        var targetBranch = current.IsManual && !string.IsNullOrWhiteSpace(edit.TargetBranch)
+            ? edit.TargetBranch.Trim()
+            : current.TargetBranch;
+        var kind = current.IsManual && !string.IsNullOrWhiteSpace(edit.Kind)
+            ? edit.Kind.Trim()
+            : current.Kind;
+        var prunedSources = PruneSources(current.Sources, criterionIds);
+        var sources = ResolveSources(prunedSources, edit);
+        var prerequisites = ResolvePrerequisites(current.Prerequisites, edit);
+        var candidateWithoutConfirmations = current with
         {
-            Revision = current.Revision + 1,
+            Revision = preserveRevision ? current.Revision : current.Revision + 1,
+            Kind = kind,
             Title = edit.Title,
             Objective = edit.Objective,
             Context = edit.Context,
             Scope = edit.Scope.ToArray(),
             Constraints = edit.Constraints.ToArray(),
             AcceptanceCriteria = criteria.ToArray(),
-            Sources = PruneSources(current.Sources, criterionIds),
+            TargetBranch = targetBranch,
+            Sources = sources,
+            Prerequisites = prerequisites,
             Deliverable = edit.Deliverable,
             DeliveryMode = edit.DeliveryMode,
+            ConfirmationItems = null,
         };
+        var confirmationItems = ResolveConfirmationItems(current, edit, candidateWithoutConfirmations);
+        var definition = candidateWithoutConfirmations with { ConfirmationItems = confirmationItems, };
         TaskProjectData.ValidateDefinition(definition);
-        ValidateHumanRevision(current, definition);
+        ValidateHumanRevision(current, definition, preserveRevision);
         return definition;
     }
 
-    internal static void ValidateHumanRevision(TaskDefinition previous, TaskDefinition definition)
+    private static TaskConfirmationItem[]? ResolveConfirmationItems(
+        TaskDefinition current,
+        TaskDefinitionEdit edit,
+        TaskDefinition candidateWithoutConfirmations)
+    {
+        if (edit.ClearConfirmationItems)
+        {
+            return null;
+        }
+
+        if (!edit.UpdateConfirmationItems)
+        {
+            return current.ConfirmationItems is { Count: > 0, } existing ? existing.ToArray() : null;
+        }
+
+        var deterministic = TaskCompletenessEvaluator.EvaluateDeterministic(candidateWithoutConfirmations).Issues;
+        var deterministicQuestions = deterministic.Select(item => item.Question).ToHashSet(StringComparer.Ordinal);
+        var templateQuestions = TaskCompletenessEvaluator.EvaluateDeterministic(
+            new TaskDefinition(1, "Development", "", "", "", [], [], [], "", "", [], [], "")).Issues
+            .Select(item => item.Question)
+            .ToHashSet(StringComparer.Ordinal);
+        templateQuestions.Add("Every acceptance criterion requires both an observable outcome and a proof obligation.");
+
+        var merged = new List<TaskConfirmationItem>();
+        var seen = new HashSet<(string Area, string Question)>();
+        foreach (var item in edit.ConfirmationItems ?? [])
+        {
+            if (item is null || string.IsNullOrWhiteSpace(item.Question))
+            {
+                continue;
+            }
+
+            if (templateQuestions.Contains(item.Question) && !deterministicQuestions.Contains(item.Question))
+            {
+                continue;
+            }
+
+            var area = item.AffectedArea ?? "";
+            if (seen.Add((area, item.Question)))
+            {
+                merged.Add(item);
+            }
+        }
+
+        foreach (var item in deterministic)
+        {
+            var area = item.AffectedArea ?? "";
+            if (seen.Add((area, item.Question)))
+            {
+                merged.Add(item);
+            }
+        }
+
+        return merged.Count == 0 ? null : merged.ToArray();
+    }
+
+    internal static void ValidateHumanRevision(TaskDefinition previous, TaskDefinition definition,
+        bool preserveRevision = false)
     {
         var criterionIds = definition.AcceptanceCriteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var candidate = previous with
         {
-            Revision = previous.Revision + 1,
+            Revision = preserveRevision ? previous.Revision : previous.Revision + 1,
+            Kind = previous.IsManual ? definition.Kind : previous.Kind,
             Title = definition.Title,
             Objective = definition.Objective,
             Context = definition.Context,
             Scope = definition.Scope,
             Constraints = definition.Constraints,
             AcceptanceCriteria = definition.AcceptanceCriteria,
-            Sources = PruneSources(previous.Sources, criterionIds),
+            TargetBranch = previous.IsManual ? definition.TargetBranch : previous.TargetBranch,
+            Sources = definition.Sources,
+            Prerequisites = definition.Prerequisites,
             Deliverable = definition.Deliverable,
             DeliveryMode = definition.DeliveryMode,
+            ConfirmationItems = definition.ConfirmationItems,
         };
         if ((definition.DeliveryMode is null || Enum.IsDefined(definition.DeliveryMode.Value))
             && VerifiedTaskAdmission.DefinitionDigest(candidate) == VerifiedTaskAdmission.DefinitionDigest(definition))
@@ -75,6 +160,56 @@ internal static class TaskDefinitionEditing
         }
 
         throw new InvalidDataException("An owner edit must retain its planning target, dependencies and source linkage.");
+    }
+
+    private static TaskSource[] ResolveSources(TaskSource[] existing, TaskDefinitionEdit edit)
+    {
+        if (!edit.UpdateLinkedIssues)
+        {
+            return existing;
+        }
+
+        var existingByIssue = existing.ToDictionary(item => item.Source.IssueId);
+        var result = new List<TaskSource>();
+        var seen = new HashSet<long>();
+        foreach (var selection in edit.LinkedIssues ?? [])
+        {
+            if (selection is null || !seen.Add(selection.IssueId))
+            {
+                continue;
+            }
+
+            result.Add(existingByIssue.TryGetValue(selection.IssueId, out var prior)
+                ? prior
+                : new TaskSource(selection, []));
+        }
+
+        return result.ToArray();
+    }
+
+    private static TaskPrerequisite[] ResolvePrerequisites(
+        IReadOnlyList<TaskPrerequisite> existing,
+        TaskDefinitionEdit edit)
+    {
+        if (!edit.UpdatePrerequisites)
+        {
+            return existing.ToArray();
+        }
+
+        var result = new List<TaskPrerequisite>();
+        var seen = new HashSet<(int?, string?)>();
+        foreach (var item in edit.Prerequisites ?? [])
+        {
+            if (item is null || string.IsNullOrWhiteSpace(item.RequiredOutcome)
+                || !seen.Add((item.TaskId, item.ExternalIssue)))
+            {
+                continue;
+            }
+
+            result.Add(item);
+        }
+
+        return result.ToArray();
     }
 
     private static TaskSource[] PruneSources(IReadOnlyList<TaskSource> sources, IReadOnlySet<string> criterionIds)

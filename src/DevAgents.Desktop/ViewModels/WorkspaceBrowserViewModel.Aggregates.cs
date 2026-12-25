@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+
 using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -143,12 +145,25 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var generation = ++_aggregateTaskFilterGeneration;
         var tasks = AggregateTasks;
-        if (TaskStatusFilter is not null || tasks.Any(item => TaskStatusPresentation.Resolve(item.Task) == TaskDisplayStatus.Cancelled))
+        var query = TaskSearch;
+        var needsStatusFilter = TaskStatusFilter is not null
+            || TaskArchiveFilter == TaskArchiveFilter.Archived
+            || (TaskArchiveFilter == TaskArchiveFilter.Active && tasks.Any(item => item.Task.IsArchived));
+        Dictionary<Guid, PreparedTask[]>? projectGroups = null;
+        if (needsStatusFilter || !string.IsNullOrWhiteSpace(query))
         {
-            tasks = tasks.Where(item => MatchesTaskStatusFilter(TaskStatusPresentation.Resolve(item.Task))).ToArray();
+            projectGroups = tasks
+                .GroupBy(item => item.Selection.ProjectStateId)
+                .ToDictionary(group => group.Key, group => group.Select(item => item.Task).ToArray());
         }
 
-        var query = TaskSearch;
+        if (needsStatusFilter)
+        {
+            tasks = tasks.Where(item => MatchesTaskStatusFilter(
+                TaskStatusPresentation.Resolve(item.Task, projectGroups!.GetValueOrDefault(item.Selection.ProjectStateId))))
+                .ToArray();
+        }
+
         if (TaskBranchFilter is { } branch)
         {
             tasks = tasks.Where(item => item.Task.Current.TargetBranch == branch).ToArray();
@@ -161,7 +176,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         _aggregateTaskFilterWork = FilterAggregateRowsAsync(_aggregateTaskFilterWork, tasks, query,
             item => MatchesTask(item.Task, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(item.Task))
+                || TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(
+                    item.Task, projectGroups?.GetValueOrDefault(item.Selection.ProjectStateId)))
                     .Contains(query, StringComparison.OrdinalIgnoreCase),
             () => generation == _aggregateTaskFilterGeneration, rows => VisibleAggregateTasks = rows);
     }
@@ -324,7 +340,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             // Superseded catalog reads are canceled when the navigation scope changes.
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
-            or ArgumentException or System.Text.Json.JsonException or OperationCanceledException)
+            or ArgumentException or JsonException or OperationCanceledException)
         {
             if (generation == _catalogPreviewGeneration && !_windowCancellation.IsCancellationRequested)
             {
@@ -391,7 +407,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
-            or ArgumentException or System.Text.Json.JsonException)
+            or ArgumentException or JsonException)
         {
             if (generation == _catalogPreviewGeneration)
             {
@@ -626,7 +642,24 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (!sameProjects || !AggregateTasks.Select(TaskDisplay).SequenceEqual(projection.Tasks.Select(TaskDisplay)))
         {
-            AggregateTasks = projection.Tasks;
+            var erroredEmptyIds = projection.Projects
+                .Where(item => !string.IsNullOrEmpty(item.Observation.Diagnostic))
+                .Select(item => item.Registration.ProjectStateId)
+                .ToHashSet();
+            if (erroredEmptyIds.Count > 0 && AggregateTasks.Count > 0)
+            {
+                var retained = AggregateTasks
+                    .Where(item => erroredEmptyIds.Contains(item.Selection.ProjectStateId)
+                        && projection.Tasks.All(next => next.Selection.ProjectStateId != item.Selection.ProjectStateId))
+                    .ToArray();
+                AggregateTasks = retained.Length > 0
+                    ? projection.Tasks.Concat(retained).ToArray()
+                    : projection.Tasks;
+            }
+            else
+            {
+                AggregateTasks = projection.Tasks;
+            }
         }
 
         if (!sameProjects || !AggregateReviews.Select(item => (item.ProjectPath, item.Review))
@@ -636,7 +669,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         FilterIssues();
-        OnPropertyChanged(nameof(CanPrepareIssues));
+        NotifyActionAvailabilityChanged();
     }
 
     private static bool SameOwner(ScopeProject first, ScopeProject second)
@@ -664,6 +697,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 TaskStatusFilter = null;
                 TaskBranchFilter = null;
                 TaskProjectFilter = null;
+                TaskArchiveFilter = TaskArchiveFilter.Active;
             }
             finally
             {

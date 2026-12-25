@@ -177,6 +177,42 @@ internal sealed class GeminiRuntimeTests
         }
     }
 
+    [Test]
+    public async Task ParseAgyModelsGroupsEffortSuffixesIntoSingleModelsAsync()
+    {
+        var sampleOutput = string.Join(Environment.NewLine,
+        [
+            "Fetching available models...",
+            "gemini-4-neon-high\tGemini Neon (High)",
+            "gemini-4-neon-xhigh\tGemini Neon (XHigh)",
+            "gemini-4-neon-medium\tGemini Neon (Medium)",
+            "gemini-4-neon-low\tGemini Neon (Low)",
+            "gemini-pro-orchestrator-neon\tOrchestrator (Neon)",
+            "claude-opus-5-5-low\tClaude Opus 5.5 (Low)",
+            "claude-opus-5-5-medium\tClaude Opus 5.5 (Medium)",
+            "claude-opus-5-5-high\tClaude Opus 5.5 (High)",
+        ]);
+
+        var models = GeminiUsageMapping.ParseAgyModels(sampleOutput);
+        await Assert.That(models.Count).IsEqualTo(3);
+
+        var neon = models[0];
+        await Assert.That(neon.Id).IsEqualTo("gemini-4-neon");
+        await Assert.That(neon.DisplayName).IsEqualTo("Gemini Neon");
+        await Assert.That(neon.ReasoningEfforts.SequenceEqual(["low", "medium", "high", "xhigh",])).IsTrue();
+        await Assert.That(neon.DefaultReasoningEffort).IsEqualTo("high");
+
+        var orchestrator = models[1];
+        await Assert.That(orchestrator.Id).IsEqualTo("gemini-pro-orchestrator-neon");
+        await Assert.That(orchestrator.DisplayName).IsEqualTo("Orchestrator (Neon)");
+        await Assert.That(orchestrator.ReasoningEfforts.Count).IsEqualTo(0);
+
+        var opus = models[2];
+        await Assert.That(opus.Id).IsEqualTo("claude-opus-5-5");
+        await Assert.That(opus.DisplayName).IsEqualTo("Claude Opus 5.5");
+        await Assert.That(opus.ReasoningEfforts.SequenceEqual(["low", "medium", "high",])).IsTrue();
+    }
+
     private static string CreateFakeGeminiExecutable(string directory)
     {
         if (OperatingSystem.IsWindows())

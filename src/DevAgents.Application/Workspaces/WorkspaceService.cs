@@ -29,8 +29,8 @@ namespace DevAgents.Application.Workspaces;
 public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
     IEnumerable<IProjectProvider> providers, IGitCheckoutInspector git, IWorkspaceHistoryStore history,
     ILogger<WorkspaceService> logger, IConnectionCatalogStore catalogStore, IWorkspaceCacheStore? cache = null,
-    IManagedProjectStore? managedObjects = null, IGitHubDeviceAuthClient? githubDeviceAuth = null,
-    ITaskProjectStore? catalogTasks = null, IOptions<WorkspaceServiceOptions>? workspaceOptions = null,
+    IManagedIssueRepository? managedObjects = null, IGitHubDeviceAuthClient? githubDeviceAuth = null,
+    ITaskRepository? catalogTasks = null, IOptions<WorkspaceServiceOptions>? workspaceOptions = null,
     IOptions<ProviderClientOptions>? providerOptions = null, IOptions<FileLockOptions>? fileLockOptions = null,
     TaskPreviewStore? taskPreviews = null, IProjectSetupStore? setupStore = null)
     : IWorkspaceService, IDisposable
@@ -54,6 +54,37 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private readonly SemaphoreSlim _avatarConcurrency = CreateConcurrencyGate(
         (workspaceOptions?.Value ?? new()).MaxAvatarConcurrency);
+
+    public async Task<IReadOnlyList<string>> ListBranchesAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        var state = State;
+        var project = state.Projects.FirstOrDefault(item => item.Registration.Identity == identity);
+        if (project is null)
+        {
+            return Array.Empty<string>();
+        }
+
+        var location = ProjectLocation(state, identity);
+        var discovered = await git.ListBranchesAsync(location.Checkout, cancellationToken).ConfigureAwait(false);
+        var result = new List<string>(discovered.Count + 1);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(project.Registration.LastKnownDefaultBranch)
+            && seen.Add(project.Registration.LastKnownDefaultBranch))
+        {
+            result.Add(project.Registration.LastKnownDefaultBranch);
+        }
+
+        foreach (var branch in discovered)
+        {
+            if (!string.IsNullOrWhiteSpace(branch) && seen.Add(branch))
+            {
+                result.Add(branch);
+            }
+        }
+
+        return result;
+    }
 
     private static SemaphoreSlim CreateConcurrencyGate(int count)
     {
@@ -1358,12 +1389,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
 
         // Claim managed Issue state before acquiring Workspace authority, as in analysis and Task admission.
-        IManagedProjectClaim? objectClaim = null;
+        IManagedIssueUnitOfWork? objectClaim = null;
         if (managedObjects is not null && observation.State == IssueSyncState.Fresh)
         {
             try
             {
-                objectClaim = await managedObjects.ClaimAsync(project.ProjectStateId, project.Identity,
+                objectClaim = await managedObjects.BeginUnitOfWorkAsync(project.ProjectStateId, project.Identity,
                     WorkspacePaths.Resolve(root, project.CheckoutPath), cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -1479,7 +1510,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             {
                 try
                 {
-                    await objectClaim.WriteAsync(objectClaim.Data.ObserveIssues(currentObservation.Issues), CancellationToken.None)
+                    await objectClaim.CommitAsync(objectClaim.Data.ObserveIssues(currentObservation.Issues), CancellationToken.None)
                         .ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException
@@ -2912,6 +2943,48 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
 
         return contexts[0];
+    }
+
+    internal async Task<TaskWorkspaceContext> CaptureManualTaskContextAsync(RepositoryIdentity identity,
+        string? targetBranch, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var manifest = RequireManifest();
+            var registration = Project(identity);
+            await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
+            var slot = _slots[identity];
+            var root = _root!;
+            var document = _document!;
+            var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+            await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
+            var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
+            await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
+            await VerifyManifestAsync(root, document.Revision, cancellationToken).ConfigureAwait(false);
+            var connection = BoundConnection(registration) ?? throw new InvalidOperationException("Reconnect the repository Connection.");
+            if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
+            {
+                throw new InvalidOperationException("The repository Connection changed.");
+            }
+
+            var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
+            var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+            await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
+            var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
+            var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
+            var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+            var branch = string.IsNullOrWhiteSpace(targetBranch) ? repository.DefaultBranch : targetBranch.Trim();
+            var target = await ReadBranchAsync(directory, identity, branch, token, cancellationToken, repository.FullName)
+                .ConfigureAwait(false);
+            return new(manifest.WorkspaceId, root, registration, document.Revision, slot,
+                AuthorityFingerprint(connection, credential), connection.CredentialId, directory, [], target,
+                repository.DefaultBranch);
+        }
+        finally
+        {
+            ReleaseGate();
+        }
     }
 
     internal async Task<TaskProjectReadSnapshot> CaptureTaskReadSnapshotAsync(RepositoryIdentity identity,

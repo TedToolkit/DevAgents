@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Globalization;
+using System.Text.Json;
 
 using Avalonia.Threading;
 
@@ -19,6 +20,8 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceViewModel
 {
+    private readonly Dictionary<ChatContext, List<ChatFieldSuggestionCard>> _chatFieldSuggestions = [];
+
     private long _chatGeneration;
 
     private long _chatReadGeneration;
@@ -39,17 +42,35 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
+    [NotifyPropertyChangedFor(nameof(ShowPrepareIssueAction))]
+    [NotifyPropertyChangedFor(nameof(ShowReviseTaskAction))]
+    [NotifyPropertyChangedFor(nameof(ShowClarifyPreparationAction))]
+    [NotifyPropertyChangedFor(nameof(ChatScopeRoleHint))]
     [NotifyPropertyChangedFor(nameof(PreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasPreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
     [NotifyPropertyChangedFor(nameof(CanClearChat))]
+    [NotifyPropertyChangedFor(nameof(ClearChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ClarifyPreparationDisabledReason))]
     public partial ChatContext? ChatScope { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseChat))]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(CanClearChat))]
+    [NotifyPropertyChangedFor(nameof(ClearChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ClarifyPreparationDisabledReason))]
     public partial AggregateChatScope? DiscussionScope { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasChatContent))]
+    public partial IReadOnlyList<ChatFieldSuggestionCard> ActiveChatFieldSuggestions { get; set; } = [];
 
     [ObservableProperty]
     public partial string ChatScopeTitle { get; set; } = "";
@@ -59,11 +80,16 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
+    [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ClarifyPreparationDisabledReason))]
     public partial string Prompt { get; set; } = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
     [NotifyPropertyChangedFor(nameof(CanClearChat))]
+    [NotifyPropertyChangedFor(nameof(ClearChatDisabledReason))]
     public partial IReadOnlyList<ChatMessage> ChatMessages { get; set; } = [];
 
     [ObservableProperty]
@@ -81,6 +107,11 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
     [NotifyPropertyChangedFor(nameof(CanClearChat))]
+    [NotifyPropertyChangedFor(nameof(ClearChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ClarifyPreparationDisabledReason))]
     public partial bool IsChatBusy { get; set; }
 
     [ObservableProperty]
@@ -102,7 +133,18 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
+    [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ClarifyPreparationDisabledReason))]
     public partial string RevisionTargetTitle { get; set; } = "";
+
+    partial void OnChatScopeChanged(ChatContext? value)
+    {
+        if (ShowChat)
+        {
+            MarkChatScopeRead(value);
+        }
+    }
 
     public bool CanUseChat
     {
@@ -116,7 +158,62 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return CanUseChat && !IsChatBusy && ChatMessages.Count > 0;
+            return CanUseChat && !IsChatBusy && (ChatMessages.Count > 0 || ActiveChatFieldSuggestions.Count > 0);
+        }
+    }
+
+    public string ClearChatDisabledReason
+    {
+        get
+        {
+            if (!CanUseChat)
+            {
+                return Localization.Disabled.ChatNoScope;
+            }
+
+            return IsChatBusy ? Localization.Disabled.ChatBusy : Localization.Disabled.ChatAlreadyEmpty;
+        }
+    }
+
+    public bool ShowPrepareIssueAction
+    {
+        get
+        {
+            return ChatScope is { PreparationId: null, TaskId: null, Project.Provider: RepositoryPlatform.GitHub, };
+        }
+    }
+
+    public bool ShowReviseTaskAction
+    {
+        get
+        {
+            return ChatScope?.TaskId is not null;
+        }
+    }
+
+    public bool ShowClarifyPreparationAction
+    {
+        get
+        {
+            return ChatScope?.PreparationId is not null;
+        }
+    }
+
+    public string ChatScopeRoleHint
+    {
+        get
+        {
+            return ChatScope switch
+            {
+                { IssueId: not null, } => Localization.Chat.RoleIssue,
+                { TaskId: not null, } => Localization.Chat.RoleTask,
+                { PreparationId: not null, } => Localization.Chat.RolePreparation,
+                not null => Localization.Chat.RoleProject,
+                _ when DiscussionScope is { WorkspacePath: null, } => Localization.Chat.RoleGlobal,
+                _ when DiscussionScope is { GroupPath: not null, } => Localization.Chat.RoleGroup,
+                _ when DiscussionScope is not null => Localization.Chat.RoleWorkspace,
+                _ => "",
+            };
         }
     }
 
@@ -125,6 +222,19 @@ internal sealed partial class WorkspaceViewModel
         get
         {
             return CanUseChat && !IsChatBusy && !string.IsNullOrWhiteSpace(Prompt);
+        }
+    }
+
+    public string SendChatDisabledReason
+    {
+        get
+        {
+            if (!CanUseChat)
+            {
+                return Localization.Disabled.ChatNoScope;
+            }
+
+            return IsChatBusy ? Localization.Disabled.ChatBusy : Localization.Disabled.ChatEnterPrompt;
         }
     }
 
@@ -137,11 +247,42 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
+    public string PrepareIssueDisabledReason
+    {
+        get
+        {
+            if (!CanSendChat)
+            {
+                return SendChatDisabledReason;
+            }
+
+            if (IsRevisingProposal)
+            {
+                return Localization.Disabled.ChatFinishRevision;
+            }
+
+            return Localization.Disabled.ChatGitHubProjectRequired;
+        }
+    }
+
     public bool CanReviseTask
     {
         get
         {
             return CanSendChat && !IsRevisingProposal && ChatScope?.TaskId is not null;
+        }
+    }
+
+    public string ReviseTaskDisabledReason
+    {
+        get
+        {
+            if (!CanSendChat)
+            {
+                return SendChatDisabledReason;
+            }
+
+            return IsRevisingProposal ? Localization.Disabled.ChatFinishRevision : Localization.Disabled.ChatSelectTask;
         }
     }
 
@@ -151,6 +292,21 @@ internal sealed partial class WorkspaceViewModel
         {
             return CanSendChat && !IsRevisingProposal && ChatScope?.PreparationId is not null
                 && Browser.SelectedPreparation?.Request.Status == PreparationStatus.NeedsInput;
+        }
+    }
+
+    public string ClarifyPreparationDisabledReason
+    {
+        get
+        {
+            if (!CanSendChat)
+            {
+                return SendChatDisabledReason;
+            }
+
+            return IsRevisingProposal
+                ? Localization.Disabled.ChatFinishRevision
+                : Localization.Disabled.PreparationNotWaitingForInput;
         }
     }
 
@@ -175,7 +331,8 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return ChatMessages.Count > 0 || ChatDecisions.Count > 0 || HasPreparationQuestions;
+            return ChatMessages.Count > 0 || ChatDecisions.Count > 0 || HasPreparationQuestions
+                || ActiveChatFieldSuggestions.Count > 0;
         }
     }
 
@@ -387,6 +544,7 @@ internal sealed partial class WorkspaceViewModel
         DiscussionScope = discussion;
         _hasCustomRunStatus = false;
         RunStatus = Localization.Common.Idle;
+        PublishActiveChatFieldSuggestions();
         RefreshChatScopeTitle();
         if (!refresh)
         {
@@ -557,6 +715,114 @@ internal sealed partial class WorkspaceViewModel
 
         Prompt = "";
         CancelRevision();
+        _chatFieldSuggestions.Remove(scope);
+        PublishActiveChatFieldSuggestions();
+    }
+
+    private void PublishActiveChatFieldSuggestions()
+    {
+        ActiveChatFieldSuggestions = ChatScope is { } scope && _chatFieldSuggestions.TryGetValue(scope, out var list)
+            ? list.ToArray()
+            : [];
+    }
+
+    private async Task RequestTaskFieldSuggestionInChatAsync(
+        TaskSelectionKey key,
+        string affectedArea,
+        IReadOnlyList<TaskConfirmationItem> issues)
+    {
+        ShowChat = true;
+        OpenTaskChat();
+        await Browser.FlushTaskDefinitionAutoSaveAsync(CancellationToken.None).ConfigureAwait(true);
+        if (ChatScope is not { } scope || scope.TaskId != key.TaskId || _tasks is null)
+        {
+            return;
+        }
+
+        var card = new ChatFieldSuggestionCard(Guid.NewGuid(), scope, key, affectedArea, issues);
+        if (!_chatFieldSuggestions.TryGetValue(scope, out var list))
+        {
+            list = [];
+            _chatFieldSuggestions[scope] = list;
+        }
+
+        list.Insert(0, card);
+        PublishActiveChatFieldSuggestions();
+        RefreshActiveAgentWork();
+
+        try
+        {
+            var suggestion = await _tasks.SuggestTaskFieldFixAsync(
+                key.Root, key.ProjectStateId, key.Project, key.TaskId, affectedArea, CancellationToken.None)
+                .ConfigureAwait(true);
+            card.Explanation = suggestion.Explanation;
+            card.Options = suggestion.Options
+                .Select(option => new TaskFieldSuggestionOptionItem(option, FormatSuggestionOptionPreview(option), card.Id))
+                .ToArray();
+        }
+        catch (Exception exception) when (IsChatFailure(exception) || exception is NotSupportedException)
+        {
+            card.ErrorMessage = exception.Message;
+        }
+        finally
+        {
+            card.IsLoading = false;
+            RefreshActiveAgentWork();
+        }
+    }
+
+    private static string FormatSuggestionOptionPreview(TaskFieldSuggestionOption option)
+    {
+        if (!string.IsNullOrWhiteSpace(option.SuggestedText))
+        {
+            return option.SuggestedText;
+        }
+
+        if (option.SuggestedList is { Count: > 0, } list)
+        {
+            return string.Join(Environment.NewLine, list.Select(item => $"- {item}"));
+        }
+
+        if (option.SuggestedCriteria is { Count: > 0, } criteria)
+        {
+            return string.Join(Environment.NewLine, criteria.Select(c => $"- **[{c.Kind}]** {c.Outcome} (`{c.Proof}`)"));
+        }
+
+        return "";
+    }
+
+    [RelayCommand]
+    private void ApplyChatFieldSuggestionOption(TaskFieldSuggestionOptionItem? optionItem)
+    {
+        if (optionItem?.CardId is not { } cardId)
+        {
+            return;
+        }
+
+        var card = _chatFieldSuggestions.Values.SelectMany(list => list).FirstOrDefault(item => item.Id == cardId);
+        if (card is null)
+        {
+            return;
+        }
+
+        Browser.ApplyFieldSuggestionOptionToTask(card.TaskKey, card.AffectedArea, optionItem.Option);
+        card.AppliedOptionLabel = optionItem.Option.Label;
+    }
+
+    [RelayCommand]
+    private void DismissChatFieldSuggestion(ChatFieldSuggestionCard? card)
+    {
+        if (card is null || !_chatFieldSuggestions.TryGetValue(card.Context, out var list))
+        {
+            return;
+        }
+
+        if (!list.Remove(card))
+        {
+            return;
+        }
+
+        PublishActiveChatFieldSuggestions();
     }
 
     [RelayCommand]
@@ -636,9 +902,15 @@ internal sealed partial class WorkspaceViewModel
     private void RefreshChatLocalization()
     {
         RefreshChatScopeTitle();
+        OnPropertyChanged(nameof(ChatScopeRoleHint));
         ChatDecisions = ChatDecisions.Select(item => ToDecisionItem(item.Decision)).ToArray();
         PendingDecisions = PendingDecisions.Select(item => ToDecisionItem(item.Decision)).ToArray();
         OnPropertyChanged(nameof(InteractiveStatus));
+        OnPropertyChanged(nameof(ClearChatDisabledReason));
+        OnPropertyChanged(nameof(SendChatDisabledReason));
+        OnPropertyChanged(nameof(PrepareIssueDisabledReason));
+        OnPropertyChanged(nameof(ReviseTaskDisabledReason));
+        OnPropertyChanged(nameof(ClarifyPreparationDisabledReason));
     }
 
     [RelayCommand]
@@ -716,6 +988,8 @@ internal sealed partial class WorkspaceViewModel
         var proposal = _revisionTarget;
         var text = Prompt;
         IsSendingChat = true;
+        RefreshActiveAgentWork();
+        RebuildActiveChatSessionItems();
         bool completed;
         try
         {
@@ -725,6 +999,17 @@ internal sealed partial class WorkspaceViewModel
         finally
         {
             IsSendingChat = false;
+            RefreshActiveAgentWork();
+            RebuildActiveChatSessionItems();
+        }
+
+        if (completed)
+        {
+            MarkChatScopeUnread(scope);
+        }
+        else
+        {
+            _ = RefreshActiveChatSessionsAsync(CancellationToken.None);
         }
 
         if (!completed || ChatScope != scope)
@@ -849,6 +1134,6 @@ internal sealed partial class WorkspaceViewModel
     private static bool IsChatFailure(Exception exception)
     {
         return exception is ArgumentException or IOException or InvalidDataException or InvalidOperationException
-            or OperationCanceledException or UnauthorizedAccessException or System.Text.Json.JsonException or HttpRequestException;
+            or OperationCanceledException or UnauthorizedAccessException or JsonException or HttpRequestException;
     }
 }

@@ -11,10 +11,12 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
@@ -43,6 +45,10 @@ internal sealed partial class MainWindow : SukiWindow
     private bool _readyToClose;
 
     private Control? _activeOverlay;
+
+    private ConfirmationDialog? _activeConfirmation;
+
+    private TaskCompletionSource<bool>? _activeConfirmationTcs;
 
     private (Guid Id, int Revision)? _lastPendingDecision;
 
@@ -504,6 +510,40 @@ internal sealed partial class MainWindow : SukiWindow
         viewModel.OpenActivityPopup();
     }
 
+    private void AgentSessionsFlyoutOpening(object? sender, EventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.OpenAgentSessionsPopup();
+    }
+
+    private async void ActiveChatSessionClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ActiveChatSessionItem item, }
+            || DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        StatusBarAgentSessionsButton.Flyout?.Hide();
+        await viewModel.OpenActiveChatSessionCommand.ExecuteAsync(item).ConfigureAwait(true);
+    }
+
+    private async void ActiveAgentWorkClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ActiveAgentWorkItem item, }
+            || DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        StatusBarAgentSessionsButton.Flyout?.Hide();
+        await viewModel.OpenActiveAgentWorkCommand.ExecuteAsync(item).ConfigureAwait(true);
+    }
+
     private void ActivityFlyoutClosed(object? sender, EventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel)
@@ -591,6 +631,40 @@ internal sealed partial class MainWindow : SukiWindow
         await NavigationLinks.OpenExternalUriAsync(this, uri).ConfigureAwait(true);
     }
 
+    private void TaskStatusSummaryItemClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not Button { CommandParameter: TaskDisplayStatus status, })
+        {
+            return;
+        }
+
+        TaskStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenTasksByStatus(status);
+    }
+
+    private void TaskStatusActiveClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        TaskStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenActiveTasks();
+    }
+
+    private void TaskStatusArchivedClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        TaskStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenArchivedTasks();
+    }
+
     private void ShowSettings(WorkspaceViewModel viewModel, RuntimeSettingsSection section)
     {
         if (_activeOverlay is RuntimeSettingsView existingSettings)
@@ -620,6 +694,51 @@ internal sealed partial class MainWindow : SukiWindow
             await model.RenameWorkspaceAsync(workspace, name).ConfigureAwait(true);
         };
         ShowOverlay(rename);
+    }
+
+    internal Task<bool> ShowConfirmationAsync(ConfirmationRequest request)
+    {
+        if (_activeConfirmationTcs is not null)
+        {
+            DismissConfirmation(false);
+        }
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialog = new ConfirmationDialog()
+        {
+            DataContext = request,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _activeConfirmation = dialog;
+        _activeConfirmationTcs = tcs;
+        dialog.Completed += (_, result) => DismissConfirmation(result);
+
+        ConfirmationOverlayHost.Children.Clear();
+        ConfirmationOverlayHost.Children.Add(dialog);
+        ConfirmationOverlayHost.IsVisible = true;
+        return tcs.Task;
+    }
+
+    private void DismissConfirmation(bool result)
+    {
+        ConfirmationOverlayHost.Children.Clear();
+        ConfirmationOverlayHost.IsVisible = false;
+        _activeConfirmation = null;
+        var tcs = _activeConfirmationTcs;
+        _activeConfirmationTcs = null;
+        tcs?.TrySetResult(result);
+    }
+
+    private void ConfirmationBackdropPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (!ReferenceEquals(args.Source, ConfirmationOverlayHost))
+        {
+            return;
+        }
+
+        DismissConfirmation(false);
+        args.Handled = true;
     }
 
     private bool ShowOverlay(Control content)
@@ -724,6 +843,12 @@ internal sealed partial class MainWindow : SukiWindow
             ExitApplication: RequestExplicitExit,
             DismissOverlayOrDetail: () =>
             {
+                if (_activeConfirmation is not null)
+                {
+                    DismissConfirmation(false);
+                    return true;
+                }
+
                 if (_activeOverlay is not null)
                 {
                     _dialogs.DismissDialog();
@@ -739,6 +864,20 @@ internal sealed partial class MainWindow : SukiWindow
                 viewModel.Browser.CloseIssueDetailCommand.Execute(null);
                 return true;
             });
+
+        if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None
+            && _activeConfirmation is null && isTextInput)
+        {
+            if (args.Source is Control textSource
+                && textSource.FindAncestorOfType<MarkdownEditableField>() is { } markdownField)
+            {
+                markdownField.ExitEditing();
+            }
+
+            FocusManager?.Focus(null);
+            args.Handled = true;
+            return;
+        }
 
         DesktopShortcuts.HandleKeyDown(args, isTextInput, isChatPromptInput, viewModel.ShortcutOverrides, actions);
     }

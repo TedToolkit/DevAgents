@@ -271,14 +271,14 @@ internal sealed class WorkspaceManifestTests
         var registered = fixture.Service.State.Projects.Single();
         var registration = registered.Registration;
         var source = registered.Issues.Issues.Single();
-        var taskStore = new TaskProjectStore(Path.Combine(fixture.Root, "legacy"));
-        var claim = await taskStore.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None)
+        var taskStore = new FileTaskRepository(Path.Combine(fixture.Root, "legacy"));
+        var claim = await taskStore.BeginUnitOfWorkAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         var request = new TaskPreparation(Guid.NewGuid(), [source.Reference,], "main", false, PreparationStatus.NeedsInput,
             [], [], [], null, "Clarify");
         await using (claim.ConfigureAwait(false))
         {
-            await claim.WriteAsync(claim.Data with { Preparations = [request,], IssueSnapshots = [source,], }, CancellationToken.None)
+            await claim.CommitAsync(claim.Data with { Preparations = [request,], IssueSnapshots = [source,], }, CancellationToken.None)
                 .ConfigureAwait(false);
         }
 
@@ -290,14 +290,14 @@ internal sealed class WorkspaceManifestTests
         var backupPath = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json.v2");
         await File.WriteAllBytesAsync(backupPath, originalEvidence, CancellationToken.None).ConfigureAwait(false);
 
-        var issueStore = new ManagedProjectStore();
-        var issueClaim = await issueStore.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None)
-            .ConfigureAwait(false);
+        var issueStore = new FileManagedIssueRepository();
+        var issueClaim = await issueStore.BeginUnitOfWorkAsync(registration.ProjectStateId, identity, fixture.Checkout,
+            CancellationToken.None).ConfigureAwait(false);
         await using (issueClaim.ConfigureAwait(false))
         {
             var data = issueClaim.Data.ObserveIssues([source,]).ObserveReview(17, 12, new("https://github.com/owner/repo/pull/12"),
                 "candidate");
-            await issueClaim.WriteAsync(data, CancellationToken.None).ConfigureAwait(false);
+            await issueClaim.CommitAsync(data, CancellationToken.None).ConfigureAwait(false);
         }
 
         var chatStore = new ChatProjectStore(Path.Combine(fixture.Root, "legacy-chat"));
@@ -323,11 +323,12 @@ internal sealed class WorkspaceManifestTests
         var restoredPreviews = await previews.ReadAsync(current.ProjectStateId, identity, replacement, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(restoredPreviews.Preparations.Single().Id).IsEqualTo(sample.Id);
-        await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "index.json"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(replacement, ".devagents", "tasks", "index.json"))).IsTrue();
         var copiedEvidence = await File.ReadAllBytesAsync(Path.Combine(replacement, ".devagents", "tasks", "state.json.v2"),
             CancellationToken.None).ConfigureAwait(false);
         await Assert.That(copiedEvidence.SequenceEqual(originalEvidence)).IsTrue();
-        var restoredIssues = await issueStore.ClaimAsync(current.ProjectStateId, identity, replacement, CancellationToken.None)
+        var restoredIssues = await issueStore.BeginUnitOfWorkAsync(current.ProjectStateId, identity, replacement, CancellationToken.None)
             .ConfigureAwait(false);
         await using (restoredIssues.ConfigureAwait(false))
         {
@@ -340,10 +341,10 @@ internal sealed class WorkspaceManifestTests
         var restoredChat = await chatStore.ReadProjectAsync(current.ProjectStateId, identity, replacement, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(restoredChat.Messages.Single()).IsEqualTo(message);
-        await Assert.That(() => taskStore.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None))
-            .Throws<InvalidOperationException>();
-        await Assert.That(() => issueStore.ClaimAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None))
-            .Throws<InvalidOperationException>();
+        await Assert.That(() => taskStore.BeginUnitOfWorkAsync(registration.ProjectStateId, identity, fixture.Checkout,
+            CancellationToken.None)).Throws<InvalidOperationException>();
+        await Assert.That(() => issueStore.BeginUnitOfWorkAsync(registration.ProjectStateId, identity, fixture.Checkout,
+            CancellationToken.None)).Throws<InvalidOperationException>();
         await Assert.That(() => chatStore.ClaimProjectAsync(registration.ProjectStateId, identity, fixture.Checkout,
             CancellationToken.None))
             .Throws<InvalidOperationException>();

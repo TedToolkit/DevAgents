@@ -94,7 +94,7 @@ internal sealed class AgentActivityServiceTests
     }
 
     [Test]
-    public async Task ClearCompletedPreservesActionRequiredAndBoundedTrimRetainsActionRequiredAsync()
+    public async Task ClearCompletedRemovesAllMessagesAndBoundedTrimRetainsActionRequiredAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"devagents-activity-bound-{Guid.NewGuid():N}");
         var path = Path.Combine(root, "activity.json");
@@ -134,12 +134,23 @@ internal sealed class AgentActivityServiceTests
             await Assert.That(service.State.Messages.Count).IsEqualTo(AgentActivityService.MAX_STORED_MESSAGES);
             await Assert.That(service.State.Messages.Any(item => item.Id == urgent.Id)).IsTrue();
 
-            await service.ClearCompletedAsync(CancellationToken.None).ConfigureAwait(false);
-            await Assert.That(service.State.Messages.Count).IsEqualTo(1);
-            await Assert.That(service.State.Messages[0].Id).IsEqualTo(urgent.Id);
-
             await service.ReconcileActiveAttentionAsync("prep:", [], CancellationToken.None).ConfigureAwait(false);
-            await Assert.That(service.State.Messages[0].Attention).IsEqualTo(AgentActivityAttention.Resolved);
+            await Assert.That(service.State.Messages.Single(item => item.Id == urgent.Id).Attention)
+                .IsEqualTo(AgentActivityAttention.Resolved);
+
+            await service.PublishAsync(
+                new AgentActivityMessage(
+                    Guid.NewGuid(),
+                    default,
+                    AgentActivityRole.Planner,
+                    AgentActivityEventKind.TaskPreparationNeedsConfirmation,
+                    AgentActivityAttention.ActionRequired,
+                    target,
+                    ReplacementKey: "prep:confirm",
+                    Count: 1),
+                CancellationToken.None).ConfigureAwait(false);
+            await service.ClearCompletedAsync(CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(service.State.Messages.Count).IsEqualTo(0);
         }
         finally
         {
@@ -165,7 +176,7 @@ internal sealed class AgentActivityServiceTests
             var runtimeFixture = TaskPreparationServiceTests.PrepareAsyncTests.CreateRuntime(source);
             using var runtime = runtimeFixture.CreateService();
             var clock = new RuntimeTestClock(new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.Zero));
-            var taskStore = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
+            var taskStore = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
             using var activity = new AgentActivityService(new AgentActivityStore(new AgentActivityStoreOptions(activityPath)), clock);
             var service = new TaskPreparationService(
                 fixture.Service,
@@ -191,12 +202,12 @@ internal sealed class AgentActivityServiceTests
                 []);
             var stage = new TaskWorkflowStage(1, "Slice 1 · Green", TaskWorkflowStageKind.Implementation, [attempt,]);
             var workflow = new TaskWorkflowRevision(1, 1, [stage,], []);
-            var claim = await taskStore.ClaimAsync(
+            var claim = await taskStore.BeginUnitOfWorkAsync(
                 observation.Registration.ProjectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
             await using (claim.ConfigureAwait(false))
             {
                 var updatedTasks = claim.Data.Tasks.Select(item => item with { WorkflowRevisions = [workflow,], }).ToArray();
-                await claim.WriteAsync(claim.Data with { Tasks = updatedTasks, }, CancellationToken.None).ConfigureAwait(false);
+                await claim.CommitAsync(claim.Data with { Tasks = updatedTasks, }, CancellationToken.None).ConfigureAwait(false);
             }
 
             await service.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);

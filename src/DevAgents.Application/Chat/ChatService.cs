@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -23,12 +24,15 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Application.Chat;
 
 [Singleton<IChatService>]
-internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskProjectStore taskStore,
+internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskRepository taskStore,
     TaskPreparationService tasks, AgentWorkflow agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
     TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null,
     IAgentActivityService? activity = null)
     : IChatService
 {
+    private readonly ConcurrentDictionary<(string Root, Guid ProjectStateId, RepositoryIdentity Identity),
+        IReadOnlyList<ActiveChatSessionSummary>> _activeSessionCache = [];
+
     public async Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
     {
         context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
@@ -66,10 +70,117 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             if (!ReferenceEquals(cleared, claim.Data))
             {
                 await claim.WriteAsync(cleared, cancellationToken).ConfigureAwait(false);
+                InvalidateActiveSessionCache(context.Project);
             }
         }
 
         return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<ActiveChatSessionSummary>> ListActiveSessionsAsync(CancellationToken cancellationToken)
+    {
+        var state = workspace.State;
+        if (string.IsNullOrWhiteSpace(state.Root) || state.Projects.Count == 0)
+        {
+            return [];
+        }
+
+        var root = state.Root;
+        foreach (var key in _activeSessionCache.Keys.ToArray())
+        {
+            if (!WorkspacePaths.SamePath(key.Root, root))
+            {
+                _activeSessionCache.TryRemove(key, out _);
+            }
+        }
+
+        var perProject = await Task.WhenAll(state.Projects.Select(async observation =>
+        {
+            var identity = observation.Registration.Identity;
+            var cacheKey = (root, observation.Registration.ProjectStateId, identity);
+            if (_activeSessionCache.TryGetValue(cacheKey, out var cached))
+            {
+                return cached;
+            }
+
+            var name = string.IsNullOrWhiteSpace(observation.Registration.LastKnownFullName)
+                ? $"{identity.Provider} #{identity.RepositoryId}"
+                : observation.Registration.LastKnownFullName;
+            try
+            {
+                var data = await ReadProjectAsync(identity, cancellationToken).ConfigureAwait(false);
+                var built = BuildProjectSessionSummaries(name, data);
+                _activeSessionCache[cacheKey] = built;
+                return built;
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException
+                or InvalidOperationException or UnauthorizedAccessException or JsonException)
+            {
+                return Array.Empty<ActiveChatSessionSummary>();
+            }
+        })).ConfigureAwait(false);
+
+        return perProject
+            .SelectMany(items => items)
+            .OrderByDescending(item => item.PendingDecisionCount > 0)
+            .ThenByDescending(item => item.LastMessageAt)
+            .Take(20)
+            .ToArray();
+    }
+
+    private void InvalidateActiveSessionCache(RepositoryIdentity project)
+    {
+        foreach (var key in _activeSessionCache.Keys.ToArray())
+        {
+            if (key.Identity == project)
+            {
+                _activeSessionCache.TryRemove(key, out _);
+            }
+        }
+    }
+
+    private static List<ActiveChatSessionSummary> BuildProjectSessionSummaries(string projectName, ChatProjectData data)
+    {
+        var summaries = new List<ActiveChatSessionSummary>();
+        var contexts = data.Messages.Select(item => item.Context)
+            .Concat(data.Proposals.Select(item => item.Decision.Context))
+            .Distinct();
+        foreach (var context in contexts)
+        {
+            var conversation = data.Conversation(context);
+            var pendingCount = data.Proposals.Count(item =>
+                item.Decision.Context == context && item.Decision.RequiresAttention());
+            if (conversation.Count == 0 && pendingCount == 0)
+            {
+                continue;
+            }
+
+            var lastMessage = conversation.Count > 0 ? conversation[^1] : null;
+            var lastAt = lastMessage?.At ?? DateTimeOffset.MinValue;
+            var lastAuthor = lastMessage?.Author ?? "";
+            var preview = FormatSessionPreview(lastMessage?.Text);
+            summaries.Add(new ActiveChatSessionSummary(
+                context,
+                projectName,
+                lastAt,
+                lastAuthor,
+                preview,
+                conversation.Count,
+                pendingCount));
+        }
+
+        return summaries;
+    }
+
+    private static string FormatSessionPreview(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return "";
+        }
+
+        var singleLine = string.Join(" ", text.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        return singleLine.Length > 80 ? singleLine[..77] + "..." : singleLine;
     }
 
     public async Task<ChatSnapshot> SendAsync(ChatContext context, string text, ChatIntent intent, Guid? proposalId, int? expectedRevision,
@@ -125,6 +236,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             }
         }
 
+        InvalidateActiveSessionCache(context.Project);
         return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
@@ -162,6 +274,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             }
         }
 
+        InvalidateActiveSessionCache(context.Project);
         return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
@@ -183,6 +296,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             }
         }
 
+        InvalidateActiveSessionCache(context.Project);
         return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
@@ -253,7 +367,10 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             {history}
             """;
         await workspace.CheckChatTextAsync(context, prompt, cancellationToken).ConfigureAwait(false);
-        var result = await agents.AnalyzeAsync(evidence.Project.Directory, prompt, null, cancellationToken).ConfigureAwait(false);
+        await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
+        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Chat);
+        var result = await agents.AnalyzeAsync(evidence.Project.Directory, prompt, null, null, null, cancellationToken,
+            usesInteractiveSlot: true, roleAssignment: roleAssignment).ConfigureAwait(false);
         var response = result.FinalResponse;
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(response))
         {
@@ -479,8 +596,8 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             if (proposal.Decision.State != ChatDecisionState.Reconcile
                 && (context.TaskId is not null || context.PreparationId is not null))
             {
-                var taskClaim = await taskStore.ClaimAsync(location.ProjectStateId, context.Project, location.Checkout, cancellationToken)
-                    .ConfigureAwait(false);
+                var taskClaim = await taskStore.BeginUnitOfWorkAsync(location.ProjectStateId, context.Project, location.Checkout,
+                    cancellationToken).ConfigureAwait(false);
                 await using var lifetime = taskClaim.ConfigureAwait(false);
                 await PublishWithScopeAsync(claim, proposal, receipt, ScopeFrom(context, taskClaim.Data), cancellationToken)
                     .ConfigureAwait(false);

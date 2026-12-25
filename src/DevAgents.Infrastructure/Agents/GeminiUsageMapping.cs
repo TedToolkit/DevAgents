@@ -198,28 +198,116 @@ internal static class GeminiUsageMapping
             }
         }
 
+        var rawEntries = new List<(string Id, string DisplayName, bool IsDefault)>();
         foreach (var rawLine in trimmed.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries))
         {
             var line = rawLine.Trim();
             if (string.IsNullOrWhiteSpace(line)
                 || line[0] is '#' or '-'
+                || line.StartsWith("Fetching", StringComparison.OrdinalIgnoreCase)
                 || line.StartsWith("Available", StringComparison.OrdinalIgnoreCase)
                 || line.StartsWith("Model", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var token = line.Split([' ', '\t',], StringSplitOptions.RemoveEmptyEntries)[0];
-            if (string.IsNullOrWhiteSpace(token)
-                || models.Any(item => string.Equals(item.Id, token, StringComparison.OrdinalIgnoreCase)))
+            var parts = line.Split('\t', 2, StringSplitOptions.TrimEntries);
+            var token = parts.Length > 0
+                ? parts[0].Split([' ', '\t',], StringSplitOptions.RemoveEmptyEntries)[0]
+                : "";
+            if (string.IsNullOrWhiteSpace(token))
             {
                 continue;
             }
 
-            models.Add(new(token, token, [], null, models.Count == 0));
+            var display = parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1]) ? parts[1] : token;
+            rawEntries.Add((token, display, rawEntries.Count == 0));
+        }
+
+        return GroupAgyEffortModels(rawEntries);
+    }
+
+    private static List<RuntimeModel> GroupAgyEffortModels(
+        IReadOnlyList<(string Id, string DisplayName, bool IsDefault)> entries)
+    {
+        var effortOrder = new[] { "none", "low", "medium", "high", "xhigh", "max", };
+        var grouped = new List<(string BaseId, string DisplayName, List<string> Efforts, bool IsDefault)>();
+        var byBaseId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (id, displayName, isDefault) in entries)
+        {
+            var (baseId, baseDisplay, effort) = SplitAgyEffortSuffix(id, displayName, effortOrder);
+            if (byBaseId.TryGetValue(baseId, out var existingIndex))
+            {
+                var existing = grouped[existingIndex];
+                if (effort is not null && !existing.Efforts.Contains(effort, StringComparer.OrdinalIgnoreCase))
+                {
+                    existing.Efforts.Add(effort);
+                }
+
+                if (isDefault && !existing.IsDefault)
+                {
+                    grouped[existingIndex] = existing with { IsDefault = true, };
+                }
+
+                continue;
+            }
+
+            var efforts = new List<string>();
+            if (effort is not null)
+            {
+                efforts.Add(effort);
+            }
+
+            byBaseId[baseId] = grouped.Count;
+            grouped.Add((baseId, baseDisplay, efforts, isDefault));
+        }
+
+        var models = new List<RuntimeModel>(grouped.Count);
+        foreach (var (baseId, displayName, efforts, isDefault) in grouped)
+        {
+            var orderedEfforts = efforts
+                .OrderBy(e => Array.FindIndex(effortOrder, item => string.Equals(item, e, StringComparison.OrdinalIgnoreCase)))
+                .ToArray();
+            string? defaultEffort = null;
+            if (orderedEfforts.Length > 0)
+            {
+                defaultEffort = orderedEfforts.FirstOrDefault(e => string.Equals(e, "high", StringComparison.OrdinalIgnoreCase))
+                    ?? orderedEfforts.FirstOrDefault(e => string.Equals(e, "medium", StringComparison.OrdinalIgnoreCase))
+                    ?? orderedEfforts[0];
+            }
+
+            models.Add(new(baseId, displayName, orderedEfforts, defaultEffort, isDefault));
         }
 
         return models;
+    }
+
+    private static (string BaseId, string BaseDisplay, string? Effort) SplitAgyEffortSuffix(
+        string id,
+        string displayName,
+        string[] effortOrder)
+    {
+        foreach (var effort in effortOrder)
+        {
+            var suffix = $"-{effort}";
+            if (!id.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) || id.Length <= suffix.Length)
+            {
+                continue;
+            }
+
+            var baseId = id[..^suffix.Length];
+            var baseDisplay = displayName;
+            var parenSuffix = $" ({effort})";
+            if (baseDisplay.EndsWith(parenSuffix, StringComparison.OrdinalIgnoreCase) && baseDisplay.Length > parenSuffix.Length)
+            {
+                baseDisplay = baseDisplay[..^parenSuffix.Length].TrimEnd();
+            }
+
+            return (baseId, baseDisplay, effort);
+        }
+
+        return (id, displayName, null);
     }
 
     public static RuntimeUsage MapUsage(in JsonElement root, in DateTimeOffset observedAt)

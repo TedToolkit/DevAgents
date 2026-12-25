@@ -30,6 +30,7 @@ using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
 using Material.Icons;
+using Material.Icons.Avalonia;
 
 namespace DevAgents.Tests;
 
@@ -335,7 +336,7 @@ internal sealed class WorkspaceNavigationTests
     [Test]
     public async Task OpeningGroupTaskNavigatesDirectlyToTaskDetailWithoutShowingProjectOverviewAsync()
     {
-        var previews = new DevAgents.Application.Tasks.TaskPreviewStore(new DevAgents.Infrastructure.Tasks.TaskProjectStore());
+        var previews = new DevAgents.Application.Tasks.TaskPreviewStore(new DevAgents.Infrastructure.Tasks.FileTaskRepository());
         using var fixture = new WorkspaceFixture(taskPreviews: previews);
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var selected = fixture.Service.State.Projects.Single().Issues.Issues.Select(item => item.Reference).ToArray();
@@ -343,7 +344,7 @@ internal sealed class WorkspaceNavigationTests
         using var runtime = runtimeFixture.CreateService();
         var admitted = new DevAgents.Application.Tasks.TaskPreparationService(
             fixture.Service,
-            new DevAgents.Infrastructure.Tasks.TaskProjectStore(),
+            new DevAgents.Infrastructure.Tasks.FileTaskRepository(),
             runtimeFixture.CreateWorkflow(runtime),
             TimeProvider.System);
         var sampleTasks = new DevAgents.Application.Tasks.SampleTaskService(
@@ -1415,11 +1416,19 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(model.ShowChat).IsFalse();
                 await Assert.That(chatSplitView!.IsPaneOpen).IsFalse();
                 await Assert.That(model.ChatPaneLength).IsEqualTo(380);
+                var toggleIcons = chatToggle.GetVisualDescendants().OfType<MaterialIcon>().ToArray();
+                await Assert.That(toggleIcons.Length).IsEqualTo(2);
+                await Assert.That(toggleIcons[0].Kind).IsEqualTo(MaterialIconKind.ChatProcessing);
+                await Assert.That(toggleIcons[1].Kind).IsEqualTo(MaterialIconKind.ChatProcessingOutline);
+                await Assert.That(toggleIcons[0].IsVisible).IsFalse();
+                await Assert.That(toggleIcons[1].IsVisible).IsTrue();
                 chatToggle.Command.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.ShowChat).IsTrue();
                 await Assert.That(chatSplitView.IsPaneOpen).IsTrue();
                 await Assert.That(chatSplitView.OpenPaneLength).IsEqualTo(380);
+                await Assert.That(toggleIcons[0].IsVisible).IsTrue();
+                await Assert.That(toggleIcons[1].IsVisible).IsFalse();
 
                 window.Width = window.MinWidth;
                 Dispatcher.UIThread.RunJobs();

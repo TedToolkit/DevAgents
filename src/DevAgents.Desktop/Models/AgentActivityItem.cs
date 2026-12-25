@@ -95,7 +95,8 @@ internal sealed record AgentActivityItem(
             return Message.EventKind is AgentActivityEventKind.TaskCompleted
                 or AgentActivityEventKind.ProposalApproved
                 or AgentActivityEventKind.IssueDefinitionGenerated
-                or AgentActivityEventKind.TasksPrepared;
+                or AgentActivityEventKind.TasksPrepared
+                or AgentActivityEventKind.TaskValidationPassed;
         }
     }
 
@@ -106,6 +107,8 @@ internal sealed record AgentActivityItem(
             return Message.EventKind is AgentActivityEventKind.ProposalPendingApproval
                 or AgentActivityEventKind.IssueAnalysisNeedsInput
                 or AgentActivityEventKind.TaskPreparationNeedsInput
+                or AgentActivityEventKind.TaskPreparationNeedsConfirmation
+                or AgentActivityEventKind.TaskValidationNeedsConfirmation
                 or AgentActivityEventKind.TaskRecoveryNeedsAttention
                 or AgentActivityEventKind.TaskPaused;
         }
@@ -117,6 +120,7 @@ internal sealed record AgentActivityItem(
         {
             return Message.EventKind is AgentActivityEventKind.TaskFailed
                 or AgentActivityEventKind.TaskPreparationFailed
+                or AgentActivityEventKind.TaskPreparationCanceled
                 or AgentActivityEventKind.IssueAnalysisFailed
                 or AgentActivityEventKind.ProposalRejected
                 or AgentActivityEventKind.TaskCanceled;

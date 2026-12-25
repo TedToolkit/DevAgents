@@ -12,7 +12,7 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
 using DevAgents.Infrastructure.Tasks;
 
-namespace DevAgents.Tests.TaskProjectStoreTests;
+namespace DevAgents.Tests.FileTaskRepositoryTests;
 
 internal sealed class B04CompatibilityTests
 {
@@ -51,7 +51,7 @@ internal sealed class B04CompatibilityTests
         var path = Path.Combine(root, workspace.ToString("N"), key + ".json");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllBytesAsync(path, bytes, CancellationToken.None).ConfigureAwait(false);
-        var restored = await new TaskProjectStore(root).ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+        var restored = await new FileTaskRepository(root).ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         var task = restored.Tasks.Single();
         var preparation = restored.Preparations.Single();
@@ -75,7 +75,9 @@ internal sealed class B04CompatibilityTests
         var local = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
         var localBytes = await File.ReadAllBytesAsync(local + ".v2").ConfigureAwait(false);
         await Assert.That(Convert.ToHexString(SHA256.HashData(localBytes))).IsEqualTo(fixtureDigest);
-        var reopened = await new TaskProjectStore(root).ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+        await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "index.json"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "items", "task-1.json"))).IsTrue();
+        var reopened = await new FileTaskRepository(root).ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(reopened.Tasks.Single().Id).IsEqualTo(1);
         await Assert.That(reopened.TaskHighWater).IsEqualTo(1);

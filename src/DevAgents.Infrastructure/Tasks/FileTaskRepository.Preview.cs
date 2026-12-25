@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="TaskProjectStore.Preview.cs" company="TedToolkit">
+// <copyright file="FileTaskRepository.Preview.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
 // </copyright>
@@ -12,7 +12,7 @@ using DevAgents.Infrastructure.Workspaces;
 
 namespace DevAgents.Infrastructure.Tasks;
 
-public sealed partial class TaskProjectStore
+public sealed partial class FileTaskRepository
 {
     public async Task<TaskProjectView> ReadPreviewAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken)

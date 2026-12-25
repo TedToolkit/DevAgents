@@ -249,6 +249,17 @@ internal sealed partial class WorkspaceViewModel
                 _lastBroadcastTickerId = newest.Id;
                 _pendingTickerQueue.Add(newest);
                 TryAdvanceActivityTicker();
+                if (newest.EventKind is AgentActivityEventKind.ChatReplyReceived
+                    or AgentActivityEventKind.ProposalPendingApproval)
+                {
+                    var replyScope = new ChatContext(
+                        newest.Target.ProjectStateId,
+                        newest.Target.Project,
+                        TaskId: newest.Target.ObjectKind == ProjectObjectKind.Task ? newest.Target.ObjectId : null,
+                        PreparationId: newest.Target.PreparationId,
+                        IssueId: newest.Target.ObjectKind == ProjectObjectKind.Issue ? newest.Target.ObjectId : null);
+                    MarkChatScopeUnread(replyScope);
+                }
             }
         }
         else if (CurrentActivityTicker is { } current)

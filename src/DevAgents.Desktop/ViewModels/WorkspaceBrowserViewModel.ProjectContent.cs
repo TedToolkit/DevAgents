@@ -27,10 +27,42 @@ internal sealed partial class WorkspaceBrowserViewModel
             return current;
         }
 
-        var existing = previous.ToDictionary(key);
-        return current.Select(item => existing.TryGetValue(key(item), out var old)
-            && (ReferenceEquals(old, item) || JsonSerializer.SerializeToUtf8Bytes(old, type).AsSpan()
-                .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(item, type))) ? old : item).ToArray();
+        if (current.Count == 0)
+        {
+            return current;
+        }
+
+        var existing = new Dictionary<TKey, T>(previous.Count);
+        foreach (var item in previous)
+        {
+            existing[key(item)] = item;
+        }
+
+        var result = new T[current.Count];
+        var allUnchanged = previous.Count == current.Count;
+        var comparer = EqualityComparer<T>.Default;
+        for (var i = 0; i < current.Count; i++)
+        {
+            var item = current[i];
+            if (existing.TryGetValue(key(item), out var old)
+                && (ReferenceEquals(old, item) || comparer.Equals(old, item)
+                    || JsonSerializer.SerializeToUtf8Bytes(old, type).AsSpan()
+                        .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(item, type))))
+            {
+                result[i] = old;
+                if (allUnchanged && !ReferenceEquals(old, previous[i]))
+                {
+                    allUnchanged = false;
+                }
+            }
+            else
+            {
+                result[i] = item;
+                allUnchanged = false;
+            }
+        }
+
+        return allUnchanged ? previous : result;
     }
 
     private void PublishCachedProjectContent()
@@ -122,7 +154,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException)
+            or UnauthorizedAccessException or JsonException or OperationCanceledException)
         {
             if (readVersion == slot.Version && workspaceGeneration == _workspaceGeneration)
             {

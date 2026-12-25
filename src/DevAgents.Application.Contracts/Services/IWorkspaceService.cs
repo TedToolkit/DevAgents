@@ -82,4 +82,11 @@ public interface IWorkspaceService
     Task RefreshIfDueAsync(RepositoryIdentity identity, CancellationToken cancellationToken);
 
     Task MonitorAsync(CancellationToken cancellationToken);
+
+#pragma warning disable RCS1231 // Interface implementation is async and cannot take an in parameter.
+    Task<IReadOnlyList<string>> ListBranchesAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+    }
 }

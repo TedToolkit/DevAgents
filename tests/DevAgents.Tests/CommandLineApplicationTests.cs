@@ -155,6 +155,11 @@ internal sealed class CommandLineApplicationTests
             return Task.FromResult(new ChatSnapshot(context, [], [], [], false));
         }
 
+        public Task<IReadOnlyList<ActiveChatSessionSummary>> ListActiveSessionsAsync(CancellationToken cancellationToken)
+        {
+            return Task.FromResult<IReadOnlyList<ActiveChatSessionSummary>>([]);
+        }
+
         public Task<ChatSnapshot> SendAsync(ChatContext context, string text, ChatIntent intent, Guid? proposalId, int? expectedRevision,
             CancellationToken cancellationToken)
         {

@@ -30,6 +30,65 @@ internal sealed partial class TaskActionButton : UserControl
         PopupCoordinator.Register(TaskActionsMenuButton.Flyout);
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        AttachBrowserCanExecute(Browser);
+        UpdatePrimaryDisabledReason();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        DetachBrowserCanExecute(Browser);
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == BrowserProperty)
+        {
+            DetachBrowserCanExecute(change.OldValue as WorkspaceBrowserViewModel);
+            AttachBrowserCanExecute(change.NewValue as WorkspaceBrowserViewModel);
+            UpdatePrimaryDisabledReason();
+        }
+        else if (change.Property == RowProperty)
+        {
+            UpdatePrimaryDisabledReason();
+        }
+    }
+
+    private void AttachBrowserCanExecute(WorkspaceBrowserViewModel? browser)
+    {
+        if (browser is null)
+        {
+            return;
+        }
+
+        browser.ApplyPrimaryTaskActionCommand.CanExecuteChanged -= OnPrimaryCanExecuteChanged;
+        browser.ApplyPrimaryTaskActionCommand.CanExecuteChanged += OnPrimaryCanExecuteChanged;
+    }
+
+    private void DetachBrowserCanExecute(WorkspaceBrowserViewModel? browser)
+    {
+        if (browser is null)
+        {
+            return;
+        }
+
+        browser.ApplyPrimaryTaskActionCommand.CanExecuteChanged -= OnPrimaryCanExecuteChanged;
+    }
+
+    private void OnPrimaryCanExecuteChanged(object? sender, EventArgs args)
+    {
+        UpdatePrimaryDisabledReason();
+    }
+
+    private void UpdatePrimaryDisabledReason()
+    {
+        DisabledTooltip.SetReason(PrimaryTaskActionButton, Browser?.PrimaryTaskActionDisabledReason(Row));
+    }
+
     public WorkspaceBrowserViewModel? Browser
     {
         get
@@ -54,6 +113,16 @@ internal sealed partial class TaskActionButton : UserControl
         {
             SetValue(RowProperty, value);
         }
+    }
+
+    private async void ValidateTask(object? sender, RoutedEventArgs args)
+    {
+        if (Browser is not { } model || Row is not { } row)
+        {
+            return;
+        }
+
+        await model.ValidateTaskRowCommand.ExecuteAsync(row).ConfigureAwait(true);
     }
 
     private async void CancelTask(object? sender, RoutedEventArgs args)

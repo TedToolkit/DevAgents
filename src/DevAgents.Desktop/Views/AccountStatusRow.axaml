@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
              x:Class="DevAgents.Desktop.Views.AccountStatusRow"
              x:Name="Row">
@@ -32,7 +33,8 @@
             <Button x:Name="ReconnectButton" Classes="breadcrumb"
                     Content="{DynamicResource Loc.Common.Reconnect}"
                     Command="{Binding #Row.ReconnectCommand}"
-                    CommandParameter="{Binding #Row.ReconnectCommandParameter}" />
+                    CommandParameter="{Binding #Row.ReconnectCommandParameter}"
+                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.OperationInProgress}" />
             <ContentControl Content="{Binding #Row.TrailingActions}" VerticalAlignment="Center" />
         </StackPanel>
     </Grid>

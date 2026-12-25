@@ -21,7 +21,7 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Application.Issues;
 
 [Singleton]
-public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProjectStore store, ITaskProjectStore tasks,
+public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssueRepository store, ITaskRepository tasks,
     AgentWorkflow agents, TimeProvider time, IAgentActivityService? activity = null) : IManagedIssueService
 {
     [Singleton<IManagedIssueService>]
@@ -51,7 +51,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         RequireLocation(project, location);
         if (!store.AreEquivalent(existing, data))
         {
-            var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
                 .ConfigureAwait(false);
             await using var lifetime = claim.ConfigureAwait(false);
             var claimedData = ImportHistory(claim.Data, taskData, time.GetUtcNow());
@@ -60,7 +60,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
                 claimedData = claimedData.ObserveIssues(observed.Issues.Issues);
             }
 
-            await claim.WriteAsync(claimedData, cancellationToken).ConfigureAwait(false);
+            await claim.CommitAsync(claimedData, cancellationToken).ConfigureAwait(false);
             data = claim.Data;
         }
 
@@ -82,7 +82,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         ArgumentNullException.ThrowIfNull(markdown);
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
         _ = await ReadAsync(project, cancellationToken).ConfigureAwait(false);
-        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var issue = claim.Data.Issues.SingleOrDefault(item => item.Id == issueId)
             ?? throw new InvalidOperationException("Select a managed Issue in its owning Project.");
@@ -118,17 +119,19 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         {
             AnnotationHistory = [.. issue.AnnotationHistory ?? [], annotation,],
         };
-        await claim.WriteAsync(claim.Data.WithIssue(updated), cancellationToken).ConfigureAwait(false);
+        await claim.CommitAsync(claim.Data.WithIssue(updated), cancellationToken).ConfigureAwait(false);
         return updated;
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The caller owns the returned managed Issue lease.")]
-    internal async Task<IManagedProjectClaim> ClaimIssueAsync(RepositoryIdentity project, int issueId, CancellationToken cancellationToken)
+    internal async Task<IManagedIssueUnitOfWork> ClaimIssueAsync(RepositoryIdentity project, int issueId,
+        CancellationToken cancellationToken)
     {
         _ = await ReadAsync(project, cancellationToken).ConfigureAwait(false);
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
-        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         try
         {
             var issue = claim.Data.Issues.SingleOrDefault(item => item.Id == issueId)
@@ -147,7 +150,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
                 }
 
                 RequireLocation(project, location);
-                await claim.WriteAsync(data, cancellation).ConfigureAwait(false);
+                await claim.CommitAsync(data, cancellation).ConfigureAwait(false);
                 return true;
             }, cancellationToken, includeGuidance: false, discussionIssueId: issue.Source.Issue.Id).ConfigureAwait(false);
             return claim;
@@ -164,13 +167,14 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
     {
         _ = await ReadAsync(project, cancellationToken).ConfigureAwait(false);
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
-        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var issue = claim.Data.Issues.SingleOrDefault(item => item.Id == issueId)
             ?? throw new InvalidOperationException("Select a managed Issue in its owning Project.");
         var scope = new ChatContext(location.WorkspaceId, project);
         var capture = await CaptureIssueAsync(scope, issue, cancellationToken).ConfigureAwait(false);
-        await claim.WriteAsync(ObserveDetail(claim.Data, capture.Source, capture.Project.Discussion!, issueId), cancellationToken)
+        await claim.CommitAsync(ObserveDetail(claim.Data, capture.Source, capture.Project.Discussion!, issueId), cancellationToken)
             .ConfigureAwait(false);
         issue = claim.Data.Issues.Single(item => item.Id == issueId);
         if (issue.Source.Reference != capture.Source.Reference)
@@ -280,7 +284,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         var project = context.Registration.Identity;
         var taskData = await tasks.ReadAsync(context.Registration.ProjectStateId, project, context.WorkingDirectory, cancellationToken)
             .ConfigureAwait(false);
-        var claim = await store.ClaimAsync(context.Registration.ProjectStateId, project, context.WorkingDirectory, cancellationToken)
+        var claim = await store.BeginUnitOfWorkAsync(context.Registration.ProjectStateId, project, context.WorkingDirectory,
+                cancellationToken)
             .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var data = ImportHistory(claim.Data, taskData, time.GetUtcNow()).ObserveIssues(context.Sources);
@@ -294,7 +299,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
             }
         }
 
-        await claim.WriteAsync(data, cancellationToken).ConfigureAwait(false);
+        await claim.CommitAsync(data, cancellationToken).ConfigureAwait(false);
         if (captureInputs is not null)
         {
             var inputs = context.Sources.Select(source =>
@@ -374,7 +379,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         return definitions;
     }
 
-    private async Task<IReadOnlyList<IssueDefinition>> AcceptBatchDefinitionsAsync(TaskWorkspaceContext context, IManagedProjectClaim claim,
+    private async Task<IReadOnlyList<IssueDefinition>> AcceptBatchDefinitionsAsync(TaskWorkspaceContext context,
+        IManagedIssueUnitOfWork claim,
         List<BatchDefinitionRequest> pending, BatchDefinitionRun batch, CancellationToken cancellationToken)
     {
         if (batch.Definitions?.Any(item => item?.Source is null || item.Definition is null) != false
@@ -410,7 +416,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
 
         var targets = new Dictionary<string, string>() { [context.Target.Branch] = context.Target.Revision, };
         await workspace.CommitTaskContextAsync(context, targets,
-            cancellation => claim.WriteAsync(data, cancellation), cancellationToken, pending.Select(item => item.Discussion).ToArray())
+            cancellation => claim.CommitAsync(data, cancellation), cancellationToken, pending.Select(item => item.Discussion).ToArray())
             .ConfigureAwait(false);
         return definitions;
     }
@@ -447,7 +453,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
     internal async Task<IAsyncDisposable> ClaimCurrentAsync(TaskWorkspaceContext context, IReadOnlyList<IssueDefinition> definitions,
         CancellationToken cancellationToken)
     {
-        var claim = await store.ClaimAsync(context.Registration.ProjectStateId, context.Registration.Identity,
+        var claim = await store.BeginUnitOfWorkAsync(context.Registration.ProjectStateId, context.Registration.Identity,
             context.WorkingDirectory, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -474,11 +480,12 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         string candidateRevision, CancellationToken cancellationToken)
     {
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
-        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var data = claim.Data.ObserveReview(nativeId, nativeNumber, nativeUrl, candidateRevision);
         RequireLocation(project, location);
-        await claim.WriteAsync(data, cancellationToken).ConfigureAwait(false);
+        await claim.CommitAsync(data, cancellationToken).ConfigureAwait(false);
         return claim.Data.Reviews.Single(item => item.NativeId == nativeId);
     }
 
@@ -602,10 +609,10 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         return IssueDefinitionAnalysis.Create(issue, source, draft, provenance);
     }
 
-    private static Task SaveDefinitionAsync(IManagedProjectClaim claim, ManagedIssue issue, IssueDefinition definition,
+    private static Task SaveDefinitionAsync(IManagedIssueUnitOfWork claim, ManagedIssue issue, IssueDefinition definition,
         in CancellationToken cancellationToken)
     {
-        return claim.WriteAsync(claim.Data.WithIssue(AppendDefinition(issue, definition)), cancellationToken);
+        return claim.CommitAsync(claim.Data.WithIssue(AppendDefinition(issue, definition)), cancellationToken);
     }
 
     private static ManagedIssue AppendDefinition(ManagedIssue issue, IssueDefinition definition)
@@ -618,10 +625,10 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         };
     }
 
-    private static Task MarkFailureAsync(IManagedProjectClaim claim, ManagedIssue issue, string diagnostic,
+    private static Task MarkFailureAsync(IManagedIssueUnitOfWork claim, ManagedIssue issue, string diagnostic,
         in CancellationToken cancellationToken)
     {
-        return claim.WriteAsync(claim.Data.WithIssue(issue with { Diagnostic = diagnostic, }), cancellationToken);
+        return claim.CommitAsync(claim.Data.WithIssue(issue with { Diagnostic = diagnostic, }), cancellationToken);
     }
 
     private static ManagedProjectData ImportHistory(ManagedProjectData data, TaskProjectData taskData, in DateTimeOffset now)

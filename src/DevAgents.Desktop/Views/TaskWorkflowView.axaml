@@ -123,6 +123,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="dto:TaskDefinition">
                                     <Button Classes="breadcrumb" Content="{Binding Revision, StringFormat='r{0}'}" ToolTip.Tip="{Binding Title}"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.EditingTaskDefinition}"
                                         Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).ViewTaskDefinitionCommand}"
                                         CommandParameter="{Binding .}" />
                                 </DataTemplate>

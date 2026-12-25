@@ -49,4 +49,12 @@ public enum AgentActivityEventKind
     TaskResumedAfterRestart = 18,
 
     TaskRecoveryNeedsAttention = 19,
+
+    TaskPreparationNeedsConfirmation = 20,
+
+    TaskPreparationCanceled = 21,
+
+    TaskValidationPassed = 22,
+
+    TaskValidationNeedsConfirmation = 23,
 }

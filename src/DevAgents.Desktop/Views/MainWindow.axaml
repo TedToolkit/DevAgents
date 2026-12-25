@@ -16,6 +16,8 @@
                  Width="1460" Height="880" MinWidth="1060" MinHeight="680">
     <suki:SukiWindow.Hosts>
         <suki:SukiDialogHost x:Name="DialogHost" />
+        <Grid x:Name="ConfirmationOverlayHost" IsVisible="False" Background="#78000000"
+              PointerPressed="ConfirmationBackdropPressed" />
     </suki:SukiWindow.Hosts>
     <suki:SukiWindow.LogoContent>
         <StackPanel Orientation="Horizontal" Spacing="5" Margin="6,0">
@@ -23,11 +25,15 @@
                 <icons:MaterialIcon Kind="Menu" Width="17" Height="17" />
             </Button>
             <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateBackCommand}" IsEnabled="{Binding Browser.CanNavigateBack}"
-                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateBackTip}" AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateBack}">
+                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateBackTip}"
+                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoPreviousPage}"
+                    AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateBack}">
                 <icons:MaterialIcon Kind="ArrowLeft" Width="17" Height="17" />
             </Button>
             <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateForwardCommand}" IsEnabled="{Binding Browser.CanNavigateForward}"
-                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateForwardTip}" AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateForward}">
+                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateForwardTip}"
+                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoNextPage}"
+                    AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateForward}">
                 <icons:MaterialIcon Kind="ArrowRight" Width="17" Height="17" />
             </Button>
             <Button x:Name="ApplicationHomeButton" Classes="WindowControlsButton" Command="{Binding OpenApplicationHomeCommand}" ToolTip.Tip="{DynamicResource Loc.Welcome.ApplicationHome}" AutomationProperties.Name="{DynamicResource Loc.Welcome.ApplicationHome}" Padding="0">
@@ -87,7 +93,14 @@
             <Button x:Name="ToggleChatButton" Classes="WindowControlsButton" Command="{Binding ToggleChatCommand}"
                     ToolTip.Tip="{DynamicResource Loc.Menu.ToggleChatTip}"
                     AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleChat}">
-                <icons:MaterialIcon Kind="MessageTextOutline" Width="17" Height="17" VerticalAlignment="Center" />
+                <Panel Width="17" Height="17" VerticalAlignment="Center">
+                    <icons:MaterialIcon Kind="ChatProcessing" Width="17" Height="17"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        IsVisible="{Binding ShowChat}" />
+                    <icons:MaterialIcon Kind="ChatProcessingOutline" Width="17" Height="17"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        IsVisible="{Binding !ShowChat}" />
+                </Panel>
             </Button>
         </StackPanel>
     </suki:SukiWindow.RightWindowTitleBarControls>
@@ -132,7 +145,9 @@
                                         </TextBox.InnerRightContent>
                                     </TextBox>
                                 <Button Grid.Column="1" x:Name="AddWorkspaceButton" Classes="breadcrumb" HorizontalAlignment="Right" Click="OpenFolderClicked"
-                                        IsEnabled="{Binding !Browser.IsBusy}" ToolTip.Tip="{DynamicResource Loc.Welcome.AddWorkspace}" AutomationProperties.Name="{DynamicResource Loc.Welcome.AddWorkspace}">
+                                        IsEnabled="{Binding !Browser.IsBusy}" ToolTip.Tip="{DynamicResource Loc.Welcome.AddWorkspace}"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
+                                        AutomationProperties.Name="{DynamicResource Loc.Welcome.AddWorkspace}">
                                     <icons:MaterialIcon Kind="FolderPlusOutline" Width="18" Height="18" />
                                 </Button>
                                 </Grid>
@@ -204,12 +219,17 @@
                     Padding="17,20,17,15">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
-                        <TextBlock x:Name="ChatScopeTitleText" Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding ChatScopeTitle}"
-                                   services:TrimmedTextTooltip.Enabled="True" />
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="ChatScopeTitleText" Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ChatScopeTitle}"
+                                       services:TrimmedTextTooltip.Enabled="True" />
+                            <TextBlock Text="{Binding ChatScopeRoleHint}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                                       IsVisible="{Binding ChatScopeRoleHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </StackPanel>
                         <Button Grid.Column="1" x:Name="ClearChatButton" Classes="breadcrumb clearAction" Click="ClearChatClicked"
                                 IsEnabled="{Binding CanClearChat}" ToolTip.Tip="{DynamicResource Loc.Chat.Clear}"
-                                AutomationProperties.Name="{DynamicResource Loc.Chat.Clear}" Padding="5">
+                                services:DisabledTooltip.Reason="{Binding ClearChatDisabledReason}"
+                                AutomationProperties.Name="{DynamicResource Loc.Chat.Clear}" Padding="5" VerticalAlignment="Top">
                             <icons:MaterialIcon Kind="Close" Width="18" Height="18" />
                         </Button>
                     </Grid>
@@ -252,6 +272,69 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </Border>
+                                <ItemsControl x:Name="ChatFieldSuggestionsList" ItemsSource="{Binding ActiveChatFieldSuggestions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ChatFieldSuggestionCard">
+                                            <Border Background="{DynamicResource SurfaceRaisedBrush}"
+                                                    BorderBrush="{DynamicResource AccentTextBrush}"
+                                                    BorderThickness="1" CornerRadius="8" Padding="10,9" Margin="0,0,0,10">
+                                                <StackPanel Spacing="8">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                            <icons:MaterialIcon Kind="Creation" Width="15" Height="15" Foreground="{DynamicResource AccentTextBrush}" />
+                                                            <TextBlock Text="{DynamicResource Loc.Tasks.AiSuggestionTitle}" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding AffectedArea}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1" Classes="breadcrumb clearAction" Padding="3"
+                                                                ToolTip.Tip="{DynamicResource Loc.Tasks.DismissSuggestion}"
+                                                                Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).DismissChatFieldSuggestionCommand}"
+                                                                CommandParameter="{Binding .}">
+                                                            <icons:MaterialIcon Kind="Close" Width="14" Height="14" />
+                                                        </Button>
+                                                    </Grid>
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsLoading}">
+                                                        <suki:CircleProgressBar Width="14" Height="14" StrokeWidth="2" IsIndeterminate="True" />
+                                                        <TextBlock Text="{DynamicResource Loc.Tasks.GeneratingSuggestions}" Classes="muted" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource TextDangerBrush}"
+                                                               TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+                                                    <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" IsVisible="{Binding HasExplanation}" />
+                                                    <TextBlock Text="{Binding AppliedMessage}" Foreground="{DynamicResource StatusSuccessBrush}"
+                                                               FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                               IsVisible="{Binding HasAppliedOption}" />
+                                                    <ItemsControl ItemsSource="{Binding Options}" IsVisible="{Binding HasOptions}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:TaskFieldSuggestionOptionItem">
+                                                                <Border Background="{DynamicResource SurfaceInsetBrush}"
+                                                                        BorderBrush="{DynamicResource BorderOutlineBrush}"
+                                                                        BorderThickness="1" CornerRadius="6" Padding="8,7" Margin="0,3">
+                                                                    <StackPanel Spacing="6">
+                                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                                            <StackPanel Spacing="2">
+                                                                                <TextBlock Text="{Binding Option.Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                                                <TextBlock Text="{Binding Option.Rationale}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                                                                                           IsVisible="{Binding Option.Rationale, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                                            </StackPanel>
+                                                                            <Button Grid.Column="1" Classes="primary" Padding="8,4" FontSize="12"
+                                                                                    Content="{DynamicResource Loc.Tasks.ApplySuggestion}"
+                                                                                    Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).ApplyChatFieldSuggestionOptionCommand}"
+                                                                                    CommandParameter="{Binding .}"
+                                                                                    IsEnabled="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).Browser.CanEditTaskDefinition}"
+                                                                                    services:DisabledTooltip.Reason="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).Browser.TaskDefinitionEditDisabledReason}"
+                                                                                    VerticalAlignment="Top" />
+                                                                        </Grid>
+                                                                        <views:MarkdownDocumentView Markdown="{Binding PreviewText}"
+                                                                                                    IsVisible="{Binding PreviewText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <ItemsControl ItemsSource="{Binding ChatDecisions}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:ChatDecisionItem">
@@ -281,16 +364,20 @@
                                                         <Button x:Name="ApproveDecisionButton" Classes="primary" Content="{DynamicResource Loc.Chat.Approve}"
                                                                 IsVisible="{Binding CanDecide}"
                                                                 Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).ApproveDecisionCommand}"
-                                                                CommandParameter="{Binding Decision}" />
+                                                                CommandParameter="{Binding Decision}"
+                                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
                                                         <Button Classes="danger" Content="{DynamicResource Loc.Chat.Reject}" IsVisible="{Binding CanDecide}"
                                                                 Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RejectDecisionCommand}"
-                                                                CommandParameter="{Binding Decision}" />
+                                                                CommandParameter="{Binding Decision}"
+                                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
                                                         <Button x:Name="ReviseDecisionButton" Content="{DynamicResource Loc.Chat.Revise}" IsVisible="{Binding CanDecide}"
                                                                 Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).ReviseDecisionCommand}"
-                                                                CommandParameter="{Binding Decision}" />
+                                                                CommandParameter="{Binding Decision}"
+                                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
                                                         <Button Content="{DynamicResource Loc.Tasks.Retry}" IsVisible="{Binding CanRetry}"
                                                                 Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RetryDecisionCommand}"
-                                                                CommandParameter="{Binding Decision}" />
+                                                                CommandParameter="{Binding Decision}"
+                                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
                                                     </WrapPanel>
                                                 </StackPanel>
                                             </Border>
@@ -306,7 +393,7 @@
                                                     <TextBlock Grid.Column="1" Text="{Binding At, StringFormat='{}{0:g}'}" Classes="muted" FontSize="11" />
                                                 </Grid>
                                                 <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="7" Padding="10,9">
-                                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                                    <views:MarkdownDocumentView Markdown="{Binding Text}" />
                                                 </Border>
                                                 <TextBlock Text="{Binding RunId}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                                             </StackPanel>
@@ -331,20 +418,26 @@
                         <StackPanel Spacing="5">
                         <TextBox x:Name="ChatPromptBox" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
                                  TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top" TextAlignment="Left"
-                                 IsEnabled="{Binding !IsChatBusy}" PlaceholderText="{DynamicResource Loc.Chat.PromptPlaceholder}" />
+                                 PlaceholderText="{DynamicResource Loc.Chat.PromptPlaceholder}" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                         <WrapPanel ItemSpacing="3" LineSpacing="3">
                             <Button x:Name="PrepareIssueButton" Classes="breadcrumb" Command="{Binding PrepareIssueCommand}" IsEnabled="{Binding CanPrepareIssue}"
-                                    ToolTip.Tip="{DynamicResource Loc.Chat.PrepareIssue}">
+                                    IsVisible="{Binding ShowPrepareIssueAction}"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.PrepareIssue}"
+                                    services:DisabledTooltip.Reason="{Binding PrepareIssueDisabledReason}">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <icons:MaterialIcon Kind="Plus" Width="15" Height="15" />
                                     <TextBlock Text="{DynamicResource Loc.Chat.Issue}" />
                                 </StackPanel>
                             </Button>
                             <Button x:Name="ReviseTaskButton" Classes="breadcrumb" Command="{Binding ReviseTaskCommand}" IsEnabled="{Binding CanReviseTask}"
-                                    Content="{DynamicResource Loc.Chat.ReviseTask}" />
+                                    IsVisible="{Binding ShowReviseTaskAction}"
+                                    Content="{DynamicResource Loc.Chat.ReviseTask}"
+                                    services:DisabledTooltip.Reason="{Binding ReviseTaskDisabledReason}" />
                             <Button x:Name="ClarifyPreparationButton" Classes="breadcrumb" Command="{Binding ClarifyPreparationCommand}" IsEnabled="{Binding CanClarifyPreparation}"
-                                    Content="{DynamicResource Loc.Chat.Clarify}" />
+                                    IsVisible="{Binding ShowClarifyPreparationAction}"
+                                    Content="{DynamicResource Loc.Chat.Clarify}"
+                                    services:DisabledTooltip.Reason="{Binding ClarifyPreparationDisabledReason}" />
                             <Button x:Name="RetryPreparationButton" Classes="breadcrumb" Command="{Binding Browser.RetryPreparationCommand}"
                                     Content="{DynamicResource Loc.Tasks.Retry}">
                                 <Button.IsVisible>
@@ -361,7 +454,9 @@
                                 <icons:MaterialIcon Kind="Stop" Width="15" Height="15" />
                             </Button>
                             <Button x:Name="SendChatButton" Classes="primary" Command="{Binding SendChatCommand}" IsEnabled="{Binding CanSendChat}" Padding="10,7" CornerRadius="16"
-                                    ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}" AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}"
+                                    services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
                                 <icons:MaterialIcon Kind="Send" Width="17" Height="17" />
                             </Button>
                         </StackPanel>
@@ -381,45 +476,274 @@
             </SplitView>
         </Grid>
         <Border Grid.Row="1" Background="{DynamicResource SurfaceFooterBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
-                BorderThickness="0,1,0,0" Padding="12,2">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
-                <Button x:Name="TaskStatusSummaryButton" Classes="breadcrumb usageIndicator" IsVisible="{Binding Browser.IsOpen}"
+                BorderThickness="0,1,0,0" Padding="10,2">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="0">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                <Button x:Name="TaskStatusSummaryButton" Classes="breadcrumb usageIndicator"
                         AutomationProperties.Name="{DynamicResource Loc.Nav.Tasks}" ToolTip.Tip="{DynamicResource Loc.Nav.Tasks}" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                        <icons:MaterialIcon Kind="ClipboardListOutline" Width="18" Height="18" />
-                        <TextBlock Text="{Binding Browser.TaskSummaryTotal}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <ItemsControl ItemsSource="{Binding Browser.TaskStatusHighlights}">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="7" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="models:TaskStatusChoice">
-                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" ToolTip.Tip="{Binding Label}">
-                                        <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="15" Height="15" />
-                                        <TextBlock Text="{Binding Count}" FontSize="12" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                    <Button.Flyout>
-                        <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                <ItemsControl Width="260" ItemsSource="{Binding Browser.TaskStatusSummary}">
+                    <Grid Height="24">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <icons:MaterialIcon Kind="ClipboardListOutline" Width="16" Height="16"
+                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="{Binding Browser.TaskSummaryTotal}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Border Classes="statusBarGroupPill" IsVisible="{Binding Browser.HasTaskStatusHighlights}">
+                                <ItemsControl ItemsSource="{Binding Browser.TaskStatusHighlights}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="6" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:TaskStatusChoice">
-                                            <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8" Margin="0,3">
-                                                <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="16" Height="16" />
-                                                <TextBlock Grid.Column="1" Text="{Binding Label}" />
-                                                <TextBlock Grid.Column="2" Text="{Binding Count}" FontWeight="SemiBold" />
-                                            </Grid>
+                                            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" ToolTip.Tip="{Binding Label}">
+                                                <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="14" Height="14" />
+                                                <TextBlock Text="{Binding Count}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                    <Button.Flyout>
+                        <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
+                            <StackPanel Width="310" Spacing="10">
+                                <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontSize="13"
+                                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                <controls:StatusPopupCard Title="{DynamicResource Loc.Tasks.AllActive}"
+                                                          IconKind="ClipboardListOutline"
+                                                          IconBrush="{DynamicResource AccentTextBrush}"
+                                                          CountText="{Binding Browser.TaskSummaryTotal}"
+                                                          IsHeaderInteractive="True"
+                                                          IsHeaderEnabled="{Binding Browser.HasActiveTasks}"
+                                                          DisabledHeaderReason="{DynamicResource Loc.Disabled.NoActiveTasks}"
+                                                          HeaderClicked="TaskStatusActiveClicked">
+                                    <controls:StatusPopupCard.CardContent>
+                                        <ItemsControl ItemsSource="{Binding Browser.ActiveTaskStatusSummary}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:TaskStatusChoice">
+                                                    <Button Classes="statusSummaryItem"
+                                                            IsEnabled="{Binding HasCount}"
+                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoTasksInStatus}"
+                                                            Click="TaskStatusSummaryItemClicked" CommandParameter="{Binding Status}">
+                                                        <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                                                            <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="15" Height="15" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12.5"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="12.5" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       Opacity="{Binding CountOpacity}"
+                                                                       HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </controls:StatusPopupCard.CardContent>
+                                </controls:StatusPopupCard>
+                                <controls:StatusPopupCard Title="{DynamicResource Loc.Tasks.Archived}"
+                                                          IconKind="ArchiveOutline"
+                                                          IconBrush="{DynamicResource TextMutedBrush}"
+                                                          CountText="{Binding Browser.TaskArchivedTotal}"
+                                                          IsHeaderInteractive="True"
+                                                          IsHeaderEnabled="{Binding Browser.HasArchivedTasks}"
+                                                          DisabledHeaderReason="{DynamicResource Loc.Disabled.NoArchivedTasks}"
+                                                          HeaderClicked="TaskStatusArchivedClicked">
+                                    <controls:StatusPopupCard.CardContent>
+                                        <ItemsControl ItemsSource="{Binding Browser.ArchivedTaskStatusSummary}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:TaskStatusChoice">
+                                                    <Button Classes="statusSummaryItem"
+                                                            IsEnabled="{Binding HasCount}"
+                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoTasksInStatus}"
+                                                            Click="TaskStatusSummaryItemClicked" CommandParameter="{Binding Status}">
+                                                        <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                                                            <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="15" Height="15" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12.5"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="12.5" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       Opacity="{Binding CountOpacity}"
+                                                                       HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </controls:StatusPopupCard.CardContent>
+                                </controls:StatusPopupCard>
                             </StackPanel>
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
-                <Button x:Name="AgentActivityButton" Grid.Column="1" HorizontalAlignment="Left"
+                <Border Classes="statusBarDivider" />
+                <Button x:Name="StatusBarAgentSessionsButton" HorizontalAlignment="Left"
+                        Classes="breadcrumb usageIndicator"
+                        ToolTip.Tip="{Binding AgentSessionsTooltip}"
+                        AutomationProperties.Name="{DynamicResource Loc.StatusBar.AgentSessions}"
+                        VerticalAlignment="Center">
+                    <Grid Height="24">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <icons:MaterialIcon Kind="ChatProcessingOutline" Width="15" Height="15"
+                                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                                    VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding AgentSessionsBadgeText}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           VerticalAlignment="Center"
+                                           IsVisible="{Binding HasAgentSessionsBadgeText}" />
+                            </StackPanel>
+                            <Border Classes="statusBarGroupPill" IsVisible="{Binding HasAgentSessionHighlights}">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                                                IsVisible="{Binding HasActiveAgentWork}">
+                                        <suki:CircleProgressBar Width="12" Height="12" StrokeWidth="2" IsIndeterminate="True" />
+                                        <TextBlock Text="{Binding ActiveWorkCount}" FontSize="11.5" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                                                IsVisible="{Binding HasUnreadChatReplies}">
+                                        <icons:MaterialIcon Kind="MessageBadgeOutline" Width="14" Height="14"
+                                                            Foreground="{DynamicResource AccentTextBrush}" />
+                                        <TextBlock Text="{Binding UnreadChatReplyCount}" FontSize="11.5" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                                                IsVisible="{Binding HasPendingChatAttention}">
+                                        <icons:MaterialIcon Kind="Gavel" Width="14" Height="14"
+                                                            Foreground="{DynamicResource StatusWarningBrush}" />
+                                        <TextBlock Text="{Binding PendingChatAttentionCount}" FontSize="11.5" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                    <Button.Flyout>
+                        <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" Opening="AgentSessionsFlyoutOpening">
+                            <StackPanel Width="340" Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBlock Text="{DynamicResource Loc.StatusBar.AgentSessionsTitle}" FontSize="13"
+                                               Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Classes="breadcrumb"
+                                            Command="{Binding RefreshAgentSessionsCommand}"
+                                            ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
+                                            AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}"
+                                            Padding="4">
+                                        <icons:MaterialIcon Kind="Refresh" Width="15" Height="15" />
+                                    </Button>
+                                </Grid>
+                                <controls:StatusPopupCard Title="{DynamicResource Loc.StatusBar.RunningWorkTitle}"
+                                                          CountText="{Binding ActiveWorkCount}"
+                                                          IsVisible="{Binding HasActiveAgentWork}">
+                                    <controls:StatusPopupCard.CardContent>
+                                        <ItemsControl ItemsSource="{Binding ActiveAgentWorkItems}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:ActiveAgentWorkItem">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,3">
+                                                        <suki:CircleProgressBar Width="13" Height="13" StrokeWidth="2"
+                                                                                IsIndeterminate="True"
+                                                                                IsVisible="{Binding IsRunning}"
+                                                                                VerticalAlignment="Center" />
+                                                        <icons:MaterialIcon Kind="{Binding Icon}" Width="14" Height="14"
+                                                                            Foreground="{DynamicResource TextMutedBrush}"
+                                                                            IsVisible="{Binding !IsRunning}"
+                                                                            VerticalAlignment="Center" />
+                                                        <Button Grid.Column="1" Classes="statusSummaryItem" Padding="2,2"
+                                                                IsEnabled="{Binding CanNavigate}"
+                                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.SessionNotNavigable}"
+                                                                Click="ActiveAgentWorkClicked">
+                                                            <StackPanel Spacing="1">
+                                                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="11"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           IsVisible="{Binding HasSubtitle}" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <Panel Grid.Column="2" VerticalAlignment="Center">
+                                                            <Button Classes="breadcrumb danger" Padding="5,1" FontSize="11.5"
+                                                                    IsVisible="{Binding CanCancel}"
+                                                                    Content="{DynamicResource Loc.Tasks.CancelQueuedPreparation}"
+                                                                    Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).Browser.CancelQueuedPreparationCommand}"
+                                                                    CommandParameter="{Binding PreparationRequestId}" />
+                                                            <TextBlock Text="{Binding StatusLabel}" Classes="muted" FontSize="11.5"
+                                                                       IsVisible="{Binding !CanCancel}" />
+                                                        </Panel>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </controls:StatusPopupCard.CardContent>
+                                </controls:StatusPopupCard>
+                                <controls:StatusPopupCard Title="{DynamicResource Loc.StatusBar.ActiveChatsTitle}"
+                                                          CountText="{Binding ActiveChatSessionCount}"
+                                                          IsVisible="{Binding HasActiveChatSessions}">
+                                    <controls:StatusPopupCard.CardContent>
+                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding ActiveChatSessions}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:ActiveChatSessionItem">
+                                                        <Button Classes="statusSummaryItem" Click="ActiveChatSessionClicked">
+                                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                                <icons:MaterialIcon Kind="{Binding Icon}" Width="15" Height="15"
+                                                                                    Foreground="{DynamicResource AccentTextBrush}"
+                                                                                    VerticalAlignment="Top" Margin="0,2,0,0" />
+                                                                <StackPanel Grid.Column="1" Spacing="2">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                        <Border Width="6" Height="6" CornerRadius="3"
+                                                                                Background="{DynamicResource AccentTextBrush}"
+                                                                                VerticalAlignment="Center"
+                                                                                IsVisible="{Binding HasUnreadReply}" />
+                                                                        <TextBlock Text="{Binding ScopeTitle}" FontSize="12.5" FontWeight="SemiBold"
+                                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock Text="{Binding ProjectLabel}" Classes="muted" FontSize="11.5"
+                                                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding PreviewText}" Classes="muted" FontSize="11.5"
+                                                                               TextTrimming="CharacterEllipsis"
+                                                                               IsVisible="{Binding HasPreview}" />
+                                                                </StackPanel>
+                                                                <StackPanel Grid.Column="2" Spacing="1" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                                                    <TextBlock Text="{Binding TimestampLabel}" Classes="muted" FontSize="10.5"
+                                                                               HorizontalAlignment="Right" />
+                                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource StatusWarningBrush}"
+                                                                               IsVisible="{Binding HasPendingDecision}"
+                                                                               HorizontalAlignment="Right" />
+                                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource AccentTextBrush}"
+                                                                               IsVisible="{Binding ShowUnreadOnly}"
+                                                                               HorizontalAlignment="Right" />
+                                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="10.5"
+                                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                                               IsVisible="{Binding ShowDefaultStatus}"
+                                                                               HorizontalAlignment="Right" />
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </controls:StatusPopupCard.CardContent>
+                                </controls:StatusPopupCard>
+                                <TextBlock Text="{DynamicResource Loc.StatusBar.NoActiveSessions}"
+                                           IsVisible="{Binding !HasAnySessionPopupContent}"
+                                           Classes="muted" TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,8" />
+                            </StackPanel>
+                        </controls:WorkspaceFlyout>
+                    </Button.Flyout>
+                </Button>
+                </StackPanel>
+                <Button x:Name="AgentActivityButton" Grid.Column="1" HorizontalAlignment="Center"
                         Classes="breadcrumb activityIndicator"
                         PointerEntered="ActivityButtonPointerEntered"
                         PointerExited="ActivityButtonPointerExited"
@@ -493,7 +817,7 @@
                                        IsVisible="{Binding HasActivityTicker}" />
                         </Grid>
                         <Button.Flyout>
-                            <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" IsCompact="True"
+                            <controls:WorkspaceFlyout Placement="Top" IsCompact="True"
                                                       Opening="ActivityFlyoutOpening"
                                                       Closed="ActivityFlyoutClosed">
                                 <StackPanel MinWidth="460" MaxWidth="540" Spacing="6">
@@ -524,6 +848,7 @@
                                                 Command="{Binding ClearCompletedActivityCommand}"
                                                 IsEnabled="{Binding HasAnyActivityMessages}"
                                                 ToolTip.Tip="{DynamicResource Loc.Activity.ClearUpdates}"
+                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoActivityMessages}"
                                                 AutomationProperties.Name="{DynamicResource Loc.Activity.ClearUpdates}"
                                                 Padding="4" VerticalAlignment="Center">
                                             <icons:MaterialIcon Kind="Broom" Width="15" Height="15" />
@@ -542,6 +867,7 @@
                                                 <DataTemplate x:DataType="models:AgentActivityItem">
                                                     <Button Classes="activityRow"
                                                             IsEnabled="{Binding !IsSuperseded}"
+                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ActivitySuperseded}"
                                                             Click="ActivityMessageRowClicked">
                                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                                             <StackPanel Grid.Column="0" Spacing="5">
@@ -640,11 +966,12 @@
                             </controls:WorkspaceFlyout>
                         </Button.Flyout>
                 </Button>
-                <Button x:Name="UpdateStatusButton" Grid.Column="2" HorizontalAlignment="Right"
+                <Button x:Name="UpdateStatusButton" Grid.Column="2" HorizontalAlignment="Right" Margin="8,0,0,0"
                         Classes="breadcrumb updateIndicator"
                         Classes.warning="{Binding IsUpdateIndicatorWarning}"
                         IsVisible="{Binding ShowUpdateIndicator}"
                         IsEnabled="{Binding !IsUpdateIndicatorBusy}"
+                        services:DisabledTooltip.Reason="{Binding UpdateStatusDisabledReason}"
                         AutomationProperties.Name="{Binding UpdateIndicatorText}"
                         Click="UpdateStatusClicked"
                         RightTapped="UpdateStatusRightTapped"
@@ -658,7 +985,15 @@
                                    FontSize="12" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="RuntimeUsageButton" Grid.Column="3" Classes="breadcrumb usageIndicator"
+                <Border Grid.Column="3" Classes="statusBarDivider">
+                    <Border.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="ShowUpdateIndicator" />
+                            <Binding Path="HasConnectedRuntimeIndicators" />
+                        </MultiBinding>
+                    </Border.IsVisible>
+                </Border>
+                <Button x:Name="RuntimeUsageButton" Grid.Column="4" Classes="breadcrumb usageIndicator"
                         IsVisible="{Binding HasConnectedRuntimeIndicators}"
                         AutomationProperties.Name="{DynamicResource Loc.StatusBar.SubscriptionUsage}"
                         VerticalAlignment="Center">
@@ -751,6 +1086,7 @@
                                         <Button Classes="breadcrumb" Command="{Binding CheckConnectionCommand}"
                                                 IsEnabled="{Binding CanRefreshRuntime}"
                                                 ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
+                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}"
                                                 AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}"
                                                 Padding="4">
                                             <icons:MaterialIcon Kind="Refresh" Width="15" Height="15" />
@@ -766,9 +1102,7 @@
                                 <ItemsControl ItemsSource="{Binding UsagePopupSections}" IsVisible="{Binding HasUsagePopupSections}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:RuntimeUsagePopupSection">
-                                            <Border Background="{DynamicResource SurfaceRaisedBrush}"
-                                                    BorderBrush="{DynamicResource BorderOutlineBrush}"
-                                                    BorderThickness="1" CornerRadius="8" Padding="11,9" Margin="0,0,0,8">
+                                            <Border Classes="statusPopupCard" Margin="0,0,0,8">
                                                 <StackPanel Spacing="8">
                                                     <!-- Level 1: Software / Account Header -->
                                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">

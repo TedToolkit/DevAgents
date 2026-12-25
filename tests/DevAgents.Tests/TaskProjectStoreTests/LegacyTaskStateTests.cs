@@ -13,7 +13,7 @@ using System.Text.Json.Nodes;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
 
-namespace DevAgents.Tests.TaskProjectStoreTests;
+namespace DevAgents.Tests.FileTaskRepositoryTests;
 
 internal sealed class LegacyTaskStateTests
 {

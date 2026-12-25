@@ -12,7 +12,7 @@ using DevAgents.Application.Contracts.Dtos;
 namespace DevAgents.Application.Tasks;
 
 /// <summary>Repository-local illustrative Tasks for reviewing the Task contract and workflow presentation.</summary>
-public sealed class TaskPreviewStore(ITaskProjectStore store)
+public sealed class TaskPreviewStore(ITaskRepository store)
 {
     internal const string SAMPLE_NOTICE = "Sample preview. No agent has executed or verified this Task.";
 

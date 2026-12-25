@@ -35,7 +35,8 @@ internal sealed partial class ArchitectureTests
     /// <summary>Verifies the approved compile-time dependency graph and absence of native SDK dependencies outside Infrastructure.</summary>
     [Test]
     [Arguments("Application.Contracts", "")]
-    [Arguments("Application", "Application.Contracts")]
+    [Arguments("Agents", "Application.Contracts")]
+    [Arguments("Application", "Agents,Application.Contracts")]
     [Arguments("Infrastructure", "Application")]
     [Arguments("Desktop", "Application.Contracts")]
     [Arguments("", "Application,Desktop,Infrastructure")]
@@ -58,19 +59,36 @@ internal sealed partial class ArchitectureTests
         await Assert.That(nativePackage).IsEqualTo(project == "Infrastructure");
     }
 
+    /// <summary>Verifies the single-window principle: MainWindow is the only OS Window subclass in Desktop.</summary>
+    [Test]
+    public async Task DesktopAssemblyHasOnlyMainWindowAsOsWindowAsync()
+    {
+        var windowTypes = typeof(App).Assembly.GetTypes()
+            .Where(type => !type.IsAbstract && typeof(Window).IsAssignableFrom(type))
+            .Select(type => type.Name)
+            .ToArray();
+        await Assert.That(windowTypes.Length).IsEqualTo(1);
+        await Assert.That(windowTypes[0]).IsEqualTo("MainWindow");
+    }
+
     /// <summary>Checks the actual compiled client and core assemblies for native implementation references.</summary>
     [Test]
     public async Task CompiledAssembliesOnlyReferenceAllowedLayersAsync()
     {
         var contracts = typeof(IRuntimeService).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
+        var agents = typeof(DevAgents.Agents.OutputLanguageResolver)
+            .Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
         var desktop = typeof(DesktopLauncher).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
         var application = typeof(RuntimeService).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
         await Assert.That(contracts.Any(name => name?.StartsWith("DevAgents.", StringComparison.Ordinal) == true)).IsFalse();
+        await Assert.That(agents.Where(name => name?.StartsWith("DevAgents.", StringComparison.Ordinal) == true)
+            .SequenceEqual(["DevAgents.Application.Contracts",])).IsTrue();
         await Assert.That(desktop.Where(name => name?.StartsWith("DevAgents.", StringComparison.Ordinal) == true)
             .SequenceEqual(["DevAgents.Application.Contracts",])).IsTrue();
         await Assert.That(application.Where(name => name?.StartsWith("DevAgents.", StringComparison.Ordinal) == true)
-            .SequenceEqual(["DevAgents.Application.Contracts",])).IsTrue();
-        foreach (var assembly in contracts.Concat(desktop).Concat(application))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .SequenceEqual(["DevAgents.Agents", "DevAgents.Application.Contracts",])).IsTrue();
+        foreach (var assembly in contracts.Concat(agents).Concat(desktop).Concat(application))
         {
             await Assert.That(assembly?.StartsWith("JKToolKit.CodexSDK", StringComparison.Ordinal) == true
                 || assembly is "Octokit" or "NGitLab").IsFalse();
@@ -218,6 +236,99 @@ internal sealed partial class ArchitectureTests
         }
     }
 
+    /// <summary>Verifies Desktop MVVM folder references, XAML xmlns hygiene, and DynamicResource localization keys.</summary>
+    [Test]
+    public async Task DesktopFrontendReferencesRespectMvvmAndXamlBoundariesAsync()
+    {
+        var root = FindRepositoryRoot();
+        var desktopRoot = Path.Combine(root, "src", "DevAgents.Desktop");
+        var modelsDir = Path.Combine(desktopRoot, "Models");
+        foreach (var file in Directory.EnumerateFiles(modelsDir, "*.cs", SearchOption.AllDirectories))
+        {
+            var content = await File.ReadAllTextAsync(file).ConfigureAwait(false);
+            await Assert.That(content.Contains("DevAgents.Desktop.ViewModels", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(content.Contains("DevAgents.Desktop.Views", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(content.Contains("DevAgents.Desktop.Controls", StringComparison.Ordinal)).IsFalse();
+        }
+
+        var viewModelsDir = Path.Combine(desktopRoot, "ViewModels");
+        foreach (var file in Directory.EnumerateFiles(viewModelsDir, "*.cs", SearchOption.AllDirectories))
+        {
+            var content = await File.ReadAllTextAsync(file).ConfigureAwait(false);
+            await Assert.That(content.Contains("DevAgents.Desktop.Views", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(content.Contains("DevAgents.Desktop.Controls", StringComparison.Ordinal)).IsFalse();
+        }
+
+        var locResourcesFile = Path.Combine(desktopRoot, "Services", "DesktopLocalizationResources.cs");
+        var locResourcesContent = await File.ReadAllTextAsync(locResourcesFile).ConfigureAwait(false);
+        var definedLocKeys = LocalizationDictionaryKeyPattern()
+            .Matches(locResourcesContent)
+            .Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var file in Directory.EnumerateFiles(desktopRoot, "*.axaml", SearchOption.AllDirectories))
+        {
+            var content = await File.ReadAllTextAsync(file).ConfigureAwait(false);
+            foreach (Match match in XmlnsPrefixPattern().Matches(content))
+            {
+                var prefix = match.Groups[1].Value;
+                if (prefix == "x")
+                {
+                    continue;
+                }
+
+                var usagePattern = FormattableString.Invariant($@"(?<!xmlns:)\b{Regex.Escape(prefix)}:");
+                await Assert.That(Regex.IsMatch(content, usagePattern, RegexOptions.CultureInvariant)).IsTrue();
+            }
+
+            foreach (Match match in DynamicLocResourcePattern().Matches(content))
+            {
+                await Assert.That(definedLocKeys.Contains(match.Groups[1].Value)).IsTrue();
+            }
+        }
+    }
+
+    /// <summary>Verifies that global App styles enable ToolTip.ShowOnDisabled and disable-able buttons define a disabled reason.</summary>
+    [Test]
+    public async Task DisabledButtonsDefineDisabledTooltipReasonAsync()
+    {
+        var root = FindRepositoryRoot();
+        var desktopRoot = Path.Combine(root, "src", "DevAgents.Desktop");
+        var appXaml = await File.ReadAllTextAsync(Path.Combine(desktopRoot, "App.axaml")).ConfigureAwait(false);
+        await Assert.That(appXaml.Contains(":is(Button), :is(SplitButton)", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(appXaml.Contains("ToolTip.ShowOnDisabled", StringComparison.Ordinal)).IsTrue();
+
+        string[] buttonTags = ["Button", "ToggleButton", "SplitButton", "ChoiceSplitButton",];
+        foreach (var folder in new[] { "Views", "Controls", })
+        {
+            var dir = Path.Combine(desktopRoot, folder);
+            foreach (var file in Directory.EnumerateFiles(dir, "*.axaml", SearchOption.AllDirectories))
+            {
+                var document = XDocument.Load(file);
+                foreach (var element in document.Descendants()
+                    .Where(node => buttonTags.Contains(node.Name.LocalName, StringComparer.Ordinal)))
+                {
+                    var hasDirectIsEnabled = element.Attributes().Any(attr => attr.Name.LocalName == "IsEnabled");
+                    var hasContainerIsEnabled = element.Ancestors()
+                        .TakeWhile(ancestor => ancestor.Name.LocalName is not ("WorkspaceFlyout" or "MenuFlyout" or "Button.Flyout"
+                            or "TabItem" or "DataTemplate"))
+                        .Any(ancestor => ancestor.Attributes().Any(attr => attr.Name.LocalName == "IsEnabled"));
+                    if (!hasDirectIsEnabled && !hasContainerIsEnabled)
+                    {
+                        continue;
+                    }
+
+                    var hasDisabledReason = element.Attributes().Any(attr => attr.Name.LocalName == "DisabledTooltip.Reason");
+                    var hasDynamicTip = element.Attributes().Any(attr =>
+                        attr.Name.LocalName == "ToolTip.Tip"
+                        && attr.Value.Contains("{Binding", StringComparison.Ordinal));
+                    var hasExplicitDisableReasonTest = hasDisabledReason || hasDynamicTip;
+                    await Assert.That(hasExplicitDisableReasonTest).IsTrue();
+                }
+            }
+        }
+    }
+
     private static bool IsInMvvmRole(string ns, string role)
     {
         return ns.Equals($"DevAgents.Desktop.{role}", StringComparison.Ordinal)
@@ -237,4 +348,13 @@ internal sealed partial class ArchitectureTests
 
     [GeneratedRegex(@"^\s*namespace\s+([A-Za-z_][A-Za-z0-9_.]*)\s*[;{]", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex NamespaceDeclarationPattern();
+
+    [GeneratedRegex(@"\[\s*""(Loc\.[^""]+)""\s*\]", RegexOptions.CultureInvariant)]
+    private static partial Regex LocalizationDictionaryKeyPattern();
+
+    [GeneratedRegex(@"xmlns:([A-Za-z_][A-Za-z0-9_]*)=""[^""]+""", RegexOptions.CultureInvariant)]
+    private static partial Regex XmlnsPrefixPattern();
+
+    [GeneratedRegex(@"DynamicResource\s+(Loc\.[A-Za-z0-9_.]+)", RegexOptions.CultureInvariant)]
+    private static partial Regex DynamicLocResourcePattern();
 }

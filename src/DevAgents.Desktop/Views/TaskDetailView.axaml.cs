@@ -19,14 +19,44 @@ internal sealed partial class TaskDetailView : UserControl
         InitializeComponent();
     }
 
-    private async void OpenTaskTargetBranch(object? sender, RoutedEventArgs args)
+    private void TaskFieldEditingFinished(object? sender, EventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel { TaskTargetBranchUrl: { } url, })
+        if (DataContext is not WorkspaceBrowserViewModel model)
         {
             return;
         }
 
-        args.Handled = true;
-        await NavigationLinks.OpenExternalUriAsync(this, url).ConfigureAwait(true);
+        model.FlushTaskDefinitionAutoSaveImmediate();
+    }
+
+    private void TaskTitleLostFocus(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model)
+        {
+            return;
+        }
+
+        model.FlushTaskDefinitionAutoSaveImmediate();
+    }
+
+    private void TaskFieldComboSelectionChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        if (args.RemovedItems.Count == 0 && args.AddedItems.Count == 0)
+        {
+            return;
+        }
+
+        if (DataContext is not WorkspaceBrowserViewModel model || !model.IsEditingTaskDefinition)
+        {
+            return;
+        }
+
+        model.FlushTaskDefinitionAutoSaveImmediate();
+    }
+
+    private void RelatedWorkPickerClicked(object? sender, RoutedEventArgs args)
+    {
+        AddDependencyButton.Flyout?.Hide();
+        AddRelatedIssueButton.Flyout?.Hide();
     }
 }

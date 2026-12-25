@@ -5,12 +5,17 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.Json;
+
+using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -23,12 +28,14 @@ internal sealed partial class WorkspaceBrowserViewModel
     private WorkspaceScopeOverrides _effectiveOverrides = new(
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
         DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
-        DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE);
+        DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
+        OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE);
 
     private WorkspaceScopeOverrides _parentOverrides = new(
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
         DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
-        DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE);
+        DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
+        OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE);
 
     private bool _applyingScopeSettings;
 
@@ -44,7 +51,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return IsScopeSettingsReady && !_switching && !IsBusy && _loadedSettingsScope == CurrentSettingsScope();
+            return IsScopeSettingsReady && !IsProjectLoading && _loadedSettingsScope == CurrentSettingsScope();
         }
     }
 
@@ -59,6 +66,28 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditDefaultDeliveryMode))]
     public partial bool InheritDefaultDeliveryMode { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditOutputLanguage))]
+    public partial bool InheritOutputLanguage { get; set; } = true;
+
+    private static readonly TaskDeliveryMode[] _deliveryModeOrder =
+    [
+        TaskDeliveryMode.DirectCommit,
+        TaskDeliveryMode.PullRequest,
+        TaskDeliveryMode.PullRequestMerge,
+        TaskDeliveryMode.PullRequestSquashMerge,
+    ];
+
+    public AgentRoleAssignmentViewModel ChatAgentRole { get; }
+
+    public AgentRoleAssignmentViewModel PrepareAgentRole { get; }
+
+    public AgentRoleAssignmentViewModel ValidationAgentRole { get; }
+
+    public AgentRoleAssignmentViewModel DeveloperAgentRole { get; }
+
+    public AgentRoleAssignmentViewModel ReviewerAgentRole { get; }
 
     public bool IsConnectionInherited
     {
@@ -147,7 +176,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public IReadOnlyList<string> DefaultDeliveryModeOptions
     {
         get
@@ -156,6 +185,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             [
                 Localization.Tasks.DeliveryModeDirectCommit,
                 Localization.Tasks.DeliveryModePullRequest,
+                Localization.Tasks.DeliveryModePullRequestMerge,
                 Localization.Tasks.DeliveryModePullRequestSquashMerge,
             ];
         }
@@ -165,17 +195,86 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return (int)DefaultDeliveryMode;
+            return IndexOfDeliveryMode(DefaultDeliveryMode);
         }
 
         set
         {
-            if (value is < 0 or > 2)
+            if (value < 0 || value >= _deliveryModeOrder.Length)
             {
                 return;
             }
 
-            DefaultDeliveryMode = (TaskDeliveryMode)value;
+            DefaultDeliveryMode = _deliveryModeOrder[value];
+        }
+    }
+
+    internal static int DefaultDeliveryModeOrderCount
+    {
+        get
+        {
+            return _deliveryModeOrder.Length;
+        }
+    }
+
+    internal static int IndexOfDeliveryMode(TaskDeliveryMode mode)
+    {
+        var index = Array.IndexOf(_deliveryModeOrder, mode);
+        return index >= 0 ? index : 0;
+    }
+
+    internal static TaskDeliveryMode DeliveryModeAt(int index)
+    {
+        return index >= 0 && index < _deliveryModeOrder.Length
+            ? _deliveryModeOrder[index]
+            : WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+    }
+
+    public bool CanEditOutputLanguage
+    {
+        get
+        {
+            return !InheritOutputLanguage || !CanInheritScopeSettings;
+        }
+    }
+
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    public IReadOnlyList<string> OutputLanguageOptions
+    {
+        get
+        {
+            return
+            [
+                Localization.ProjectSettings.FollowInterfaceLanguage,
+                Localization.Appearance.LanguageEnglish,
+                Localization.Appearance.LanguageSimplifiedChinese,
+                Localization.Appearance.LanguageGerman,
+                Localization.Appearance.LanguageSpanish,
+                Localization.Appearance.LanguageFrench,
+                Localization.Appearance.LanguageItalian,
+                Localization.Appearance.LanguageJapanese,
+                Localization.Appearance.LanguageDutch,
+                Localization.Appearance.LanguagePortuguese,
+                Localization.Appearance.LanguageRussian,
+            ];
+        }
+    }
+
+    public int OutputLanguageIndex
+    {
+        get
+        {
+            return (int)OutputLanguage;
+        }
+
+        set
+        {
+            if (value is < 0 or > 10)
+            {
+                return;
+            }
+
+            OutputLanguage = (AppearanceLanguage)value;
         }
     }
 
@@ -198,6 +297,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         return new(RootDirectory, group?.Provider, group?.Server,
             group is { IsLocal: true, } ? "local" : group?.NamespacePath, SelectedProject?.Registration.ProjectStateId,
             SelectedProject?.Registration.Identity);
+    }
+
+    internal IWorkspaceService WorkspaceService
+    {
+        get
+        {
+            return _workspace;
+        }
+    }
+
+    internal Task RefreshScopeSettingsAsync()
+    {
+        return LoadScopeSettingsAsync(force: true);
     }
 
     private async Task LoadScopeSettingsAsync(bool force = false)
@@ -235,8 +347,11 @@ internal sealed partial class WorkspaceBrowserViewModel
                 DefaultIssueQuery = settings.Effective.DefaultIssueQuery ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
                 InheritDefaultDeliveryMode = CanInheritScopeSettings && settings.Overrides.DefaultDeliveryMode is null;
                 DefaultDeliveryMode = settings.Effective.DefaultDeliveryMode ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+                InheritOutputLanguage = CanInheritScopeSettings && settings.Overrides.OutputLanguage is null;
+                OutputLanguage = settings.Effective.OutputLanguage ?? WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE;
             });
 
+            RefreshAgentAssignmentEditors(settings);
             OnPropertyChanged(nameof(HeaderConnection));
             OnPropertyChanged(nameof(HasConnectionScope));
             OnPropertyChanged(nameof(ProjectConnections));
@@ -246,12 +361,13 @@ internal sealed partial class WorkspaceBrowserViewModel
             OnPropertyChanged(nameof(CanEditScopeInterval));
             OnPropertyChanged(nameof(CanEditDefaultIssueQuery));
             OnPropertyChanged(nameof(CanEditDefaultDeliveryMode));
+            OnPropertyChanged(nameof(CanEditOutputLanguage));
             OnPropertyChanged(nameof(IsConnectionInherited));
             OnPropertyChanged(nameof(InheritedConnection));
             OnPropertyChanged(nameof(ShowConnectionPrompt));
             IsScopeSettingsReady = true;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
             or ArgumentException or InvalidOperationException or OperationCanceledException)
         {
             if (CurrentSettingsScope() == scope && generation == _scopeSettingsLoadGeneration
@@ -349,6 +465,113 @@ internal sealed partial class WorkspaceBrowserViewModel
         QueueScopeSettings(_currentOverrides with { DefaultDeliveryMode = mode, });
     }
 
+    partial void OnInheritOutputLanguageChanged(bool value)
+    {
+        if (!CanMutateScopeSetting(CanInheritScopeSettings))
+        {
+            return;
+        }
+
+        var effectiveLanguage = (value ? _parentOverrides.OutputLanguage : _effectiveOverrides.OutputLanguage)
+            ?? WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE;
+        WithApplyingScopeSettings(() =>
+        {
+            _effectiveOverrides = _effectiveOverrides with { OutputLanguage = effectiveLanguage, };
+            OutputLanguage = effectiveLanguage;
+        });
+
+        QueueScopeSettings(_currentOverrides with
+        {
+            OutputLanguage = value ? null : effectiveLanguage,
+        });
+    }
+
+    private void SaveOutputLanguage(AppearanceLanguage language)
+    {
+        if (!CanMutateScopeSetting(CanEditOutputLanguage))
+        {
+            return;
+        }
+
+        _effectiveOverrides = _effectiveOverrides with { OutputLanguage = language, };
+        QueueScopeSettings(_currentOverrides with { OutputLanguage = language, });
+    }
+
+    private void RefreshAgentAssignmentSnapshots()
+    {
+        var snapshots = _runtime?.State.AllRuntimes ?? [];
+        var canInherit = CanInheritScopeSettings;
+        var enabled = CanChangeScopeSettings;
+        LoadAgentRoleEditors(snapshots, _currentOverrides, _parentOverrides, canInherit, enabled);
+    }
+
+    private void RefreshAgentAssignmentEditors(WorkspaceScopeSettings settings)
+    {
+        var snapshots = _runtime?.State.AllRuntimes ?? [];
+        var canInherit = CanInheritScopeSettings;
+        var enabled = !_switching && !IsBusy;
+        LoadAgentRoleEditors(snapshots, settings.Overrides, settings.Parent, canInherit, enabled);
+    }
+
+    private void LoadAgentRoleEditors(
+        IReadOnlyList<RuntimeSnapshot> snapshots,
+        WorkspaceScopeOverrides currentOverrides,
+        WorkspaceScopeOverrides parentOverrides,
+        bool canInherit,
+        bool enabled)
+    {
+        foreach (var editor in AgentRoleEditors())
+        {
+            editor.Load(snapshots,
+                FindRoleAssignment(currentOverrides.AgentAssignments, editor.Role),
+                FindRoleAssignment(parentOverrides.AgentAssignments, editor.Role),
+                canInherit, enabled);
+        }
+    }
+
+    private void SaveAgentAssignments()
+    {
+        if (!CanMutateScopeSetting())
+        {
+            return;
+        }
+
+        var managedRoles = new HashSet<AgentRole>()
+        {
+            AgentRole.Chat,
+            AgentRole.Prepare,
+            AgentRole.Validation,
+            AgentRole.Developer,
+            AgentRole.Reviewer,
+        };
+        var updated = new List<AgentRoleAssignment>();
+        if (_currentOverrides.AgentAssignments is { Count: > 0, } existing)
+        {
+            updated.AddRange(existing.Where(item => !managedRoles.Contains(item.Role)));
+        }
+
+        foreach (var editor in AgentRoleEditors())
+        {
+            if (editor.ToOverride() is { } roleOverride)
+            {
+                updated.Add(roleOverride);
+            }
+        }
+
+        var normalized = updated.Count > 0 ? updated.OrderBy(item => item.Role).ToArray() : null;
+        QueueScopeSettings(_currentOverrides with { AgentAssignments = normalized, });
+    }
+
+    private AgentRoleAssignmentViewModel[] AgentRoleEditors()
+    {
+        return [ChatAgentRole, PrepareAgentRole, ValidationAgentRole, DeveloperAgentRole, ReviewerAgentRole,];
+    }
+
+    private static AgentRoleAssignment? FindRoleAssignment(IReadOnlyList<AgentRoleAssignment>? assignments, AgentRole role)
+    {
+        return assignments?.FirstOrDefault(item => item.Role == role);
+    }
+
     private bool CanMutateScopeSetting(bool canEdit = true)
     {
         return !_applyingScopeSettings && !_applying && !_switching && CanChangeScopeSettings && canEdit;
@@ -394,7 +617,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             await Task.Run(() => _workspace.UpdateScopeSettingsAsync(scope, overrides, _windowCancellation)).ConfigureAwait(true);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
             or ArgumentException or InvalidOperationException or OperationCanceledException)
         {
             if (CurrentSettingsScope() == scope && generation == _scopeSettingsSaveGeneration

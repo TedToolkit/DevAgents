@@ -5,6 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -18,7 +21,13 @@ internal sealed partial class WorkspaceBrowserViewModel
 {
     private readonly Dictionary<TaskSelectionKey, TaskDefinitionEditor> _definitionDrafts = [];
 
+    private int _autoSaveScheduleVersion;
+
+    private Task? _autoSaveTask;
+
     private bool _openingDirectTask;
+
+    internal event Func<TaskSelectionKey, string, IReadOnlyList<TaskConfirmationItem>, Task>? TaskFieldSuggestionRequested;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowProjectOverview))]
@@ -34,6 +43,154 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial TaskDefinition? ViewedTaskDefinition { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingFieldSuggestion), nameof(FieldSuggestionOptions))]
+    public partial TaskFieldSuggestion? PendingFieldSuggestion { get; set; }
+
+    public bool HasPendingFieldSuggestion
+    {
+        get
+        {
+            return PendingFieldSuggestion is not null;
+        }
+    }
+
+    public IReadOnlyList<TaskFieldSuggestionOptionItem> FieldSuggestionOptions
+    {
+        get
+        {
+            if (PendingFieldSuggestion is not { Options: { Count: > 0, } options, })
+            {
+                return [];
+            }
+
+            return options.Select(option => new TaskFieldSuggestionOptionItem(option, FormatOptionPreview(option))).ToArray();
+        }
+    }
+
+    private static string FormatOptionPreview(TaskFieldSuggestionOption option)
+    {
+        if (!string.IsNullOrWhiteSpace(option.SuggestedText))
+        {
+            return option.SuggestedText;
+        }
+
+        if (option.SuggestedList is { Count: > 0, } list)
+        {
+            return string.Join(Environment.NewLine, list.Select(item => $"• {item}"));
+        }
+
+        if (option.SuggestedCriteria is { Count: > 0, } criteria)
+        {
+            return string.Join(Environment.NewLine, criteria.Select(c => $"[{c.Kind}] {c.Outcome} (Proof: {c.Proof})"));
+        }
+
+        return "";
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanValidateTask))]
+    [NotifyPropertyChangedFor(nameof(ValidateTaskButtonTooltip))]
+    public partial bool IsValidatingTask { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSuggestingFieldFix { get; set; }
+
+    private bool _creatingManualTask;
+
+    public bool ShowNewTaskButton
+    {
+        get
+        {
+            return _taskService is not null && !IsAggregateScope && HasProject;
+        }
+    }
+
+    public bool CanCreateManualTask
+    {
+        get
+        {
+            return _taskService is not null && !_creatingManualTask && IsProjectReadyForActions && !IsAggregateScope;
+        }
+    }
+
+    public string? CreateManualTaskTooltip
+    {
+        get
+        {
+            if (CanCreateManualTask)
+            {
+                return null;
+            }
+
+            if (IsProjectLoading)
+            {
+                return Localization.Tasks.NewTaskDisabledHint;
+            }
+
+            if (TaskBusy)
+            {
+                return Localization.Tasks.PrepareBusyAction;
+            }
+
+            return Localization.Tasks.PrepareConnectProject;
+        }
+    }
+
+    public bool CanValidateTask
+    {
+        get
+        {
+            return _taskService is not null && IsTaskScopeOperational()
+                && SelectedTask is { Task: { Id: > 0, } task, }
+                && SelectionKey(SelectedTask) is { } key
+                && !_validatingTasks.Contains(key) && !_controllingTasks.Contains(key)
+                && task.LastControlAction != TaskControlAction.Cancel
+                && !task.IsDone;
+        }
+    }
+
+    public string? ValidateTaskButtonTooltip
+    {
+        get
+        {
+            if (CanValidateTask)
+            {
+                return null;
+            }
+
+            if (_taskService is null)
+            {
+                return Localization.Tasks.PrepareUnavailable;
+            }
+
+            if (IsValidatingTask)
+            {
+                return Localization.Tasks.ValidateTaskValidating;
+            }
+
+            if (IsProjectLoading)
+            {
+                return Localization.Tasks.PrepareBusyLoading;
+            }
+
+            if (TaskBusy)
+            {
+                return Localization.Tasks.PrepareBusyAction;
+            }
+
+            if (!HasConnectedProject || SelectedProject is { IsStartupPreview: true, })
+            {
+                return Localization.Tasks.PrepareConnectProject;
+            }
+
+            return Localization.Tasks.ValidateTaskSelectHint;
+        }
+    }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> AvailableTargetBranches { get; set; } = [];
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
     public partial TaskDefinitionEditor? DefinitionEditor { get; set; }
 
@@ -45,6 +202,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 DefinitionEditor?.TargetBranch ?? ViewedTaskDefinition?.TargetBranch);
         }
     }
+
+    [ObservableProperty]
+    public partial bool IsAutoSavingTask { get; set; }
 
     [ObservableProperty]
     public partial string DefinitionEditMessage { get; set; } = "";
@@ -61,6 +221,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             newValue.Changed += OnDefinitionContentChanged;
         }
 
+        NotifyRelatedWorkChanged();
         RefreshTaskControlAvailability();
     }
 
@@ -69,14 +230,163 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (sender is TaskDefinitionEditor editor)
         {
             _definitionDrafts[editor.Key] = editor;
+            ScheduleTaskDefinitionAutoSave(editor);
         }
 
         OnPropertyChanged(nameof(IsEditingTaskDefinition));
+        NotifyRelatedWorkChanged();
         RefreshTaskControlAvailability();
+    }
+
+    private void ScheduleTaskDefinitionAutoSave(TaskDefinitionEditor editor)
+    {
+        var version = unchecked(++_autoSaveScheduleVersion);
+        _ = DebounceTaskDefinitionAutoSaveAsync(editor, version);
+    }
+
+    private async Task DebounceTaskDefinitionAutoSaveAsync(TaskDefinitionEditor editor, int version)
+    {
+        await Task.Delay(800).ConfigureAwait(true);
+        if (_autoSaveScheduleVersion != version || !ReferenceEquals(DefinitionEditor, editor) || !editor.IsDirty)
+        {
+            return;
+        }
+
+        await FlushTaskDefinitionAutoSaveAsync(CancellationToken.None).ConfigureAwait(true);
+    }
+
+    internal void FlushTaskDefinitionAutoSaveImmediate()
+    {
+        if (DefinitionEditor is not { IsDirty: true, })
+        {
+            return;
+        }
+
+        _ = FlushTaskDefinitionAutoSaveAsync(CancellationToken.None);
+    }
+
+    internal async Task FlushTaskDefinitionAutoSaveAsync(CancellationToken cancellationToken)
+    {
+        unchecked
+        {
+            _autoSaveScheduleVersion++;
+        }
+
+        if (_autoSaveTask is { IsCompleted: false, } inFlight)
+        {
+            await inFlight.ConfigureAwait(true);
+        }
+
+        if (_taskService is null || _switching || TaskBusy || !IsTaskScopeOperational()
+            || DefinitionEditor is not { IsDirty: true, } editor
+            || SelectedTask is not { } selected || SelectionKey(selected) != editor.Key)
+        {
+            return;
+        }
+
+        var task = FlushTaskDefinitionAutoSaveCoreAsync(editor, selected, cancellationToken);
+        _autoSaveTask = task;
+        try
+        {
+            await task.ConfigureAwait(true);
+        }
+        finally
+        {
+            if (ReferenceEquals(_autoSaveTask, task))
+            {
+                _autoSaveTask = null;
+            }
+        }
+    }
+
+    private async Task FlushTaskDefinitionAutoSaveCoreAsync(
+        TaskDefinitionEditor editor,
+        TaskOverview selected,
+        CancellationToken cancellationToken)
+    {
+        if (ViewedTaskDefinition?.Revision != editor.ExpectedRevision || selected.Task.Current.Revision != editor.ExpectedRevision)
+        {
+            DefinitionEditMessage = Localization.Tasks.DefinitionEditStale;
+            return;
+        }
+
+        IsAutoSavingTask = true;
+        DefinitionEditMessage = "";
+        try
+        {
+            var passes = 0;
+            while (passes++ < 4 && ReferenceEquals(DefinitionEditor, editor)
+                && editor.IsDirty && !cancellationToken.IsCancellationRequested)
+            {
+                var savedVersion = editor.EditVersion;
+                var edit = editor.CreateEdit(clearConfirmationItems: false);
+                await _taskService!.EditDefinitionAsync(
+                    editor.Key.Root,
+                    editor.Key.ProjectStateId,
+                    editor.Key.Project,
+                    editor.Key.TaskId,
+                    editor.ExpectedRevision,
+                    edit,
+                    cancellationToken).ConfigureAwait(true);
+
+                var updatedView = await _taskService.ReadAsync(editor.Key.Project, cancellationToken).ConfigureAwait(true);
+                var updatedOverview = updatedView.Tasks.FirstOrDefault(item => item.Task.Id == editor.Key.TaskId);
+                if (updatedOverview is not null && ReferenceEquals(DefinitionEditor, editor))
+                {
+                    editor.SyncFromSaved(updatedOverview.Task.Current, savedVersion);
+                    if (!editor.IsDirty)
+                    {
+                        _definitionDrafts.Remove(editor.Key);
+                    }
+
+                    IsRestoringTaskSelection = true;
+                    try
+                    {
+                        ProjectTasks = updatedView.Tasks;
+                        if (SelectedTask?.Task.Id == editor.Key.TaskId)
+                        {
+                            SelectedTask = updatedOverview;
+                            ViewedTaskDefinition = updatedOverview.Task.Current;
+                        }
+
+                        RefreshProjectTaskRows();
+                    }
+                    finally
+                    {
+                        IsRestoringTaskSelection = false;
+                    }
+                }
+                else
+                {
+                    break;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
+        {
+            if (ReferenceEquals(DefinitionEditor, editor))
+            {
+                DefinitionEditMessage = exception.Message;
+            }
+        }
+        finally
+        {
+            IsAutoSavingTask = false;
+            OnPropertyChanged(nameof(IsEditingTaskDefinition));
+            RefreshTaskControlAvailability();
+        }
     }
 
     partial void OnViewedTaskDefinitionChanged(TaskDefinition? value)
     {
+        if (IsRestoringTaskSelection && value is not null && DefinitionEditor is { } existing
+            && SelectedTask is { } selectedTask && SelectionKey(selectedTask) == existing.Key)
+        {
+            RefreshWorkflowPresentation();
+            return;
+        }
+
         if (DefinitionEditor is not { IsDirty: true, } editor || SelectedTask is not { } selected
             || SelectionKey(selected) != editor.Key)
         {
@@ -109,12 +419,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !_switching && !TaskBusy && DefinitionEditor is not null
-                && HasConnectedProject && SelectedProject is { IsStartupPreview: false, }
+            return _taskService is not null && IsTaskScopeOperational() && DefinitionEditor is not null
                 && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
-                && task.LastControlAction != TaskControlAction.Cancel
+                && !task.IsArchived
                 && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
-                    || task.Current.Prerequisites.Count > 0);
+                    || task.Current.Prerequisites.Count > 0 || task.Current.ConfirmationItems is { Count: > 0, });
         }
     }
 
@@ -126,14 +435,198 @@ internal sealed partial class WorkspaceBrowserViewModel
             _definitionDrafts.Remove(editor.Key);
         }
 
+        PendingFieldSuggestion = null;
         RebuildDefinitionEditor();
         DefinitionEditMessage = "";
     }
 
+#pragma warning disable RCS1231 // RelayCommand requires by-value CancellationToken.
     [RelayCommand]
-    private async Task SaveTaskDefinitionAsync(CancellationToken cancellationToken)
+    private async Task CreateManualTaskAsync(CancellationToken cancellationToken)
     {
-        if (_taskService is null || _switching || TaskBusy || DefinitionEditor is not { IsDirty: true, } editor
+        if (!CanCreateManualTask || _taskService is null || SelectedProject is not { } project || RootDirectory is not { } root)
+        {
+            return;
+        }
+
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
+        _creatingManualTask = true;
+        OnPropertyChanged(nameof(CanCreateManualTask));
+        OnPropertyChanged(nameof(CreateManualTaskTooltip));
+        try
+        {
+            var created = await Task.Run(() => _taskService.CreateManualTaskAsync(
+                root,
+                project.Registration.ProjectStateId,
+                project.Registration.Identity,
+                new TaskCreateRequest(
+                    Localization.Tasks.UntitledTask,
+                    "Development",
+                    "",
+                    "",
+                    [],
+                    [],
+                    [],
+                    project.Registration.LastKnownDefaultBranch,
+                    ""),
+                cancellationToken), cancellationToken).ConfigureAwait(true);
+            await LoadTaskDataAsync().ConfigureAwait(true);
+            if (IsCurrentProjectPage(page, authority, root, project.Registration)
+                && ProjectTasks.FirstOrDefault(item => item.Task.Id == created.Id) is { } createdRow)
+            {
+                OpenTaskDetail(createdRow);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
+        {
+            Status = exception.Message;
+        }
+        finally
+        {
+            _creatingManualTask = false;
+            OnPropertyChanged(nameof(CanCreateManualTask));
+            OnPropertyChanged(nameof(CreateManualTaskTooltip));
+        }
+    }
+
+    [RelayCommand]
+    private async Task ValidateTaskAsync(CancellationToken cancellationToken)
+    {
+        if (!CanValidateTask || _taskService is null || SelectedProject is not { } project || RootDirectory is not { } root
+            || SelectedTask is not { Task: { } task, })
+        {
+            return;
+        }
+
+        if (IsEditingTaskDefinition)
+        {
+            await SaveTaskDefinitionCoreAsync(clearConfirmationItems: false, cancellationToken).ConfigureAwait(true);
+            if (!string.IsNullOrEmpty(DefinitionEditMessage))
+            {
+                return;
+            }
+        }
+
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
+        var key = SelectionKey(SelectedTask);
+        if (key is { } activeKey)
+        {
+            _validatingTasks.Add(activeKey);
+        }
+
+        IsValidatingTask = _validatingTasks.Count > 0;
+        RefreshTaskControlAvailability();
+        DefinitionEditMessage = "";
+        try
+        {
+            var validation = await _taskService.ValidateTaskAsync(
+                root, project.Registration.ProjectStateId, project.Registration.Identity, task.Id, cancellationToken)
+                .ConfigureAwait(true);
+            await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+            DefinitionEditMessage = validation.Summary;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
+        {
+            DefinitionEditMessage = exception.Message;
+        }
+        finally
+        {
+            if (key is { } completedKey)
+            {
+                _validatingTasks.Remove(completedKey);
+            }
+
+            IsValidatingTask = _validatingTasks.Count > 0;
+            RefreshTaskControlAvailability();
+        }
+    }
+
+    [RelayCommand]
+    private async Task SuggestTaskFieldFixAsync(string affectedArea, CancellationToken cancellationToken)
+    {
+        if (_taskService is null || _switching || IsSuggestingFieldFix || string.IsNullOrWhiteSpace(affectedArea)
+            || SelectedProject is not { IsStartupPreview: false, } project || RootDirectory is not { } root
+            || SelectedTask is not { Task.Id: > 0, } selected
+            || SelectionKey(selected) is not { } key)
+        {
+            return;
+        }
+
+        if (TaskFieldSuggestionRequested is { } handler)
+        {
+            var issues = (selected.Task.Current.ConfirmationItems ?? [])
+                .Where(item => string.Equals(item.AffectedArea, affectedArea, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            await handler(key, affectedArea, issues).ConfigureAwait(true);
+            return;
+        }
+
+        IsSuggestingFieldFix = true;
+        DefinitionEditMessage = "";
+        try
+        {
+            PendingFieldSuggestion = await _taskService.SuggestTaskFieldFixAsync(
+                root, project.Registration.ProjectStateId, project.Registration.Identity, selected.Task.Id, affectedArea,
+                cancellationToken).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
+        {
+            DefinitionEditMessage = exception.Message;
+        }
+        finally
+        {
+            IsSuggestingFieldFix = false;
+        }
+    }
+
+    internal void ApplyFieldSuggestionOptionToTask(TaskSelectionKey key, string affectedArea, TaskFieldSuggestionOption option)
+    {
+        if (DefinitionEditor is not { } editor || editor.Key != key || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        editor.ApplySuggestion(affectedArea, option);
+        FlushTaskDefinitionAutoSaveImmediate();
+    }
+
+    [RelayCommand]
+    private void ApplyFieldSuggestionOption(TaskFieldSuggestionOptionItem? optionItem)
+    {
+        if (PendingFieldSuggestion is not { } suggestion || optionItem is null || DefinitionEditor is null || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        DefinitionEditor.ApplySuggestion(suggestion.AffectedArea, optionItem.Option);
+        PendingFieldSuggestion = null;
+        FlushTaskDefinitionAutoSaveImmediate();
+    }
+
+    [RelayCommand]
+    private void DismissFieldSuggestion()
+    {
+        PendingFieldSuggestion = null;
+    }
+
+    [RelayCommand]
+    private Task SaveTaskDefinitionAsync(CancellationToken cancellationToken)
+    {
+        return FlushTaskDefinitionAutoSaveAsync(cancellationToken);
+    }
+#pragma warning restore RCS1231
+
+#pragma warning disable RCS1231 // Async method cannot use in parameter.
+    private async Task SaveTaskDefinitionCoreAsync(bool clearConfirmationItems, CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        if (_taskService is null || _switching || TaskBusy
+            || DefinitionEditor is not { } editor || (!editor.IsDirty && !clearConfirmationItems)
             || SelectedTask is not { } selected
             || !HasConnectedProject || SelectedProject is not { IsStartupPreview: false, } || SelectionKey(selected) != editor.Key)
         {
@@ -153,7 +646,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         try
         {
             await _taskService.EditDefinitionAsync(editor.Key.Root, editor.Key.ProjectStateId, editor.Key.Project, editor.Key.TaskId,
-                editor.ExpectedRevision, editor.CreateEdit(), cancellationToken).ConfigureAwait(true);
+                editor.ExpectedRevision, editor.CreateEdit(clearConfirmationItems), cancellationToken).ConfigureAwait(true);
             if (_definitionDrafts.TryGetValue(editor.Key, out var saved) && ReferenceEquals(saved, editor))
             {
                 _definitionDrafts.Remove(editor.Key);
@@ -165,7 +658,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
             if (ReferenceEquals(DefinitionEditor, editor))
             {
@@ -216,7 +709,10 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return ViewedTaskDefinition?.Prerequisites.Select(item => new TaskDetailDependencyItem(item,
+            var prerequisites = !IsViewingHistoricalDefinition && DefinitionEditor is { } editor
+                ? editor.Prerequisites
+                : ViewedTaskDefinition?.Prerequisites;
+            return prerequisites?.Select(item => new TaskDetailDependencyItem(item,
                 ProjectTasks.FirstOrDefault(task => task.Task.Id == item.TaskId)?.Task)).ToArray()
                 ?? Array.Empty<TaskDetailDependencyItem>();
         }
@@ -226,11 +722,67 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return ViewedTaskDefinition?.Prerequisites.Count > 0;
+            return TaskDetailDependencies.Count > 0;
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    public IReadOnlyList<TaskOverview> AvailablePrerequisiteTasks
+    {
+        get
+        {
+            if (SelectedTask is not { Task.Id: var currentId, })
+            {
+                return [];
+            }
+
+            var existingIds = (DefinitionEditor?.Prerequisites ?? ViewedTaskDefinition?.Prerequisites ?? [])
+                .Select(item => item.TaskId)
+                .OfType<int>()
+                .ToHashSet();
+            return ProjectTasks
+                .Where(item => !item.IsSample && item.Task.Id != currentId
+                    && item.Status != PreparedTaskStatus.Cancelled
+                    && item.Status != PreparedTaskStatus.Done
+                    && !existingIds.Contains(item.Task.Id))
+                .ToArray();
+        }
+    }
+
+    public bool HasAvailablePrerequisiteTasks
+    {
+        get
+        {
+            return AvailablePrerequisiteTasks.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<ObservedIssue> AvailableLinkableIssues
+    {
+        get
+        {
+            if (SelectedProject is not { Issues.Issues: { } issues, })
+            {
+                return [];
+            }
+
+            var linkedIds = (DefinitionEditor?.LinkedSources ?? ViewedTaskDefinition?.Sources ?? [])
+                .Select(item => item.Source.IssueId)
+                .ToHashSet();
+            return issues
+                .Where(item => item.Issue.IsOpen && !linkedIds.Contains(item.Issue.Id))
+                .ToArray();
+        }
+    }
+
+    public bool HasAvailableLinkableIssues
+    {
+        get
+        {
+            return AvailableLinkableIssues.Count > 0;
+        }
+    }
+
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public bool HasDeliveryEvidence
     {
         get
@@ -239,7 +791,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public IReadOnlyList<string> TaskCriterionKindOptions
     {
         get
@@ -296,11 +848,120 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return ViewedTaskDefinition is { } definition ? definition.Sources.Select(source => new TaskDetailSourceItem(source,
-                _issueSnapshots.GetValueOrDefault(source.Source), _requirementInventories.GetValueOrDefault(source.Source), definition,
-                ManagedIssues.FirstOrDefault(issue => issue.Source.Issue.Id == source.Source.IssueId)))
-                .ToArray() : [];
+            if (ViewedTaskDefinition is not { } definition)
+            {
+                return [];
+            }
+
+            var sources = !IsViewingHistoricalDefinition && DefinitionEditor is { } editor
+                ? editor.LinkedSources
+                : definition.Sources;
+            return sources.Select(source =>
+            {
+                var snapshot = _issueSnapshots.GetValueOrDefault(source.Source)
+                    ?? SelectedProject?.Issues.Issues.FirstOrDefault(item => item.Issue.Id == source.Source.IssueId);
+                return new TaskDetailSourceItem(source, snapshot, _requirementInventories.GetValueOrDefault(source.Source),
+                    definition, ManagedIssues.FirstOrDefault(issue => issue.Source.Issue.Id == source.Source.IssueId));
+            }).ToArray();
         }
+    }
+
+    public bool HasTaskDetailSources
+    {
+        get
+        {
+            return TaskDetailSources.Count > 0;
+        }
+    }
+
+    public bool HasTaskDetailRelatedWorkWarning
+    {
+        get
+        {
+            return DefinitionEditor?.HasRelatedWorkIssues == true || TaskDetailDependencies.Any(item => item.IsCancelled);
+        }
+    }
+
+    private void NotifyRelatedWorkChanged()
+    {
+        OnPropertyChanged(nameof(TaskDetailDependencies));
+        OnPropertyChanged(nameof(HasTaskDetailDependencies));
+        OnPropertyChanged(nameof(HasTaskDetailRelatedWorkWarning));
+        OnPropertyChanged(nameof(TaskDetailSources));
+        OnPropertyChanged(nameof(HasTaskDetailSources));
+        OnPropertyChanged(nameof(AvailablePrerequisiteTasks));
+        OnPropertyChanged(nameof(HasAvailablePrerequisiteTasks));
+        OnPropertyChanged(nameof(AvailableLinkableIssues));
+        OnPropertyChanged(nameof(HasAvailableLinkableIssues));
+    }
+
+    [RelayCommand]
+    private void AddTaskPrerequisite(TaskOverview? target)
+    {
+        if (target is null || DefinitionEditor is not { } editor || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        if (!editor.AddPrerequisite(target.Task))
+        {
+            return;
+        }
+
+        NotifyRelatedWorkChanged();
+        FlushTaskDefinitionAutoSaveImmediate();
+    }
+
+    [RelayCommand]
+    private void RemoveTaskPrerequisite(TaskDetailDependencyItem? item)
+    {
+        if (item is null || DefinitionEditor is not { } editor || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        if (!editor.RemovePrerequisite(item.Prerequisite))
+        {
+            return;
+        }
+
+        NotifyRelatedWorkChanged();
+        FlushTaskDefinitionAutoSaveImmediate();
+    }
+
+    [RelayCommand]
+    private void AddTaskRelatedIssue(ObservedIssue? issue)
+    {
+        if (issue is null || DefinitionEditor is not { } editor || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        _issueSnapshots.TryAdd(issue.Reference, issue);
+        if (!editor.AddLinkedIssue(issue))
+        {
+            return;
+        }
+
+        NotifyRelatedWorkChanged();
+        FlushTaskDefinitionAutoSaveImmediate();
+    }
+
+    [RelayCommand]
+    private void RemoveTaskRelatedIssue(TaskDetailSourceItem? source)
+    {
+        if (source is null || DefinitionEditor is not { } editor || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        if (!editor.RemoveLinkedIssue(source.Source.Source.IssueId))
+        {
+            return;
+        }
+
+        NotifyRelatedWorkChanged();
+        FlushTaskDefinitionAutoSaveImmediate();
     }
 
     partial void OnSelectedTaskChanged(TaskOverview? oldValue, TaskOverview? newValue)
@@ -325,6 +986,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             ViewedTaskDefinition = revision == oldValue?.Task.Current.Revision ? newValue.Task.Current
                 : newValue.Task.Revisions.FirstOrDefault(item => item.Revision == revision) ?? newValue.Task.Current;
             RefreshWorkflowPresentation();
+            RefreshTaskControlAvailability();
             return;
         }
 
@@ -332,11 +994,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             ShowTaskDetail(newValue);
         }
+
+        NotifyRelatedWorkChanged();
+        RefreshTaskControlAvailability();
     }
 
     [RelayCommand]
     internal void OpenTaskDetail(TaskOverview task)
     {
+        FlushTaskDefinitionAutoSaveImmediate();
         if (IsIssueDetailOpen)
         {
             ResetIssueDetail();
@@ -364,6 +1030,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         ResetIssueDetail();
         TaskDetailTab = 0;
         ViewedTaskDefinition = task.Task.Current;
+        LoadAvailableTargetBranches(SelectedProject, task.Task.Current.TargetBranch);
         if (DefinitionEditor is null)
         {
             RebuildDefinitionEditor();
@@ -373,9 +1040,77 @@ internal sealed partial class WorkspaceBrowserViewModel
         RecordNavigation();
     }
 
+    private void LoadAvailableTargetBranches(ProjectObservation? project, string? currentBranch)
+    {
+        var seed = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(currentBranch))
+        {
+            seed.Add(currentBranch);
+        }
+
+        if (!string.IsNullOrWhiteSpace(project?.Registration.LastKnownDefaultBranch)
+            && !seed.Contains(project.Registration.LastKnownDefaultBranch, StringComparer.Ordinal))
+        {
+            seed.Add(project.Registration.LastKnownDefaultBranch);
+        }
+
+        AvailableTargetBranches = seed;
+        if (project is null)
+        {
+            return;
+        }
+
+        var projectIdentity = project.Registration.Identity;
+        var root = RootDirectory;
+        _ = LoadBranchesCoreAsync(projectIdentity, root, currentBranch);
+    }
+
+    private async Task LoadBranchesCoreAsync(RepositoryIdentity identity, string? root, string? currentBranch)
+    {
+        try
+        {
+            var fetched = await _workspace.ListBranchesAsync(identity, CancellationToken.None).ConfigureAwait(true);
+            if (!SameWorkspacePath(RootDirectory, root) || SelectedProject?.Registration.Identity != identity)
+            {
+                return;
+            }
+
+            var merged = new List<string>(fetched.Count + 1);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var branch in fetched)
+            {
+                if (!string.IsNullOrWhiteSpace(branch) && seen.Add(branch))
+                {
+                    merged.Add(branch);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(currentBranch) && seen.Add(currentBranch))
+            {
+                merged.Add(currentBranch);
+            }
+
+            if (merged.Count > 0)
+            {
+                var preserved = DefinitionEditor?.TargetBranch;
+                AvailableTargetBranches = merged;
+                if (DefinitionEditor is { } editor && !string.IsNullOrWhiteSpace(preserved)
+                    && editor.TargetBranch != preserved && merged.Contains(preserved, StringComparer.Ordinal))
+                {
+                    editor.TargetBranch = preserved;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            // Retain seeded default and current branch when Git branch enumeration is unavailable.
+        }
+    }
+
     [RelayCommand]
     private void CloseTaskDetail()
     {
+        FlushTaskDefinitionAutoSaveImmediate();
         ResetTaskDetail();
         RecordNavigation();
     }

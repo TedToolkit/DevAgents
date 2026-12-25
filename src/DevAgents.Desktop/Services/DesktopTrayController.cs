@@ -10,8 +10,10 @@ using System.Globalization;
 
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
@@ -22,6 +24,13 @@ namespace DevAgents.Desktop.Services;
 
 internal sealed class DesktopTrayController : IDisposable
 {
+    private static readonly List<DesktopTrayController> _activeControllers = [];
+
+    static DesktopTrayController()
+    {
+        Control.LoadedEvent.AddClassHandler<MenuItem>(OnTrayMenuItemLoaded);
+    }
+
     private readonly Avalonia.Application? _application;
 
     private readonly IClassicDesktopStyleApplicationLifetime? _lifetime;
@@ -85,6 +94,7 @@ internal sealed class DesktopTrayController : IDisposable
 
         _exitItem = new();
         _exitItem.Click += OnExitClicked;
+        _activeControllers.Add(this);
 
         var menu = new NativeMenu();
         var firstSeparator = new NativeMenuItemSeparator();
@@ -197,6 +207,34 @@ internal sealed class DesktopTrayController : IDisposable
         }
     }
 
+    internal static bool ApplyExitMenuItemStyle(MenuItem menuItem)
+    {
+        if (menuItem.Parent is not MenuFlyoutPresenter)
+        {
+            return false;
+        }
+
+        var root = TopLevel.GetTopLevel(menuItem);
+        var isExit = false;
+        foreach (var controller in _activeControllers)
+        {
+            if (ReferenceEquals(root, controller._window))
+            {
+                continue;
+            }
+
+            if (ReferenceEquals(menuItem.DataContext, controller._exitItem)
+                || (!string.IsNullOrEmpty(controller.ExitHeader) && Equals(menuItem.Header, controller.ExitHeader)))
+            {
+                isExit = true;
+                break;
+            }
+        }
+
+        menuItem.Classes.Set("danger", isExit);
+        return isExit;
+    }
+
     internal void SimulateLeftClick()
     {
         OnTrayIconClicked(this, EventArgs.Empty);
@@ -293,6 +331,7 @@ internal sealed class DesktopTrayController : IDisposable
         _settingsItem.Click -= OnSettingsClicked;
         _updateItem.Click -= OnUpdateClicked;
         _exitItem.Click -= OnExitClicked;
+        _activeControllers.Remove(this);
 
         if (_trayIcon is null)
         {
@@ -349,6 +388,11 @@ internal sealed class DesktopTrayController : IDisposable
 
         using var stream = AssetLoader.Open(uri);
         return new(stream);
+    }
+
+    private static void OnTrayMenuItemLoaded(MenuItem menuItem, RoutedEventArgs args)
+    {
+        ApplyExitMenuItemStyle(menuItem);
     }
 
     private static bool IsTrayIntegrationFailure(Exception exception)

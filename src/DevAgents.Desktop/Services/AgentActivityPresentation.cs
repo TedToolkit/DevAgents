@@ -196,7 +196,11 @@ internal static class AgentActivityPresentation
             AgentActivityEventKind.IssueAnalysisFailed => Localization.Activity.ActionFailed,
             AgentActivityEventKind.TasksPrepared => Localization.Activity.ActionPreparedCount(count),
             AgentActivityEventKind.TaskPreparationNeedsInput => Localization.Activity.ActionNeedsClarification,
+            AgentActivityEventKind.TaskPreparationNeedsConfirmation => Localization.Activity.ActionNeedsConfirmation,
+            AgentActivityEventKind.TaskPreparationCanceled => Localization.Activity.ActionCanceled,
             AgentActivityEventKind.TaskPreparationFailed => Localization.Activity.ActionFailed,
+            AgentActivityEventKind.TaskValidationPassed => Localization.Activity.ActionValidated,
+            AgentActivityEventKind.TaskValidationNeedsConfirmation => Localization.Activity.ActionNeedsConfirmation,
             AgentActivityEventKind.TaskStarted => Localization.Activity.ActionStarted,
             AgentActivityEventKind.TaskPaused => Localization.Activity.ActionPaused,
             AgentActivityEventKind.TaskResumed => Localization.Activity.ActionResumed,
@@ -254,6 +258,10 @@ internal static class AgentActivityPresentation
                 or AgentActivityEventKind.TaskPreparationFailed
                 or AgentActivityEventKind.TaskFailed => MaterialIconKind.AlertCircleOutline,
             AgentActivityEventKind.TasksPrepared => MaterialIconKind.PlaylistCheck,
+            AgentActivityEventKind.TaskPreparationNeedsConfirmation
+                or AgentActivityEventKind.TaskValidationNeedsConfirmation => MaterialIconKind.ClipboardAlertOutline,
+            AgentActivityEventKind.TaskPreparationCanceled => MaterialIconKind.Cancel,
+            AgentActivityEventKind.TaskValidationPassed => MaterialIconKind.ClipboardCheckOutline,
             AgentActivityEventKind.TaskStarted => MaterialIconKind.PlayCircleOutline,
             AgentActivityEventKind.TaskPaused => MaterialIconKind.PauseCircleOutline,
             AgentActivityEventKind.TaskResumed => MaterialIconKind.PlayOutline,
@@ -271,7 +279,7 @@ internal static class AgentActivityPresentation
         };
     }
 
-    private static string ShortProjectName(string fullName)
+    internal static string ShortProjectName(string fullName)
     {
         var slash = fullName.LastIndexOf('/', StringComparison.Ordinal);
         return slash >= 0 && slash < fullName.Length - 1 ? fullName[(slash + 1)..] : fullName;
@@ -320,7 +328,12 @@ internal static class AgentActivityPresentation
             AgentActivityEventKind.IssueAnalysisFailed => Localization.Activity.EventIssueAnalysisFailed(title),
             AgentActivityEventKind.TasksPrepared => Localization.Activity.EventTasksPrepared(count),
             AgentActivityEventKind.TaskPreparationNeedsInput => Localization.Activity.EventTaskPreparationNeedsInput(count),
+            AgentActivityEventKind.TaskPreparationNeedsConfirmation => Localization.Activity.EventTaskPreparationNeedsConfirmation(count),
+            AgentActivityEventKind.TaskPreparationCanceled => Localization.Activity.EventTaskPreparationCanceled(count),
             AgentActivityEventKind.TaskPreparationFailed => Localization.Activity.EventTaskPreparationFailed,
+            AgentActivityEventKind.TaskValidationPassed => Localization.Activity.EventTaskValidationPassed(title),
+            AgentActivityEventKind.TaskValidationNeedsConfirmation =>
+                Localization.Activity.EventTaskValidationNeedsConfirmation(count, title),
             AgentActivityEventKind.TaskStarted => Localization.Activity.EventTaskStarted(title),
             AgentActivityEventKind.TaskPaused => Localization.Activity.EventTaskPaused(title),
             AgentActivityEventKind.TaskResumed => Localization.Activity.EventTaskResumed(title),

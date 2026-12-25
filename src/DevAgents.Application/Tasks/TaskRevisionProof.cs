@@ -46,7 +46,8 @@ internal static class TaskRevisionProof
     {
         if (draft.Attempt is { StructuredProposal: { } proposal, Diagnostic: null, } attempt
             && TaskProjectData.ValidAttempt(attempt) && attempt.Clarifications is null
-            && attempt.ToolCalls?.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed) == true
+            && (attempt.Runtime == RuntimeKind.Gemini
+                || attempt.ToolCalls?.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed) == true)
             && attempt.Targets is { Count: 1, } targets && targets[0].Branch == draft.Definition.TargetBranch
             && targets[0].Revision == draft.Definition.PlanningRevision
             && (attempt.IssueDefinitions ?? []).ToHashSet().SetEquals(draft.Definition.Sources

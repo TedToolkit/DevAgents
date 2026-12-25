@@ -74,4 +74,11 @@ public interface IGitCheckoutInspector
         CancellationToken cancellationToken);
 
     Task<PlanningCheckout> OpenPlanningCheckoutAsync(string checkout, string revision, CancellationToken cancellationToken);
+
+#pragma warning disable RCS1231 // Interface implementation is async and cannot take an in parameter.
+    Task<IReadOnlyList<string>> ListBranchesAsync(string checkout, CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+    }
 }

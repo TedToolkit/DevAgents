@@ -7,6 +7,7 @@
 
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text.Json;
 
 using Avalonia.Collections;
 using Avalonia.Threading;
@@ -20,11 +21,15 @@ using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
+using Material.Icons;
+
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 {
     private readonly IWorkspaceService _workspace;
+
+    private readonly IRuntimeService? _runtime;
 
     private readonly ITaskService? _taskService;
 
@@ -80,13 +85,30 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null,
         IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null,
-        WorkspaceServiceOptions? workspaceOptions = null)
+        WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null)
     {
         _workspace = workspace;
+        _runtime = runtime;
         _taskService = tasks;
         _managedIssueService = managedIssues;
         _projectObjectResolver = resolver;
         _workspaceOptions = workspaceOptions ?? new();
+        ChatAgentRole = new(AgentRole.Chat, SaveAgentAssignments);
+        PrepareAgentRole = new(AgentRole.Prepare, SaveAgentAssignments);
+        ValidationAgentRole = new(AgentRole.Validation, SaveAgentAssignments);
+        DeveloperAgentRole = new(AgentRole.Developer, SaveAgentAssignments);
+        ReviewerAgentRole = new(AgentRole.Reviewer, SaveAgentAssignments);
+        if (_taskService is not null)
+        {
+            PreparationQueue = _taskService.PreparationQueue;
+            _taskService.PreparationQueueChanged += OnTaskServicePreparationQueueChanged;
+        }
+
+        if (_runtime is not null)
+        {
+            _runtime.Changed += (_, _) => Dispatcher.UIThread.Post(RefreshAgentAssignmentSnapshots);
+        }
+
         InitializeSetupCategories();
         RefreshLocalization();
         NavigationActivated += (_, _) => RecordNavigation();
@@ -162,18 +184,42 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectReadyForActions))]
+    [NotifyPropertyChangedFor(nameof(IsScopeReadyForPrepare))]
     [NotifyPropertyChangedFor(nameof(IsConnectionEditorLoading))]
     [NotifyPropertyChangedFor(nameof(CanChangeScopeSettings))]
     public partial bool IsBusy { get; set; }
 
+    partial void OnIsBusyChanged(bool value)
+    {
+        NotifyActionAvailabilityChanged();
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUnlinkedProject))]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectReadyForActions))]
+    [NotifyPropertyChangedFor(nameof(IsScopeReadyForPrepare))]
     public partial bool IsDiscovering { get; set; }
+
+    partial void OnIsDiscoveringChanged(bool value)
+    {
+        NotifyActionAvailabilityChanged();
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectReadyForActions))]
+    [NotifyPropertyChangedFor(nameof(IsScopeReadyForPrepare))]
     public partial bool IsInitializing { get; set; }
+
+    partial void OnIsInitializingChanged(bool value)
+    {
+        NotifyActionAvailabilityChanged();
+    }
 
     public bool IsProjectRefreshing
     {
@@ -207,6 +253,53 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return IsBusy || IsProjectRefreshing || IsDiscovering || SelectedProject?.IsRefreshing == true
                 || SelectedProject?.Issues.State == IssueSyncState.Pending || (IsInitializing && !HasConnectedProject);
         }
+    }
+
+    public bool IsProjectLoading
+    {
+        get
+        {
+            if (IsAggregateScope)
+            {
+                return IsBusy || _switching || IsInitializing;
+            }
+
+            return IsBusy || _switching || IsInitializing
+                || SelectedProject?.IsStartupPreview == true
+                || (SelectedProject?.Issues.State == IssueSyncState.Pending
+                    && SelectedProject.Issues.Issues.Count == 0);
+        }
+    }
+
+    public bool IsProjectReadyForActions
+    {
+        get
+        {
+            return !IsProjectLoading && HasConnectedProject && SelectedProject is { IsStartupPreview: false, };
+        }
+    }
+
+    public bool IsScopeReadyForPrepare
+    {
+        get
+        {
+            return IsAggregateScope ? !IsProjectLoading : IsProjectReadyForActions;
+        }
+    }
+
+    private void NotifyActionAvailabilityChanged()
+    {
+        OnPropertyChanged(nameof(IsLoading));
+        OnPropertyChanged(nameof(IsProjectLoading));
+        OnPropertyChanged(nameof(IsProjectReadyForActions));
+        OnPropertyChanged(nameof(IsScopeReadyForPrepare));
+        OnPropertyChanged(nameof(CanBrowseScope));
+        OnPropertyChanged(nameof(CanChangeScopeSettings));
+        OnPropertyChanged(nameof(CanPrepareIssues));
+        OnPropertyChanged(nameof(PrepareButtonTooltip));
+        OnPropertyChanged(nameof(CanRetryPreparation));
+        OnPropertyChanged(nameof(CanEditIssueAnnotations));
+        RefreshTaskControlAvailability();
     }
 
     [ObservableProperty]
@@ -295,6 +388,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FilteredProjectConnections))]
     [NotifyPropertyChangedFor(nameof(HasConnectedProject))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    [NotifyPropertyChangedFor(nameof(PrepareButtonTooltip))]
     [NotifyPropertyChangedFor(nameof(HeaderConnection))]
     public partial IReadOnlyList<ConnectionObservation> Connections { get; set; } = [];
 
@@ -363,6 +457,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FilteredProjectConnections))]
     [NotifyPropertyChangedFor(nameof(HasConnectedProject))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    [NotifyPropertyChangedFor(nameof(PrepareButtonTooltip))]
     [NotifyPropertyChangedFor(nameof(HeaderConnection))]
     [NotifyPropertyChangedFor(nameof(ReconnectButtonText))]
     [NotifyPropertyChangedFor(nameof(OpenIssueButtonText))]
@@ -716,11 +811,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    public Material.Icons.MaterialIconKind ScopeRepositoryIcon
+    public MaterialIconKind ScopeRepositoryIcon
     {
         get
         {
-            return SelectedEntry?.Icon ?? SelectedGroup?.Icon ?? Material.Icons.MaterialIconKind.SourceRepository;
+            return SelectedEntry?.Icon ?? SelectedGroup?.Icon ?? MaterialIconKind.SourceRepository;
         }
     }
 
@@ -737,6 +832,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial bool ShowManagement { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIssueSearch))]
     public partial string Search { get; set; } = IssueQuery.DEFAULT_QUERY;
 
     public AvaloniaList<ObservedIssue> VisibleIssues
@@ -750,6 +846,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanOpenIssueDetail))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    [NotifyPropertyChangedFor(nameof(PrepareButtonTooltip))]
     public partial ObservedIssue? SelectedIssue { get; set; }
 
     [ObservableProperty]
@@ -769,6 +866,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DefaultDeliveryModeIndex))]
     public partial TaskDeliveryMode DefaultDeliveryMode { get; set; } = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputLanguageIndex))]
+    public partial AppearanceLanguage OutputLanguage { get; set; } = WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE;
 
     public void RefreshLocalization()
     {
@@ -792,6 +893,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             OnPropertyChanged(nameof(DefaultDeliveryModeOptions));
+            OnPropertyChanged(nameof(OutputLanguageOptions));
+            OnPropertyChanged(nameof(PreparationGranularityOptions));
+            OnPropertyChanged(nameof(PreparationGranularityChoices));
+            OnPropertyChanged(nameof(PreparationQueueSummaryText));
             OnPropertyChanged(nameof(TaskCriterionKindOptions));
 
             OnPropertyChanged(nameof(UnmanagedRemoteMessage));
@@ -954,11 +1059,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         finally
         {
             _switching = false;
-            OnPropertyChanged(nameof(CanPrepareIssues));
-            OnPropertyChanged(nameof(CanEditIssueAnnotations));
-            OnPropertyChanged(nameof(CanChangeScopeSettings));
-            RefreshTaskControlAvailability();
-            OnPropertyChanged(nameof(CanRetryPreparation));
+            NotifyActionAvailabilityChanged();
             if (selectSingleProject)
             {
                 RecordNavigation();
@@ -1344,7 +1445,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
         page.IsRefreshing = true;
         OnPropertyChanged(nameof(IsProjectRefreshing));
-        OnPropertyChanged(nameof(IsLoading));
+        NotifyActionAvailabilityChanged();
         try
         {
             await Task.Run(() => _workspace.RefreshAsync(project.Registration.Identity, cancellationToken), cancellationToken)
@@ -1379,7 +1480,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 if (ReferenceEquals(_activeProjectPage, page))
                 {
                     OnPropertyChanged(nameof(IsProjectRefreshing));
-                    OnPropertyChanged(nameof(IsLoading));
+                    NotifyActionAvailabilityChanged();
                 }
             }
         }
@@ -1472,6 +1573,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
 
         _ = RefreshSelectedIfDueAsync(project.Registration.Identity);
+    }
+
+    internal Task WaitForPendingRefreshWorkAsync()
+    {
+        return _activeProjectPage?.RefreshWork ?? Task.CompletedTask;
     }
 
     private Task RefreshSelectedIfDueAsync(RepositoryIdentity identity)
@@ -1657,7 +1763,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 OnPropertyChanged(nameof(VisibleReviews));
                 OnPropertyChanged(nameof(HasVisibleReviews));
                 OnPropertyChanged(nameof(IsProjectRefreshing));
-                OnPropertyChanged(nameof(IsLoading));
+                NotifyActionAvailabilityChanged();
             }
             finally
             {
@@ -1684,9 +1790,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             scopeChanged || !ReferenceEquals(oldValue?.Issues, value?.Issues)
                 || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId);
 
-        OnPropertyChanged(nameof(CanPrepareIssues));
-        RefreshTaskControlAvailability();
-        OnPropertyChanged(nameof(CanRetryPreparation));
+        NotifyActionAvailabilityChanged();
         var becameAuthoritative = oldValue?.IsStartupPreview == true && value?.IsStartupPreview == false;
         if ((scopeChanged || becameAuthoritative) && value?.IsStartupPreview != true)
         {
@@ -1818,11 +1922,21 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIssueSearch))]
     public partial IReadOnlyList<IssueQueryChip> IssueQueryChips { get; set; } = IssueQuery.Chips(IssueQuery.DEFAULT_QUERY,
         IssueQuery.Options(null), true);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIssueSearch))]
     public partial string IssueQueryText { get; set; } = "";
+
+    public bool HasIssueSearch
+    {
+        get
+        {
+            return !string.IsNullOrEmpty(Search) || IssueQueryChips.Count > 0 || !string.IsNullOrEmpty(IssueQueryText);
+        }
+    }
 
     partial void OnSearchChanged(string value)
     {
@@ -1921,6 +2035,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         DefinitionEditor?.UpdateInheritedDeliveryMode(value);
         SaveDefaultDeliveryMode(value);
+    }
+
+    partial void OnOutputLanguageChanged(AppearanceLanguage value)
+    {
+        SaveOutputLanguage(value);
     }
 
     partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> oldValue, IReadOnlyList<ConnectionObservation> newValue)

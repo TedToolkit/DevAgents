@@ -33,12 +33,12 @@ internal sealed class SamplePreparationTests
     [Test]
     public async Task PrepareShowsSampleTasksWithoutAgentOrBranchVerificationAsync()
     {
-        var previews = new TaskPreviewStore(new TaskProjectStore());
+        var previews = new TaskPreviewStore(new FileTaskRepository());
         using var fixture = new WorkspaceFixture(taskPreviews: previews);
         fixture.Issues = [fixture.Issues.Single() with { Body = "Target branch: preview-missing", },];
         fixture.UnavailableBranch = "preview-missing";
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
-        var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
         var runtimeFixture = new RuntimeFixture();
         using var runtime = runtimeFixture.CreateService();
         var admitted = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
@@ -68,7 +68,7 @@ internal sealed class SamplePreparationTests
                 var firstKey = model.SelectionKey(first)!;
                 await Assert.That(model.TaskDownstreamCounts[firstKey]).IsEqualTo(1);
                 await Assert.That(first.Task.DisplayReference).IsEqualTo("&1");
-                var managed = new ManagedIssueService(fixture.Service, new ManagedProjectStore(), store,
+                var managed = new ManagedIssueService(fixture.Service, new FileManagedIssueRepository(), store,
                     runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
                 var resolver = new ProjectObjectResolver(fixture.Service, service, managed);
                 var resolved = await resolver.ResolveAsync("&1", project, cancellation.Token).ConfigureAwait(true);
@@ -103,12 +103,19 @@ internal sealed class SamplePreparationTests
                 await Assert.That(model.TaskBranchFilter).IsEqualTo("preview-missing");
                 await Assert.That(model.IsTaskDetailOpen).IsFalse();
                 model.ClearTaskSearchCommand.Execute(null);
-                var clearSearch = browser.FindControl<Button>("ClearTaskSearchButton")!;
+                var clearSearch = browser.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "ClearTaskSearchButton");
+                await Assert.That(model.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.All);
                 await Assert.That(clearSearch.IsVisible).IsFalse();
                 model.FilterTaskBranchCommand.Execute("no-match");
                 await Assert.That(model.VisibleProjectTasks).IsEmpty();
                 await Assert.That(clearSearch.IsVisible).IsTrue();
                 model.ClearTaskSearchCommand.Execute(null);
+                await Assert.That(clearSearch.IsVisible).IsFalse();
+                model.ShowActiveTaskStatusesCommand.Execute(null);
+                await Assert.That(clearSearch.IsVisible).IsTrue();
+                model.ClearTaskSearchCommand.Execute(null);
+                await Assert.That(model.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.All);
                 await Assert.That(clearSearch.IsVisible).IsFalse();
                 model.FilterTaskBranchCommand.Execute("preview-missing");
                 await Assert.That(model.VisibleProjectTasks.Count).IsEqualTo(model.ProjectTasks.Count);
@@ -139,21 +146,21 @@ internal sealed class SamplePreparationTests
                 await Assert.That(model.TaskDetailTab).IsEqualTo(0);
                 var detailView = browser.FindControl<TaskDetailView>("TaskDetailPage")!;
                 await Assert.That(detailView.FindControl<SettingRow>("TaskTargetBranchRow")).IsNull();
-                await Assert.That(detailView.FindControl<Button>("TaskTargetBranchLink")).IsNotNull();
+                await Assert.That(detailView.FindControl<Button>("TaskTargetBranchLink")).IsNull();
                 var detailStatusButton = detailView.FindControl<Button>("TaskDetailStatusButton")!;
                 await Assert.That(detailStatusButton.Content is Material.Icons.Avalonia.MaterialIcon).IsTrue();
                 await Assert.That(ToolTip.GetTip(detailStatusButton)?.ToString())
                     .IsEqualTo(TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(model.SelectedTask!)));
                 var tab = browser.GetVisualDescendants().OfType<TabControl>().Single(item => item.Name == "TaskDetailTabs");
-                await Assert.That(((TabItem)tab.Items[0]!).Header).IsEqualTo(Localization.Tasks.Overview);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[0]!)).IsEqualTo(Localization.Tasks.Overview);
                 await Assert.That(model.TaskDetailSources.Single().Snapshot!.Issue.Title).IsEqualTo("Work");
                 await Assert.That(model.TaskDetailAcceptance.All(item => item.Sources.Count > 0)).IsTrue();
                 await Assert.That(model.HasDefinitionHistory).IsFalse();
-                await Assert.That(((TabItem)tab.Items[1]!).Header).IsEqualTo(Localization.Tasks.Implementation);
-                await Assert.That(((TabItem)tab.Items[2]!).Header).IsEqualTo(Localization.Tasks.AcceptanceCriteria);
-                await Assert.That(((TabItem)tab.Items[3]!).Header).IsEqualTo(Localization.Tasks.RelatedWork);
-                await Assert.That(((TabItem)tab.Items[4]!).Header).IsEqualTo(Localization.Tasks.Workflow);
-                await Assert.That(((TabItem)tab.Items[5]!).Header).IsEqualTo(Localization.Tasks.Delivery);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[1]!)).IsEqualTo(Localization.Tasks.Implementation);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[2]!)).IsEqualTo(Localization.Tasks.AcceptanceCriteria);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[3]!)).IsEqualTo(Localization.Tasks.RelatedWork);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[4]!)).IsEqualTo(Localization.Tasks.Workflow);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[5]!)).IsEqualTo(Localization.Tasks.Delivery);
                 await Assert.That(model.TaskSummaryTotal).IsEqualTo(model.ProjectTasks.Count);
                 await Assert.That(model.SelectedTask?.Blocker).IsNull();
                 await Assert.That(model.ProjectTasks.All(item => item.Task.Current.Kind == "Development")).IsTrue();
@@ -264,7 +271,7 @@ internal sealed class SamplePreparationTests
                 await Assert.That(paused.Tasks.Single(item => item.Task.Id == first.Task.Id).Status).IsEqualTo(PreparedTaskStatus.Paused);
                 await service.ControlAsync(project, first.Task.Id, TaskControlAction.Cancel, cancellation.Token).ConfigureAwait(true);
                 var reopened = new SampleTaskService(fixture.Service, admitted,
-                    new TaskPreviewStore(new TaskProjectStore()), TimeProvider.System);
+                    new TaskPreviewStore(new FileTaskRepository()), TimeProvider.System);
                 var restored = await reopened.ReadAsync(project, cancellation.Token).ConfigureAwait(true);
                 var restoredEdit = restored.Tasks.Single(item => item.Task.Id == editedTaskId);
                 await Assert.That(restoredEdit.Task.Current.Revision).IsEqualTo(2);
@@ -322,5 +329,15 @@ internal sealed class SamplePreparationTests
                 window.Close();
             }
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static string? TabHeaderText(TabItem item)
+    {
+        return item.Header switch
+        {
+            string text => text,
+            Panel panel => panel.Children.OfType<TextBlock>().FirstOrDefault()?.Text,
+            _ => null,
+        };
     }
 }

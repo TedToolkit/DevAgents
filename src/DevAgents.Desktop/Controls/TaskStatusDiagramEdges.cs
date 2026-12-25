@@ -28,16 +28,20 @@ internal sealed class TaskStatusDiagramEdges : Control
     {
         [TaskDisplayStatus.Backlog] = new(8, 10),
         [TaskDisplayStatus.Paused] = new(8, 102),
+        [TaskDisplayStatus.NeedsConfirmation] = new(8, 194),
         [TaskDisplayStatus.Queued] = new(166, 10),
         [TaskDisplayStatus.Blocked] = new(166, 102),
         [TaskDisplayStatus.Running] = new(326, 10),
         [TaskDisplayStatus.NeedsInput] = new(326, 102),
         [TaskDisplayStatus.Failed] = new(326, 194),
+        [TaskDisplayStatus.Done] = new(482, 10),
         [TaskDisplayStatus.Cancelled] = new(482, 194),
     };
 
     private static readonly Transition[] _transitions =
     [
+        new(TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Backlog, true),
+        new(TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Queued, true),
         new(TaskDisplayStatus.Backlog, TaskDisplayStatus.Queued, true),
         new(TaskDisplayStatus.Backlog, TaskDisplayStatus.Blocked, true),
         new(TaskDisplayStatus.Paused, TaskDisplayStatus.Queued, true),
@@ -45,6 +49,7 @@ internal sealed class TaskStatusDiagramEdges : Control
         new(TaskDisplayStatus.Queued, TaskDisplayStatus.Running, true),
         new(TaskDisplayStatus.Running, TaskDisplayStatus.NeedsInput, true),
         new(TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Queued, true),
+        new(TaskDisplayStatus.Running, TaskDisplayStatus.Done, true),
         new(TaskDisplayStatus.Running, TaskDisplayStatus.Failed, true),
         new(TaskDisplayStatus.Failed, TaskDisplayStatus.Queued, true),
         new(TaskDisplayStatus.Queued, TaskDisplayStatus.Paused, false),
@@ -57,6 +62,8 @@ internal sealed class TaskStatusDiagramEdges : Control
         new(TaskDisplayStatus.Blocked, TaskDisplayStatus.Cancelled, false),
         new(TaskDisplayStatus.Running, TaskDisplayStatus.Cancelled, false),
         new(TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Cancelled, false),
+        new(TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Cancelled, false),
+        new(TaskDisplayStatus.Running, TaskDisplayStatus.NeedsConfirmation, false),
         new(TaskDisplayStatus.Failed, TaskDisplayStatus.Cancelled, false),
     ];
 
@@ -149,6 +156,14 @@ internal sealed class TaskStatusDiagramEdges : Control
     {
         return (from, to) switch
         {
+            (TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Backlog) =>
+                [new(67, 194), new(67, 160), new(2, 160), new(2, 32), new(8, 32),],
+            (TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Queued) =>
+                [new(126, 212), new(150, 212), new(150, 44), new(166, 44),],
+            (TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Cancelled) =>
+                [new(126, 224), new(541, 224), new(541, 194),],
+            (TaskDisplayStatus.Running, TaskDisplayStatus.NeedsConfirmation) =>
+                [new(395, 54), new(395, 178), new(67, 178), new(67, 194),],
             (TaskDisplayStatus.Backlog, TaskDisplayStatus.Queued) =>
                 [new(126, 26), new(166, 26),],
             (TaskDisplayStatus.Backlog, TaskDisplayStatus.Blocked) =>
@@ -183,8 +198,10 @@ internal sealed class TaskStatusDiagramEdges : Control
                 [new(252, 54), new(252, 74), new(541, 74), new(541, 194),],
             (TaskDisplayStatus.Blocked, TaskDisplayStatus.Cancelled) =>
                 [new(225, 146), new(225, 170), new(541, 170), new(541, 194),],
+            (TaskDisplayStatus.Running, TaskDisplayStatus.Done) =>
+                [new(444, 16), new(482, 16),],
             (TaskDisplayStatus.Running, TaskDisplayStatus.Cancelled) =>
-                [new(444, 24), new(541, 24), new(541, 194),],
+                [new(444, 26), new(470, 26), new(470, 74), new(541, 74), new(541, 194),],
             (TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Cancelled) =>
                 [new(444, 124), new(541, 124), new(541, 194),],
             (TaskDisplayStatus.Failed, TaskDisplayStatus.Cancelled) =>

@@ -1,0 +1,493 @@
+// -----------------------------------------------------------------------
+// <copyright file="WorkspaceViewModel.Sessions.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Globalization;
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
+
+using Material.Icons;
+
+namespace DevAgents.Desktop.ViewModels;
+
+internal sealed partial class WorkspaceViewModel
+{
+    private readonly HashSet<ChatContext> _unreadChatReplyScopes = [];
+
+    private IReadOnlyList<ActiveChatSessionSummary> _activeChatSessionSummaries = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveAgentWork))]
+    [NotifyPropertyChangedFor(nameof(HasAnySessionPopupContent))]
+    [NotifyPropertyChangedFor(nameof(ActiveWorkCount))]
+    [NotifyPropertyChangedFor(nameof(HasAgentSessionHighlights))]
+    [NotifyPropertyChangedFor(nameof(AgentSessionsTooltip))]
+    public partial IReadOnlyList<ActiveAgentWorkItem> ActiveAgentWorkItems { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveChatSessions))]
+    [NotifyPropertyChangedFor(nameof(HasAnySessionPopupContent))]
+    [NotifyPropertyChangedFor(nameof(ActiveChatSessionCount))]
+    [NotifyPropertyChangedFor(nameof(PendingChatAttentionCount))]
+    [NotifyPropertyChangedFor(nameof(HasPendingChatAttention))]
+    [NotifyPropertyChangedFor(nameof(HasAgentSessionHighlights))]
+    [NotifyPropertyChangedFor(nameof(AgentSessionsBadgeText))]
+    [NotifyPropertyChangedFor(nameof(HasAgentSessionsBadgeText))]
+    [NotifyPropertyChangedFor(nameof(AgentSessionsTooltip))]
+    public partial IReadOnlyList<ActiveChatSessionItem> ActiveChatSessions { get; set; } = [];
+
+    public AgentRoleAssignmentViewModel ApplicationChatAgentRole { get; private set; } = null!;
+
+    public bool HasActiveAgentWork
+    {
+        get
+        {
+            return ActiveAgentWorkItems.Count > 0;
+        }
+    }
+
+    public bool HasActiveChatSessions
+    {
+        get
+        {
+            return ActiveChatSessions.Count > 0;
+        }
+    }
+
+    public bool HasAnySessionPopupContent
+    {
+        get
+        {
+            return HasActiveAgentWork || HasActiveChatSessions;
+        }
+    }
+
+    public int ActiveWorkCount
+    {
+        get
+        {
+            return ActiveAgentWorkItems.Count;
+        }
+    }
+
+    public int ActiveChatSessionCount
+    {
+        get
+        {
+            return ActiveChatSessions.Count;
+        }
+    }
+
+    public int UnreadChatReplyCount
+    {
+        get
+        {
+            return _unreadChatReplyScopes.Count;
+        }
+    }
+
+    public bool HasUnreadChatReplies
+    {
+        get
+        {
+            return _unreadChatReplyScopes.Count > 0;
+        }
+    }
+
+    public int PendingChatAttentionCount
+    {
+        get
+        {
+            return Math.Max(PendingDecisionCount, ActiveChatSessions.Count(item => item.HasPendingDecision));
+        }
+    }
+
+    public bool HasPendingChatAttention
+    {
+        get
+        {
+            return PendingChatAttentionCount > 0;
+        }
+    }
+
+    public bool HasAgentSessionHighlights
+    {
+        get
+        {
+            return HasActiveAgentWork || HasUnreadChatReplies || HasPendingChatAttention;
+        }
+    }
+
+    public string AgentSessionsBadgeText
+    {
+        get
+        {
+            return ActiveChatSessionCount > 0
+                ? ActiveChatSessionCount.ToString(CultureInfo.CurrentCulture)
+                : "";
+        }
+    }
+
+    public bool HasAgentSessionsBadgeText
+    {
+        get
+        {
+            return !string.IsNullOrEmpty(AgentSessionsBadgeText);
+        }
+    }
+
+    public string AgentSessionsTooltip
+    {
+        get
+        {
+            if (!HasActiveAgentWork && !HasActiveChatSessions && !HasUnreadChatReplies)
+            {
+                return Localization.StatusBar.AgentSessionsTooltipIdle;
+            }
+
+            if (HasUnreadChatReplies)
+            {
+                return Localization.StatusBar.AgentSessionsTooltipWithUnread(
+                    ActiveWorkCount.ToString(CultureInfo.CurrentCulture),
+                    UnreadChatReplyCount.ToString(CultureInfo.CurrentCulture),
+                    ActiveChatSessionCount.ToString(CultureInfo.CurrentCulture));
+            }
+
+            return Localization.StatusBar.AgentSessionsTooltipSummary(
+                ActiveWorkCount.ToString(CultureInfo.CurrentCulture),
+                ActiveChatSessionCount.ToString(CultureInfo.CurrentCulture));
+        }
+    }
+
+    internal void OpenAgentSessionsPopup()
+    {
+        RefreshActiveAgentWork();
+        _ = RefreshActiveChatSessionsAsync(CancellationToken.None);
+    }
+
+    internal void MarkChatScopeUnread(ChatContext context)
+    {
+        if (ShowChat && ChatScope == context)
+        {
+            return;
+        }
+
+        if (_unreadChatReplyScopes.Add(context))
+        {
+            NotifyUnreadChatStateChanged();
+            RebuildActiveChatSessionItems();
+        }
+
+        _ = RefreshActiveChatSessionsAsync(CancellationToken.None);
+    }
+
+    internal void MarkChatScopeRead(ChatContext? context)
+    {
+        if (context is not { } scope || !_unreadChatReplyScopes.Remove(scope))
+        {
+            return;
+        }
+
+        NotifyUnreadChatStateChanged();
+        RebuildActiveChatSessionItems();
+    }
+
+    private void NotifyUnreadChatStateChanged()
+    {
+        OnPropertyChanged(nameof(UnreadChatReplyCount));
+        OnPropertyChanged(nameof(HasUnreadChatReplies));
+        OnPropertyChanged(nameof(HasAgentSessionHighlights));
+        OnPropertyChanged(nameof(AgentSessionsTooltip));
+    }
+
+    private void RefreshActiveAgentWork()
+    {
+        var items = new List<ActiveAgentWorkItem>();
+        foreach (var prep in Browser.PreparationQueue.Items)
+        {
+            items.Add(new ActiveAgentWorkItem(
+                AgentActivityPresentation.ShortProjectName(prep.ProjectName),
+                $"{prep.Sources.Count.ToString(CultureInfo.CurrentCulture)} {Localization.Issues.Tab}",
+                prep.IsRunning ? Localization.StatusBar.WorkRunning : Localization.StatusBar.WorkQueued,
+                MaterialIconKind.FormatListChecks,
+                prep.IsRunning,
+                CanCancel: true,
+                prep.RequestId,
+                new ChatContext(Guid.Empty, prep.Project),
+                OpenChat: false));
+        }
+
+        if (IsSendingChat)
+        {
+            items.Add(new ActiveAgentWorkItem(
+                string.IsNullOrWhiteSpace(ChatScopeTitle) ? Localization.Chat.Title : ChatScopeTitle,
+                ChatScope is { } scope ? AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(scope.Project)) : "",
+                Localization.StatusBar.WorkReplying,
+                MaterialIconKind.ChatProcessingOutline,
+                IsRunning: true,
+                CanCancel: false,
+                PreparationRequestId: null,
+                ChatScope,
+                OpenChat: true));
+        }
+
+        if (Browser.IsValidatingTask)
+        {
+            var taskTitle = Browser.SelectedTask?.Task.Current.Title ?? Browser.TaskDetailReference;
+            items.Add(new ActiveAgentWorkItem(
+                string.IsNullOrWhiteSpace(taskTitle) ? Localization.Tasks.ValidateTask : taskTitle,
+                Browser.Title,
+                Localization.StatusBar.WorkValidating,
+                MaterialIconKind.ClipboardCheckOutline,
+                IsRunning: true,
+                CanCancel: false,
+                PreparationRequestId: null,
+                NavigationChatContext: null,
+                OpenChat: false));
+        }
+
+        foreach (var card in _chatFieldSuggestions.Values.SelectMany(list => list))
+        {
+            if (!card.IsLoading)
+            {
+                continue;
+            }
+
+            items.Add(new ActiveAgentWorkItem(
+                card.AffectedArea,
+                AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(card.Context.Project)),
+                Localization.StatusBar.WorkSuggesting,
+                MaterialIconKind.Creation,
+                IsRunning: true,
+                CanCancel: false,
+                PreparationRequestId: null,
+                card.Context,
+                OpenChat: true));
+        }
+
+        ActiveAgentWorkItems = items;
+    }
+
+    private async Task RefreshActiveChatSessionsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            _activeChatSessionSummaries = await _chat.ListActiveSessionsAsync(cancellationToken).ConfigureAwait(true);
+            RebuildActiveChatSessionItems();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (IOException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private void RebuildActiveChatSessionItems()
+    {
+        var now = DateTimeOffset.Now;
+        ActiveChatSessions = _activeChatSessionSummaries.Select(summary =>
+        {
+            var context = summary.Context;
+            var scopeTitle = context switch
+            {
+                { IssueId: { } issue, } => $"#{issue.ToString(CultureInfo.CurrentCulture)}",
+                { TaskId: { } task, } => $"&{task.ToString(CultureInfo.CurrentCulture)}",
+                { PreparationId: not null, } => Localization.Chat.PreparationScope,
+                _ => Localization.Chat.ProjectChatTitle,
+            };
+            var icon = context switch
+            {
+                { IssueId: not null, } => MaterialIconKind.AlertCircleOutline,
+                { TaskId: not null, } => MaterialIconKind.ClipboardTextOutline,
+                { PreparationId: not null, } => MaterialIconKind.FormatListChecks,
+                _ => MaterialIconKind.FolderOutline,
+            };
+            var isLiveBusy = IsSendingChat && ChatScope == context;
+            var hasPending = summary.PendingDecisionCount > 0;
+            var hasUnread = _unreadChatReplyScopes.Contains(context);
+            string statusLabel;
+            if (isLiveBusy)
+            {
+                statusLabel = Localization.StatusBar.WorkReplying;
+            }
+            else if (hasPending)
+            {
+                statusLabel = Localization.StatusBar.ChatPendingApproval;
+            }
+            else if (hasUnread)
+            {
+                statusLabel = Localization.StatusBar.ChatNewReply;
+            }
+            else
+            {
+                statusLabel = Localization.StatusBar.ChatReplied;
+            }
+
+            var timestampLabel = summary.LastMessageAt != DateTimeOffset.MinValue
+                ? AgentActivityPresentation.FormatTimestamp(summary.LastMessageAt, now)
+                : "";
+            return new ActiveChatSessionItem(
+                context,
+                scopeTitle,
+                AgentActivityPresentation.ShortProjectName(summary.ProjectName),
+                statusLabel,
+                timestampLabel,
+                summary.LastPreview,
+                icon,
+                hasPending,
+                isLiveBusy,
+                hasUnread);
+        })
+        .OrderByDescending(item => item.IsLiveBusy)
+        .ThenByDescending(item => item.HasUnreadReply)
+        .ThenByDescending(item => item.HasPendingDecision)
+        .ToArray();
+    }
+
+    private void RefreshSessionsLocalization()
+    {
+        RefreshActiveAgentWork();
+        RebuildActiveChatSessionItems();
+        OnPropertyChanged(nameof(AgentSessionsTooltip));
+    }
+
+    private async Task RefreshApplicationChatAgentRoleAsync()
+    {
+        try
+        {
+            var settings = await Browser.WorkspaceService.ReadScopeSettingsAsync(new WorkspaceSettingsScope(null), CancellationToken.None)
+                .ConfigureAwait(true);
+            var current = settings.Overrides.AgentAssignments?.FirstOrDefault(item => item.Role == AgentRole.Chat);
+            ApplicationChatAgentRole.Load(_runtime.State.AllRuntimes, current, null, canInherit: false, isControlEnabled: true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (IOException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private void SaveApplicationChatAgentRole()
+    {
+        _ = SaveApplicationChatAgentRoleAsync();
+    }
+
+    private async Task SaveApplicationChatAgentRoleAsync()
+    {
+        try
+        {
+            var current = await Browser.WorkspaceService.ReadScopeSettingsAsync(new WorkspaceSettingsScope(null), CancellationToken.None)
+                .ConfigureAwait(true);
+            var updated = new List<AgentRoleAssignment>();
+            if (current.Overrides.AgentAssignments is { Count: > 0, } existing)
+            {
+                updated.AddRange(existing.Where(item => item.Role != AgentRole.Chat));
+            }
+
+            if (ApplicationChatAgentRole.ToOverride() is { } chatOverride)
+            {
+                updated.Add(chatOverride);
+            }
+
+            var normalized = updated.Count > 0 ? updated.OrderBy(item => item.Role).ToArray() : null;
+            await Browser.WorkspaceService.UpdateScopeSettingsAsync(
+                new WorkspaceSettingsScope(null),
+                current.Overrides with { AgentAssignments = normalized, },
+                CancellationToken.None).ConfigureAwait(true);
+            await Browser.RefreshScopeSettingsAsync().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (IOException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshAgentSessionsAsync(CancellationToken cancellationToken)
+    {
+        RefreshActiveAgentWork();
+        await RefreshActiveChatSessionsAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task OpenActiveChatSessionAsync(ActiveChatSessionItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        ClearSecondaryViews();
+        MarkChatScopeRead(item.Context);
+        if (!await Browser.NavigateToChatContextAsync(item.Context).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        SelectChatScope(Browser.ProjectChatContext is { } project
+            ? item.Context with { WorkspaceId = project.WorkspaceId, }
+            : item.Context);
+        ShowChat = true;
+        if (!item.HasPendingDecision)
+        {
+            return;
+        }
+
+        ShowPendingDecisions = true;
+    }
+
+    [RelayCommand]
+    private async Task OpenActiveAgentWorkAsync(ActiveAgentWorkItem? item)
+    {
+        if (item is not { CanNavigate: true, })
+        {
+            return;
+        }
+
+        ClearSecondaryViews();
+        if (item.NavigationChatContext is { } context
+            && await Browser.NavigateToChatContextAsync(context).ConfigureAwait(true))
+        {
+            SelectChatScope(Browser.ProjectChatContext is { } project
+                ? context with { WorkspaceId = project.WorkspaceId, }
+                : context);
+        }
+
+        if (!item.OpenChat)
+        {
+            return;
+        }
+
+        ShowChat = true;
+    }
+}

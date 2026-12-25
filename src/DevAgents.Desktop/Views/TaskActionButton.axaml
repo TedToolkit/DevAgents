@@ -1,6 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskActionButton" x:Name="Action">
@@ -20,10 +19,15 @@
             </Button>
             <Border Grid.Column="1" BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1,0,0,0">
                 <Button x:Name="TaskActionsMenuButton" Classes="taskAction" Padding="3,4" IsEnabled="{Binding !#Action.Browser.TaskBusy}"
-                        ToolTip.Tip="{DynamicResource Loc.Tasks.CancelTask}">
+                        ToolTip.Tip="{DynamicResource Loc.Tasks.CancelTask}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.TaskActionInProgress}">
                     <icons:MaterialIcon Kind="ChevronDown" Width="15" Height="15" />
                     <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Header="{DynamicResource Loc.Tasks.ValidateTask}" Click="ValidateTask"
+                                      IsVisible="{Binding #Action.Row, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=ShowValidateInMenu}">
+                                <MenuItem.Icon><icons:MaterialIcon Kind="ClipboardCheckOutline" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="{DynamicResource Loc.Tasks.CancelTask}" Click="CancelTask">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="CloseCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
                             </MenuItem>

@@ -24,4 +24,8 @@ internal enum TaskDisplayStatus
     Failed = 6,
 
     Cancelled = 7,
+
+    NeedsConfirmation = 8,
+
+    Done = 9,
 }

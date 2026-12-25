@@ -5,8 +5,11 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Application.Tasks;
 
-internal sealed record PlannerExistingTask(int TaskId, TaskDefinition Definition);
+internal sealed record PlannerExistingTask(int TaskId, TaskDefinition Definition,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Status = null);

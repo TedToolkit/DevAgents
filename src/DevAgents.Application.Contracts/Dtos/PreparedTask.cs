@@ -33,6 +33,29 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
     }
 
     [JsonIgnore]
+    public bool IsDone
+    {
+        get
+        {
+            return LastControlAction != TaskControlAction.Cancel
+                && WorkflowRevisions?.Any(rev =>
+                    rev.DefinitionRevision == Current.Revision
+                    && rev.Stages.Any(stage =>
+                        stage.Kind == TaskWorkflowStageKind.Delivery
+                        && stage.Attempts.Any(attempt => attempt.State == TaskWorkflowAttemptState.Passed))) == true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool IsArchived
+    {
+        get
+        {
+            return LastControlAction == TaskControlAction.Cancel || IsDone;
+        }
+    }
+
+    [JsonIgnore]
     public int? PreviewNumber { get; init; }
 
     [JsonIgnore]

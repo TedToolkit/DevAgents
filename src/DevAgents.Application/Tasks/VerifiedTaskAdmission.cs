@@ -108,8 +108,35 @@ public sealed class VerifiedTaskAdmission
         return new(candidate, StateDigest(previous));
     }
 
+    internal static bool CanCoalesceHumanDraft(TaskProjectData data, PreparedTask task)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(task);
+        var revision = task.Current.Revision;
+        if (task.QueueOrder is not null || task.ControlHistory is { Count: > 0, })
+        {
+            return false;
+        }
+
+        if (task.WorkflowRevisions?.Any(rev => rev.DefinitionRevision == revision) == true)
+        {
+            return false;
+        }
+
+        var hasHumanReceipt = data.RevisionReceipts?.Any(receipt =>
+            receipt.HumanEdited && receipt.Scope.TaskId == task.Id && receipt.DefinitionRevision == revision) == true;
+        if (!hasHumanReceipt)
+        {
+            return false;
+        }
+
+        return data.Preparations.All(prep =>
+            prep.Receipts?.All(receipt =>
+                receipt.TaskRevisions.All(tr => tr.TaskId != task.Id || tr.DefinitionRevision != revision)) != false);
+    }
+
     internal static VerifiedTaskAdmission CreateHumanRevision(TaskProjectData previous, PreparedTask task, TaskDefinition definition,
-        ChatContext scope, string contextDigest, in DateTimeOffset editedAt)
+        ChatContext scope, string contextDigest, in DateTimeOffset editedAt, bool inPlaceDraft = false)
     {
         if (scope.Project != previous.Project || scope.WorkspaceId != previous.WorkspaceId || scope.TaskId != task.Id
             || scope.IssueId is not null || scope.PreparationId is not null)
@@ -117,7 +144,39 @@ public sealed class VerifiedTaskAdmission
             throw new InvalidOperationException("The owner edit does not identify its owning Task.");
         }
 
-        TaskDefinitionEditing.ValidateHumanRevision(task.Current, definition);
+        var coalesce = inPlaceDraft && CanCoalesceHumanDraft(previous, task);
+        TaskDefinitionEditing.ValidateHumanRevision(task.Current, definition, preserveRevision: coalesce);
+        if (coalesce)
+        {
+            if (definition.Revision != task.Current.Revision)
+            {
+                throw new InvalidDataException("An in-place draft edit must preserve the current Task revision.");
+            }
+
+            TaskProjectData.ValidateDefinition(definition);
+            var existingReceipt = previous.RevisionReceipts?.SingleOrDefault(receipt =>
+                receipt.HumanEdited && receipt.Scope.TaskId == task.Id && receipt.DefinitionRevision == definition.Revision)
+                ?? throw new InvalidOperationException("The draft Task revision receipt is missing.");
+            var updatedReceipt = existingReceipt with
+            {
+                DefinitionDigest = DefinitionDigest(definition),
+                ContextDigest = contextDigest,
+                ApprovedAt = editedAt,
+                PayloadDigest = "",
+            };
+            updatedReceipt = updatedReceipt with { PayloadDigest = TaskRevisionProof.ReceiptDigest(updatedReceipt), };
+            var updatedCandidate = previous with
+            {
+                Tasks = previous.Tasks.Select(item => item.Id == task.Id
+                    ? item with { Revisions = [.. item.Revisions.Take(item.Revisions.Count - 1), definition,], }
+                    : item).ToArray(),
+                RevisionReceipts = previous.RevisionReceipts!.Select(receipt =>
+                    ReferenceEquals(receipt, existingReceipt) ? updatedReceipt : receipt).ToArray(),
+            };
+            TaskProjectData.Validate(updatedCandidate, previous.WorkspaceId, previous.Project);
+            return new(updatedCandidate, StateDigest(previous));
+        }
+
         TaskProjectData.ValidateRevisionCandidate(previous, task, definition, isHumanEdited: true);
         var receipt = new TaskRevisionReceipt(scope, Guid.Empty, 0, task.Current.Revision, definition.Revision,
             DefinitionDigest(task.Current), DefinitionDigest(definition), "", contextDigest, editedAt, null, HumanEdited: true);
@@ -129,6 +188,107 @@ public sealed class VerifiedTaskAdmission
                 : item).ToArray(),
             RevisionReceipts = [.. previous.RevisionReceipts ?? [], receipt,],
         };
+        TaskProjectData.Validate(candidate, previous.WorkspaceId, previous.Project);
+        return new(candidate, StateDigest(previous));
+    }
+
+    internal static VerifiedTaskAdmission CreateManualTask(TaskProjectData previous, TaskDefinition definition, ChatContext scope,
+        string contextDigest, in DateTimeOffset createdAt)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(definition);
+        if (scope.Project != previous.Project || scope.WorkspaceId != previous.WorkspaceId || scope.IssueId is not null
+            || scope.PreparationId is not null || !definition.IsManual || definition.Revision != 1)
+        {
+            throw new InvalidOperationException("The manual Task does not belong to its owning Project.");
+        }
+
+        TaskProjectData.ValidateDefinition(definition);
+        var nextId = checked(previous.TaskHighWater + 1);
+        var task = new PreparedTask(nextId, [definition,], null);
+        var taskScope = scope with { TaskId = nextId, };
+        var receipt = new TaskRevisionReceipt(taskScope, Guid.Empty, 0, 0, 1, "", DefinitionDigest(definition), "", contextDigest,
+            createdAt, null, HumanEdited: true);
+        receipt = receipt with { PayloadDigest = TaskRevisionProof.ReceiptDigest(receipt), };
+        var candidate = previous with
+        {
+            TaskHighWater = nextId,
+            Tasks = [.. previous.Tasks, task,],
+            RevisionReceipts = [.. previous.RevisionReceipts ?? [], receipt,],
+        };
+        TaskProjectData.Validate(candidate, previous.WorkspaceId, previous.Project);
+        return new(candidate, StateDigest(previous));
+    }
+
+    internal static VerifiedTaskAdmission CreateFallbackDraftTasks(TaskProjectData previous, IReadOnlyList<TaskDefinition> drafts,
+        TaskPreparation preparation, ChatContext scope, string contextDigest, in DateTimeOffset createdAt)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(drafts);
+        ArgumentNullException.ThrowIfNull(preparation);
+        if (drafts.Count == 0 || scope.Project != previous.Project || scope.WorkspaceId != previous.WorkspaceId
+            || scope.IssueId is not null || scope.PreparationId is not null)
+        {
+            throw new InvalidOperationException("Fallback draft Tasks require at least one draft in the owning Project.");
+        }
+
+        var existingIntents = previous.Tasks
+            .Where(task => !(task.Current.IsManual && string.IsNullOrWhiteSpace(task.Current.Objective)))
+            .Select(task => TaskAdmission.Intent(task.Current))
+            .ToHashSet();
+
+        var nextId = previous.TaskHighWater;
+        var createdTasks = new List<PreparedTask>(drafts.Count);
+        var createdReceipts = new List<TaskRevisionReceipt>(drafts.Count);
+        var createdIds = new List<int>(drafts.Count);
+
+        foreach (var rawDraft in drafts)
+        {
+            nextId = checked(nextId + 1);
+            var draft = rawDraft with
+            {
+                Revision = 1,
+                IsManual = true,
+                Sources = [],
+                Prerequisites = [],
+                ConfirmationItems = rawDraft.ConfirmationItems is { Count: > 0, } items
+                    ? items
+                    : [new("Task requires review before entering workflow.",
+                        "Review and complete the missing fields, then confirm.", nameof(TaskDefinition.Objective)),],
+            };
+
+            if (!string.IsNullOrWhiteSpace(draft.Objective))
+            {
+                var intent = TaskAdmission.Intent(draft);
+                if (!existingIntents.Add(intent))
+                {
+                    draft = draft with { Objective = $"{draft.Objective} (draft #{nextId})", };
+                    existingIntents.Add(TaskAdmission.Intent(draft));
+                }
+            }
+
+            TaskProjectData.ValidateDefinition(draft);
+            var task = new PreparedTask(nextId, [draft,], null);
+            var taskScope = scope with { TaskId = nextId, };
+            var receipt = new TaskRevisionReceipt(taskScope, Guid.Empty, 0, 0, 1, "", DefinitionDigest(draft), "", contextDigest,
+                createdAt, null, HumanEdited: true);
+            receipt = receipt with { PayloadDigest = TaskRevisionProof.ReceiptDigest(receipt), };
+            createdTasks.Add(task);
+            createdReceipts.Add(receipt);
+            createdIds.Add(nextId);
+        }
+
+        var updatedPreparation = preparation with
+        {
+            Status = PreparationStatus.NeedsInput,
+            TaskIds = [.. preparation.TaskIds, .. createdIds.Where(id => !preparation.TaskIds.Contains(id)),],
+        };
+        var candidate = (previous with
+        {
+            TaskHighWater = nextId,
+            Tasks = [.. previous.Tasks, .. createdTasks,],
+            RevisionReceipts = [.. previous.RevisionReceipts ?? [], .. createdReceipts,],
+        }).WithPreparation(updatedPreparation);
         TaskProjectData.Validate(candidate, previous.WorkspaceId, previous.Project);
         return new(candidate, StateDigest(previous));
     }

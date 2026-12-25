@@ -250,15 +250,12 @@ public sealed class AgentActivityService : IAgentActivityService, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var next = _state.Messages
-                .Where(item => item.Attention == AgentActivityAttention.ActionRequired)
-                .ToArray();
-            if (next.Length == _state.Messages.Count)
+            if (_state.Messages.Count == 0)
             {
                 return;
             }
 
-            SaveAndPublish(next);
+            SaveAndPublish([]);
         }
         finally
         {

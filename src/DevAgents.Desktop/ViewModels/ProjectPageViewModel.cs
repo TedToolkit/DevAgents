@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.ObjectModel;
+using System.Text.Json;
 
 using Avalonia.Collections;
 
@@ -222,6 +223,14 @@ internal sealed class ProjectPageViewModel
 
         public long SuccessfulVersion { get; private set; }
 
+        public bool IsReading
+        {
+            get
+            {
+                return _flight is { IsCompleted: false, };
+            }
+        }
+
         public void Invalidate()
         {
             _version++;
@@ -260,7 +269,7 @@ internal sealed class ProjectPageViewModel
                 result = await Task.Run(read).ConfigureAwait(true);
             }
             catch (Exception exception) when (version != _version && exception is IOException or InvalidDataException
-                or InvalidOperationException or ArgumentException or UnauthorizedAccessException or System.Text.Json.JsonException
+                or InvalidOperationException or ArgumentException or UnauthorizedAccessException or JsonException
                 or OperationCanceledException)
             {
                 return null;

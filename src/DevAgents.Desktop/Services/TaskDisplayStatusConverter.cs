@@ -12,6 +12,8 @@ using Avalonia.Data.Converters;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 
+using Material.Icons;
+
 namespace DevAgents.Desktop.Services;
 
 internal sealed class TaskDisplayStatusConverter : IValueConverter
@@ -28,11 +30,17 @@ internal sealed class TaskDisplayStatusConverter : IValueConverter
         };
         return parameter switch
         {
-            "Active" => state is not null && state != TaskDisplayStatus.Cancelled,
+            "Active" => state is not null && state is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done),
+            "ShowValidateInMenu" => state is not null
+                && state is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done or TaskDisplayStatus.NeedsConfirmation),
+            "PrimaryText" when TaskStatusPresentation.IsValidationPrimary(value)
+                => Localization.Tasks.ValidateTask,
             "PrimaryText" => TaskStatusPresentation.PrimaryAction(value) == TaskControlAction.Start
                 ? Localization.Tasks.Start : Localization.Tasks.Pause,
+            "PrimaryIcon" when TaskStatusPresentation.IsValidationPrimary(value)
+                => MaterialIconKind.ClipboardCheckOutline,
             "PrimaryIcon" => TaskStatusPresentation.PrimaryAction(value) == TaskControlAction.Start
-                ? Material.Icons.MaterialIconKind.Play : Material.Icons.MaterialIconKind.Pause,
+                ? MaterialIconKind.Play : MaterialIconKind.Pause,
             "Icon" => TaskStatusPresentation.Icon(state),
             "Brush" => TaskStatusPresentation.Brush(state),
             "Text" => TaskStatusPresentation.Text(state),
