@@ -1559,8 +1559,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
             }
 
+            var effectiveSetup = setup is not null && slot.Observation.Setup is { } existingSetup
+                && existingSetup.Revision == setup.Revision && existingSetup.ContextDigest == setup.ContextDigest
+                ? existingSetup
+                : setup ?? slot.Observation.Setup;
             slot.Observation = new(registration, guidance, currentObservation, localDiagnostic)
-            { Presentation = slot.Observation.Presentation, Setup = setup ?? slot.Observation.Setup, };
+            { Presentation = slot.Observation.Presentation, Setup = effectiveSetup, };
             if (completedProviderRead)
             {
                 slot.RenewalRetried = false;
@@ -1636,7 +1640,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Issue synchronization failed for repository {RepositoryId} ({ExceptionType}).")]
     private partial void LogSynchronizationFailed(long repositoryId, string exceptionType);
 
-    private async Task<(GuidanceObservation? Guidance, ProjectSetupObservation? Setup, string? LocalDiagnostic)> InspectProjectGuidanceAsync(
+    private async Task<(GuidanceObservation? Guidance, ProjectSetupObservation? Setup, string? LocalDiagnostic)>
+        InspectProjectGuidanceAsync(
         IProjectProvider projectProvider, string root, ProjectRegistration project, NativeRepository repository,
         bool repositoryReadThisRefresh, string token, CancellationToken cancellationToken)
     {
@@ -3478,10 +3483,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 return new(branch, "", new Dictionary<string, string>(), "The target revision is unavailable in the local checkout.");
             }
 
-            var guidance = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [".devagents/context-map.md"] = ProjectContextMapBuilder.BuildPromptContext(setup, ProjectContextRole.Planner),
-            };
+            var contextMap = ProjectContextMapBuilder.BuildPromptContext(setup, ProjectContextRole.Planner);
+            var guidance = new Dictionary<string, string>(StringComparer.Ordinal) { [".devagents/context-map.md"] = contextMap, };
             return new(branch, revision, guidance, null, setup);
         }
         catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)

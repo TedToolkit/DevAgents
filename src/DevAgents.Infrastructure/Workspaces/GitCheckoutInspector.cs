@@ -652,7 +652,7 @@ public sealed partial class GitCheckoutInspector(
             && GitIgnoreMatcher.IsSafeRelativePath(scriptPath)
             && blobs.TryGetValue(scriptPath, out scriptBlobSha);
 
-        var categoryMatches = new Dictionary<ProjectContextCategory, GitIgnoreMatcher.Result>();
+        var categoryMatches = new Dictionary<ProjectContextCategory, GitIgnoreMatchResult>();
         var previewPaths = new HashSet<string>(StringComparer.Ordinal);
         foreach (var category in Enum.GetValues<ProjectContextCategory>())
         {
@@ -742,7 +742,7 @@ public sealed partial class GitCheckoutInspector(
 
             var text = await RunAsync(checkout, ["cat-file", "blob", revision + ":" + path,], cancellationToken)
                 .ConfigureAwait(false);
-            if (text is null || text.Contains('\0', StringComparison.Ordinal))
+            if (text?.Contains('\0', StringComparison.Ordinal) != false)
             {
                 continue;
             }

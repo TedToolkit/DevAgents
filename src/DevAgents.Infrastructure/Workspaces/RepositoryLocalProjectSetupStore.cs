@@ -21,6 +21,7 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
 
     internal const string FILE_NAME = "setup.json";
 
+    /// <inheritdoc/>
     public async Task<ProjectSetupConfiguration?> ReadAsync(string checkout, CancellationToken cancellationToken)
     {
         var path = FilePath(checkout);
@@ -52,6 +53,7 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
         }
     }
 
+    /// <inheritdoc/>
     public async Task WriteAsync(string checkout, ProjectSetupConfiguration configuration, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configuration);

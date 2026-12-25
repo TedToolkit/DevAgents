@@ -10,9 +10,14 @@ namespace DevAgents.Application.Contracts.Dtos;
 public enum ProjectContextCategory
 {
     Product = 0,
+
     Principles = 1,
+
     Architecture = 2,
+
     Testing = 3,
+
     Delivery = 4,
+
     Other = 5,
 }

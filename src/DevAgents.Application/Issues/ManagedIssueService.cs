@@ -183,7 +183,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
                 if (currentSource is null || IssueIntake.Revision(currentSource, project.RepositoryId) != capture.Source.Revision
                     || current.AuthorityDigest != capture.Project.AuthorityDigest || current.Directory != capture.Project.Directory
                     || current.TargetRevision != capture.Project.TargetRevision
-                    || ContextDigestFor(current.Guidance, current.Setup) != ContextDigestFor(capture.Project.Guidance, capture.Project.Setup)
+                    || ContextDigestFor(current.Guidance, current.Setup)
+                        != ContextDigestFor(capture.Project.Guidance, capture.Project.Setup)
                     || !SameDiscussion(current.Discussion, capture.Project.Discussion))
                 {
                     throw new InvalidOperationException("The Issue source or its governing context changed during analysis.");

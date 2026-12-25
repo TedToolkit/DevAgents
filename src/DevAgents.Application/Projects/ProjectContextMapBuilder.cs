@@ -27,7 +27,7 @@ public static class ProjectContextMapBuilder
 
     private static readonly (ProjectContextCategory Category, string[] CandidateRules)[] _defaultCandidateRules =
     [
-        (ProjectContextCategory.Product, ["README.md", "docs/product/**",]),
+        (ProjectContextCategory.Product, ["/README.md", "docs/product/**",]),
         (ProjectContextCategory.Principles, ["AGENTS.md", "CLAUDE.md", "docs/principles/**", ".editorconfig",]),
         (ProjectContextCategory.Architecture, ["docs/architecture/**", "docs/adr/**", "docs/design/**",]),
         (ProjectContextCategory.Testing, ["docs/development/verification.md", "docs/testing/**",]),
@@ -124,6 +124,7 @@ public static class ProjectContextMapBuilder
 
     public static bool IsMarkdownPath(string path)
     {
+        ArgumentNullException.ThrowIfNull(path);
         return path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
             || path.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase);
     }
@@ -136,6 +137,7 @@ public static class ProjectContextMapBuilder
         bool verificationScriptPresent,
         IReadOnlyList<ProjectContextCategoryObservation> categories)
     {
+        ArgumentNullException.ThrowIfNull(categories);
         var sb = new StringBuilder();
         var shortSha = !string.IsNullOrWhiteSpace(revision) && revision.Length > 10 ? revision[..10] : revision ?? "unavailable";
         sb.AppendLine(CultureInfo.InvariantCulture,
@@ -163,8 +165,8 @@ public static class ProjectContextMapBuilder
             }
 
             hasAnyCategory = true;
-            sb.AppendLine();
-            sb.AppendLine(CultureInfo.InvariantCulture, $"### {CategoryHeading(category.Category)} ({category.Matches.Count})");
+            sb.AppendLine()
+                .AppendLine(CultureInfo.InvariantCulture, $"### {CategoryHeading(category.Category)} ({category.Matches.Count})");
             var shown = category.Matches.Take(GitIgnoreMatcher.LAYER0_ENTRY_CAP).ToArray();
             foreach (var match in shown)
             {
@@ -212,17 +214,23 @@ public static class ProjectContextMapBuilder
         return role switch
         {
             ProjectContextRole.Chat =>
-                "Prioritize `Product` and `Principles` (check `Architecture` when discussing design or scope). Read full files on demand via read-only tools.",
+                "Prioritize `Product` and `Principles` (check `Architecture` when discussing design or scope). "
+                + "Read full files on demand via read-only tools.",
             ProjectContextRole.IssueAnalyst =>
-                "Prioritize `Product` and `Principles` (check `Architecture` for component boundaries). Read full files on demand via read-only tools.",
+                "Prioritize `Product` and `Principles` (check `Architecture` for component boundaries). "
+                + "Read full files on demand via read-only tools.",
             ProjectContextRole.Planner =>
-                "Prioritize `Product`, `Principles`, and `Architecture` (check `Testing` and the verification script for proof expectations). Read full files on demand.",
+                "Prioritize `Product`, `Principles`, and `Architecture` (check `Testing` and the verification script "
+                + "for proof expectations). Read full files on demand.",
             ProjectContextRole.Architect =>
-                "Prioritize `Architecture` and `Principles` (check `Product` for intent and `Testing` for verification boundaries). Read full files on demand.",
+                "Prioritize `Architecture` and `Principles` (check `Product` for intent and `Testing` "
+                + "for verification boundaries). Read full files on demand.",
             ProjectContextRole.Developer =>
-                "Prioritize `Architecture` and `Principles` (check `Product` for intent and `Testing` / verification script for checks). Read full files on demand.",
+                "Prioritize `Architecture` and `Principles` (check `Product` for intent and `Testing` / "
+                + "verification script for checks). Read full files on demand.",
             ProjectContextRole.TestEngineer =>
-                "Prioritize `Testing` and the configured verification script, plus `Principles`. Use filenames and summaries in the Context Map to pick unit vs. acceptance guides per stage.",
+                "Prioritize `Testing` and the configured verification script, plus `Principles`. Use filenames and summaries "
+                + "in the Context Map to pick unit vs. acceptance guides per stage.",
             ProjectContextRole.Reviewer =>
                 "Prioritize `Principles`, `Architecture`, `Product`, and `Testing`. Read full files on demand to verify compliance.",
             ProjectContextRole.Delivery =>
@@ -236,12 +244,20 @@ public static class ProjectContextMapBuilder
         return role switch
         {
             ProjectContextRole.Chat => [ProjectContextCategory.Product, ProjectContextCategory.Principles,],
-            ProjectContextRole.IssueAnalyst => [ProjectContextCategory.Product, ProjectContextCategory.Principles, ProjectContextCategory.Architecture,],
-            ProjectContextRole.Planner => [ProjectContextCategory.Product, ProjectContextCategory.Principles, ProjectContextCategory.Architecture,],
+            ProjectContextRole.IssueAnalyst =>
+                [ProjectContextCategory.Product, ProjectContextCategory.Principles, ProjectContextCategory.Architecture,],
+            ProjectContextRole.Planner =>
+                [ProjectContextCategory.Product, ProjectContextCategory.Principles, ProjectContextCategory.Architecture,],
             ProjectContextRole.Architect => [ProjectContextCategory.Architecture, ProjectContextCategory.Principles,],
             ProjectContextRole.Developer => [ProjectContextCategory.Architecture, ProjectContextCategory.Principles,],
             ProjectContextRole.TestEngineer => [ProjectContextCategory.Testing, ProjectContextCategory.Principles,],
-            ProjectContextRole.Reviewer => [ProjectContextCategory.Principles, ProjectContextCategory.Architecture, ProjectContextCategory.Product, ProjectContextCategory.Testing,],
+            ProjectContextRole.Reviewer =>
+            [
+                ProjectContextCategory.Principles,
+                ProjectContextCategory.Architecture,
+                ProjectContextCategory.Product,
+                ProjectContextCategory.Testing,
+            ],
             ProjectContextRole.Delivery => [ProjectContextCategory.Delivery,],
             _ => [ProjectContextCategory.Product, ProjectContextCategory.Principles,],
         };
@@ -256,9 +272,9 @@ public static class ProjectContextMapBuilder
         ArgumentNullException.ThrowIfNull(setup);
 
         var sb = new StringBuilder();
-        sb.AppendLine(setup.ContextMapPreview);
-        sb.AppendLine();
-        sb.AppendLine(CultureInfo.InvariantCulture, $"Routing hint ({role}): {RoleRoutingHint(role)}");
+        sb.AppendLine(setup.ContextMapPreview)
+            .AppendLine()
+            .AppendLine(CultureInfo.InvariantCulture, $"Routing hint ({role}): {RoleRoutingHint(role)}");
 
         if (!hasReadTools && fallbackInlinedFiles is { Count: > 0, })
         {
@@ -282,9 +298,9 @@ public static class ProjectContextMapBuilder
                 }
 
                 remaining -= byteCount;
-                sb.AppendLine();
-                sb.AppendLine(CultureInfo.InvariantCulture, $"--- {path} ---");
-                sb.AppendLine(text);
+                sb.AppendLine()
+                    .AppendLine(CultureInfo.InvariantCulture, $"--- {path} ---")
+                    .AppendLine(text);
             }
         }
 
@@ -299,11 +315,13 @@ public static class ProjectContextMapBuilder
         string? verificationScriptBlobSha,
         IReadOnlyList<ProjectContextCategoryObservation> categories)
     {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(categories);
+        _ = revision;
         var sb = new StringBuilder();
-        sb.AppendLine(branch);
-        sb.AppendLine(revision ?? "");
-        sb.AppendLine(verificationScriptPath ?? "");
-        sb.AppendLine(verificationScriptBlobSha ?? "");
+        sb.AppendLine(branch)
+            .AppendLine(verificationScriptPath ?? "")
+            .AppendLine(verificationScriptBlobSha ?? "");
         foreach (var category in Enum.GetValues<ProjectContextCategory>())
         {
             sb.AppendLine(CultureInfo.InvariantCulture, $"[{category}]");

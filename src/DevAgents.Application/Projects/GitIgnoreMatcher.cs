@@ -15,8 +15,6 @@ public static class GitIgnoreMatcher
 {
     public const int LAYER0_ENTRY_CAP = 50;
 
-    public sealed record Result(IReadOnlyList<string> MatchedPaths, IReadOnlyList<string> Warnings);
-
     private sealed record CompiledRule(
         string RawLine,
         bool Negated,
@@ -24,7 +22,7 @@ public static class GitIgnoreMatcher
         bool IsLiteral,
         Regex Pattern);
 
-    public static Result Match(IReadOnlyList<string> candidatePaths, IReadOnlyList<string> rules)
+    public static GitIgnoreMatchResult Match(IReadOnlyList<string> candidatePaths, IReadOnlyList<string> rules)
     {
         ArgumentNullException.ThrowIfNull(candidatePaths);
         ArgumentNullException.ThrowIfNull(rules);
@@ -110,7 +108,7 @@ public static class GitIgnoreMatcher
         }
 
         var normalized = path.Trim().Replace('\\', '/');
-        if (normalized.StartsWith('/') || HasDrivePrefix(normalized) || HasControlCharacters(normalized))
+        if (normalized.StartsWith('/', StringComparison.Ordinal) || HasDrivePrefix(normalized) || HasControlCharacters(normalized))
         {
             return false;
         }
@@ -148,18 +146,13 @@ public static class GitIgnoreMatcher
         }
 
         var line = TrimUnescapedTrailingSpaces(rawLine);
-        if (string.IsNullOrWhiteSpace(line))
-        {
-            return true;
-        }
-
-        if (line.StartsWith('#'))
+        if (string.IsNullOrWhiteSpace(line) || line.StartsWith('#', StringComparison.Ordinal))
         {
             return true;
         }
 
         var negated = false;
-        if (line.StartsWith('!'))
+        if (line.StartsWith('!', StringComparison.Ordinal))
         {
             negated = true;
             line = line[1..];
@@ -183,7 +176,7 @@ public static class GitIgnoreMatcher
             return false;
         }
 
-        var directoryOnly = line.EndsWith('/');
+        var directoryOnly = line.EndsWith('/', StringComparison.Ordinal);
         if (directoryOnly)
         {
             line = line.TrimEnd('/');
@@ -194,17 +187,20 @@ public static class GitIgnoreMatcher
             }
         }
 
-        var anchored = line.StartsWith('/');
+        var anchored = line.StartsWith('/', StringComparison.Ordinal);
         if (anchored)
         {
             line = line.TrimStart('/');
         }
 
-        var hasInternalSlash = anchored || line.Contains('/');
-        var isLiteral = !directoryOnly && !line.Contains('*') && !line.Contains('?') && !line.Contains('[');
+        var hasInternalSlash = anchored || line.Contains('/', StringComparison.Ordinal);
+        var isLiteral = !directoryOnly
+            && !line.Contains('*', StringComparison.Ordinal)
+            && !line.Contains('?', StringComparison.Ordinal)
+            && !line.Contains('[', StringComparison.Ordinal);
 
         var regexText = BuildRegexPattern(line, hasInternalSlash, directoryOnly);
-        var regex = new Regex(regexText, RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        var regex = new Regex(regexText, RegexOptions.CultureInvariant);
         rule = new(rawLine, negated, directoryOnly, isLiteral, regex);
         return true;
     }
@@ -226,16 +222,7 @@ public static class GitIgnoreMatcher
 
         AppendSegmentsRegex(sb, segments);
 
-        if (directoryOnly)
-        {
-            sb.Append("/.+");
-        }
-        else
-        {
-            sb.Append("(?:/.+)?");
-        }
-
-        sb.Append('$');
+        sb.Append(directoryOnly ? "/.+" : "(?:/.+)?").Append('$');
         return sb.ToString();
     }
 
@@ -247,19 +234,7 @@ public static class GitIgnoreMatcher
             var isLast = i == segments.Length - 1;
             if (segment == "**")
             {
-                if (segments.Length == 1)
-                {
-                    sb.Append(".+");
-                }
-                else if (isLast)
-                {
-                    sb.Append(".+");
-                }
-                else
-                {
-                    sb.Append("(?:.+/)?");
-                }
-
+                sb.Append(segments.Length == 1 || isLast ? ".+" : "(?:.+/)?");
                 continue;
             }
 
@@ -281,39 +256,42 @@ public static class GitIgnoreMatcher
                 case '*':
                     sb.Append("[^/]*");
                     break;
+
                 case '?':
                     sb.Append("[^/]");
                     break;
+
                 case '[':
-                {
-                    var close = segment.IndexOf(']', i + 1);
-                    if (close > i + 1)
-                    {
-                        var inner = segment[(i + 1)..close];
-                        if (inner.StartsWith('!') || inner.StartsWith('^'))
-                        {
-                            sb.Append("[^").Append(EscapeCharClass(inner[1..])).Append(']');
-                        }
-                        else
-                        {
-                            sb.Append('[').Append(EscapeCharClass(inner)).Append(']');
-                        }
-
-                        i = close;
-                    }
-                    else
-                    {
-                        sb.Append("\\[");
-                    }
-
+                    AppendCharacterClass(sb, segment, ref i);
                     break;
-                }
 
                 default:
                     sb.Append(Regex.Escape(ch.ToString()));
                     break;
             }
         }
+    }
+
+    private static void AppendCharacterClass(StringBuilder sb, string segment, ref int index)
+    {
+        var close = segment.IndexOf(']', index + 1, StringComparison.Ordinal);
+        if (close <= index + 1)
+        {
+            sb.Append("\\[");
+            return;
+        }
+
+        var inner = segment[(index + 1)..close];
+        if (inner.StartsWith('!', StringComparison.Ordinal) || inner.StartsWith('^', StringComparison.Ordinal))
+        {
+            sb.Append("[^").Append(EscapeCharClass(inner[1..])).Append(']');
+        }
+        else
+        {
+            sb.Append('[').Append(EscapeCharClass(inner)).Append(']');
+        }
+
+        index = close;
     }
 
     private static string EscapeCharClass(string inner)

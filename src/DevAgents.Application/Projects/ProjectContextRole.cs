@@ -9,12 +9,19 @@ namespace DevAgents.Application.Projects;
 
 public enum ProjectContextRole
 {
-    Chat,
-    IssueAnalyst,
-    Planner,
-    Architect,
-    Developer,
-    TestEngineer,
-    Reviewer,
-    Delivery,
+    Chat = 0,
+
+    IssueAnalyst = 1,
+
+    Planner = 2,
+
+    Architect = 3,
+
+    Developer = 4,
+
+    TestEngineer = 5,
+
+    Reviewer = 6,
+
+    Delivery = 7,
 }

@@ -19,6 +19,12 @@ internal sealed partial class WorkspaceBrowserViewModel
 {
     private RepositoryIdentity? _setupProjectIdentity;
 
+    private string? _lastSyncedSetupDigest;
+
+    private string? _lastSyncedSetupBranch;
+
+    private string? _lastSyncedSetupRevision;
+
     private bool _applyingSetup;
 
     public ObservableCollection<ProjectSetupCategoryViewModel> SetupCategories { get; } = [];
@@ -88,6 +94,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (project is null)
         {
             _setupProjectIdentity = null;
+            _lastSyncedSetupDigest = null;
+            _lastSyncedSetupBranch = null;
+            _lastSyncedSetupRevision = null;
             _applyingSetup = true;
             try
             {
@@ -116,17 +125,25 @@ internal sealed partial class WorkspaceBrowserViewModel
         var switchedProject = _setupProjectIdentity != project.Registration.Identity;
         _setupProjectIdentity = project.Registration.Identity;
 
+        var setup = project.Setup;
+        var nextBranch = setup?.Branch ?? project.Registration.LastKnownDefaultBranch;
+        if (!switchedProject
+            && string.Equals(_lastSyncedSetupBranch, nextBranch, StringComparison.Ordinal)
+            && string.Equals(_lastSyncedSetupRevision, setup?.Revision, StringComparison.Ordinal)
+            && string.Equals(_lastSyncedSetupDigest, setup?.ContextDigest, StringComparison.Ordinal))
+        {
+            return;
+        }
+
         _applyingSetup = true;
         try
         {
-            var setup = project.Setup;
-            DefaultBranchName = setup?.Branch ?? project.Registration.LastKnownDefaultBranch;
+            DefaultBranchName = nextBranch;
             OnPropertyChanged(nameof(DefaultBranchUrl));
 
             if (setup is { RevisionAvailable: true, Revision: { Length: > 0, } revision, })
             {
-                var shortSha = revision.Length > 10 ? revision[..10] : revision;
-                SetupRevisionText = shortSha;
+                SetupRevisionText = revision.Length > 10 ? revision[..10] : revision;
             }
             else
             {
@@ -154,6 +171,10 @@ internal sealed partial class WorkspaceBrowserViewModel
                 HasUnsavedSetupChanges = false;
                 SetupStatusMessage = "";
             }
+
+            _lastSyncedSetupBranch = nextBranch;
+            _lastSyncedSetupRevision = setup?.Revision;
+            _lastSyncedSetupDigest = setup?.ContextDigest;
         }
         finally
         {
@@ -236,7 +257,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             SyncSetupFromProject(SelectedProject with { Setup = updated, });
             SetupStatusMessage = Localization.Setup.Saved;
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or InvalidDataException)
+        catch (Exception exception)
+            when (exception is ArgumentException or InvalidOperationException or IOException or InvalidDataException)
         {
             SetupStatusMessage = exception.Message;
         }
@@ -281,7 +303,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             MarkSetupDirty();
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or InvalidDataException)
+        catch (Exception exception)
+            when (exception is ArgumentException or InvalidOperationException or IOException or InvalidDataException)
         {
             SetupStatusMessage = exception.Message;
         }
