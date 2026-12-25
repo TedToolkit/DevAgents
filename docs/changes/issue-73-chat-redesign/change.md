@@ -22,8 +22,9 @@ Redesign the right-side Chat pane so that it is simple, conversational (turn-by-
    - Add `ChatQuestionCard` supporting single/multi-select options, recommended badge, and automatic "Other" custom text input.
    - Implement sticky-bottom auto-scroll with a floating "Latest" jump pill when scrolled up.
 
-## Verification Plan
+## Verification Plan & Results
 
-- Unit and integration tests in `ChatServiceTests`, `WorkspaceDesktopTests`, `DesktopAgentActivityTests`, and `DesktopChatExperienceTests`.
+- `ChatServiceTests` (35/35 passed): structured `ChatQuestion` JSON reply parsing & plain-text fallback, tab-scoped `ChatContext` (`Tasks`, `Reviews`, `Settings`, `Setup`), `ReviewId`, and `AggregateChatScope` with `Tab` isolation & validation.
+- `WorkspaceDesktopTests`, `IssueDesktopTests`, `DesktopAgentActivityTests`, `DesktopAppearanceTests`, `ArchitectureTests`, and `DesktopChatExperienceTests`: tab-aware switching, draft preservation, non-canceling in-flight requests, Status Bar waiting/unread tracking & `MarkAllChatsReadCommand`, and `ChatQuestionCard` interaction.
 - Code formatting via `dotnet format whitespace --verify-no-changes` and `dotnet format style --verify-no-changes`.
 - Full test suite via `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1`.

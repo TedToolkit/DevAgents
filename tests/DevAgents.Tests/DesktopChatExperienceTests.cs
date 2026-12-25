@@ -1,0 +1,227 @@
+// -----------------------------------------------------------------------
+// <copyright file="DesktopChatExperienceTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia.Controls;
+using Avalonia.Threading;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.EngineeringTools;
+using DevAgents.Desktop;
+using DevAgents.Desktop.ViewModels;
+using DevAgents.Desktop.Views;
+
+namespace DevAgents.Tests;
+
+internal sealed class DesktopChatExperienceTests
+{
+    [Test]
+    public async Task SwitchingTabsUpdatesChatScopePreservesDraftsAndDoesNotLeakIssueContextAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            await Assert.That(model.ChatScope?.Tab).IsNull();
+            await Assert.That(model.ChatEmptyHint).IsEqualTo(Localization.Chat.EmptyHintIssues);
+            model.Prompt = "Draft for issues tab";
+
+            model.Browser.SelectedProjectTab = 1;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ChatScope?.Tab).IsEqualTo(ChatTabKind.Tasks);
+            await Assert.That(model.ChatScope?.IssueId).IsNull();
+            await Assert.That(model.ChatScopeTitle).IsEqualTo(Localization.Chat.TasksChatTitle);
+            await Assert.That(model.ChatEmptyHint).IsEqualTo(Localization.Chat.EmptyHintTasks);
+            await Assert.That(model.Prompt).IsEqualTo("");
+            model.Prompt = "Draft for tasks tab";
+
+            model.Browser.SelectedProjectTab = 2;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ChatScope?.Tab).IsEqualTo(ChatTabKind.Reviews);
+            await Assert.That(model.ChatScopeTitle).IsEqualTo(Localization.Chat.ReviewsChatTitle);
+            await Assert.That(model.ChatEmptyHint).IsEqualTo(Localization.Chat.EmptyHintReviews);
+
+            model.Browser.SelectedProjectTab = 3;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ChatScope?.Tab).IsEqualTo(ChatTabKind.Settings);
+            await Assert.That(model.ChatScopeTitle).IsEqualTo(Localization.Chat.SettingsChatTitle);
+            await Assert.That(model.ChatEmptyHint).IsEqualTo(Localization.Chat.EmptyHintSettings);
+
+            model.Browser.SelectedProjectTab = 4;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ChatScope?.Tab).IsEqualTo(ChatTabKind.Setup);
+            await Assert.That(model.ChatScopeTitle).IsEqualTo(Localization.Chat.SetupChatTitle);
+            await Assert.That(model.ChatEmptyHint).IsEqualTo(Localization.Chat.EmptyHintSetup);
+
+            model.Browser.SelectedProjectTab = 1;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.Prompt).IsEqualTo("Draft for tasks tab");
+
+            model.Browser.SelectedProjectTab = 0;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.Prompt).IsEqualTo("Draft for issues tab");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task InFlightChatSurvivesTabSwitchTracksWaitingAndUnreadAndNavigatesBackAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture() { DelayedResult = new(), };
+            var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            model.Browser.SelectedProjectTab = 1;
+            Dispatcher.UIThread.RunJobs();
+            var tasksScope = model.ChatScope!;
+            model.Prompt = "Analyze task queue";
+            var sendRun = model.SendChatCommand.ExecuteAsync(null);
+            await chat.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+
+            await Assert.That(model.IsCurrentConversationWaiting).IsTrue();
+            await Assert.That(model.WaitingChatCount).IsEqualTo(1);
+            await Assert.That(model.VisibleChatMessages.Count).IsEqualTo(1);
+            await Assert.That(model.VisibleChatMessages[0].IsOwner).IsTrue();
+            await Assert.That(model.VisibleChatMessages[0].IsPendingOptimistic).IsTrue();
+
+            model.Browser.SelectedProjectTab = 3;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.IsCurrentConversationWaiting).IsFalse();
+            await Assert.That(model.WaitingChatCount).IsEqualTo(1);
+            await Assert.That(model.ActiveAgentWorkItems.Count).IsEqualTo(1);
+
+            chat.DelayedResult.SetResult(new(
+                tasksScope,
+                [
+                    new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", "Analyze task queue"),
+                    new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Tasks are ready."),
+                ],
+                [],
+                [],
+                false));
+            await sendRun.ConfigureAwait(true);
+
+            await Assert.That(model.WaitingChatCount).IsEqualTo(0);
+            await Assert.That(model.HasUnreadChatReplies).IsTrue();
+            await Assert.That(model.UnreadChatReplyCount).IsEqualTo(1);
+            await Assert.That(model.ActiveChatSessions.Any(item => item.HasUnreadReply)).IsTrue();
+
+            var unreadSession = model.ActiveChatSessions.First(item => item.HasUnreadReply);
+            await model.OpenActiveChatSessionCommand.ExecuteAsync(unreadSession).ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(1);
+            await Assert.That(model.HasUnreadChatReplies).IsFalse();
+
+            model.Browser.SelectedProjectTab = 0;
+            Dispatcher.UIThread.RunJobs();
+            model.MarkChatScopeUnread(tasksScope);
+            await Assert.That(model.HasUnreadChatReplies).IsTrue();
+            model.MarkAllChatsReadCommand.Execute(null);
+            await Assert.That(model.HasUnreadChatReplies).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task StructuredChatQuestionCardSupportsRecommendedMultiSelectAndOtherAnswerAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            var scope = model.ChatScope!;
+
+            var questions = new ChatQuestion[]
+            {
+                new("q1", "Pick target scope", [
+                    new("Current branch", "Use default branch", IsRecommended: true),
+                    new("Feature branch", "Use feature branch"),
+                ]),
+                new("q2", "Select checks", [
+                    new("Unit tests"),
+                    new("Formatting"),
+                ], AllowMultiple: true),
+            };
+            chat.Decision = new(Guid.NewGuid(), 1, scope, ChatDecisionKind.PublishIssue, ChatDecisionState.Pending,
+                "Draft", "Body");
+            chat.Messages =
+            [
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", "Help configure"),
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Please confirm options.", "run-9", questions),
+            ];
+
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
+
+            await Assert.That(model.ActiveChatQuestionCard).IsNotNull();
+            var card = model.ActiveChatQuestionCard!;
+            await Assert.That(card.CanSubmit).IsFalse();
+
+            card.Questions[0].ToggleChoiceCommand.Execute(card.Questions[0].Choices[0]);
+            card.Questions[1].ToggleChoiceCommand.Execute(card.Questions[1].Choices[0]);
+            card.Questions[1].CustomAnswer = "Native AOT";
+            await Assert.That(card.CanSubmit).IsTrue();
+
+            var cardView = new ChatQuestionCard() { DataContext = card, };
+            await Assert.That(cardView.FindControl<Button>("SubmitChatQuestionsButton")).IsNotNull();
+
+            var answer = card.BuildAnswerText();
+            await Assert.That(answer).Contains("Current branch");
+            await Assert.That(answer).Contains("Unit tests, Native AOT");
+
+            await model.SubmitChatQuestionsCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.SentContext).IsEqualTo(scope);
+            await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.Discuss);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private sealed class StubPassenger : IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
+        }
+    }
+}
