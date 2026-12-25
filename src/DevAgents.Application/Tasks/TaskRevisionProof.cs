@@ -37,6 +37,7 @@ internal static class TaskRevisionProof
             {VerifiedTaskAdmission.DefinitionDigest(task.Current)}
             {branch.Branch}
             {branch.Revision}
+            {branch.Setup?.ContextDigest ?? ""}
             """);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }

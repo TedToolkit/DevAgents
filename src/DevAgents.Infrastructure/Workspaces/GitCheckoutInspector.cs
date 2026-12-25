@@ -609,6 +609,247 @@ public sealed partial class GitCheckoutInspector(
         return new(branch, revision, true, files);
     }
 
+    public async Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
+        ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken)
+    {
+        var hasSaved = savedConfiguration is not null;
+        var baseConfig = savedConfiguration ?? ProjectSetupConfiguration.Empty;
+        if (!ShaPattern().IsMatch(revision)
+            || await RunAsync(checkout, ["cat-file", "-t", revision,], cancellationToken).ConfigureAwait(false) is not "commit\n")
+        {
+            var emptyCategories = Enum.GetValues<ProjectContextCategory>()
+                .Select(category => new ProjectContextCategoryObservation(category, [], []))
+                .ToArray();
+            var unavailableMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, false,
+                baseConfig.VerificationScript, false, emptyCategories);
+            var unavailableDigest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, baseConfig,
+                baseConfig.VerificationScript, null, emptyCategories);
+            return new(branch, revision, false, hasSaved, baseConfig, baseConfig.VerificationScript, false, null,
+                emptyCategories, unavailableMap, unavailableDigest);
+        }
+
+        var blobs = await ReadTreeBlobsAsync(checkout, revision, cancellationToken).ConfigureAwait(false);
+        if (blobs is null)
+        {
+            var emptyCategories = Enum.GetValues<ProjectContextCategory>()
+                .Select(category => new ProjectContextCategoryObservation(category, [], []))
+                .ToArray();
+            var unavailableMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, false,
+                baseConfig.VerificationScript, false, emptyCategories);
+            var unavailableDigest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, baseConfig,
+                baseConfig.VerificationScript, null, emptyCategories);
+            return new(branch, revision, false, hasSaved, baseConfig, baseConfig.VerificationScript, false, null,
+                emptyCategories, unavailableMap, unavailableDigest);
+        }
+
+        var allPaths = blobs.Keys.OrderBy(path => path, StringComparer.Ordinal).ToArray();
+        var effectiveConfig = savedConfiguration ?? ProjectContextMapBuilder.DetectDefaults(allPaths);
+
+        var scriptPath = string.IsNullOrWhiteSpace(effectiveConfig.VerificationScript)
+            ? null : effectiveConfig.VerificationScript.Trim().Replace('\\', '/');
+        string? scriptBlobSha = null;
+        var scriptPresent = scriptPath is not null
+            && GitIgnoreMatcher.IsSafeRelativePath(scriptPath)
+            && blobs.TryGetValue(scriptPath, out scriptBlobSha);
+
+        var categoryMatches = new Dictionary<ProjectContextCategory, GitIgnoreMatcher.Result>();
+        var previewPaths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var category in Enum.GetValues<ProjectContextCategory>())
+        {
+            var result = GitIgnoreMatcher.Match(allPaths, effectiveConfig.PatternsFor(category));
+            categoryMatches[category] = result;
+            foreach (var path in result.MatchedPaths.Take(GitIgnoreMatcher.LAYER0_ENTRY_CAP))
+            {
+                previewPaths.Add(path);
+            }
+        }
+
+        var metadata = await ReadBlobMetadataAsync(checkout, revision, previewPaths, blobs, cancellationToken)
+            .ConfigureAwait(false);
+
+        var categoryObservations = new List<ProjectContextCategoryObservation>();
+        foreach (var category in Enum.GetValues<ProjectContextCategory>())
+        {
+            var result = categoryMatches[category];
+            var matches = new List<ProjectContextMatch>(result.MatchedPaths.Count);
+            foreach (var path in result.MatchedPaths)
+            {
+                var sha = blobs[path];
+                if (metadata.TryGetValue(path, out var info))
+                {
+                    matches.Add(new(path, sha, info.Title, info.IsBinary, info.IsOversized));
+                }
+                else
+                {
+                    matches.Add(new(path, sha));
+                }
+            }
+
+            categoryObservations.Add(new(category, matches, result.Warnings));
+        }
+
+        var contextMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, true,
+            scriptPath, scriptPresent, categoryObservations);
+        var digest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, effectiveConfig,
+            scriptPath, scriptBlobSha, categoryObservations);
+        return new(branch, revision, true, hasSaved, effectiveConfig, scriptPath, scriptPresent, scriptBlobSha,
+            categoryObservations, contextMap, digest);
+    }
+
+    public async Task<ProjectSetupConfiguration> DetectProjectSetupAsync(string checkout, string revision,
+        CancellationToken cancellationToken)
+    {
+        var target = string.IsNullOrWhiteSpace(revision) ? "HEAD" : revision;
+        if (target != "HEAD" && !ShaPattern().IsMatch(target))
+        {
+            target = "HEAD";
+        }
+
+        var resolved = await RunAsync(checkout, ["rev-parse", "--verify", target + "^{commit}",], cancellationToken)
+            .ConfigureAwait(false);
+        if (resolved is null)
+        {
+            return ProjectSetupConfiguration.Empty;
+        }
+
+        var blobs = await ReadTreeBlobsAsync(checkout, resolved.Trim(), cancellationToken).ConfigureAwait(false);
+        if (blobs is null)
+        {
+            return ProjectSetupConfiguration.Empty;
+        }
+
+        var allPaths = blobs.Keys.OrderBy(path => path, StringComparer.Ordinal).ToArray();
+        return ProjectContextMapBuilder.DetectDefaults(allPaths);
+    }
+
+    public async Task<IReadOnlyDictionary<string, string>> ReadProjectContextFilesAsync(string checkout, string revision,
+        IReadOnlyList<string> paths, int maxTotalBytes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!ShaPattern().IsMatch(revision) || maxTotalBytes <= 0)
+        {
+            return result;
+        }
+
+        var remaining = maxTotalBytes;
+        foreach (var path in paths.Distinct(StringComparer.Ordinal))
+        {
+            if (!GitIgnoreMatcher.IsSafeRelativePath(path))
+            {
+                continue;
+            }
+
+            var text = await RunAsync(checkout, ["cat-file", "blob", revision + ":" + path,], cancellationToken)
+                .ConfigureAwait(false);
+            if (text is null || text.Contains('\0', StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var bytes = System.Text.Encoding.UTF8.GetByteCount(text);
+            if (bytes > remaining)
+            {
+                continue;
+            }
+
+            remaining -= bytes;
+            result[path] = text;
+        }
+
+        return result;
+    }
+
+    private static async Task<Dictionary<string, string>?> ReadTreeBlobsAsync(string checkout, string revision,
+        CancellationToken cancellationToken)
+    {
+        var treeOutput = await RunAsync(checkout, ["ls-tree", "-r", "--full-tree", "-z", revision,], cancellationToken)
+            .ConfigureAwait(false);
+        if (treeOutput is null)
+        {
+            return null;
+        }
+
+        var blobs = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in treeOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var tab = entry.IndexOf('\t', StringComparison.Ordinal);
+            if (tab <= 0)
+            {
+                continue;
+            }
+
+            var header = entry[..tab].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (header.Length != 3 || header[1] != "blob" || header[0] is not ("100644" or "100755")
+                || !ShaPattern().IsMatch(header[2]))
+            {
+                continue;
+            }
+
+            blobs[entry[(tab + 1)..]] = header[2];
+        }
+
+        return blobs;
+    }
+
+    private static async Task<Dictionary<string, (string? Title, bool IsBinary, bool IsOversized)>> ReadBlobMetadataAsync(
+        string checkout, string revision, HashSet<string> previewPaths, Dictionary<string, string> blobs,
+        CancellationToken cancellationToken)
+    {
+        const long maxFileBytes = 512_000;
+        var metadata = new Dictionary<string, (string? Title, bool IsBinary, bool IsOversized)>(StringComparer.Ordinal);
+        if (previewPaths.Count == 0)
+        {
+            return metadata;
+        }
+
+        var ordered = previewPaths.OrderBy(path => path, StringComparer.Ordinal).ToArray();
+        var batchInput = string.Join('\n', ordered.Select(path => blobs[path])) + "\n";
+        var sizeOutput = await RunWithInputAsync(checkout, ["cat-file", "--batch-check=%(objecttype) %(objectsize)",],
+            batchInput, cancellationToken).ConfigureAwait(false);
+        var sizeLines = sizeOutput?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (var i = 0; i < ordered.Length; i++)
+        {
+            var path = ordered[i];
+            var oversized = false;
+            if (sizeLines is not null && i < sizeLines.Length)
+            {
+                var parts = sizeLines[i].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 2 && long.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out var size)
+                    && size > maxFileBytes)
+                {
+                    oversized = true;
+                }
+            }
+
+            if (oversized)
+            {
+                metadata[path] = (null, false, true);
+                continue;
+            }
+
+            if (!ProjectContextMapBuilder.IsMarkdownPath(path))
+            {
+                metadata[path] = (null, false, false);
+                continue;
+            }
+
+            var text = await RunAsync(checkout, ["cat-file", "blob", revision + ":" + path,], cancellationToken)
+                .ConfigureAwait(false);
+            if (text is null)
+            {
+                metadata[path] = (null, false, false);
+                continue;
+            }
+
+            var isBinary = text.Contains('\0', StringComparison.Ordinal);
+            var title = isBinary ? null : ProjectContextMapBuilder.ExtractSummary(path, text);
+            metadata[path] = (title, isBinary, false);
+        }
+
+        return metadata;
+    }
+
     public async Task<bool> FetchRevisionAsync(string checkout, Uri repository, string revision, RepositoryPlatform provider,
         string token, CancellationToken cancellationToken)
     {

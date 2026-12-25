@@ -55,6 +55,14 @@ public interface IGitCheckoutInspector
 
     Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision, CancellationToken cancellationToken);
 
+    Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
+        ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken);
+
+    Task<ProjectSetupConfiguration> DetectProjectSetupAsync(string checkout, string revision, CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<string, string>> ReadProjectContextFilesAsync(string checkout, string revision,
+        IReadOnlyList<string> paths, int maxTotalBytes, CancellationToken cancellationToken);
+
     Task<bool> FetchRevisionAsync(string checkout, Uri repository, string revision, RepositoryPlatform provider, string token,
         CancellationToken cancellationToken);
 

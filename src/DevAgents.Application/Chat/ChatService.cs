@@ -588,8 +588,11 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             ?? throw new InvalidOperationException("The referenced native Issue changed.")).ToArray();
         var sourceJson = JsonSerializer.Serialize(sources, ChatJsonContext.Default.NativeIssueArray);
         var guidanceEntries = project.Guidance.OrderBy(item => item.Key, StringComparer.Ordinal).ToArray();
-        var guidance = string.Join("\n", guidanceEntries.Select(item => $"{item.Key}:\n{item.Value}"));
-        var digestInputs = new[] { project.AuthorityDigest, project.Destination, project.Branch, scope.Text, }
+        var guidance = project.Setup is { RevisionAvailable: true, } setup
+            ? Projects.ProjectContextMapBuilder.BuildPromptContext(setup, Projects.ProjectContextRole.Chat)
+            : string.Join("\n", guidanceEntries.Select(item => $"{item.Key}:\n{item.Value}"));
+        var digestInputs = new[] { project.AuthorityDigest, project.Destination, project.Branch, scope.Text,
+                project.Setup?.ContextDigest ?? "", }
             .Concat(scope.Sources.OrderBy(item => item.IssueId).SelectMany(item =>
                 new[] { item.IssueId.ToString(System.Globalization.CultureInfo.InvariantCulture), item.Revision, }))
             .Concat(guidanceEntries.SelectMany(item => new[] { item.Key, item.Value, })).ToArray();

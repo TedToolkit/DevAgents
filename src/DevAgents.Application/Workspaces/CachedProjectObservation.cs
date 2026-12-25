@@ -13,4 +13,6 @@ public sealed record CachedProjectObservation(RepositoryIdentity Identity, Guida
     IssueObservation Issues, string? Diagnostic, Guid? CredentialId = null)
 {
     public ProjectPresentation? Presentation { get; init; }
+
+    public ProjectSetupObservation? Setup { get; init; }
 }
