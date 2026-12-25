@@ -432,7 +432,7 @@
                                                     VerticalAlignment="Center"
                                                     Foreground="{DynamicResource TextMutedBrush}"
                                                     IsVisible="{Binding !HasActivityTicker}" />
-                                <Border Classes="activityEnvPill" Padding="4,1"
+                                <Border Classes="activityEnvPill" Padding="4,1" CornerRadius="3"
                                         IsVisible="{Binding HasActivityTicker}">
                                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                         <Border Width="14" Height="14" CornerRadius="3" ClipToBounds="True"
@@ -453,12 +453,14 @@
                                     </StackPanel>
                                 </Border>
                             </Grid>
-                            <Border Grid.Column="1" Classes="activitySubjectPill" Padding="4,1"
+                            <Border Grid.Column="1" Classes="activitySubjectPill" Width="20" Height="20"
+                                    CornerRadius="10" Padding="0"
                                     IsVisible="{Binding HasActivityTicker}">
                                 <icons:MaterialIcon Kind="{Binding CurrentActivityTicker.RoleIcon, FallbackValue=RobotOutline}"
                                                     Width="12" Height="12"
+                                                    HorizontalAlignment="Center"
                                                     VerticalAlignment="Center"
-                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    Foreground="{DynamicResource StatusCreditsBrush}" />
                             </Border>
                             <Border Grid.Column="2" Classes="activityStatePill" Padding="4,1"
                                     Classes.info="{Binding CurrentActivityTicker.IsInfoAccent, FallbackValue=False}"
@@ -484,8 +486,10 @@
                                        VerticalAlignment="Center" />
                         </Grid>
                         <Button.Flyout>
-                            <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" IsCompact="True" Opening="ActivityFlyoutOpening">
-                                <StackPanel MinWidth="420" MaxWidth="500" Spacing="6">
+                            <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" IsCompact="True"
+                                                      Opening="ActivityFlyoutOpening"
+                                                      Closed="ActivityFlyoutClosed">
+                                <StackPanel MinWidth="460" MaxWidth="540" Spacing="6">
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                         <TextBlock Grid.Column="0" Text="{DynamicResource Loc.Activity.Title}"
                                                    FontSize="12.5" FontWeight="SemiBold"
@@ -527,7 +531,12 @@
                                     </Border>
                                     <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                                   IsVisible="{Binding HasFilteredActivityMessages}">
-                                        <ItemsControl x:Name="AgentActivityList" ItemsSource="{Binding FilteredActivityMessages}">
+                                        <ItemsControl x:Name="AgentActivityList" ItemsSource="{Binding VisibleActivityMessages}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <VirtualizingStackPanel />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="models:AgentActivityItem">
                                                     <Button Classes="activityRow"
@@ -562,11 +571,34 @@
                                                                         <Border Classes="activitySubjectPill">
                                                                             <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                                                                                 <icons:MaterialIcon Kind="{Binding RoleIcon}" Width="12" Height="12"
-                                                                                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                                    Foreground="{DynamicResource StatusCreditsBrush}"
                                                                                                     VerticalAlignment="Center" />
-                                                                                <TextBlock Text="{Binding AgentRoleLabel}" FontSize="11"
-                                                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                <TextBlock Text="{Binding AgentRoleLabel}" FontSize="11" FontWeight="Medium"
+                                                                                           Foreground="{DynamicResource StatusCreditsBrush}"
                                                                                            VerticalAlignment="Center" />
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                        <Border Classes="activityStatePill"
+                                                                                Classes.info="{Binding IsInfoAccent}"
+                                                                                Classes.success="{Binding IsSuccessAccent}"
+                                                                                Classes.warning="{Binding IsWarningAccent}"
+                                                                                Classes.danger="{Binding IsDangerAccent}"
+                                                                                IsVisible="{Binding HasActionLabel}">
+                                                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                                <icons:MaterialIcon Kind="{Binding ActionIcon}" Width="13" Height="13"
+                                                                                                    VerticalAlignment="Center"
+                                                                                                    Classes="activityActionIcon"
+                                                                                                    Classes.info="{Binding IsInfoAccent}"
+                                                                                                    Classes.success="{Binding IsSuccessAccent}"
+                                                                                                    Classes.warning="{Binding IsWarningAccent}"
+                                                                                                    Classes.danger="{Binding IsDangerAccent}" />
+                                                                                <TextBlock Text="{Binding ActionLabel}" FontSize="11" FontWeight="SemiBold"
+                                                                                           VerticalAlignment="Center"
+                                                                                           Classes="activityStateLabel"
+                                                                                           Classes.info="{Binding IsInfoAccent}"
+                                                                                           Classes.success="{Binding IsSuccessAccent}"
+                                                                                           Classes.warning="{Binding IsWarningAccent}"
+                                                                                           Classes.danger="{Binding IsDangerAccent}" />
                                                                             </StackPanel>
                                                                         </Border>
                                                                     </StackPanel>
@@ -576,30 +608,8 @@
                                                                                HorizontalAlignment="Right"
                                                                                VerticalAlignment="Center" />
                                                                 </Grid>
-                                                                <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="3">
-                                                                    <Border Classes="activityStatePill"
-                                                                            Classes.info="{Binding IsInfoAccent}"
-                                                                            Classes.success="{Binding IsSuccessAccent}"
-                                                                            Classes.warning="{Binding IsWarningAccent}"
-                                                                            Classes.danger="{Binding IsDangerAccent}"
-                                                                            IsVisible="{Binding HasActionLabel}">
-                                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                                            <icons:MaterialIcon Kind="{Binding ActionIcon}" Width="13" Height="13"
-                                                                                                VerticalAlignment="Center"
-                                                                                                Classes="activityActionIcon"
-                                                                                                Classes.info="{Binding IsInfoAccent}"
-                                                                                                Classes.success="{Binding IsSuccessAccent}"
-                                                                                                Classes.warning="{Binding IsWarningAccent}"
-                                                                                                Classes.danger="{Binding IsDangerAccent}" />
-                                                                            <TextBlock Text="{Binding ActionLabel}" FontSize="11" FontWeight="SemiBold"
-                                                                                       VerticalAlignment="Center"
-                                                                                       Classes="activityStateLabel"
-                                                                                       Classes.info="{Binding IsInfoAccent}"
-                                                                                       Classes.success="{Binding IsSuccessAccent}"
-                                                                                       Classes.warning="{Binding IsWarningAccent}"
-                                                                                       Classes.danger="{Binding IsDangerAccent}" />
-                                                                        </StackPanel>
-                                                                    </Border>
+                                                                <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="3"
+                                                                           IsVisible="{Binding HasBodyRow}">
                                                                     <TextBlock Text="{Binding PrimaryText}" FontSize="12.5" FontWeight="SemiBold"
                                                                                TextWrapping="Wrap"
                                                                                Foreground="{DynamicResource TextPrimaryBrush}"

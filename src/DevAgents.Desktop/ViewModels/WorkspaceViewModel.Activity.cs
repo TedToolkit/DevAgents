@@ -67,7 +67,13 @@ internal sealed partial class WorkspaceViewModel
     [ObservableProperty]
     public partial bool HasAnyActivityMessages { get; set; }
 
+    private bool _isActivityPopupOpen;
+
+    private long _activityPopupLoadVersion;
+
     public AvaloniaList<AgentActivityItem> FilteredActivityMessages { get; } = [];
+
+    public AvaloniaList<AgentActivityItem> VisibleActivityMessages { get; } = [];
 
     public bool HasActivityTicker
     {
@@ -284,6 +290,57 @@ internal sealed partial class WorkspaceViewModel
         FilteredActivityMessages.AddRange(items);
 
         HasFilteredActivityMessages = FilteredActivityMessages.Count > 0;
+        if (!_isActivityPopupOpen)
+        {
+            return;
+        }
+
+        var version = ++_activityPopupLoadVersion;
+        VisibleActivityMessages.Clear();
+        ScheduleActivityPopupBatch(version, 0);
+    }
+
+    internal void OpenActivityPopup()
+    {
+        _isActivityPopupOpen = true;
+        var version = ++_activityPopupLoadVersion;
+        VisibleActivityMessages.Clear();
+        ScheduleActivityPopupBatch(version, 0);
+    }
+
+    internal void CloseActivityPopup()
+    {
+        _isActivityPopupOpen = false;
+        _activityPopupLoadVersion++;
+        VisibleActivityMessages.Clear();
+    }
+
+    private void ScheduleActivityPopupBatch(long version, int startIndex)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_isActivityPopupOpen || version != _activityPopupLoadVersion || startIndex >= FilteredActivityMessages.Count)
+            {
+                return;
+            }
+
+            var batchSize = startIndex == 0 ? 8 : 12;
+            var count = Math.Min(batchSize, FilteredActivityMessages.Count - startIndex);
+            var batch = new AgentActivityItem[count];
+            for (var index = 0; index < count; index++)
+            {
+                batch[index] = FilteredActivityMessages[startIndex + index];
+            }
+
+            VisibleActivityMessages.AddRange(batch);
+            var nextIndex = startIndex + count;
+            if (nextIndex >= FilteredActivityMessages.Count)
+            {
+                return;
+            }
+
+            ScheduleActivityPopupBatch(version, nextIndex);
+        }, DispatcherPriority.Background);
     }
 
     private static bool MatchesSearch(AgentActivityItem item, string query)

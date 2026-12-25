@@ -502,6 +502,17 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         viewModel.ActivityNavigationDiagnostic = "";
+        viewModel.OpenActivityPopup();
+    }
+
+    private void ActivityFlyoutClosed(object? sender, EventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.CloseActivityPopup();
     }
 
     private async void ActivityMessageRowClicked(object? sender, RoutedEventArgs args)

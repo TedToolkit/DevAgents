@@ -395,16 +395,16 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="CornerRadius" Value="3" />
             <Setter Property="Padding" Value="5,1" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style Selector="Border.activitySubjectPill">
-            <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource UsageCreditsTrackBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="9" />
-            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="6,1" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style Selector="Border.activityStatePill">

@@ -74,6 +74,14 @@ internal sealed record AgentActivityItem(
         }
     }
 
+    public bool HasBodyRow
+    {
+        get
+        {
+            return HasPrimaryText || HasCodeDetail;
+        }
+    }
+
     public string DisplayText
     {
         get

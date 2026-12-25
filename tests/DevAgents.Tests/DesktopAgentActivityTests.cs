@@ -112,6 +112,14 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.FilteredActivityMessages[0].IsInfoAccent).IsTrue();
                     await Assert.That(model.FilteredActivityMessages[1].IsWarningAccent).IsTrue();
                     await Assert.That(window.FindControl<TextBox>("ActivitySearchBox")).IsNotNull();
+                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
+
+                    model.OpenActivityPopup();
+                    Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
+                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(2);
+
+                    model.CloseActivityPopup();
+                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
 
                     // Unavailable target degrades gracefully with diagnostic instead of throwing.
                     await model.ActivateActivityMessageCommand.ExecuteAsync(model.FilteredActivityMessages[0]).ConfigureAwait(true);
