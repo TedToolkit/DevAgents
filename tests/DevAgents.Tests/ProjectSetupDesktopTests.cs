@@ -226,4 +226,99 @@ internal sealed class ProjectSetupDesktopTests
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task NonDefaultBranchInheritsDefaultAndBreaksOrRestoresInheritancePerSectionAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.SetupBranches = ["main", "release",];
+        fixture.SetupTreePathsByBranch = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            ["main"] = ["README.md", "build/verify.ps1",],
+            ["release"] = ["README.md", "docs/release.md", "build/verify.ps1", "build/verify-release.ps1",],
+        };
+        await fixture.RegisterAsync().ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            var browser = new WorkspaceBrowserView() { DataContext = model, };
+            var window = new Window() { Content = browser, };
+            window.Show();
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                model.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+                model.SelectedProjectTab = 4;
+                Dispatcher.UIThread.RunJobs();
+
+                var setupView = browser.GetVisualDescendants().OfType<ProjectSetupView>().Single();
+                var verificationInheritButton = setupView.FindControl<Button>("VerificationInheritanceButton")!;
+
+                await Assert.That(model.CanInheritSetup).IsFalse();
+                await Assert.That(verificationInheritButton.IsVisible).IsFalse();
+                await Assert.That(model.CanEditVerification).IsTrue();
+                await Assert.That(model.SetupBranches.Select(item => item.Name).SequenceEqual(["main", "release",])).IsTrue();
+
+                model.VerificationScriptPath = "build/verify.ps1";
+                model.SetupCategories[0].PatternsText = "/README.md";
+                await model.CommitProjectSetupAsync().ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                await model.SwitchSetupBranchAsync("release").ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(model.SelectedSetupBranch).IsEqualTo("release");
+                await Assert.That(model.CanInheritSetup).IsTrue();
+                await Assert.That(verificationInheritButton.IsVisible).IsTrue();
+                await Assert.That(model.IsVerificationInherited).IsTrue();
+                await Assert.That(model.CanEditVerification).IsFalse();
+                await Assert.That(model.VerificationScriptPath).IsEqualTo("build/verify.ps1");
+                await Assert.That(model.SetupCategories.All(item => item.IsInherited && !item.CanEdit)).IsTrue();
+
+                model.ToggleVerificationInheritanceCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.IsVerificationInherited).IsFalse();
+                await Assert.That(model.CanEditVerification).IsTrue();
+
+                model.VerificationScriptPath = "build/verify-release.ps1";
+                model.SetupCategories[0].ToggleInheritanceCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.SetupCategories[0].IsInherited).IsFalse();
+                await Assert.That(model.SetupCategories[0].CanEdit).IsTrue();
+
+                model.SetupCategories[0].PatternsText = "/README.md\ndocs/release.md";
+                await model.CommitProjectSetupAsync().ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                var store = new RepositoryLocalProjectSetupStore();
+                var persisted = await store.ReadAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(true);
+                await Assert.That(persisted!.VerificationScript).IsEqualTo("build/verify.ps1");
+                await Assert.That(persisted.Product.SequenceEqual(["/README.md",])).IsTrue();
+                await Assert.That(persisted.BranchOverrides).IsNotNull();
+                await Assert.That(persisted.BranchOverrides!["release"].VerificationScript).IsEqualTo("build/verify-release.ps1");
+                await Assert.That(persisted.BranchOverrides["release"].Categories![ProjectContextCategory.Product].Patterns
+                    .SequenceEqual(["/README.md", "docs/release.md",])).IsTrue();
+
+                model.ToggleVerificationInheritanceCommand.Execute(null);
+                model.SetupCategories[0].ToggleInheritanceCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await model.CommitProjectSetupAsync().ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                var reverted = await store.ReadAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(true);
+                await Assert.That(model.VerificationScriptPath).IsEqualTo("build/verify.ps1");
+                await Assert.That(reverted!.BranchOverrides).IsNull();
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
 }

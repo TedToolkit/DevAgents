@@ -154,6 +154,10 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public bool GuidanceRevisionAvailable { get; set; } = true;
 
+    public IReadOnlyList<string> SetupBranches { get; set; } = ["main",];
+
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? SetupTreePathsByBranch { get; set; }
+
     public bool FetchRevisionSucceeds { get; set; }
 
     public string? FetchedRevision { get; private set; }
@@ -587,37 +591,82 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     };
 
     /// <inheritdoc/>
+    public Task<string?> ResolveLocalBranchRevisionAsync(string checkout, string branch, string? remoteName,
+        in CancellationToken cancellationToken)
+    {
+        _ = checkout;
+        _ = remoteName;
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult<string?>(GuidanceRevisionAvailable && SetupBranches.Contains(branch, StringComparer.Ordinal)
+            ? "2222222222222222222222222222222222222222"
+            : null);
+    }
+
     public Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
-        ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken)
+        ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken,
+        string? defaultBranch = null, string? remoteName = null)
     {
         if (GuidanceFailure is { } failure)
         {
             throw failure;
         }
 
+        var effectiveDefaultBranch = string.IsNullOrWhiteSpace(defaultBranch) ? branch : defaultBranch;
+        var treePaths = SetupTreePathsByBranch is not null
+            && SetupTreePathsByBranch.TryGetValue(branch, out var branchPaths)
+            ? branchPaths
+            : SetupTreePaths;
+        var branchSet = new HashSet<string>(SetupBranches, StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(effectiveDefaultBranch))
+        {
+            branchSet.Add(effectiveDefaultBranch);
+        }
+
+        if (savedConfiguration?.BranchOverrides is { Count: > 0, })
+        {
+            foreach (var key in savedConfiguration.BranchOverrides.Keys)
+            {
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    branchSet.Add(key);
+                }
+            }
+        }
+
+        var availableBranches = new List<string>(branchSet.Count);
+        if (!string.IsNullOrWhiteSpace(effectiveDefaultBranch))
+        {
+            availableBranches.Add(effectiveDefaultBranch);
+            branchSet.Remove(effectiveDefaultBranch);
+        }
+
+        availableBranches.AddRange(branchSet.OrderBy(item => item, StringComparer.Ordinal));
+
         var hasSaved = savedConfiguration is not null;
-        var baseConfig = savedConfiguration ?? ProjectContextMapBuilder.DetectDefaults(SetupTreePaths);
+        var baseConfig = savedConfiguration ?? ProjectContextMapBuilder.DetectDefaults(treePaths);
+        var effectiveConfig = baseConfig.ResolveForBranch(branch, effectiveDefaultBranch);
         if (!GuidanceRevisionAvailable)
         {
             var emptyCategories = Enum.GetValues<ProjectContextCategory>()
                 .Select(category => new ProjectContextCategoryObservation(category, [], [],
-                    ProjectContextMapBuilder.NormalizePrompt(baseConfig.PromptFor(category))))
+                    ProjectContextMapBuilder.NormalizePrompt(effectiveConfig.PromptFor(category))))
                 .ToArray();
             var unavailableMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, false,
-                baseConfig.VerificationScript, false, emptyCategories, baseConfig.VerificationPrompt);
-            var unavailableDigest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, baseConfig,
-                baseConfig.VerificationScript, null, emptyCategories);
+                effectiveConfig.VerificationScript, false, emptyCategories, effectiveConfig.VerificationPrompt);
+            var unavailableDigest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, effectiveConfig,
+                effectiveConfig.VerificationScript, null, emptyCategories);
             return Task.FromResult(new ProjectSetupObservation(branch, revision, false, hasSaved, baseConfig,
-                baseConfig.VerificationScript, false, null, emptyCategories, unavailableMap, unavailableDigest));
+                effectiveConfig.VerificationScript, false, null, emptyCategories, unavailableMap, unavailableDigest,
+                effectiveDefaultBranch, availableBranches));
         }
 
-        var scriptPath = string.IsNullOrWhiteSpace(baseConfig.VerificationScript) ? null : baseConfig.VerificationScript.Trim();
-        var scriptPresent = scriptPath is not null && SetupTreePaths.Contains(scriptPath, StringComparer.Ordinal);
+        var scriptPath = string.IsNullOrWhiteSpace(effectiveConfig.VerificationScript) ? null : effectiveConfig.VerificationScript.Trim();
+        var scriptPresent = scriptPath is not null && treePaths.Contains(scriptPath, StringComparer.Ordinal);
         var scriptSha = scriptPresent ? "1111111111111111111111111111111111111111" : null;
         var categories = new List<ProjectContextCategoryObservation>();
         foreach (var category in Enum.GetValues<ProjectContextCategory>())
         {
-            var match = GitIgnoreMatcher.Match(SetupTreePaths, baseConfig.PatternsFor(category));
+            var match = GitIgnoreMatcher.Match(treePaths, effectiveConfig.PatternsFor(category));
             var matches = match.MatchedPaths.Select(path =>
             {
                 string? content = null;
@@ -639,14 +688,15 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
                 return new ProjectContextMatch(path, sha, title);
             }).ToArray();
             categories.Add(new(category, matches, match.Warnings,
-                ProjectContextMapBuilder.NormalizePrompt(baseConfig.PromptFor(category))));
+                ProjectContextMapBuilder.NormalizePrompt(effectiveConfig.PromptFor(category))));
         }
 
         var contextMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, true,
-            scriptPath, scriptPresent, categories, baseConfig.VerificationPrompt);
-        var digest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, baseConfig, scriptPath, scriptSha, categories);
+            scriptPath, scriptPresent, categories, effectiveConfig.VerificationPrompt);
+        var digest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, effectiveConfig, scriptPath, scriptSha, categories);
         return Task.FromResult(new ProjectSetupObservation(branch, revision, true, hasSaved, baseConfig,
-            scriptPath, scriptPresent, scriptSha, categories, contextMap, digest));
+            scriptPath, scriptPresent, scriptSha, categories, contextMap, digest,
+            effectiveDefaultBranch, availableBranches));
     }
 
     /// <inheritdoc/>

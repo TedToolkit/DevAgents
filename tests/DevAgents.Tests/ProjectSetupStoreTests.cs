@@ -112,4 +112,65 @@ internal sealed class ProjectSetupStoreTests
         await Assert.That(() => store.ReadAsync(fixture.Checkout, CancellationToken.None))
             .Throws<InvalidDataException>();
     }
+
+    [Test]
+    public async Task RoundTripsPerBranchOverridesAndPrunesEmptyEntriesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var store = new RepositoryLocalProjectSetupStore();
+
+        var branches = new Dictionary<string, ProjectSetupBranchOverride>(StringComparer.Ordinal)
+        {
+            ["release"] = new(
+                OverrideVerification: true,
+                VerificationScript: "build/verify-release.ps1",
+                VerificationPrompt: "Run full release suite.",
+                Categories: new Dictionary<ProjectContextCategory, ProjectSetupCategoryOverride>()
+                { { ProjectContextCategory.Delivery, new(["docs/release/**",], "Tag signed releases only.") }, }),
+            ["empty-branch"] = new(),
+        };
+
+        var config = new ProjectSetupConfiguration(
+            "build/verify.ps1",
+            ["/README.md",],
+            ["AGENTS.md",],
+            [],
+            [],
+            ["docs/commits.md",],
+            [],
+            BranchOverrides: branches);
+
+        await store.WriteAsync(fixture.Checkout, config, CancellationToken.None).ConfigureAwait(false);
+        var loaded = await store.ReadAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(loaded).IsNotNull();
+        await Assert.That(loaded!.BranchOverrides).IsNotNull();
+        await Assert.That(loaded.BranchOverrides!.ContainsKey("empty-branch")).IsFalse();
+        await Assert.That(loaded.BranchOverrides.TryGetValue("release", out var release)).IsTrue();
+        await Assert.That(release!.OverrideVerification).IsTrue();
+        await Assert.That(release.VerificationScript).IsEqualTo("build/verify-release.ps1");
+        await Assert.That(release.VerificationPrompt).IsEqualTo("Run full release suite.");
+        await Assert.That(release.Categories!.ContainsKey(ProjectContextCategory.Delivery)).IsTrue();
+        await Assert.That(release.Categories![ProjectContextCategory.Delivery].Patterns.SequenceEqual(["docs/release/**",])).IsTrue();
+        await Assert.That(release.Categories[ProjectContextCategory.Delivery].Prompt).IsEqualTo("Tag signed releases only.");
+
+        var resolvedMain = loaded.ResolveForBranch("main", "main");
+        await Assert.That(resolvedMain.VerificationScript).IsEqualTo("build/verify.ps1");
+        await Assert.That(resolvedMain.Delivery.SequenceEqual(["docs/commits.md",])).IsTrue();
+
+        var resolvedRelease = loaded.ResolveForBranch("release", "main");
+        await Assert.That(resolvedRelease.VerificationScript).IsEqualTo("build/verify-release.ps1");
+        await Assert.That(resolvedRelease.VerificationPrompt).IsEqualTo("Run full release suite.");
+        await Assert.That(resolvedRelease.Product.SequenceEqual(["/README.md",])).IsTrue();
+        await Assert.That(resolvedRelease.Delivery.SequenceEqual(["docs/release/**",])).IsTrue();
+        await Assert.That(resolvedRelease.DeliveryPrompt).IsEqualTo("Tag signed releases only.");
+
+        var unsafeBranch = config with
+        {
+            BranchOverrides = new Dictionary<string, ProjectSetupBranchOverride>(StringComparer.Ordinal)
+            { { "release", new(OverrideVerification: true, VerificationScript: "../outside.ps1") }, },
+        };
+        await Assert.That(() => store.WriteAsync(fixture.Checkout, unsafeBranch, CancellationToken.None))
+            .Throws<ArgumentException>();
+    }
 }

@@ -72,6 +72,9 @@ public interface IWorkspaceService
     Task UpdateSettingsAsync(ProjectRegistration registration, CancellationToken cancellationToken);
 
     Task<ProjectSetupObservation> SaveProjectSetupAsync(RepositoryIdentity identity, ProjectSetupConfiguration configuration,
+        CancellationToken cancellationToken, string? branch = null);
+
+    Task<ProjectSetupObservation> InspectProjectSetupBranchAsync(RepositoryIdentity identity, string branch,
         CancellationToken cancellationToken);
 
     Task<ProjectSetupConfiguration> DetectProjectSetupAsync(RepositoryIdentity identity, CancellationToken cancellationToken);

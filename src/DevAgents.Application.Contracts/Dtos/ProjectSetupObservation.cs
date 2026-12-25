@@ -18,4 +18,6 @@ public sealed record ProjectSetupObservation(
     string? VerificationScriptBlobSha,
     IReadOnlyList<ProjectContextCategoryObservation> Categories,
     string ContextMapPreview,
-    string ContextDigest);
+    string ContextDigest,
+    string? DefaultBranch = null,
+    IReadOnlyList<string>? AvailableBranches = null);

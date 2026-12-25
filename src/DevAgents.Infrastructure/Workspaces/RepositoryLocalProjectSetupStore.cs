@@ -60,6 +60,38 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
 
         var document = JsonSerializer.Deserialize(bytes, ProjectSetupJsonContext.Default.ProjectSetupDocument)
             ?? throw new InvalidDataException("The repository .devagents/setup.json schema version is unsupported.");
+        Dictionary<string, ProjectSetupBranchOverride>? branchOverrides = null;
+        if (document.Branches is { Count: > 0, })
+        {
+            branchOverrides = new(StringComparer.Ordinal);
+            foreach (var (branchName, branchDoc) in document.Branches)
+            {
+                if (string.IsNullOrWhiteSpace(branchName) || branchDoc is null)
+                {
+                    continue;
+                }
+
+                var overrideVerification = branchDoc.Verification is not null;
+                var branchScript = NormalizeScriptPath(branchDoc.Verification?.Script);
+                var branchVerificationPrompt = ProjectContextMapBuilder.NormalizePrompt(branchDoc.Verification?.Prompt);
+                var categoryOverrides = ReadCategoryOverrides(branchDoc.Categories);
+                var entry = new ProjectSetupBranchOverride(
+                    overrideVerification,
+                    branchScript,
+                    branchVerificationPrompt,
+                    categoryOverrides.Count > 0 ? categoryOverrides : null);
+                if (!entry.IsEmpty)
+                {
+                    branchOverrides[branchName.Trim()] = entry;
+                }
+            }
+
+            if (branchOverrides.Count == 0)
+            {
+                branchOverrides = null;
+            }
+        }
+
         return new(
             NormalizeScriptPath(document.VerificationScript),
             document.Categories?.Product?.Patterns ?? [],
@@ -74,7 +106,8 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
             ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Architecture?.Prompt),
             ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Testing?.Prompt),
             ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Delivery?.Prompt),
-            ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Other?.Prompt));
+            ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Other?.Prompt),
+            branchOverrides);
     }
 
     /// <inheritdoc/>
@@ -92,6 +125,46 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
             throw new ArgumentException("Verification script must be a safe repository-relative path.", nameof(configuration));
         }
 
+        Dictionary<string, ProjectSetupBranchOverrideDocument>? branchesDoc = null;
+        if (configuration.BranchOverrides is { Count: > 0, })
+        {
+            branchesDoc = new(StringComparer.Ordinal);
+            foreach (var (branchName, branchOverride) in configuration.BranchOverrides)
+            {
+                if (string.IsNullOrWhiteSpace(branchName) || branchOverride?.IsEmpty != false)
+                {
+                    continue;
+                }
+
+                ProjectSetupVerificationOverrideDocument? verificationDoc = null;
+                if (branchOverride.OverrideVerification)
+                {
+                    var normalizedBranchScript = NormalizeScriptPath(branchOverride.VerificationScript);
+                    if (normalizedBranchScript is not null && !GitIgnoreMatcher.IsSafeRelativePath(normalizedBranchScript))
+                    {
+                        throw new ArgumentException(
+                            "Verification script must be a safe repository-relative path.",
+                            nameof(configuration));
+                    }
+
+                    verificationDoc = new(
+                        normalizedBranchScript,
+                        ProjectContextMapBuilder.NormalizePrompt(branchOverride.VerificationPrompt));
+                }
+
+                var categoriesDoc = BuildBranchCategoriesDocument(branchOverride.Categories);
+                if (verificationDoc is not null || categoriesDoc is not null)
+                {
+                    branchesDoc[branchName.Trim()] = new(verificationDoc, categoriesDoc);
+                }
+            }
+
+            if (branchesDoc.Count == 0)
+            {
+                branchesDoc = null;
+            }
+        }
+
         var document = new ProjectSetupDocument(
             CURRENT_SCHEMA_VERSION,
             normalizedScript,
@@ -102,12 +175,75 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
                 new(configuration.Testing, ProjectContextMapBuilder.NormalizePrompt(configuration.TestingPrompt)),
                 new(configuration.Delivery, ProjectContextMapBuilder.NormalizePrompt(configuration.DeliveryPrompt)),
                 new(configuration.Other, ProjectContextMapBuilder.NormalizePrompt(configuration.OtherPrompt))),
-            ProjectContextMapBuilder.NormalizePrompt(configuration.VerificationPrompt));
+            ProjectContextMapBuilder.NormalizePrompt(configuration.VerificationPrompt),
+            branchesDoc);
         await ProjectStoragePaths.WriteAtomicAsync(path,
             (stream, token) => JsonSerializer.SerializeAsync(stream, document, ProjectSetupJsonContext.Default.ProjectSetupDocument,
                 token),
             true,
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private static Dictionary<ProjectContextCategory, ProjectSetupCategoryOverride> ReadCategoryOverrides(
+        ProjectSetupCategoriesDocument? categories)
+    {
+        var result = new Dictionary<ProjectContextCategory, ProjectSetupCategoryOverride>();
+        if (categories is null)
+        {
+            return result;
+        }
+
+        AddCategoryOverride(result, ProjectContextCategory.Product, categories.Product);
+        AddCategoryOverride(result, ProjectContextCategory.Principles, categories.Principles);
+        AddCategoryOverride(result, ProjectContextCategory.Architecture, categories.Architecture);
+        AddCategoryOverride(result, ProjectContextCategory.Testing, categories.Testing);
+        AddCategoryOverride(result, ProjectContextCategory.Delivery, categories.Delivery);
+        AddCategoryOverride(result, ProjectContextCategory.Other, categories.Other);
+        return result;
+    }
+
+    private static void AddCategoryOverride(
+        Dictionary<ProjectContextCategory, ProjectSetupCategoryOverride> target,
+        ProjectContextCategory category,
+        ProjectSetupCategoryEntryDocument? entry)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        target[category] = new(
+            entry.Patterns ?? [],
+            ProjectContextMapBuilder.NormalizePrompt(entry.Prompt));
+    }
+
+    private static ProjectSetupCategoriesDocument? BuildBranchCategoriesDocument(
+        IReadOnlyDictionary<ProjectContextCategory, ProjectSetupCategoryOverride>? categories)
+    {
+        if (categories is null || categories.Count == 0)
+        {
+            return null;
+        }
+
+        static ProjectSetupCategoryEntryDocument? EntryFor(
+            IReadOnlyDictionary<ProjectContextCategory, ProjectSetupCategoryOverride> map,
+            ProjectContextCategory category)
+        {
+            return map.TryGetValue(category, out var value)
+                ? new(value.Patterns ?? [], ProjectContextMapBuilder.NormalizePrompt(value.Prompt))
+                : null;
+        }
+
+        var product = EntryFor(categories, ProjectContextCategory.Product);
+        var principles = EntryFor(categories, ProjectContextCategory.Principles);
+        var architecture = EntryFor(categories, ProjectContextCategory.Architecture);
+        var testing = EntryFor(categories, ProjectContextCategory.Testing);
+        var delivery = EntryFor(categories, ProjectContextCategory.Delivery);
+        var other = EntryFor(categories, ProjectContextCategory.Other);
+        return product is null && principles is null && architecture is null
+            && testing is null && delivery is null && other is null
+            ? null
+            : new(product, principles, architecture, testing, delivery, other);
     }
 
     private static string? NormalizeScriptPath(string? value)

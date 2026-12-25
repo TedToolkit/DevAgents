@@ -22,7 +22,8 @@ internal sealed partial class ProjectSetupView : UserControl
 
     private async void OpenDefaultBranch(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel { DefaultBranchUrl: { } url, })
+        if (DataContext is not WorkspaceBrowserViewModel model
+            || (model.SelectedSetupBranchUrl ?? model.DefaultBranchUrl) is not { } url)
         {
             return;
         }

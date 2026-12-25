@@ -5,12 +5,14 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Infrastructure.Workspaces;
 
 internal sealed record ProjectSetupCategoriesDocument(
-    ProjectSetupCategoryEntryDocument? Product,
-    ProjectSetupCategoryEntryDocument? Principles,
-    ProjectSetupCategoryEntryDocument? Architecture,
-    ProjectSetupCategoryEntryDocument? Testing,
-    ProjectSetupCategoryEntryDocument? Delivery,
-    ProjectSetupCategoryEntryDocument? Other);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Product,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Principles,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Architecture,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Testing,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Delivery,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Other);

@@ -8,6 +8,7 @@
 using System.Globalization;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 
@@ -17,16 +18,23 @@ internal sealed partial class ProjectSetupCategoryViewModel : ObservableObject
 {
     private readonly Action _onEdited;
 
+    private readonly Action _onCommitImmediate;
+
+    private IReadOnlyList<string> _inheritedPatterns = [];
+
+    private string? _inheritedPrompt;
+
     private bool _applying;
 
     public ProjectSetupCategoryViewModel(ProjectContextCategory category, string title, string description,
-        string placeholder, Action onEdited)
+        string placeholder, Action onEdited, Action onCommitImmediate)
     {
         Category = category;
         Title = title;
         Description = description;
         Placeholder = placeholder;
         _onEdited = onEdited;
+        _onCommitImmediate = onCommitImmediate;
     }
 
     public ProjectContextCategory Category { get; }
@@ -42,6 +50,22 @@ internal sealed partial class ProjectSetupCategoryViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string PromptText { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEdit))]
+    public partial bool CanInherit { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEdit))]
+    public partial bool IsInherited { get; set; } = true;
+
+    public bool CanEdit
+    {
+        get
+        {
+            return !CanInherit || !IsInherited;
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasMatches), nameof(MatchCountText), nameof(MatchSummary))]
@@ -105,12 +129,23 @@ internal sealed partial class ProjectSetupCategoryViewModel : ObservableObject
             : PromptText.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
     }
 
-    public void Apply(IReadOnlyList<string> patterns, string? prompt, IReadOnlyList<ProjectContextMatch> matches,
+    public void Apply(
+        IReadOnlyList<string> patterns,
+        string? prompt,
+        IReadOnlyList<string> inheritedPatterns,
+        string? inheritedPrompt,
+        bool canInherit,
+        bool isInherited,
+        IReadOnlyList<ProjectContextMatch> matches,
         IReadOnlyList<string> warnings)
     {
         _applying = true;
         try
         {
+            _inheritedPatterns = inheritedPatterns;
+            _inheritedPrompt = inheritedPrompt;
+            CanInherit = canInherit;
+            IsInherited = isInherited;
             PatternsText = string.Join(Environment.NewLine, patterns);
             PromptText = prompt?.Replace("\n", Environment.NewLine, StringComparison.Ordinal) ?? "";
             Matches = matches;
@@ -120,6 +155,32 @@ internal sealed partial class ProjectSetupCategoryViewModel : ObservableObject
         {
             _applying = false;
         }
+    }
+
+    [RelayCommand]
+    private void ToggleInheritance()
+    {
+        if (!CanInherit)
+        {
+            return;
+        }
+
+        _applying = true;
+        try
+        {
+            IsInherited = !IsInherited;
+            if (IsInherited)
+            {
+                PatternsText = string.Join(Environment.NewLine, _inheritedPatterns);
+                PromptText = _inheritedPrompt?.Replace("\n", Environment.NewLine, StringComparison.Ordinal) ?? "";
+            }
+        }
+        finally
+        {
+            _applying = false;
+        }
+
+        _onCommitImmediate();
     }
 
     partial void OnPatternsTextChanged(string value)

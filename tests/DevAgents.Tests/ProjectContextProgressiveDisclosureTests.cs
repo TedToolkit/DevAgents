@@ -265,6 +265,80 @@ internal sealed class ProjectContextProgressiveDisclosureTests
         await Assert.That(project.Setup.Configuration.Product.SequenceEqual(["/README.md",])).IsTrue();
     }
 
+    [Test]
+    public async Task NonDefaultBranchInheritsDefaultSetupAndAppliesIndependentOverridesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init", "-b", "main").ConfigureAwait(false);
+        await WriteRepoFileAsync(fixture.Checkout, "README.md", "# Main Product").ConfigureAwait(false);
+        await WriteRepoFileAsync(fixture.Checkout, "build/verify.ps1", "Write-Host main").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "add", ".").ConfigureAwait(false);
+        await CommitAsync(fixture.Checkout, "Main commit").ConfigureAwait(false);
+        var mainRev = (await GitAsync(fixture.Checkout, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
+
+        await GitAsync(fixture.Checkout, "checkout", "-b", "release").ConfigureAwait(false);
+        await WriteRepoFileAsync(fixture.Checkout, "README.md", "# Release Product").ConfigureAwait(false);
+        await WriteRepoFileAsync(fixture.Checkout, "docs/release.md", "# Release Notes").ConfigureAwait(false);
+        await WriteRepoFileAsync(fixture.Checkout, "build/verify-release.ps1", "Write-Host release").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "add", ".").ConfigureAwait(false);
+        await CommitAsync(fixture.Checkout, "Release commit").ConfigureAwait(false);
+        var releaseRev = (await GitAsync(fixture.Checkout, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
+
+        var config = new ProjectSetupConfiguration(
+            "build/verify.ps1",
+            ["/README.md",],
+            [],
+            [],
+            [],
+            [],
+            [],
+            VerificationPrompt: "Run default checks.",
+            BranchOverrides: new Dictionary<string, ProjectSetupBranchOverride>(StringComparer.Ordinal)
+            {
+                ["release"] = new(
+                    OverrideVerification: true,
+                    VerificationScript: "build/verify-release.ps1",
+                    VerificationPrompt: "Run release checks.",
+                    Categories: new Dictionary<ProjectContextCategory, ProjectSetupCategoryOverride>()
+                    { { ProjectContextCategory.Delivery, new(["docs/release.md",], "Verify release notes.") }, }),
+            });
+
+        var inspector = new GitCheckoutInspector();
+        var mainObs = await inspector.InspectProjectSetupAsync(
+            fixture.Checkout, "main", mainRev, config, CancellationToken.None, "main").ConfigureAwait(false);
+        var releaseObs = await inspector.InspectProjectSetupAsync(
+            fixture.Checkout, "release", releaseRev, config, CancellationToken.None, "main").ConfigureAwait(false);
+
+        await Assert.That(mainObs.AvailableBranches).IsNotNull();
+        await Assert.That(mainObs.AvailableBranches!.Contains("main")).IsTrue();
+        await Assert.That(mainObs.AvailableBranches.Contains("release")).IsTrue();
+        await Assert.That(mainObs.VerificationScriptPath).IsEqualTo("build/verify.ps1");
+        await Assert.That(mainObs.Categories.Single(item => item.Category == ProjectContextCategory.Product).Matches[0].Title)
+            .IsEqualTo("Main Product");
+
+        await Assert.That(releaseObs.VerificationScriptPath).IsEqualTo("build/verify-release.ps1");
+        await Assert.That(releaseObs.VerificationScriptPresent).IsTrue();
+        await Assert.That(releaseObs.Categories.Single(item => item.Category == ProjectContextCategory.Product).Matches[0].Title)
+            .IsEqualTo("Release Product");
+        await Assert.That(releaseObs.Categories.Single(item => item.Category == ProjectContextCategory.Delivery).Matches[0].Path)
+            .IsEqualTo("docs/release.md");
+        await Assert.That(releaseObs.ContextMapPreview).Contains("> Run release checks.");
+        await Assert.That(releaseObs.ContextMapPreview).Contains("> Verify release notes.");
+
+        var updatedReleaseConfig = config with
+        {
+            BranchOverrides = new Dictionary<string, ProjectSetupBranchOverride>(StringComparer.Ordinal)
+            { { "release", config.BranchOverrides!["release"] with { VerificationPrompt = "Updated release checks.", } }, },
+        };
+        var mainObsAfter = await inspector.InspectProjectSetupAsync(
+            fixture.Checkout, "main", mainRev, updatedReleaseConfig, CancellationToken.None, "main").ConfigureAwait(false);
+        var releaseObsAfter = await inspector.InspectProjectSetupAsync(
+            fixture.Checkout, "release", releaseRev, updatedReleaseConfig, CancellationToken.None, "main").ConfigureAwait(false);
+
+        await Assert.That(mainObsAfter.ContextDigest).IsEqualTo(mainObs.ContextDigest);
+        await Assert.That(releaseObsAfter.ContextDigest).IsNotEqualTo(releaseObs.ContextDigest);
+    }
+
     private static async Task WriteRepoFileAsync(string root, string relative, string content)
     {
         var path = Path.Combine(root, relative);
