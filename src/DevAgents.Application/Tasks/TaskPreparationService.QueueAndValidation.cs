@@ -11,6 +11,7 @@ using System.Text.Json.Schema;
 using DevAgents.Agents;
 using DevAgents.Agents.Evaluators;
 using DevAgents.Agents.Validation;
+using DevAgents.Application.Activity;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Workspaces;
 
@@ -114,6 +115,8 @@ public sealed partial class TaskPreparationService
         }
 
         PreparationQueueChanged?.Invoke(this, new(snapshot));
+        _ = PublishPreparationCanceledAsync(target.Root, target.ProjectStateId, target.Project, target.ProjectName,
+            target.Sources.Count, CancellationToken.None);
         return true;
     }
 
@@ -168,6 +171,8 @@ public sealed partial class TaskPreparationService
             var layer1Result = new TaskValidationResult(false, summary, combinedIssues, UsedAiReview: false);
             await RecordValidationAttemptAsync(claim, task, layer1Result, time.GetUtcNow(), null, cancellationToken)
                 .ConfigureAwait(false);
+            await PublishTaskValidationActivityAsync(location.ProjectStateId, project, task, layer1Result, cancellationToken)
+                .ConfigureAwait(false);
             return layer1Result;
         }
 
@@ -185,6 +190,10 @@ public sealed partial class TaskPreparationService
             var cached = new TaskValidationResult(true, "Reused validated Prepare completeness proof.", [],
                 UsedAiReview: false, ReusedCachedProof: true);
             await RecordValidationAttemptAsync(claim, task, cached, time.GetUtcNow(), null, cancellationToken).ConfigureAwait(false);
+            await ResolveTaskPreparationAttentionAsync(location.ProjectStateId, claim.Data.Preparations, task.Id, cancellationToken)
+                .ConfigureAwait(false);
+            await PublishTaskValidationActivityAsync(location.ProjectStateId, project, task, cached, cancellationToken)
+                .ConfigureAwait(false);
             return cached;
         }
 
@@ -207,7 +216,57 @@ public sealed partial class TaskPreparationService
             ?? Array.Empty<TaskConfirmationItem>();
         var validation = new TaskValidationResult(parsed.IsComplete && issues.Length == 0, parsed.Summary, issues, UsedAiReview: true);
         await RecordValidationAttemptAsync(claim, task, validation, started, result, cancellationToken).ConfigureAwait(false);
+        if (validation.IsComplete)
+        {
+            await ResolveTaskPreparationAttentionAsync(location.ProjectStateId, claim.Data.Preparations, task.Id, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        await PublishTaskValidationActivityAsync(location.ProjectStateId, project, task, validation, cancellationToken)
+            .ConfigureAwait(false);
         return validation;
+    }
+
+    private async Task PublishTaskValidationActivityAsync(Guid projectStateId, RepositoryIdentity project, PreparedTask task,
+        TaskValidationResult validation, CancellationToken cancellationToken)
+    {
+        if (activity is null)
+        {
+            return;
+        }
+
+        var key = $"task-validation:{projectStateId}:{task.Id}";
+        var target = AgentActivityPublisher.CreateTarget(
+            workspace.State,
+            project,
+            projectStateId,
+            ProjectObjectKind.Task,
+            task.Id);
+        if (validation.IsComplete)
+        {
+            await AgentActivityPublisher.TryPublishAsync(
+                activity,
+                AgentActivityRole.Planner,
+                AgentActivityEventKind.TaskValidationPassed,
+                AgentActivityAttention.Informational,
+                target,
+                time,
+                subjectTitle: task.Current.Title,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await AgentActivityPublisher.TryPublishAsync(
+            activity,
+            AgentActivityRole.Planner,
+            AgentActivityEventKind.TaskValidationNeedsConfirmation,
+            AgentActivityAttention.ActionRequired,
+            target,
+            time,
+            replacementKey: key,
+            subjectTitle: task.Current.Title,
+            count: validation.Issues.Count,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     private ResolvedOutputLanguage ResolveProjectOutputLanguage(RepositoryIdentity project)
@@ -527,6 +586,12 @@ public sealed partial class TaskPreparationService
                     if (logger is not null)
                     {
                         LogPrepareBackgroundEnded(logger, exception, next.RequestId, next.ProjectName, status, exception.Message);
+                    }
+
+                    if (exception is OperationCanceledException)
+                    {
+                        await PublishPreparationCanceledAsync(next.Root, next.ProjectStateId, next.Project, next.ProjectName,
+                            next.Sources.Count, CancellationToken.None).ConfigureAwait(false);
                     }
                 }
                 finally

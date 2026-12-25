@@ -645,6 +645,7 @@ internal sealed partial class WorkspaceViewModel
 
         list.Insert(0, card);
         PublishActiveChatFieldSuggestions();
+        RefreshActiveAgentWork();
 
         try
         {
@@ -663,6 +664,7 @@ internal sealed partial class WorkspaceViewModel
         finally
         {
             card.IsLoading = false;
+            RefreshActiveAgentWork();
         }
     }
 
@@ -878,6 +880,8 @@ internal sealed partial class WorkspaceViewModel
         var proposal = _revisionTarget;
         var text = Prompt;
         IsSendingChat = true;
+        RefreshActiveAgentWork();
+        RebuildActiveChatSessionItems();
         bool completed;
         try
         {
@@ -887,6 +891,8 @@ internal sealed partial class WorkspaceViewModel
         finally
         {
             IsSendingChat = false;
+            RefreshActiveAgentWork();
+            _ = RefreshActiveChatSessionsAsync(CancellationToken.None);
         }
 
         if (!completed || ChatScope != scope)

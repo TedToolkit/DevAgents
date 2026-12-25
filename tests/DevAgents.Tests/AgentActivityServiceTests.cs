@@ -94,7 +94,7 @@ internal sealed class AgentActivityServiceTests
     }
 
     [Test]
-    public async Task ClearCompletedPreservesActionRequiredAndBoundedTrimRetainsActionRequiredAsync()
+    public async Task ClearCompletedRemovesAllMessagesAndBoundedTrimRetainsActionRequiredAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"devagents-activity-bound-{Guid.NewGuid():N}");
         var path = Path.Combine(root, "activity.json");
@@ -134,12 +134,23 @@ internal sealed class AgentActivityServiceTests
             await Assert.That(service.State.Messages.Count).IsEqualTo(AgentActivityService.MAX_STORED_MESSAGES);
             await Assert.That(service.State.Messages.Any(item => item.Id == urgent.Id)).IsTrue();
 
-            await service.ClearCompletedAsync(CancellationToken.None).ConfigureAwait(false);
-            await Assert.That(service.State.Messages.Count).IsEqualTo(1);
-            await Assert.That(service.State.Messages[0].Id).IsEqualTo(urgent.Id);
-
             await service.ReconcileActiveAttentionAsync("prep:", [], CancellationToken.None).ConfigureAwait(false);
-            await Assert.That(service.State.Messages[0].Attention).IsEqualTo(AgentActivityAttention.Resolved);
+            await Assert.That(service.State.Messages.Single(item => item.Id == urgent.Id).Attention)
+                .IsEqualTo(AgentActivityAttention.Resolved);
+
+            await service.PublishAsync(
+                new AgentActivityMessage(
+                    Guid.NewGuid(),
+                    default,
+                    AgentActivityRole.Planner,
+                    AgentActivityEventKind.TaskPreparationNeedsConfirmation,
+                    AgentActivityAttention.ActionRequired,
+                    target,
+                    ReplacementKey: "prep:confirm",
+                    Count: 1),
+                CancellationToken.None).ConfigureAwait(false);
+            await service.ClearCompletedAsync(CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(service.State.Messages.Count).IsEqualTo(0);
         }
         finally
         {

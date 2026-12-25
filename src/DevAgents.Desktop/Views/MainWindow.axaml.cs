@@ -510,6 +510,40 @@ internal sealed partial class MainWindow : SukiWindow
         viewModel.OpenActivityPopup();
     }
 
+    private void AgentSessionsFlyoutOpening(object? sender, EventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.OpenAgentSessionsPopup();
+    }
+
+    private async void ActiveChatSessionClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ActiveChatSessionItem item, }
+            || DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        StatusBarAgentSessionsButton.Flyout?.Hide();
+        await viewModel.OpenActiveChatSessionCommand.ExecuteAsync(item).ConfigureAwait(true);
+    }
+
+    private async void ActiveAgentWorkClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ActiveAgentWorkItem item, }
+            || DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        StatusBarAgentSessionsButton.Flyout?.Hide();
+        await viewModel.OpenActiveAgentWorkCommand.ExecuteAsync(item).ConfigureAwait(true);
+    }
+
     private void ActivityFlyoutClosed(object? sender, EventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel)

@@ -139,7 +139,21 @@
     "RuntimeUnavailable": "此 AI 运行时尚不可用。",
     "UsageTitle": "用量",
     "NoConnectedRuntimes": "尚未连接 AI 运行时。",
-    "AgentActivity": "Agent 动态"
+    "AgentActivity": "Agent 动态",
+    "WorkSuggesting": "生成建议中",
+    "RunningWorkTitle": "运行中与排队",
+    "AgentSessionsTooltipSummary": "{{running}} 项运行中 · {{chats}} 个活跃聊天",
+    "WorkReplying": "回复中",
+    "AgentSessionsTitle": "AI 会话与运行态",
+    "ChatReplied": "已回复",
+    "NoActiveSessions": "当前没有运行中的 AI 作业或活跃聊天。",
+    "AgentSessions": "AI 会话与运行态",
+    "AgentSessionsTooltipIdle": "AI 会话与运行态 — 空闲",
+    "ChatPendingApproval": "待确认",
+    "ActiveChatsTitle": "活跃聊天",
+    "WorkRunning": "运行中",
+    "WorkQueued": "排队中",
+    "WorkValidating": "校验中"
   },
   "Settings": {
     "Title": "应用设置",
@@ -796,7 +810,7 @@
     "EmptyTicker": "暂无 Agent 动态",
     "EmptyFiltered": "没有匹配的 Agent 消息。",
     "SearchPlaceholder": "按项目、#/&/! 编号或内容筛选",
-    "ClearUpdates": "清空汇报",
+    "ClearUpdates": "清空全部消息",
     "TooltipIdle": "Agent 群播报 — 点击查看全部动态",
     "RoleSystem": "系统",
     "RoleCoordinator": "协调器",
@@ -846,6 +860,12 @@
     "TooltipSentence": "{{role}}在 {{project}} {{summary}}（{{time}}）。",
     "TimeJustNow": "刚刚",
     "TimeSecondsAgo": "{{count}}秒前",
-    "TimeMinutesAgo": "{{count}}分钟前"
+    "TimeMinutesAgo": "{{count}}分钟前",
+    "ActionNeedsConfirmation": "待确认",
+    "EventTaskPreparationCanceled": "已取消 {{count}} 个 Issue 的 Task 准备",
+    "EventTaskValidationNeedsConfirmation": "校验 \"{{title}}\" 时发现 {{count}} 项待确认",
+    "EventTaskPreparationNeedsConfirmation": "已准备 {{count}} 个待确认的 Task",
+    "EventTaskValidationPassed": "已通过 Task \"{{title}}\" 校验",
+    "ActionValidated": "已校验"
   }
 }

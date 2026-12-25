@@ -139,7 +139,21 @@
     "RuntimeUnavailable": "この AI ランタイムはまだ利用できません。",
     "UsageTitle": "使用状況",
     "NoConnectedRuntimes": "AI ランタイムが接続されていません。",
-    "AgentActivity": "エージェント活動"
+    "AgentActivity": "エージェント活動",
+    "WorkSuggesting": "提案作成中",
+    "RunningWorkTitle": "実行中・待機中",
+    "AgentSessionsTooltipSummary": "{{running}} 件実行中 · {{chats}} 件のチャット",
+    "WorkReplying": "返信中",
+    "AgentSessionsTitle": "AI セッションと稼働状況",
+    "ChatReplied": "返信済み",
+    "NoActiveSessions": "実行中の AI 作業やアクティブなチャットはありません。",
+    "AgentSessions": "AI セッションと稼働状況",
+    "AgentSessionsTooltipIdle": "AI セッションと稼働状況 — アイドル",
+    "ChatPendingApproval": "承認待ち",
+    "ActiveChatsTitle": "アクティブなチャット",
+    "WorkRunning": "実行中",
+    "WorkQueued": "待機中",
+    "WorkValidating": "検証中"
   },
   "Settings": {
     "Title": "アプリケーション設定",
@@ -511,7 +525,7 @@
     "ScriptNotConfigured": "Not configured",
     "RepositoryContext": "Repository context",
     "GitIgnoreSyntaxHelpTitle": ".gitignore rule syntax",
-    "GitIgnoreSyntaxHelpMarkdown": "**`.gitignore` rule syntax**\n\nOne pattern per line, evaluated against the target branch\u0027s committed tree. Empty categories never block workflows.\n\n- `README.md` — matches anywhere in the repository\n- `/README.md` — matches only at the repository root\n- `docs/adr/**` — matches all files recursively under a directory\n- `*.md` — matches within a single directory segment\n- `!docs/adr/archive/**` — excludes previously matched paths\n- `# comment` — lines starting with `#` are ignored",
+    "GitIgnoreSyntaxHelpMarkdown": "**`.gitignore` rule syntax**\n\nOne pattern per line, evaluated against the target branch's committed tree. Empty categories never block workflows.\n\n- `README.md` — matches anywhere in the repository\n- `/README.md` — matches only at the repository root\n- `docs/adr/**` — matches all files recursively under a directory\n- `*.md` — matches within a single directory segment\n- `!docs/adr/archive/**` — excludes previously matched paths\n- `# comment` — lines starting with `#` are ignored",
     "ContextMapPreview": "Agent Context Map",
     "ContextMapPreviewDescription": "Compact context index injected into Agent prompts for the default branch.",
     "ContextMapEmpty": "Context Map preview will appear after inspecting the target revision.",
@@ -796,7 +810,7 @@
     "EmptyTicker": "No agent activity yet",
     "EmptyFiltered": "No matching agent messages.",
     "SearchPlaceholder": "Filter by project, #/&/!, or text",
-    "ClearUpdates": "Clear updates",
+    "ClearUpdates": "すべてのメッセージを消去",
     "TooltipIdle": "Agent activity feed — click to inspect broadcasts",
     "RoleSystem": "System",
     "RoleCoordinator": "Coordinator",
@@ -846,6 +860,12 @@
     "TooltipSentence": "{{role}}が {{project}} で {{summary}}（{{time}}）。",
     "TimeJustNow": "たった今",
     "TimeSecondsAgo": "{{count}}秒前",
-    "TimeMinutesAgo": "{{count}}分前"
+    "TimeMinutesAgo": "{{count}}分前",
+    "ActionNeedsConfirmation": "要確認",
+    "EventTaskPreparationCanceled": "{{count}} 件の Issue の Task 準備をキャンセルしました",
+    "EventTaskValidationNeedsConfirmation": "\"{{title}}\" の検証で {{count}} 件の確認事項が見つかりました",
+    "EventTaskPreparationNeedsConfirmation": "確認が必要な {{count}} 件の Task を準備しました",
+    "EventTaskValidationPassed": "Task \"{{title}}\" の検証に合格しました",
+    "ActionValidated": "検証済み"
   }
 }

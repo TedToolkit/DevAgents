@@ -22,6 +22,13 @@ internal sealed class DesktopChatFixture : IChatService
 
     public IReadOnlyList<ChatMessage> Messages { get; set; } = [];
 
+    public IReadOnlyList<ActiveChatSessionSummary> ActiveSessions { get; set; } = [];
+
+    public Task<IReadOnlyList<ActiveChatSessionSummary>> ListActiveSessionsAsync(CancellationToken cancellationToken)
+    {
+        return Task.FromResult(ActiveSessions);
+    }
+
     public ChatContext? SentContext { get; private set; }
 
     public ChatIntent? SentIntent { get; private set; }

@@ -575,38 +575,152 @@
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
-                <Button x:Name="StatusBarPreparingButton" HorizontalAlignment="Left"
+                <Button x:Name="StatusBarAgentSessionsButton" HorizontalAlignment="Left"
                         Classes="breadcrumb usageIndicator"
-                        IsVisible="{Binding ShowPreparingStatusIndicator}" VerticalAlignment="Center">
+                        ToolTip.Tip="{Binding AgentSessionsTooltip}"
+                        AutomationProperties.Name="{DynamicResource Loc.StatusBar.AgentSessions}"
+                        VerticalAlignment="Center">
                     <Grid Height="24">
                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <suki:CircleProgressBar Width="12" Height="12" StrokeWidth="2" IsIndeterminate="True" />
-                            <TextBlock Text="{Binding PreparationQueueSummaryText}" FontSize="12" VerticalAlignment="Center" />
+                            <suki:CircleProgressBar Width="12" Height="12" StrokeWidth="2" IsIndeterminate="True"
+                                                    IsVisible="{Binding HasActiveAgentWork}" />
+                            <icons:MaterialIcon Kind="ChatProcessingOutline" Width="15" Height="15"
+                                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                                VerticalAlignment="Center"
+                                                IsVisible="{Binding !HasActiveAgentWork}" />
+                            <TextBlock Text="{Binding AgentSessionsBadgeText}" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center"
+                                       IsVisible="{Binding HasAgentSessionsBadgeText}" />
+                            <Border Width="6" Height="6" CornerRadius="3"
+                                    Background="{DynamicResource StatusWarningBrush}"
+                                    VerticalAlignment="Center"
+                                    IsVisible="{Binding HasPendingChatAttention}" />
                         </StackPanel>
                     </Grid>
                     <Button.Flyout>
-                        <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
-                            <StackPanel Width="310" Spacing="10">
-                                <TextBlock Text="{DynamicResource Loc.Tasks.PreparingQueueTitle}" FontSize="13"
-                                           Foreground="{DynamicResource TextMutedBrush}" />
-                                <Border Classes="statusPopupCard">
-                                    <ItemsControl ItemsSource="{Binding Browser.PreparationQueue.Items}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="dto:PreparationQueueItem">
-                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,3">
-                                                    <TextBlock Text="{Binding ProjectName}" FontSize="12.5" FontWeight="SemiBold"
-                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding Sources.Count, StringFormat='{}{0} Issues'}"
-                                                               Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
-                                                    <Button Grid.Column="2" Classes="breadcrumb danger" Padding="5,1" FontSize="11.5"
-                                                            Content="{DynamicResource Loc.Tasks.CancelQueuedPreparation}"
-                                                            Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).Browser.CancelQueuedPreparationCommand}"
-                                                            CommandParameter="{Binding RequestId}" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                        <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" Opening="AgentSessionsFlyoutOpening">
+                            <StackPanel Width="340" Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBlock Text="{DynamicResource Loc.StatusBar.AgentSessionsTitle}" FontSize="13"
+                                               Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Classes="breadcrumb"
+                                            Command="{Binding RefreshAgentSessionsCommand}"
+                                            ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
+                                            AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}"
+                                            Padding="4">
+                                        <icons:MaterialIcon Kind="Refresh" Width="15" Height="15" />
+                                    </Button>
+                                </Grid>
+                                <Border Classes="statusPopupCard" IsVisible="{Binding HasActiveAgentWork}">
+                                    <StackPanel Spacing="6">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock Text="{DynamicResource Loc.StatusBar.RunningWorkTitle}"
+                                                       FontSize="13.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextHeadingBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <Border Grid.Column="1" Classes="usageStatusPill compact">
+                                                <TextBlock Text="{Binding ActiveWorkCount}" FontSize="11" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </Border>
+                                        </Grid>
+                                        <Separator />
+                                        <ItemsControl ItemsSource="{Binding ActiveAgentWorkItems}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:ActiveAgentWorkItem">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,3">
+                                                        <suki:CircleProgressBar Width="13" Height="13" StrokeWidth="2"
+                                                                                IsIndeterminate="True"
+                                                                                IsVisible="{Binding IsRunning}"
+                                                                                VerticalAlignment="Center" />
+                                                        <icons:MaterialIcon Kind="{Binding Icon}" Width="14" Height="14"
+                                                                            Foreground="{DynamicResource TextMutedBrush}"
+                                                                            IsVisible="{Binding !IsRunning}"
+                                                                            VerticalAlignment="Center" />
+                                                        <Button Grid.Column="1" Classes="statusSummaryItem" Padding="2,2"
+                                                                IsEnabled="{Binding CanNavigate}"
+                                                                Click="ActiveAgentWorkClicked">
+                                                            <StackPanel Spacing="1">
+                                                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="11"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           IsVisible="{Binding HasSubtitle}" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <Panel Grid.Column="2" VerticalAlignment="Center">
+                                                            <Button Classes="breadcrumb danger" Padding="5,1" FontSize="11.5"
+                                                                    IsVisible="{Binding CanCancel}"
+                                                                    Content="{DynamicResource Loc.Tasks.CancelQueuedPreparation}"
+                                                                    Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).Browser.CancelQueuedPreparationCommand}"
+                                                                    CommandParameter="{Binding PreparationRequestId}" />
+                                                            <TextBlock Text="{Binding StatusLabel}" Classes="muted" FontSize="11.5"
+                                                                       IsVisible="{Binding !CanCancel}" />
+                                                        </Panel>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
                                 </Border>
+                                <Border Classes="statusPopupCard" IsVisible="{Binding HasActiveChatSessions}">
+                                    <StackPanel Spacing="6">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock Text="{DynamicResource Loc.StatusBar.ActiveChatsTitle}"
+                                                       FontSize="13.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextHeadingBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <Border Grid.Column="1" Classes="usageStatusPill compact">
+                                                <TextBlock Text="{Binding ActiveChatSessionCount}" FontSize="11" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </Border>
+                                        </Grid>
+                                        <Separator />
+                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding ActiveChatSessions}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:ActiveChatSessionItem">
+                                                        <Button Classes="statusSummaryItem" Click="ActiveChatSessionClicked">
+                                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                                <icons:MaterialIcon Kind="{Binding Icon}" Width="15" Height="15"
+                                                                                    Foreground="{DynamicResource AccentTextBrush}"
+                                                                                    VerticalAlignment="Top" Margin="0,2,0,0" />
+                                                                <StackPanel Grid.Column="1" Spacing="2">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                        <TextBlock Text="{Binding ScopeTitle}" FontSize="12.5" FontWeight="SemiBold"
+                                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock Text="{Binding ProjectLabel}" Classes="muted" FontSize="11.5"
+                                                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding PreviewText}" Classes="muted" FontSize="11.5"
+                                                                               TextTrimming="CharacterEllipsis"
+                                                                               IsVisible="{Binding HasPreview}" />
+                                                                </StackPanel>
+                                                                <StackPanel Grid.Column="2" Spacing="1" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                                                    <TextBlock Text="{Binding TimestampLabel}" Classes="muted" FontSize="10.5"
+                                                                               HorizontalAlignment="Right" />
+                                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource StatusWarningBrush}"
+                                                                               IsVisible="{Binding HasPendingDecision}"
+                                                                               HorizontalAlignment="Right" />
+                                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="10.5"
+                                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                                               IsVisible="{Binding !HasPendingDecision}"
+                                                                               HorizontalAlignment="Right" />
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="{DynamicResource Loc.StatusBar.NoActiveSessions}"
+                                           IsVisible="{Binding !HasAnySessionPopupContent}"
+                                           Classes="muted" TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,8" />
                             </StackPanel>
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>

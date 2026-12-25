@@ -79,8 +79,22 @@ internal sealed class DesktopAgentActivityTests
                         SubjectTitle: "Implement slice 1"),
                     CancellationToken.None).ConfigureAwait(true);
 
+                var chatFixture = new DesktopChatFixture()
+                {
+                    ActiveSessions =
+                    [
+                        new ActiveChatSessionSummary(
+                            new ChatContext(target.ProjectStateId, project, TaskId: 5),
+                            "TedToolkit/Geometry",
+                            clock.GetUtcNow(),
+                            "Owner",
+                            "Reviewing task scope",
+                            2,
+                            1),
+                    ],
+                };
                 var model = new WorkspaceViewModel(
-                    new DesktopChatFixture(),
+                    chatFixture,
                     runtime,
                     new EngineeringToolsService(new StubPassenger()),
                     workspace.Service,
@@ -93,10 +107,12 @@ internal sealed class DesktopAgentActivityTests
                 try
                 {
                     var activityButton = window.FindControl<Button>("AgentActivityButton")!;
+                    var sessionsButton = window.FindControl<Button>("StatusBarAgentSessionsButton")!;
                     var tickerText = window.FindControl<TextBlock>("AgentActivityTickerText")!;
                     var tickerTime = window.FindControl<TextBlock>("AgentActivityTickerTime")!;
 
                     await Assert.That(activityButton.IsVisible).IsTrue();
+                    await Assert.That(sessionsButton.IsVisible).IsTrue();
                     await Assert.That(tickerTime.IsVisible).IsTrue();
                     await Assert.That(window.FindControl<Border>("AgentActivityActionBadge")).IsNull();
                     await Assert.That(tickerText.Text).IsEqualTo("Implement slice 1");
@@ -105,6 +121,12 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.ActivityStatusTooltip).Contains("Implement slice 1");
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(2);
                     await Assert.That(model.FilteredActivityMessages[0].TooltipText).Contains("Geometry");
+
+                    model.OpenAgentSessionsPopup();
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.ActiveChatSessions.Count).IsEqualTo(1);
+                    await Assert.That(model.ActiveChatSessions[0].ScopeTitle).IsEqualTo("&5");
+                    await Assert.That(model.HasPendingChatAttention).IsTrue();
 
                     model.ActivitySearchQuery = "Approve";
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(1);
@@ -154,6 +176,11 @@ internal sealed class DesktopAgentActivityTests
                         CancellationToken.None).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.FilteredActivityMessages[1].TooltipText).Contains("实现者在 Geometry");
+
+                    await model.ClearCompletedActivityCommand.ExecuteAsync(null).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(0);
+                    await Assert.That(model.CurrentActivityTicker).IsNull();
 
                     await model.StopAsync().ConfigureAwait(true);
                 }

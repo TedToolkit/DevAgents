@@ -139,7 +139,21 @@
     "RuntimeUnavailable": "This AI runtime is not available yet.",
     "UsageTitle": "Usage",
     "NoConnectedRuntimes": "No AI runtimes connected.",
-    "AgentActivity": "Agent activity"
+    "AgentActivity": "Agent activity",
+    "WorkSuggesting": "Suggesting",
+    "RunningWorkTitle": "Running & queued",
+    "AgentSessionsTooltipSummary": "{{running}} running · {{chats}} active chat(s)",
+    "WorkReplying": "Replying",
+    "AgentSessionsTitle": "AI sessions & active work",
+    "ChatReplied": "Replied",
+    "NoActiveSessions": "No active AI work or chat sessions.",
+    "AgentSessions": "AI sessions and active work",
+    "AgentSessionsTooltipIdle": "AI sessions & active work — idle",
+    "ChatPendingApproval": "Pending",
+    "ActiveChatsTitle": "Active chats",
+    "WorkRunning": "Running",
+    "WorkQueued": "Queued",
+    "WorkValidating": "Validating"
   },
   "Settings": {
     "Title": "Application settings",
@@ -511,7 +525,7 @@
     "ScriptNotConfigured": "Not configured",
     "RepositoryContext": "Repository context",
     "GitIgnoreSyntaxHelpTitle": ".gitignore rule syntax",
-    "GitIgnoreSyntaxHelpMarkdown": "**`.gitignore` rule syntax**\n\nOne pattern per line, evaluated against the target branch\u0027s committed tree. Empty categories never block workflows.\n\n- `README.md` — matches anywhere in the repository\n- `/README.md` — matches only at the repository root\n- `docs/adr/**` — matches all files recursively under a directory\n- `*.md` — matches within a single directory segment\n- `!docs/adr/archive/**` — excludes previously matched paths\n- `# comment` — lines starting with `#` are ignored",
+    "GitIgnoreSyntaxHelpMarkdown": "**`.gitignore` rule syntax**\n\nOne pattern per line, evaluated against the target branch's committed tree. Empty categories never block workflows.\n\n- `README.md` — matches anywhere in the repository\n- `/README.md` — matches only at the repository root\n- `docs/adr/**` — matches all files recursively under a directory\n- `*.md` — matches within a single directory segment\n- `!docs/adr/archive/**` — excludes previously matched paths\n- `# comment` — lines starting with `#` are ignored",
     "ContextMapPreview": "Agent Context Map",
     "ContextMapPreviewDescription": "Compact context index injected into Agent prompts for the default branch.",
     "ContextMapEmpty": "Context Map preview will appear after inspecting the target revision.",
@@ -796,7 +810,7 @@
     "EmptyTicker": "No agent activity yet",
     "EmptyFiltered": "No matching agent messages.",
     "SearchPlaceholder": "Filter by project, #/&/!, or text",
-    "ClearUpdates": "Clear updates",
+    "ClearUpdates": "Clear all messages",
     "TooltipIdle": "Agent activity feed — click to inspect broadcasts",
     "RoleSystem": "System",
     "RoleCoordinator": "Coordinator",
@@ -846,6 +860,12 @@
     "TooltipSentence": "{{role}} {{summary}} in {{project}} at {{time}}.",
     "TimeJustNow": "just now",
     "TimeSecondsAgo": "{{count}}s ago",
-    "TimeMinutesAgo": "{{count}}m ago"
+    "TimeMinutesAgo": "{{count}}m ago",
+    "ActionNeedsConfirmation": "Confirm",
+    "EventTaskPreparationCanceled": "canceled Task preparation for {{count}} Issue(s)",
+    "EventTaskValidationNeedsConfirmation": "found {{count}} issue(s) validating \"{{title}}\"",
+    "EventTaskPreparationNeedsConfirmation": "prepared {{count}} Task(s) needing confirmation",
+    "EventTaskValidationPassed": "validated Task \"{{title}}\"",
+    "ActionValidated": "Validated"
   }
 }

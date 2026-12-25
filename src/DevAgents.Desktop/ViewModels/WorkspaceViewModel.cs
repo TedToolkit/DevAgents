@@ -117,6 +117,19 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 OnPropertyChanged(nameof(PreparationQueueSummaryText));
             }
 
+            if (args.PropertyName is nameof(Browser.PreparationQueue)
+                or nameof(Browser.IsValidatingTask)
+                or nameof(Browser.IsSuggestingFieldFix))
+            {
+                RefreshActiveAgentWork();
+            }
+
+            if (args.PropertyName is nameof(Browser.RootDirectory) or nameof(Browser.IsOpen))
+            {
+                RefreshActiveAgentWork();
+                _ = RefreshActiveChatSessionsAsync();
+            }
+
             if (args.PropertyName == nameof(Browser.IsViewingWorkspace))
             {
                 OnPropertyChanged(nameof(ShowWorkspaceChat));
@@ -532,6 +545,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         RefreshUpdateLocalization();
         RefreshDesktopPreferenceLocalization();
         RefreshActivityLocalization();
+        RefreshSessionsLocalization();
         OnPropertyChanged(nameof(HeaderBreadcrumbs));
     }
 

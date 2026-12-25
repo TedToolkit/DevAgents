@@ -346,12 +346,12 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 LogPrepareFailed(logger, exception, project.ToString(), exception.Message);
             }
 
-            return
-            [
-                await EmitFallbackDraftTasksFromWorkspaceAsync(
-                    claim, location, project, selection, queue, granularity, exception.Message, CancellationToken.None)
-                    .ConfigureAwait(false),
-            ];
+            var fallback = await EmitFallbackDraftTasksFromWorkspaceAsync(
+                claim, location, project, selection, queue, granularity, exception.Message, CancellationToken.None)
+                .ConfigureAwait(false);
+            await PublishPreparationActivityAsync(location.ProjectStateId, project, fallback, claim.Data.Tasks, CancellationToken.None)
+                .ConfigureAwait(false);
+            return [fallback,];
         }
 
         if (contexts.Any(context => (context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location))
@@ -370,7 +370,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var prepared = await PrepareClaimedAsync(claim, context, queue, null, cancellationToken, granularity, emitDraftTaskOnFailure)
                 .ConfigureAwait(false);
             results.Add(prepared);
-            await PublishPreparationActivityAsync(location.ProjectStateId, project, prepared, cancellationToken)
+            await PublishPreparationActivityAsync(location.ProjectStateId, project, prepared, claim.Data.Tasks, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -858,6 +858,12 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             : claim.Data with { Tasks = claim.Data.Tasks.Select(item => item.Id == id ? AddControlEvent(task, action) : item).ToArray(), };
         await claim.CommitAsync(nextData, cancellationToken).ConfigureAwait(false);
         var updated = nextData.Tasks.Single(item => item.Id == id);
+        if (action == TaskControlAction.Cancel)
+        {
+            await ResolveTaskPreparationAttentionAsync(location.ProjectStateId, nextData.Preparations, id, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         await PublishTaskControlActivityAsync(location.ProjectStateId, project, updated, action, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -906,6 +912,12 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 };
             await claim.CommitAsync(nextData, cancellationToken).ConfigureAwait(false);
             var updated = nextData.Tasks.Single(item => item.Id == id);
+            if (action == TaskControlAction.Cancel)
+            {
+                await ResolveTaskPreparationAttentionAsync(projectStateId, nextData.Preparations, id, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             await PublishTaskControlActivityAsync(projectStateId, project, updated, action, cancellationToken)
                 .ConfigureAwait(false);
             return;
@@ -1551,6 +1563,23 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
         await activity.ReconcileActiveAttentionAsync($"restart-recovery:{location.ProjectStateId}:", activeRecoveryKeys,
             cancellationToken).ConfigureAwait(false);
+        var activePrepKeys = data.Preparations
+            .Where(prep => prep.Status is PreparationStatus.NeedsInput or PreparationStatus.Failed
+                || prep.TaskIds.Any(id => data.Tasks.FirstOrDefault(t => t.Id == id) is
+                {
+                    IsArchived: false,
+                    Current.ConfirmationItems.Count: > 0,
+                }))
+            .Select(prep => $"prep-needs-input:{location.ProjectStateId}:{prep.Id}")
+            .ToHashSet(StringComparer.Ordinal);
+        await activity.ReconcileActiveAttentionAsync($"prep-needs-input:{location.ProjectStateId}:", activePrepKeys,
+            cancellationToken).ConfigureAwait(false);
+        var activeValidationKeys = data.Tasks
+            .Where(task => !task.IsArchived && task.Current.ConfirmationItems is { Count: > 0, })
+            .Select(task => $"task-validation:{location.ProjectStateId}:{task.Id}")
+            .ToHashSet(StringComparer.Ordinal);
+        await activity.ReconcileActiveAttentionAsync($"task-validation:{location.ProjectStateId}:", activeValidationKeys,
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static IEnumerable<TaskWorkflowStage> AllStages(TaskWorkflowRevision revision)
@@ -1599,34 +1628,60 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     }
 
     private async Task PublishPreparationActivityAsync(Guid projectStateId, RepositoryIdentity project, TaskPreparation preparation,
-        CancellationToken cancellationToken)
+        IReadOnlyList<PreparedTask> tasks, CancellationToken cancellationToken)
     {
         var key = $"prep-needs-input:{projectStateId}:{preparation.Id}";
+        if (preparation.TaskIds.Count > 0)
+        {
+            var generated = tasks.Where(item => preparation.TaskIds.Contains(item.Id)).ToArray();
+            var firstTitle = generated.FirstOrDefault()?.Current.Title;
+            var anyNeedsConfirmation = generated.Any(item => item.Current.ConfirmationItems is { Count: > 0, });
+            var target = AgentActivityPublisher.CreateTarget(
+                workspace.State,
+                project,
+                projectStateId,
+                ProjectObjectKind.Task,
+                preparation.TaskIds[0],
+                preparationId: preparation.Id,
+                openChat: false);
+            if (preparation.Status is PreparationStatus.NeedsInput or PreparationStatus.Failed || anyNeedsConfirmation)
+            {
+                await AgentActivityPublisher.TryPublishAsync(
+                    activity,
+                    AgentActivityRole.Planner,
+                    AgentActivityEventKind.TaskPreparationNeedsConfirmation,
+                    AgentActivityAttention.ActionRequired,
+                    target,
+                    time,
+                    replacementKey: key,
+                    subjectTitle: firstTitle,
+                    count: preparation.TaskIds.Count,
+                    detail: preparation.Diagnostic,
+                    isSample: preparation.IsSample,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            await AgentActivityPublisher.TryResolveAsync(activity, key, AgentActivityAttention.Resolved, cancellationToken)
+                .ConfigureAwait(false);
+            await AgentActivityPublisher.TryPublishAsync(
+                activity,
+                AgentActivityRole.Planner,
+                AgentActivityEventKind.TasksPrepared,
+                AgentActivityAttention.Informational,
+                target,
+                time,
+                subjectTitle: firstTitle,
+                count: preparation.TaskIds.Count,
+                isSample: preparation.IsSample,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (preparation.Status == PreparationStatus.Prepared)
         {
             await AgentActivityPublisher.TryResolveAsync(activity, key, AgentActivityAttention.Resolved, cancellationToken)
                 .ConfigureAwait(false);
-            if (preparation.TaskIds.Count > 0)
-            {
-                var target = AgentActivityPublisher.CreateTarget(
-                    workspace.State,
-                    project,
-                    projectStateId,
-                    ProjectObjectKind.Task,
-                    preparation.TaskIds[0],
-                    preparationId: preparation.Id);
-                await AgentActivityPublisher.TryPublishAsync(
-                    activity,
-                    AgentActivityRole.Planner,
-                    AgentActivityEventKind.TasksPrepared,
-                    AgentActivityAttention.Informational,
-                    target,
-                    time,
-                    count: preparation.TaskIds.Count,
-                    isSample: preparation.IsSample,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
-            }
-
             return;
         }
 
@@ -1654,6 +1709,51 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 isSample: preparation.IsSample,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private async Task ResolveTaskPreparationAttentionAsync(Guid projectStateId, IReadOnlyList<TaskPreparation> preparations,
+        int taskId, CancellationToken cancellationToken)
+    {
+        if (activity is null)
+        {
+            return;
+        }
+
+        await AgentActivityPublisher.TryResolveAsync(
+            activity, $"task-validation:{projectStateId}:{taskId}", AgentActivityAttention.Resolved, cancellationToken)
+            .ConfigureAwait(false);
+        foreach (var preparation in preparations)
+        {
+            if (preparation.TaskIds.Contains(taskId))
+            {
+                await AgentActivityPublisher.TryResolveAsync(
+                    activity, $"prep-needs-input:{projectStateId}:{preparation.Id}", AgentActivityAttention.Resolved, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task PublishPreparationCanceledAsync(string? root, Guid? projectStateId, RepositoryIdentity project,
+        string projectName, int sourceCount, CancellationToken cancellationToken)
+    {
+        if (activity is null)
+        {
+            return;
+        }
+
+        var current = workspace.State;
+        var target = !string.IsNullOrWhiteSpace(root) && WorkspacePaths.SamePath(root, current.Root)
+            ? AgentActivityPublisher.CreateTarget(current, project, projectStateId ?? Guid.Empty)
+            : new AgentActivityTarget(root ?? "", projectStateId ?? Guid.Empty, project, projectName);
+        await AgentActivityPublisher.TryPublishAsync(
+            activity,
+            AgentActivityRole.Planner,
+            AgentActivityEventKind.TaskPreparationCanceled,
+            AgentActivityAttention.Informational,
+            target,
+            time,
+            count: sourceCount,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     private async Task PublishTaskControlActivityAsync(Guid projectStateId, RepositoryIdentity project, PreparedTask task,
