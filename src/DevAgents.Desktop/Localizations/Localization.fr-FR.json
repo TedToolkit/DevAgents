@@ -747,6 +747,8 @@
     "ActionSuperseded": "Remplace",
     "ActionReplied": "Repondu",
     "ActionRecovery": "Recuperer",
-    "ActionChatLabel": "Discussion"
+    "ActionChatLabel": "Discussion",
+    "TooltipSentenceWithRef": "Dans {{project}} ({{target}}), {{role}} a {{time}} : {{summary}}.",
+    "TooltipSentence": "Dans {{project}}, {{role}} a {{time}} : {{summary}}."
   }
 }

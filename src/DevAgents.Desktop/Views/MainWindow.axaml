@@ -421,13 +421,12 @@
                 </Button>
                 <Button x:Name="AgentActivityButton" Grid.Column="1" HorizontalAlignment="Left"
                         Classes="breadcrumb activityIndicator"
-                        Classes.hasAction="{Binding HasActionRequiredActivity}"
                         PointerEntered="ActivityButtonPointerEntered"
                         PointerExited="ActivityButtonPointerExited"
                         ToolTip.Tip="{Binding ActivityStatusTooltip}"
                         AutomationProperties.Name="{DynamicResource Loc.StatusBar.AgentActivity}"
                         VerticalAlignment="Center">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="5" VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*" ColumnSpacing="5" VerticalAlignment="Center">
                             <Grid Grid.Column="0" VerticalAlignment="Center">
                                 <icons:MaterialIcon Kind="BullhornOutline" Width="14" Height="14"
                                                     VerticalAlignment="Center"
@@ -458,49 +457,30 @@
                                                 VerticalAlignment="Center"
                                                 Foreground="{DynamicResource TextMutedBrush}"
                                                 IsVisible="{Binding HasActivityTicker}" />
-                            <TextBlock x:Name="AgentActivityTickerText" Grid.Column="3"
+                            <icons:MaterialIcon Grid.Column="3"
+                                                Kind="{Binding CurrentActivityTicker.ActionIcon, FallbackValue=InformationOutline}"
+                                                Width="14" Height="14"
+                                                VerticalAlignment="Center"
+                                                Classes="activityActionIcon"
+                                                Classes.success="{Binding CurrentActivityTicker.IsSuccessAccent, FallbackValue=False}"
+                                                Classes.actionRequired="{Binding CurrentActivityTicker.IsActionRequired, FallbackValue=False}"
+                                                Classes.danger="{Binding CurrentActivityTicker.IsDangerAccent, FallbackValue=False}"
+                                                IsVisible="{Binding HasActivityTicker}" />
+                            <TextBlock x:Name="AgentActivityTickerText" Grid.Column="4"
                                        Text="{Binding ActivityTickerText}"
                                        FontSize="12"
                                        TextTrimming="CharacterEllipsis"
                                        MaxLines="1"
                                        VerticalAlignment="Center" />
-                            <Border x:Name="AgentActivityActionBadge" Grid.Column="4"
-                                    Classes="activityActionBadge"
-                                    ToolTip.Tip="{DynamicResource Loc.Activity.FilterActionRequired}"
-                                    IsVisible="{Binding HasActionRequiredActivity}">
-                                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                    <icons:MaterialIcon Kind="AlertCircleOutline" Width="11.5" Height="11.5"
-                                                        Foreground="{DynamicResource ActionForegroundBrush}"
-                                                        VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding ActionRequiredBadgeText}"
-                                               FontSize="11" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource ActionForegroundBrush}"
-                                               VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Border>
                         </Grid>
                         <Button.Flyout>
                             <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" IsCompact="True" Opening="ActivityFlyoutOpening">
-                                <StackPanel Width="390" Spacing="6">
+                                <StackPanel Width="370" Spacing="6">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                            <TextBlock Text="{DynamicResource Loc.Activity.Title}"
-                                                       FontSize="13" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                       VerticalAlignment="Center" />
-                                            <Border Classes="activityActionBadge"
-                                                    ToolTip.Tip="{DynamicResource Loc.Activity.FilterActionRequired}"
-                                                    IsVisible="{Binding HasActionRequiredActivity}">
-                                                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                                    <icons:MaterialIcon Kind="AlertCircleOutline" Width="11" Height="11"
-                                                                        Foreground="{DynamicResource ActionForegroundBrush}"
-                                                                        VerticalAlignment="Center" />
-                                                    <TextBlock Text="{Binding ActionRequiredBadgeText}"
-                                                               FontSize="10.5" FontWeight="SemiBold"
-                                                               Foreground="{DynamicResource ActionForegroundBrush}" />
-                                                </StackPanel>
-                                            </Border>
-                                        </StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc.Activity.Title}"
+                                                   FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                                             <Button Classes="breadcrumb" Classes.active="{Binding ShowActivityFilters}"
                                                     Command="{Binding ToggleActivityFiltersCommand}"
@@ -508,21 +488,6 @@
                                                     AutomationProperties.Name="{DynamicResource Loc.Activity.ToggleFilters}"
                                                     Padding="4">
                                                 <icons:MaterialIcon Kind="Magnify" Width="15" Height="15" />
-                                            </Button>
-                                            <Button Classes="breadcrumb" Classes.active="{Binding IsCurrentScopeActivityScope}"
-                                                    Command="{Binding ToggleActivityScopeFilterCommand}"
-                                                    ToolTip.Tip="{DynamicResource Loc.Activity.ScopeCurrent}"
-                                                    AutomationProperties.Name="{DynamicResource Loc.Activity.ScopeCurrent}"
-                                                    Padding="4">
-                                                <icons:MaterialIcon Kind="FolderOutline" Width="15" Height="15" />
-                                            </Button>
-                                            <Button Classes="breadcrumb"
-                                                    Command="{Binding MarkAllActivityReadCommand}"
-                                                    IsEnabled="{Binding HasUnreadActivity}"
-                                                    ToolTip.Tip="{DynamicResource Loc.Activity.MarkAllRead}"
-                                                    AutomationProperties.Name="{DynamicResource Loc.Activity.MarkAllRead}"
-                                                    Padding="4">
-                                                <icons:MaterialIcon Kind="CheckAll" Width="15" Height="15" />
                                             </Button>
                                             <Button Classes="breadcrumb"
                                                     Command="{Binding ClearCompletedActivityCommand}"
@@ -534,20 +499,6 @@
                                             </Button>
                                         </StackPanel>
                                     </Grid>
-                                    <StackPanel Orientation="Horizontal" Spacing="2">
-                                        <Button Classes="activityTab" Classes.active="{Binding IsAllActivityFilter}"
-                                                Command="{Binding SetActivityAttentionFilterCommand}"
-                                                CommandParameter="{x:Static models:AgentActivityAttentionFilter.All}"
-                                                Content="{DynamicResource Loc.Activity.FilterAll}" />
-                                        <Button Classes="activityTab" Classes.active="{Binding IsActionRequiredActivityFilter}"
-                                                Command="{Binding SetActivityAttentionFilterCommand}"
-                                                CommandParameter="{x:Static models:AgentActivityAttentionFilter.ActionRequired}"
-                                                Content="{DynamicResource Loc.Activity.FilterActionRequired}" />
-                                        <Button Classes="activityTab" Classes.active="{Binding IsUpdatesActivityFilter}"
-                                                Command="{Binding SetActivityAttentionFilterCommand}"
-                                                CommandParameter="{x:Static models:AgentActivityAttentionFilter.Informational}"
-                                                Content="{DynamicResource Loc.Activity.FilterUpdates}" />
-                                    </StackPanel>
                                     <Border Classes="activitySearchBar" IsVisible="{Binding ShowActivityFilters}">
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
                                             <icons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="13" Height="13"
@@ -579,15 +530,11 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="models:AgentActivityItem">
                                                     <Button Classes="activityRow"
-                                                            Classes.actionRequired="{Binding IsActionRequired}"
                                                             Classes.superseded="{Binding IsSuperseded}"
+                                                            ToolTip.Tip="{Binding TooltipText}"
                                                             Click="ActivityMessageRowClicked">
-                                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                                            <Border Grid.Column="0" Width="3" CornerRadius="1.5"
-                                                                    Background="{DynamicResource ActionPrimaryBrush}"
-                                                                    Margin="0,2"
-                                                                    IsVisible="{Binding IsActionRequired}" />
-                                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <StackPanel Grid.Column="0" Spacing="4">
                                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                                                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                                                         <Border Width="14" Height="14" CornerRadius="3" ClipToBounds="True"
@@ -607,14 +554,9 @@
                                                                                        FontFamily="Cascadia Mono, Consolas, monospace"
                                                                                        Foreground="{DynamicResource LinkBrush}" />
                                                                         </Border>
-                                                                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                                                            <icons:MaterialIcon Kind="{Binding RoleIcon}" Width="12" Height="12"
-                                                                                                Foreground="{DynamicResource TextMutedBrush}"
-                                                                                                VerticalAlignment="Center" />
-                                                                            <TextBlock Text="{Binding AgentRoleLabel}" FontSize="11"
-                                                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                                                       VerticalAlignment="Center" />
-                                                                        </StackPanel>
+                                                                        <icons:MaterialIcon Kind="{Binding RoleIcon}" Width="12" Height="12"
+                                                                                            Foreground="{DynamicResource TextMutedBrush}"
+                                                                                            VerticalAlignment="Center" />
                                                                     </StackPanel>
                                                                     <TextBlock Grid.Column="1" Text="{Binding TimestampLabel}" FontSize="10.5"
                                                                                ToolTip.Tip="{Binding FullTimestampLabel}"
@@ -630,15 +572,9 @@
                                                                                         Classes.actionRequired="{Binding IsActionRequired}"
                                                                                         Classes.danger="{Binding IsDangerAccent}" />
                                                                     <WrapPanel Grid.Column="1" Orientation="Horizontal" ItemSpacing="5" LineSpacing="3">
-                                                                        <Border Classes="activityActionTag" Classes.actionRequired="{Binding IsActionRequired}"
-                                                                                IsVisible="{Binding HasActionLabel}">
-                                                                            <TextBlock Text="{Binding ActionLabel}" FontSize="11" FontWeight="SemiBold"
-                                                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                                        </Border>
-                                                                        <TextBlock Text="{Binding PrimaryText}" FontSize="12.5" FontWeight="SemiBold"
+                                                                        <TextBlock Text="{Binding DisplayText}" FontSize="12.5" FontWeight="SemiBold"
                                                                                    TextWrapping="Wrap"
                                                                                    Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                                   IsVisible="{Binding HasPrimaryText}"
                                                                                    VerticalAlignment="Center" />
                                                                         <Border Classes="activityCodePill" IsVisible="{Binding HasCodeDetail}">
                                                                             <TextBlock Text="{Binding CodeDetail}" FontSize="11"
@@ -648,7 +584,7 @@
                                                                     </WrapPanel>
                                                                 </Grid>
                                                             </StackPanel>
-                                                            <icons:MaterialIcon Grid.Column="2" Kind="ChevronRight" Width="14" Height="14"
+                                                            <icons:MaterialIcon Grid.Column="1" Kind="ChevronRight" Width="14" Height="14"
                                                                                 Foreground="{DynamicResource TextMutedBrush}"
                                                                                 VerticalAlignment="Center"
                                                                                 IsVisible="{Binding CanNavigate}" />

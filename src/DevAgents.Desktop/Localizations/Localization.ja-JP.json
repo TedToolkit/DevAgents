@@ -747,6 +747,8 @@
     "ActionSuperseded": "置換済み",
     "ActionReplied": "返信済み",
     "ActionRecovery": "復旧待ち",
-    "ActionChatLabel": "チャット"
+    "ActionChatLabel": "チャット",
+    "TooltipSentenceWithRef": "{{project}}（{{target}}）で {{role}} が {{time}} に {{summary}}。",
+    "TooltipSentence": "{{project}} で {{role}} が {{time}} に {{summary}}。"
   }
 }

@@ -42,28 +42,15 @@ internal sealed partial class WorkspaceViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActivityTicker))]
     [NotifyPropertyChangedFor(nameof(ActivityTickerText))]
+    [NotifyPropertyChangedFor(nameof(ActivityStatusTooltip))]
     public partial AgentActivityItem? CurrentActivityTicker { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActionRequiredActivity))]
-    [NotifyPropertyChangedFor(nameof(ActionRequiredBadgeText))]
-    [NotifyPropertyChangedFor(nameof(ActivityStatusTooltip))]
     public partial int ActionRequiredActivityCount { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasUnreadActivity))]
     public partial int UnreadActivityCount { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsAllActivityFilter))]
-    [NotifyPropertyChangedFor(nameof(IsActionRequiredActivityFilter))]
-    [NotifyPropertyChangedFor(nameof(IsUpdatesActivityFilter))]
-    public partial AgentActivityAttentionFilter ActivityAttentionFilter { get; set; } = AgentActivityAttentionFilter.All;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsAllProjectsActivityScope))]
-    [NotifyPropertyChangedFor(nameof(IsCurrentScopeActivityScope))]
-    public partial AgentActivityScopeFilter ActivityScopeFilter { get; set; } = AgentActivityScopeFilter.AllProjects;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActivitySearchQuery))]
@@ -108,30 +95,6 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public string ActionRequiredBadgeText
-    {
-        get
-        {
-            return ActionRequiredActivityCount.ToString(CultureInfo.CurrentCulture);
-        }
-    }
-
-    public string ActionRequiredSummaryText
-    {
-        get
-        {
-            return Localization.Activity.ActionRequiredCount(ActionRequiredActivityCount.ToString(CultureInfo.CurrentCulture));
-        }
-    }
-
-    public bool HasUnreadActivity
-    {
-        get
-        {
-            return UnreadActivityCount > 0;
-        }
-    }
-
     public bool HasActivitySearchQuery
     {
         get
@@ -148,55 +111,10 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public bool IsAllActivityFilter
-    {
-        get
-        {
-            return ActivityAttentionFilter == AgentActivityAttentionFilter.All;
-        }
-    }
-
-    public bool IsActionRequiredActivityFilter
-    {
-        get
-        {
-            return ActivityAttentionFilter == AgentActivityAttentionFilter.ActionRequired;
-        }
-    }
-
-    public bool IsUpdatesActivityFilter
-    {
-        get
-        {
-            return ActivityAttentionFilter == AgentActivityAttentionFilter.Informational;
-        }
-    }
-
-    public bool IsAllProjectsActivityScope
-    {
-        get
-        {
-            return ActivityScopeFilter == AgentActivityScopeFilter.AllProjects;
-        }
-    }
-
-    public bool IsCurrentScopeActivityScope
-    {
-        get
-        {
-            return ActivityScopeFilter == AgentActivityScopeFilter.CurrentScope;
-        }
-    }
-
     public string ActivityStatusTooltip
     {
         get
         {
-            if (ActionRequiredActivityCount > 0)
-            {
-                return Localization.Activity.TooltipActionRequired(ActionRequiredActivityCount.ToString(CultureInfo.CurrentCulture));
-            }
-
             return CurrentActivityTicker?.TooltipText ?? Localization.Activity.TooltipIdle;
         }
     }
@@ -222,17 +140,6 @@ internal sealed partial class WorkspaceViewModel
 
         Browser.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName is not (nameof(Browser.SelectedEntry) or nameof(Browser.SelectedGroup)
-                or nameof(Browser.RootDirectory) or nameof(Browser.IsOpen)))
-            {
-                return;
-            }
-
-            if (ActivityScopeFilter == AgentActivityScopeFilter.CurrentScope)
-            {
-                RefreshFilteredActivityMessages();
-            }
-
             if (args.PropertyName is not (nameof(Browser.RootDirectory) or nameof(Browser.IsOpen)) || !Browser.IsOpen)
             {
                 return;
@@ -274,7 +181,6 @@ internal sealed partial class WorkspaceViewModel
         HasAnyActivityMessages = _allActivityMessages.Count > 0;
         ActionRequiredActivityCount = _allActivityMessages.Count(item => item.Attention == AgentActivityAttention.ActionRequired);
         UnreadActivityCount = _allActivityMessages.Count(item => !item.IsRead);
-        OnPropertyChanged(nameof(ActionRequiredSummaryText));
 
         var newest = _allActivityMessages.Count > 0 ? _allActivityMessages[0] : null;
         if (newest is null)
@@ -356,16 +262,6 @@ internal sealed partial class WorkspaceViewModel
         TryAdvanceActivityTicker();
     }
 
-    partial void OnActivityAttentionFilterChanged(AgentActivityAttentionFilter value)
-    {
-        RefreshFilteredActivityMessages();
-    }
-
-    partial void OnActivityScopeFilterChanged(AgentActivityScopeFilter value)
-    {
-        RefreshFilteredActivityMessages();
-    }
-
     partial void OnActivitySearchQueryChanged(string value)
     {
         RefreshFilteredActivityMessages();
@@ -377,11 +273,6 @@ internal sealed partial class WorkspaceViewModel
         var items = new List<AgentActivityItem>();
         foreach (var message in _allActivityMessages)
         {
-            if (!MatchesAttentionFilter(message) || !MatchesScopeFilter(message))
-            {
-                continue;
-            }
-
             var item = CreateActivityItem(message);
             if (!string.IsNullOrEmpty(query) && !MatchesSearch(item, query))
             {
@@ -398,55 +289,6 @@ internal sealed partial class WorkspaceViewModel
         }
 
         HasFilteredActivityMessages = FilteredActivityMessages.Count > 0;
-    }
-
-    private bool MatchesAttentionFilter(AgentActivityMessage message)
-    {
-        return ActivityAttentionFilter switch
-        {
-            AgentActivityAttentionFilter.ActionRequired => message.Attention == AgentActivityAttention.ActionRequired,
-            AgentActivityAttentionFilter.Informational => message.Attention != AgentActivityAttention.ActionRequired,
-            _ => true,
-        };
-    }
-
-    private bool MatchesScopeFilter(AgentActivityMessage message)
-    {
-        if (ActivityScopeFilter == AgentActivityScopeFilter.AllProjects || !Browser.IsOpen)
-        {
-            return true;
-        }
-
-        if (Browser.SelectedEntry?.Project is { } selectedProject)
-        {
-            return message.Target.Project == selectedProject.Registration.Identity;
-        }
-
-        if (Browser.SelectedGroup is { } group)
-        {
-            return GroupContainsProject(group, message.Target.Project);
-        }
-
-        return Browser.RootDirectory is not { } root || string.Equals(message.Target.WorkspaceRoot, root,
-            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-    }
-
-    private static bool GroupContainsProject(WorkspaceProjectGroup group, RepositoryIdentity identity)
-    {
-        foreach (var child in group.Children)
-        {
-            if (child is WorkspaceProjectEntry entry && entry.Project?.Registration.Identity == identity)
-            {
-                return true;
-            }
-
-            if (child is WorkspaceProjectGroup nested && GroupContainsProject(nested, identity))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static bool MatchesSearch(AgentActivityItem item, string query)
@@ -472,10 +314,19 @@ internal sealed partial class WorkspaceViewModel
             ? localTime.ToString("HH:mm", CultureInfo.CurrentCulture)
             : localTime.ToString("MM/dd HH:mm", CultureInfo.CurrentCulture);
         var fullTimestamp = localTime.ToString("g", CultureInfo.CurrentCulture);
-        var ticker = BuildTickerText(projectName, actionLabel, primaryText, summary);
+        var ticker = BuildTickerText(actionLabel, primaryText, summary);
         var tooltip = string.IsNullOrEmpty(objectRef)
-            ? $"{message.Target.ProjectName}\n{roleLabel}: {summary}\n{fullTimestamp}"
-            : $"{message.Target.ProjectName} ({objectRef})\n{roleLabel}: {summary}\n{fullTimestamp}";
+            ? Localization.Activity.TooltipSentence(
+                project: projectName,
+                role: roleLabel,
+                time: timestamp,
+                summary: summary)
+            : Localization.Activity.TooltipSentenceWithRef(
+                project: projectName,
+                target: objectRef,
+                role: roleLabel,
+                time: timestamp,
+                summary: summary);
         var badge = message.Attention switch
         {
             AgentActivityAttention.ActionRequired => Localization.Activity.BadgeActionRequired,
@@ -517,19 +368,14 @@ internal sealed partial class WorkspaceViewModel
             canNavigate);
     }
 
-    private static string BuildTickerText(string projectName, string actionLabel, string primaryText, string summary)
+    private static string BuildTickerText(string actionLabel, string primaryText, string summary)
     {
-        string body;
-        if (string.IsNullOrWhiteSpace(primaryText))
+        if (!string.IsNullOrWhiteSpace(primaryText))
         {
-            body = string.IsNullOrWhiteSpace(actionLabel) ? summary : actionLabel;
-        }
-        else
-        {
-            body = string.IsNullOrWhiteSpace(actionLabel) ? primaryText : $"{actionLabel} · {primaryText}";
+            return primaryText;
         }
 
-        return string.IsNullOrWhiteSpace(projectName) ? body : $"{projectName} · {body}";
+        return string.IsNullOrWhiteSpace(actionLabel) ? summary : actionLabel;
     }
 
     private static (string ActionLabel, string PrimaryText, string CodeDetail) BuildStructuredParts(AgentActivityMessage message)
@@ -695,8 +541,6 @@ internal sealed partial class WorkspaceViewModel
         }
 
         OnPropertyChanged(nameof(ActivityTickerText));
-        OnPropertyChanged(nameof(ActionRequiredBadgeText));
-        OnPropertyChanged(nameof(ActionRequiredSummaryText));
         OnPropertyChanged(nameof(ActivityStatusTooltip));
         RefreshFilteredActivityMessages();
     }
@@ -751,46 +595,15 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
-    private void SetActivityAttentionFilter(AgentActivityAttentionFilter filter)
-    {
-        ActivityAttentionFilter = filter;
-    }
-
-    [RelayCommand]
-    private void SetActivityScopeFilter(AgentActivityScopeFilter filter)
-    {
-        ActivityScopeFilter = filter;
-    }
-
-    [RelayCommand]
     private void ToggleActivityFilters()
     {
         ShowActivityFilters = !ShowActivityFilters;
     }
 
     [RelayCommand]
-    private void ToggleActivityScopeFilter()
-    {
-        ActivityScopeFilter = ActivityScopeFilter == AgentActivityScopeFilter.AllProjects
-            ? AgentActivityScopeFilter.CurrentScope
-            : AgentActivityScopeFilter.AllProjects;
-    }
-
-    [RelayCommand]
     private void ClearActivitySearch()
     {
         ActivitySearchQuery = "";
-    }
-
-    [RelayCommand]
-    private async Task MarkAllActivityReadAsync(CancellationToken cancellationToken)
-    {
-        if (_activity is null)
-        {
-            return;
-        }
-
-        await _activity.MarkAllReadAsync(cancellationToken).ConfigureAwait(true);
     }
 
     [RelayCommand]

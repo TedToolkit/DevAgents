@@ -747,6 +747,8 @@
     "ActionSuperseded": "Ersetzt",
     "ActionReplied": "Geantwortet",
     "ActionRecovery": "Wiederherstellen",
-    "ActionChatLabel": "Chat"
+    "ActionChatLabel": "Chat",
+    "TooltipSentenceWithRef": "In {{project}} ({{target}}), {{role}} um {{time}}: {{summary}}.",
+    "TooltipSentence": "In {{project}}, {{role}} um {{time}}: {{summary}}."
   }
 }

@@ -747,6 +747,8 @@
     "ActionSuperseded": "Заменено",
     "ActionReplied": "Ответ",
     "ActionRecovery": "Восстановить",
-    "ActionChatLabel": "Чат"
+    "ActionChatLabel": "Чат",
+    "TooltipSentenceWithRef": "В проекте {{project}} ({{target}}) {{role}} в {{time}}: {{summary}}.",
+    "TooltipSentence": "В проекте {{project}} {{role}} в {{time}}: {{summary}}."
   }
 }

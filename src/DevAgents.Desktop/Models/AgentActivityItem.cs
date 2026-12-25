@@ -74,6 +74,19 @@ internal sealed record AgentActivityItem(
         }
     }
 
+    public string DisplayText
+    {
+        get
+        {
+            if (HasPrimaryText)
+            {
+                return PrimaryText;
+            }
+
+            return HasActionLabel ? ActionLabel : Summary;
+        }
+    }
+
     public bool IsActionRequired
     {
         get

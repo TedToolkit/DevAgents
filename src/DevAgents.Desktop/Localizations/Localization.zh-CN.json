@@ -747,6 +747,8 @@
     "ActionSuperseded": "已替代",
     "ActionReplied": "已回复",
     "ActionRecovery": "待恢复",
-    "ActionChatLabel": "对话"
+    "ActionChatLabel": "对话",
+    "TooltipSentenceWithRef": "在项目 {{project}}（{{target}}）中，{{role}}于 {{time}} {{summary}}。",
+    "TooltipSentence": "在项目 {{project}} 中，{{role}}于 {{time}} {{summary}}。"
   }
 }

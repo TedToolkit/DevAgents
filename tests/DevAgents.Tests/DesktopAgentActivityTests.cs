@@ -94,23 +94,16 @@ internal sealed class DesktopAgentActivityTests
                 {
                     var activityButton = window.FindControl<Button>("AgentActivityButton")!;
                     var tickerText = window.FindControl<TextBlock>("AgentActivityTickerText")!;
-                    var actionBadge = window.FindControl<Border>("AgentActivityActionBadge")!;
 
                     await Assert.That(activityButton.IsVisible).IsTrue();
-                    await Assert.That(tickerText.Text).Contains("Geometry");
-                    await Assert.That(actionBadge.IsVisible).IsTrue();
-                    await Assert.That(model.ActionRequiredActivityCount).IsEqualTo(1);
+                    await Assert.That(window.FindControl<Border>("AgentActivityActionBadge")).IsNull();
+                    await Assert.That(tickerText.Text).IsEqualTo("Implement slice 1");
+                    await Assert.That(model.ActivityStatusTooltip).Contains("Geometry");
+                    await Assert.That(model.ActivityStatusTooltip).Contains("Implementer");
+                    await Assert.That(model.ActivityStatusTooltip).Contains("Implement slice 1");
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(2);
+                    await Assert.That(model.FilteredActivityMessages[0].TooltipText).Contains("Geometry");
 
-                    model.SetActivityAttentionFilterCommand.Execute(AgentActivityAttentionFilter.ActionRequired);
-                    await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(1);
-                    await Assert.That(model.FilteredActivityMessages[0].IsActionRequired).IsTrue();
-
-                    model.SetActivityAttentionFilterCommand.Execute(AgentActivityAttentionFilter.Informational);
-                    await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(1);
-                    await Assert.That(model.FilteredActivityMessages[0].IsInformational).IsTrue();
-
-                    model.SetActivityAttentionFilterCommand.Execute(AgentActivityAttentionFilter.All);
                     model.ActivitySearchQuery = "Approve";
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(1);
 
@@ -121,24 +114,18 @@ internal sealed class DesktopAgentActivityTests
                     model.ToggleActivityFiltersCommand.Execute(null);
                     await Assert.That(model.ShowActivityFilters).IsTrue();
 
-                    await Assert.That(model.IsCurrentScopeActivityScope).IsFalse();
-                    model.ToggleActivityScopeFilterCommand.Execute(null);
-                    await Assert.That(model.IsCurrentScopeActivityScope).IsTrue();
-                    model.ToggleActivityScopeFilterCommand.Execute(null);
-                    await Assert.That(model.IsCurrentScopeActivityScope).IsFalse();
-
                     // Unavailable target degrades gracefully with diagnostic instead of throwing.
                     await model.ActivateActivityMessageCommand.ExecuteAsync(model.FilteredActivityMessages[0]).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.HasActivityNavigationDiagnostic).IsTrue();
                     await Assert.That(model.FilteredActivityMessages[0].IsUnread).IsFalse();
 
-                    // Language switch re-localizes activity summaries.
+                    // Language switch re-localizes full-sentence tooltips.
                     await appearance.SetPreferenceAsync(
                         new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.System),
                         CancellationToken.None).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(model.FilteredActivityMessages[1].AttentionBadgeLabel).IsEqualTo("需操作");
+                    await Assert.That(model.FilteredActivityMessages[1].TooltipText).Contains("在项目 Geometry");
 
                     await model.StopAsync().ConfigureAwait(true);
                 }
