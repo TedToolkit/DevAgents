@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Test release version lookup
+      - name: Test release version scripts
         shell: pwsh
         run: ./build/test-release-version.ps1
       - name: Test nightly version resolution
@@ -68,17 +68,19 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $version = & ./build/find-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Revision $env:GITHUB_SHA
           if ($version) { "value=$version" >> $env:GITHUB_OUTPUT }
-      - uses: actions/setup-dotnet@v6
-        if: steps.existing.outputs.value == ''
-        with:
-          global-json-file: global.json
-      - name: Resolve the next TedToolkit daily release version
+      - name: Resolve the next daily release version
         id: daily
         if: steps.existing.outputs.value == ''
-        uses: TedToolkit/TedToolkit/.github/actions/run-build@e73471178a5bd95059474dc39a264d83b81465a0
+        shell: pwsh
         env:
-          BUILD_STAGE: version
           GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = & ./build/resolve-release-version.ps1 -Repository $env:GITHUB_REPOSITORY
+          if ($version -notmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d+$') {
+            throw "Invalid daily release version: $version"
+          }
+          "value=$version" >> $env:GITHUB_OUTPUT
 
   verify:
     name: verify (${{ matrix.os }})
