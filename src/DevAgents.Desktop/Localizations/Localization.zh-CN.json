@@ -119,7 +119,30 @@
     "RoleProject": "项目助理：代码库问答、需求分诊以及起草发布 Issue。",
     "RoleIssue": "Issue 助理：澄清需求细节与风险，协助整理后续 Issue。",
     "RoleTask": "Task 助理：打磨字段、生成并应用校验修改建议，或整体修订当前 Task。",
-    "RolePreparation": "Prepare 助理：回答待澄清问题或重试中断的准备请求。"
+    "RolePreparation": "Prepare 助理：回答待澄清问题或重试中断的准备请求。",
+    "TasksChatTitle": "任务对话",
+    "ReviewsChatTitle": "评审对话",
+    "ReviewChatTitle": "评审 {{number}} 对话",
+    "SettingsChatTitle": "设置对话",
+    "SetupChatTitle": "项目配置对话",
+    "RoleTasksTab": "讨论当前任务、依赖关系、优先级与规划。",
+    "RoleReviewsTab": "讨论当前 PR/MR 评审与候选版本状态。",
+    "RoleReview": "讨论候选变更、评审发现与发布决策。",
+    "RoleSettingsTab": "讨论当前作用域的继承与覆盖设置。",
+    "RoleSetupTab": "讨论 .devagents/setup.json 上下文规则与验证脚本。",
+    "EmptyHintIssues": "可询问待办优先级、Issue 分类或起草新 Issue。",
+    "EmptyHintTasks": "可询问任务进度、阻塞项、依赖关系或规划。",
+    "EmptyHintReviews": "可询问评审发现、候选变更或评审结论。",
+    "EmptyHintSettings": "可询问继承/覆盖设置或 Agent 角色分配。",
+    "EmptyHintSetup": "可询问上下文分类、.gitignore 规则或验证脚本。",
+    "EmptyHintDefault": "输入问题或开始当前作用域的对话。",
+    "Thinking": "思考中…",
+    "JumpToLatest": "回到底部",
+    "QuestionRecommended": "推荐",
+    "QuestionOther": "其他",
+    "QuestionOtherPlaceholder": "输入自定义回答…",
+    "QuestionSubmit": "提交",
+    "QuestionMultiSelectHint": "可多选"
   },
   "StatusBar": {
     "BacklogTasks": "待办任务",
@@ -155,7 +178,8 @@
     "WorkQueued": "排队中",
     "WorkValidating": "校验中",
     "AgentSessionsTooltipWithUnread": "{{running}} 项运行中 · {{unread}} 条新回复 · {{chats}} 个活跃聊天",
-    "ChatNewReply": "新回复"
+    "ChatNewReply": "新回复",
+    "MarkAllRead": "全部已读"
   },
   "Settings": {
     "Title": "应用设置",
@@ -911,6 +935,7 @@
     "NoAvailableRelatedIssues": "此项目中没有其他可关联的 Issue。",
     "AiSuggestionsRunning": "AI 正在为此字段生成建议。",
     "EditingTaskDefinition": "请先完成编辑 Task 定义，再查看历史版本。",
-    "NoCustomShortcuts": "所有快捷键均已为默认设置。"
+    "NoCustomShortcuts": "所有快捷键均已为默认设置。",
+    "ChatQuestionAnswerRequired": "请先为每个问题选择或输入回答。"
   }
 }

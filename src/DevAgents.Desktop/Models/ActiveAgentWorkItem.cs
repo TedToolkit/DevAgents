@@ -20,7 +20,9 @@ internal sealed record ActiveAgentWorkItem(
     bool CanCancel,
     Guid? PreparationRequestId,
     ChatContext? NavigationChatContext,
-    bool OpenChat)
+    bool OpenChat,
+    AggregateChatScope? NavigationAggregateScope = null,
+    ChatConversationKey? InFlightChatKey = null)
 {
     public bool HasSubtitle
     {
@@ -34,7 +36,7 @@ internal sealed record ActiveAgentWorkItem(
     {
         get
         {
-            return NavigationChatContext is not null || OpenChat;
+            return NavigationChatContext is not null || NavigationAggregateScope is not null || OpenChat;
         }
     }
 }

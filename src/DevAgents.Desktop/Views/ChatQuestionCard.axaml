@@ -1,0 +1,105 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.ChatQuestionCard"
+             x:DataType="vm:ChatQuestionCardViewModel">
+    <Border Background="{DynamicResource SurfaceRaisedBrush}"
+            BorderBrush="{DynamicResource BorderOutlineBrush}"
+            BorderThickness="1"
+            CornerRadius="9"
+            Padding="12,10"
+            Margin="0,2,0,8">
+        <StackPanel Spacing="12">
+            <ItemsControl ItemsSource="{Binding Questions}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ChatQuestionPromptViewModel">
+                        <StackPanel Spacing="7" Margin="0,0,0,8">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                <TextBlock Grid.Column="0"
+                                           Text="{Binding NumberLabel}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentTextBrush}"
+                                           IsVisible="{Binding ShowNumber}" />
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Text="{Binding Prompt}"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="{DynamicResource Loc.Chat.QuestionMultiSelectHint}"
+                                               Classes="muted"
+                                               FontSize="11"
+                                               IsVisible="{Binding AllowMultiple}" />
+                                </StackPanel>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Choices}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ChatQuestionChoiceViewModel">
+                                        <Button Classes="questionChoice"
+                                                Classes.selected="{Binding IsSelected}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Stretch"
+                                                Margin="0,2"
+                                                Command="{Binding $parent[ItemsControl].((vm:ChatQuestionPromptViewModel)DataContext).ToggleChoiceCommand}"
+                                                CommandParameter="{Binding .}">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                <icons:MaterialIcon Grid.Column="0"
+                                                                    Kind="{Binding SelectionIcon}"
+                                                                    Width="16" Height="16"
+                                                                    Foreground="{DynamicResource AccentTextBrush}"
+                                                                    VerticalAlignment="Top"
+                                                                    Margin="0,1,0,0" />
+                                                <StackPanel Grid.Column="1" Spacing="2">
+                                                    <TextBlock Text="{Binding Label}"
+                                                               FontWeight="Medium"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock Text="{Binding Description}"
+                                                               Classes="muted"
+                                                               FontSize="11.5"
+                                                               TextWrapping="Wrap"
+                                                               IsVisible="{Binding HasDescription}" />
+                                                </StackPanel>
+                                                <Border Grid.Column="2"
+                                                        IsVisible="{Binding IsRecommended}"
+                                                        Background="{DynamicResource SurfaceInsetBrush}"
+                                                        BorderBrush="{DynamicResource AccentTextBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="4"
+                                                        Padding="5,1"
+                                                        VerticalAlignment="Top">
+                                                    <TextBlock Text="{DynamicResource Loc.Chat.QuestionRecommended}"
+                                                               FontSize="10.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AccentTextBrush}" />
+                                                </Border>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBox Classes="composerInput"
+                                     Text="{Binding CustomAnswer, Mode=TwoWay}"
+                                     PlaceholderText="{DynamicResource Loc.Chat.QuestionOtherPlaceholder}"
+                                     IsVisible="{Binding IsOtherSelected}"
+                                     AcceptsReturn="False"
+                                     Padding="8,6" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Grid ColumnDefinitions="*,Auto">
+                <Button Grid.Column="1"
+                        x:Name="SubmitChatQuestionsButton"
+                        Classes="primary"
+                        Content="{DynamicResource Loc.Chat.QuestionSubmit}"
+                        IsEnabled="{Binding CanSubmit}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatQuestionAnswerRequired}"
+                        Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).SubmitChatQuestionsCommand}"
+                        Padding="12,5" />
+            </Grid>
+        </StackPanel>
+    </Border>
+</UserControl>

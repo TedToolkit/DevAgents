@@ -230,10 +230,12 @@
                                 IsEnabled="{Binding CanClearChat}" ToolTip.Tip="{DynamicResource Loc.Chat.Clear}"
                                 services:DisabledTooltip.Reason="{Binding ClearChatDisabledReason}"
                                 AutomationProperties.Name="{DynamicResource Loc.Chat.Clear}" Padding="5" VerticalAlignment="Top">
-                            <icons:MaterialIcon Kind="Close" Width="18" Height="18" />
+                            <icons:MaterialIcon Kind="Broom" Width="18" Height="18" />
                         </Button>
                     </Grid>
-                    <ScrollViewer x:Name="ChatPanelScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid Grid.Row="1">
+                    <ScrollViewer x:Name="ChatPanelScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  ScrollChanged="ChatScrollChanged">
                         <StackPanel Spacing="12">
                             <Expander Header="{DynamicResource Loc.Chat.PendingDecisions}" IsExpanded="{Binding ShowPendingDecisions}"
                                       IsVisible="{Binding ShowPendingDecisions}">
@@ -255,8 +257,8 @@
                             <TextBlock Text="{DynamicResource Loc.Chat.ConnectToEnable}" IsVisible="{Binding !CanUseChat}"
                                        Classes="muted" HorizontalAlignment="Center" TextWrapping="Wrap" />
                             <StackPanel Spacing="12">
-                                <TextBlock Text="{DynamicResource Loc.Chat.NoResponse}" IsVisible="{Binding !HasChatContent}" Classes="muted"
-                                           HorizontalAlignment="Center" Margin="0,15" />
+                                <TextBlock Text="{Binding ChatEmptyHint}" IsVisible="{Binding !HasChatContent}" Classes="muted"
+                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="12,24" />
                                 <Border IsVisible="{Binding HasPreparationQuestions}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                                         BorderThickness="1" CornerRadius="7" Padding="10">
                                     <StackPanel Spacing="8">
@@ -384,25 +386,59 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <ItemsControl ItemsSource="{Binding ChatMessages}">
+                                <ItemsControl ItemsSource="{Binding VisibleChatMessages}">
                                     <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="dto:ChatMessage">
-                                            <StackPanel Margin="0,0,0,10" Spacing="4">
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                                    <TextBlock Text="{Binding Author}" FontWeight="SemiBold" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding At, StringFormat='{}{0:g}'}" Classes="muted" FontSize="11" />
-                                                </Grid>
-                                                <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="7" Padding="10,9">
-                                                    <views:MarkdownDocumentView Markdown="{Binding Text}" />
+                                        <DataTemplate x:DataType="models:ChatMessageItem">
+                                            <Panel Margin="0,0,0,10">
+                                                <StackPanel IsVisible="{Binding IsOwner}" HorizontalAlignment="Right" MaxWidth="340" Spacing="3">
+                                                    <Border Classes="chatOwnerBubble" ToolTip.Tip="{Binding TimestampLabel}">
+                                                        <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <StackPanel IsVisible="{Binding IsAgent}" Spacing="4">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" ToolTip.Tip="{Binding RunIdTooltip}">
+                                                        <TextBlock Text="{Binding DisplayAuthor}" FontWeight="SemiBold" FontSize="12" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding TimestampLabel}" Classes="muted" FontSize="11" />
+                                                    </Grid>
+                                                    <Border Classes="chatAgentCard">
+                                                        <views:MarkdownDocumentView Markdown="{Binding Text}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <Border IsVisible="{Binding IsHarness}" Classes="chatHarnessNote" ToolTip.Tip="{Binding TimestampLabel}">
+                                                    <TextBlock Text="{Binding Text}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                                                 </Border>
-                                                <TextBlock Text="{Binding RunId}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
-                                            </StackPanel>
+                                            </Panel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                                <Border IsVisible="{Binding IsCurrentConversationWaiting}"
+                                        Classes="chatAgentCard"
+                                        HorizontalAlignment="Left"
+                                        Margin="0,0,0,8">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <suki:CircleProgressBar Width="13" Height="13" StrokeWidth="2" IsIndeterminate="True" />
+                                        <TextBlock Text="{DynamicResource Loc.Chat.Thinking}" Classes="muted" FontSize="12.5"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                                <views:ChatQuestionCard DataContext="{Binding ActiveChatQuestionCard}"
+                                                        IsVisible="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).ActiveChatQuestionCard, Converter={x:Static ObjectConverters.IsNotNull}}" />
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
+                    <Button x:Name="JumpToLatestChatButton"
+                            Classes="chatJumpPill"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Bottom"
+                            Margin="0,0,0,8"
+                            IsVisible="{Binding ShowJumpToLatestChat}"
+                            Click="JumpToLatestChatClicked">
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <icons:MaterialIcon Kind="ArrowDown" Width="14" Height="14" Foreground="{DynamicResource AccentTextBrush}" />
+                            <TextBlock Text="{DynamicResource Loc.Chat.JumpToLatest}" FontSize="12" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Button>
+                    </Grid>
                     <StackPanel Grid.Row="2" Spacing="8">
                         <StackPanel IsVisible="{Binding IsRevisingProposal}" Spacing="4">
                             <TextBlock Text="{DynamicResource Loc.Chat.Revising}" Classes="muted" />
@@ -627,10 +663,18 @@
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" Opening="AgentSessionsFlyoutOpening">
                             <StackPanel Width="340" Spacing="10">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                                     <TextBlock Text="{DynamicResource Loc.StatusBar.AgentSessionsTitle}" FontSize="13"
                                                Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                    <Button Grid.Column="1" Classes="breadcrumb"
+                                    <Button x:Name="MarkAllChatsReadButton" Grid.Column="1" Classes="breadcrumb"
+                                            Command="{Binding MarkAllChatsReadCommand}"
+                                            IsVisible="{Binding HasUnreadChatReplies}"
+                                            ToolTip.Tip="{DynamicResource Loc.StatusBar.MarkAllRead}"
+                                            AutomationProperties.Name="{DynamicResource Loc.StatusBar.MarkAllRead}"
+                                            Padding="6,3" FontSize="11.5">
+                                        <TextBlock Text="{DynamicResource Loc.StatusBar.MarkAllRead}" />
+                                    </Button>
+                                    <Button Grid.Column="2" Classes="breadcrumb"
                                             Command="{Binding RefreshAgentSessionsCommand}"
                                             ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
                                             AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}"
@@ -671,8 +715,8 @@
                                                             <Button Classes="breadcrumb danger" Padding="5,1" FontSize="11.5"
                                                                     IsVisible="{Binding CanCancel}"
                                                                     Content="{DynamicResource Loc.Tasks.CancelQueuedPreparation}"
-                                                                    Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).Browser.CancelQueuedPreparationCommand}"
-                                                                    CommandParameter="{Binding PreparationRequestId}" />
+                                                                    Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).CancelAgentWorkItemCommand}"
+                                                                    CommandParameter="{Binding .}" />
                                                             <TextBlock Text="{Binding StatusLabel}" Classes="muted" FontSize="11.5"
                                                                        IsVisible="{Binding !CanCancel}" />
                                                         </Panel>

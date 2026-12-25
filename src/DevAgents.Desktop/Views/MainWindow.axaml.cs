@@ -52,6 +52,8 @@ internal sealed partial class MainWindow : SukiWindow
 
     private (Guid Id, int Revision)? _lastPendingDecision;
 
+    private bool _followChatBottom = true;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -263,7 +265,25 @@ internal sealed partial class MainWindow : SukiWindow
         if (args.PropertyName is nameof(WorkspaceViewModel.ChatScope) or nameof(WorkspaceViewModel.DiscussionScope))
         {
             _lastPendingDecision = null;
-            ChatPanelScroll.ScrollToHome();
+            _followChatBottom = true;
+            model.ShowJumpToLatestChat = false;
+            ScrollChatToBottom();
+            return;
+        }
+
+        if (args.PropertyName is nameof(WorkspaceViewModel.VisibleChatMessages)
+            or nameof(WorkspaceViewModel.IsCurrentConversationWaiting)
+            or nameof(WorkspaceViewModel.ActiveChatQuestionCard))
+        {
+            if (_followChatBottom)
+            {
+                ScrollChatToBottom();
+            }
+            else if (args.PropertyName == nameof(WorkspaceViewModel.VisibleChatMessages) && model.VisibleChatMessages.Count > 0)
+            {
+                model.ShowJumpToLatestChat = true;
+            }
+
             return;
         }
 
@@ -276,6 +296,34 @@ internal sealed partial class MainWindow : SukiWindow
 
         _lastPendingDecision = (pending.Id, pending.Revision);
         ChatPanelScroll.ScrollToHome();
+    }
+
+    private void ChatScrollChanged(object? sender, ScrollChangedEventArgs args)
+    {
+        var maxOffset = Math.Max(0, ChatPanelScroll.Extent.Height - ChatPanelScroll.Viewport.Height);
+        _followChatBottom = ChatPanelScroll.Offset.Y >= maxOffset - 24;
+        if (!_followChatBottom || DataContext is not WorkspaceViewModel { ShowJumpToLatestChat: true, } model)
+        {
+            return;
+        }
+
+        model.ShowJumpToLatestChat = false;
+    }
+
+    private void JumpToLatestChatClicked(object? sender, RoutedEventArgs args)
+    {
+        _followChatBottom = true;
+        if (DataContext is WorkspaceViewModel model)
+        {
+            model.ShowJumpToLatestChat = false;
+        }
+
+        ScrollChatToBottom();
+    }
+
+    private void ScrollChatToBottom()
+    {
+        Dispatcher.UIThread.Post(() => ChatPanelScroll.ScrollToEnd(), DispatcherPriority.Background);
     }
 
     private async void ClearChatClicked(object? sender, RoutedEventArgs args)

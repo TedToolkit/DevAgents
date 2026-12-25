@@ -20,7 +20,11 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceViewModel
 {
-    private readonly HashSet<ChatContext> _unreadChatReplyScopes = [];
+    private static readonly ChatContext _aggregatePlaceholderContext = new(
+        Guid.Empty,
+        new(RepositoryPlatform.GitHub, new("https://api.github.com/"), 0));
+
+    private readonly HashSet<ChatConversationKey> _unreadChatKeys = [];
 
     private IReadOnlyList<ActiveChatSessionSummary> _activeChatSessionSummaries = [];
 
@@ -90,7 +94,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return _unreadChatReplyScopes.Count;
+            return _unreadChatKeys.Count;
         }
     }
 
@@ -98,7 +102,23 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return _unreadChatReplyScopes.Count > 0;
+            return _unreadChatKeys.Count > 0;
+        }
+    }
+
+    public int WaitingChatCount
+    {
+        get
+        {
+            return _inFlightChats.Count;
+        }
+    }
+
+    public bool HasWaitingChats
+    {
+        get
+        {
+            return _inFlightChats.Count > 0;
         }
     }
 
@@ -180,7 +200,32 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        if (_unreadChatReplyScopes.Add(context))
+        MarkChatKeyUnread(ChatConversationKey.FromProject(context));
+    }
+
+    internal void MarkChatScopeRead(ChatContext? context)
+    {
+        if (context is not { } scope)
+        {
+            return;
+        }
+
+        MarkChatKeyRead(ChatConversationKey.FromProject(scope));
+    }
+
+    internal void MarkChatKeyUnread(in ChatConversationKey key)
+    {
+        if (!key.IsValid)
+        {
+            return;
+        }
+
+        if (ShowChat && CurrentConversationKey == key)
+        {
+            return;
+        }
+
+        if (_unreadChatKeys.Add(key))
         {
             NotifyUnreadChatStateChanged();
             RebuildActiveChatSessionItems();
@@ -189,13 +234,26 @@ internal sealed partial class WorkspaceViewModel
         _ = RefreshActiveChatSessionsAsync(CancellationToken.None);
     }
 
-    internal void MarkChatScopeRead(ChatContext? context)
+    internal void MarkChatKeyRead(in ChatConversationKey key)
     {
-        if (context is not { } scope || !_unreadChatReplyScopes.Remove(scope))
+        if (!key.IsValid || !_unreadChatKeys.Remove(key))
         {
             return;
         }
 
+        NotifyUnreadChatStateChanged();
+        RebuildActiveChatSessionItems();
+    }
+
+    [RelayCommand]
+    private void MarkAllChatsRead()
+    {
+        if (_unreadChatKeys.Count == 0)
+        {
+            return;
+        }
+
+        _unreadChatKeys.Clear();
         NotifyUnreadChatStateChanged();
         RebuildActiveChatSessionItems();
     }
@@ -225,18 +283,21 @@ internal sealed partial class WorkspaceViewModel
                 OpenChat: false));
         }
 
-        if (IsSendingChat)
+        foreach (var entry in _inFlightChats)
         {
+            var request = entry.Value;
             items.Add(new ActiveAgentWorkItem(
-                string.IsNullOrWhiteSpace(ChatScopeTitle) ? Localization.Chat.Title : ChatScopeTitle,
-                ChatScope is { } scope ? AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(scope.Project)) : "",
+                string.IsNullOrWhiteSpace(request.ScopeTitle) ? Localization.Chat.Title : request.ScopeTitle,
+                request.ProjectLabel,
                 Localization.StatusBar.WorkReplying,
                 MaterialIconKind.ChatProcessingOutline,
                 IsRunning: true,
-                CanCancel: false,
+                CanCancel: true,
                 PreparationRequestId: null,
-                ChatScope,
-                OpenChat: true));
+                entry.Key.Project,
+                OpenChat: true,
+                entry.Key.Aggregate,
+                entry.Key));
         }
 
         if (Browser.IsValidatingTask)
@@ -300,63 +361,130 @@ internal sealed partial class WorkspaceViewModel
     private void RebuildActiveChatSessionItems()
     {
         var now = DateTimeOffset.Now;
-        ActiveChatSessions = _activeChatSessionSummaries.Select(summary =>
+        var items = new List<ActiveChatSessionItem>();
+        var seen = new HashSet<ChatConversationKey>();
+
+        foreach (var summary in _activeChatSessionSummaries)
         {
             var context = summary.Context;
-            var scopeTitle = context switch
-            {
-                { IssueId: { } issue, } => $"#{issue.ToString(CultureInfo.CurrentCulture)}",
-                { TaskId: { } task, } => $"&{task.ToString(CultureInfo.CurrentCulture)}",
-                { PreparationId: not null, } => Localization.Chat.PreparationScope,
-                _ => Localization.Chat.ProjectChatTitle,
-            };
-            var icon = context switch
-            {
-                { IssueId: not null, } => MaterialIconKind.AlertCircleOutline,
-                { TaskId: not null, } => MaterialIconKind.ClipboardTextOutline,
-                { PreparationId: not null, } => MaterialIconKind.FormatListChecks,
-                _ => MaterialIconKind.FolderOutline,
-            };
-            var isLiveBusy = IsSendingChat && ChatScope == context;
+            var key = ChatConversationKey.FromProject(context);
+            seen.Add(key);
+            var isLiveBusy = _inFlightChats.ContainsKey(key);
             var hasPending = summary.PendingDecisionCount > 0;
-            var hasUnread = _unreadChatReplyScopes.Contains(context);
-            string statusLabel;
-            if (isLiveBusy)
-            {
-                statusLabel = Localization.StatusBar.WorkReplying;
-            }
-            else if (hasPending)
-            {
-                statusLabel = Localization.StatusBar.ChatPendingApproval;
-            }
-            else if (hasUnread)
-            {
-                statusLabel = Localization.StatusBar.ChatNewReply;
-            }
-            else
-            {
-                statusLabel = Localization.StatusBar.ChatReplied;
-            }
-
+            var hasUnread = _unreadChatKeys.Contains(key);
+            var statusLabel = ResolveSessionStatusLabel(isLiveBusy, hasPending, hasUnread);
             var timestampLabel = summary.LastMessageAt != DateTimeOffset.MinValue
                 ? AgentActivityPresentation.FormatTimestamp(summary.LastMessageAt, now)
                 : "";
-            return new ActiveChatSessionItem(
+            items.Add(new ActiveChatSessionItem(
                 context,
-                scopeTitle,
+                FormatContextSessionTitle(context),
                 AgentActivityPresentation.ShortProjectName(summary.ProjectName),
                 statusLabel,
                 timestampLabel,
                 summary.LastPreview,
-                icon,
+                IconForContext(context),
                 hasPending,
                 isLiveBusy,
-                hasUnread);
-        })
-        .OrderByDescending(item => item.IsLiveBusy)
-        .ThenByDescending(item => item.HasUnreadReply)
-        .ThenByDescending(item => item.HasPendingDecision)
-        .ToArray();
+                hasUnread));
+        }
+
+        foreach (var entry in _inFlightChats)
+        {
+            if (!seen.Add(entry.Key))
+            {
+                continue;
+            }
+
+            var request = entry.Value;
+            items.Add(new(
+                entry.Key.Project ?? _aggregatePlaceholderContext,
+                request.ScopeTitle,
+                request.ProjectLabel,
+                Localization.StatusBar.WorkReplying,
+                AgentActivityPresentation.FormatTimestamp(request.StartedAt, now),
+                request.OptimisticOwnerMessage.Text,
+                request.Icon,
+                HasPendingDecision: false,
+                IsLiveBusy: true,
+                HasUnreadReply: _unreadChatKeys.Contains(entry.Key),
+                AggregateScope: entry.Key.Aggregate));
+        }
+
+        foreach (var unreadKey in _unreadChatKeys)
+        {
+            if (!seen.Add(unreadKey))
+            {
+                continue;
+            }
+
+            if (unreadKey.Project is { } projectContext)
+            {
+                items.Add(new ActiveChatSessionItem(
+                    projectContext,
+                    FormatContextSessionTitle(projectContext),
+                    AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(projectContext.Project)),
+                    Localization.StatusBar.ChatNewReply,
+                    "",
+                    "",
+                    IconForContext(projectContext),
+                    HasPendingDecision: false,
+                    IsLiveBusy: false,
+                    HasUnreadReply: true));
+            }
+            else if (unreadKey.Aggregate is { } aggScope)
+            {
+                items.Add(new(
+                    _aggregatePlaceholderContext,
+                    DescribeAggregateTitle(aggScope),
+                    DescribeAggregateProjectLabel(aggScope),
+                    Localization.StatusBar.ChatNewReply,
+                    "",
+                    "",
+                    MaterialIconKind.ForumOutline,
+                    HasPendingDecision: false,
+                    IsLiveBusy: false,
+                    HasUnreadReply: true,
+                    AggregateScope: aggScope));
+            }
+        }
+
+        ActiveChatSessions = items
+            .OrderByDescending(item => item.IsLiveBusy)
+            .ThenByDescending(item => item.HasUnreadReply)
+            .ThenByDescending(item => item.HasPendingDecision)
+            .ToArray();
+    }
+
+    private static string ResolveSessionStatusLabel(bool isLiveBusy, bool hasPending, bool hasUnread)
+    {
+        if (isLiveBusy)
+        {
+            return Localization.StatusBar.WorkReplying;
+        }
+
+        if (hasPending)
+        {
+            return Localization.StatusBar.ChatPendingApproval;
+        }
+
+        return hasUnread ? Localization.StatusBar.ChatNewReply : Localization.StatusBar.ChatReplied;
+    }
+
+    private static string FormatContextSessionTitle(ChatContext context)
+    {
+        return context switch
+        {
+            { IssueId: { } issue, } => $"#{issue.ToString(CultureInfo.CurrentCulture)}",
+            { TaskId: { } task, } => $"&{task.ToString(CultureInfo.CurrentCulture)}",
+            { PreparationId: not null, } => Localization.Chat.PreparationScope,
+            { ReviewId: { } review, } => $"!{review.ToString(CultureInfo.CurrentCulture)}",
+            { Tab: ChatTabKind.Tasks, } => Localization.Nav.Tasks,
+            { Tab: ChatTabKind.Reviews, } => Localization.Nav.Reviews,
+            { Tab: ChatTabKind.Settings, } => Localization.ProjectSettings.Tab,
+            { Tab: ChatTabKind.Setup, } => Localization.Setup.Tab,
+            _ => Localization.Chat.ProjectChatTitle,
+        };
     }
 
     private void RefreshSessionsLocalization()
@@ -440,6 +568,28 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
+    private void CancelAgentWorkItem(ActiveAgentWorkItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        if (item.InFlightChatKey is { } chatKey)
+        {
+            CancelInFlightChat(chatKey);
+            return;
+        }
+
+        if (item.PreparationRequestId is not { } prepId)
+        {
+            return;
+        }
+
+        Browser.CancelQueuedPreparationCommand.Execute(prepId);
+    }
+
+    [RelayCommand]
     private async Task OpenActiveChatSessionAsync(ActiveChatSessionItem? item)
     {
         if (item is null)
@@ -448,6 +598,19 @@ internal sealed partial class WorkspaceViewModel
         }
 
         ClearSecondaryViews();
+        if (item.AggregateScope is { } aggScope)
+        {
+            MarkChatKeyRead(ChatConversationKey.FromAggregate(aggScope));
+            if (!await Browser.NavigateToAggregateChatScopeAsync(aggScope).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            SelectChatScopeCore(null, aggScope, true);
+            ShowChat = true;
+            return;
+        }
+
         MarkChatScopeRead(item.Context);
         if (!await Browser.NavigateToChatContextAsync(item.Context).ConfigureAwait(true))
         {
@@ -475,12 +638,20 @@ internal sealed partial class WorkspaceViewModel
         }
 
         ClearSecondaryViews();
-        if (item.NavigationChatContext is { } context
+        if (item.NavigationAggregateScope is { } aggScope
+            && await Browser.NavigateToAggregateChatScopeAsync(aggScope).ConfigureAwait(true))
+        {
+            MarkChatKeyRead(ChatConversationKey.FromAggregate(aggScope));
+            SelectChatScopeCore(null, aggScope, true);
+        }
+        else if (item.NavigationChatContext is { } context
             && await Browser.NavigateToChatContextAsync(context).ConfigureAwait(true))
         {
-            SelectChatScope(Browser.ProjectChatContext is { } project
+            var resolved = Browser.ProjectChatContext is { } project
                 ? context with { WorkspaceId = project.WorkspaceId, }
-                : context);
+                : context;
+            MarkChatScopeRead(resolved);
+            SelectChatScope(resolved);
         }
 
         if (!item.OpenChat)
