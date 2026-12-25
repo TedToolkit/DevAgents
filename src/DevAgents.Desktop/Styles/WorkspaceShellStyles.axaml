@@ -78,7 +78,17 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
         </Style>
+        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput) Border#PART_BorderCardLight, TextBox:not(.composerInput):not(.activitySearchInput) Border#PART_BorderCardDark">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
         <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):pointerover Border#PART_BorderCardLight, TextBox:not(.composerInput):not(.activitySearchInput):pointerover Border#PART_BorderCardDark">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
         </Style>
@@ -86,7 +96,15 @@
             <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
         </Style>
+        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):focus Border#PART_BorderCardLight, TextBox:not(.composerInput):not(.activitySearchInput):focus Border#PART_BorderCardDark, TextBox:not(.composerInput):not(.activitySearchInput):focus-within Border#PART_BorderCardLight, TextBox:not(.composerInput):not(.activitySearchInput):focus-within Border#PART_BorderCardDark">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+        </Style>
         <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):disabled, TextBox[IsReadOnly=True]:not(.composerInput):not(.activitySearchInput)">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        </Style>
+        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):disabled Border#PART_BorderCardLight, TextBox:not(.composerInput):not(.activitySearchInput):disabled Border#PART_BorderCardDark, TextBox[IsReadOnly=True]:not(.composerInput):not(.activitySearchInput) Border#PART_BorderCardLight, TextBox[IsReadOnly=True]:not(.composerInput):not(.activitySearchInput) Border#PART_BorderCardDark">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
         </Style>
@@ -96,7 +114,17 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
         </Style>
+        <Style Selector="ComboBox:not(.actionBar) Border#PART_BorderCardLight, ComboBox:not(.actionBar) Border#PART_BorderCardDark">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
         <Style Selector="ComboBox:not(.actionBar):pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="ComboBox:not(.actionBar):pointerover Border#PART_BorderCardLight, ComboBox:not(.actionBar):pointerover Border#PART_BorderCardDark">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
         </Style>
@@ -104,7 +132,15 @@
             <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
         </Style>
+        <Style Selector="ComboBox:not(.actionBar):dropdownopen Border#PART_BorderCardLight, ComboBox:not(.actionBar):dropdownopen Border#PART_BorderCardDark, ComboBox:not(.actionBar):focus Border#PART_BorderCardLight, ComboBox:not(.actionBar):focus Border#PART_BorderCardDark">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+        </Style>
         <Style Selector="ComboBox:not(.actionBar):disabled">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        </Style>
+        <Style Selector="ComboBox:not(.actionBar):disabled Border#PART_BorderCardLight, ComboBox:not(.actionBar):disabled Border#PART_BorderCardDark">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
         </Style>
@@ -114,7 +150,17 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
         </Style>
+        <Style Selector="NumericUpDown Border#PART_BorderCardLight, NumericUpDown Border#PART_BorderCardDark">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
         <Style Selector="NumericUpDown:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="NumericUpDown:pointerover Border#PART_BorderCardLight, NumericUpDown:pointerover Border#PART_BorderCardDark">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
         </Style>
@@ -122,7 +168,15 @@
             <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
         </Style>
+        <Style Selector="NumericUpDown:focus-within Border#PART_BorderCardLight, NumericUpDown:focus-within Border#PART_BorderCardDark">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+        </Style>
         <Style Selector="NumericUpDown:disabled">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        </Style>
+        <Style Selector="NumericUpDown:disabled Border#PART_BorderCardLight, NumericUpDown:disabled Border#PART_BorderCardDark">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
         </Style>
@@ -130,6 +184,10 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="6,6" />
+        </Style>
+        <Style Selector="TextBox.composerInput Border#PART_BorderCardLight, TextBox.composerInput Border#PART_BorderCardDark">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
         <Style Selector="Button.nav">
             <Setter Property="HorizontalAlignment" Value="Stretch" />

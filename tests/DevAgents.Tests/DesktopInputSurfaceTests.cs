@@ -108,22 +108,56 @@ internal sealed class DesktopInputSurfaceTests
                 await Assert.That(previewSurface.CornerRadius).IsEqualTo(new CornerRadius(8));
                 await Assert.That(editorBox.CornerRadius).IsEqualTo(new CornerRadius(8));
 
-                // Template-level rendered borders must also match InputSurfaceBrush (no SukiUI override mismatch)
-                var textBoxTemplateBorder = titleBox.GetVisualDescendants()
-                    .OfType<Border>()
-                    .FirstOrDefault(border => border.Name is "PART_BorderElement" or "border" or "Border");
-                var comboTemplateBorder = branchCombo.GetVisualDescendants()
-                    .OfType<Border>()
-                    .FirstOrDefault(border => border.Name is "Background" or "PART_BorderElement" or "border");
-                if (textBoxTemplateBorder?.Background is ISolidColorBrush tbRendered)
+                // Template-level rendered borders inspection
+                // Template-level rendered borders must strictly match InputSurfaceBrush and InputBorderBrush (no SukiUI leak)
+                foreach (var ctrl in new Control[] { titleBox, branchCombo, numericBox, })
                 {
-                    await Assert.That(tbRendered.Color).IsEqualTo(inputSurface.Color);
+                    var cardLight = ctrl.GetVisualDescendants()
+                        .OfType<Border>()
+                        .First(border => border.Name == "PART_BorderCardLight");
+                    var cardDark = ctrl.GetVisualDescendants()
+                        .OfType<Border>()
+                        .First(border => border.Name == "PART_BorderCardDark");
+                    await Assert.That(((ISolidColorBrush)cardLight.Background!).Color).IsEqualTo(inputSurface.Color);
+                    await Assert.That(((ISolidColorBrush)cardLight.BorderBrush!).Color).IsEqualTo(inputBorder.Color);
+                    await Assert.That(cardLight.BorderThickness).IsEqualTo(new Thickness(1));
+                    await Assert.That(cardLight.CornerRadius).IsEqualTo(new CornerRadius(8));
+                    await Assert.That(((ISolidColorBrush)cardDark.Background!).Color).IsEqualTo(inputSurface.Color);
+                    await Assert.That(cardDark.BorderThickness).IsEqualTo(new Thickness(1));
+                    await Assert.That(cardDark.CornerRadius).IsEqualTo(new CornerRadius(8));
                 }
 
-                if (comboTemplateBorder?.Background is ISolidColorBrush cbRendered)
-                {
-                    await Assert.That(cbRendered.Color).IsEqualTo(inputSurface.Color);
-                }
+                // Enter edit mode on MarkdownEditableField and verify EditorBox's painted template border matches too
+                var pointer = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), Avalonia.Input.PointerType.Mouse, true);
+                previewSurface.RaiseEvent(new Avalonia.Input.PointerPressedEventArgs(
+                    previewSurface,
+                    pointer,
+                    window,
+                    new Point(4, 4),
+                    0,
+                    new Avalonia.Input.PointerPointProperties(Avalonia.Input.RawInputModifiers.LeftMouseButton,
+                        Avalonia.Input.PointerUpdateKind.LeftButtonPressed),
+                    Avalonia.Input.KeyModifiers.None));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(mdField.IsEditing).IsTrue();
+                var editorCardLight = editorBox.GetVisualDescendants()
+                    .OfType<Border>()
+                    .First(border => border.Name == "PART_BorderCardLight");
+                await Assert.That(((ISolidColorBrush)editorCardLight.Background!).Color).IsEqualTo(inputSurface.Color);
+                await Assert.That(editorCardLight.BorderThickness).IsEqualTo(new Thickness(1));
+                await Assert.That(editorCardLight.CornerRadius).IsEqualTo(new CornerRadius(8));
+                mdField.ExitEditing();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(((ISolidColorBrush)editorBox.BorderBrush!).Color).IsEqualTo(inputBorder.Color);
+
+                // Disabled/read-only state updates the painted template border to InputSurfaceDisabledBrush
+                titleBox.IsReadOnly = true;
+                branchCombo.IsEnabled = false;
+                Dispatcher.UIThread.RunJobs();
+                var titleCardLight = titleBox.GetVisualDescendants().OfType<Border>().First(b => b.Name == "PART_BorderCardLight");
+                var comboCardLight = branchCombo.GetVisualDescendants().OfType<Border>().First(b => b.Name == "PART_BorderCardLight");
+                await Assert.That(((ISolidColorBrush)titleCardLight.Background!).Color).IsEqualTo(inputDisabled.Color);
+                await Assert.That(((ISolidColorBrush)comboCardLight.Background!).Color).IsEqualTo(inputDisabled.Color);
 
                 // Read-only MarkdownEditableField switches to recessed disabled surface
                 mdField.IsReadOnly = true;
