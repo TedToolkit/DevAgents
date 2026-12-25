@@ -641,7 +641,15 @@
     "PrepareFailedFormat": "Prepare failed ({0})",
     "RecentPreparationsTitle": "Recent Prepare results",
     "ClearRecentPreparations": "Clear",
-    "OpenLogsFolder": "Open logs"
+    "OpenLogsFolder": "Open logs",
+    "ConfirmAndSaveReadOnlyHint": "Приостановите или откройте редактируемую задачу, чтобы подтвердить и сохранить.",
+    "PrepareBusyAction": "В данный момент выполняется другая операция с задачами.",
+    "PrepareBusySwitching": "Дождитесь завершения загрузки рабочей области.",
+    "PrepareConnectProject": "Подключите и синхронизируйте этот проект перед подготовкой Issue.",
+    "PrepareSelectIssuesHint": "Выберите хотя бы один открытый Issue для подготовки.",
+    "PrepareUnavailable": "Подготовка задач недоступна в этой рабочей области.",
+    "ValidateTaskSelectHint": "Выберите задачу для проверки.",
+    "ValidateTaskValidating": "Выполняется проверка задачи."
   },
   "Updates": {
     "AutoCheck": "Проверять обновления автоматически",

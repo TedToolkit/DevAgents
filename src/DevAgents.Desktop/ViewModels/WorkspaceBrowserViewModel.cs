@@ -309,6 +309,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FilteredProjectConnections))]
     [NotifyPropertyChangedFor(nameof(HasConnectedProject))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    [NotifyPropertyChangedFor(nameof(PrepareButtonTooltip))]
     [NotifyPropertyChangedFor(nameof(HeaderConnection))]
     public partial IReadOnlyList<ConnectionObservation> Connections { get; set; } = [];
 
@@ -377,6 +378,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FilteredProjectConnections))]
     [NotifyPropertyChangedFor(nameof(HasConnectedProject))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    [NotifyPropertyChangedFor(nameof(PrepareButtonTooltip))]
     [NotifyPropertyChangedFor(nameof(HeaderConnection))]
     [NotifyPropertyChangedFor(nameof(ReconnectButtonText))]
     [NotifyPropertyChangedFor(nameof(OpenIssueButtonText))]
@@ -764,6 +766,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanOpenIssueDetail))]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    [NotifyPropertyChangedFor(nameof(PrepareButtonTooltip))]
     public partial ObservedIssue? SelectedIssue { get; set; }
 
     [ObservableProperty]
@@ -961,6 +964,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             _switching = false;
             OnPropertyChanged(nameof(CanPrepareIssues));
+            OnPropertyChanged(nameof(PrepareButtonTooltip));
             OnPropertyChanged(nameof(CanEditIssueAnnotations));
             OnPropertyChanged(nameof(CanChangeScopeSettings));
             RefreshTaskControlAvailability();
@@ -1675,6 +1679,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId);
 
         OnPropertyChanged(nameof(CanPrepareIssues));
+        OnPropertyChanged(nameof(PrepareButtonTooltip));
         RefreshTaskControlAvailability();
         OnPropertyChanged(nameof(CanRetryPreparation));
         var becameAuthoritative = oldValue?.IsStartupPreview == true && value?.IsStartupPreview == false;

@@ -641,7 +641,15 @@
     "PrepareFailedFormat": "Prepare failed ({0})",
     "RecentPreparationsTitle": "Recent Prepare results",
     "ClearRecentPreparations": "Clear",
-    "OpenLogsFolder": "Open logs"
+    "OpenLogsFolder": "Open logs",
+    "ConfirmAndSaveReadOnlyHint": "Metti in pausa o apri un'attività modificabile per confermare e salvare.",
+    "PrepareBusyAction": "Un'altra operazione sulle attività è attualmente in corso.",
+    "PrepareBusySwitching": "Attendi il completamento del caricamento dell'area di lavoro.",
+    "PrepareConnectProject": "Connetti e sincronizza questo progetto prima di preparare gli Issue.",
+    "PrepareSelectIssuesHint": "Seleziona almeno un Issue aperto da preparare.",
+    "PrepareUnavailable": "La preparazione delle attività non è disponibile in questa area di lavoro.",
+    "ValidateTaskSelectHint": "Seleziona un'attività da convalidare.",
+    "ValidateTaskValidating": "La convalida dell'attività è attualmente in corso."
   },
   "Updates": {
     "AutoCheck": "Verifica aggiornamenti automaticamente",

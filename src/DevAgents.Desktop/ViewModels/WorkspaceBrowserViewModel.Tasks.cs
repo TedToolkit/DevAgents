@@ -134,6 +134,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    [NotifyPropertyChangedFor(nameof(PrepareButtonTooltip))]
     [NotifyPropertyChangedFor(nameof(PreparationSelectionText))]
     public partial IReadOnlyList<ObservedIssue> PreparationSelection { get; set; } = [];
 
@@ -343,6 +344,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
+    [NotifyPropertyChangedFor(nameof(PrepareButtonTooltip))]
     [NotifyPropertyChangedFor(nameof(CanEditTaskDefinition))]
     [NotifyPropertyChangedFor(nameof(CanRetryPreparation))]
     public partial bool TaskBusy { get; set; }
@@ -750,6 +752,39 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             return _taskService is not null && !_switching && !TaskBusy && PreparationSelection.Count > 0
                 && (IsAggregateScope || (HasConnectedProject && SelectedProject?.IsStartupPreview == false));
+        }
+    }
+
+    public string? PrepareButtonTooltip
+    {
+        get
+        {
+            if (CanPrepareIssues)
+            {
+                return null;
+            }
+
+            if (_taskService is null)
+            {
+                return Localization.Tasks.PrepareUnavailable;
+            }
+
+            if (_switching)
+            {
+                return Localization.Tasks.PrepareBusySwitching;
+            }
+
+            if (TaskBusy)
+            {
+                return Localization.Tasks.PrepareBusyAction;
+            }
+
+            if (!IsAggregateScope && (!HasConnectedProject || SelectedProject?.IsStartupPreview == true))
+            {
+                return Localization.Tasks.PrepareConnectProject;
+            }
+
+            return Localization.Tasks.PrepareSelectIssuesHint;
         }
     }
 
@@ -1229,6 +1264,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         PreparationChoices = [new(Localization.Tasks.PrepareAndQueue, true), new(Localization.Tasks.PrepareOnly, false),];
         OnPropertyChanged(nameof(PreparationSelectionText));
+        OnPropertyChanged(nameof(PrepareButtonTooltip));
+        OnPropertyChanged(nameof(ValidateTaskButtonTooltip));
+        OnPropertyChanged(nameof(ConfirmAndSaveButtonTooltip));
         RefreshProjectTaskRows();
         OnPropertyChanged(nameof(TaskStatusFilterText));
         RefreshTaskStatusSummary();

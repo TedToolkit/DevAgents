@@ -486,6 +486,7 @@
                             <controls:ChoiceSplitButton Grid.Column="3" x:Name="PrepareMenuButton" Classes="primary" IsEnabled="{Binding CanPrepareIssues}"
                                                         Choices="{Binding PreparationChoices}" SelectedValue="{Binding QueuePreparedTasks, Mode=TwoWay}"
                                                         Command="{Binding PrepareCurrentActionCommand}"
+                                                        ToolTip.Tip="{Binding PrepareButtonTooltip}" ToolTip.ShowOnDisabled="True"
                                                         VerticalAlignment="Bottom" Height="32" MinHeight="32" />
                         </Grid>
                     </Grid>

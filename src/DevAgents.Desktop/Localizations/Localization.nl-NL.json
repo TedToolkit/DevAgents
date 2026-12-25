@@ -641,7 +641,15 @@
     "PrepareFailedFormat": "Prepare failed ({0})",
     "RecentPreparationsTitle": "Recent Prepare results",
     "ClearRecentPreparations": "Clear",
-    "OpenLogsFolder": "Open logs"
+    "OpenLogsFolder": "Open logs",
+    "ConfirmAndSaveReadOnlyHint": "Pauzeer of open een bewerkbare taak om te bevestigen en op te slaan.",
+    "PrepareBusyAction": "Er wordt momenteel een andere taakbewerking uitgevoerd.",
+    "PrepareBusySwitching": "Wacht tot het laden van de werkruimte is voltooid.",
+    "PrepareConnectProject": "Verbind en synchroniseer dit project voordat u Issues voorbereidt.",
+    "PrepareSelectIssuesHint": "Selecteer een of meer open Issues om voor te bereiden.",
+    "PrepareUnavailable": "Taakvoorbereiding is niet beschikbaar in deze werkruimte.",
+    "ValidateTaskSelectHint": "Selecteer een taak om te valideren.",
+    "ValidateTaskValidating": "Taakvalidatie wordt momenteel uitgevoerd."
   },
   "Updates": {
     "AutoCheck": "Automatisch controleren op updates",

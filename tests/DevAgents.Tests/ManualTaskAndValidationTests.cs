@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop.ViewModels;
@@ -109,5 +111,136 @@ internal sealed class ManualTaskAndValidationTests
         await Assert.That(assignment!.Runtime).IsEqualTo(RuntimeKind.Gemini);
         await Assert.That(assignment.ModelId).IsEqualTo("gemini-2.5-pro");
         await Assert.That(assignment.ReasoningEffort).IsEqualTo("medium");
+    }
+
+    [Test]
+    public async Task EnqueuedPrepareNeverFailsAndEmitsInvalidDraftTaskWithFieldBadgesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var source = observation.Issues.Issues.Single();
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var runtimeFixture = new RuntimeFixture()
+        {
+            Result = new(RuntimeKind.Gemini, "gemini-2.5-pro", null, "s1", "r1", AgentRunStatus.Failed, true,
+                null, [], "Simulated runtime failure"),
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+
+        var completedTcs = new TaskCompletionSource<PreparationQueueSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.PreparationQueueChanged += (_, args) =>
+        {
+            if (args.Snapshot.TotalCount != 0 || args.Snapshot.RecentOutcomes is not { Count: > 0, })
+            {
+                return;
+            }
+
+            completedTcs.TrySetResult(args.Snapshot);
+        };
+
+        service.EnqueuePreparation(fixture.Root, observation.Registration.ProjectStateId, project,
+            observation.Registration.LastKnownFullName, [source.Reference,], false, TaskPreparationGranularity.Auto);
+
+        var snapshot = await completedTcs.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await Assert.That(snapshot.RecentFailureCount).IsEqualTo(0);
+        await Assert.That(snapshot.RecentOutcomes![0].Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That(snapshot.RecentOutcomes![0].TaskCount).IsEqualTo(1);
+
+        var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Tasks.Count).IsEqualTo(1);
+        var task = view.Tasks.Single();
+        await Assert.That(task.Status).IsEqualTo(PreparedTaskStatus.NeedsConfirmation);
+        await Assert.That(task.Task.Current.IsManual).IsTrue();
+        await Assert.That(task.Task.Current.ConfirmationItems).IsNotNull();
+        await Assert.That(task.Task.Current.ConfirmationItems!.Any(item => item.AffectedArea == "Objective")).IsTrue();
+
+        await Assert.That(() => service.QueueAsync(project, task.Task.Id, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task EnqueuedPrepareSalvagesPartialAiJsonIntoInvalidDraftTaskAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var source = observation.Issues.Issues.Single();
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        const string partialJson = """
+            ```json
+            {
+              "tasks": [
+                {
+                  "title": "Salvaged partial task title",
+                  "objective": "Salvaged objective from partial AI output",
+                  "scope": ["src/DevAgents/Program.cs"]
+                }
+              ]
+            }
+            ```
+            """;
+        var runtimeFixture = new RuntimeFixture()
+        {
+            Result = new(RuntimeKind.Gemini, "gemini-2.5-pro", null, "s1", "r1", AgentRunStatus.Completed, true,
+                partialJson, [], "Incomplete output"),
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+
+        var completedTcs = new TaskCompletionSource<PreparationQueueSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.PreparationQueueChanged += (_, args) =>
+        {
+            if (args.Snapshot.TotalCount != 0 || args.Snapshot.RecentOutcomes is not { Count: > 0, })
+            {
+                return;
+            }
+
+            completedTcs.TrySetResult(args.Snapshot);
+        };
+
+        service.EnqueuePreparation(fixture.Root, observation.Registration.ProjectStateId, project,
+            observation.Registration.LastKnownFullName, [source.Reference,], false, TaskPreparationGranularity.Auto);
+
+        await completedTcs.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var task = view.Tasks.Single();
+        await Assert.That(task.Status).IsEqualTo(PreparedTaskStatus.NeedsConfirmation);
+        await Assert.That(task.Task.Current.Title).IsEqualTo("Salvaged partial task title");
+        await Assert.That(task.Task.Current.Objective).IsEqualTo("Salvaged objective from partial AI output");
+        await Assert.That(task.Task.Current.Scope.Single()).IsEqualTo("src/DevAgents/Program.cs");
+        await Assert.That(task.Task.Current.ConfirmationItems!.Any(item => item.AffectedArea == "Deliverable")).IsTrue();
+        await Assert.That(task.Task.Current.ConfirmationItems!.Any(item => item.AffectedArea == "AcceptanceCriteria")).IsTrue();
+    }
+
+    [Test]
+    public async Task GeminiCompletedResponseWithoutPassengerTelemetryPassesPlannerCheckAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var branch = fixture.Service.State.Projects.Single().Registration.LastKnownDefaultBranch;
+        var proposal = new PlannerProposal(
+            [new(source.Issue.Id, source.Revision, [new("r1", "Implement Gemini support"),]),],
+            [new("task", branch, "Gemini Task", "Support Gemini without passenger telemetry", "Context",
+                ["src/DevAgents/Program.cs",], ["Keep AOT compatible",],
+                [new("c1", "Works as expected", "Unit tests pass"),], branch,
+                [new(source.Issue.Id, source.Revision, "r1", ["c1",]),], [], "Working Gemini support"),],
+            [],
+            [],
+            "Single cohesive task");
+        var runtimeFixture = new RuntimeFixture()
+        {
+            Result = new(RuntimeKind.Gemini, "gemini-2.5-pro", null, "s1", "r1", AgentRunStatus.Completed, false,
+                JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal), [], null),
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var service = new TaskPreparationService(fixture.Service, new FileTaskRepository(Path.Combine(fixture.Root, "task-state")),
+            runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+
+        var result = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
+        await Assert.That(result.TaskIds.Count).IsEqualTo(1);
     }
 }

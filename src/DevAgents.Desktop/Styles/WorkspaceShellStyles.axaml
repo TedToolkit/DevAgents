@@ -50,9 +50,14 @@
         </Style>
         <Style Selector="Button.primary:pointerover">
             <Setter Property="Background" Value="{DynamicResource ActionPrimaryHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
             <Setter Property="Effect">
                 <DropShadowEffect OffsetX="0" OffsetY="1" BlurRadius="5" Color="#602563D5" />
             </Setter>
+        </Style>
+        <Style Selector="Button.primary:pressed">
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
         </Style>
         <Style Selector="SplitButton.primary">
             <Setter Property="Transitions" Value="{x:Null}" />
@@ -83,7 +88,9 @@
                                     CommandParameter="{TemplateBinding CommandParameter}">
                                 <Button.Template>
                                     <ControlTemplate>
-                                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                        <Border Background="{TemplateBinding Background}"
+                                                Padding="{TemplateBinding Padding}"
+                                                TextElement.Foreground="{TemplateBinding Foreground}">
                                             <ContentPresenter Content="{TemplateBinding Content}"
                                                               ContentTemplate="{TemplateBinding ContentTemplate}"
                                                               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -105,7 +112,9 @@
                                     VerticalContentAlignment="Center">
                                 <Button.Template>
                                     <ControlTemplate>
-                                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                        <Border Background="{TemplateBinding Background}"
+                                                Padding="{TemplateBinding Padding}"
+                                                TextElement.Foreground="{TemplateBinding Foreground}">
                                             <ContentPresenter Content="{TemplateBinding Content}"
                                                               HorizontalAlignment="Center"
                                                               VerticalAlignment="Center" />
@@ -119,7 +128,26 @@
                     </Border>
                 </ControlTemplate>
             </Setter>
+            <Style Selector="^ /template/ Button#PART_PrimaryButton, ^ /template/ Button#PART_SecondaryButton">
+                <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+            </Style>
+            <Style Selector="^ /template/ Button#PART_PrimaryButton:pointerover, ^ /template/ Button#PART_SecondaryButton:pointerover">
+                <Setter Property="Background" Value="{DynamicResource ActionPrimaryHoverBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+            </Style>
+            <Style Selector="^ /template/ Button#PART_PrimaryButton:pressed, ^ /template/ Button#PART_SecondaryButton:pressed">
+                <Setter Property="Background" Value="{DynamicResource ActionPrimaryHoverBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+                <Setter Property="Opacity" Value="0.92" />
+            </Style>
+            <Style Selector="^ /template/ Button#PART_PrimaryButton:disabled, ^ /template/ Button#PART_SecondaryButton:disabled">
+                <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+            </Style>
             <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
                 <Setter Property="Effect">
                     <DropShadowEffect OffsetX="0" OffsetY="1" BlurRadius="5" Color="#602563D5" />
                 </Setter>

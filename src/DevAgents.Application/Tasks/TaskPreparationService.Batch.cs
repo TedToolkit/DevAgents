@@ -18,7 +18,7 @@ public sealed partial class TaskPreparationService
 {
     private async Task<BatchPlannerExecution> RunBatchPlannerAsync(TaskWorkspaceContext context, TaskProjectData data,
         TaskPreparation preparation, IReadOnlyList<BatchDefinitionRequest> pending, IReadOnlyList<IssueDefinition> current,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<string>? captureRawResponse = null)
     {
         var (_, blocked) = DefinitionQuestions(data, preparation.Sources, null);
         var (_, blockedCurrent) = DefinitionQuestions(data, current.Select(item => item.Source).ToArray(), current);
@@ -54,8 +54,13 @@ public sealed partial class TaskPreparationService
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Registration.Identity, AgentRole.Prepare);
         var result = await agents.AnalyzeAsync(checkout.Directory, prompt, null, schemaDocument.RootElement.Clone(), null,
             cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(result.FinalResponse))
+        {
+            await workspace.CheckChatTextAsync(scope, result.FinalResponse, cancellationToken).ConfigureAwait(false);
+            captureRawResponse?.Invoke(result.FinalResponse);
+        }
+
         RequireCompletePlannerResult(result);
-        await workspace.CheckChatTextAsync(scope, result.FinalResponse!, cancellationToken).ConfigureAwait(false);
         var proposal = JsonSerializer.Deserialize(result.FinalResponse!, PlannerJsonContext.Default.BatchPlannerProposal)
             ?? throw new InvalidDataException("The Prepare agent returned no structured batch proposal.");
         return new(started, result, proposal);

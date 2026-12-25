@@ -623,6 +623,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         FilterIssues();
         OnPropertyChanged(nameof(CanPrepareIssues));
+        OnPropertyChanged(nameof(PrepareButtonTooltip));
     }
 
     private static bool SameOwner(ScopeProject first, ScopeProject second)

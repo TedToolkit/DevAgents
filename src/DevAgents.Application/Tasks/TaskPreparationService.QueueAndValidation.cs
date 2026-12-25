@@ -186,7 +186,7 @@ public sealed partial class TaskPreparationService
             ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
         var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schemaDocument.RootElement.Clone(), null,
             cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment).ConfigureAwait(false);
-        RequireCompletePlannerResult(result);
+        RequireStructuredResponse(result, requirePassengerInspection: false);
         var parsed = JsonSerializer.Deserialize(result.FinalResponse!, AgentValidationJsonContext.Default.TaskValidationResponse)
             ?? throw new InvalidDataException("The Validation agent returned no structured validation response.");
 
@@ -392,7 +392,7 @@ public sealed partial class TaskPreparationService
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
         var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schema, null,
             cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment).ConfigureAwait(false);
-        RequireCompletePlannerResult(result);
+        RequireStructuredResponse(result, requirePassengerInspection: false);
         var parsed = JsonSerializer.Deserialize(result.FinalResponse!, PlannerJsonContext.Default.TaskFieldSuggestionPayload)
             ?? throw new InvalidDataException("The assistant returned no structured field suggestion.");
         return new(affectedArea, parsed.Explanation, parsed.SuggestedText, parsed.SuggestedList, parsed.SuggestedCriteria);
@@ -431,22 +431,30 @@ public sealed partial class TaskPreparationService
                     IReadOnlyList<TaskPreparation> results;
                     if (next.Root is not null && next.ProjectStateId is { } projectStateId)
                     {
-                        results = await PrepareGroupedInWorkspaceAsync(next.Root, projectStateId, next.Project, next.Sources,
-                            next.Queue, next.Granularity, next.Cancellation.Token).ConfigureAwait(false);
+                        results = await PrepareInWorkspaceCoreAsync(next.Root, projectStateId, next.Project, next.Sources,
+                            next.Queue, true, next.Granularity, next.Cancellation.Token, emitDraftTaskOnFailure: true)
+                            .ConfigureAwait(false);
                     }
                     else
                     {
-                        results = await PrepareGroupedAsync(next.Project, next.Sources, next.Queue, next.Granularity,
-                            next.Cancellation.Token).ConfigureAwait(false);
+                        results = await PrepareAtLocationAsync(next.Project, ProjectLocation(workspace.State, next.Project),
+                            next.Sources, next.Queue, true, next.Granularity, next.Cancellation.Token,
+                            emitDraftTaskOnFailure: true).ConfigureAwait(false);
                     }
 
                     var primary = results.FirstOrDefault(item => item.Status is PreparationStatus.Failed or PreparationStatus.Interrupted)
                         ?? (results.Count > 0 ? results[0] : null);
                     var totalTasks = results.Sum(item => item.TaskIds.Count);
+                    var effectiveStatus = primary?.Status ?? PreparationStatus.Prepared;
+                    if (totalTasks > 0 && effectiveStatus == PreparationStatus.Failed)
+                    {
+                        effectiveStatus = PreparationStatus.NeedsInput;
+                    }
+
                     outcome = new(
                         next.RequestId,
                         next.ProjectName,
-                        primary?.Status ?? PreparationStatus.Prepared,
+                        effectiveStatus,
                         totalTasks,
                         primary?.Diagnostic,
                         time.GetUtcNow());

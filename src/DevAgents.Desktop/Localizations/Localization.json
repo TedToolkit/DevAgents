@@ -641,7 +641,15 @@
     "PrepareFailedFormat": "Prepare failed ({0})",
     "RecentPreparationsTitle": "Recent Prepare results",
     "ClearRecentPreparations": "Clear",
-    "OpenLogsFolder": "Open logs"
+    "OpenLogsFolder": "Open logs",
+    "ConfirmAndSaveReadOnlyHint": "Pause or open an editable Task to confirm and save.",
+    "PrepareBusyAction": "Another Task operation is currently in progress.",
+    "PrepareBusySwitching": "Wait for workspace loading to finish.",
+    "PrepareConnectProject": "Connect and sync this Project before preparing Issues.",
+    "PrepareSelectIssuesHint": "Select one or more open Issues to prepare.",
+    "PrepareUnavailable": "Task preparation is unavailable in this workspace.",
+    "ValidateTaskSelectHint": "Select a Task to validate.",
+    "ValidateTaskValidating": "Task validation is currently in progress."
   },
   "Updates": {
     "AutoCheck": "Check for updates automatically",

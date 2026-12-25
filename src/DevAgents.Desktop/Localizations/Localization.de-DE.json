@@ -641,7 +641,15 @@
     "PrepareFailedFormat": "Prepare failed ({0})",
     "RecentPreparationsTitle": "Recent Prepare results",
     "ClearRecentPreparations": "Clear",
-    "OpenLogsFolder": "Open logs"
+    "OpenLogsFolder": "Open logs",
+    "ConfirmAndSaveReadOnlyHint": "Pausieren oder öffnen Sie eine bearbeitbare Aufgabe zum Bestätigen und Speichern.",
+    "PrepareBusyAction": "Ein anderer Aufgabenvorgang läuft derzeit.",
+    "PrepareBusySwitching": "Warten Sie, bis der Arbeitsbereich fertig geladen ist.",
+    "PrepareConnectProject": "Verbinden und synchronisieren Sie dieses Projekt, bevor Sie Issues vorbereiten.",
+    "PrepareSelectIssuesHint": "Wählen Sie mindestens ein offenes Issue zur Vorbereitung aus.",
+    "PrepareUnavailable": "Die Aufgabenvorbereitung ist in diesem Arbeitsbereich nicht verfügbar.",
+    "ValidateTaskSelectHint": "Wählen Sie eine Aufgabe zur Validierung aus.",
+    "ValidateTaskValidating": "Die Aufgabenvalidierung läuft derzeit."
   },
   "Updates": {
     "AutoCheck": "Automatisch nach Updates suchen",

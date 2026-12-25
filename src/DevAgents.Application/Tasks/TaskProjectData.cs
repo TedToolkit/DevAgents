@@ -659,7 +659,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     {
         return attempt.StructuredProposal is not null && VerifiedTaskAdmission.AttemptDigest(attempt) == receipt.AttemptDigest
             && attempt.Diagnostic is null
-            && attempt.ToolCalls?.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed) == true
+            && (attempt.Runtime == RuntimeKind.Gemini
+                || attempt.ToolCalls?.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed) == true)
             && attempt.Targets?.OrderBy(item => item.Branch, StringComparer.Ordinal).SequenceEqual(receipt.Targets) == true
             && (attempt.IssueDefinitions ?? []).ToHashSet().SetEquals(receipt.Sources.Where(item => item.Definition is not null)
                 .Select(item => item.Definition!));

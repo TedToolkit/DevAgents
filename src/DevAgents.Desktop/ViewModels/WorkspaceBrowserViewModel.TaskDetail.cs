@@ -31,7 +31,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(TaskDetailSources))]
     [NotifyPropertyChangedFor(nameof(TaskDetailDependencies), nameof(HasTaskDetailDependencies), nameof(TaskDetailAcceptance),
         nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl),
-        nameof(HasConfirmationItems), nameof(ConfirmationItems), nameof(CanConfirmAndSaveTaskDefinition))]
+        nameof(HasConfirmationItems), nameof(ConfirmationItems), nameof(CanConfirmAndSaveTaskDefinition),
+        nameof(ConfirmAndSaveButtonTooltip))]
     public partial TaskDefinition? ViewedTaskDefinition { get; set; }
 
     public bool HasConfirmationItems
@@ -55,6 +56,24 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return CanEditTaskDefinition && HasConfirmationItems;
+        }
+    }
+
+    public string? ConfirmAndSaveButtonTooltip
+    {
+        get
+        {
+            if (CanConfirmAndSaveTaskDefinition)
+            {
+                return null;
+            }
+
+            if (_switching)
+            {
+                return Localization.Tasks.PrepareBusySwitching;
+            }
+
+            return TaskBusy ? Localization.Tasks.PrepareBusyAction : Localization.Tasks.ConfirmAndSaveReadOnlyHint;
         }
     }
 
@@ -100,6 +119,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanValidateTask))]
+    [NotifyPropertyChangedFor(nameof(ValidateTaskButtonTooltip))]
     public partial bool IsValidatingTask { get; set; }
 
     [ObservableProperty]
@@ -124,8 +144,47 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public string? ValidateTaskButtonTooltip
+    {
+        get
+        {
+            if (CanValidateTask)
+            {
+                return null;
+            }
+
+            if (_taskService is null)
+            {
+                return Localization.Tasks.PrepareUnavailable;
+            }
+
+            if (IsValidatingTask)
+            {
+                return Localization.Tasks.ValidateTaskValidating;
+            }
+
+            if (_switching)
+            {
+                return Localization.Tasks.PrepareBusySwitching;
+            }
+
+            if (TaskBusy)
+            {
+                return Localization.Tasks.PrepareBusyAction;
+            }
+
+            if (!HasConnectedProject || SelectedProject is { IsStartupPreview: true, })
+            {
+                return Localization.Tasks.PrepareConnectProject;
+            }
+
+            return Localization.Tasks.ValidateTaskSelectHint;
+        }
+    }
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
+    [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition),
+        nameof(CanConfirmAndSaveTaskDefinition), nameof(ConfirmAndSaveButtonTooltip), nameof(TaskTargetBranchUrl))]
     public partial TaskDefinitionEditor? DefinitionEditor { get; set; }
 
     public Uri? TaskTargetBranchUrl

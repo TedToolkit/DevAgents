@@ -161,6 +161,79 @@ public sealed class VerifiedTaskAdmission
         return new(candidate, StateDigest(previous));
     }
 
+    internal static VerifiedTaskAdmission CreateFallbackDraftTasks(TaskProjectData previous, IReadOnlyList<TaskDefinition> drafts,
+        TaskPreparation preparation, ChatContext scope, string contextDigest, in DateTimeOffset createdAt)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(drafts);
+        ArgumentNullException.ThrowIfNull(preparation);
+        if (drafts.Count == 0 || scope.Project != previous.Project || scope.WorkspaceId != previous.WorkspaceId
+            || scope.IssueId is not null || scope.PreparationId is not null)
+        {
+            throw new InvalidOperationException("Fallback draft Tasks require at least one draft in the owning Project.");
+        }
+
+        var existingIntents = previous.Tasks
+            .Where(task => !(task.Current.IsManual && string.IsNullOrWhiteSpace(task.Current.Objective)))
+            .Select(task => TaskAdmission.Intent(task.Current))
+            .ToHashSet();
+
+        var nextId = previous.TaskHighWater;
+        var createdTasks = new List<PreparedTask>(drafts.Count);
+        var createdReceipts = new List<TaskRevisionReceipt>(drafts.Count);
+        var createdIds = new List<int>(drafts.Count);
+
+        foreach (var rawDraft in drafts)
+        {
+            nextId = checked(nextId + 1);
+            var draft = rawDraft with
+            {
+                Revision = 1,
+                IsManual = true,
+                Sources = [],
+                Prerequisites = [],
+                ConfirmationItems = rawDraft.ConfirmationItems is { Count: > 0, } items
+                    ? items
+                    : [new("Task requires review before entering workflow.",
+                        "Review and complete the missing fields, then confirm.", nameof(TaskDefinition.Objective)),],
+            };
+
+            if (!string.IsNullOrWhiteSpace(draft.Objective))
+            {
+                var intent = TaskAdmission.Intent(draft);
+                if (!existingIntents.Add(intent))
+                {
+                    draft = draft with { Objective = $"{draft.Objective} (draft #{nextId})", };
+                    existingIntents.Add(TaskAdmission.Intent(draft));
+                }
+            }
+
+            TaskProjectData.ValidateDefinition(draft);
+            var task = new PreparedTask(nextId, [draft,], null);
+            var taskScope = scope with { TaskId = nextId, };
+            var receipt = new TaskRevisionReceipt(taskScope, Guid.Empty, 0, 0, 1, "", DefinitionDigest(draft), "", contextDigest,
+                createdAt, null, HumanEdited: true);
+            receipt = receipt with { PayloadDigest = TaskRevisionProof.ReceiptDigest(receipt), };
+            createdTasks.Add(task);
+            createdReceipts.Add(receipt);
+            createdIds.Add(nextId);
+        }
+
+        var updatedPreparation = preparation with
+        {
+            Status = PreparationStatus.NeedsInput,
+            TaskIds = [.. preparation.TaskIds, .. createdIds.Where(id => !preparation.TaskIds.Contains(id)),],
+        };
+        var candidate = (previous with
+        {
+            TaskHighWater = nextId,
+            Tasks = [.. previous.Tasks, .. createdTasks,],
+            RevisionReceipts = [.. previous.RevisionReceipts ?? [], .. createdReceipts,],
+        }).WithPreparation(updatedPreparation);
+        TaskProjectData.Validate(candidate, previous.WorkspaceId, previous.Project);
+        return new(candidate, StateDigest(previous));
+    }
+
     public void VerifyPrior(TaskProjectData current)
     {
         ArgumentNullException.ThrowIfNull(current);
