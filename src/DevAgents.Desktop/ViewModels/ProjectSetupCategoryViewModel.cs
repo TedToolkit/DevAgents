@@ -41,7 +41,7 @@ internal sealed partial class ProjectSetupCategoryViewModel : ObservableObject
     public partial string PatternsText { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasMatches), nameof(MatchSummary))]
+    [NotifyPropertyChangedFor(nameof(HasMatches), nameof(MatchCountText), nameof(MatchSummary))]
     public partial IReadOnlyList<ProjectContextMatch> Matches { get; set; } = [];
 
     [ObservableProperty]
@@ -67,13 +67,21 @@ internal sealed partial class ProjectSetupCategoryViewModel : ObservableObject
         }
     }
 
+    public string MatchCountText
+    {
+        get
+        {
+            return Matches.Count.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
     public string MatchSummary
     {
         get
         {
             return Matches.Count == 0
                 ? Localization.Setup.NoMatches
-                : Localization.Setup.MatchedFilesCount(Matches.Count.ToString(CultureInfo.InvariantCulture));
+                : Localization.Setup.MatchedFilesCount(MatchCountText);
         }
     }
 

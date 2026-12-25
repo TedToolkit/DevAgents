@@ -502,7 +502,8 @@
     "CategoryOther": "Other",
     "CategoryOtherDescription": "Optional catch-all for additional repository references such as glossaries, FAQs, or runbooks.",
     "NoMatches": "No matching files",
-    "MatchedFilesCount": "{{count}} matched file(s)"
+    "MatchedFilesCount": "{{count}} matched file(s)",
+    "GitIgnoreSyntaxTooltip": ".gitignore syntax: one pattern per line, # comments, ! negations, * and ** globs. Changes save automatically."
   },
   "Tasks": {
     "DownstreamTasks": "Active tasks that directly depend on this task",

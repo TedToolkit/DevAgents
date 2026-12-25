@@ -39,25 +39,28 @@ internal sealed class ProjectSetupDesktopTests
                 var setupView = browser.GetVisualDescendants().OfType<ProjectSetupView>().Single();
                 var branchLink = setupView.FindControl<Button>("SetupDefaultBranchLink")!;
                 var otherExpander = setupView.FindControl<Expander>("OtherContextExpander")!;
-                var saveButton = setupView.FindControl<Button>("SaveSetupButton")!;
 
                 await Assert.That(model.DefaultBranchName).IsEqualTo("main");
                 await Assert.That(branchLink.IsVisible).IsTrue();
                 await Assert.That(model.DefaultBranchUrl?.AbsoluteUri).IsEqualTo("https://github.com/owner/repo/tree/main");
                 await Assert.That(otherExpander.IsExpanded).IsFalse();
+                await Assert.That(setupView.FindControl<Button>("SaveSetupButton")).IsNull();
+                await Assert.That(setupView.FindControl<Button>("AutoDetectSetupButton")).IsNull();
+                var allCompactInputs = setupView.GetVisualDescendants().OfType<TextBox>()
+                    .All(box => double.IsNaN(box.MinHeight) || box.MinHeight < 64);
+                await Assert.That(allCompactInputs).IsTrue();
 
                 model.VerificationScriptPath = "build/verify.ps1";
                 model.SetupCategories[0].PatternsText = "/README.md\ndocs/product/**";
-                await Assert.That(model.HasUnsavedSetupChanges).IsTrue();
 
-                await model.SaveProjectSetupCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await model.CommitProjectSetupAsync().ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
 
-                await Assert.That(model.HasUnsavedSetupChanges).IsFalse();
                 await Assert.That(model.VerificationScriptIsFound).IsTrue();
                 await Assert.That(model.SetupCategories[0].Matches.Count).IsEqualTo(2);
+                await Assert.That(model.SetupCategories[0].MatchCountText).IsEqualTo("2");
                 await Assert.That(model.SetupContextMapPreview).Contains("Fixture Repository");
-                await Assert.That(saveButton.IsEnabled).IsTrue();
+                await Assert.That(model.SetupStatusMessage).IsEqualTo("");
 
                 var store = new RepositoryLocalProjectSetupStore();
                 var persisted = await store.ReadAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(true);

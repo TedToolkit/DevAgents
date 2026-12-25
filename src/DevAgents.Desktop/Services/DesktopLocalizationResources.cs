@@ -455,6 +455,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Setup.ScriptNotConfigured"] = Localization.Setup.ScriptNotConfigured,
             ["Loc.Setup.RepositoryContext"] = Localization.Setup.RepositoryContext,
             ["Loc.Setup.RepositoryContextHint"] = Localization.Setup.RepositoryContextHint,
+            ["Loc.Setup.GitIgnoreSyntaxTooltip"] = Localization.Setup.GitIgnoreSyntaxTooltip,
             ["Loc.Setup.AutoDetect"] = Localization.Setup.AutoDetect,
             ["Loc.Setup.Save"] = Localization.Setup.Save,
             ["Loc.Setup.Saved"] = Localization.Setup.Saved,

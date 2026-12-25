@@ -8,7 +8,6 @@
 using System.Collections.ObjectModel;
 
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Services;
@@ -25,7 +24,13 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private string? _lastSyncedSetupRevision;
 
+    private int _setupDebounceVersion;
+
+    private Task _setupSave = Task.CompletedTask;
+
     private bool _applyingSetup;
+
+    private bool _setupDirty;
 
     public ObservableCollection<ProjectSetupCategoryViewModel> SetupCategories { get; } = [];
 
@@ -64,39 +69,49 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     public partial string SetupStatusMessage { get; set; } = "";
 
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveProjectSetupCommand))]
-    public partial bool HasUnsavedSetupChanges { get; set; }
+    internal Task CommitProjectSetupAsync()
+    {
+        _setupDebounceVersion++;
 
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveProjectSetupCommand))]
-    [NotifyCanExecuteChangedFor(nameof(AutoDetectProjectSetupCommand))]
-    public partial bool IsSetupBusy { get; set; }
+        if (!_setupDirty || SelectedProject is not { } project)
+        {
+            return _setupSave;
+        }
+
+        _setupDirty = false;
+        var identity = project.Registration.Identity;
+        var config = BuildSetupConfiguration();
+        var generation = _workspaceGeneration;
+        _setupSave = SaveSetupAfterAsync(_setupSave, identity, config, generation);
+        return _setupSave;
+    }
 
     private void InitializeSetupCategories()
     {
         SetupCategories.Add(new(ProjectContextCategory.Product, Localization.Setup.CategoryProduct,
-            Localization.Setup.CategoryProductDescription, "README.md\ndocs/product/**", MarkSetupDirty));
+            Localization.Setup.CategoryProductDescription, "/README.md, docs/product/**", ScheduleSetupSave));
         SetupCategories.Add(new(ProjectContextCategory.Principles, Localization.Setup.CategoryPrinciples,
-            Localization.Setup.CategoryPrinciplesDescription, "AGENTS.md\nCLAUDE.md\ndocs/principles/**", MarkSetupDirty));
+            Localization.Setup.CategoryPrinciplesDescription, "AGENTS.md, docs/principles/**", ScheduleSetupSave));
         SetupCategories.Add(new(ProjectContextCategory.Architecture, Localization.Setup.CategoryArchitecture,
-            Localization.Setup.CategoryArchitectureDescription, "docs/architecture/**\ndocs/adr/**", MarkSetupDirty));
+            Localization.Setup.CategoryArchitectureDescription, "docs/architecture/**, docs/adr/**", ScheduleSetupSave));
         SetupCategories.Add(new(ProjectContextCategory.Testing, Localization.Setup.CategoryTesting,
-            Localization.Setup.CategoryTestingDescription, "docs/development/verification.md\ndocs/testing/**", MarkSetupDirty));
+            Localization.Setup.CategoryTestingDescription, "docs/testing/**", ScheduleSetupSave));
         SetupCategories.Add(new(ProjectContextCategory.Delivery, Localization.Setup.CategoryDelivery,
-            Localization.Setup.CategoryDeliveryDescription, "docs/development/commits.md\nCONTRIBUTING.md", MarkSetupDirty));
+            Localization.Setup.CategoryDeliveryDescription, "docs/development/commits.md", ScheduleSetupSave));
         SetupOtherCategory = new(ProjectContextCategory.Other, Localization.Setup.CategoryOther,
-            Localization.Setup.CategoryOtherDescription, "docs/glossary.md\ndocs/changes/**", MarkSetupDirty);
+            Localization.Setup.CategoryOtherDescription, "docs/glossary.md", ScheduleSetupSave);
     }
 
     private void SyncSetupFromProject(ProjectObservation? project)
     {
         if (project is null)
         {
+            _setupDebounceVersion++;
             _setupProjectIdentity = null;
             _lastSyncedSetupDigest = null;
             _lastSyncedSetupBranch = null;
             _lastSyncedSetupRevision = null;
+            _setupDirty = false;
             _applyingSetup = true;
             try
             {
@@ -108,7 +123,6 @@ internal sealed partial class WorkspaceBrowserViewModel
                 VerificationScriptIsMissing = false;
                 SetupContextMapPreview = "";
                 SetupStatusMessage = "";
-                HasUnsavedSetupChanges = false;
                 foreach (var category in AllSetupCategoryViewModels())
                 {
                     category.Apply([], [], []);
@@ -123,6 +137,12 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         var switchedProject = _setupProjectIdentity != project.Registration.Identity;
+        if (switchedProject)
+        {
+            _setupDebounceVersion++;
+            _setupDirty = false;
+        }
+
         _setupProjectIdentity = project.Registration.Identity;
 
         var setup = project.Setup;
@@ -155,7 +175,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 ? setup.ContextMapPreview
                 : Localization.Setup.ContextMapEmpty;
 
-            if (switchedProject || !HasUnsavedSetupChanges)
+            if (switchedProject || !_setupDirty)
             {
                 var config = setup?.Configuration ?? ProjectSetupConfiguration.Empty;
                 VerificationScriptPath = config.VerificationScript ?? "";
@@ -168,7 +188,6 @@ internal sealed partial class WorkspaceBrowserViewModel
                         observation?.Warnings ?? []);
                 }
 
-                HasUnsavedSetupChanges = false;
                 SetupStatusMessage = "";
             }
 
@@ -218,100 +237,69 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         if (!_applyingSetup)
         {
-            MarkSetupDirty();
+            ScheduleSetupSave();
         }
     }
 
-    private void MarkSetupDirty()
+    private void ScheduleSetupSave()
     {
-        HasUnsavedSetupChanges = true;
-        SetupStatusMessage = Localization.Setup.UnsavedChanges;
+        if (!HasProject)
+        {
+            return;
+        }
+
+        _setupDirty = true;
+        SetupStatusMessage = "";
+        var version = ++_setupDebounceVersion;
+        _ = DebounceSaveSetupAsync(version);
+    }
+
+    private async Task DebounceSaveSetupAsync(int version)
+    {
+        await Task.Delay(400).ConfigureAwait(true);
+        if (version != _setupDebounceVersion)
+        {
+            return;
+        }
+
+        await CommitProjectSetupAsync().ConfigureAwait(true);
+    }
+
+    private async Task SaveSetupAfterAsync(Task previous, RepositoryIdentity identity, ProjectSetupConfiguration configuration,
+        long generation)
+    {
+        await previous.ConfigureAwait(true);
+        if (generation != _workspaceGeneration)
+        {
+            return;
+        }
+
+        try
+        {
+            var updated = await _workspace.SaveProjectSetupAsync(identity, configuration, CancellationToken.None)
+                .ConfigureAwait(true);
+            if (generation != _workspaceGeneration)
+            {
+                return;
+            }
+
+            if (SelectedProject is { } current && current.Registration.Identity == identity)
+            {
+                SyncSetupFromProject(current with { Setup = updated, });
+            }
+
+            SetupStatusMessage = "";
+        }
+        catch (Exception exception)
+            when (exception is ArgumentException or InvalidOperationException or IOException or InvalidDataException)
+        {
+            SetupStatusMessage = exception.Message;
+        }
     }
 
     private IEnumerable<ProjectSetupCategoryViewModel> AllSetupCategoryViewModels()
     {
         return SetupCategories.Append(SetupOtherCategory);
-    }
-
-    private bool CanSaveProjectSetup()
-    {
-        return HasProject && !IsSetupBusy;
-    }
-
-    [RelayCommand(CanExecute = nameof(CanSaveProjectSetup))]
-    private async Task SaveProjectSetupAsync()
-    {
-        if (SelectedProject is not { } project)
-        {
-            return;
-        }
-
-        IsSetupBusy = true;
-        SetupStatusMessage = "";
-        try
-        {
-            var config = BuildSetupConfiguration();
-            var updated = await _workspace.SaveProjectSetupAsync(project.Registration.Identity, config, CancellationToken.None)
-                .ConfigureAwait(true);
-            HasUnsavedSetupChanges = false;
-            SyncSetupFromProject(SelectedProject with { Setup = updated, });
-            SetupStatusMessage = Localization.Setup.Saved;
-        }
-        catch (Exception exception)
-            when (exception is ArgumentException or InvalidOperationException or IOException or InvalidDataException)
-        {
-            SetupStatusMessage = exception.Message;
-        }
-        finally
-        {
-            IsSetupBusy = false;
-        }
-    }
-
-    private bool CanAutoDetectProjectSetup()
-    {
-        return HasProject && !IsSetupBusy;
-    }
-
-    [RelayCommand(CanExecute = nameof(CanAutoDetectProjectSetup))]
-    private async Task AutoDetectProjectSetupAsync()
-    {
-        if (SelectedProject is not { } project)
-        {
-            return;
-        }
-
-        IsSetupBusy = true;
-        SetupStatusMessage = "";
-        try
-        {
-            var detected = await _workspace.DetectProjectSetupAsync(project.Registration.Identity, CancellationToken.None)
-                .ConfigureAwait(true);
-            _applyingSetup = true;
-            try
-            {
-                VerificationScriptPath = detected.VerificationScript ?? "";
-                foreach (var category in AllSetupCategoryViewModels())
-                {
-                    category.Apply(detected.PatternsFor(category.Category), category.Matches, category.Warnings);
-                }
-            }
-            finally
-            {
-                _applyingSetup = false;
-            }
-
-            MarkSetupDirty();
-        }
-        catch (Exception exception)
-            when (exception is ArgumentException or InvalidOperationException or IOException or InvalidDataException)
-        {
-            SetupStatusMessage = exception.Message;
-        }
-        finally
-        {
-            IsSetupBusy = false;
-        }
     }
 
     private ProjectSetupConfiguration BuildSetupConfiguration()

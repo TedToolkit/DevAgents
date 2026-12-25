@@ -502,7 +502,8 @@
     "CategoryOther": "其他（Other）",
     "CategoryOtherDescription": "可选兜底分类，用于存放术语表、FAQ 或运维手册等补充资料。",
     "NoMatches": "无匹配文件",
-    "MatchedFilesCount": "已匹配 {{count}} 个文件"
+    "MatchedFilesCount": "已匹配 {{count}} 个文件",
+    "GitIgnoreSyntaxTooltip": ".gitignore 语法：每行一条规则，支持 # 注释、! 排除、* 与 ** 通配符。修改后自动保存。"
   },
   "Tasks": {
     "DownstreamTasks": "直接依赖此任务的未取消任务",

@@ -29,4 +29,14 @@ internal sealed partial class ProjectSetupView : UserControl
 
         await NavigationLinks.OpenRepositoryAsync(this, url).ConfigureAwait(true);
     }
+
+    private void CommitSetupOnLostFocus(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model)
+        {
+            return;
+        }
+
+        _ = model.CommitProjectSetupAsync();
+    }
 }
