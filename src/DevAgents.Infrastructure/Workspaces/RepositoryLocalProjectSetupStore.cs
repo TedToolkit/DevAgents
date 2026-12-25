@@ -60,38 +60,6 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
 
         var document = JsonSerializer.Deserialize(bytes, ProjectSetupJsonContext.Default.ProjectSetupDocument)
             ?? throw new InvalidDataException("The repository .devagents/setup.json schema version is unsupported.");
-        Dictionary<string, ProjectSetupBranchOverride>? branchOverrides = null;
-        if (document.Branches is { Count: > 0, })
-        {
-            branchOverrides = new(StringComparer.Ordinal);
-            foreach (var (branchName, branchDoc) in document.Branches)
-            {
-                if (string.IsNullOrWhiteSpace(branchName) || branchDoc is null)
-                {
-                    continue;
-                }
-
-                var overrideVerification = branchDoc.Verification is not null;
-                var branchScript = NormalizeScriptPath(branchDoc.Verification?.Script);
-                var branchVerificationPrompt = ProjectContextMapBuilder.NormalizePrompt(branchDoc.Verification?.Prompt);
-                var categoryOverrides = ReadCategoryOverrides(branchDoc.Categories);
-                var entry = new ProjectSetupBranchOverride(
-                    overrideVerification,
-                    branchScript,
-                    branchVerificationPrompt,
-                    categoryOverrides.Count > 0 ? categoryOverrides : null);
-                if (!entry.IsEmpty)
-                {
-                    branchOverrides[branchName.Trim()] = entry;
-                }
-            }
-
-            if (branchOverrides.Count == 0)
-            {
-                branchOverrides = null;
-            }
-        }
-
         return new(
             NormalizeScriptPath(document.VerificationScript),
             document.Categories?.Product?.Patterns ?? [],
@@ -107,7 +75,7 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
             ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Testing?.Prompt),
             ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Delivery?.Prompt),
             ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Other?.Prompt),
-            branchOverrides);
+            ReadBranchOverrides(document.Branches));
     }
 
     /// <inheritdoc/>
@@ -119,52 +87,8 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
         var path = Path.Combine(directory, FILE_NAME);
         ProjectStoragePaths.RequireOrdinaryFile(path);
 
-        var normalizedScript = NormalizeScriptPath(configuration.VerificationScript);
-        if (normalizedScript is not null && !GitIgnoreMatcher.IsSafeRelativePath(normalizedScript))
-        {
-            throw new ArgumentException("Verification script must be a safe repository-relative path.", nameof(configuration));
-        }
-
-        Dictionary<string, ProjectSetupBranchOverrideDocument>? branchesDoc = null;
-        if (configuration.BranchOverrides is { Count: > 0, })
-        {
-            branchesDoc = new(StringComparer.Ordinal);
-            foreach (var (branchName, branchOverride) in configuration.BranchOverrides)
-            {
-                if (string.IsNullOrWhiteSpace(branchName) || branchOverride?.IsEmpty != false)
-                {
-                    continue;
-                }
-
-                ProjectSetupVerificationOverrideDocument? verificationDoc = null;
-                if (branchOverride.OverrideVerification)
-                {
-                    var normalizedBranchScript = NormalizeScriptPath(branchOverride.VerificationScript);
-                    if (normalizedBranchScript is not null && !GitIgnoreMatcher.IsSafeRelativePath(normalizedBranchScript))
-                    {
-                        throw new ArgumentException(
-                            "Verification script must be a safe repository-relative path.",
-                            nameof(configuration));
-                    }
-
-                    verificationDoc = new(
-                        normalizedBranchScript,
-                        ProjectContextMapBuilder.NormalizePrompt(branchOverride.VerificationPrompt));
-                }
-
-                var categoriesDoc = BuildBranchCategoriesDocument(branchOverride.Categories);
-                if (verificationDoc is not null || categoriesDoc is not null)
-                {
-                    branchesDoc[branchName.Trim()] = new(verificationDoc, categoriesDoc);
-                }
-            }
-
-            if (branchesDoc.Count == 0)
-            {
-                branchesDoc = null;
-            }
-        }
-
+        var normalizedScript = NormalizeAndValidateScriptPath(configuration.VerificationScript, nameof(configuration));
+        var branchesDoc = BuildBranchOverridesDocument(configuration.BranchOverrides, nameof(configuration));
         var document = new ProjectSetupDocument(
             CURRENT_SCHEMA_VERSION,
             normalizedScript,
@@ -182,6 +106,68 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
                 token),
             true,
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private static Dictionary<string, ProjectSetupBranchOverride>? ReadBranchOverrides(
+        IReadOnlyDictionary<string, ProjectSetupBranchOverrideDocument>? branches)
+    {
+        if (branches is not { Count: > 0, })
+        {
+            return null;
+        }
+
+        var result = new Dictionary<string, ProjectSetupBranchOverride>(StringComparer.Ordinal);
+        foreach (var (branchName, branchDoc) in branches)
+        {
+            if (string.IsNullOrWhiteSpace(branchName) || branchDoc is null)
+            {
+                continue;
+            }
+
+            var categoryOverrides = ReadCategoryOverrides(branchDoc.Categories);
+            var entry = new ProjectSetupBranchOverride(
+                branchDoc.Verification is not null,
+                NormalizeScriptPath(branchDoc.Verification?.Script),
+                ProjectContextMapBuilder.NormalizePrompt(branchDoc.Verification?.Prompt),
+                categoryOverrides.Count > 0 ? categoryOverrides : null);
+            if (!entry.IsEmpty)
+            {
+                result[branchName.Trim()] = entry;
+            }
+        }
+
+        return result.Count > 0 ? result : null;
+    }
+
+    private static Dictionary<string, ProjectSetupBranchOverrideDocument>? BuildBranchOverridesDocument(
+        IReadOnlyDictionary<string, ProjectSetupBranchOverride>? branchOverrides, string paramName)
+    {
+        if (branchOverrides is not { Count: > 0, })
+        {
+            return null;
+        }
+
+        var result = new Dictionary<string, ProjectSetupBranchOverrideDocument>(StringComparer.Ordinal);
+        foreach (var (branchName, branchOverride) in branchOverrides)
+        {
+            if (string.IsNullOrWhiteSpace(branchName) || branchOverride?.IsEmpty != false)
+            {
+                continue;
+            }
+
+            var verificationDoc = branchOverride.OverrideVerification
+                ? new ProjectSetupVerificationOverrideDocument(
+                    NormalizeAndValidateScriptPath(branchOverride.VerificationScript, paramName),
+                    ProjectContextMapBuilder.NormalizePrompt(branchOverride.VerificationPrompt))
+                : null;
+            var categoriesDoc = BuildBranchCategoriesDocument(branchOverride.Categories);
+            if (verificationDoc is not null || categoriesDoc is not null)
+            {
+                result[branchName.Trim()] = new(verificationDoc, categoriesDoc);
+            }
+        }
+
+        return result.Count > 0 ? result : null;
     }
 
     private static Dictionary<ProjectContextCategory, ProjectSetupCategoryOverride> ReadCategoryOverrides(
@@ -244,6 +230,17 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
             && testing is null && delivery is null && other is null
             ? null
             : new(product, principles, architecture, testing, delivery, other);
+    }
+
+    private static string? NormalizeAndValidateScriptPath(string? value, string paramName)
+    {
+        var normalized = NormalizeScriptPath(value);
+        if (normalized is not null && !GitIgnoreMatcher.IsSafeRelativePath(normalized))
+        {
+            throw new ArgumentException("Verification script must be a safe repository-relative path.", paramName);
+        }
+
+        return normalized;
     }
 
     private static string? NormalizeScriptPath(string? value)

@@ -490,11 +490,6 @@
     "RepositoryContext": "Repository context",
     "GitIgnoreSyntaxHelpTitle": ".gitignore rule syntax",
     "GitIgnoreSyntaxHelpMarkdown": "**`.gitignore` rule syntax**\n\nOne pattern per line, evaluated against the target branch\u0027s committed tree. Empty categories never block workflows.\n\n- `README.md` — matches anywhere in the repository\n- `/README.md` — matches only at the repository root\n- `docs/adr/**` — matches all files recursively under a directory\n- `*.md` — matches within a single directory segment\n- `!docs/adr/archive/**` — excludes previously matched paths\n- `# comment` — lines starting with `#` are ignored",
-    "RepositoryContextHint": "Use standard .gitignore-style path rules (one pattern per line, # comments, ! negations, * and **). Empty categories never block workflows.",
-    "AutoDetect": "Auto-detect",
-    "Save": "Save",
-    "Saved": "Saved",
-    "UnsavedChanges": "Unsaved changes",
     "ContextMapPreview": "Agent Context Map",
     "ContextMapPreviewDescription": "Compact context index injected into Agent prompts for the default branch.",
     "ContextMapEmpty": "Context Map preview will appear after inspecting the target revision.",
@@ -511,8 +506,7 @@
     "CategoryOther": "Other",
     "CategoryOtherDescription": "Optional catch-all for additional repository references such as glossaries, FAQs, or runbooks.",
     "NoMatches": "No matching files",
-    "MatchedFilesCount": "{{count}} matched file(s)",
-    "GitIgnoreSyntaxTooltip": ".gitignore syntax: one pattern per line, # comments, ! negations, * and ** globs. Changes save automatically."
+    "MatchedFilesCount": "{{count}} matched file(s)"
   },
   "Tasks": {
     "DownstreamTasks": "Aktive Aufgaben mit direkter Abhängigkeit",

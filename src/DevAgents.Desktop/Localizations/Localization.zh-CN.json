@@ -490,11 +490,6 @@
     "RepositoryContext": "仓库上下文",
     "GitIgnoreSyntaxHelpTitle": ".gitignore 路径规则语法",
     "GitIgnoreSyntaxHelpMarkdown": "**`.gitignore` 路径规则语法**\n\n每行一条规则，基于目标分支已提交目录树匹配；空分类不会阻塞任何工作流。\n\n- `README.md` — 匹配任意目录下的同名文件\n- `/README.md` — 仅匹配仓库根目录下的文件\n- `docs/adr/**` — 递归匹配该目录下的所有文件\n- `*.md` — 匹配单层目录内的通配符文件\n- `!docs/adr/archive/**` — 排除前面已匹配的路径\n- `# 注释` — 以 `#` 开头的行将被忽略",
-    "RepositoryContextHint": "使用标准 .gitignore 路径规则（每行一条，支持 # 注释、! 排除、* 与 **）。空分类不会阻塞任何工作流。",
-    "AutoDetect": "自动探测",
-    "Save": "保存",
-    "Saved": "已保存",
-    "UnsavedChanges": "有未保存的更改",
     "ContextMapPreview": "Agent 上下文索引",
     "ContextMapPreviewDescription": "默认分支下注入到 Agent 提示词中的渐进式上下文索引。",
     "ContextMapEmpty": "检查目标提交后将显示上下文索引预览。",
@@ -511,8 +506,7 @@
     "CategoryOther": "其他（Other）",
     "CategoryOtherDescription": "可选兜底分类，用于存放术语表、FAQ 或运维手册等补充资料。",
     "NoMatches": "无匹配文件",
-    "MatchedFilesCount": "已匹配 {{count}} 个文件",
-    "GitIgnoreSyntaxTooltip": ".gitignore 语法：每行一条规则，支持 # 注释、! 排除、* 与 ** 通配符。修改后自动保存。"
+    "MatchedFilesCount": "已匹配 {{count}} 个文件"
   },
   "Tasks": {
     "DownstreamTasks": "直接依赖此任务的未取消任务",

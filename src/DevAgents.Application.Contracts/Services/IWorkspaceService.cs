@@ -77,8 +77,6 @@ public interface IWorkspaceService
     Task<ProjectSetupObservation> InspectProjectSetupBranchAsync(RepositoryIdentity identity, string branch,
         CancellationToken cancellationToken);
 
-    Task<ProjectSetupConfiguration> DetectProjectSetupAsync(RepositoryIdentity identity, CancellationToken cancellationToken);
-
     Task RefreshAsync(RepositoryIdentity identity, CancellationToken cancellationToken);
 
     Task RefreshIfDueAsync(RepositoryIdentity identity, CancellationToken cancellationToken);

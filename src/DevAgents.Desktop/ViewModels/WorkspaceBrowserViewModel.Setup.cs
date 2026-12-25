@@ -116,12 +116,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial string VerificationScriptStatusText { get; set; } = "";
 
     [ObservableProperty]
-    public partial bool VerificationScriptIsFound { get; set; }
-
-    [ObservableProperty]
-    public partial bool VerificationScriptIsMissing { get; set; }
-
-    [ObservableProperty]
     public partial string SetupContextMapPreview { get; set; } = "";
 
     [ObservableProperty]
@@ -267,8 +261,6 @@ internal sealed partial class WorkspaceBrowserViewModel
                 VerificationScriptPath = "";
                 VerificationPrompt = "";
                 VerificationScriptStatusText = Localization.Setup.ScriptNotConfigured;
-                VerificationScriptIsFound = false;
-                VerificationScriptIsMissing = false;
                 SetupContextMapPreview = "";
                 SetupStatusMessage = "";
                 SetupBranchDiagnostic = "";
@@ -489,31 +481,18 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (setup is null || string.IsNullOrWhiteSpace(setup.VerificationScriptPath))
         {
             VerificationScriptStatusText = Localization.Setup.ScriptNotConfigured;
-            VerificationScriptIsFound = false;
-            VerificationScriptIsMissing = false;
             return;
         }
 
         if (!setup.RevisionAvailable)
         {
             VerificationScriptStatusText = Localization.Setup.RevisionUnavailable;
-            VerificationScriptIsFound = false;
-            VerificationScriptIsMissing = false;
             return;
         }
 
-        if (setup.VerificationScriptPresent)
-        {
-            VerificationScriptStatusText = Localization.Setup.ScriptFound;
-            VerificationScriptIsFound = true;
-            VerificationScriptIsMissing = false;
-        }
-        else
-        {
-            VerificationScriptStatusText = Localization.Setup.ScriptMissing;
-            VerificationScriptIsFound = false;
-            VerificationScriptIsMissing = true;
-        }
+        VerificationScriptStatusText = setup.VerificationScriptPresent
+            ? Localization.Setup.ScriptFound
+            : Localization.Setup.ScriptMissing;
     }
 
     partial void OnSelectedSetupBranchOptionChanged(ProjectSetupBranchOption? value)
@@ -623,21 +602,22 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (!CanInheritSetup)
         {
+            var byCategory = SetupCategories.ToDictionary(item => item.Category);
             return new(
                 script,
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Product).GetLines(),
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Principles).GetLines(),
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Architecture).GetLines(),
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Testing).GetLines(),
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Delivery).GetLines(),
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Other).GetLines(),
+                byCategory[ProjectContextCategory.Product].GetLines(),
+                byCategory[ProjectContextCategory.Principles].GetLines(),
+                byCategory[ProjectContextCategory.Architecture].GetLines(),
+                byCategory[ProjectContextCategory.Testing].GetLines(),
+                byCategory[ProjectContextCategory.Delivery].GetLines(),
+                byCategory[ProjectContextCategory.Other].GetLines(),
                 verificationPrompt,
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Product).GetPrompt(),
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Principles).GetPrompt(),
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Architecture).GetPrompt(),
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Testing).GetPrompt(),
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Delivery).GetPrompt(),
-                SetupCategories.First(item => item.Category == ProjectContextCategory.Other).GetPrompt(),
+                byCategory[ProjectContextCategory.Product].GetPrompt(),
+                byCategory[ProjectContextCategory.Principles].GetPrompt(),
+                byCategory[ProjectContextCategory.Architecture].GetPrompt(),
+                byCategory[ProjectContextCategory.Testing].GetPrompt(),
+                byCategory[ProjectContextCategory.Delivery].GetPrompt(),
+                byCategory[ProjectContextCategory.Other].GetPrompt(),
                 _fullSetupConfiguration.BranchOverrides);
         }
 
@@ -696,6 +676,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             || !string.Equals(left.Configuration.VerificationPrompt, right.Configuration.VerificationPrompt, StringComparison.Ordinal)
             || !string.Equals(left.ContextDigest, right.ContextDigest, StringComparison.Ordinal)
             || !string.Equals(left.ContextMapPreview, right.ContextMapPreview, StringComparison.Ordinal)
+            || (left.Configuration.BranchOverrides?.Count ?? 0) != (right.Configuration.BranchOverrides?.Count ?? 0)
+            || !(left.AvailableBranches ?? []).SequenceEqual(right.AvailableBranches ?? [], StringComparer.Ordinal)
             || left.Categories.Count != right.Categories.Count)
         {
             return false;

@@ -70,7 +70,7 @@ internal sealed class ProjectSetupDesktopTests
                 await model.CommitProjectSetupAsync().ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
 
-                await Assert.That(model.VerificationScriptIsFound).IsTrue();
+                await Assert.That(model.VerificationScriptStatusText).IsEqualTo(DevAgents.Desktop.Localization.Setup.ScriptFound);
                 await Assert.That(model.SetupCategories[0].Matches.Count).IsEqualTo(2);
                 await Assert.That(model.SetupCategories[0].MatchCountText).IsEqualTo("2");
                 await Assert.That(model.SetupContextMapPreview).Contains("Fixture Repository");
