@@ -30,12 +30,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Test release version scripts
+      - name: Test release version resolution
         shell: pwsh
         run: ./build/test-release-version.ps1
-      - name: Test nightly version resolution
-        shell: pwsh
-        run: ./build/test-nightly-version.ps1
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -53,30 +50,20 @@ jobs:
       # Draft releases are only listed for identities with push access.
       contents: write
     outputs:
-      version: ${{ steps.existing.outputs.value || steps.daily.outputs.value }}
+      version: ${{ steps.resolve.outputs.value }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Resolve an existing release for this revision
-        id: existing
+      - name: Resolve the daily release version
+        id: resolve
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $version = & ./build/find-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Revision $env:GITHUB_SHA
-          if ($version) { "value=$version" >> $env:GITHUB_OUTPUT }
-      - name: Resolve the next daily release version
-        id: daily
-        if: steps.existing.outputs.value == ''
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $version = & ./build/resolve-release-version.ps1 -Repository $env:GITHUB_REPOSITORY
+          $version = & ./build/resolve-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Revision $env:GITHUB_SHA
           if ($version -notmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d+$') {
             throw "Invalid daily release version: $version"
           }
@@ -216,7 +203,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ needs.release-version.outputs.version }}
         run: |
-          $existing = & ./build/find-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Revision $env:GITHUB_SHA
+          $existing = & ./build/resolve-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Revision $env:GITHUB_SHA -ExistingOnly
           if ($existing -and $existing -ne $env:RELEASE_VERSION) {
             throw "This commit already has release version $existing. Re-run all jobs to reuse it."
           }
