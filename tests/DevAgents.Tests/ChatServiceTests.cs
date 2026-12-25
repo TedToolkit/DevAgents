@@ -95,6 +95,73 @@ internal sealed class ChatServiceTests
     }
 
     [Test]
+    public async Task StructuredChatReplyAndTabScopedContextsPersistAndIsolateAsync()
+    {
+        using var fixture = new Fixture();
+        var baseContext = await fixture.OpenAsync().ConfigureAwait(false);
+        fixture.Runtime.Result = fixture.Runtime.Result with
+        {
+            FinalResponse = """
+                {
+                  "reply": "Which review scope should we focus on?",
+                  "questions": [
+                    {
+                      "id": "scope",
+                      "prompt": "Choose a review focus",
+                      "allowMultiple": false,
+                      "options": [
+                        { "label": "Latest candidate", "description": "Inspect the newest PR revision.", "isRecommended": true },
+                        { "label": "All open findings", "description": null, "isRecommended": false }
+                      ]
+                    }
+                  ]
+                }
+                """,
+        };
+
+        var tasksTab = baseContext with { Tab = ChatTabKind.Tasks, };
+        var settingsTab = baseContext with { Tab = ChatTabKind.Settings, };
+        var snapshot = await fixture.Chat.SendAsync(tasksTab, "Check current tasks", ChatIntent.Discuss, null, null,
+            CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(snapshot.Messages.Count).IsEqualTo(2);
+        var reply = snapshot.Messages[^1];
+        await Assert.That(reply.Text).IsEqualTo("Which review scope should we focus on?");
+        await Assert.That(reply.Questions).IsNotNull();
+        await Assert.That(reply.Questions!.Count).IsEqualTo(1);
+        await Assert.That(reply.Questions[0].Options[0].IsRecommended).IsTrue();
+        await Assert.That(reply.Questions[0].AllowCustomAnswer).IsTrue();
+
+        var settingsSnapshot = await fixture.Chat.ReadAsync(settingsTab, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(settingsSnapshot.Messages).IsEmpty();
+
+        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "Plain text fallback reply", };
+        var aggTasks = new AggregateChatScope(Tab: ChatTabKind.Tasks);
+        var aggSnapshot = await fixture.Chat.SendAggregateAsync(aggTasks, "How are tasks looking?", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(aggSnapshot.Messages.Count).IsEqualTo(2);
+        await Assert.That(aggSnapshot.Messages[^1].Text).IsEqualTo("Plain text fallback reply");
+        await Assert.That(aggSnapshot.Messages[^1].Questions).IsNull();
+
+        var aggDefault = await fixture.Chat.ReadAggregateAsync(new AggregateChatScope(), CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(aggDefault.Messages).IsEmpty();
+    }
+
+    [Test]
+    public async Task InvalidTabOrCombinedItemAndTabContextIsRejectedAsync()
+    {
+        using var fixture = new Fixture();
+        var baseContext = await fixture.OpenAsync().ConfigureAwait(false);
+        var combined = baseContext with { IssueId = 1, Tab = ChatTabKind.Tasks, };
+        await Assert.That(() => fixture.Chat.ReadAsync(combined, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        var invalidReview = baseContext with { ReviewId = 0, };
+        await Assert.That(() => fixture.Chat.ReadAsync(invalidReview, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+    }
+
+    [Test]
     public async Task ApplicationChatDoesNotRequireOrReuseAProjectConversationAsync()
     {
         using var fixture = new Fixture();

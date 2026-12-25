@@ -5,6 +5,14 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
-public sealed record ChatMessage(Guid Id, DateTimeOffset At, string Author, string Text, string? RunId = null);
+public sealed record ChatMessage(
+    Guid Id,
+    DateTimeOffset At,
+    string Author,
+    string Text,
+    string? RunId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ChatQuestion>? Questions = null);

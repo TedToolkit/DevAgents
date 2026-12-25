@@ -1,0 +1,58 @@
+// -----------------------------------------------------------------------
+// <copyright file="ChatReplySchema.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+
+namespace DevAgents.Agents.Chat;
+
+public static class ChatReplySchema
+{
+    public static JsonElement CreateSchema()
+    {
+        const string schema = """
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reply", "questions"],
+              "properties": {
+                "reply": { "type": "string" },
+                "questions": {
+                  "type": "array",
+                  "maxItems": 4,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["id", "prompt", "allowMultiple", "options"],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "prompt": { "type": "string" },
+                      "allowMultiple": { "type": "boolean" },
+                      "options": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 6,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["label", "description", "isRecommended"],
+                          "properties": {
+                            "label": { "type": "string" },
+                            "description": { "type": ["string", "null"] },
+                            "isRecommended": { "type": "boolean" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+        using var document = JsonDocument.Parse(schema);
+        return document.RootElement.Clone();
+    }
+}
