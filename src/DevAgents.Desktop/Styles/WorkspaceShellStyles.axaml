@@ -390,6 +390,7 @@
                             ClipToBounds="True">
                         <Grid ColumnDefinitions="*,Auto,Auto">
                             <Button x:Name="PART_PrimaryButton"
+                                    Transitions="{x:Null}"
                                     Background="{TemplateBinding Background}"
                                     Foreground="{TemplateBinding Foreground}"
                                     BorderThickness="0"
@@ -418,6 +419,7 @@
                             <Border Grid.Column="1" Width="1" Margin="0,6"
                                     Background="{DynamicResource PrimarySplitDividerBrush}" />
                             <Button x:Name="PART_SecondaryButton"
+                                    Transitions="{x:Null}"
                                     Grid.Column="2"
                                     Background="{TemplateBinding Background}"
                                     Foreground="{TemplateBinding Foreground}"
@@ -450,6 +452,10 @@
                 <Setter Property="Effect">
                     <DropShadowEffect OffsetX="0" OffsetY="1" BlurRadius="5" Color="#602563D5" />
                 </Setter>
+            </Style>
+            <Style Selector="^ /template/ Button#PART_PrimaryButton:pointerover, ^ /template/ Button#PART_SecondaryButton:pointerover">
+                <Setter Property="Background" Value="{DynamicResource ActionPrimaryHoverBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
             </Style>
             <Style Selector="^:disabled">
                 <Setter Property="Opacity" Value="0.55" />
