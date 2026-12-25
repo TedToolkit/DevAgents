@@ -421,6 +421,8 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         var diagnostic = RuntimeDispatchPolicy.Evaluate(snapshot, effectivePreference, true, state.PreferenceError);
         if (diagnostic is not null || snapshot.AccountKey is null)
         {
+            LogRoleDispatchRejected(roleAssignment.Role, effectivePreference.Runtime,
+                effectivePreference.ModelId ?? "Default", diagnostic ?? "AccountKey is null");
             throw new InvalidOperationException(diagnostic ?? "Runtime execution is unavailable.");
         }
 
@@ -917,6 +919,10 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
         _gate.Dispose();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Dispatch rejected for role {Role} (runtime={Runtime}, model={Model}): {Diagnostic}")]
+    private partial void LogRoleDispatchRejected(AgentRole role, RuntimeKind runtime, string model, string diagnostic);
 
     [Singleton<IRuntimeService>]
     internal static IRuntimeService AsContract(RuntimeService service)

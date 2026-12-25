@@ -191,7 +191,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PreparingRunningCount), nameof(PreparingWaitingCount),
-        nameof(HasActivePreparations), nameof(PreparationQueueSummaryText))]
+        nameof(HasActivePreparations), nameof(HasRecentPreparationFailures), nameof(HasRecentPreparationOutcomes),
+        nameof(ShowPreparingStatusIndicator), nameof(RecentPreparationOutcomes), nameof(PreparationQueueSummaryText))]
     public partial PreparationQueueSnapshot PreparationQueue { get; set; } = PreparationQueueSnapshot.Empty;
 
     public int PreparingRunningCount
@@ -218,13 +219,49 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public bool HasRecentPreparationFailures
+    {
+        get
+        {
+            return PreparationQueue.RecentFailureCount > 0;
+        }
+    }
+
+    public bool HasRecentPreparationOutcomes
+    {
+        get
+        {
+            return PreparationQueue.RecentOutcomes is { Count: > 0, };
+        }
+    }
+
+    public bool ShowPreparingStatusIndicator
+    {
+        get
+        {
+            return HasActivePreparations || HasRecentPreparationFailures;
+        }
+    }
+
+    public IReadOnlyList<PreparationQueueOutcome> RecentPreparationOutcomes
+    {
+        get
+        {
+            return PreparationQueue.RecentOutcomes ?? [];
+        }
+    }
+
     public string PreparationQueueSummaryText
     {
         get
         {
             if (PreparationQueue.TotalCount == 0)
             {
-                return "";
+                return HasRecentPreparationFailures
+                    ? string.Format(CultureInfo.CurrentCulture,
+                        System.Text.CompositeFormat.Parse(Localization.Tasks.PrepareFailedFormat),
+                        PreparationQueue.RecentFailureCount)
+                    : "";
             }
 
             if (PreparationQueue.WaitingCount > 0)
@@ -238,6 +275,12 @@ internal sealed partial class WorkspaceBrowserViewModel
                 System.Text.CompositeFormat.Parse(Localization.Tasks.PreparingActiveFormat),
                 PreparationQueue.RunningCount);
         }
+    }
+
+    [RelayCommand]
+    private void ClearRecentPreparationOutcomes()
+    {
+        _taskService?.ClearRecentPreparationOutcomes();
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, TaskCompletionSource> _pendingPreparationWaiters = [];
@@ -492,6 +535,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    private static readonly TaskDisplayStatus[] _statusDisplayOrder =
+    [
+        TaskDisplayStatus.NeedsInput,
+        TaskDisplayStatus.NeedsConfirmation,
+        TaskDisplayStatus.Failed,
+        TaskDisplayStatus.Blocked,
+        TaskDisplayStatus.Running,
+        TaskDisplayStatus.Queued,
+        TaskDisplayStatus.Backlog,
+        TaskDisplayStatus.Paused,
+        TaskDisplayStatus.Cancelled,
+    ];
+
     private void RefreshTaskStatusSummary()
     {
         var counts = new Dictionary<TaskDisplayStatus, int>();
@@ -515,14 +571,15 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
-        var statuses = Enum.GetValues<TaskDisplayStatus>();
-        var summary = new TaskStatusChoice[statuses.Length];
-        var highlights = new List<TaskStatusChoice>(statuses.Length);
-        for (var i = 0; i < statuses.Length; i++)
+        var summary = new TaskStatusChoice[_statusDisplayOrder.Length];
+        var highlights = new List<TaskStatusChoice>(4);
+        for (var i = 0; i < _statusDisplayOrder.Length; i++)
         {
-            var choice = new TaskStatusChoice(statuses[i], counts.GetValueOrDefault(statuses[i]));
+            var status = _statusDisplayOrder[i];
+            var choice = new TaskStatusChoice(status, counts.GetValueOrDefault(status));
             summary[i] = choice;
-            if (choice.Count > 0)
+            if (choice.Count > 0 && status is TaskDisplayStatus.NeedsInput or TaskDisplayStatus.NeedsConfirmation
+                or TaskDisplayStatus.Failed or TaskDisplayStatus.Running)
             {
                 highlights.Add(choice);
             }
@@ -1035,8 +1092,11 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private static string PreparationSummary(TaskPreparation result)
     {
-        return $"{result.EffectiveTarget} · {PreparationStatusText(result.Status)} · "
+        var summary = $"{result.EffectiveTarget} · {PreparationStatusText(result.Status)} · "
             + $"{result.TaskIds.Count} {Localization.Tasks.CountLabel}";
+        return string.IsNullOrWhiteSpace(result.Diagnostic)
+            ? summary
+            : $"{summary} · {result.Diagnostic}";
     }
 
     private bool SamePresentationScope(string? root, ProjectRegistration registration)

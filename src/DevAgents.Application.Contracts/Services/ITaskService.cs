@@ -83,6 +83,10 @@ public interface ITaskService
         return false;
     }
 
+    void ClearRecentPreparationOutcomes()
+    {
+    }
+
     Task EditDefinitionAsync(string root, Guid projectStateId, RepositoryIdentity project, int id, int expectedRevision,
         TaskDefinitionEdit edit,
         CancellationToken cancellationToken)

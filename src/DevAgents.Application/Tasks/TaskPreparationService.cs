@@ -16,23 +16,32 @@ using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Workspaces;
 
+using Microsoft.Extensions.Logging;
+
 using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Application.Tasks;
 
 [Singleton]
 public sealed partial class TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents,
-    TimeProvider time, ManagedIssueService? managedIssues, IAppearanceService? appearance = null) : ITaskService
+    TimeProvider time, ManagedIssueService? managedIssues, IAppearanceService? appearance = null,
+    ILogger<TaskPreparationService>? logger = null) : ITaskService
 {
     /// <summary>Retains direct B04 fixture construction without the managed Issue analysis service.</summary>
     internal TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents, TimeProvider time)
-        : this(workspace, store, agents, time, null, null)
+        : this(workspace, store, agents, time, null, null, null)
     {
     }
 
     internal TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents, TimeProvider time,
         ManagedIssueService? managedIssues)
-        : this(workspace, store, agents, time, managedIssues, null)
+        : this(workspace, store, agents, time, managedIssues, null, null)
+    {
+    }
+
+    internal TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents, TimeProvider time,
+        ManagedIssueService? managedIssues, IAppearanceService? appearance)
+        : this(workspace, store, agents, time, managedIssues, appearance, null)
     {
     }
 
@@ -398,7 +407,17 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var selected = context.Sources.Select(item => item.Reference).ToArray();
         var prior = existing ?? snapshots.Preparations.FirstOrDefault(item => item.EffectiveTarget == context.Target.Branch
             && item.Sources.ToHashSet().SetEquals(selected));
+        await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
         var outputLanguage = ResolveProjectOutputLanguage(context.Registration.Identity);
+        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Registration.Identity, AgentRole.Prepare);
+        if (logger?.IsEnabled(LogLevel.Information) == true)
+        {
+            var runtimeLabel = roleAssignment?.Runtime?.ToString() ?? "GlobalDefault";
+            var modelLabel = roleAssignment?.ModelId ?? "Default";
+            LogPrepareStarted(logger, context.Registration.LastKnownFullName, context.Target.Branch, selected.Length,
+                granularity, outputLanguage.CultureTag, runtimeLabel, modelLabel);
+        }
+
         var preparation = prior is null
             ? new TaskPreparation(Guid.NewGuid(), selected, context.Target.Branch, queue, PreparationStatus.Preparing,
                 [], [], [], null, null, Granularity: granularity, OutputLanguage: outputLanguage.CultureTag)
@@ -490,6 +509,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or JsonException
             or ArgumentException or IOException or UnauthorizedAccessException)
         {
+            if (logger is not null)
+            {
+                LogPrepareFailed(logger, exception, context.Registration.LastKnownFullName, exception.Message);
+            }
+
             return await RecordFailureAsync(claim, preparation, context.Sources, PreparationStatus.Failed,
                 exception.Message, CancellationToken.None)
                 .ConfigureAwait(false);

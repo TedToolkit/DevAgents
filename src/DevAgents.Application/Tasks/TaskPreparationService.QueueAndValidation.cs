@@ -14,13 +14,19 @@ using DevAgents.Agents.Validation;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Workspaces;
 
+using Microsoft.Extensions.Logging;
+
 namespace DevAgents.Application.Tasks;
 
 public sealed partial class TaskPreparationService
 {
+    private const int MAX_RECENT_OUTCOMES = 10;
+
     private readonly Lock _queueGate = new();
 
     private readonly List<QueuedPreparationEntry> _queuedEntries = [];
+
+    private readonly List<PreparationQueueOutcome> _recentOutcomes = [];
 
     private bool _queueWorkerActive;
 
@@ -69,6 +75,11 @@ public sealed partial class TaskPreparationService
         }
 
         PreparationQueueChanged?.Invoke(this, new(snapshot));
+        if (logger is not null)
+        {
+            LogPrepareEnqueued(logger, entry.RequestId, entry.ProjectName, entry.Sources.Count, queue, granularity);
+        }
+
         if (startWorker)
         {
             _ = ProcessPreparationQueueAsync();
@@ -104,6 +115,23 @@ public sealed partial class TaskPreparationService
 
         PreparationQueueChanged?.Invoke(this, new(snapshot));
         return true;
+    }
+
+    public void ClearRecentPreparationOutcomes()
+    {
+        PreparationQueueSnapshot snapshot;
+        lock (_queueGate)
+        {
+            if (_recentOutcomes.Count == 0)
+            {
+                return;
+            }
+
+            _recentOutcomes.Clear();
+            snapshot = BuildQueueSnapshotLocked();
+        }
+
+        PreparationQueueChanged?.Invoke(this, new(snapshot));
     }
 
     public async Task<TaskValidationResult> ValidateTaskAsync(
@@ -146,6 +174,7 @@ public sealed partial class TaskPreparationService
         }
 
         var started = time.GetUtcNow();
+        await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
         var outputLanguage = ResolveProjectOutputLanguage(project);
         var prompt = TaskValidationPromptBuilder.Build(task.Current, outputLanguage);
         var schema = AgentValidationJsonContext.Default.TaskValidationResponse.GetJsonSchemaAsNode(
@@ -271,24 +300,46 @@ public sealed partial class TaskPreparationService
             }
 
             PreparationQueueChanged?.Invoke(this, new(snapshot));
+            PreparationQueueOutcome? outcome = null;
             try
             {
+                IReadOnlyList<TaskPreparation> results;
                 if (next.Root is not null && next.ProjectStateId is { } projectStateId)
                 {
-                    await PrepareGroupedInWorkspaceAsync(next.Root, projectStateId, next.Project, next.Sources,
+                    results = await PrepareGroupedInWorkspaceAsync(next.Root, projectStateId, next.Project, next.Sources,
                         next.Queue, next.Granularity, next.Cancellation.Token).ConfigureAwait(false);
                 }
                 else
                 {
-                    await PrepareGroupedAsync(next.Project, next.Sources, next.Queue, next.Granularity,
+                    results = await PrepareGroupedAsync(next.Project, next.Sources, next.Queue, next.Granularity,
                         next.Cancellation.Token).ConfigureAwait(false);
+                }
+
+                var primary = results.FirstOrDefault(item => item.Status is PreparationStatus.Failed or PreparationStatus.Interrupted)
+                    ?? (results.Count > 0 ? results[0] : null);
+                var totalTasks = results.Sum(item => item.TaskIds.Count);
+                outcome = new(
+                    next.RequestId,
+                    next.ProjectName,
+                    primary?.Status ?? PreparationStatus.Prepared,
+                    totalTasks,
+                    primary?.Diagnostic,
+                    time.GetUtcNow());
+                if (logger is not null)
+                {
+                    LogPrepareCompleted(logger, next.RequestId, next.ProjectName, outcome.Status, totalTasks,
+                        outcome.Diagnostic ?? "none");
                 }
             }
             catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException
                 or InvalidDataException or JsonException or ArgumentException or IOException or UnauthorizedAccessException)
             {
-                System.Diagnostics.Trace.TraceWarning(
-                    $"Background preparation request {next.RequestId} ended with {exception.GetType().Name}.");
+                var status = exception is OperationCanceledException ? PreparationStatus.Interrupted : PreparationStatus.Failed;
+                outcome = new(next.RequestId, next.ProjectName, status, 0, exception.Message, time.GetUtcNow());
+                if (logger is not null)
+                {
+                    LogPrepareBackgroundEnded(logger, exception, next.RequestId, next.ProjectName, status, exception.Message);
+                }
             }
             finally
             {
@@ -296,6 +347,15 @@ public sealed partial class TaskPreparationService
                 lock (_queueGate)
                 {
                     _queuedEntries.Remove(next);
+                    if (outcome is not null)
+                    {
+                        _recentOutcomes.Insert(0, outcome);
+                        if (_recentOutcomes.Count > MAX_RECENT_OUTCOMES)
+                        {
+                            _recentOutcomes.RemoveRange(MAX_RECENT_OUTCOMES, _recentOutcomes.Count - MAX_RECENT_OUTCOMES);
+                        }
+                    }
+
                     doneSnapshot = BuildQueueSnapshotLocked();
                 }
 
@@ -318,7 +378,7 @@ public sealed partial class TaskPreparationService
             item.EnqueuedAt,
             item.StartedAt)).ToArray();
         var running = items.Count(item => item.IsRunning);
-        return new(running, items.Length - running, items);
+        return new(running, items.Length - running, items, _recentOutcomes.ToArray());
     }
 
     private sealed class QueuedPreparationEntry(
@@ -356,4 +416,28 @@ public sealed partial class TaskPreparationService
 
         public CancellationTokenSource Cancellation { get; } = new();
     }
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Enqueued Prepare request {RequestId} for {ProjectName} ({Count} issue(s), queue={Queue}, granularity={Granularity}).")]
+    private static partial void LogPrepareEnqueued(ILogger logger, Guid requestId, string projectName, int count,
+        bool queue, TaskPreparationGranularity granularity);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Starting Prepare for {Project} on branch {Branch} ({Count} issue(s), granularity={Granularity}, language={Language}, roleRuntime={Runtime}, model={Model}).")]
+    private static partial void LogPrepareStarted(ILogger logger, string project, string branch, int count,
+        TaskPreparationGranularity granularity, string language, string runtime, string model);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Prepare failed for {Project}: {Message}")]
+    private static partial void LogPrepareFailed(ILogger logger, Exception exception, string project, string message);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Completed Prepare request {RequestId} for {ProjectName}: status={Status}, tasks={TaskCount}, diagnostic={Diagnostic}.")]
+    private static partial void LogPrepareCompleted(ILogger logger, Guid requestId, string projectName,
+        PreparationStatus status, int taskCount, string diagnostic);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Background Prepare request {RequestId} for {ProjectName} ended with {Status}: {Message}")]
+    private static partial void LogPrepareBackgroundEnded(ILogger logger, Exception exception, Guid requestId,
+        string projectName, PreparationStatus status, string message);
 }

@@ -630,7 +630,11 @@
     "ConfirmationItemsDescription": "Prepare Agent 标记了以下疑问或默认假设。请检查或编辑 Task 定义后点击确认，将其转为待办。",
     "ConfirmationAssumptionPrefix": "默认假设：",
     "ConfirmAndSave": "确认并保存",
-    "StageValidation": "完整性检查"
+    "StageValidation": "完整性检查",
+    "PrepareFailedFormat": "Prepare 失败 ({0})",
+    "RecentPreparationsTitle": "最近 Prepare 结果",
+    "ClearRecentPreparations": "清空",
+    "OpenLogsFolder": "打开日志目录"
   },
   "Updates": {
     "AutoCheck": "自动检查更新",

@@ -61,7 +61,7 @@ public sealed partial class WorkspaceService
         await ApplyInheritedConnectionsAsync(root, true, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task ReloadScopeOverridesAsync(CancellationToken cancellationToken)
+    internal async Task ReloadScopeOverridesAsync(CancellationToken cancellationToken)
     {
         var values = await history.ReadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
         Volatile.Write(ref _scopeOverrides, values);

@@ -630,7 +630,11 @@
     "ConfirmationItemsDescription": "The Prepare Agent flagged ambiguities or assumptions. Review or edit the Task definition, then confirm to move it to Backlog.",
     "ConfirmationAssumptionPrefix": "Default assumption:",
     "ConfirmAndSave": "Confirm & save",
-    "StageValidation": "Completeness check"
+    "StageValidation": "Completeness check",
+    "PrepareFailedFormat": "Prepare failed ({0})",
+    "RecentPreparationsTitle": "Recent Prepare results",
+    "ClearRecentPreparations": "Clear",
+    "OpenLogsFolder": "Open logs"
   },
   "Updates": {
     "AutoCheck": "Automatisch nach Updates suchen",

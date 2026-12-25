@@ -49,7 +49,7 @@ internal static class DevAgentsComposition
             gemini: new GeminiRuntimeOptions(geminiExecutable),
             updates: UpdateFeedOptions.FromSettings(feedUri, UpdateFeedOptions.DefaultReleasesPageUri, ReadApplicationVersion(),
                 root, updateSettings),
-            configuration: configuration, previewTasks: false);
+            configuration: configuration, previewTasks: false, enableFileLogging: true);
     }
 
     public static ServiceProvider Create(
@@ -58,7 +58,7 @@ internal static class DevAgentsComposition
         TimeProvider? time = null,
         AppearancePreferenceStoreOptions? appearance = null, GitHubDeviceAuthOptions? githubAuth = null,
         GeminiRuntimeOptions? gemini = null, UpdateFeedOptions? updates = null, IConfiguration? configuration = null,
-        bool previewTasks = false)
+        bool previewTasks = false, bool enableFileLogging = false)
     {
         var stateRoot = Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!;
         var config = configuration ?? new ConfigurationBuilder().Build();
@@ -86,7 +86,16 @@ internal static class DevAgentsComposition
         services.AddSingleton(githubAuth ?? new(GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID));
         services.AddSingleton(updateOptions);
         services.AddSingleton(time ?? TimeProvider.System);
-        services.AddLogging(ConfigureLogging);
+        services.AddLogging(logging =>
+        {
+            ConfigureLogging(logging);
+            if (!enableFileLogging)
+            {
+                return;
+            }
+
+            logging.AddProvider(new FileLoggerProvider(Path.Combine(stateRoot, "logs")));
+        });
         services.AddDevAgentsModule();
         if (previewTasks)
         {

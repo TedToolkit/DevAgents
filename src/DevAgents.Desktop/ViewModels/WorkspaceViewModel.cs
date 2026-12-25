@@ -100,9 +100,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
                 QueueBreadcrumbRefresh();
             }
 
-            if (args.PropertyName is nameof(Browser.HasActivePreparations) or nameof(Browser.PreparationQueueSummaryText))
+            if (args.PropertyName is nameof(Browser.HasActivePreparations)
+                or nameof(Browser.HasRecentPreparationFailures)
+                or nameof(Browser.ShowPreparingStatusIndicator)
+                or nameof(Browser.PreparationQueueSummaryText))
             {
                 OnPropertyChanged(nameof(HasActivePreparations));
+                OnPropertyChanged(nameof(HasRecentPreparationFailures));
+                OnPropertyChanged(nameof(ShowPreparingStatusIndicator));
                 OnPropertyChanged(nameof(PreparationQueueSummaryText));
             }
 
@@ -146,12 +151,37 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
+    public bool HasRecentPreparationFailures
+    {
+        get
+        {
+            return Browser.HasRecentPreparationFailures;
+        }
+    }
+
+    public bool ShowPreparingStatusIndicator
+    {
+        get
+        {
+            return Browser.ShowPreparingStatusIndicator;
+        }
+    }
+
     public string PreparationQueueSummaryText
     {
         get
         {
             return Browser.PreparationQueueSummaryText;
         }
+    }
+
+    [RelayCommand]
+    private static void OpenLogsFolder()
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DevAgents", "logs");
+        Directory.CreateDirectory(dir);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir) { UseShellExecute = true, });
     }
 
     public WorkspaceBrowserViewModel Browser { get; }
