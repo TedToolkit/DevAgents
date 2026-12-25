@@ -548,37 +548,24 @@
                                                 CommandParameter="{x:Static models:AgentActivityAttentionFilter.Informational}"
                                                 Content="{DynamicResource Loc.Activity.FilterUpdates}" />
                                     </StackPanel>
-                                    <Grid ColumnDefinitions="*,118" ColumnSpacing="6" IsVisible="{Binding ShowActivityFilters}">
-                                        <TextBox x:Name="ActivitySearchBox" Classes="compactInput"
-                                                 Text="{Binding ActivitySearchQuery}"
-                                                 PlaceholderText="{DynamicResource Loc.Activity.SearchPlaceholder}"
-                                                 AutomationProperties.Name="{DynamicResource Loc.Activity.SearchPlaceholder}">
-                                            <TextBox.InnerLeftContent>
-                                                <icons:MaterialIcon Kind="Magnify" Width="13" Height="13"
-                                                                    Foreground="{DynamicResource TextMutedBrush}"
-                                                                    Margin="7,0,0,0" VerticalAlignment="Center" />
-                                            </TextBox.InnerLeftContent>
-                                            <TextBox.InnerRightContent>
-                                                <Button Classes="breadcrumb clearAction"
-                                                        Command="{Binding ClearActivitySearchCommand}"
-                                                        IsVisible="{Binding HasActivitySearchQuery}"
-                                                        Padding="3" Margin="0,0,3,0">
-                                                    <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
-                                                </Button>
-                                            </TextBox.InnerRightContent>
-                                        </TextBox>
-                                        <ComboBox Grid.Column="1"
-                                                  ItemsSource="{Binding ActivityRoleFilterOptions}"
-                                                  SelectedItem="{Binding SelectedActivityRoleFilter}"
-                                                  FontSize="12"
-                                                  HorizontalAlignment="Stretch">
-                                            <ComboBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                                                </DataTemplate>
-                                            </ComboBox.ItemTemplate>
-                                        </ComboBox>
-                                    </Grid>
+                                    <Border Classes="activitySearchBar" IsVisible="{Binding ShowActivityFilters}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="13" Height="13"
+                                                                Foreground="{DynamicResource TextMutedBrush}"
+                                                                VerticalAlignment="Center" />
+                                            <TextBox x:Name="ActivitySearchBox" Grid.Column="1"
+                                                     Classes="composerInput activitySearchInput"
+                                                     Text="{Binding ActivitySearchQuery}"
+                                                     PlaceholderText="{DynamicResource Loc.Activity.SearchPlaceholder}"
+                                                     AutomationProperties.Name="{DynamicResource Loc.Activity.SearchPlaceholder}" />
+                                            <Button Grid.Column="2" Classes="breadcrumb clearAction"
+                                                    Command="{Binding ClearActivitySearchCommand}"
+                                                    IsVisible="{Binding HasActivitySearchQuery}"
+                                                    Padding="2" MinHeight="0" VerticalAlignment="Center">
+                                                <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
                                     <Separator />
                                     <Border Classes="noticeBanner" Padding="8,5" CornerRadius="6"
                                             IsVisible="{Binding HasActivityNavigationDiagnostic}">

@@ -420,6 +420,24 @@
         <Style Selector="icons|MaterialIcon.activityActionIcon.danger">
             <Setter Property="Foreground" Value="{DynamicResource StatusDangerBrush}" />
         </Style>
+        <Style Selector="Border.activitySearchBar">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Height" Value="28" />
+        </Style>
+        <Style Selector="TextBox.activitySearchInput">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
         <Style Selector="Button.breadcrumb.active">
             <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />

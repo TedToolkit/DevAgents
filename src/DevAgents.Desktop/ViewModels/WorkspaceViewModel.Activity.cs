@@ -66,12 +66,6 @@ internal sealed partial class WorkspaceViewModel
     public partial AgentActivityScopeFilter ActivityScopeFilter { get; set; } = AgentActivityScopeFilter.AllProjects;
 
     [ObservableProperty]
-    public partial IReadOnlyList<LocalizedOption<AgentActivityRole?>> ActivityRoleFilterOptions { get; set; } = [];
-
-    [ObservableProperty]
-    public partial LocalizedOption<AgentActivityRole?>? SelectedActivityRoleFilter { get; set; }
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActivitySearchQuery))]
     public partial string ActivitySearchQuery { get; set; } = "";
 
@@ -220,7 +214,6 @@ internal sealed partial class WorkspaceViewModel
 
     private void InitializeActivityFeed()
     {
-        RebuildActivityRoleOptions();
         if (_activity is not null)
         {
             _activity.Changed += ActivityServiceChanged;
@@ -373,11 +366,6 @@ internal sealed partial class WorkspaceViewModel
         RefreshFilteredActivityMessages();
     }
 
-    partial void OnSelectedActivityRoleFilterChanged(LocalizedOption<AgentActivityRole?>? value)
-    {
-        RefreshFilteredActivityMessages();
-    }
-
     partial void OnActivitySearchQueryChanged(string value)
     {
         RefreshFilteredActivityMessages();
@@ -385,13 +373,11 @@ internal sealed partial class WorkspaceViewModel
 
     private void RefreshFilteredActivityMessages()
     {
-        var roleFilter = SelectedActivityRoleFilter?.Value;
         var query = ActivitySearchQuery.Trim();
         var items = new List<AgentActivityItem>();
         foreach (var message in _allActivityMessages)
         {
-            if (!MatchesAttentionFilter(message) || !MatchesScopeFilter(message)
-                || (roleFilter is { } role && message.AgentRole != role))
+            if (!MatchesAttentionFilter(message) || !MatchesScopeFilter(message))
             {
                 continue;
             }
@@ -468,6 +454,9 @@ internal sealed partial class WorkspaceViewModel
         return item.ProjectName.Contains(query, StringComparison.OrdinalIgnoreCase)
             || item.ObjectReference.Contains(query, StringComparison.OrdinalIgnoreCase)
             || item.AgentRoleLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || item.ActionLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || item.PrimaryText.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || item.CodeDetail.Contains(query, StringComparison.OrdinalIgnoreCase)
             || item.Summary.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -698,27 +687,8 @@ internal sealed partial class WorkspaceViewModel
         };
     }
 
-    private void RebuildActivityRoleOptions()
-    {
-        var currentRole = SelectedActivityRoleFilter?.Value;
-        var options = new LocalizedOption<AgentActivityRole?>[]
-        {
-            new(null, Localization.Activity.RoleAll),
-            new(AgentActivityRole.Architect, Localization.Activity.RoleArchitect),
-            new(AgentActivityRole.Planner, Localization.Activity.RolePlanner),
-            new(AgentActivityRole.Implementer, Localization.Activity.RoleImplementer),
-            new(AgentActivityRole.Reviewer, Localization.Activity.RoleReviewer),
-            new(AgentActivityRole.Discovery, Localization.Activity.RoleDiscovery),
-            new(AgentActivityRole.Coordinator, Localization.Activity.RoleCoordinator),
-            new(AgentActivityRole.System, Localization.Activity.RoleSystem),
-        };
-        ActivityRoleFilterOptions = options;
-        SelectedActivityRoleFilter = options.FirstOrDefault(item => item.Value == currentRole) ?? options[0];
-    }
-
     private void RefreshActivityLocalization()
     {
-        RebuildActivityRoleOptions();
         if (CurrentActivityTicker is { } current)
         {
             CurrentActivityTicker = CreateActivityItem(current.Message);
