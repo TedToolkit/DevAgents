@@ -511,8 +511,11 @@
         <Style Selector="Button.activityRow:pointerover">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
-        <Style Selector="Button.activityRow.superseded">
-            <Setter Property="Opacity" Value="0.6" />
+        <Style Selector="Button.activityRow:disabled">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="Button.activityRow:disabled:pointerover">
+            <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="Button.breadcrumb.clearAction">
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />

@@ -153,7 +153,7 @@ internal sealed class DesktopAgentActivityTests
                         new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.System),
                         CancellationToken.None).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(model.FilteredActivityMessages[1].TooltipText).Contains("在项目 Geometry");
+                    await Assert.That(model.FilteredActivityMessages[1].TooltipText).Contains("实现者在 Geometry");
 
                     await model.StopAsync().ConfigureAwait(true);
                 }

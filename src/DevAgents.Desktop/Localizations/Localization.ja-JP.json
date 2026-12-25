@@ -732,8 +732,8 @@
     "ActionReplied": "返信済み",
     "ActionRecovery": "復旧待ち",
     "ActionChatLabel": "チャット",
-    "TooltipSentenceWithRef": "{{project}}（{{target}}）で {{role}} が {{time}} に {{summary}}。",
-    "TooltipSentence": "{{project}} で {{role}} が {{time}} に {{summary}}。",
+    "TooltipSentenceWithRef": "{{role}}が {{project}}（{{target}}）で {{summary}}（{{time}}）。",
+    "TooltipSentence": "{{role}}が {{project}} で {{summary}}（{{time}}）。",
     "TimeJustNow": "たった今",
     "TimeSecondsAgo": "{{count}}秒前",
     "TimeMinutesAgo": "{{count}}分前"

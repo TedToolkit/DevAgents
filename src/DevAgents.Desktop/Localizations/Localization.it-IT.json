@@ -732,8 +732,8 @@
     "ActionReplied": "Risposto",
     "ActionRecovery": "Ripristino",
     "ActionChatLabel": "Chat",
-    "TooltipSentenceWithRef": "In {{project}} ({{target}}), {{role}} alle {{time}}: {{summary}}.",
-    "TooltipSentence": "In {{project}}, {{role}} alle {{time}}: {{summary}}.",
+    "TooltipSentenceWithRef": "{{role}} — {{summary}} in {{project}} ({{target}}) alle {{time}}.",
+    "TooltipSentence": "{{role}} — {{summary}} in {{project}} alle {{time}}.",
     "TimeJustNow": "adesso",
     "TimeSecondsAgo": "{{count}}s fa",
     "TimeMinutesAgo": "{{count}}m fa"

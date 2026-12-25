@@ -732,8 +732,8 @@
     "ActionReplied": "Repondu",
     "ActionRecovery": "Recuperer",
     "ActionChatLabel": "Discussion",
-    "TooltipSentenceWithRef": "Dans {{project}} ({{target}}), {{role}} a {{time}} : {{summary}}.",
-    "TooltipSentence": "Dans {{project}}, {{role}} a {{time}} : {{summary}}.",
+    "TooltipSentenceWithRef": "{{role}} — {{summary}} dans {{project}} ({{target}}) a {{time}}.",
+    "TooltipSentence": "{{role}} — {{summary}} dans {{project}} a {{time}}.",
     "TimeJustNow": "a l'instant",
     "TimeSecondsAgo": "il y a {{count}}s",
     "TimeMinutesAgo": "il y a {{count}}m"

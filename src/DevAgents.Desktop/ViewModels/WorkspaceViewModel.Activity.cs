@@ -480,7 +480,7 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private async Task ActivateActivityMessageAsync(AgentActivityItem? item)
     {
-        if (item is null)
+        if (item is not { IsSuperseded: false, })
         {
             return;
         }
@@ -509,115 +509,4 @@ internal sealed partial class WorkspaceViewModel
 
         ShowPendingDecisions = true;
     }
-
-#if DEBUG
-    internal void StartDebugActivityDemo(in CancellationToken cancellationToken)
-    {
-        if (_activity is null)
-        {
-            return;
-        }
-
-        _ = RunDebugActivityDemoAsync(cancellationToken);
-    }
-
-    private async Task RunDebugActivityDemoAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
-            var step = 0;
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                var target = CreateDebugDemoTarget(step);
-                var spec = _debugDemoSequence[step % _debugDemoSequence.Length];
-                var message = new AgentActivityMessage(
-                    Guid.NewGuid(),
-                    default,
-                    spec.Role,
-                    spec.Kind,
-                    spec.Attention,
-                    target with
-                    {
-                        ObjectKind = spec.ObjectKind ?? target.ObjectKind,
-                        ObjectId = spec.ObjectId ?? target.ObjectId,
-                        ProposalId = spec.HasProposal ? Guid.NewGuid() : null,
-                        ProposalRevision = spec.HasProposal ? ((step / _debugDemoSequence.Length) + 1) : null,
-                        OpenChat = spec.OpenChat,
-                    },
-                    ReplacementKey: spec.ReplacementKey,
-                    SubjectTitle: spec.Title,
-                    Count: spec.Count,
-                    Detail: spec.Detail,
-                    IsSample: true);
-                await _activity!.PublishAsync(message, cancellationToken).ConfigureAwait(false);
-                step++;
-                await Task.Delay(TimeSpan.FromSeconds(step < 12 ? 4 : 8), cancellationToken).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-    }
-
-    private static readonly DebugDemoSpec[] _debugDemoSequence =
-    [
-        new(AgentActivityRole.Planner, AgentActivityEventKind.TasksPrepared, AgentActivityAttention.Informational,
-            Count: 3),
-        new(AgentActivityRole.Implementer, AgentActivityEventKind.TaskStarted, AgentActivityAttention.Informational,
-            Title: "Implement status bar activity ticker"),
-        new(AgentActivityRole.Architect, AgentActivityEventKind.ProposalPendingApproval, AgentActivityAttention.ActionRequired,
-            Title: "Publish issue draft v1", ReplacementKey: "debug-demo:proposal-1", HasProposal: true, OpenChat: true),
-        new(AgentActivityRole.Planner, AgentActivityEventKind.IssueAnalysisNeedsInput, AgentActivityAttention.ActionRequired,
-            Title: "Clarify edge case tolerance", Count: 2, ReplacementKey: "debug-demo:issue-12",
-            ObjectKind: ProjectObjectKind.Issue, ObjectId: 12, OpenChat: true),
-        new(AgentActivityRole.Coordinator, AgentActivityEventKind.TaskResumedAfterRestart, AgentActivityAttention.Informational,
-            Title: "Wire scheduler recovery", Detail: "Slice 2 · Green"),
-        new(AgentActivityRole.Architect, AgentActivityEventKind.ProposalPendingApproval, AgentActivityAttention.ActionRequired,
-            Title: "Publish issue draft v2", ReplacementKey: "debug-demo:proposal-1", HasProposal: true, OpenChat: true),
-        new(AgentActivityRole.Reviewer, AgentActivityEventKind.ChatReplyReceived, AgentActivityAttention.Informational,
-            OpenChat: true),
-        new(AgentActivityRole.Implementer, AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
-            Title: "Fix tolerance in surface comparison"),
-    ];
-
-    private sealed record DebugDemoSpec(
-        AgentActivityRole Role,
-        AgentActivityEventKind Kind,
-        AgentActivityAttention Attention,
-        string? Title = null,
-        string? Detail = null,
-        int? Count = null,
-        string? ReplacementKey = null,
-        ProjectObjectKind? ObjectKind = null,
-        int? ObjectId = null,
-        bool HasProposal = false,
-        bool OpenChat = false);
-
-    private AgentActivityTarget CreateDebugDemoTarget(int step)
-    {
-        var openProjects = Browser.OpenProjectRegistrations;
-        if (!string.IsNullOrWhiteSpace(Browser.RootDirectory) && openProjects.Count > 0)
-        {
-            var project = openProjects[step % openProjects.Count];
-            return new(
-                Browser.RootDirectory,
-                project.ProjectStateId,
-                project.Identity,
-                project.LastKnownFullName ?? $"{project.Identity.Provider} #{project.Identity.RepositoryId}",
-                ProjectObjectKind.Task,
-                (step % 4) + 1);
-        }
-
-        string[] names = ["TedToolkit/Geometry", "TedToolkit/DevAgents", "TedToolkit/Orchestration",];
-        var chosen = names[step % names.Length];
-        return new(
-            "",
-            Guid.Empty,
-            new(RepositoryPlatform.GitHub, new("https://api.github.com/"), 100 + (step % names.Length)),
-            chosen,
-            ProjectObjectKind.Task,
-            (step % 5) + 1);
-    }
-#endif
 }

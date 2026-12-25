@@ -34,17 +34,18 @@ internal static class AgentActivityPresentation
         var ticker = BuildTickerText(actionLabel, primaryText, summary);
         var tooltip = string.IsNullOrEmpty(objectRef)
             ? Localization.Activity.TooltipSentence(
-                project: projectName,
                 role: roleLabel,
-                time: tooltipTime,
-                summary: summary)
+                summary: summary,
+                project: projectName,
+                time: tooltipTime)
             : Localization.Activity.TooltipSentenceWithRef(
+                role: roleLabel,
+                summary: summary,
                 project: projectName,
                 target: objectRef,
-                role: roleLabel,
-                time: tooltipTime,
-                summary: summary);
-        var canNavigate = !string.IsNullOrWhiteSpace(message.Target.WorkspaceRoot);
+                time: tooltipTime);
+        var canNavigate = !string.IsNullOrWhiteSpace(message.Target.WorkspaceRoot)
+            && message.Attention != AgentActivityAttention.Superseded;
         return new(
             message,
             projectName,

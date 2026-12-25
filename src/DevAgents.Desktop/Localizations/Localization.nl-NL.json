@@ -732,8 +732,8 @@
     "ActionReplied": "Beantwoord",
     "ActionRecovery": "Herstellen",
     "ActionChatLabel": "Chat",
-    "TooltipSentenceWithRef": "In {{project}} ({{target}}), {{role}} om {{time}}: {{summary}}.",
-    "TooltipSentence": "In {{project}}, {{role}} om {{time}}: {{summary}}.",
+    "TooltipSentenceWithRef": "{{role}} — {{summary}} in {{project}} ({{target}}) om {{time}}.",
+    "TooltipSentence": "{{role}} — {{summary}} in {{project}} om {{time}}.",
     "TimeJustNow": "zojuist",
     "TimeSecondsAgo": "{{count}}s geleden",
     "TimeMinutesAgo": "{{count}}m geleden"

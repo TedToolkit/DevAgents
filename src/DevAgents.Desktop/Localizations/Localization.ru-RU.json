@@ -732,8 +732,8 @@
     "ActionReplied": "Ответ",
     "ActionRecovery": "Восстановить",
     "ActionChatLabel": "Чат",
-    "TooltipSentenceWithRef": "В проекте {{project}} ({{target}}) {{role}} в {{time}}: {{summary}}.",
-    "TooltipSentence": "В проекте {{project}} {{role}} в {{time}}: {{summary}}.",
+    "TooltipSentenceWithRef": "{{role}} — {{summary}} в {{project}} ({{target}}) в {{time}}.",
+    "TooltipSentence": "{{role}} — {{summary}} в {{project}} в {{time}}.",
     "TimeJustNow": "только что",
     "TimeSecondsAgo": "{{count}}с назад",
     "TimeMinutesAgo": "{{count}}м назад"
