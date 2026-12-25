@@ -11,4 +11,5 @@ namespace DevAgents.Application.Contracts.Dtos;
 public sealed record TaskDefinitionEdit(string Title, string Objective, string Context, IReadOnlyList<string> Scope,
     IReadOnlyList<string> Constraints, IReadOnlyList<TaskCriterion> AcceptanceCriteria, string Deliverable,
     TaskDeliveryMode? DeliveryMode = null, bool ClearConfirmationItems = false,
-    string? TargetBranch = null, string? Kind = null);
+    string? TargetBranch = null, string? Kind = null,
+    IReadOnlyList<TaskConfirmationItem>? ConfirmationItems = null, bool UpdateConfirmationItems = false);

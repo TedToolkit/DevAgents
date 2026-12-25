@@ -100,6 +100,57 @@ public sealed partial class GitCheckoutInspector(
         });
     }
 
+    public async Task<IReadOnlyList<string>> ListBranchesAsync(string checkout, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(checkout) || !Directory.Exists(checkout))
+        {
+            return Array.Empty<string>();
+        }
+
+        var output = await RunAsync(
+                checkout,
+                ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes",],
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return Array.Empty<string>();
+        }
+
+        var branches = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var rawLine in output.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            const string localPrefix = "refs/heads/";
+            const string remotePrefix = "refs/remotes/";
+            if (line.StartsWith(localPrefix, StringComparison.Ordinal))
+            {
+                var name = line[localPrefix.Length..];
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    branches.Add(name);
+                }
+            }
+            else if (line.StartsWith(remotePrefix, StringComparison.Ordinal))
+            {
+                var rest = line[remotePrefix.Length..];
+                var slashIndex = rest.IndexOf('/', StringComparison.Ordinal);
+                if (slashIndex < 0)
+                {
+                    continue;
+                }
+
+                var name = rest[(slashIndex + 1)..];
+                if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, "HEAD", StringComparison.Ordinal))
+                {
+                    branches.Add(name);
+                }
+            }
+        }
+
+        return branches.OrderBy(item => item, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     public async Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
     {
         var path = WorkspacePaths.Resolve(root, ".");

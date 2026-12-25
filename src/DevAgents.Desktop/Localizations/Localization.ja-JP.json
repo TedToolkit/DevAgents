@@ -648,6 +648,9 @@
     "PrepareConnectProject": "Issue を準備する前に、このプロジェクトを接続して同期してください。",
     "PrepareSelectIssuesHint": "準備する未解決の Issue を 1 つ以上選択してください。",
     "PrepareUnavailable": "このワークスペースではタスク準備機能を利用できません。",
+    "MarkSectionReviewed": "確認済みにする",
+    "NewTaskDisabledHint": "タスクを作成する前にプロジェクトの読み込みが完了するまでお待ちください。",
+    "PrepareBusyLoading": "プロジェクトの読み込みが完了するまでお待ちください。",
     "ValidateTaskSelectHint": "検証するタスクを選択してください。",
     "ValidateTaskValidating": "タスクの検証を実行中です。"
   },

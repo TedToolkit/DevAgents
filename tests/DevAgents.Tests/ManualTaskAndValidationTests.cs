@@ -5,12 +5,15 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Diagnostics;
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Infrastructure.Tasks;
+using DevAgents.Infrastructure.Workspaces;
 
 namespace DevAgents.Tests;
 
@@ -242,5 +245,115 @@ internal sealed class ManualTaskAndValidationTests
         var result = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
         await Assert.That(result.TaskIds.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task TaskDefinitionEditorPerSectionDismissAndSaveGraduatesTaskToBacklogAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+
+        var created = await service.CreateManualTaskAsync(
+            fixture.Root,
+            stateId,
+            project,
+            new TaskCreateRequest("Draft task", "Development", "", "Some context", [], [], [], "main", ""),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var editor = new TaskDefinitionEditor(
+            new TaskSelectionKey(fixture.Root, stateId, project, created.Id),
+            created.Current,
+            Array.Empty<TaskAcceptanceItem>());
+        await Assert.That(editor.HasOverviewIssues).IsTrue();
+        await Assert.That(editor.HasImplementationIssues).IsTrue();
+        await Assert.That(editor.HasAcceptanceCriteriaIssues).IsTrue();
+
+        editor.Objective = "Implement feature completely";
+        editor.ResolveAreaIssues(nameof(TaskDefinition.Objective));
+        await Assert.That(editor.HasObjectiveIssues).IsFalse();
+
+        editor.Scope.Add(new("src/Program.cs"));
+        editor.Deliverable = "Updated feature";
+        editor.ResolveAreaIssues(nameof(TaskDefinition.Scope));
+        editor.ResolveAreaIssues(nameof(TaskDefinition.Deliverable));
+        await Assert.That(editor.HasImplementationIssues).IsFalse();
+
+        editor.Criteria.Add(new(
+            new("AC-1", "Feature works", "Tests pass", TaskCriterionKind.Outcome),
+            Array.Empty<TaskAcceptanceSourceItem>()));
+        editor.ResolveAreaIssues(nameof(TaskDefinition.AcceptanceCriteria));
+        await Assert.That(editor.HasAcceptanceCriteriaIssues).IsFalse();
+
+        await service.EditDefinitionAsync(
+            fixture.Root,
+            stateId,
+            project,
+            created.Id,
+            created.Current.Revision,
+            editor.CreateEdit(),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var updated = view.Tasks.Single();
+        await Assert.That(updated.Status).IsEqualTo(PreparedTaskStatus.Backlog);
+        await Assert.That(updated.Task.Current.ConfirmationItems).IsNull();
+    }
+
+    [Test]
+    public async Task GitCheckoutInspectorListsLocalAndSlashBranchesAsync()
+    {
+        var repoDir = Path.Combine(Path.GetTempPath(), $"devagents-branches-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(repoDir);
+        try
+        {
+            await RunGitAsync(repoDir, ["init", "-b", "main",]).ConfigureAwait(false);
+            await RunGitAsync(
+                repoDir,
+                ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "init",])
+                .ConfigureAwait(false);
+            await RunGitAsync(repoDir, ["branch", "feat/test-branch",]).ConfigureAwait(false);
+
+            var inspector = new GitCheckoutInspector();
+            var branches = await inspector.ListBranchesAsync(repoDir, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(branches).Contains("main");
+            await Assert.That(branches).Contains("feat/test-branch");
+        }
+        finally
+        {
+            if (Directory.Exists(repoDir))
+            {
+                foreach (var file in Directory.EnumerateFiles(repoDir, "*", SearchOption.AllDirectories))
+                {
+                    File.SetAttributes(file, FileAttributes.Normal);
+                }
+
+                Directory.Delete(repoDir, true);
+            }
+        }
+    }
+
+    private static async Task RunGitAsync(string workingDirectory, string[] args)
+    {
+        var startInfo = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in args)
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        using var process = Process.Start(startInfo)!;
+        await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 }

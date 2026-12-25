@@ -648,6 +648,9 @@
     "PrepareConnectProject": "请先连接并同步此项目，然后再准备 Issue。",
     "PrepareSelectIssuesHint": "请先勾选至少一个未关闭的 Issue。",
     "PrepareUnavailable": "当前工作区不可用任务准备功能。",
+    "MarkSectionReviewed": "标记已确认",
+    "NewTaskDisabledHint": "请等待项目加载完成后再创建任务。",
+    "PrepareBusyLoading": "请等待项目加载完成。",
     "ValidateTaskSelectHint": "请先选择一个任务再进行校验。",
     "ValidateTaskValidating": "任务校验正在进行中。"
   },

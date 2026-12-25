@@ -176,18 +176,42 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectReadyForActions))]
+    [NotifyPropertyChangedFor(nameof(IsScopeReadyForPrepare))]
     [NotifyPropertyChangedFor(nameof(IsConnectionEditorLoading))]
     [NotifyPropertyChangedFor(nameof(CanChangeScopeSettings))]
     public partial bool IsBusy { get; set; }
 
+    partial void OnIsBusyChanged(bool value)
+    {
+        NotifyActionAvailabilityChanged();
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUnlinkedProject))]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectReadyForActions))]
+    [NotifyPropertyChangedFor(nameof(IsScopeReadyForPrepare))]
     public partial bool IsDiscovering { get; set; }
+
+    partial void OnIsDiscoveringChanged(bool value)
+    {
+        NotifyActionAvailabilityChanged();
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectLoading))]
+    [NotifyPropertyChangedFor(nameof(IsProjectReadyForActions))]
+    [NotifyPropertyChangedFor(nameof(IsScopeReadyForPrepare))]
     public partial bool IsInitializing { get; set; }
+
+    partial void OnIsInitializingChanged(bool value)
+    {
+        NotifyActionAvailabilityChanged();
+    }
 
     public bool IsProjectRefreshing
     {
@@ -221,6 +245,53 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return IsBusy || IsProjectRefreshing || IsDiscovering || SelectedProject?.IsRefreshing == true
                 || SelectedProject?.Issues.State == IssueSyncState.Pending || (IsInitializing && !HasConnectedProject);
         }
+    }
+
+    public bool IsProjectLoading
+    {
+        get
+        {
+            if (IsAggregateScope)
+            {
+                return IsBusy || _switching || IsDiscovering || IsInitializing;
+            }
+
+            return IsBusy || _switching || IsDiscovering || IsInitializing || IsProjectRefreshing
+                || SelectedProject?.IsRefreshing == true
+                || SelectedProject?.Issues.State == IssueSyncState.Pending
+                || SelectedProject?.IsStartupPreview == true;
+        }
+    }
+
+    public bool IsProjectReadyForActions
+    {
+        get
+        {
+            return !IsProjectLoading && HasConnectedProject && SelectedProject is { IsStartupPreview: false, };
+        }
+    }
+
+    public bool IsScopeReadyForPrepare
+    {
+        get
+        {
+            return IsAggregateScope ? !IsProjectLoading : IsProjectReadyForActions;
+        }
+    }
+
+    private void NotifyActionAvailabilityChanged()
+    {
+        OnPropertyChanged(nameof(IsLoading));
+        OnPropertyChanged(nameof(IsProjectLoading));
+        OnPropertyChanged(nameof(IsProjectReadyForActions));
+        OnPropertyChanged(nameof(IsScopeReadyForPrepare));
+        OnPropertyChanged(nameof(CanBrowseScope));
+        OnPropertyChanged(nameof(CanChangeScopeSettings));
+        OnPropertyChanged(nameof(CanPrepareIssues));
+        OnPropertyChanged(nameof(PrepareButtonTooltip));
+        OnPropertyChanged(nameof(CanRetryPreparation));
+        OnPropertyChanged(nameof(CanEditIssueAnnotations));
+        RefreshTaskControlAvailability();
     }
 
     [ObservableProperty]
@@ -963,12 +1034,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         finally
         {
             _switching = false;
-            OnPropertyChanged(nameof(CanPrepareIssues));
-            OnPropertyChanged(nameof(PrepareButtonTooltip));
-            OnPropertyChanged(nameof(CanEditIssueAnnotations));
-            OnPropertyChanged(nameof(CanChangeScopeSettings));
-            RefreshTaskControlAvailability();
-            OnPropertyChanged(nameof(CanRetryPreparation));
+            NotifyActionAvailabilityChanged();
             if (selectSingleProject)
             {
                 RecordNavigation();
@@ -1351,7 +1417,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
         page.IsRefreshing = true;
         OnPropertyChanged(nameof(IsProjectRefreshing));
-        OnPropertyChanged(nameof(IsLoading));
+        NotifyActionAvailabilityChanged();
         try
         {
             await Task.Run(() => _workspace.RefreshAsync(project.Registration.Identity, cancellationToken), cancellationToken)
@@ -1386,7 +1452,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 if (ReferenceEquals(_activeProjectPage, page))
                 {
                     OnPropertyChanged(nameof(IsProjectRefreshing));
-                    OnPropertyChanged(nameof(IsLoading));
+                    NotifyActionAvailabilityChanged();
                 }
             }
         }
@@ -1651,7 +1717,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 OnPropertyChanged(nameof(VisibleReviews));
                 OnPropertyChanged(nameof(HasVisibleReviews));
                 OnPropertyChanged(nameof(IsProjectRefreshing));
-                OnPropertyChanged(nameof(IsLoading));
+                NotifyActionAvailabilityChanged();
             }
             finally
             {
@@ -1678,10 +1744,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             scopeChanged || !ReferenceEquals(oldValue?.Issues, value?.Issues)
                 || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId);
 
-        OnPropertyChanged(nameof(CanPrepareIssues));
-        OnPropertyChanged(nameof(PrepareButtonTooltip));
-        RefreshTaskControlAvailability();
-        OnPropertyChanged(nameof(CanRetryPreparation));
+        NotifyActionAvailabilityChanged();
         var becameAuthoritative = oldValue?.IsStartupPreview == true && value?.IsStartupPreview == false;
         if ((scopeChanged || becameAuthoritative) && value?.IsStartupPreview != true)
         {

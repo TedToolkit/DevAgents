@@ -28,7 +28,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     internal bool CanControlRow(object? row, TaskControlAction action)
     {
-        return row is not null && _taskService is not null && !_switching && !TaskBusy && !IsEditingTaskDefinition
+        return row is not null && _taskService is not null && !IsProjectLoading && !TaskBusy && !IsEditingTaskDefinition
             && (IsAggregateScope ? AggregateTasks.Any(item => ReferenceEquals(item, row))
                 : ProjectTasks.Any(item => ReferenceEquals(item, row)))
             && SelectionKey(row) is { } key && CanControlTask(key, action);
@@ -148,9 +148,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         ApplyPrimaryTaskActionCommand.NotifyCanExecuteChanged();
         CancelTaskCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanEditTaskDefinition));
-        OnPropertyChanged(nameof(CanConfirmAndSaveTaskDefinition));
-        OnPropertyChanged(nameof(ConfirmAndSaveButtonTooltip));
+        OnPropertyChanged(nameof(ShowNewTaskButton));
         OnPropertyChanged(nameof(CanCreateManualTask));
+        OnPropertyChanged(nameof(CreateManualTaskTooltip));
         OnPropertyChanged(nameof(CanValidateTask));
         OnPropertyChanged(nameof(ValidateTaskButtonTooltip));
     }

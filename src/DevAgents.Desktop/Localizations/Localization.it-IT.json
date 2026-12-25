@@ -648,6 +648,9 @@
     "PrepareConnectProject": "Connetti e sincronizza questo progetto prima di preparare gli Issue.",
     "PrepareSelectIssuesHint": "Seleziona almeno un Issue aperto da preparare.",
     "PrepareUnavailable": "La preparazione delle attività non è disponibile in questa area di lavoro.",
+    "MarkSectionReviewed": "Segna come verificato",
+    "NewTaskDisabledHint": "Attendi il completamento del caricamento del progetto prima di creare un'attività.",
+    "PrepareBusyLoading": "Attendi il completamento del caricamento del progetto.",
     "ValidateTaskSelectHint": "Seleziona un'attività da convalidare.",
     "ValidateTaskValidating": "La convalida dell'attività è attualmente in corso."
   },

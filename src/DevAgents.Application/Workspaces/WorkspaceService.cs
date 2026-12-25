@@ -55,6 +55,37 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private readonly SemaphoreSlim _avatarConcurrency = CreateConcurrencyGate(
         (workspaceOptions?.Value ?? new()).MaxAvatarConcurrency);
 
+    public async Task<IReadOnlyList<string>> ListBranchesAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        var state = State;
+        var project = state.Projects.FirstOrDefault(item => item.Registration.Identity == identity);
+        if (project is null)
+        {
+            return Array.Empty<string>();
+        }
+
+        var location = ProjectLocation(state, identity);
+        var discovered = await git.ListBranchesAsync(location.Checkout, cancellationToken).ConfigureAwait(false);
+        var result = new List<string>(discovered.Count + 1);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(project.Registration.LastKnownDefaultBranch)
+            && seen.Add(project.Registration.LastKnownDefaultBranch))
+        {
+            result.Add(project.Registration.LastKnownDefaultBranch);
+        }
+
+        foreach (var branch in discovered)
+        {
+            if (!string.IsNullOrWhiteSpace(branch) && seen.Add(branch))
+            {
+                result.Add(branch);
+            }
+        }
+
+        return result;
+    }
+
     private static SemaphoreSlim CreateConcurrencyGate(int count)
     {
         var bounded = Math.Max(1, count);

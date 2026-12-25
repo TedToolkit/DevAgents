@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Agents.Evaluators;
 using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Application.Tasks;
@@ -35,14 +36,13 @@ internal static class TaskDefinitionEditing
         }
 
         var criterionIds = criteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
-        var confirmationItems = edit.ClearConfirmationItems ? null : current.ConfirmationItems;
         var targetBranch = current.IsManual && !string.IsNullOrWhiteSpace(edit.TargetBranch)
             ? edit.TargetBranch.Trim()
             : current.TargetBranch;
         var kind = current.IsManual && !string.IsNullOrWhiteSpace(edit.Kind)
             ? edit.Kind.Trim()
             : current.Kind;
-        var definition = current with
+        var candidateWithoutConfirmations = current with
         {
             Revision = current.Revision + 1,
             Kind = kind,
@@ -56,11 +56,69 @@ internal static class TaskDefinitionEditing
             Sources = PruneSources(current.Sources, criterionIds),
             Deliverable = edit.Deliverable,
             DeliveryMode = edit.DeliveryMode,
-            ConfirmationItems = confirmationItems,
+            ConfirmationItems = null,
         };
+        var confirmationItems = ResolveConfirmationItems(current, edit, candidateWithoutConfirmations);
+        var definition = candidateWithoutConfirmations with { ConfirmationItems = confirmationItems, };
         TaskProjectData.ValidateDefinition(definition);
         ValidateHumanRevision(current, definition);
         return definition;
+    }
+
+    private static TaskConfirmationItem[]? ResolveConfirmationItems(
+        TaskDefinition current,
+        TaskDefinitionEdit edit,
+        TaskDefinition candidateWithoutConfirmations)
+    {
+        if (edit.ClearConfirmationItems)
+        {
+            return null;
+        }
+
+        if (!edit.UpdateConfirmationItems)
+        {
+            return current.ConfirmationItems is { Count: > 0, } existing ? existing.ToArray() : null;
+        }
+
+        var deterministic = TaskCompletenessEvaluator.EvaluateDeterministic(candidateWithoutConfirmations).Issues;
+        var deterministicQuestions = deterministic.Select(item => item.Question).ToHashSet(StringComparer.Ordinal);
+        var templateQuestions = TaskCompletenessEvaluator.EvaluateDeterministic(
+            new TaskDefinition(1, "Development", "", "", "", [], [], [], "", "", [], [], "")).Issues
+            .Select(item => item.Question)
+            .ToHashSet(StringComparer.Ordinal);
+        templateQuestions.Add("Every acceptance criterion requires both an observable outcome and a proof obligation.");
+
+        var merged = new List<TaskConfirmationItem>();
+        var seen = new HashSet<(string Area, string Question)>();
+        foreach (var item in edit.ConfirmationItems ?? [])
+        {
+            if (item is null || string.IsNullOrWhiteSpace(item.Question))
+            {
+                continue;
+            }
+
+            if (templateQuestions.Contains(item.Question) && !deterministicQuestions.Contains(item.Question))
+            {
+                continue;
+            }
+
+            var area = item.AffectedArea ?? "";
+            if (seen.Add((area, item.Question)))
+            {
+                merged.Add(item);
+            }
+        }
+
+        foreach (var item in deterministic)
+        {
+            var area = item.AffectedArea ?? "";
+            if (seen.Add((area, item.Question)))
+            {
+                merged.Add(item);
+            }
+        }
+
+        return merged.Count == 0 ? null : merged.ToArray();
     }
 
     internal static void ValidateHumanRevision(TaskDefinition previous, TaskDefinition definition)

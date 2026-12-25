@@ -20,7 +20,7 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskDefinitionEditor : ObservableObject
 {
-    private readonly IReadOnlyList<TaskConfirmationItem> _confirmationItems;
+    private readonly List<TaskConfirmationItem> _confirmationItems;
 
     private TaskDeliveryMode _inheritedDeliveryMode;
 
@@ -30,7 +30,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         TaskDeliveryMode inheritedDeliveryMode = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE)
     {
         _inheritedDeliveryMode = inheritedDeliveryMode;
-        _confirmationItems = definition.ConfirmationItems ?? [];
+        _confirmationItems = (definition.ConfirmationItems ?? []).ToList();
         Key = key;
         ExpectedRevision = definition.Revision;
         IsManual = definition.IsManual;
@@ -43,14 +43,15 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         Deliverable = definition.Deliverable;
         DeliveryMode = definition.DeliveryMode;
         Criteria = new(acceptance.Select(item => new TaskCriterionEditor(item.Criterion, item.Sources)));
-        TitleIssues = IssuesForArea(nameof(definition.Title));
-        ObjectiveIssues = IssuesForArea(nameof(definition.Objective));
-        ContextIssues = IssuesForArea(nameof(definition.Context));
-        TargetBranchIssues = IssuesForArea(nameof(definition.TargetBranch));
-        ScopeIssues = IssuesForArea(nameof(definition.Scope));
-        ConstraintsIssues = IssuesForArea(nameof(definition.Constraints));
-        DeliverableIssues = IssuesForArea(nameof(definition.Deliverable));
-        AcceptanceCriteriaIssues = IssuesForArea(nameof(definition.AcceptanceCriteria));
+        TitleIssues = Array.Empty<TaskConfirmationItem>();
+        ObjectiveIssues = Array.Empty<TaskConfirmationItem>();
+        ContextIssues = Array.Empty<TaskConfirmationItem>();
+        TargetBranchIssues = Array.Empty<TaskConfirmationItem>();
+        ScopeIssues = Array.Empty<TaskConfirmationItem>();
+        ConstraintsIssues = Array.Empty<TaskConfirmationItem>();
+        DeliverableIssues = Array.Empty<TaskConfirmationItem>();
+        AcceptanceCriteriaIssues = Array.Empty<TaskConfirmationItem>();
+        RefreshIssueLists();
         PropertyChanged += ContentChanged;
         WatchCollection(Scope);
         WatchCollection(Constraints);
@@ -76,7 +77,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     [ObservableProperty]
     public partial string TargetBranch { get; set; }
 
-    public IReadOnlyList<TaskConfirmationItem> TitleIssues { get; }
+    public IReadOnlyList<TaskConfirmationItem> TitleIssues { get; private set; }
 
     public bool HasTitleIssues
     {
@@ -86,7 +87,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         }
     }
 
-    public IReadOnlyList<TaskConfirmationItem> ObjectiveIssues { get; }
+    public IReadOnlyList<TaskConfirmationItem> ObjectiveIssues { get; private set; }
 
     public bool HasObjectiveIssues
     {
@@ -96,7 +97,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         }
     }
 
-    public IReadOnlyList<TaskConfirmationItem> ContextIssues { get; }
+    public IReadOnlyList<TaskConfirmationItem> ContextIssues { get; private set; }
 
     public bool HasContextIssues
     {
@@ -106,7 +107,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         }
     }
 
-    public IReadOnlyList<TaskConfirmationItem> TargetBranchIssues { get; }
+    public IReadOnlyList<TaskConfirmationItem> TargetBranchIssues { get; private set; }
 
     public bool HasTargetBranchIssues
     {
@@ -116,7 +117,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         }
     }
 
-    public IReadOnlyList<TaskConfirmationItem> ScopeIssues { get; }
+    public IReadOnlyList<TaskConfirmationItem> ScopeIssues { get; private set; }
 
     public bool HasScopeIssues
     {
@@ -126,7 +127,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         }
     }
 
-    public IReadOnlyList<TaskConfirmationItem> ConstraintsIssues { get; }
+    public IReadOnlyList<TaskConfirmationItem> ConstraintsIssues { get; private set; }
 
     public bool HasConstraintsIssues
     {
@@ -136,7 +137,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         }
     }
 
-    public IReadOnlyList<TaskConfirmationItem> DeliverableIssues { get; }
+    public IReadOnlyList<TaskConfirmationItem> DeliverableIssues { get; private set; }
 
     public bool HasDeliverableIssues
     {
@@ -146,7 +147,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         }
     }
 
-    public IReadOnlyList<TaskConfirmationItem> AcceptanceCriteriaIssues { get; }
+    public IReadOnlyList<TaskConfirmationItem> AcceptanceCriteriaIssues { get; private set; }
 
     public bool HasAcceptanceCriteriaIssues
     {
@@ -154,6 +155,70 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         {
             return AcceptanceCriteriaIssues.Count > 0;
         }
+    }
+
+    public bool HasOverviewIssues
+    {
+        get
+        {
+            return HasTitleIssues || HasTargetBranchIssues || HasObjectiveIssues || HasContextIssues;
+        }
+    }
+
+    public bool HasImplementationIssues
+    {
+        get
+        {
+            return HasScopeIssues || HasConstraintsIssues || HasDeliverableIssues;
+        }
+    }
+
+    public void ResolveAreaIssues(string affectedArea)
+    {
+        if (string.IsNullOrWhiteSpace(affectedArea))
+        {
+            return;
+        }
+
+        var removed = _confirmationItems.RemoveAll(item =>
+            string.Equals(item.AffectedArea, affectedArea, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0)
+        {
+            return;
+        }
+
+        RefreshIssueLists();
+        MarkDirty();
+    }
+
+    private void RefreshIssueLists()
+    {
+        TitleIssues = IssuesForArea(nameof(TaskDefinition.Title));
+        ObjectiveIssues = IssuesForArea(nameof(TaskDefinition.Objective));
+        ContextIssues = IssuesForArea(nameof(TaskDefinition.Context));
+        TargetBranchIssues = IssuesForArea(nameof(TaskDefinition.TargetBranch));
+        ScopeIssues = IssuesForArea(nameof(TaskDefinition.Scope));
+        ConstraintsIssues = IssuesForArea(nameof(TaskDefinition.Constraints));
+        DeliverableIssues = IssuesForArea(nameof(TaskDefinition.Deliverable));
+        AcceptanceCriteriaIssues = IssuesForArea(nameof(TaskDefinition.AcceptanceCriteria));
+        OnPropertyChanged(nameof(TitleIssues));
+        OnPropertyChanged(nameof(HasTitleIssues));
+        OnPropertyChanged(nameof(ObjectiveIssues));
+        OnPropertyChanged(nameof(HasObjectiveIssues));
+        OnPropertyChanged(nameof(ContextIssues));
+        OnPropertyChanged(nameof(HasContextIssues));
+        OnPropertyChanged(nameof(TargetBranchIssues));
+        OnPropertyChanged(nameof(HasTargetBranchIssues));
+        OnPropertyChanged(nameof(ScopeIssues));
+        OnPropertyChanged(nameof(HasScopeIssues));
+        OnPropertyChanged(nameof(ConstraintsIssues));
+        OnPropertyChanged(nameof(HasConstraintsIssues));
+        OnPropertyChanged(nameof(DeliverableIssues));
+        OnPropertyChanged(nameof(HasDeliverableIssues));
+        OnPropertyChanged(nameof(AcceptanceCriteriaIssues));
+        OnPropertyChanged(nameof(HasAcceptanceCriteriaIssues));
+        OnPropertyChanged(nameof(HasOverviewIssues));
+        OnPropertyChanged(nameof(HasImplementationIssues));
     }
 
     private TaskConfirmationItem[] IssuesForArea(string area)
@@ -405,7 +470,8 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     {
         return new((Title ?? "").Trim(), (Objective ?? "").Trim(), (Context ?? "").Trim(), Points(Scope), Points(Constraints),
             Criteria.Select(item => item.CreateCriterion()).ToArray(), (Deliverable ?? "").Trim(), DeliveryMode,
-            clearConfirmationItems, IsManual ? (TargetBranch ?? "").Trim() : null);
+            clearConfirmationItems, IsManual ? (TargetBranch ?? "").Trim() : null, null,
+            clearConfirmationItems ? null : _confirmationItems.ToArray(), !clearConfirmationItems);
     }
 
     private static string[] Points(IEnumerable<TaskBulletEditor> items)

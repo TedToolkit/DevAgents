@@ -648,6 +648,9 @@
     "PrepareConnectProject": "Ligue e sincronize este projeto antes de preparar Issues.",
     "PrepareSelectIssuesHint": "Selecione um ou mais Issues abertos para preparar.",
     "PrepareUnavailable": "A preparação de tarefas não está disponível nesta área de trabalho.",
+    "MarkSectionReviewed": "Marcar como revisto",
+    "NewTaskDisabledHint": "Aguarde a conclusão do carregamento do projeto antes de criar uma tarefa.",
+    "PrepareBusyLoading": "Aguarde a conclusão do carregamento do projeto.",
     "ValidateTaskSelectHint": "Selecione uma tarefa para validar.",
     "ValidateTaskValidating": "A validação da tarefa está em curso."
   },

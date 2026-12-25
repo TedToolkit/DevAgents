@@ -81,51 +81,17 @@
             </StackPanel>
         </Grid>
         <TabControl Grid.Row="1" x:Name="TaskDetailTabs" SelectedIndex="{Binding TaskDetailTab}" VerticalContentAlignment="Stretch">
-            <TabItem Header="{DynamicResource Loc.Tasks.Overview}">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Overview}" VerticalAlignment="Center" />
+                        <icons:MaterialIcon Kind="AlertCircleOutline" Width="14" Height="14"
+                                            Foreground="{DynamicResource StatusWarningBrush}"
+                                            IsVisible="{Binding DefinitionEditor.HasOverviewIssues, FallbackValue=False}" />
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="0,12,8,4">
                     <StackPanel Spacing="16">
-                        <Border x:Name="TaskConfirmationBanner"
-                                IsVisible="{Binding HasConfirmationItems}"
-                                Background="{DynamicResource SurfaceRaisedBrush}"
-                                BorderBrush="{DynamicResource StatusWarningBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Padding="14,12">
-                            <StackPanel Spacing="8">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                    <StackPanel Spacing="3">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <icons:MaterialIcon Kind="ClipboardAlertOutline" Width="17" Height="17" Foreground="{DynamicResource StatusWarningBrush}" />
-                                            <TextBlock Text="{DynamicResource Loc.Tasks.ConfirmationItemsTitle}" FontWeight="SemiBold" />
-                                        </StackPanel>
-                                        <TextBlock Text="{DynamicResource Loc.Tasks.ConfirmationItemsDescription}" Classes="muted" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Classes="primary" Content="{DynamicResource Loc.Tasks.ConfirmAndSave}"
-                                            Command="{Binding ConfirmAndSaveTaskDefinitionCommand}"
-                                            IsEnabled="{Binding CanConfirmAndSaveTaskDefinition}"
-                                            ToolTip.Tip="{Binding ConfirmAndSaveButtonTooltip}" ToolTip.ShowOnDisabled="True"
-                                            VerticalAlignment="Center" />
-                                </Grid>
-                                <ItemsControl ItemsSource="{Binding ConfirmationItems}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="dto:TaskConfirmationItem">
-                                            <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="10,8" Margin="0,3">
-                                                <StackPanel Spacing="3">
-                                                    <TextBlock Text="{Binding Question}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                    <StackPanel Orientation="Horizontal" Spacing="4"
-                                                                IsVisible="{Binding DefaultAssumption, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                                        <TextBlock Text="{DynamicResource Loc.Tasks.ConfirmationAssumptionPrefix}" Classes="muted" />
-                                                        <TextBlock Text="{Binding DefaultAssumption}" Classes="muted" TextWrapping="Wrap" />
-                                                    </StackPanel>
-                                                    <TextBlock Text="{Binding AffectedArea}" Classes="muted" FontSize="11"
-                                                               IsVisible="{Binding AffectedArea, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                </StackPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
                         <Border x:Name="FieldSuggestionBanner"
                                 IsVisible="{Binding HasPendingFieldSuggestion}"
                                 Background="{DynamicResource SurfaceRaisedBrush}"
@@ -161,6 +127,8 @@
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Tasks.Title}" Classes="section" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <views:TaskFieldValidationBadge Issues="{Binding TitleIssues}" FieldArea="Title"
+                                    ResolveCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ResolveTaskSectionCommand}"
+                                    CanResolve="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
                                     SuggestCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).SuggestTaskFieldFixCommand}"
                                     IsSuggesting="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).IsSuggestingFieldFix}" />
                             </StackPanel>
@@ -170,15 +138,23 @@
                         <StackPanel Spacing="5" IsVisible="{Binding CanEditTargetBranch}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Tasks.TargetBranch}" Classes="section" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                <views:TaskFieldValidationBadge Issues="{Binding TargetBranchIssues}" FieldArea="TargetBranch" ShowAiAssist="False" />
+                                <views:TaskFieldValidationBadge Issues="{Binding TargetBranchIssues}" FieldArea="TargetBranch" ShowAiAssist="False"
+                                    ResolveCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ResolveTaskSectionCommand}"
+                                    CanResolve="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}" />
                             </StackPanel>
                             <TextBlock Text="{DynamicResource Loc.Tasks.TargetBranchDescription}" Classes="muted" TextWrapping="Wrap" />
-                            <TextBox Text="{Binding TargetBranch, Mode=TwoWay}" />
+                            <ComboBox x:Name="TaskTargetBranchSelector"
+                                      ItemsSource="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).AvailableTargetBranches}"
+                                      SelectedItem="{Binding TargetBranch, Mode=TwoWay}"
+                                      IsEnabled="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
+                                      HorizontalAlignment="Stretch" />
                         </StackPanel>
                         <StackPanel Spacing="5">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Tasks.Objective}" Classes="section" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <views:TaskFieldValidationBadge Issues="{Binding ObjectiveIssues}" FieldArea="Objective"
+                                    ResolveCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ResolveTaskSectionCommand}"
+                                    CanResolve="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
                                     SuggestCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).SuggestTaskFieldFixCommand}"
                                     IsSuggesting="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).IsSuggestingFieldFix}" />
                             </StackPanel>
@@ -189,6 +165,8 @@
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Tasks.Context}" Classes="section" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <views:TaskFieldValidationBadge Issues="{Binding ContextIssues}" FieldArea="Context"
+                                    ResolveCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ResolveTaskSectionCommand}"
+                                    CanResolve="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
                                     SuggestCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).SuggestTaskFieldFixCommand}"
                                     IsSuggesting="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).IsSuggestingFieldFix}" />
                             </StackPanel>
@@ -214,7 +192,15 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="{DynamicResource Loc.Tasks.Implementation}">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.Implementation}" VerticalAlignment="Center" />
+                        <icons:MaterialIcon Kind="AlertCircleOutline" Width="14" Height="14"
+                                            Foreground="{DynamicResource StatusWarningBrush}"
+                                            IsVisible="{Binding DefinitionEditor.HasImplementationIssues, FallbackValue=False}" />
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="0,12,8,4">
                     <StackPanel Classes="taskFields" Spacing="18" x:DataType="vm:TaskDefinitionEditor"
                         DataContext="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).DefinitionEditor}">
@@ -222,6 +208,8 @@
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Tasks.Scope}" Classes="section" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <views:TaskFieldValidationBadge Issues="{Binding ScopeIssues}" FieldArea="Scope"
+                                    ResolveCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ResolveTaskSectionCommand}"
+                                    CanResolve="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
                                     SuggestCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).SuggestTaskFieldFixCommand}"
                                     IsSuggesting="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).IsSuggestingFieldFix}" />
                             </StackPanel>
@@ -238,6 +226,8 @@
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Tasks.Constraints}" Classes="section" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <views:TaskFieldValidationBadge Issues="{Binding ConstraintsIssues}" FieldArea="Constraints"
+                                    ResolveCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ResolveTaskSectionCommand}"
+                                    CanResolve="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
                                     SuggestCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).SuggestTaskFieldFixCommand}"
                                     IsSuggesting="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).IsSuggestingFieldFix}" />
                             </StackPanel>
@@ -254,6 +244,8 @@
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Tasks.Deliverable}" Classes="section" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <views:TaskFieldValidationBadge Issues="{Binding DeliverableIssues}" FieldArea="Deliverable"
+                                    ResolveCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ResolveTaskSectionCommand}"
+                                    CanResolve="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
                                     SuggestCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).SuggestTaskFieldFixCommand}"
                                     IsSuggesting="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).IsSuggestingFieldFix}" />
                             </StackPanel>
@@ -263,11 +255,21 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="{DynamicResource Loc.Tasks.AcceptanceCriteria}">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.AcceptanceCriteria}" VerticalAlignment="Center" />
+                        <icons:MaterialIcon Kind="AlertCircleOutline" Width="14" Height="14"
+                                            Foreground="{DynamicResource StatusWarningBrush}"
+                                            IsVisible="{Binding DefinitionEditor.HasAcceptanceCriteriaIssues, FallbackValue=False}" />
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="0,12,8,4">
                     <StackPanel Classes="taskFields" Spacing="18" x:DataType="vm:TaskDefinitionEditor"
                         DataContext="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).DefinitionEditor}">
                         <views:TaskFieldValidationBadge Issues="{Binding AcceptanceCriteriaIssues}" FieldArea="AcceptanceCriteria" ShowLabel="True"
+                            ResolveCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ResolveTaskSectionCommand}"
+                            CanResolve="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
                             SuggestCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).SuggestTaskFieldFixCommand}"
                             IsSuggesting="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).IsSuggestingFieldFix}" />
                         <TextBlock Text="{DynamicResource Loc.Tasks.AcceptanceDescription}" Classes="muted" TextWrapping="Wrap" />

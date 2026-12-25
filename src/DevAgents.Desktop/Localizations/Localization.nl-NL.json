@@ -648,6 +648,9 @@
     "PrepareConnectProject": "Verbind en synchroniseer dit project voordat u Issues voorbereidt.",
     "PrepareSelectIssuesHint": "Selecteer een of meer open Issues om voor te bereiden.",
     "PrepareUnavailable": "Taakvoorbereiding is niet beschikbaar in deze werkruimte.",
+    "MarkSectionReviewed": "Markeer als gecontroleerd",
+    "NewTaskDisabledHint": "Wacht tot het laden van het project is voltooid voordat u een taak maakt.",
+    "PrepareBusyLoading": "Wacht tot het laden van het project is voltooid.",
     "ValidateTaskSelectHint": "Selecteer een taak om te valideren.",
     "ValidateTaskValidating": "Taakvalidatie wordt momenteel uitgevoerd."
   },

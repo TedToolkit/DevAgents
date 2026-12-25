@@ -30,52 +30,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskDetailSources))]
     [NotifyPropertyChangedFor(nameof(TaskDetailDependencies), nameof(HasTaskDetailDependencies), nameof(TaskDetailAcceptance),
-        nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl),
-        nameof(HasConfirmationItems), nameof(ConfirmationItems), nameof(CanConfirmAndSaveTaskDefinition),
-        nameof(ConfirmAndSaveButtonTooltip))]
+        nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
     public partial TaskDefinition? ViewedTaskDefinition { get; set; }
-
-    public bool HasConfirmationItems
-    {
-        get
-        {
-            return ViewedTaskDefinition?.ConfirmationItems is { Count: > 0, };
-        }
-    }
-
-    public IReadOnlyList<TaskConfirmationItem> ConfirmationItems
-    {
-        get
-        {
-            return ViewedTaskDefinition?.ConfirmationItems ?? [];
-        }
-    }
-
-    public bool CanConfirmAndSaveTaskDefinition
-    {
-        get
-        {
-            return CanEditTaskDefinition && HasConfirmationItems;
-        }
-    }
-
-    public string? ConfirmAndSaveButtonTooltip
-    {
-        get
-        {
-            if (CanConfirmAndSaveTaskDefinition)
-            {
-                return null;
-            }
-
-            if (_switching)
-            {
-                return Localization.Tasks.PrepareBusySwitching;
-            }
-
-            return TaskBusy ? Localization.Tasks.PrepareBusyAction : Localization.Tasks.ConfirmAndSaveReadOnlyHint;
-        }
-    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPendingFieldSuggestion), nameof(FieldSuggestionPreviewText))]
@@ -125,12 +81,42 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     public partial bool IsSuggestingFieldFix { get; set; }
 
+    public bool ShowNewTaskButton
+    {
+        get
+        {
+            return _taskService is not null && !IsAggregateScope && HasProject;
+        }
+    }
+
     public bool CanCreateManualTask
     {
         get
         {
-            return _taskService is not null && !_switching && !TaskBusy
-                && HasConnectedProject && SelectedProject is { IsStartupPreview: false, } && !IsAggregateScope;
+            return _taskService is not null && !TaskBusy && IsProjectReadyForActions && !IsAggregateScope;
+        }
+    }
+
+    public string? CreateManualTaskTooltip
+    {
+        get
+        {
+            if (CanCreateManualTask)
+            {
+                return null;
+            }
+
+            if (IsProjectLoading)
+            {
+                return Localization.Tasks.NewTaskDisabledHint;
+            }
+
+            if (TaskBusy)
+            {
+                return Localization.Tasks.PrepareBusyAction;
+            }
+
+            return Localization.Tasks.PrepareConnectProject;
         }
     }
 
@@ -138,8 +124,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !_switching && !TaskBusy && !IsValidatingTask
-                && HasConnectedProject && SelectedProject is { IsStartupPreview: false, }
+            return _taskService is not null && !TaskBusy && !IsValidatingTask && IsProjectReadyForActions
                 && SelectedTask is { Task.Id: > 0, };
         }
     }
@@ -163,9 +148,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return Localization.Tasks.ValidateTaskValidating;
             }
 
-            if (_switching)
+            if (IsProjectLoading)
             {
-                return Localization.Tasks.PrepareBusySwitching;
+                return Localization.Tasks.PrepareBusyLoading;
             }
 
             if (TaskBusy)
@@ -183,8 +168,10 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition),
-        nameof(CanConfirmAndSaveTaskDefinition), nameof(ConfirmAndSaveButtonTooltip), nameof(TaskTargetBranchUrl))]
+    public partial IReadOnlyList<string> AvailableTargetBranches { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
     public partial TaskDefinitionEditor? DefinitionEditor { get; set; }
 
     public Uri? TaskTargetBranchUrl
@@ -259,8 +246,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !_switching && !TaskBusy && DefinitionEditor is not null
-                && HasConnectedProject && SelectedProject is { IsStartupPreview: false, }
+            return _taskService is not null && !TaskBusy && IsProjectReadyForActions && DefinitionEditor is not null
                 && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
                 && task.LastControlAction != TaskControlAction.Cancel
                 && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
@@ -417,9 +403,14 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [RelayCommand]
-    private Task ConfirmAndSaveTaskDefinitionAsync(CancellationToken cancellationToken)
+    private void ResolveTaskSection(string affectedArea)
     {
-        return SaveTaskDefinitionCoreAsync(clearConfirmationItems: true, cancellationToken);
+        if (!CanEditTaskDefinition || DefinitionEditor is null || string.IsNullOrWhiteSpace(affectedArea))
+        {
+            return;
+        }
+
+        DefinitionEditor.ResolveAreaIssues(affectedArea);
     }
 
     [RelayCommand]
@@ -665,6 +656,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         ResetIssueDetail();
         TaskDetailTab = 0;
         ViewedTaskDefinition = task.Task.Current;
+        LoadAvailableTargetBranches(SelectedProject, task.Task.Current.TargetBranch);
         if (DefinitionEditor is null)
         {
             RebuildDefinitionEditor();
@@ -672,6 +664,73 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         IsTaskDetailOpen = true;
         RecordNavigation();
+    }
+
+    private void LoadAvailableTargetBranches(ProjectObservation? project, string? currentBranch)
+    {
+        var seed = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(currentBranch))
+        {
+            seed.Add(currentBranch);
+        }
+
+        if (!string.IsNullOrWhiteSpace(project?.Registration.LastKnownDefaultBranch)
+            && !seed.Contains(project.Registration.LastKnownDefaultBranch, StringComparer.Ordinal))
+        {
+            seed.Add(project.Registration.LastKnownDefaultBranch);
+        }
+
+        AvailableTargetBranches = seed;
+        if (project is null)
+        {
+            return;
+        }
+
+        var projectIdentity = project.Registration.Identity;
+        var root = RootDirectory;
+        _ = LoadBranchesCoreAsync(projectIdentity, root, currentBranch);
+    }
+
+    private async Task LoadBranchesCoreAsync(RepositoryIdentity identity, string? root, string? currentBranch)
+    {
+        try
+        {
+            var fetched = await _workspace.ListBranchesAsync(identity, CancellationToken.None).ConfigureAwait(true);
+            if (!SameWorkspacePath(RootDirectory, root) || SelectedProject?.Registration.Identity != identity)
+            {
+                return;
+            }
+
+            var merged = new List<string>(fetched.Count + 1);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var branch in fetched)
+            {
+                if (!string.IsNullOrWhiteSpace(branch) && seen.Add(branch))
+                {
+                    merged.Add(branch);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(currentBranch) && seen.Add(currentBranch))
+            {
+                merged.Add(currentBranch);
+            }
+
+            if (merged.Count > 0)
+            {
+                var preserved = DefinitionEditor?.TargetBranch;
+                AvailableTargetBranches = merged;
+                if (DefinitionEditor is { } editor && !string.IsNullOrWhiteSpace(preserved)
+                    && editor.TargetBranch != preserved && merged.Contains(preserved, StringComparer.Ordinal))
+                {
+                    editor.TargetBranch = preserved;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            // Retain seeded default and current branch when Git branch enumeration is unavailable.
+        }
     }
 
     [RelayCommand]

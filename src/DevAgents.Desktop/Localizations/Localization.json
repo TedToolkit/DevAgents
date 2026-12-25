@@ -648,6 +648,9 @@
     "PrepareConnectProject": "Connect and sync this Project before preparing Issues.",
     "PrepareSelectIssuesHint": "Select one or more open Issues to prepare.",
     "PrepareUnavailable": "Task preparation is unavailable in this workspace.",
+    "MarkSectionReviewed": "Mark reviewed",
+    "NewTaskDisabledHint": "Wait for Project loading to finish before creating a Task.",
+    "PrepareBusyLoading": "Wait for Project loading to finish.",
     "ValidateTaskSelectHint": "Select a Task to validate.",
     "ValidateTaskValidating": "Task validation is currently in progress."
   },

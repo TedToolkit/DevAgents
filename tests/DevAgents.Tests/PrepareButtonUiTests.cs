@@ -11,6 +11,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Views;
@@ -100,6 +101,47 @@ internal sealed class PrepareButtonUiTests
                 var prepareButton = view.FindControl<ChoiceSplitButton>("PrepareMenuButton");
                 await Assert.That(prepareButton).IsNotNull();
                 await Assert.That(ToolTip.GetShowOnDisabled(prepareButton!)).IsTrue();
+                var issuePrepBadges = view.GetVisualDescendants().OfType<Button>()
+                    .Where(item => item.Name == "IssuePreparationBadge").ToArray();
+                await Assert.That(issuePrepBadges.Length).IsEqualTo(0);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TaskDetailUsesBranchComboBoxAndInlineValidationBadgesWithoutBannerAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var detail = new TaskDetailView();
+            var badge = new TaskFieldValidationBadge()
+            {
+                FieldArea = "Objective",
+                Issues = [new("Objective needs detail", "Add outcome", "Objective"),],
+                ShowAiAssist = true,
+                CanResolve = true,
+            };
+            var window = new Window()
+            {
+                Width = 900,
+                Height = 600,
+                Content = new StackPanel() { Children = { detail, badge, }, },
+            };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                await Assert.That(detail.FindControl<ComboBox>("TaskTargetBranchSelector")).IsNotNull();
+                await Assert.That(detail.FindControl<Border>("TaskConfirmationBanner")).IsNull();
+                await Assert.That(badge.HasIssues).IsTrue();
             }
             finally
             {

@@ -421,69 +421,31 @@
                 </Button>
                 <Button x:Name="StatusBarPreparingButton" Grid.Column="1" HorizontalAlignment="Left"
                         Classes="breadcrumb updateIndicator"
-                        Classes.warning="{Binding HasRecentPreparationFailures}"
                         IsVisible="{Binding ShowPreparingStatusIndicator}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                        <suki:CircleProgressBar Width="12" Height="12" StrokeWidth="2" IsIndeterminate="True"
-                                                IsVisible="{Binding HasActivePreparations}" />
-                        <icons:MaterialIcon Kind="AlertCircleOutline" Width="14" Height="14"
-                                            Foreground="{DynamicResource StatusDangerBrush}"
-                                            IsVisible="{Binding !HasActivePreparations}" />
+                        <suki:CircleProgressBar Width="12" Height="12" StrokeWidth="2" IsIndeterminate="True" />
                         <TextBlock Text="{Binding PreparationQueueSummaryText}" FontSize="12" VerticalAlignment="Center" />
                     </StackPanel>
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
-                            <StackPanel Width="360" Spacing="10">
-                                <StackPanel Spacing="6" IsVisible="{Binding HasActivePreparations}">
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.PreparingQueueTitle}" FontWeight="SemiBold" />
-                                    <ItemsControl ItemsSource="{Binding Browser.PreparationQueue.Items}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="dto:PreparationQueueItem">
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,3">
-                                                    <StackPanel Spacing="1">
-                                                        <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding Sources.Count, StringFormat='{}{0} Issues'}" Classes="muted" FontSize="11" />
-                                                    </StackPanel>
-                                                    <Button Grid.Column="1" Classes="breadcrumb danger" Padding="6,2"
-                                                            Content="{DynamicResource Loc.Tasks.CancelQueuedPreparation}"
-                                                            Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).Browser.CancelQueuedPreparationCommand}"
-                                                            CommandParameter="{Binding RequestId}" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                                <StackPanel Spacing="6" IsVisible="{Binding Browser.HasRecentPreparationOutcomes}">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <TextBlock Text="{DynamicResource Loc.Tasks.RecentPreparationsTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Classes="breadcrumb" Padding="6,2"
-                                                Content="{DynamicResource Loc.Tasks.ClearRecentPreparations}"
-                                                Command="{Binding Browser.ClearRecentPreparationOutcomesCommand}" />
-                                    </Grid>
-                                    <ItemsControl ItemsSource="{Binding Browser.RecentPreparationOutcomes}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="dto:PreparationQueueOutcome">
-                                                <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="8,6" Margin="0,2">
-                                                    <StackPanel Spacing="2">
-                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                            <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding Status}" Classes="muted" FontSize="11" />
-                                                        </Grid>
-                                                        <TextBlock Text="{Binding Diagnostic}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
-                                                                   IsVisible="{Binding Diagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                    </StackPanel>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                                <Button Classes="breadcrumb" HorizontalAlignment="Left" Padding="6,3"
-                                        Command="{Binding OpenLogsFolderCommand}">
-                                    <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <icons:MaterialIcon Kind="FolderOpenOutline" Width="14" Height="14" />
-                                        <TextBlock Text="{DynamicResource Loc.Tasks.OpenLogsFolder}" FontSize="12" />
-                                    </StackPanel>
-                                </Button>
+                            <StackPanel Width="320" Spacing="8">
+                                <TextBlock Text="{DynamicResource Loc.Tasks.PreparingQueueTitle}" FontWeight="SemiBold" />
+                                <ItemsControl ItemsSource="{Binding Browser.PreparationQueue.Items}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="dto:PreparationQueueItem">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,3">
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Sources.Count, StringFormat='{}{0} Issues'}" Classes="muted" FontSize="11" />
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Classes="breadcrumb danger" Padding="6,2"
+                                                        Content="{DynamicResource Loc.Tasks.CancelQueuedPreparation}"
+                                                        Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).Browser.CancelQueuedPreparationCommand}"
+                                                        CommandParameter="{Binding RequestId}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>

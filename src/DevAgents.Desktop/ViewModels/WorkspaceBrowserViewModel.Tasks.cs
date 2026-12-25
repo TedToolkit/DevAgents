@@ -192,8 +192,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PreparingRunningCount), nameof(PreparingWaitingCount),
-        nameof(HasActivePreparations), nameof(HasRecentPreparationFailures), nameof(HasRecentPreparationOutcomes),
-        nameof(ShowPreparingStatusIndicator), nameof(RecentPreparationOutcomes), nameof(PreparationQueueSummaryText))]
+        nameof(HasActivePreparations), nameof(ShowPreparingStatusIndicator), nameof(PreparationQueueSummaryText))]
     public partial PreparationQueueSnapshot PreparationQueue { get; set; } = PreparationQueueSnapshot.Empty;
 
     public int PreparingRunningCount
@@ -220,35 +219,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    public bool HasRecentPreparationFailures
-    {
-        get
-        {
-            return PreparationQueue.RecentFailureCount > 0;
-        }
-    }
-
-    public bool HasRecentPreparationOutcomes
-    {
-        get
-        {
-            return PreparationQueue.RecentOutcomes is { Count: > 0, };
-        }
-    }
-
     public bool ShowPreparingStatusIndicator
     {
         get
         {
-            return HasActivePreparations || HasRecentPreparationFailures;
-        }
-    }
-
-    public IReadOnlyList<PreparationQueueOutcome> RecentPreparationOutcomes
-    {
-        get
-        {
-            return PreparationQueue.RecentOutcomes ?? [];
+            return HasActivePreparations;
         }
     }
 
@@ -258,11 +233,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (PreparationQueue.TotalCount == 0)
             {
-                return HasRecentPreparationFailures
-                    ? string.Format(CultureInfo.CurrentCulture,
-                        System.Text.CompositeFormat.Parse(Localization.Tasks.PrepareFailedFormat),
-                        PreparationQueue.RecentFailureCount)
-                    : "";
+                return "";
             }
 
             if (PreparationQueue.WaitingCount > 0)
@@ -276,12 +247,6 @@ internal sealed partial class WorkspaceBrowserViewModel
                 System.Text.CompositeFormat.Parse(Localization.Tasks.PreparingActiveFormat),
                 PreparationQueue.RunningCount);
         }
-    }
-
-    [RelayCommand]
-    private void ClearRecentPreparationOutcomes()
-    {
-        _taskService?.ClearRecentPreparationOutcomes();
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, TaskCompletionSource> _pendingPreparationWaiters = [];
@@ -750,8 +715,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !_switching && !TaskBusy && PreparationSelection.Count > 0
-                && (IsAggregateScope || (HasConnectedProject && SelectedProject?.IsStartupPreview == false));
+            return _taskService is not null && !TaskBusy && IsScopeReadyForPrepare && PreparationSelection.Count > 0;
         }
     }
 
@@ -769,9 +733,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return Localization.Tasks.PrepareUnavailable;
             }
 
-            if (_switching)
+            if (IsProjectLoading)
             {
-                return Localization.Tasks.PrepareBusySwitching;
+                return Localization.Tasks.PrepareBusyLoading;
             }
 
             if (TaskBusy)
@@ -779,7 +743,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return Localization.Tasks.PrepareBusyAction;
             }
 
-            if (!IsAggregateScope && (!HasConnectedProject || SelectedProject?.IsStartupPreview == true))
+            if (!IsAggregateScope && !HasConnectedProject)
             {
                 return Localization.Tasks.PrepareConnectProject;
             }
@@ -1037,8 +1001,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 if (latest is not null)
                 {
                     SelectedPreparation = latest;
-                    SetPreparationMessage(PreparationSummary(latest.Request), PreparationSeverity(latest.Request.Status));
                 }
+
+                PreparationMessage = "";
             }
         }
         catch (OperationCanceledException)
@@ -1266,7 +1231,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(PreparationSelectionText));
         OnPropertyChanged(nameof(PrepareButtonTooltip));
         OnPropertyChanged(nameof(ValidateTaskButtonTooltip));
-        OnPropertyChanged(nameof(ConfirmAndSaveButtonTooltip));
+        OnPropertyChanged(nameof(CreateManualTaskTooltip));
         RefreshProjectTaskRows();
         OnPropertyChanged(nameof(TaskStatusFilterText));
         RefreshTaskStatusSummary();

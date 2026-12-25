@@ -13,7 +13,6 @@
         <services:TaskPresentationConverter x:Key="TaskPresentation" />
         <services:TaskDisplayStatusConverter x:Key="TaskDisplayStatus" />
         <services:IssueReferenceConverter x:Key="IssueReference" />
-        <services:IssuePreparationRequestConverter x:Key="IssuePreparationRequest" />
         <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
         <services:IssueCheckedConverter x:Key="IssueChecked" />
         <services:IssueDividerConverter x:Key="IssueDivider" />
@@ -67,7 +66,7 @@
                     <Grid Width="30" Height="30" VerticalAlignment="Center" IsVisible="{Binding HasProject}">
                         <Panel IsVisible="{Binding !IsLoading}">
                             <Button x:Name="ProjectRefreshButton" Classes="breadcrumb" Command="{Binding RefreshCommand}" IsVisible="{Binding HasProject}"
-                                    IsEnabled="{Binding HasConnectedProject}" ToolTip.Tip="{Binding ProjectRefreshTooltip}"
+                                    IsEnabled="{Binding IsProjectReadyForActions}" ToolTip.Tip="{Binding ProjectRefreshTooltip}"
                                     HorizontalAlignment="Center" VerticalAlignment="Center" Padding="5">
                                 <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
                             </Button>
@@ -307,21 +306,6 @@
                                                             </icons:MaterialIcon.Kind>
                                                         </icons:MaterialIcon>
                                                         <TextBlock Text="{Binding Issue.Number, StringFormat='\#{0}'}" FontSize="12" VerticalAlignment="Center" />
-                                                    </StackPanel>
-                                                </Button>
-                                                <Button x:Name="IssuePreparationBadge" Classes="breadcrumb issueMetadata" Padding="3,1"
-                                                        Click="OpenIssuePreparation" IsVisible="{Binding #IssuePreparationBadge.CommandParameter, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                                        ToolTip.Tip="{DynamicResource Loc.Tasks.Requests}">
-                                                    <Button.CommandParameter>
-                                                        <MultiBinding Converter="{StaticResource IssuePreparationRequest}">
-                                                            <Binding Path="." />
-                                                            <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).PreparationRequests" />
-                                                            <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).IsAggregateScope" />
-                                                        </MultiBinding>
-                                                    </Button.CommandParameter>
-                                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                                        <icons:MaterialIcon Kind="AlertCircleOutline" Width="15" Height="15" Foreground="{DynamicResource AccentTextBrush}" />
-                                                        <TextBlock Text="{Binding #IssuePreparationBadge.CommandParameter, Converter={StaticResource TaskPresentation}, ConverterParameter=Status}" />
                                                     </StackPanel>
                                                 </Button>
                                                 <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="author" CommandParameter="{Binding Issue.Author.Login}"
@@ -596,7 +580,10 @@
                                         </Button.Flyout>
                                     </Button>
                                     <Button x:Name="NewTaskButton" Grid.Column="3" Classes="breadcrumb" Padding="7,3" VerticalAlignment="Center"
-                                            Command="{Binding CreateManualTaskCommand}" IsVisible="{Binding CanCreateManualTask}">
+                                            Command="{Binding CreateManualTaskCommand}"
+                                            IsVisible="{Binding ShowNewTaskButton}"
+                                            IsEnabled="{Binding CanCreateManualTask}"
+                                            ToolTip.Tip="{Binding CreateManualTaskTooltip}" ToolTip.ShowOnDisabled="True">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
                                             <icons:MaterialIcon Kind="Plus" Width="15" Height="15" />
                                             <TextBlock Text="{DynamicResource Loc.Tasks.NewTask}" FontSize="12" VerticalAlignment="Center" />

@@ -648,6 +648,9 @@
     "PrepareConnectProject": "Подключите и синхронизируйте этот проект перед подготовкой Issue.",
     "PrepareSelectIssuesHint": "Выберите хотя бы один открытый Issue для подготовки.",
     "PrepareUnavailable": "Подготовка задач недоступна в этой рабочей области.",
+    "MarkSectionReviewed": "Отметить проверенным",
+    "NewTaskDisabledHint": "Дождитесь завершения загрузки проекта перед созданием задачи.",
+    "PrepareBusyLoading": "Дождитесь завершения загрузки проекта.",
     "ValidateTaskSelectHint": "Выберите задачу для проверки.",
     "ValidateTaskValidating": "Выполняется проверка задачи."
   },

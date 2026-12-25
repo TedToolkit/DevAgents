@@ -29,16 +29,27 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Button Classes="breadcrumb" HorizontalAlignment="Left"
-                            IsVisible="{Binding #Badge.ShowAiAssist}"
-                            Command="{Binding #Badge.SuggestCommand}"
-                            CommandParameter="{Binding #Badge.FieldArea}"
-                            IsEnabled="{Binding !#Badge.IsSuggesting}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <icons:MaterialIcon Kind="Creation" Width="14" Height="14" />
-                            <TextBlock Text="{DynamicResource Loc.Tasks.AskAiToSuggestFix}" FontSize="12" />
-                        </StackPanel>
-                    </Button>
+                    <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4">
+                        <Button x:Name="ResolveSectionButton" Classes="breadcrumb"
+                                IsVisible="{Binding #Badge.CanResolve}"
+                                Command="{Binding #Badge.ResolveCommand}"
+                                CommandParameter="{Binding #Badge.FieldArea}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <icons:MaterialIcon Kind="CheckCircleOutline" Width="14" Height="14" />
+                                <TextBlock Text="{DynamicResource Loc.Tasks.MarkSectionReviewed}" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="AskAiSuggestButton" Classes="breadcrumb"
+                                IsVisible="{Binding #Badge.ShowAiAssist}"
+                                Command="{Binding #Badge.SuggestCommand}"
+                                CommandParameter="{Binding #Badge.FieldArea}"
+                                IsEnabled="{Binding !#Badge.IsSuggesting}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <icons:MaterialIcon Kind="Creation" Width="14" Height="14" />
+                                <TextBlock Text="{DynamicResource Loc.Tasks.AskAiToSuggestFix}" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
                 </StackPanel>
             </controls:WorkspaceFlyout>
         </Button.Flyout>
