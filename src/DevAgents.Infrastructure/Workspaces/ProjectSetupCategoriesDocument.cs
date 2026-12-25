@@ -8,9 +8,9 @@
 namespace DevAgents.Infrastructure.Workspaces;
 
 internal sealed record ProjectSetupCategoriesDocument(
-    IReadOnlyList<string> Product,
-    IReadOnlyList<string> Principles,
-    IReadOnlyList<string> Architecture,
-    IReadOnlyList<string> Testing,
-    IReadOnlyList<string> Delivery,
-    IReadOnlyList<string> Other);
+    ProjectSetupCategoryEntryDocument? Product,
+    ProjectSetupCategoryEntryDocument? Principles,
+    ProjectSetupCategoryEntryDocument? Architecture,
+    ProjectSetupCategoryEntryDocument? Testing,
+    ProjectSetupCategoryEntryDocument? Delivery,
+    ProjectSetupCategoryEntryDocument? Other);

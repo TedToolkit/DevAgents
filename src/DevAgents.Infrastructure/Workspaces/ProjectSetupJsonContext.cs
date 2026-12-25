@@ -14,4 +14,5 @@ namespace DevAgents.Infrastructure.Workspaces;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(ProjectSetupDocument))]
+[JsonSerializable(typeof(ProjectSetupDocumentV1))]
 internal sealed partial class ProjectSetupJsonContext : JsonSerializerContext;

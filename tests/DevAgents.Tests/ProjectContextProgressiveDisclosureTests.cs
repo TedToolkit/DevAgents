@@ -180,6 +180,52 @@ internal sealed class ProjectContextProgressiveDisclosureTests
         await Assert.That(cachedAfter!.Setup!.ContextMapPreview).IsEqualTo(freshSetup.ContextMapPreview);
     }
 
+    [Test]
+    public async Task RendersPromptsInContextMapAndTracksPromptChangesInDigestAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
+        await WriteRepoFileAsync(fixture.Checkout, "README.md", "# Sample Product").ConfigureAwait(false);
+        await WriteRepoFileAsync(fixture.Checkout, "build/verify.ps1", "Write-Host ok").ConfigureAwait(false);
+        await GitAsync(fixture.Checkout, "add", ".").ConfigureAwait(false);
+        await CommitAsync(fixture.Checkout, "Initial commit").ConfigureAwait(false);
+        var rev = (await GitAsync(fixture.Checkout, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
+
+        var inspector = new GitCheckoutInspector();
+        var config1 = new ProjectSetupConfiguration(
+            "build/verify.ps1",
+            ["README.md",],
+            [],
+            [],
+            [],
+            [],
+            [],
+            VerificationPrompt: "Pass `-Fast` during development.",
+            ProductPrompt: "Prioritize **CLI** ergonomics.",
+            DeliveryPrompt: "Use Conventional Commits.");
+
+        var obs1 = await inspector.InspectProjectSetupAsync(fixture.Checkout, "main", rev, config1, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(obs1.ContextMapPreview).Contains("> Pass `-Fast` during development.");
+        await Assert.That(obs1.ContextMapPreview).Contains("> Prioritize **CLI** ergonomics.");
+        await Assert.That(obs1.ContextMapPreview).Contains("**Delivery**");
+        await Assert.That(obs1.ContextMapPreview).DoesNotContain("**Delivery** (0)");
+        await Assert.That(obs1.ContextMapPreview).Contains("> Use Conventional Commits.");
+
+        var prompt = ProjectContextMapBuilder.BuildPromptContext(obs1, ProjectContextRole.Delivery);
+        await Assert.That(prompt).Contains("> Use Conventional Commits.");
+
+        var config2 = config1 with { VerificationPrompt = "Always run full verify.", };
+        var obs2 = await inspector.InspectProjectSetupAsync(fixture.Checkout, "main", rev, config2, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(obs2.ContextDigest).IsNotEqualTo(obs1.ContextDigest);
+
+        var config3 = config1 with { DeliveryPrompt = "Squash merge all PRs.", };
+        var obs3 = await inspector.InspectProjectSetupAsync(fixture.Checkout, "main", rev, config3, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(obs3.ContextDigest).IsNotEqualTo(obs1.ContextDigest);
+    }
+
     private static async Task WriteRepoFileAsync(string root, string relative, string content)
     {
         var path = Path.Combine(root, relative);

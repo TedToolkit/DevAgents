@@ -5,9 +5,12 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Infrastructure.Workspaces;
 
 internal sealed record ProjectSetupDocument(
     int SchemaVersion,
     string? VerificationScript,
-    ProjectSetupCategoriesDocument Categories);
+    ProjectSetupCategoriesDocument Categories,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? VerificationPrompt = null);

@@ -600,10 +600,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         if (!GuidanceRevisionAvailable)
         {
             var emptyCategories = Enum.GetValues<ProjectContextCategory>()
-                .Select(category => new ProjectContextCategoryObservation(category, [], []))
+                .Select(category => new ProjectContextCategoryObservation(category, [], [],
+                    ProjectContextMapBuilder.NormalizePrompt(baseConfig.PromptFor(category))))
                 .ToArray();
             var unavailableMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, false,
-                baseConfig.VerificationScript, false, emptyCategories);
+                baseConfig.VerificationScript, false, emptyCategories, baseConfig.VerificationPrompt);
             var unavailableDigest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, baseConfig,
                 baseConfig.VerificationScript, null, emptyCategories);
             return Task.FromResult(new ProjectSetupObservation(branch, revision, false, hasSaved, baseConfig,
@@ -637,10 +638,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
                     : "2222222222222222222222222222222222222222";
                 return new ProjectContextMatch(path, sha, title);
             }).ToArray();
-            categories.Add(new(category, matches, match.Warnings));
+            categories.Add(new(category, matches, match.Warnings,
+                ProjectContextMapBuilder.NormalizePrompt(baseConfig.PromptFor(category))));
         }
 
-        var contextMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, true, scriptPath, scriptPresent, categories);
+        var contextMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, true,
+            scriptPath, scriptPresent, categories, baseConfig.VerificationPrompt);
         var digest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, baseConfig, scriptPath, scriptSha, categories);
         return Task.FromResult(new ProjectSetupObservation(branch, revision, true, hasSaved, baseConfig,
             scriptPath, scriptPresent, scriptSha, categories, contextMap, digest));

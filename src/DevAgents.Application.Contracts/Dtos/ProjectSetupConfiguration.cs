@@ -14,7 +14,14 @@ public sealed record ProjectSetupConfiguration(
     IReadOnlyList<string> Architecture,
     IReadOnlyList<string> Testing,
     IReadOnlyList<string> Delivery,
-    IReadOnlyList<string> Other)
+    IReadOnlyList<string> Other,
+    string? VerificationPrompt = null,
+    string? ProductPrompt = null,
+    string? PrinciplesPrompt = null,
+    string? ArchitecturePrompt = null,
+    string? TestingPrompt = null,
+    string? DeliveryPrompt = null,
+    string? OtherPrompt = null)
 {
     public static ProjectSetupConfiguration Empty { get; } = new(null, [], [], [], [], [], []);
 
@@ -28,6 +35,20 @@ public sealed record ProjectSetupConfiguration(
             ProjectContextCategory.Testing => Testing,
             ProjectContextCategory.Delivery => Delivery,
             ProjectContextCategory.Other => Other,
+            _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
+        };
+    }
+
+    public string? PromptFor(ProjectContextCategory category)
+    {
+        return category switch
+        {
+            ProjectContextCategory.Product => ProductPrompt,
+            ProjectContextCategory.Principles => PrinciplesPrompt,
+            ProjectContextCategory.Architecture => ArchitecturePrompt,
+            ProjectContextCategory.Testing => TestingPrompt,
+            ProjectContextCategory.Delivery => DeliveryPrompt,
+            ProjectContextCategory.Other => OtherPrompt,
             _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
         };
     }

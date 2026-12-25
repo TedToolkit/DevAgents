@@ -478,6 +478,8 @@
     "VerificationScript": "Verification script",
     "VerificationScriptDescription": "Optional repository-relative path to the deterministic verification entry point executed by the Harness and readable by Agents.",
     "VerificationScriptPlaceholder": "e.g. build/verify.ps1",
+    "VerificationPromptPlaceholder": "Optional verification notes or flags for Agents (Markdown supported)",
+    "CategoryPromptPlaceholder": "Optional notes or instructions for Agents (Markdown supported)",
     "ScriptFound": "Found",
     "ScriptMissing": "Missing",
     "ScriptNotConfigured": "Not configured",

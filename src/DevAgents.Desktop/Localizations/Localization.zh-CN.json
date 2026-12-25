@@ -478,6 +478,8 @@
     "VerificationScript": "验证脚本",
     "VerificationScriptDescription": "可选的仓库相对路径，指向由 Harness 确定性执行且供 Agent 阅读的验证入口脚本。",
     "VerificationScriptPlaceholder": "例如 build/verify.ps1",
+    "VerificationPromptPlaceholder": "可选：给 Agent 的验证说明或参数提示（支持 Markdown）",
+    "CategoryPromptPlaceholder": "可选：给 Agent 的补充提示词（支持 Markdown）",
     "ScriptFound": "已找到",
     "ScriptMissing": "缺失",
     "ScriptNotConfigured": "未配置",

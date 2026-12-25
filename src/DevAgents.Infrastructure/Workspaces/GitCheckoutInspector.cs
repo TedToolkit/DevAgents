@@ -618,10 +618,11 @@ public sealed partial class GitCheckoutInspector(
             || await RunAsync(checkout, ["cat-file", "-t", revision,], cancellationToken).ConfigureAwait(false) is not "commit\n")
         {
             var emptyCategories = Enum.GetValues<ProjectContextCategory>()
-                .Select(category => new ProjectContextCategoryObservation(category, [], []))
+                .Select(category => new ProjectContextCategoryObservation(category, [], [],
+                    ProjectContextMapBuilder.NormalizePrompt(baseConfig.PromptFor(category))))
                 .ToArray();
             var unavailableMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, false,
-                baseConfig.VerificationScript, false, emptyCategories);
+                baseConfig.VerificationScript, false, emptyCategories, baseConfig.VerificationPrompt);
             var unavailableDigest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, baseConfig,
                 baseConfig.VerificationScript, null, emptyCategories);
             return new(branch, revision, false, hasSaved, baseConfig, baseConfig.VerificationScript, false, null,
@@ -632,10 +633,11 @@ public sealed partial class GitCheckoutInspector(
         if (blobs is null)
         {
             var emptyCategories = Enum.GetValues<ProjectContextCategory>()
-                .Select(category => new ProjectContextCategoryObservation(category, [], []))
+                .Select(category => new ProjectContextCategoryObservation(category, [], [],
+                    ProjectContextMapBuilder.NormalizePrompt(baseConfig.PromptFor(category))))
                 .ToArray();
             var unavailableMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, false,
-                baseConfig.VerificationScript, false, emptyCategories);
+                baseConfig.VerificationScript, false, emptyCategories, baseConfig.VerificationPrompt);
             var unavailableDigest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, baseConfig,
                 baseConfig.VerificationScript, null, emptyCategories);
             return new(branch, revision, false, hasSaved, baseConfig, baseConfig.VerificationScript, false, null,
@@ -685,11 +687,12 @@ public sealed partial class GitCheckoutInspector(
                 }
             }
 
-            categoryObservations.Add(new(category, matches, result.Warnings));
+            categoryObservations.Add(new(category, matches, result.Warnings,
+                ProjectContextMapBuilder.NormalizePrompt(effectiveConfig.PromptFor(category))));
         }
 
         var contextMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, true,
-            scriptPath, scriptPresent, categoryObservations);
+            scriptPath, scriptPresent, categoryObservations, effectiveConfig.VerificationPrompt);
         var digest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, effectiveConfig,
             scriptPath, scriptBlobSha, categoryObservations);
         return new(branch, revision, true, hasSaved, effectiveConfig, scriptPath, scriptPresent, scriptBlobSha,

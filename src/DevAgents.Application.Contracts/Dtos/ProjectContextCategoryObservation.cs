@@ -10,4 +10,5 @@ namespace DevAgents.Application.Contracts.Dtos;
 public sealed record ProjectContextCategoryObservation(
     ProjectContextCategory Category,
     IReadOnlyList<ProjectContextMatch> Matches,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    string? Prompt = null);

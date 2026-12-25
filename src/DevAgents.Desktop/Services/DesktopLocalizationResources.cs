@@ -450,6 +450,8 @@ internal static class DesktopLocalizationResources
             ["Loc.Setup.VerificationScript"] = Localization.Setup.VerificationScript,
             ["Loc.Setup.VerificationScriptDescription"] = Localization.Setup.VerificationScriptDescription,
             ["Loc.Setup.VerificationScriptPlaceholder"] = Localization.Setup.VerificationScriptPlaceholder,
+            ["Loc.Setup.VerificationPromptPlaceholder"] = Localization.Setup.VerificationPromptPlaceholder,
+            ["Loc.Setup.CategoryPromptPlaceholder"] = Localization.Setup.CategoryPromptPlaceholder,
             ["Loc.Setup.ScriptFound"] = Localization.Setup.ScriptFound,
             ["Loc.Setup.ScriptMissing"] = Localization.Setup.ScriptMissing,
             ["Loc.Setup.ScriptNotConfigured"] = Localization.Setup.ScriptNotConfigured,

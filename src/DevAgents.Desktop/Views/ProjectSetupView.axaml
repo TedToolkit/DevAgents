@@ -54,6 +54,12 @@
                          PlaceholderText="{DynamicResource Loc.Setup.VerificationScriptPlaceholder}"
                          FontFamily="Consolas,Menlo,monospace"
                          LostFocus="CommitSetupOnLostFocus" />
+                <TextBox x:Name="VerificationPromptInput"
+                         Text="{Binding VerificationPrompt, Mode=TwoWay}"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         PlaceholderText="{DynamicResource Loc.Setup.VerificationPromptPlaceholder}"
+                         LostFocus="CommitSetupOnLostFocus" />
             </StackPanel>
 
             <StackPanel Spacing="12">
@@ -107,6 +113,11 @@
                                          TextWrapping="Wrap"
                                          PlaceholderText="{Binding Placeholder}"
                                          FontFamily="Consolas,Menlo,monospace"
+                                         LostFocus="CommitSetupOnLostFocus" />
+                                <TextBox Text="{Binding PromptText, Mode=TwoWay}"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         PlaceholderText="{DynamicResource Loc.Setup.CategoryPromptPlaceholder}"
                                          LostFocus="CommitSetupOnLostFocus" />
                                 <ItemsControl ItemsSource="{Binding Warnings}" IsVisible="{Binding HasWarnings}">
                                     <ItemsControl.ItemTemplate>

@@ -42,10 +42,12 @@ internal sealed class ProjectSetupDesktopTests
 
                 var setupView = browser.GetVisualDescendants().OfType<ProjectSetupView>().Single();
                 var branchLink = setupView.FindControl<Button>("SetupDefaultBranchLink")!;
+                var verificationPromptInput = setupView.FindControl<TextBox>("VerificationPromptInput")!;
                 var previewMarkdown = setupView.FindControl<MarkdownDocumentView>("ContextMapPreviewMarkdown")!;
 
                 await Assert.That(model.DefaultBranchName).IsEqualTo("main");
                 await Assert.That(branchLink.IsVisible).IsTrue();
+                await Assert.That(verificationPromptInput.IsVisible).IsTrue();
                 await Assert.That(model.DefaultBranchUrl?.AbsoluteUri).IsEqualTo("https://github.com/owner/repo/tree/main");
                 await Assert.That(model.SetupCategories.Count).IsEqualTo(6);
                 await Assert.That(setupView.FindControl<Expander>("OtherContextExpander")).IsNull();
@@ -58,7 +60,9 @@ internal sealed class ProjectSetupDesktopTests
                 await Assert.That(allCompactInputs).IsTrue();
 
                 model.VerificationScriptPath = "build/verify.ps1";
+                model.VerificationPrompt = "Run `-Fast` locally.";
                 model.SetupCategories[0].PatternsText = "/README.md\ndocs/product/**";
+                model.SetupCategories[0].PromptText = "Keep **MVP** scope tight.";
 
                 await model.CommitProjectSetupAsync().ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
@@ -67,14 +71,19 @@ internal sealed class ProjectSetupDesktopTests
                 await Assert.That(model.SetupCategories[0].Matches.Count).IsEqualTo(2);
                 await Assert.That(model.SetupCategories[0].MatchCountText).IsEqualTo("2");
                 await Assert.That(model.SetupContextMapPreview).Contains("Fixture Repository");
+                await Assert.That(model.SetupContextMapPreview).Contains("> Run `-Fast` locally.");
+                await Assert.That(model.SetupContextMapPreview).Contains("> Keep **MVP** scope tight.");
                 await Assert.That(previewMarkdown.Markdown).Contains("Fixture Repository");
+                await Assert.That(previewMarkdown.Markdown).Contains("> Keep **MVP** scope tight.");
                 await Assert.That(model.SetupStatusMessage).IsEqualTo("");
 
                 var store = new RepositoryLocalProjectSetupStore();
                 var persisted = await store.ReadAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(true);
                 await Assert.That(persisted).IsNotNull();
                 await Assert.That(persisted!.VerificationScript).IsEqualTo("build/verify.ps1");
+                await Assert.That(persisted.VerificationPrompt).IsEqualTo("Run `-Fast` locally.");
                 await Assert.That(persisted.Product.SequenceEqual(["/README.md", "docs/product/**",])).IsTrue();
+                await Assert.That(persisted.ProductPrompt).IsEqualTo("Keep **MVP** scope tight.");
             }
             finally
             {

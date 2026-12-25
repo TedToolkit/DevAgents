@@ -51,6 +51,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial string VerificationScriptPath { get; set; } = "";
 
     [ObservableProperty]
+    public partial string VerificationPrompt { get; set; } = "";
+
+    [ObservableProperty]
     public partial string VerificationScriptStatusText { get; set; } = "";
 
     [ObservableProperty]
@@ -113,6 +116,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 DefaultBranchName = "";
                 SetupRevisionText = "";
                 VerificationScriptPath = "";
+                VerificationPrompt = "";
                 VerificationScriptStatusText = Localization.Setup.ScriptNotConfigured;
                 VerificationScriptIsFound = false;
                 VerificationScriptIsMissing = false;
@@ -120,7 +124,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 SetupStatusMessage = "";
                 foreach (var category in SetupCategories)
                 {
-                    category.Apply([], [], []);
+                    category.Apply([], null, [], []);
                 }
             }
             finally
@@ -173,11 +177,13 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 var config = setup?.Configuration ?? ProjectSetupConfiguration.Empty;
                 VerificationScriptPath = config.VerificationScript ?? "";
+                VerificationPrompt = config.VerificationPrompt?.Replace("\n", Environment.NewLine, StringComparison.Ordinal) ?? "";
                 foreach (var category in SetupCategories)
                 {
                     var observation = setup?.Categories.FirstOrDefault(item => item.Category == category.Category);
                     category.Apply(
                         config.PatternsFor(category.Category),
+                        config.PromptFor(category.Category),
                         observation?.Matches ?? [],
                         observation?.Warnings ?? []);
                 }
@@ -227,6 +233,14 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     partial void OnVerificationScriptPathChanged(string value)
+    {
+        if (!_applyingSetup)
+        {
+            ScheduleSetupSave();
+        }
+    }
+
+    partial void OnVerificationPromptChanged(string value)
     {
         if (!_applyingSetup)
         {
@@ -293,6 +307,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     private ProjectSetupConfiguration BuildSetupConfiguration()
     {
         var script = string.IsNullOrWhiteSpace(VerificationScriptPath) ? null : VerificationScriptPath.Trim();
+        var verificationPrompt = string.IsNullOrWhiteSpace(VerificationPrompt)
+            ? null
+            : VerificationPrompt.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
         return new(
             script,
             SetupCategories.First(item => item.Category == ProjectContextCategory.Product).GetLines(),
@@ -300,7 +317,14 @@ internal sealed partial class WorkspaceBrowserViewModel
             SetupCategories.First(item => item.Category == ProjectContextCategory.Architecture).GetLines(),
             SetupCategories.First(item => item.Category == ProjectContextCategory.Testing).GetLines(),
             SetupCategories.First(item => item.Category == ProjectContextCategory.Delivery).GetLines(),
-            SetupCategories.First(item => item.Category == ProjectContextCategory.Other).GetLines());
+            SetupCategories.First(item => item.Category == ProjectContextCategory.Other).GetLines(),
+            verificationPrompt,
+            SetupCategories.First(item => item.Category == ProjectContextCategory.Product).GetPrompt(),
+            SetupCategories.First(item => item.Category == ProjectContextCategory.Principles).GetPrompt(),
+            SetupCategories.First(item => item.Category == ProjectContextCategory.Architecture).GetPrompt(),
+            SetupCategories.First(item => item.Category == ProjectContextCategory.Testing).GetPrompt(),
+            SetupCategories.First(item => item.Category == ProjectContextCategory.Delivery).GetPrompt(),
+            SetupCategories.First(item => item.Category == ProjectContextCategory.Other).GetPrompt());
     }
 
     private static bool AreSetupObservationsEquivalent(ProjectSetupObservation? left, ProjectSetupObservation? right)
@@ -321,6 +345,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             || left.HasSavedConfiguration != right.HasSavedConfiguration
             || !string.Equals(left.VerificationScriptPath, right.VerificationScriptPath, StringComparison.Ordinal)
             || left.VerificationScriptPresent != right.VerificationScriptPresent
+            || !string.Equals(left.Configuration.VerificationPrompt, right.Configuration.VerificationPrompt, StringComparison.Ordinal)
             || !string.Equals(left.ContextDigest, right.ContextDigest, StringComparison.Ordinal)
             || !string.Equals(left.ContextMapPreview, right.ContextMapPreview, StringComparison.Ordinal)
             || left.Categories.Count != right.Categories.Count)
@@ -333,6 +358,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             var leftCategory = left.Categories[i];
             var rightCategory = right.Categories[i];
             if (leftCategory.Category != rightCategory.Category
+                || !string.Equals(leftCategory.Prompt, rightCategory.Prompt, StringComparison.Ordinal)
                 || leftCategory.Matches.Count != rightCategory.Matches.Count
                 || !leftCategory.Warnings.SequenceEqual(rightCategory.Warnings, StringComparer.Ordinal))
             {

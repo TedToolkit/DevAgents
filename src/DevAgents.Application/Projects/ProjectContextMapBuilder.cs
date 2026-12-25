@@ -129,13 +129,21 @@ public static class ProjectContextMapBuilder
             || path.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase);
     }
 
+    public static string? NormalizePrompt(string? prompt)
+    {
+        return string.IsNullOrWhiteSpace(prompt)
+            ? null
+            : prompt.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+    }
+
     public static string BuildContextMap(
         string branch,
         string? revision,
         bool revisionAvailable,
         string? verificationScriptPath,
         bool verificationScriptPresent,
-        IReadOnlyList<ProjectContextCategoryObservation> categories)
+        IReadOnlyList<ProjectContextCategoryObservation> categories,
+        string? verificationPrompt = null)
     {
         ArgumentNullException.ThrowIfNull(categories);
         var sb = new StringBuilder();
@@ -151,17 +159,38 @@ public static class ProjectContextMapBuilder
         sb.AppendLine(CultureInfo.InvariantCulture,
             $"Branch: `{branch}` (`{(revisionAvailable ? shortSha : "unavailable")}`) · Verification script: {scriptSummary}");
 
+        var normalizedVerificationPrompt = NormalizePrompt(verificationPrompt);
+        if (normalizedVerificationPrompt is not null)
+        {
+            sb.AppendLine();
+            AppendBlockquote(sb, normalizedVerificationPrompt);
+        }
+
         var hasAnyCategory = false;
         foreach (var category in categories)
         {
-            if (category.Matches.Count == 0)
+            var normalizedPrompt = NormalizePrompt(category.Prompt);
+            if (category.Matches.Count == 0 && normalizedPrompt is null)
             {
                 continue;
             }
 
             hasAnyCategory = true;
+            var heading = category.Matches.Count > 0
+                ? $"**{CategoryHeading(category.Category)}** ({category.Matches.Count})"
+                : $"**{CategoryHeading(category.Category)}**";
             sb.AppendLine()
-                .AppendLine(CultureInfo.InvariantCulture, $"**{CategoryHeading(category.Category)}** ({category.Matches.Count})");
+                .AppendLine(heading);
+            if (normalizedPrompt is not null)
+            {
+                sb.AppendLine();
+                AppendBlockquote(sb, normalizedPrompt);
+                if (category.Matches.Count > 0)
+                {
+                    sb.AppendLine();
+                }
+            }
+
             var shown = category.Matches.Take(GitIgnoreMatcher.LAYER0_ENTRY_CAP).ToArray();
             foreach (var match in shown)
             {
@@ -196,7 +225,7 @@ public static class ProjectContextMapBuilder
             }
         }
 
-        if (!hasAnyCategory)
+        if (!hasAnyCategory && normalizedVerificationPrompt is null)
         {
             sb.AppendLine()
                 .AppendLine("- No categorized context documents configured.");
@@ -323,10 +352,12 @@ public static class ProjectContextMapBuilder
         var sb = new StringBuilder();
         sb.AppendLine(branch)
             .AppendLine(verificationScriptPath ?? "")
-            .AppendLine(verificationScriptBlobSha ?? "");
+            .AppendLine(verificationScriptBlobSha ?? "")
+            .AppendLine(CultureInfo.InvariantCulture, $"VP:{NormalizePrompt(configuration.VerificationPrompt) ?? ""}");
         foreach (var category in Enum.GetValues<ProjectContextCategory>())
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"[{category}]");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"[{category}]")
+                .AppendLine(CultureInfo.InvariantCulture, $"P:{NormalizePrompt(configuration.PromptFor(category)) ?? ""}");
             foreach (var pattern in configuration.PatternsFor(category))
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"R:{pattern}");
@@ -345,6 +376,21 @@ public static class ProjectContextMapBuilder
         }
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+
+    private static void AppendBlockquote(StringBuilder sb, string markdown)
+    {
+        foreach (var line in markdown.Split('\n'))
+        {
+            if (line.Length == 0)
+            {
+                sb.AppendLine(">");
+            }
+            else
+            {
+                sb.Append("> ").AppendLine(line);
+            }
+        }
     }
 
     private static string CategoryHeading(ProjectContextCategory category)

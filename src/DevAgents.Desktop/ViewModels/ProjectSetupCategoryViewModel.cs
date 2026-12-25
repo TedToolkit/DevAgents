@@ -41,6 +41,9 @@ internal sealed partial class ProjectSetupCategoryViewModel : ObservableObject
     public partial string PatternsText { get; set; } = "";
 
     [ObservableProperty]
+    public partial string PromptText { get; set; } = "";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasMatches), nameof(MatchCountText), nameof(MatchSummary))]
     public partial IReadOnlyList<ProjectContextMatch> Matches { get; set; } = [];
 
@@ -95,12 +98,21 @@ internal sealed partial class ProjectSetupCategoryViewModel : ObservableObject
             .ToArray();
     }
 
-    public void Apply(IReadOnlyList<string> patterns, IReadOnlyList<ProjectContextMatch> matches, IReadOnlyList<string> warnings)
+    public string? GetPrompt()
+    {
+        return string.IsNullOrWhiteSpace(PromptText)
+            ? null
+            : PromptText.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+    }
+
+    public void Apply(IReadOnlyList<string> patterns, string? prompt, IReadOnlyList<ProjectContextMatch> matches,
+        IReadOnlyList<string> warnings)
     {
         _applying = true;
         try
         {
             PatternsText = string.Join(Environment.NewLine, patterns);
+            PromptText = prompt?.Replace("\n", Environment.NewLine, StringComparison.Ordinal) ?? "";
             Matches = matches;
             Warnings = warnings;
         }
@@ -111,6 +123,14 @@ internal sealed partial class ProjectSetupCategoryViewModel : ObservableObject
     }
 
     partial void OnPatternsTextChanged(string value)
+    {
+        if (!_applying)
+        {
+            _onEdited();
+        }
+    }
+
+    partial void OnPromptTextChanged(string value)
     {
         if (!_applying)
         {
