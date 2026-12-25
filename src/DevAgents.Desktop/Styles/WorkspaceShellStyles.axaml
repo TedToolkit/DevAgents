@@ -561,11 +561,11 @@
         </Style>
         <Style Selector="Border.statusBarDivider">
             <Setter Property="Width" Value="1" />
-            <Setter Property="Height" Value="14" />
+            <Setter Property="Height" Value="13" />
             <Setter Property="Margin" Value="3,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Background" Value="{DynamicResource BorderOutlineBrush}" />
-            <Setter Property="Opacity" Value="0.85" />
+            <Setter Property="Opacity" Value="0.75" />
         </Style>
         <Style Selector="Button.updateIndicator">
             <Setter Property="Background" Value="Transparent" />
@@ -590,7 +590,7 @@
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="6,2" />
             <Setter Property="MinHeight" Value="0" />
-            <Setter Property="MaxWidth" Value="430" />
+            <Setter Property="MaxWidth" Value="560" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
         </Style>

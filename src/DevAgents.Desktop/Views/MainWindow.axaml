@@ -90,12 +90,12 @@
                     ToolTip.Tip="{DynamicResource Loc.Menu.ToggleChatTip}"
                     AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleChat}">
                 <Panel Width="17" Height="17" VerticalAlignment="Center">
-                    <PathIcon Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center"
-                              IsVisible="{Binding ShowChat}"
-                              Data="M20 4H4A2 2 0 0 0 2 6V18A2 2 0 0 0 4 20H20A2 2 0 0 0 22 18V6A2 2 0 0 0 20 4M15 18H4V6H15Z" />
-                    <PathIcon Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center"
-                              IsVisible="{Binding !ShowChat}"
-                              Data="M20 4H4A2 2 0 0 0 2 6V18A2 2 0 0 0 4 20H20A2 2 0 0 0 22 18V6A2 2 0 0 0 20 4M14 18H4V6H14ZM20 18H16V6H20Z" />
+                    <icons:MaterialIcon Kind="ChatProcessing" Width="17" Height="17"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        IsVisible="{Binding ShowChat}" />
+                    <icons:MaterialIcon Kind="ChatProcessingOutline" Width="17" Height="17"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        IsVisible="{Binding !ShowChat}" />
                 </Panel>
             </Button>
         </StackPanel>
@@ -459,9 +459,9 @@
             </SplitView>
         </Grid>
         <Border Grid.Row="1" Background="{DynamicResource SurfaceFooterBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
-                BorderThickness="0,1,0,0" Padding="12,2">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                BorderThickness="0,1,0,0" Padding="10,2">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="0">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" Margin="0,0,8,0">
                 <Button x:Name="TaskStatusSummaryButton" Classes="breadcrumb usageIndicator"
                         AutomationProperties.Name="{DynamicResource Loc.Nav.Tasks}" ToolTip.Tip="{DynamicResource Loc.Nav.Tasks}" VerticalAlignment="Center">
                     <Grid Height="24">
@@ -756,9 +756,8 @@
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
-                <Border Classes="statusBarDivider" />
                 </StackPanel>
-                <Button x:Name="AgentActivityButton" Grid.Column="1" HorizontalAlignment="Left"
+                <Button x:Name="AgentActivityButton" Grid.Column="1" HorizontalAlignment="Center"
                         Classes="breadcrumb activityIndicator"
                         PointerEntered="ActivityButtonPointerEntered"
                         PointerExited="ActivityButtonPointerExited"
@@ -832,7 +831,7 @@
                                        IsVisible="{Binding HasActivityTicker}" />
                         </Grid>
                         <Button.Flyout>
-                            <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" IsCompact="True"
+                            <controls:WorkspaceFlyout Placement="Top" IsCompact="True"
                                                       Opening="ActivityFlyoutOpening"
                                                       Closed="ActivityFlyoutClosed">
                                 <StackPanel MinWidth="460" MaxWidth="540" Spacing="6">
@@ -979,7 +978,7 @@
                             </controls:WorkspaceFlyout>
                         </Button.Flyout>
                 </Button>
-                <Button x:Name="UpdateStatusButton" Grid.Column="2" HorizontalAlignment="Right"
+                <Button x:Name="UpdateStatusButton" Grid.Column="2" HorizontalAlignment="Right" Margin="8,0,0,0"
                         Classes="breadcrumb updateIndicator"
                         Classes.warning="{Binding IsUpdateIndicatorWarning}"
                         IsVisible="{Binding ShowUpdateIndicator}"
@@ -997,7 +996,15 @@
                                    FontSize="12" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="RuntimeUsageButton" Grid.Column="3" Classes="breadcrumb usageIndicator"
+                <Border Grid.Column="3" Classes="statusBarDivider">
+                    <Border.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="ShowUpdateIndicator" />
+                            <Binding Path="HasConnectedRuntimeIndicators" />
+                        </MultiBinding>
+                    </Border.IsVisible>
+                </Border>
+                <Button x:Name="RuntimeUsageButton" Grid.Column="4" Classes="breadcrumb usageIndicator"
                         IsVisible="{Binding HasConnectedRuntimeIndicators}"
                         AutomationProperties.Name="{DynamicResource Loc.StatusBar.SubscriptionUsage}"
                         VerticalAlignment="Center">

@@ -113,6 +113,7 @@ internal sealed class DesktopAgentActivityTests
                     var tickerTime = window.FindControl<TextBlock>("AgentActivityTickerTime")!;
 
                     await Assert.That(activityButton.IsVisible).IsTrue();
+                    await Assert.That(activityButton.HorizontalAlignment).IsEqualTo(Avalonia.Layout.HorizontalAlignment.Center);
                     await Assert.That(sessionsButton.IsVisible).IsTrue();
                     await Assert.That(tickerTime.IsVisible).IsTrue();
                     await Assert.That(window.FindControl<Border>("AgentActivityActionBadge")).IsNull();

@@ -30,6 +30,7 @@ using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
 using Material.Icons;
+using Material.Icons.Avalonia;
 
 namespace DevAgents.Tests;
 
@@ -1415,8 +1416,10 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(model.ShowChat).IsFalse();
                 await Assert.That(chatSplitView!.IsPaneOpen).IsFalse();
                 await Assert.That(model.ChatPaneLength).IsEqualTo(380);
-                var toggleIcons = chatToggle.GetVisualDescendants().OfType<PathIcon>().ToArray();
+                var toggleIcons = chatToggle.GetVisualDescendants().OfType<MaterialIcon>().ToArray();
                 await Assert.That(toggleIcons.Length).IsEqualTo(2);
+                await Assert.That(toggleIcons[0].Kind).IsEqualTo(MaterialIconKind.ChatProcessing);
+                await Assert.That(toggleIcons[1].Kind).IsEqualTo(MaterialIconKind.ChatProcessingOutline);
                 await Assert.That(toggleIcons[0].IsVisible).IsFalse();
                 await Assert.That(toggleIcons[1].IsVisible).IsTrue();
                 chatToggle.Command.Execute(null);
