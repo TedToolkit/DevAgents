@@ -8,6 +8,8 @@
 using System.Globalization;
 using System.Text;
 
+using Avalonia.Media.Imaging;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -213,6 +215,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         return _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == identity)
             ?.Registration.LastKnownFullName ?? $"{identity.Provider} #{identity.RepositoryId}";
+    }
+
+    internal Bitmap? TryGetProjectAvatar(RepositoryIdentity project)
+    {
+        return AllEntries.FirstOrDefault(entry => entry.Project?.Registration.Identity == project)?.Avatar;
     }
 
     internal Task RefreshTaskDataAsync()

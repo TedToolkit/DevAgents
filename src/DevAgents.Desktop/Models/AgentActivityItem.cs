@@ -18,12 +18,19 @@ internal sealed record AgentActivityItem(
     string ProjectName,
     string ObjectReference,
     string AgentRoleLabel,
+    string ActionLabel,
+    string PrimaryText,
+    string CodeDetail,
     string Summary,
     string TimestampLabel,
+    string FullTimestampLabel,
     string TickerText,
     string TooltipText,
     string AttentionBadgeLabel,
     MaterialIconKind StatusIcon,
+    MaterialIconKind ProjectIcon,
+    MaterialIconKind RoleIcon,
+    MaterialIconKind ActionIcon,
     Bitmap? ProjectAvatar,
     bool CanNavigate)
 {
@@ -32,6 +39,38 @@ internal sealed record AgentActivityItem(
         get
         {
             return !string.IsNullOrWhiteSpace(ObjectReference);
+        }
+    }
+
+    public bool HasProjectAvatar
+    {
+        get
+        {
+            return ProjectAvatar is not null;
+        }
+    }
+
+    public bool HasActionLabel
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(ActionLabel);
+        }
+    }
+
+    public bool HasPrimaryText
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(PrimaryText);
+        }
+    }
+
+    public bool HasCodeDetail
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(CodeDetail);
         }
     }
 
@@ -88,6 +127,27 @@ internal sealed record AgentActivityItem(
         get
         {
             return !string.IsNullOrWhiteSpace(AttentionBadgeLabel);
+        }
+    }
+
+    public bool IsSuccessAccent
+    {
+        get
+        {
+            return Message.EventKind is AgentActivityEventKind.TaskCompleted
+                or AgentActivityEventKind.ProposalApproved
+                or AgentActivityEventKind.IssueDefinitionGenerated;
+        }
+    }
+
+    public bool IsDangerAccent
+    {
+        get
+        {
+            return Message.EventKind is AgentActivityEventKind.TaskFailed
+                or AgentActivityEventKind.TaskPreparationFailed
+                or AgentActivityEventKind.IssueAnalysisFailed
+                or AgentActivityEventKind.ProposalRejected;
         }
     }
 }

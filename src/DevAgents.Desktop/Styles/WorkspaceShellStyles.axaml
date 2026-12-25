@@ -386,10 +386,39 @@
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
         <Style Selector="Border.activityActionBadge">
-            <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
             <Setter Property="CornerRadius" Value="9" />
-            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="Padding" Value="6,1.5" />
             <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.activityCodePill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="5,0.5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.activityActionTag">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.activityActionTag.actionRequired">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.activityActionIcon">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.activityActionIcon.success">
+            <Setter Property="Foreground" Value="{DynamicResource StatusSuccessBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.activityActionIcon.actionRequired">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.activityActionIcon.danger">
+            <Setter Property="Foreground" Value="{DynamicResource StatusDangerBrush}" />
         </Style>
         <Style Selector="Button.breadcrumb.active">
             <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
@@ -415,18 +444,33 @@
         </Style>
         <Style Selector="Button.activityRow">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="6,7" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="6,6" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Stretch"
+                                          HorizontalContentAlignment="Stretch" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
         </Style>
         <Style Selector="Button.activityRow:pointerover">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
         <Style Selector="Button.activityRow.actionRequired">
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
         </Style>
         <Style Selector="Button.activityRow.superseded">
             <Setter Property="Opacity" Value="0.6" />

@@ -471,19 +471,22 @@ internal sealed partial class WorkspaceViewModel
             || item.Summary.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static AgentActivityItem CreateActivityItem(AgentActivityMessage message)
+    private AgentActivityItem CreateActivityItem(AgentActivityMessage message)
     {
         var projectName = ShortProjectName(message.Target.ProjectName);
         var objectRef = FormatObjectReference(message.Target);
         var roleLabel = LocalizeRole(message.AgentRole);
+        var (actionLabel, primaryText, codeDetail) = BuildStructuredParts(message);
         var summary = LocalizeSummary(message);
-        var timestamp = message.Timestamp.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
-        var ticker = string.IsNullOrEmpty(objectRef)
-            ? $"{projectName} · {roleLabel}: {summary}"
-            : $"{projectName} · {objectRef} · {roleLabel}: {summary}";
+        var localTime = message.Timestamp.ToLocalTime();
+        var timestamp = localTime.Date == DateTimeOffset.Now.Date
+            ? localTime.ToString("HH:mm", CultureInfo.CurrentCulture)
+            : localTime.ToString("MM/dd HH:mm", CultureInfo.CurrentCulture);
+        var fullTimestamp = localTime.ToString("g", CultureInfo.CurrentCulture);
+        var ticker = BuildTickerText(projectName, actionLabel, primaryText, summary);
         var tooltip = string.IsNullOrEmpty(objectRef)
-            ? $"{message.Target.ProjectName}\n{roleLabel}: {summary}\n{timestamp}"
-            : $"{message.Target.ProjectName} ({objectRef})\n{roleLabel}: {summary}\n{timestamp}";
+            ? $"{message.Target.ProjectName}\n{roleLabel}: {summary}\n{fullTimestamp}"
+            : $"{message.Target.ProjectName} ({objectRef})\n{roleLabel}: {summary}\n{fullTimestamp}";
         var badge = message.Attention switch
         {
             AgentActivityAttention.ActionRequired => Localization.Activity.BadgeActionRequired,
@@ -491,27 +494,140 @@ internal sealed partial class WorkspaceViewModel
             AgentActivityAttention.Superseded => Localization.Activity.BadgeSuperseded,
             _ => "",
         };
-        var icon = message.Attention switch
+        var statusIcon = message.Attention switch
         {
             AgentActivityAttention.ActionRequired => MaterialIconKind.AlertCircleOutline,
             AgentActivityAttention.Resolved => MaterialIconKind.CheckCircleOutline,
             AgentActivityAttention.Superseded => MaterialIconKind.History,
             _ => MaterialIconKind.MessageTextOutline,
         };
+        var projectIcon = ResolveProjectIcon(message.Target.Project.Provider);
+        var roleIcon = ResolveRoleIcon(message.AgentRole);
+        var actionIcon = ResolveActionIcon(message.EventKind);
+        var projectAvatar = Browser.TryGetProjectAvatar(message.Target.Project);
         var canNavigate = !string.IsNullOrWhiteSpace(message.Target.WorkspaceRoot);
         return new(
             message,
             projectName,
             objectRef,
             roleLabel,
+            actionLabel,
+            primaryText,
+            codeDetail,
             summary,
             timestamp,
+            fullTimestamp,
             ticker,
             tooltip,
             badge,
-            icon,
-            null,
+            statusIcon,
+            projectIcon,
+            roleIcon,
+            actionIcon,
+            projectAvatar,
             canNavigate);
+    }
+
+    private static string BuildTickerText(string projectName, string actionLabel, string primaryText, string summary)
+    {
+        string body;
+        if (string.IsNullOrWhiteSpace(primaryText))
+        {
+            body = string.IsNullOrWhiteSpace(actionLabel) ? summary : actionLabel;
+        }
+        else
+        {
+            body = string.IsNullOrWhiteSpace(actionLabel) ? primaryText : $"{actionLabel} · {primaryText}";
+        }
+
+        return string.IsNullOrWhiteSpace(projectName) ? body : $"{projectName} · {body}";
+    }
+
+    private static (string ActionLabel, string PrimaryText, string CodeDetail) BuildStructuredParts(AgentActivityMessage message)
+    {
+        var title = message.SubjectTitle?.Trim() ?? "";
+        var count = (message.Count ?? 0).ToString(CultureInfo.CurrentCulture);
+        var stage = message.Detail?.Trim() ?? "";
+        var actionLabel = message.EventKind switch
+        {
+            AgentActivityEventKind.IssueDefinitionGenerated => Localization.Activity.ActionGenerated,
+            AgentActivityEventKind.IssueAnalysisNeedsInput => Localization.Activity.ActionNeedsClarification,
+            AgentActivityEventKind.IssueAnalysisFailed => Localization.Activity.ActionFailed,
+            AgentActivityEventKind.TasksPrepared => Localization.Activity.ActionPreparedCount(count),
+            AgentActivityEventKind.TaskPreparationNeedsInput => Localization.Activity.ActionNeedsClarification,
+            AgentActivityEventKind.TaskPreparationFailed => Localization.Activity.ActionFailed,
+            AgentActivityEventKind.TaskStarted => Localization.Activity.ActionStarted,
+            AgentActivityEventKind.TaskPaused => Localization.Activity.ActionPaused,
+            AgentActivityEventKind.TaskResumed => Localization.Activity.ActionResumed,
+            AgentActivityEventKind.TaskCanceled => Localization.Activity.ActionCanceled,
+            AgentActivityEventKind.TaskRetried => Localization.Activity.ActionRetried,
+            AgentActivityEventKind.TaskCompleted => Localization.Activity.ActionCompleted,
+            AgentActivityEventKind.TaskFailed => Localization.Activity.ActionFailed,
+            AgentActivityEventKind.ProposalPendingApproval => Localization.Activity.ActionNeedsApproval,
+            AgentActivityEventKind.ProposalApproved => Localization.Activity.ActionApproved,
+            AgentActivityEventKind.ProposalRejected => Localization.Activity.ActionRejected,
+            AgentActivityEventKind.ProposalSuperseded => Localization.Activity.ActionSuperseded,
+            AgentActivityEventKind.ChatReplyReceived => Localization.Activity.ActionReplied,
+            AgentActivityEventKind.TaskResumedAfterRestart => Localization.Activity.ActionResumed,
+            AgentActivityEventKind.TaskRecoveryNeedsAttention => Localization.Activity.ActionRecovery,
+            _ => "",
+        };
+        var primaryText = message.EventKind == AgentActivityEventKind.ChatReplyReceived && string.IsNullOrEmpty(title)
+            ? Localization.Activity.ActionChatLabel
+            : title;
+        return (actionLabel, primaryText, stage);
+    }
+
+    private static MaterialIconKind ResolveProjectIcon(RepositoryPlatform provider)
+    {
+        return provider switch
+        {
+            RepositoryPlatform.GitHub => MaterialIconKind.Github,
+            RepositoryPlatform.GitLab => MaterialIconKind.Gitlab,
+            _ => MaterialIconKind.FolderOutline,
+        };
+    }
+
+    private static MaterialIconKind ResolveRoleIcon(AgentActivityRole role)
+    {
+        return role switch
+        {
+            AgentActivityRole.Coordinator => MaterialIconKind.AccountTieOutline,
+            AgentActivityRole.Architect => MaterialIconKind.CompassOutline,
+            AgentActivityRole.Planner => MaterialIconKind.FormatListChecks,
+            AgentActivityRole.Implementer => MaterialIconKind.CodeBraces,
+            AgentActivityRole.Reviewer => MaterialIconKind.EyeCheckOutline,
+            AgentActivityRole.Discovery => MaterialIconKind.Telescope,
+            _ => MaterialIconKind.RobotOutline,
+        };
+    }
+
+    private static MaterialIconKind ResolveActionIcon(AgentActivityEventKind eventKind)
+    {
+        return eventKind switch
+        {
+            AgentActivityEventKind.IssueDefinitionGenerated => MaterialIconKind.FileDocumentCheckOutline,
+            AgentActivityEventKind.IssueAnalysisNeedsInput
+                or AgentActivityEventKind.TaskPreparationNeedsInput => MaterialIconKind.CommentQuestionOutline,
+            AgentActivityEventKind.IssueAnalysisFailed
+                or AgentActivityEventKind.TaskPreparationFailed
+                or AgentActivityEventKind.TaskFailed => MaterialIconKind.AlertCircleOutline,
+            AgentActivityEventKind.TasksPrepared => MaterialIconKind.PlaylistCheck,
+            AgentActivityEventKind.TaskStarted => MaterialIconKind.PlayCircleOutline,
+            AgentActivityEventKind.TaskPaused => MaterialIconKind.PauseCircleOutline,
+            AgentActivityEventKind.TaskResumed => MaterialIconKind.PlayOutline,
+            AgentActivityEventKind.TaskCanceled => MaterialIconKind.Cancel,
+            AgentActivityEventKind.TaskRetried => MaterialIconKind.Refresh,
+            AgentActivityEventKind.TaskCompleted => MaterialIconKind.CheckCircleOutline,
+            AgentActivityEventKind.ProposalPendingApproval => MaterialIconKind.Gavel,
+            AgentActivityEventKind.ProposalApproved => MaterialIconKind.CheckDecagramOutline,
+            AgentActivityEventKind.ProposalRejected => MaterialIconKind.CloseCircleOutline,
+            AgentActivityEventKind.ProposalSuperseded => MaterialIconKind.History,
+            AgentActivityEventKind.ChatReplyReceived => MaterialIconKind.MessageReplyTextOutline,
+            AgentActivityEventKind.TaskResumedAfterRestart => MaterialIconKind.Restart,
+            AgentActivityEventKind.TaskRecoveryNeedsAttention => MaterialIconKind.AlertOutline,
+            _ => MaterialIconKind.InformationOutline,
+        };
     }
 
     private static string ShortProjectName(string fullName)

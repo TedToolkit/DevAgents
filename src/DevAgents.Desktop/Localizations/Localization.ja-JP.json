@@ -729,6 +729,24 @@
     "EventChatReplyReceived": "Replied in Chat",
     "EventTaskResumedAfterRestart": "Resumed after restart ({{stage}}): {{title}}",
     "EventTaskRecoveryNeedsAttention": "Restart recovery needs attention ({{stage}}): {{title}}",
-    "ToggleFilters": "Filter & search"
+    "ToggleFilters": "Filter & search",
+    "ActionGenerated": "生成済み",
+    "ActionNeedsClarification": "要確認",
+    "ActionFailed": "失敗",
+    "ActionPrepared": "準備済み",
+    "ActionPreparedCount": "{{count}} 件準備",
+    "ActionStarted": "開始",
+    "ActionPaused": "一時停止",
+    "ActionResumed": "再開",
+    "ActionCanceled": "キャンセル",
+    "ActionRetried": "再試行",
+    "ActionCompleted": "完了",
+    "ActionNeedsApproval": "承認待ち",
+    "ActionApproved": "承認済み",
+    "ActionRejected": "却下",
+    "ActionSuperseded": "置換済み",
+    "ActionReplied": "返信済み",
+    "ActionRecovery": "復旧待ち",
+    "ActionChatLabel": "チャット"
   }
 }

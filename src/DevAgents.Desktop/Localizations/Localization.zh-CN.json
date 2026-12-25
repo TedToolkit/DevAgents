@@ -729,6 +729,24 @@
     "EventChatReplyReceived": "在对话中回复了消息",
     "EventTaskResumedAfterRestart": "重启后已从「{{stage}}」继续：{{title}}",
     "EventTaskRecoveryNeedsAttention": "重启恢复需要介入（{{stage}}）：{{title}}",
-    "ToggleFilters": "筛选与搜索"
+    "ToggleFilters": "筛选与搜索",
+    "ActionGenerated": "已生成",
+    "ActionNeedsClarification": "待确认",
+    "ActionFailed": "失败",
+    "ActionPrepared": "已准备",
+    "ActionPreparedCount": "已准备 {{count}} 项",
+    "ActionStarted": "已开始",
+    "ActionPaused": "已暂停",
+    "ActionResumed": "已恢复",
+    "ActionCanceled": "已取消",
+    "ActionRetried": "已重试",
+    "ActionCompleted": "已完成",
+    "ActionNeedsApproval": "待审批",
+    "ActionApproved": "已批准",
+    "ActionRejected": "已拒绝",
+    "ActionSuperseded": "已替代",
+    "ActionReplied": "已回复",
+    "ActionRecovery": "待恢复",
+    "ActionChatLabel": "对话"
   }
 }

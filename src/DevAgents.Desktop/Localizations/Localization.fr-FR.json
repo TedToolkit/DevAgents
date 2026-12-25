@@ -729,6 +729,24 @@
     "EventChatReplyReceived": "Replied in Chat",
     "EventTaskResumedAfterRestart": "Resumed after restart ({{stage}}): {{title}}",
     "EventTaskRecoveryNeedsAttention": "Restart recovery needs attention ({{stage}}): {{title}}",
-    "ToggleFilters": "Filter & search"
+    "ToggleFilters": "Filter & search",
+    "ActionGenerated": "Genere",
+    "ActionNeedsClarification": "Clarifier",
+    "ActionFailed": "Echec",
+    "ActionPrepared": "Prepare",
+    "ActionPreparedCount": "{{count}} prepares",
+    "ActionStarted": "Demarre",
+    "ActionPaused": "En pause",
+    "ActionResumed": "Repris",
+    "ActionCanceled": "Annule",
+    "ActionRetried": "Relance",
+    "ActionCompleted": "Termine",
+    "ActionNeedsApproval": "Approbation",
+    "ActionApproved": "Approuve",
+    "ActionRejected": "Refuse",
+    "ActionSuperseded": "Remplace",
+    "ActionReplied": "Repondu",
+    "ActionRecovery": "Recuperer",
+    "ActionChatLabel": "Discussion"
   }
 }

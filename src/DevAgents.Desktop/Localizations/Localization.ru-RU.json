@@ -729,6 +729,24 @@
     "EventChatReplyReceived": "Replied in Chat",
     "EventTaskResumedAfterRestart": "Resumed after restart ({{stage}}): {{title}}",
     "EventTaskRecoveryNeedsAttention": "Restart recovery needs attention ({{stage}}): {{title}}",
-    "ToggleFilters": "Filter & search"
+    "ToggleFilters": "Filter & search",
+    "ActionGenerated": "Создано",
+    "ActionNeedsClarification": "Уточнить",
+    "ActionFailed": "Ошибка",
+    "ActionPrepared": "Подготовлено",
+    "ActionPreparedCount": "Подготовлено: {{count}}",
+    "ActionStarted": "Запущено",
+    "ActionPaused": "Пауза",
+    "ActionResumed": "Возобновлено",
+    "ActionCanceled": "Отменено",
+    "ActionRetried": "Повтор",
+    "ActionCompleted": "Завершено",
+    "ActionNeedsApproval": "Согласовать",
+    "ActionApproved": "Одобрено",
+    "ActionRejected": "Отклонено",
+    "ActionSuperseded": "Заменено",
+    "ActionReplied": "Ответ",
+    "ActionRecovery": "Восстановить",
+    "ActionChatLabel": "Чат"
   }
 }
