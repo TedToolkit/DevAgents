@@ -29,6 +29,10 @@ internal sealed class VersionOrderTests
         await Assert.That(VersionOrder.ToVelopackVersion("2026.12.21.40")).IsEqualTo("2026.1221.40");
         await Assert.That(VersionOrder.ToVelopackVersion("0.1.0.0")).IsEqualTo("0.100.0");
         await Assert.That(VersionOrder.ToVelopackVersion("2026.12.23.1-rc.1+abc")).IsEqualTo("2026.1223.1-rc.1");
+        await Assert.That(VersionOrder.ToVelopackVersion("2026.12.25.0-nightly")).IsEqualTo("2026.1225.0-nightly");
+        await Assert.That(VersionOrder.IsPrerelease("2026.12.25.0-nightly")).IsTrue();
+        await Assert.That(order.Compare("2026.12.25.0", "2026.12.25.0-nightly")).IsGreaterThan(0);
+        await Assert.That(order.Compare("2026.12.25.1-nightly", "2026.12.25.0")).IsGreaterThan(0);
         await Assert.That(VersionOrder.ToVelopackVersion("1.2.3")).IsEqualTo("1.2.3");
         await Assert.That(order.Compare(
             VersionOrder.ToVelopackVersion("2026.12.23.1"),

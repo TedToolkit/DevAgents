@@ -33,6 +33,9 @@ jobs:
       - name: Test release version lookup
         shell: pwsh
         run: ./build/test-release-version.ps1
+      - name: Test nightly version resolution
+        shell: pwsh
+        run: ./build/test-nightly-version.ps1
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
