@@ -21,12 +21,24 @@ concurrency:
 jobs:
   run-build-project:
     if: github.ref != 'refs/heads/main'
+    concurrency:
+      group: >-
+        ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/development') && github.run_attempt == 1 &&
+            format('devagents-build-{0}', github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref) ||
+            format('devagents-build-run-{0}', github.run_id) }}
+      cancel-in-progress: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/development') && github.run_attempt == 1 }}
     uses: TedToolkit/TedToolkit/.github/workflows/build.yml@e73471178a5bd95059474dc39a264d83b81465a0
     with:
       solution: DevAgents.slnx
       test-projects: tests/DevAgents.Tests/DevAgents.Tests.csproj
 
   format:
+    concurrency:
+      group: >-
+        ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/development') && github.run_attempt == 1 &&
+            format('devagents-format-{0}', github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref) ||
+            format('devagents-format-run-{0}', github.run_id) }}
+      cancel-in-progress: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/development') && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -88,13 +100,13 @@ jobs:
             rid: osx-arm64
           - os: macos-15-intel
             rid: osx-x64
-    # New PR revisions replace obsolete native checks. Retries cannot displace newer PR jobs.
+    # New PR or development revisions replace obsolete native checks. Retries cannot displace newer jobs.
     concurrency:
       group: >-
-        ${{ github.event_name == 'pull_request' && github.run_attempt == 1 &&
-            format('devagents-pr-verify-{0}-{1}', github.event.pull_request.number, matrix.os) ||
-            format('devagents-verify-{0}-{1}', github.run_id, matrix.os) }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+        ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/development') && github.run_attempt == 1 &&
+            format('devagents-verify-{0}-{1}', github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref, matrix.os) ||
+            format('devagents-verify-run-{0}-{1}', github.run_id, matrix.os) }}
+      cancel-in-progress: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/development') && github.run_attempt == 1 }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
