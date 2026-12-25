@@ -9,9 +9,13 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Workspaces;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Workspaces;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DevAgents.Tests;
 
@@ -45,6 +49,8 @@ internal sealed class ProjectSetupDesktopTests
                 await Assert.That(model.DefaultBranchUrl?.AbsoluteUri).IsEqualTo("https://github.com/owner/repo/tree/main");
                 await Assert.That(model.SetupCategories.Count).IsEqualTo(6);
                 await Assert.That(setupView.FindControl<Expander>("OtherContextExpander")).IsNull();
+                await Assert.That(setupView.FindControl<Expander>("ContextMapPreviewExpander")).IsNull();
+                await Assert.That(previewMarkdown.IsVisible).IsTrue();
                 await Assert.That(setupView.FindControl<Button>("SaveSetupButton")).IsNull();
                 await Assert.That(setupView.FindControl<Button>("AutoDetectSetupButton")).IsNull();
                 var allCompactInputs = setupView.GetVisualDescendants().OfType<TextBox>()
@@ -69,6 +75,85 @@ internal sealed class ProjectSetupDesktopTests
                 await Assert.That(persisted).IsNotNull();
                 await Assert.That(persisted!.VerificationScript).IsEqualTo("build/verify.ps1");
                 await Assert.That(persisted.Product.SequenceEqual(["/README.md", "docs/product/**",])).IsTrue();
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task SetupViewModelUpdatesWhenPreviewOrMatchTitlesChangeWithSameDigestAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        using var cache = new WorkspaceCacheStore(Path.Combine(fixture.Root, "cache"));
+        var setupStore = new RepositoryLocalProjectSetupStore();
+
+        ProjectRegistration registration;
+        Guid credentialId;
+        ProjectSetupObservation freshSetup;
+        using (var service = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache, setupStore: setupStore))
+        {
+            await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+            await service.ConnectAsync("token", false, null, CancellationToken.None).ConfigureAwait(false);
+            var connectionId = service.State.Connections.Single().Connection.Id;
+            await service.RegisterAsync(fixture.Checkout, "origin", connectionId, false, CancellationToken.None)
+                .ConfigureAwait(false);
+            var project = service.State.Projects.Single();
+            registration = project.Registration;
+            freshSetup = project.Setup!;
+            var catalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
+            credentialId = catalog.Connections.Single().CredentialId;
+            await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
+        var staleCategories = freshSetup.Categories
+            .Select(category => category with
+            {
+                Matches = category.Matches
+                    .Select(match => match with { Title = "ÕÀÑõ¢£", })
+                    .ToArray(),
+            })
+            .ToArray();
+        var staleSetup = freshSetup with
+        {
+            Categories = staleCategories,
+            ContextMapPreview = "Repository Context Map (Branch: main)\n\n- `README.md` — ÕÀÑõ¢£",
+        };
+        var cachedBefore = await cache.ReadAsync(fixture.Checkout, registration, credentialId, CancellationToken.None)
+            .ConfigureAwait(false);
+        await cache.WriteAsync(fixture.Checkout, registration, credentialId,
+            cachedBefore! with { Setup = staleSetup, }, CancellationToken.None).ConfigureAwait(false);
+
+        using var serviceAfter = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache, setupStore: setupStore);
+        await serviceAfter.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(serviceAfter);
+            var browser = new WorkspaceBrowserView() { DataContext = model, };
+            var window = new Window() { Content = browser, };
+            window.Show();
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                model.SelectProjectCommand.Execute(serviceAfter.State.Projects.Single());
+                model.SelectedProjectTab = 4;
+                Dispatcher.UIThread.RunJobs();
+
+                await serviceAfter.RefreshAsync(registration.Identity, CancellationToken.None).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(model.SetupContextMapPreview).IsEqualTo(freshSetup.ContextMapPreview);
+                await Assert.That(model.SetupCategories[0].Matches[0].Title).IsEqualTo("Fixture Repository");
             }
             finally
             {

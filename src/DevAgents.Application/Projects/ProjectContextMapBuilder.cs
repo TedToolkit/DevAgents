@@ -140,24 +140,16 @@ public static class ProjectContextMapBuilder
         ArgumentNullException.ThrowIfNull(categories);
         var sb = new StringBuilder();
         var shortSha = !string.IsNullOrWhiteSpace(revision) && revision.Length > 10 ? revision[..10] : revision ?? "unavailable";
-        sb.AppendLine("## Repository Context Map")
-            .AppendLine()
-            .AppendLine(CultureInfo.InvariantCulture,
-                $"- **Branch**: `{branch}` (`{(revisionAvailable ? shortSha : "unavailable")}`)");
+        var scriptSummary = "not configured";
+        if (!string.IsNullOrWhiteSpace(verificationScriptPath))
+        {
+            scriptSummary = verificationScriptPresent
+                ? $"`{verificationScriptPath}` (present)"
+                : $"`{verificationScriptPath}` (missing at target revision)";
+        }
 
-        if (string.IsNullOrWhiteSpace(verificationScriptPath))
-        {
-            sb.AppendLine("- **Verification script**: not configured");
-        }
-        else if (verificationScriptPresent)
-        {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"- **Verification script**: `{verificationScriptPath}` (present)");
-        }
-        else
-        {
-            sb.AppendLine(CultureInfo.InvariantCulture,
-                $"- **Verification script**: `{verificationScriptPath}` (missing at target revision)");
-        }
+        sb.AppendLine(CultureInfo.InvariantCulture,
+            $"Branch: `{branch}` (`{(revisionAvailable ? shortSha : "unavailable")}`) · Verification script: {scriptSummary}");
 
         var hasAnyCategory = false;
         foreach (var category in categories)
@@ -169,7 +161,7 @@ public static class ProjectContextMapBuilder
 
             hasAnyCategory = true;
             sb.AppendLine()
-                .AppendLine(CultureInfo.InvariantCulture, $"### {CategoryHeading(category.Category)} ({category.Matches.Count})");
+                .AppendLine(CultureInfo.InvariantCulture, $"**{CategoryHeading(category.Category)}** ({category.Matches.Count})");
             var shown = category.Matches.Take(GitIgnoreMatcher.LAYER0_ENTRY_CAP).ToArray();
             foreach (var match in shown)
             {
@@ -206,7 +198,8 @@ public static class ProjectContextMapBuilder
 
         if (!hasAnyCategory)
         {
-            sb.AppendLine("- No categorized context documents configured.");
+            sb.AppendLine()
+                .AppendLine("- No categorized context documents configured.");
         }
 
         return sb.ToString().TrimEnd();
@@ -275,6 +268,12 @@ public static class ProjectContextMapBuilder
         ArgumentNullException.ThrowIfNull(setup);
 
         var sb = new StringBuilder();
+        if (!setup.ContextMapPreview.StartsWith("## ", StringComparison.Ordinal))
+        {
+            sb.AppendLine("## Repository Context Map")
+                .AppendLine();
+        }
+
         sb.AppendLine(setup.ContextMapPreview)
             .AppendLine()
             .AppendLine(CultureInfo.InvariantCulture, $"Routing hint ({role}): {RoleRoutingHint(role)}");

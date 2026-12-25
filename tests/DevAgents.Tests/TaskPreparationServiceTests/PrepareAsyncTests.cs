@@ -343,7 +343,7 @@ internal sealed class PrepareAsyncTests
             .ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
-        await Assert.That(runtimeFixture.LastRequest!.Prompt.Contains("**Branch**:", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(runtimeFixture.LastRequest!.Prompt.Contains("Branch:", StringComparison.Ordinal)).IsTrue();
         await Assert.That(runtimeFixture.LastRequest!.Prompt.Contains("release", StringComparison.Ordinal)).IsTrue();
         var ready = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
         await Assert.That(ready.Status).IsEqualTo(PreparedTaskStatus.Ready);

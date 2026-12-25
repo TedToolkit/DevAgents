@@ -9,7 +9,10 @@ using System.Diagnostics;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Projects;
+using DevAgents.Application.Workspaces;
 using DevAgents.Infrastructure.Workspaces;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DevAgents.Tests;
 
@@ -54,7 +57,12 @@ internal sealed class ProjectContextProgressiveDisclosureTests
         await Assert.That(obs1.Categories.Single(c => c.Category == ProjectContextCategory.Testing).Matches[0].Title)
             .IsEqualTo("Unit test conventions with TUnit");
 
+        await Assert.That(obs1.ContextMapPreview.StartsWith("## ", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(obs1.ContextMapPreview).Contains("**Product** (1)");
+        await Assert.That(obs1.ContextMapPreview).Contains("项目协作规范");
+
         var prompt = ProjectContextMapBuilder.BuildPromptContext(obs1, ProjectContextRole.TestEngineer);
+        await Assert.That(prompt.StartsWith("## Repository Context Map", StringComparison.Ordinal)).IsTrue();
         await Assert.That(prompt).Contains("Sample Product");
         await Assert.That(prompt).Contains("Unit test conventions with TUnit");
         await Assert.That(prompt).Contains("Testing");
@@ -109,6 +117,67 @@ internal sealed class ProjectContextProgressiveDisclosureTests
         await Assert.That(obs.RevisionAvailable).IsTrue();
         await Assert.That(obs.HasSavedConfiguration).IsFalse();
         await Assert.That(obs.VerificationScriptPresent).IsFalse();
+    }
+
+    [Test]
+    public async Task StaleCachedSetupWithSameRevisionAndDigestIsReplacedOnRefreshAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        using var cache = new WorkspaceCacheStore(Path.Combine(fixture.Root, "cache"));
+        var setupStore = new RepositoryLocalProjectSetupStore();
+
+        ProjectRegistration registration;
+        Guid credentialId;
+        ProjectSetupObservation freshSetup;
+        using (var service = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache, setupStore: setupStore))
+        {
+            await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+            await service.ConnectAsync("token", false, null, CancellationToken.None).ConfigureAwait(false);
+            var connectionId = service.State.Connections.Single().Connection.Id;
+            await service.RegisterAsync(fixture.Checkout, "origin", connectionId, false, CancellationToken.None)
+                .ConfigureAwait(false);
+            var project = service.State.Projects.Single();
+            registration = project.Registration;
+            freshSetup = project.Setup!;
+            var catalog = await fixture.CatalogStore.ReadAsync(CancellationToken.None).ConfigureAwait(false);
+            credentialId = catalog.Connections.Single().CredentialId;
+            await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
+        var staleCategories = freshSetup.Categories
+            .Select(category => category with
+            {
+                Matches = category.Matches
+                    .Select(match => match with { Title = "ÕÀÑõ¢£", })
+                    .ToArray(),
+            })
+            .ToArray();
+        var staleSetup = freshSetup with
+        {
+            Categories = staleCategories,
+            ContextMapPreview = "Repository Context Map (Branch: main)\n\n- `README.md` — ÕÀÑõ¢£",
+        };
+        var cachedBefore = await cache.ReadAsync(fixture.Checkout, registration, credentialId, CancellationToken.None)
+            .ConfigureAwait(false);
+        await cache.WriteAsync(fixture.Checkout, registration, credentialId,
+            cachedBefore! with { Setup = staleSetup, }, CancellationToken.None).ConfigureAwait(false);
+
+        using var serviceAfter = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache, setupStore: setupStore);
+        await serviceAfter.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await serviceAfter.RefreshAsync(registration.Identity, CancellationToken.None).ConfigureAwait(false);
+
+        var refreshedSetup = serviceAfter.State.Projects.Single().Setup!;
+        await Assert.That(refreshedSetup.ContextDigest).IsEqualTo(staleSetup.ContextDigest);
+        await Assert.That(refreshedSetup.ContextMapPreview).IsEqualTo(freshSetup.ContextMapPreview);
+        await Assert.That(refreshedSetup.Categories.First(item => item.Matches.Count > 0).Matches[0].Title)
+            .IsNotEqualTo("ÕÀÑõ¢£");
+
+        await serviceAfter.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        var cachedAfter = await cache.ReadAsync(fixture.Checkout, registration, credentialId, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(cachedAfter!.Setup!.ContextMapPreview).IsEqualTo(freshSetup.ContextMapPreview);
     }
 
     private static async Task WriteRepoFileAsync(string root, string relative, string content)

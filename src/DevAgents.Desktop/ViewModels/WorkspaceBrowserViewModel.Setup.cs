@@ -18,11 +18,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 {
     private RepositoryIdentity? _setupProjectIdentity;
 
-    private string? _lastSyncedSetupDigest;
-
     private string? _lastSyncedSetupBranch;
 
-    private string? _lastSyncedSetupRevision;
+    private ProjectSetupObservation? _lastSyncedSetup;
 
     private int _setupDebounceVersion;
 
@@ -106,9 +104,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             _setupDebounceVersion++;
             _setupProjectIdentity = null;
-            _lastSyncedSetupDigest = null;
             _lastSyncedSetupBranch = null;
-            _lastSyncedSetupRevision = null;
+            _lastSyncedSetup = null;
             _setupDirty = false;
             _applyingSetup = true;
             try
@@ -147,8 +144,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var nextBranch = setup?.Branch ?? project.Registration.LastKnownDefaultBranch;
         if (!switchedProject
             && string.Equals(_lastSyncedSetupBranch, nextBranch, StringComparison.Ordinal)
-            && string.Equals(_lastSyncedSetupRevision, setup?.Revision, StringComparison.Ordinal)
-            && string.Equals(_lastSyncedSetupDigest, setup?.ContextDigest, StringComparison.Ordinal))
+            && AreSetupObservationsEquivalent(_lastSyncedSetup, setup))
         {
             return;
         }
@@ -190,8 +186,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             _lastSyncedSetupBranch = nextBranch;
-            _lastSyncedSetupRevision = setup?.Revision;
-            _lastSyncedSetupDigest = setup?.ContextDigest;
+            _lastSyncedSetup = setup;
         }
         finally
         {
@@ -306,5 +301,59 @@ internal sealed partial class WorkspaceBrowserViewModel
             SetupCategories.First(item => item.Category == ProjectContextCategory.Testing).GetLines(),
             SetupCategories.First(item => item.Category == ProjectContextCategory.Delivery).GetLines(),
             SetupCategories.First(item => item.Category == ProjectContextCategory.Other).GetLines());
+    }
+
+    private static bool AreSetupObservationsEquivalent(ProjectSetupObservation? left, ProjectSetupObservation? right)
+    {
+        if (ReferenceEquals(left, right))
+        {
+            return true;
+        }
+
+        if (left is null || right is null)
+        {
+            return false;
+        }
+
+        if (!string.Equals(left.Branch, right.Branch, StringComparison.Ordinal)
+            || !string.Equals(left.Revision, right.Revision, StringComparison.Ordinal)
+            || left.RevisionAvailable != right.RevisionAvailable
+            || left.HasSavedConfiguration != right.HasSavedConfiguration
+            || !string.Equals(left.VerificationScriptPath, right.VerificationScriptPath, StringComparison.Ordinal)
+            || left.VerificationScriptPresent != right.VerificationScriptPresent
+            || !string.Equals(left.ContextDigest, right.ContextDigest, StringComparison.Ordinal)
+            || !string.Equals(left.ContextMapPreview, right.ContextMapPreview, StringComparison.Ordinal)
+            || left.Categories.Count != right.Categories.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < left.Categories.Count; i++)
+        {
+            var leftCategory = left.Categories[i];
+            var rightCategory = right.Categories[i];
+            if (leftCategory.Category != rightCategory.Category
+                || leftCategory.Matches.Count != rightCategory.Matches.Count
+                || !leftCategory.Warnings.SequenceEqual(rightCategory.Warnings, StringComparer.Ordinal))
+            {
+                return false;
+            }
+
+            for (var j = 0; j < leftCategory.Matches.Count; j++)
+            {
+                var leftMatch = leftCategory.Matches[j];
+                var rightMatch = rightCategory.Matches[j];
+                if (!string.Equals(leftMatch.Path, rightMatch.Path, StringComparison.Ordinal)
+                    || !string.Equals(leftMatch.Title, rightMatch.Title, StringComparison.Ordinal)
+                    || !string.Equals(leftMatch.BlobSha, rightMatch.BlobSha, StringComparison.Ordinal)
+                    || leftMatch.IsBinary != rightMatch.IsBinary
+                    || leftMatch.IsOversized != rightMatch.IsOversized)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 }

@@ -1559,10 +1559,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
             }
 
-            var effectiveSetup = setup is not null && slot.Observation.Setup is { } existingSetup
-                && existingSetup.Revision == setup.Revision && existingSetup.ContextDigest == setup.ContextDigest
-                ? existingSetup
-                : setup ?? slot.Observation.Setup;
+            var effectiveSetup = setup ?? slot.Observation.Setup;
             slot.Observation = new(registration, guidance, currentObservation, localDiagnostic)
             { Presentation = slot.Observation.Presentation, Setup = effectiveSetup, };
             if (completedProviderRead)

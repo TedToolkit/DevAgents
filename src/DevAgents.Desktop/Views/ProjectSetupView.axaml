@@ -121,16 +121,17 @@
                 </ItemsControl>
             </StackPanel>
 
-            <Expander x:Name="ContextMapPreviewExpander"
-                      Header="{DynamicResource Loc.Setup.ContextMapPreview}"
-                      HorizontalAlignment="Stretch">
-                <Border Classes="panel" Padding="12" Margin="0,8,0,0">
-                    <views:MarkdownDocumentView x:Name="ContextMapPreviewMarkdown"
-                                                Markdown="{Binding SetupContextMapPreview}"
-                                                BaseUri="{Binding DefaultBranchUrl}"
-                                                IsVirtualizationEnabled="False" />
-                </Border>
-            </Expander>
+            <Border Height="1" Background="{DynamicResource BorderDividerBrush}" Margin="0,2,0,0" />
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="{DynamicResource Loc.Setup.ContextMapPreview}" Classes="section" />
+                <TextBlock Text="{DynamicResource Loc.Setup.ContextMapPreviewDescription}" Classes="muted" TextWrapping="Wrap" />
+                <views:MarkdownDocumentView x:Name="ContextMapPreviewMarkdown"
+                                            Markdown="{Binding SetupContextMapPreview}"
+                                            BaseUri="{Binding DefaultBranchUrl}"
+                                            FontSize="13"
+                                            IsVirtualizationEnabled="False" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

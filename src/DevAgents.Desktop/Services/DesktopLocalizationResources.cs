@@ -461,6 +461,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Setup.Saved"] = Localization.Setup.Saved,
             ["Loc.Setup.UnsavedChanges"] = Localization.Setup.UnsavedChanges,
             ["Loc.Setup.ContextMapPreview"] = Localization.Setup.ContextMapPreview,
+            ["Loc.Setup.ContextMapPreviewDescription"] = Localization.Setup.ContextMapPreviewDescription,
             ["Loc.Setup.ContextMapEmpty"] = Localization.Setup.ContextMapEmpty,
             ["Loc.Setup.CategoryOther"] = Localization.Setup.CategoryOther,
             ["Loc.Setup.CategoryOtherDescription"] = Localization.Setup.CategoryOtherDescription,
