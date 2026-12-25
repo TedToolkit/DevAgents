@@ -12,6 +12,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.EngineeringTools;
@@ -172,8 +173,30 @@ public sealed partial class GeminiAgentRuntime(
         }
     }
 
-    public async Task<AgentRunResult> RunReadOnlyAsync(
+    public Task<AgentRunResult> RunReadOnlyAsync(
         AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return RunCoreAsync(request, progress, writable: false, cancellationToken);
+    }
+
+    public Task<AgentRunResult> RunWritableAsync(
+        AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        const AgentEffect writeEffects = AgentEffect.WriteWorktreeTests
+            | AgentEffect.WriteWorktreeCode
+            | AgentEffect.RunVerificationScript;
+        if ((request.AllowedEffects & writeEffects) == 0)
+        {
+            throw new InvalidOperationException("Writable Gemini execution requires worktree write or verification effects.");
+        }
+
+        return RunCoreAsync(request, progress, writable: true, cancellationToken);
+    }
+
+    private async Task<AgentRunResult> RunCoreAsync(
+        AgentRunRequest request, IProgress<AgentRunEvent>? progress, bool writable, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -195,7 +218,7 @@ public sealed partial class GeminiAgentRuntime(
             }
 
             var resolved = GeminiInstallation.ResolveExecutable(options.Executable);
-            var args = BuildRunArguments(resolved.IsAntigravityCli, request, ref tempSchemaPath);
+            var args = BuildRunArguments(resolved.IsAntigravityCli, request, writable, ref tempSchemaPath);
             if (tempSchemaPath is not null && request.OutputSchema is { } schema)
             {
                 await File.WriteAllTextAsync(tempSchemaPath, JsonSerializer.Serialize(schema), timeout.Token)
@@ -484,12 +507,13 @@ public sealed partial class GeminiAgentRuntime(
     }
 
     private List<string> BuildRunArguments(
-        bool isAntigravityCli, AgentRunRequest request, ref string? tempSchemaPath)
+        bool isAntigravityCli, AgentRunRequest request, bool writable, ref string? tempSchemaPath)
     {
         var args = new List<string>(options.PrefixArguments);
         if (isAntigravityCli)
         {
-            args.AddRange(["-p", request.Prompt, "--output-format", "json", "--mode", "plan", "--settings",
+            var mode = writable ? "auto_edit" : "plan";
+            args.AddRange(["-p", request.Prompt, "--output-format", "json", "--mode", mode, "--settings",
                 "{\"useG1Credits\":false,\"modelProvider\":\"\"}",]);
             if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))
             {
@@ -510,7 +534,8 @@ public sealed partial class GeminiAgentRuntime(
             return args;
         }
 
-        args.AddRange(["--output-format", "json", "--approval-mode", "plan", "-p", request.Prompt,]);
+        var approvalMode = writable ? "auto_edit" : "plan";
+        args.AddRange(["--output-format", "json", "--approval-mode", approvalMode, "-p", request.Prompt,]);
         if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))
         {
             args.AddRange(["--model", request.Preference.ModelId,]);

@@ -5,7 +5,10 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record TaskWorkflowRevision(int Revision, int DefinitionRevision, IReadOnlyList<TaskWorkflowStage> Stages,
-    IReadOnlyList<TaskImplementationSlice> Slices);
+    IReadOnlyList<TaskImplementationSlice> Slices,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskWorkflowProfile? Profile = null);

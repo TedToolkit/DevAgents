@@ -1,0 +1,357 @@
+// -----------------------------------------------------------------------
+// <copyright file="GitTaskWorktreeManager.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Diagnostics;
+using System.Text;
+
+using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Workspaces;
+
+using TedToolkit.DependencyInjection;
+
+namespace DevAgents.Infrastructure.Tasks;
+
+[Singleton<ITaskWorktreeManager>]
+public sealed class GitTaskWorktreeManager : ITaskWorktreeManager
+{
+    private static readonly string[] _documentationExtensions = [".md", ".markdown", ".txt", ".rst",];
+
+    public async Task<TaskWorktreeHandle> EnsureWorktreeAsync(
+        string checkout, int taskId, string targetBranch, string targetRevision, bool readOnly,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(checkout);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetRevision);
+
+        var fullCheckout = Path.GetFullPath(checkout);
+        await ProjectStoragePaths.InitializeAsync(fullCheckout, cancellationToken).ConfigureAwait(false);
+        var worktreesRoot = ProjectStoragePaths.SubdirectoryFor(fullCheckout, "worktrees");
+        Directory.CreateDirectory(worktreesRoot);
+
+        var worktreePath = Path.Combine(worktreesRoot, $"task-{taskId}");
+        var branchName = $"devagents/task-{taskId}";
+        var resolvedBase = await ResolveRevisionAsync(fullCheckout, targetRevision, targetBranch, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (Directory.Exists(worktreePath))
+        {
+            var probe = await RunGitAsync(worktreePath, ["rev-parse", "--is-inside-work-tree",], cancellationToken)
+                .ConfigureAwait(false);
+            if (probe.ExitCode == 0 && probe.Stdout.Trim().Equals("true", StringComparison.OrdinalIgnoreCase))
+            {
+                var head = await RunGitAsync(worktreePath, ["rev-parse", "HEAD",], cancellationToken).ConfigureAwait(false);
+                var currentBase = head.ExitCode == 0 && !string.IsNullOrWhiteSpace(head.Stdout)
+                    ? head.Stdout.Trim()
+                    : resolvedBase;
+                return new(fullCheckout, worktreePath, branchName, currentBase, Reused: true);
+            }
+
+            _ = await RunGitAsync(fullCheckout, ["worktree", "remove", "--force", "--", worktreePath,], cancellationToken)
+                .ConfigureAwait(false);
+            if (Directory.Exists(worktreePath))
+            {
+                Directory.Delete(worktreePath, recursive: true);
+            }
+        }
+
+        _ = await RunGitAsync(fullCheckout, ["worktree", "prune",], cancellationToken).ConfigureAwait(false);
+        var hooks = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+        string[] addArgs = readOnly
+            ? [
+                "--no-replace-objects", "--no-lazy-fetch", "-c", $"core.hooksPath={hooks}",
+                "worktree", "add", "--detach", "--", worktreePath, resolvedBase,
+              ]
+            : [
+                "--no-replace-objects", "--no-lazy-fetch", "-c", $"core.hooksPath={hooks}",
+                "worktree", "add", "-B", branchName, "--", worktreePath, resolvedBase,
+              ];
+        var addResult = await RunGitAsync(fullCheckout, addArgs, cancellationToken).ConfigureAwait(false);
+        if (addResult.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                $"Could not allocate isolated worktree for Task &{taskId}: {addResult.Stderr.Trim()}");
+        }
+
+        return new(fullCheckout, worktreePath, branchName, resolvedBase, Reused: false);
+    }
+
+    public async Task<TaskWipSnapshot> ExportWipPatchAndResetAsync(
+        string worktreePath, string patchPath, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(patchPath);
+
+        if (!Directory.Exists(worktreePath))
+        {
+            return new(false, null, null);
+        }
+
+        var status = await RunGitAsync(worktreePath, ["status", "--porcelain=v1", "-uall",], cancellationToken)
+            .ConfigureAwait(false);
+        if (status.ExitCode != 0 || string.IsNullOrWhiteSpace(status.Stdout))
+        {
+            return new(false, null, null);
+        }
+
+        _ = await RunGitAsync(worktreePath, ["add", "-N", "--", ".",], cancellationToken).ConfigureAwait(false);
+        var diff = await RunGitAsync(worktreePath, ["diff", "HEAD",], cancellationToken).ConfigureAwait(false);
+        var stat = await RunGitAsync(worktreePath, ["diff", "--stat", "HEAD",], cancellationToken).ConfigureAwait(false);
+
+        string? savedPatchPath = null;
+        if (diff.ExitCode == 0 && !string.IsNullOrWhiteSpace(diff.Stdout))
+        {
+            var dir = Path.GetDirectoryName(patchPath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            await File.WriteAllTextAsync(patchPath, diff.Stdout, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            savedPatchPath = patchPath;
+        }
+
+        _ = await RunGitAsync(worktreePath, ["reset", "--hard", "HEAD",], cancellationToken).ConfigureAwait(false);
+        _ = await RunGitAsync(worktreePath, ["clean", "-fd",], cancellationToken).ConfigureAwait(false);
+
+        var summary = string.IsNullOrWhiteSpace(stat.Stdout) ? null : stat.Stdout.Trim();
+        return new(savedPatchPath is not null, savedPatchPath, summary);
+    }
+
+    public async Task<TaskCheckpointCommitResult> CommitCheckpointAsync(
+        string worktreePath, string message, IReadOnlyList<string>? allowedPaths, bool documentationOnly,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+
+        var changedFiles = await ListWorkingTreeChangesAsync(worktreePath, cancellationToken).ConfigureAwait(false);
+        if (changedFiles.Count == 0)
+        {
+            var head = await RunGitAsync(worktreePath, ["rev-parse", "HEAD",], cancellationToken).ConfigureAwait(false);
+            return new(false, head.Stdout.Trim(), [], null);
+        }
+
+        var violation = ValidateFrame(changedFiles, allowedPaths, documentationOnly);
+        if (violation is not null)
+        {
+            return new(true, "", changedFiles, violation);
+        }
+
+        var add = await RunGitAsync(worktreePath, ["add", "-A",], cancellationToken).ConfigureAwait(false);
+        if (add.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Failed to stage checkpoint changes: {add.Stderr.Trim()}");
+        }
+
+        var commit = await RunGitAsync(worktreePath, ["commit", "-m", message, "--no-verify",], cancellationToken)
+            .ConfigureAwait(false);
+        if (commit.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Failed to commit checkpoint: {commit.Stderr.Trim()}");
+        }
+
+        var sha = await RunGitAsync(worktreePath, ["rev-parse", "HEAD",], cancellationToken).ConfigureAwait(false);
+        return new(true, sha.Stdout.Trim(), changedFiles, null);
+    }
+
+    public async Task<string> GetDiffStatAsync(
+        string worktreePath, string baseCommitSha, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(worktreePath) || string.IsNullOrWhiteSpace(baseCommitSha))
+        {
+            return "";
+        }
+
+        var stat = await RunGitAsync(worktreePath, ["diff", "--stat", $"{baseCommitSha}..HEAD",], cancellationToken)
+            .ConfigureAwait(false);
+        return stat.ExitCode == 0 ? stat.Stdout.Trim() : "";
+    }
+
+    public async Task RemoveWorktreeAsync(
+        string checkout, int taskId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(checkout))
+        {
+            return;
+        }
+
+        var fullCheckout = Path.GetFullPath(checkout);
+        var worktreePath = Path.Combine(ProjectStoragePaths.SubdirectoryFor(fullCheckout, "worktrees"), $"task-{taskId}");
+        if (Directory.Exists(worktreePath))
+        {
+            _ = await RunGitAsync(fullCheckout, ["worktree", "remove", "--force", "--", worktreePath,], cancellationToken)
+                .ConfigureAwait(false);
+            if (Directory.Exists(worktreePath))
+            {
+                try
+                {
+                    Directory.Delete(worktreePath, recursive: true);
+                }
+                catch (IOException)
+                {
+                    // Best-effort cleanup if OS holds a transient directory handle.
+                }
+            }
+        }
+
+        _ = await RunGitAsync(fullCheckout, ["worktree", "prune",], cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string? ValidateFrame(
+        IReadOnlyList<string> changedFiles, IReadOnlyList<string>? allowedPaths, bool documentationOnly)
+    {
+        var normalizedAllowed = allowedPaths
+            ?.Where(item => !string.IsNullOrWhiteSpace(item))
+            .Select(NormalizeRelativePath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var raw in changedFiles)
+        {
+            var path = NormalizeRelativePath(raw);
+            if (path.StartsWith(".devagents/", StringComparison.OrdinalIgnoreCase)
+                || path.Equals(".devagents", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"Frame violation: managed directory `.devagents/` cannot be committed (`{path}`).";
+            }
+
+            if (documentationOnly && !_documentationExtensions.Any(ext => path.EndsWith(ext, StringComparison.OrdinalIgnoreCase)))
+            {
+                return $"Frame violation: documentation stage modified non-documentation file `{path}`.";
+            }
+
+            if (normalizedAllowed is { Count: > 0, } && !normalizedAllowed.Contains(path))
+            {
+                return $"Frame violation: file `{path}` is outside the planned target files.";
+            }
+        }
+
+        return null;
+    }
+
+    private static string NormalizeRelativePath(string path)
+    {
+        return path.Replace('\\', '/').Trim().TrimStart('.', '/');
+    }
+
+    private static async Task<IReadOnlyList<string>> ListWorkingTreeChangesAsync(
+        string worktreePath, CancellationToken cancellationToken)
+    {
+        var status = await RunGitAsync(worktreePath, ["status", "--porcelain=v1", "-z", "-uall",], cancellationToken)
+            .ConfigureAwait(false);
+        if (status.ExitCode != 0 || string.IsNullOrEmpty(status.Stdout))
+        {
+            return [];
+        }
+
+        var entries = status.Stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var paths = new List<string>(entries.Length);
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var entry = entries[i];
+            if (entry.Length < 4)
+            {
+                continue;
+            }
+
+            var code = entry[..2];
+            var path = entry[3..];
+            if (code.Contains('R', StringComparison.Ordinal) || code.Contains('C', StringComparison.Ordinal))
+            {
+                if (i + 1 < entries.Length)
+                {
+                    path = entries[++i];
+                }
+            }
+
+            paths.Add(NormalizeRelativePath(path));
+        }
+
+        return paths.Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    private static async Task<string> ResolveRevisionAsync(
+        string checkout, string targetRevision, string targetBranch, CancellationToken cancellationToken)
+    {
+        var direct = await RunGitAsync(checkout, ["rev-parse", "--verify", $"{targetRevision}^{{commit}}",], cancellationToken)
+            .ConfigureAwait(false);
+        if (direct.ExitCode == 0 && !string.IsNullOrWhiteSpace(direct.Stdout))
+        {
+            return direct.Stdout.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetBranch))
+        {
+            var byBranch = await RunGitAsync(checkout, ["rev-parse", "--verify", $"{targetBranch}^{{commit}}",], cancellationToken)
+                .ConfigureAwait(false);
+            if (byBranch.ExitCode == 0 && !string.IsNullOrWhiteSpace(byBranch.Stdout))
+            {
+                return byBranch.Stdout.Trim();
+            }
+        }
+
+        var head = await RunGitAsync(checkout, ["rev-parse", "--verify", "HEAD^{commit}",], cancellationToken)
+            .ConfigureAwait(false);
+        if (head.ExitCode == 0 && !string.IsNullOrWhiteSpace(head.Stdout))
+        {
+            return head.Stdout.Trim();
+        }
+
+        throw new InvalidOperationException($"Target revision `{targetRevision}` could not be resolved in `{checkout}`.");
+    }
+
+    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunGitAsync(
+        string workingDirectory, IReadOnlyList<string> args, CancellationToken cancellationToken)
+    {
+        var startInfo = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in args)
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        startInfo.Environment["GIT_AUTHOR_NAME"] = "DevAgents";
+        startInfo.Environment["GIT_AUTHOR_EMAIL"] = "devagents@local";
+        startInfo.Environment["GIT_COMMITTER_NAME"] = "DevAgents";
+        startInfo.Environment["GIT_COMMITTER_EMAIL"] = "devagents@local";
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Could not start git process.");
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Already exited.
+            }
+
+            throw;
+        }
+
+        return (process.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false));
+    }
+}

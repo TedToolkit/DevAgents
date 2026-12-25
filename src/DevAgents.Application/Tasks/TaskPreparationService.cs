@@ -27,7 +27,8 @@ namespace DevAgents.Application.Tasks;
 [Singleton]
 public sealed partial class TaskPreparationService(WorkspaceService workspace, ITaskRepository store, AgentWorkflow agents,
     TimeProvider time, ManagedIssueService? managedIssues, IAppearanceService? appearance = null,
-    ILogger<TaskPreparationService>? logger = null, IAgentActivityService? activity = null) : ITaskService
+    ILogger<TaskPreparationService>? logger = null, IAgentActivityService? activity = null,
+    TaskWorkflowExecutionCoordinator? workflowCoordinator = null) : ITaskService
 {
     /// <summary>Retains direct B04 fixture construction without the managed Issue analysis service.</summary>
     /// <param name="workspace"></param>
@@ -55,6 +56,29 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         ManagedIssueService? managedIssues, IAgentActivityService? activity)
         : this(workspace, store, agents, time, managedIssues, null, null, activity)
     {
+    }
+
+    public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged
+    {
+        add
+        {
+            if (workflowCoordinator is null)
+            {
+                return;
+            }
+
+            workflowCoordinator.WorkflowChanged += value;
+        }
+
+        remove
+        {
+            if (workflowCoordinator is null)
+            {
+                return;
+            }
+
+            workflowCoordinator.WorkflowChanged -= value;
+        }
     }
 
     [Singleton<ITaskService>]
@@ -645,69 +669,87 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     {
         ArgumentNullException.ThrowIfNull(project);
         var location = ProjectLocation(workspace.State, project);
+        PreparedTask started;
+        IReadOnlyList<PreparedTask> updatedTasks;
         var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
-        var data = claim.Data;
-        var task = data.Tasks.SingleOrDefault(item => item.Id == id)
-            ?? throw new InvalidOperationException("The Task is no longer available.");
-        if (task.LastControlAction == TaskControlAction.Cancel)
+        await using (claim.ConfigureAwait(false))
         {
-            throw new InvalidOperationException("A cancelled Task cannot be restarted.");
+            var data = claim.Data;
+            var task = data.Tasks.SingleOrDefault(item => item.Id == id)
+                ?? throw new InvalidOperationException("The Task is no longer available.");
+            if (task.LastControlAction == TaskControlAction.Cancel)
+            {
+                throw new InvalidOperationException("A cancelled Task cannot be restarted.");
+            }
+
+            if (task.IsDone)
+            {
+                throw new InvalidOperationException("A completed Task cannot be restarted.");
+            }
+
+            if (task.Current.ConfirmationItems is { Count: > 0, })
+            {
+                throw new InvalidOperationException("Confirm or edit the Task definition before queuing.");
+            }
+
+            var prereqState = TaskPrerequisiteState.Evaluate(task, data.Tasks);
+            if (prereqState.HasCancelledPrerequisites)
+            {
+                throw new InvalidOperationException(prereqState.FormatCancelledBlocker());
+            }
+
+            var completeness = TaskCompletenessEvaluator.EvaluateDeterministic(task.Current);
+            if (!completeness.IsComplete)
+            {
+                await RecordValidationAttemptAsync(claim, task, completeness, time.GetUtcNow(), null, cancellationToken)
+                    .ConfigureAwait(false);
+                throw new InvalidOperationException(
+                    $"Task {task.Reference} is incomplete and cannot enter the workflow: {completeness.Summary}");
+            }
+
+            if (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
+                && !TaskWorkflowValidation.HasFailedAttempt(task))
+            {
+                return;
+            }
+
+            var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
+            if (!task.Current.IsManual)
+            {
+                RequireCurrentTarget(task, branch);
+            }
+
+            var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken).ConfigureAwait(false);
+            var definitionLease = managedIssues is null || definitions is null ? Stream.Null
+                : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken).ConfigureAwait(false);
+            await using var definitionLifetime = definitionLease.ConfigureAwait(false);
+
+            var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
+            started = AddControlEvent(task, TaskControlAction.Start) with { QueueOrder = order, };
+            updatedTasks = data.Tasks.Select(item => item.Id == id ? started : item).ToArray();
+            var updated = data with
+            {
+                Tasks = updatedTasks,
+            };
+            await workspace.CommitTaskContextAsync(
+                context,
+                new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
+                cancellation => claim.CommitAsync(updated, cancellation),
+                cancellationToken,
+                Discussions(definitions)).ConfigureAwait(false);
         }
 
-        if (task.IsDone)
-        {
-            throw new InvalidOperationException("A completed Task cannot be restarted.");
-        }
-
-        if (task.Current.ConfirmationItems is { Count: > 0, })
-        {
-            throw new InvalidOperationException("Confirm or edit the Task definition before queuing.");
-        }
-
-        var prereqState = TaskPrerequisiteState.Evaluate(task, data.Tasks);
-        if (prereqState.HasCancelledPrerequisites)
-        {
-            throw new InvalidOperationException(prereqState.FormatCancelledBlocker());
-        }
-
-        var completeness = TaskCompletenessEvaluator.EvaluateDeterministic(task.Current);
-        if (!completeness.IsComplete)
-        {
-            await RecordValidationAttemptAsync(claim, task, completeness, time.GetUtcNow(), null, cancellationToken)
-                .ConfigureAwait(false);
-            throw new InvalidOperationException(
-                $"Task {task.Reference} is incomplete and cannot enter the workflow: {completeness.Summary}");
-        }
-
-        if (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
-            && !TaskWorkflowValidation.HasFailedAttempt(task))
+        await PublishTaskControlActivityAsync(location.ProjectStateId, project, started, TaskControlAction.Start,
+            cancellationToken).ConfigureAwait(false);
+        if (workflowCoordinator is null || workspace.State.Root is not { } root
+            || TaskPrerequisiteState.Evaluate(started, updatedTasks).HasBlockingPrerequisites)
         {
             return;
         }
 
-        var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
-        if (!task.Current.IsManual)
-        {
-            RequireCurrentTarget(task, branch);
-        }
-
-        var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken).ConfigureAwait(false);
-        var definitionLease = managedIssues is null || definitions is null ? Stream.Null
-            : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken).ConfigureAwait(false);
-        await using var definitionLifetime = definitionLease.ConfigureAwait(false);
-
-        var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
-        var started = AddControlEvent(task, TaskControlAction.Start) with { QueueOrder = order, };
-        var updated = data with
-        {
-            Tasks = data.Tasks.Select(item => item.Id == id ? started : item).ToArray(),
-        };
-        await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
-            cancellation => claim.CommitAsync(updated, cancellation), cancellationToken, Discussions(definitions)).ConfigureAwait(false);
-        await PublishTaskControlActivityAsync(location.ProjectStateId, project, started, TaskControlAction.Start,
-            cancellationToken).ConfigureAwait(false);
+        await workflowCoordinator.StartOrResumeAsync(
+            root, location.ProjectStateId, project, id, ValidateTaskAsync, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task EditDefinitionAsync(string root, Guid projectStateId, RepositoryIdentity project, int id, int expectedRevision,
@@ -831,41 +873,64 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         var location = ProjectLocation(workspace.State, project);
+        PreparedTask updated;
+        IReadOnlyList<TaskPreparation> preparations;
         var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
-        var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
-            ?? throw new InvalidOperationException("The Task is no longer available.");
-        if (task.LastControlAction == action)
+        await using (claim.ConfigureAwait(false))
         {
-            return;
+            var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
+                ?? throw new InvalidOperationException("The Task is no longer available.");
+            if (task.LastControlAction == action)
+            {
+                return;
+            }
+
+            if (task.LastControlAction == TaskControlAction.Cancel || task.IsDone
+                || (action == TaskControlAction.Pause
+                    && (task.QueueOrder is null || TaskPrerequisiteState.Evaluate(task, claim.Data.Tasks).HasBlockingPrerequisites)))
+            {
+                throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
+            }
+
+            if (ProjectLocation(workspace.State, project) != location)
+            {
+                throw new InvalidOperationException("The selected Workspace changed.");
+            }
+
+            var nextData = action == TaskControlAction.Cancel
+                ? ApplyCancelWithDownstreamBlocking(claim.Data, id)
+                : claim.Data with
+                {
+                    Tasks = claim.Data.Tasks.Select(item => item.Id == id ? AddControlEvent(task, action) : item).ToArray(),
+                };
+            await claim.CommitAsync(nextData, cancellationToken).ConfigureAwait(false);
+            updated = nextData.Tasks.Single(item => item.Id == id);
+            preparations = nextData.Preparations;
         }
 
-        if (task.LastControlAction == TaskControlAction.Cancel || task.IsDone
-            || (action == TaskControlAction.Pause
-                && (task.QueueOrder is null || TaskPrerequisiteState.Evaluate(task, claim.Data.Tasks).HasBlockingPrerequisites)))
-        {
-            throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
-        }
-
-        if (ProjectLocation(workspace.State, project) != location)
-        {
-            throw new InvalidOperationException("The selected Workspace changed.");
-        }
-
-        var nextData = action == TaskControlAction.Cancel
-            ? ApplyCancelWithDownstreamBlocking(claim.Data, id)
-            : claim.Data with { Tasks = claim.Data.Tasks.Select(item => item.Id == id ? AddControlEvent(task, action) : item).ToArray(), };
-        await claim.CommitAsync(nextData, cancellationToken).ConfigureAwait(false);
-        var updated = nextData.Tasks.Single(item => item.Id == id);
         if (action == TaskControlAction.Cancel)
         {
-            await ResolveTaskPreparationAttentionAsync(location.ProjectStateId, nextData.Preparations, id, cancellationToken)
+            await ResolveTaskPreparationAttentionAsync(location.ProjectStateId, preparations, id, cancellationToken)
                 .ConfigureAwait(false);
         }
 
         await PublishTaskControlActivityAsync(location.ProjectStateId, project, updated, action, cancellationToken)
             .ConfigureAwait(false);
+        if (workflowCoordinator is null)
+        {
+            return;
+        }
+
+        if (action == TaskControlAction.Pause)
+        {
+            await workflowCoordinator.PauseAsync(location.ProjectStateId, id, cancellationToken).ConfigureAwait(false);
+        }
+        else if (action == TaskControlAction.Cancel)
+        {
+            await workflowCoordinator.CancelAsync(
+                location.ProjectStateId, location.Checkout, id, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public async Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,

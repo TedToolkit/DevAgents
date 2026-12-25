@@ -68,6 +68,10 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
 
     public Func<AgentRunRequest, CancellationToken, Task<AgentRunResult>>? RunHook { get; set; }
 
+    public Func<AgentRunRequest, CancellationToken, Task<AgentRunResult>>? WriteRunHook { get; set; }
+
+    public int WriteRunCalls { get; private set; }
+
     public AgentRunResult Result { get; set; } = new(RuntimeKind.Codex, "model-a", "high", "session", "turn",
         AgentRunStatus.Completed, false, "response", [new AgentToolCall("passenger", "workspace", AgentRunStatus.Completed),], null);
 
@@ -107,6 +111,15 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
         LastRequest = request;
         progress?.Report(new AgentRunEvent("response"));
         return RunHook?.Invoke(request, cancellationToken) ?? Task.FromResult(Result);
+    }
+
+    public Task<AgentRunResult> RunWritableAsync(
+        AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+    {
+        WriteRunCalls++;
+        LastRequest = request;
+        progress?.Report(new AgentRunEvent("writable-response"));
+        return (WriteRunHook ?? RunHook)?.Invoke(request, cancellationToken) ?? Task.FromResult(Result);
     }
 
     public RuntimePreference Read()

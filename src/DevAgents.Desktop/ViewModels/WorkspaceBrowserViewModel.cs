@@ -102,6 +102,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             PreparationQueue = _taskService.PreparationQueue;
             _taskService.PreparationQueueChanged += OnTaskServicePreparationQueueChanged;
+            _taskService.WorkflowChanged += OnTaskServiceWorkflowChanged;
         }
 
         if (_runtime is not null)

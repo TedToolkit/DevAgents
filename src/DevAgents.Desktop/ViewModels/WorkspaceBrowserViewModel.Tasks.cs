@@ -405,6 +405,21 @@ internal sealed partial class WorkspaceBrowserViewModel
         });
     }
 
+    private void OnTaskServiceWorkflowChanged(object? sender, TaskWorkflowChangedEventArgs args)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (SelectedProject?.Registration.Identity == args.Project)
+            {
+                _ = LoadTaskDataAsync();
+            }
+            else if (IsAggregateScope)
+            {
+                RequestCatalogRefresh();
+            }
+        });
+    }
+
 #pragma warning disable RCS1231 // RelayCommand requires by-value parameter.
     [RelayCommand]
     private void CancelQueuedPreparation(Guid requestId)

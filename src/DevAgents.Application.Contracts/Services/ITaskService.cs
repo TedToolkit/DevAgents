@@ -22,6 +22,17 @@ public interface ITaskService
         }
     }
 
+    public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged
+    {
+        add
+        {
+        }
+
+        remove
+        {
+        }
+    }
+
     bool IsPreview
     {
         get

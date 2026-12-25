@@ -23,4 +23,14 @@ public enum AgentEffect
     WriteRemoteIssueOrComment = 1 << 4,
 
     HostCredentialAccess = 1 << 5,
+
+    WriteWorktreeTests = 1 << 6,
+
+    WriteWorktreeCode = 1 << 7,
+
+    RunVerificationScript = 1 << 8,
+
+    WriteRemoteDraftPr = 1 << 9,
+
+    MutateTargetBranch = 1 << 10,
 }

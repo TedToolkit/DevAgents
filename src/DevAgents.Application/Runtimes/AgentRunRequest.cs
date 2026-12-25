@@ -7,10 +7,13 @@
 
 using System.Text.Json;
 
+using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Application.Runtimes;
 
 public sealed record AgentRunRequest(
     string WorkingDirectory, string Prompt, RuntimePreference Preference, string AccountKey, bool IsInteractive,
-    JsonElement? OutputSchema = null, string? CredentialVariable = null, string? ProfileDirectory = null);
+    JsonElement? OutputSchema = null, string? CredentialVariable = null, string? ProfileDirectory = null,
+    AgentEffect AllowedEffects = AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode,
+    string? ResumeSessionId = null, TimeSpan? StallTimeout = null);
