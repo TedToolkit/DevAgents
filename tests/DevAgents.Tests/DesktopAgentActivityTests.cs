@@ -164,15 +164,19 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.Browser.HasArchivedTasks).IsFalse();
                     await Assert.That(model.Browser.ActiveTaskStatusSummary.All(item => !item.HasCount)).IsTrue();
                     await Assert.That(model.Browser.ArchivedTaskStatusSummary.All(item => !item.HasCount)).IsTrue();
-                    var headerButtons = taskStatusContent.GetVisualDescendants().OfType<Button>()
-                        .Where(button => button.Classes.Contains("statusSummaryHeader"))
+                    var cards = taskStatusContent.GetVisualDescendants().OfType<DevAgents.Desktop.Controls.StatusPopupCard>()
                         .ToArray();
-                    await Assert.That(headerButtons.Length).IsEqualTo(2);
-                    await Assert.That(headerButtons.All(button => !button.IsEnabled)).IsTrue();
+                    await Assert.That(cards.Length).IsEqualTo(2);
+                    await Assert.That(cards.All(card => !card.IsHeaderEnabled)).IsTrue();
 
                     var settingsView = new RuntimeSettingsView() { DataContext = model, };
                     await Assert.That(settingsView.FindControl<SettingRow>("ChatAgentAssignmentRow")).IsNotNull();
                     await Assert.That(model.ApplicationChatAgentRole.Role).IsEqualTo(AgentRole.Chat);
+
+                    model.IsChatBusy = true;
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(window.FindControl<TextBox>("ChatPromptBox")!.IsEnabled).IsTrue();
+                    model.IsChatBusy = false;
 
                     model.ActivitySearchQuery = "Approve";
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(1);

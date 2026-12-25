@@ -214,7 +214,7 @@ internal sealed partial class WorkspaceViewModel
         foreach (var prep in Browser.PreparationQueue.Items)
         {
             items.Add(new ActiveAgentWorkItem(
-                ShortProjectName(prep.ProjectName),
+                AgentActivityPresentation.ShortProjectName(prep.ProjectName),
                 $"{prep.Sources.Count.ToString(CultureInfo.CurrentCulture)} {Localization.Issues.Tab}",
                 prep.IsRunning ? Localization.StatusBar.WorkRunning : Localization.StatusBar.WorkQueued,
                 MaterialIconKind.FormatListChecks,
@@ -229,7 +229,7 @@ internal sealed partial class WorkspaceViewModel
         {
             items.Add(new ActiveAgentWorkItem(
                 string.IsNullOrWhiteSpace(ChatScopeTitle) ? Localization.Chat.Title : ChatScopeTitle,
-                ChatScope is { } scope ? ShortProjectName(Browser.ChatProjectName(scope.Project)) : "",
+                ChatScope is { } scope ? AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(scope.Project)) : "",
                 Localization.StatusBar.WorkReplying,
                 MaterialIconKind.ChatProcessingOutline,
                 IsRunning: true,
@@ -263,7 +263,7 @@ internal sealed partial class WorkspaceViewModel
 
             items.Add(new ActiveAgentWorkItem(
                 card.AffectedArea,
-                ShortProjectName(Browser.ChatProjectName(card.Context.Project)),
+                AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(card.Context.Project)),
                 Localization.StatusBar.WorkSuggesting,
                 MaterialIconKind.Creation,
                 IsRunning: true,
@@ -344,7 +344,7 @@ internal sealed partial class WorkspaceViewModel
             return new ActiveChatSessionItem(
                 context,
                 scopeTitle,
-                ShortProjectName(summary.ProjectName),
+                AgentActivityPresentation.ShortProjectName(summary.ProjectName),
                 statusLabel,
                 timestampLabel,
                 summary.LastPreview,
@@ -430,12 +430,6 @@ internal sealed partial class WorkspaceViewModel
         catch (InvalidOperationException)
         {
         }
-    }
-
-    private static string ShortProjectName(string fullName)
-    {
-        var slash = fullName.LastIndexOf('/', StringComparison.Ordinal);
-        return slash >= 0 && slash < fullName.Length - 1 ? fullName[(slash + 1)..] : fullName;
     }
 
     [RelayCommand]

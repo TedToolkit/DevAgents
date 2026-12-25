@@ -753,21 +753,24 @@ internal sealed partial class WorkspaceBrowserViewModel
         var archivedTotal = 0;
         if (IsAggregateScope)
         {
-            var projectGroups = AggregateTasks
-                .GroupBy(item => item.Selection.ProjectStateId)
-                .ToDictionary(group => group.Key, group => group.Select(item => item.Task).ToArray());
-            foreach (var item in AggregateTasks)
+            if (AggregateTasks.Count > 0)
             {
-                var siblings = projectGroups.GetValueOrDefault(item.Selection.ProjectStateId);
-                var status = TaskStatusPresentation.Resolve(item.Task, siblings);
-                counts[status] = counts.GetValueOrDefault(status) + 1;
-                if (TaskStatusPresentation.IsArchived(status))
+                var projectGroups = AggregateTasks
+                    .GroupBy(item => item.Selection.ProjectStateId)
+                    .ToDictionary(group => group.Key, group => group.Select(item => item.Task).ToArray());
+                foreach (var item in AggregateTasks)
                 {
-                    archivedTotal++;
-                }
-                else
-                {
-                    activeTotal++;
+                    var siblings = projectGroups.GetValueOrDefault(item.Selection.ProjectStateId);
+                    var status = TaskStatusPresentation.Resolve(item.Task, siblings);
+                    counts[status] = counts.GetValueOrDefault(status) + 1;
+                    if (TaskStatusPresentation.IsArchived(status))
+                    {
+                        archivedTotal++;
+                    }
+                    else
+                    {
+                        activeTotal++;
+                    }
                 }
             }
         }
@@ -813,6 +816,9 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
+        var hadHighlights = _taskStatusHighlights.Length > 0;
+        var previousActiveTotal = _taskSummaryTotal;
+        var previousArchivedTotal = _taskArchivedTotal;
         _taskStatusSummary = summary;
         _activeTaskStatusSummary = activeSummary.ToArray();
         _archivedTaskStatusSummary = archivedSummary.ToArray();
@@ -823,10 +829,23 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(ActiveTaskStatusSummary));
         OnPropertyChanged(nameof(ArchivedTaskStatusSummary));
         OnPropertyChanged(nameof(TaskStatusHighlights));
-        OnPropertyChanged(nameof(HasTaskStatusHighlights));
-        OnPropertyChanged(nameof(TaskSummaryTotal));
+        if (hadHighlights != (_taskStatusHighlights.Length > 0))
+        {
+            OnPropertyChanged(nameof(HasTaskStatusHighlights));
+        }
+
+        if (previousActiveTotal != activeTotal)
+        {
+            OnPropertyChanged(nameof(TaskSummaryTotal));
+            OnPropertyChanged(nameof(HasActiveTasks));
+        }
+
+        if (previousArchivedTotal == archivedTotal)
+        {
+            return;
+        }
+
         OnPropertyChanged(nameof(TaskArchivedTotal));
-        OnPropertyChanged(nameof(HasActiveTasks));
         OnPropertyChanged(nameof(HasArchivedTasks));
     }
 

@@ -406,7 +406,7 @@
                         <StackPanel Spacing="5">
                         <TextBox x:Name="ChatPromptBox" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
                                  TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top" TextAlignment="Left"
-                                 IsEnabled="{Binding !IsChatBusy}" PlaceholderText="{DynamicResource Loc.Chat.PromptPlaceholder}" />
+                                 PlaceholderText="{DynamicResource Loc.Chat.PromptPlaceholder}" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                         <WrapPanel ItemSpacing="3" LineSpacing="3">
                             <Button x:Name="PrepareIssueButton" Classes="breadcrumb" Command="{Binding PrepareIssueCommand}" IsEnabled="{Binding CanPrepareIssue}"
@@ -496,23 +496,14 @@
                             <StackPanel Width="310" Spacing="10">
                                 <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontSize="13"
                                            Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                <Border Classes="statusPopupCard">
-                                    <StackPanel Spacing="6">
-                                        <Button Classes="statusSummaryHeader" Click="TaskStatusActiveClicked"
-                                                IsEnabled="{Binding Browser.HasActiveTasks}">
-                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                                <icons:MaterialIcon Kind="ClipboardListOutline" Width="16" Height="16"
-                                                                    Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Tasks.AllActive}"
-                                                           FontSize="13.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextHeadingBrush}" VerticalAlignment="Center" />
-                                                <Border Grid.Column="2" Classes="usageStatusPill compact">
-                                                    <TextBlock Text="{Binding Browser.TaskSummaryTotal}" FontSize="11" FontWeight="SemiBold"
-                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                </Border>
-                                            </Grid>
-                                        </Button>
-                                        <Separator />
+                                <controls:StatusPopupCard Title="{DynamicResource Loc.Tasks.AllActive}"
+                                                          IconKind="ClipboardListOutline"
+                                                          IconBrush="{DynamicResource AccentTextBrush}"
+                                                          CountText="{Binding Browser.TaskSummaryTotal}"
+                                                          IsHeaderInteractive="True"
+                                                          IsHeaderEnabled="{Binding Browser.HasActiveTasks}"
+                                                          HeaderClicked="TaskStatusActiveClicked">
+                                    <controls:StatusPopupCard.CardContent>
                                         <ItemsControl ItemsSource="{Binding Browser.ActiveTaskStatusSummary}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="models:TaskStatusChoice">
@@ -533,25 +524,16 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                    </StackPanel>
-                                </Border>
-                                <Border Classes="statusPopupCard">
-                                    <StackPanel Spacing="6">
-                                        <Button Classes="statusSummaryHeader" Click="TaskStatusArchivedClicked"
-                                                IsEnabled="{Binding Browser.HasArchivedTasks}">
-                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                                <icons:MaterialIcon Kind="ArchiveOutline" Width="16" Height="16"
-                                                                    Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Tasks.Archived}"
-                                                           FontSize="13.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextHeadingBrush}" VerticalAlignment="Center" />
-                                                <Border Grid.Column="2" Classes="usageStatusPill compact">
-                                                    <TextBlock Text="{Binding Browser.TaskArchivedTotal}" FontSize="11" FontWeight="SemiBold"
-                                                               Foreground="{DynamicResource TextMutedBrush}" />
-                                                </Border>
-                                            </Grid>
-                                        </Button>
-                                        <Separator />
+                                    </controls:StatusPopupCard.CardContent>
+                                </controls:StatusPopupCard>
+                                <controls:StatusPopupCard Title="{DynamicResource Loc.Tasks.Archived}"
+                                                          IconKind="ArchiveOutline"
+                                                          IconBrush="{DynamicResource TextMutedBrush}"
+                                                          CountText="{Binding Browser.TaskArchivedTotal}"
+                                                          IsHeaderInteractive="True"
+                                                          IsHeaderEnabled="{Binding Browser.HasArchivedTasks}"
+                                                          HeaderClicked="TaskStatusArchivedClicked">
+                                    <controls:StatusPopupCard.CardContent>
                                         <ItemsControl ItemsSource="{Binding Browser.ArchivedTaskStatusSummary}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="models:TaskStatusChoice">
@@ -572,8 +554,8 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                    </StackPanel>
-                                </Border>
+                                    </controls:StatusPopupCard.CardContent>
+                                </controls:StatusPopupCard>
                             </StackPanel>
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
@@ -635,19 +617,10 @@
                                         <icons:MaterialIcon Kind="Refresh" Width="15" Height="15" />
                                     </Button>
                                 </Grid>
-                                <Border Classes="statusPopupCard" IsVisible="{Binding HasActiveAgentWork}">
-                                    <StackPanel Spacing="6">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <TextBlock Text="{DynamicResource Loc.StatusBar.RunningWorkTitle}"
-                                                       FontSize="13.5" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextHeadingBrush}"
-                                                       VerticalAlignment="Center" />
-                                            <Border Grid.Column="1" Classes="usageStatusPill compact">
-                                                <TextBlock Text="{Binding ActiveWorkCount}" FontSize="11" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextMutedBrush}" />
-                                            </Border>
-                                        </Grid>
-                                        <Separator />
+                                <controls:StatusPopupCard Title="{DynamicResource Loc.StatusBar.RunningWorkTitle}"
+                                                          CountText="{Binding ActiveWorkCount}"
+                                                          IsVisible="{Binding HasActiveAgentWork}">
+                                    <controls:StatusPopupCard.CardContent>
                                         <ItemsControl ItemsSource="{Binding ActiveAgentWorkItems}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="models:ActiveAgentWorkItem">
@@ -685,21 +658,12 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                    </StackPanel>
-                                </Border>
-                                <Border Classes="statusPopupCard" IsVisible="{Binding HasActiveChatSessions}">
-                                    <StackPanel Spacing="6">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <TextBlock Text="{DynamicResource Loc.StatusBar.ActiveChatsTitle}"
-                                                       FontSize="13.5" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextHeadingBrush}"
-                                                       VerticalAlignment="Center" />
-                                            <Border Grid.Column="1" Classes="usageStatusPill compact">
-                                                <TextBlock Text="{Binding ActiveChatSessionCount}" FontSize="11" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextMutedBrush}" />
-                                            </Border>
-                                        </Grid>
-                                        <Separator />
+                                    </controls:StatusPopupCard.CardContent>
+                                </controls:StatusPopupCard>
+                                <controls:StatusPopupCard Title="{DynamicResource Loc.StatusBar.ActiveChatsTitle}"
+                                                          CountText="{Binding ActiveChatSessionCount}"
+                                                          IsVisible="{Binding HasActiveChatSessions}">
+                                    <controls:StatusPopupCard.CardContent>
                                         <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                             <ItemsControl ItemsSource="{Binding ActiveChatSessions}">
                                                 <ItemsControl.ItemTemplate>
@@ -747,8 +711,8 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </ScrollViewer>
-                                    </StackPanel>
-                                </Border>
+                                    </controls:StatusPopupCard.CardContent>
+                                </controls:StatusPopupCard>
                                 <TextBlock Text="{DynamicResource Loc.StatusBar.NoActiveSessions}"
                                            IsVisible="{Binding !HasAnySessionPopupContent}"
                                            Classes="muted" TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,8" />

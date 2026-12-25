@@ -279,7 +279,7 @@ internal static class AgentActivityPresentation
         };
     }
 
-    private static string ShortProjectName(string fullName)
+    internal static string ShortProjectName(string fullName)
     {
         var slash = fullName.LastIndexOf('/', StringComparison.Ordinal);
         return slash >= 0 && slash < fullName.Length - 1 ? fullName[(slash + 1)..] : fullName;

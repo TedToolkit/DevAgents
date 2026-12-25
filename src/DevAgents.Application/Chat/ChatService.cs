@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -29,6 +30,9 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     IAgentActivityService? activity = null)
     : IChatService
 {
+    private readonly ConcurrentDictionary<(string Root, Guid ProjectStateId, RepositoryIdentity Identity),
+        IReadOnlyList<ActiveChatSessionSummary>> _activeSessionCache = [];
+
     public async Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
     {
         context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
@@ -66,6 +70,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             if (!ReferenceEquals(cleared, claim.Data))
             {
                 await claim.WriteAsync(cleared, cancellationToken).ConfigureAwait(false);
+                InvalidateActiveSessionCache(context.Project);
             }
         }
 
@@ -80,65 +85,91 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             return [];
         }
 
-        var reads = await Task.WhenAll(state.Projects.Select(async observation =>
+        var root = state.Root;
+        foreach (var key in _activeSessionCache.Keys.ToArray())
+        {
+            if (!WorkspacePaths.SamePath(key.Root, root))
+            {
+                _activeSessionCache.TryRemove(key, out _);
+            }
+        }
+
+        var perProject = await Task.WhenAll(state.Projects.Select(async observation =>
         {
             var identity = observation.Registration.Identity;
+            var cacheKey = (root, observation.Registration.ProjectStateId, identity);
+            if (_activeSessionCache.TryGetValue(cacheKey, out var cached))
+            {
+                return cached;
+            }
+
             var name = string.IsNullOrWhiteSpace(observation.Registration.LastKnownFullName)
                 ? $"{identity.Provider} #{identity.RepositoryId}"
                 : observation.Registration.LastKnownFullName;
             try
             {
                 var data = await ReadProjectAsync(identity, cancellationToken).ConfigureAwait(false);
-                return (Name: name, Data: (ChatProjectData?)data);
+                var built = BuildProjectSessionSummaries(name, data);
+                _activeSessionCache[cacheKey] = built;
+                return built;
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException
                 or InvalidOperationException or UnauthorizedAccessException or JsonException)
             {
-                return (Name: name, Data: (ChatProjectData?)null);
+                return Array.Empty<ActiveChatSessionSummary>();
             }
         })).ConfigureAwait(false);
 
-        var summaries = new List<ActiveChatSessionSummary>();
-        foreach (var (projectName, data) in reads)
-        {
-            if (data is null)
-            {
-                continue;
-            }
-
-            var contexts = data.Messages.Select(item => item.Context)
-                .Concat(data.Proposals.Select(item => item.Decision.Context))
-                .Distinct();
-            foreach (var context in contexts)
-            {
-                var conversation = data.Conversation(context);
-                var pendingCount = data.Proposals.Count(item =>
-                    item.Decision.Context == context && item.Decision.RequiresAttention());
-                if (conversation.Count == 0 && pendingCount == 0)
-                {
-                    continue;
-                }
-
-                var lastMessage = conversation.Count > 0 ? conversation[^1] : null;
-                var lastAt = lastMessage?.At ?? DateTimeOffset.MinValue;
-                var lastAuthor = lastMessage?.Author ?? "";
-                var preview = FormatSessionPreview(lastMessage?.Text);
-                summaries.Add(new ActiveChatSessionSummary(
-                    context,
-                    projectName,
-                    lastAt,
-                    lastAuthor,
-                    preview,
-                    conversation.Count,
-                    pendingCount));
-            }
-        }
-
-        return summaries
+        return perProject
+            .SelectMany(items => items)
             .OrderByDescending(item => item.PendingDecisionCount > 0)
             .ThenByDescending(item => item.LastMessageAt)
             .Take(20)
             .ToArray();
+    }
+
+    private void InvalidateActiveSessionCache(RepositoryIdentity project)
+    {
+        foreach (var key in _activeSessionCache.Keys.ToArray())
+        {
+            if (key.Identity == project)
+            {
+                _activeSessionCache.TryRemove(key, out _);
+            }
+        }
+    }
+
+    private static List<ActiveChatSessionSummary> BuildProjectSessionSummaries(string projectName, ChatProjectData data)
+    {
+        var summaries = new List<ActiveChatSessionSummary>();
+        var contexts = data.Messages.Select(item => item.Context)
+            .Concat(data.Proposals.Select(item => item.Decision.Context))
+            .Distinct();
+        foreach (var context in contexts)
+        {
+            var conversation = data.Conversation(context);
+            var pendingCount = data.Proposals.Count(item =>
+                item.Decision.Context == context && item.Decision.RequiresAttention());
+            if (conversation.Count == 0 && pendingCount == 0)
+            {
+                continue;
+            }
+
+            var lastMessage = conversation.Count > 0 ? conversation[^1] : null;
+            var lastAt = lastMessage?.At ?? DateTimeOffset.MinValue;
+            var lastAuthor = lastMessage?.Author ?? "";
+            var preview = FormatSessionPreview(lastMessage?.Text);
+            summaries.Add(new ActiveChatSessionSummary(
+                context,
+                projectName,
+                lastAt,
+                lastAuthor,
+                preview,
+                conversation.Count,
+                pendingCount));
+        }
+
+        return summaries;
     }
 
     private static string FormatSessionPreview(string? text)
@@ -205,6 +236,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             }
         }
 
+        InvalidateActiveSessionCache(context.Project);
         return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
@@ -242,6 +274,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             }
         }
 
+        InvalidateActiveSessionCache(context.Project);
         return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
@@ -263,6 +296,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             }
         }
 
+        InvalidateActiveSessionCache(context.Project);
         return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 

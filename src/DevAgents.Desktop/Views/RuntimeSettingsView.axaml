@@ -519,7 +519,6 @@
                                 <views:SettingRow.Editor>
                                     <TextBox x:Name="UsageRefreshIntervalInput"
                                              Text="{Binding UsageRefreshIntervalText, UpdateSourceTrigger=LostFocus}"
-                                             IsEnabled="{Binding !IsRuntimeBusy}"
                                              AutomationProperties.Name="{DynamicResource Loc.Agents.UsageRefreshInterval}" />
                                 </views:SettingRow.Editor>
                             </views:SettingRow>
@@ -529,7 +528,6 @@
                                 <views:SettingRow.Editor>
                                     <TextBox x:Name="AgentExecutionTimeoutInput"
                                              Text="{Binding AgentExecutionTimeoutText, UpdateSourceTrigger=LostFocus}"
-                                             IsEnabled="{Binding !IsRuntimeBusy}"
                                              AutomationProperties.Name="{DynamicResource Loc.Agents.AgentExecutionTimeout}" />
                                 </views:SettingRow.Editor>
                             </views:SettingRow>

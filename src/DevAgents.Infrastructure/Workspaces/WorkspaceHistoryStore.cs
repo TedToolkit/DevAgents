@@ -22,6 +22,8 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
     private readonly string _path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "DevAgents", "recent-workspaces.json");
 
+    private int _disposed;
+
     private string ScopeSettingsPath
     {
         get
@@ -35,6 +37,7 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
 
     public async Task<IReadOnlyList<RecentWorkspace>> ReadAsync(CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -47,7 +50,7 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
         }
         finally
         {
-            _gate.Release();
+            ReleaseGateSafely();
         }
     }
 
@@ -75,6 +78,7 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
 
     public async Task<IReadOnlyDictionary<string, WorkspaceScopeOverrides>> ReadScopeOverridesAsync(CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -82,12 +86,13 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
         }
         finally
         {
-            _gate.Release();
+            ReleaseGateSafely();
         }
     }
 
     public async Task SaveScopeOverridesAsync(string key, WorkspaceScopeOverrides settings, CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -101,7 +106,7 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
         }
         finally
         {
-            _gate.Release();
+            ReleaseGateSafely();
         }
     }
 
@@ -135,7 +140,28 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         _gate.Dispose();
+    }
+
+    private void ReleaseGateSafely()
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _gate.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     private async Task<WorkspaceHistoryEntry[]> ReadEntriesAsync(CancellationToken cancellationToken)
@@ -163,6 +189,7 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
 
     private async Task ChangeAsync(Func<WorkspaceHistoryEntry[], WorkspaceHistoryEntry[]> change, CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -178,7 +205,7 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
         }
         finally
         {
-            _gate.Release();
+            ReleaseGateSafely();
         }
     }
 

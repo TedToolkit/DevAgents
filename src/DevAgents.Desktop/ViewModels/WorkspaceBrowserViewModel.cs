@@ -261,10 +261,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             if (IsAggregateScope)
             {
-                return IsBusy || _switching || IsDiscovering || IsInitializing;
+                return IsBusy || _switching || IsInitializing;
             }
 
-            return IsBusy || _switching || IsDiscovering || IsInitializing || IsProjectRefreshing
+            return IsBusy || _switching || IsInitializing
                 || SelectedProject?.IsStartupPreview == true
                 || (SelectedProject?.Issues.State == IssueSyncState.Pending
                     && SelectedProject.Issues.Issues.Count == 0);

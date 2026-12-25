@@ -95,6 +95,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     public partial bool IsSuggestingFieldFix { get; set; }
 
+    private bool _creatingManualTask;
+
     public bool ShowNewTaskButton
     {
         get
@@ -107,7 +109,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && IsProjectReadyForActions && !IsAggregateScope;
+            return _taskService is not null && !_creatingManualTask && IsProjectReadyForActions && !IsAggregateScope;
         }
     }
 
@@ -138,8 +140,10 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && !IsValidatingTask && IsTaskScopeOperational()
+            return _taskService is not null && IsTaskScopeOperational()
                 && SelectedTask is { Task: { Id: > 0, } task, }
+                && SelectionKey(SelectedTask) is { } key
+                && !_validatingTasks.Contains(key) && !_controllingTasks.Contains(key)
                 && task.LastControlAction != TaskControlAction.Cancel
                 && !task.IsDone;
         }
@@ -415,7 +419,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && IsTaskScopeOperational() && DefinitionEditor is not null
+            return _taskService is not null && IsTaskScopeOperational() && DefinitionEditor is not null
                 && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
                 && !task.IsArchived
                 && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
@@ -447,7 +451,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var page = _activeProjectPage;
         var authority = page?.AuthorityVersion;
-        TaskBusy = true;
+        _creatingManualTask = true;
+        OnPropertyChanged(nameof(CanCreateManualTask));
+        OnPropertyChanged(nameof(CreateManualTaskTooltip));
         try
         {
             var created = await Task.Run(() => _taskService.CreateManualTaskAsync(
@@ -479,7 +485,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         finally
         {
-            TaskBusy = false;
+            _creatingManualTask = false;
+            OnPropertyChanged(nameof(CanCreateManualTask));
+            OnPropertyChanged(nameof(CreateManualTaskTooltip));
         }
     }
 
@@ -503,7 +511,14 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var page = _activeProjectPage;
         var authority = page?.AuthorityVersion;
-        IsValidatingTask = true;
+        var key = SelectionKey(SelectedTask);
+        if (key is { } activeKey)
+        {
+            _validatingTasks.Add(activeKey);
+        }
+
+        IsValidatingTask = _validatingTasks.Count > 0;
+        RefreshTaskControlAvailability();
         DefinitionEditMessage = "";
         try
         {
@@ -520,14 +535,20 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         finally
         {
-            IsValidatingTask = false;
+            if (key is { } completedKey)
+            {
+                _validatingTasks.Remove(completedKey);
+            }
+
+            IsValidatingTask = _validatingTasks.Count > 0;
+            RefreshTaskControlAvailability();
         }
     }
 
     [RelayCommand]
     private async Task SuggestTaskFieldFixAsync(string affectedArea, CancellationToken cancellationToken)
     {
-        if (_taskService is null || _switching || TaskBusy || IsSuggestingFieldFix || string.IsNullOrWhiteSpace(affectedArea)
+        if (_taskService is null || _switching || IsSuggestingFieldFix || string.IsNullOrWhiteSpace(affectedArea)
             || SelectedProject is not { IsStartupPreview: false, } project || RootDirectory is not { } root
             || SelectedTask is not { Task.Id: > 0, } selected
             || SelectionKey(selected) is not { } key)

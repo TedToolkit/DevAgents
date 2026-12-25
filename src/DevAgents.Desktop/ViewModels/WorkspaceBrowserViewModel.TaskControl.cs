@@ -17,6 +17,10 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
+    private readonly HashSet<TaskSelectionKey> _validatingTasks = [];
+
+    private readonly HashSet<TaskSelectionKey> _controllingTasks = [];
+
     internal TaskSelectionKey? SelectionKey(object row)
     {
         if (row is AggregateTaskItem aggregate)
@@ -30,14 +34,15 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private bool IsTaskScopeOperational()
     {
-        return !_switching && !IsBusy && !IsDiscovering && !IsInitializing
+        return !_switching && !IsBusy
             && (IsAggregateScope || (HasConnectedProject && SelectedProject is { IsStartupPreview: false, }));
     }
 
     internal bool CanControlRow(object? row, TaskControlAction action)
     {
-        return row is not null && _taskService is not null && IsTaskScopeOperational() && !TaskBusy
+        return row is not null && _taskService is not null && IsTaskScopeOperational()
             && SelectionKey(row) is { } key
+            && !_controllingTasks.Contains(key) && !_validatingTasks.Contains(key)
             && (IsAggregateScope ? AggregateTasks.Any(item => item.Selection == key)
                 : ProjectTasks.Any(item => SelectionKey(item) == key))
             && CanControlTask(key, action);
@@ -64,8 +69,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     internal bool CanValidateRow(object? row)
     {
-        return row is not null && _taskService is not null && IsTaskScopeOperational() && !TaskBusy && !IsValidatingTask
+        return row is not null && _taskService is not null && IsTaskScopeOperational()
             && SelectionKey(row) is { TaskId: > 0, } key
+            && !_validatingTasks.Contains(key) && !_controllingTasks.Contains(key)
             && (IsAggregateScope ? AggregateTasks.FirstOrDefault(item => item.Selection == key)?.Task
                 : ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key)?.Task) is { } task
             && task.LastControlAction != TaskControlAction.Cancel
@@ -91,7 +97,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var page = _activeProjectPage;
         var authority = page?.AuthorityVersion;
-        IsValidatingTask = true;
+        _validatingTasks.Add(key);
+        IsValidatingTask = _validatingTasks.Count > 0;
+        RefreshTaskControlAvailability();
         DefinitionEditMessage = "";
         try
         {
@@ -116,7 +124,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         finally
         {
-            IsValidatingTask = false;
+            _validatingTasks.Remove(key);
+            IsValidatingTask = _validatingTasks.Count > 0;
             RefreshTaskControlAvailability();
         }
     }
@@ -191,7 +200,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         var page = _activeProjectPage;
         var aggregate = IsAggregateScope;
         var scope = CurrentSettingsScope();
-        TaskBusy = true;
+        _controllingTasks.Add(key);
+        RefreshTaskControlAvailability();
         try
         {
             await Task.Run(() => _taskService.ControlInWorkspaceAsync(
@@ -271,7 +281,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
             finally
             {
-                TaskBusy = false;
+                _controllingTasks.Remove(key);
+                RefreshTaskControlAvailability();
             }
         }
     }
