@@ -36,6 +36,9 @@ jobs:
       - name: Test nightly version resolution
         shell: pwsh
         run: ./build/test-nightly-version.ps1
+      - name: Test macOS hdiutil retry helper
+        shell: pwsh
+        run: ./build/test-hdiutil-retry.ps1
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
