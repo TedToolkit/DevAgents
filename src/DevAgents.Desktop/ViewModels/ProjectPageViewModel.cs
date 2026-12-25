@@ -73,8 +73,35 @@ internal sealed class ProjectPageViewModel
 
     internal static bool ReconcileIssueRows(AvaloniaList<ObservedIssue> rows, IReadOnlyList<ObservedIssue> issues)
     {
+        if (issues.Count == 0)
+        {
+            if (rows.Count == 0)
+            {
+                return false;
+            }
+
+            rows.Clear();
+            return true;
+        }
+
         var wanted = issues.Select(Identity).ToHashSet();
         var changed = false;
+        var removedCount = 0;
+        for (var index = rows.Count - 1; index >= 0; index--)
+        {
+            if (!wanted.Contains(Identity(rows[index])))
+            {
+                removedCount++;
+            }
+        }
+
+        if (rows.Count == 0 || removedCount > rows.Count / 2)
+        {
+            rows.Clear();
+            rows.AddRange(issues);
+            return true;
+        }
+
         for (var index = rows.Count - 1; index >= 0; index--)
         {
             if (!wanted.Contains(Identity(rows[index])))
@@ -82,6 +109,12 @@ internal sealed class ProjectPageViewModel
                 rows.RemoveAt(index);
                 changed = true;
             }
+        }
+
+        var indexByIdentity = new Dictionary<(Uri Url, long NativeId), int>(rows.Count);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            indexByIdentity[Identity(rows[i])] = i;
         }
 
         for (var index = 0; index < issues.Count; index++)
@@ -93,16 +126,24 @@ internal sealed class ProjectPageViewModel
             }
 
             var issue = issues[index];
-            if (Identity(rows[index]) != Identity(issue))
+            var targetId = Identity(issue);
+            if (Identity(rows[index]) != targetId)
             {
-                var existing = rows.FirstOrDefault(item => Identity(item) == Identity(issue));
-                if (existing is not null)
+                if (indexByIdentity.TryGetValue(targetId, out var existingIndex) && existingIndex > index)
                 {
-                    rows.Move(rows.IndexOf(existing), index);
+                    rows.Move(existingIndex, index);
+                    for (var k = index; k <= existingIndex; k++)
+                    {
+                        indexByIdentity[Identity(rows[k])] = k;
+                    }
                 }
                 else
                 {
                     rows.Insert(index, issue);
+                    for (var k = index; k < rows.Count; k++)
+                    {
+                        indexByIdentity[Identity(rows[k])] = k;
+                    }
                 }
 
                 changed = true;

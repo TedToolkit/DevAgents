@@ -39,21 +39,34 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
     {
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
         var taskData = await tasks.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
-        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
+        var existing = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         var observed = workspace.State.Projects.SingleOrDefault(item => item.Registration.Identity == project)
             ?? throw new InvalidOperationException("Select a registered Project.");
-        var data = ImportHistory(claim.Data, taskData, time.GetUtcNow());
+        var data = ImportHistory(existing, taskData, time.GetUtcNow());
         if (observed.Issues.State == IssueSyncState.Fresh)
         {
             data = data.ObserveIssues(observed.Issues.Issues);
         }
 
         RequireLocation(project, location);
-        await claim.WriteAsync(data, cancellationToken).ConfigureAwait(false);
+        if (!store.AreEquivalent(existing, data))
+        {
+            var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+                .ConfigureAwait(false);
+            await using var lifetime = claim.ConfigureAwait(false);
+            var claimedData = ImportHistory(claim.Data, taskData, time.GetUtcNow());
+            if (observed.Issues.State == IssueSyncState.Fresh)
+            {
+                claimedData = claimedData.ObserveIssues(observed.Issues.Issues);
+            }
+
+            await claim.WriteAsync(claimedData, cancellationToken).ConfigureAwait(false);
+            data = claim.Data;
+        }
+
         var fresh = observed.Issues.State == IssueSyncState.Fresh
             ? observed.Issues.Issues.Select(item => item.Reference).ToHashSet() : [];
-        return claim.Data.Issues.Select(item => item with { ObservationStale = !fresh.Contains(item.Source.Reference), }).ToArray();
+        return data.Issues.Select(item => item with { ObservationStale = !fresh.Contains(item.Source.Reference), }).ToArray();
     }
 
     public async Task<ManagedIssue> ReadDetailAsync(RepositoryIdentity project, int issueId, CancellationToken cancellationToken)
@@ -451,10 +464,9 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
     public async Task<IReadOnlyList<ManagedReview>> ReadReviewsAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
         var location = TaskPreparationService.ProjectLocation(workspace.State, project);
-        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
+        var data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         RequireLocation(project, location);
-        return claim.Data.Reviews;
+        return data.Reviews;
     }
 
     public async Task<ManagedReview> ObserveReviewAsync(RepositoryIdentity project, long nativeId, int nativeNumber, Uri nativeUrl,

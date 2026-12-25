@@ -55,7 +55,7 @@ public static class WorkspacePaths
         var prefix = Path.EndsInDirectorySeparator(physicalRoot) ? physicalRoot : physicalRoot + Path.DirectorySeparatorChar;
         foreach (var segment in relative.Split('/'))
         {
-            current = ResolvePhysical(Path.Combine(current, segment));
+            current = ResolveSegment(current, segment);
             if (!current.StartsWith(prefix, StringComparison.Ordinal))
             {
                 throw new ArgumentException("The checkout path resolves outside the workspace.", nameof(relative));
@@ -63,6 +63,14 @@ public static class WorkspacePaths
         }
 
         return current;
+    }
+
+    private static string ResolveSegment(string physicalParent, string segment)
+    {
+        var entry = new DirectoryInfo(Path.Combine(physicalParent, segment));
+        return entry.LinkTarget is null
+            ? entry.FullName
+            : ResolvePhysical((entry.ResolveLinkTarget(true) ?? throw new IOException("Checkout link could not resolve.")).FullName, 1);
     }
 
     public static bool SamePath(string? first, string? second)

@@ -29,6 +29,8 @@ public sealed class HostCredentialStore : IHostCredentialStore
 
     private readonly ConcurrentDictionary<Guid, SessionCredential> _session = [];
 
+    private readonly ConcurrentDictionary<Guid, HostCredential> _persistentCache = [];
+
     private static string Marker(in Guid id)
     {
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "connections",
@@ -59,12 +61,24 @@ public sealed class HostCredentialStore : IHostCredentialStore
 
             if (File.Exists(Marker(id)))
             {
+                _persistentCache.TryRemove(id, out _);
                 return null;
+            }
+
+            if (_persistentCache.TryGetValue(id, out var cached))
+            {
+                return cached;
             }
 
             try
             {
-                return DecodeCredential(Keyring.GetPassword(NAMESPACE, SERVICE, id.ToString("D")), false);
+                var credential = DecodeCredential(Keyring.GetPassword(NAMESPACE, SERVICE, id.ToString("D")), false);
+                if (credential is not null)
+                {
+                    _persistentCache[id] = credential;
+                }
+
+                return credential;
             }
             catch (Exception exception) when (IsVaultUnavailable(exception))
             {
@@ -137,6 +151,7 @@ public sealed class HostCredentialStore : IHostCredentialStore
                 }
 
                 _session.TryRemove(id, out _);
+                _persistentCache[id] = credential.WithSessionOnly(false);
                 return false;
             }
             catch (Exception exception) when (IsVaultUnavailable(exception))
@@ -151,6 +166,7 @@ public sealed class HostCredentialStore : IHostCredentialStore
                 // Prevent any copied manifest from resurrecting an older native vault entry after a session-only rotation.
                 var generation = Guid.NewGuid().ToString("N");
                 File.WriteAllText(marker, generation);
+                _persistentCache.TryRemove(id, out _);
                 _session[id] = new(token, generation);
                 return true;
             }
@@ -188,6 +204,7 @@ public sealed class HostCredentialStore : IHostCredentialStore
         await Task.Run(() =>
         {
             _session.TryRemove(id, out _);
+            _persistentCache.TryRemove(id, out _);
             try
             {
                 var account = id.ToString("D");

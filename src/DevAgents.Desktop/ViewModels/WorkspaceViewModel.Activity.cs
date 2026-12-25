@@ -8,6 +8,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 
+using Avalonia.Collections;
 using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -69,7 +70,7 @@ internal sealed partial class WorkspaceViewModel
     [ObservableProperty]
     public partial bool HasAnyActivityMessages { get; set; }
 
-    public ObservableCollection<AgentActivityItem> FilteredActivityMessages { get; } = [];
+    public AvaloniaList<AgentActivityItem> FilteredActivityMessages { get; } = [];
 
     public bool HasActivityTicker
     {
@@ -283,10 +284,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         FilteredActivityMessages.Clear();
-        foreach (var item in items)
-        {
-            FilteredActivityMessages.Add(item);
-        }
+        FilteredActivityMessages.AddRange(items);
 
         HasFilteredActivityMessages = FilteredActivityMessages.Count > 0;
     }

@@ -69,6 +69,10 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
             ? entry with { Name = name.Trim(), } : entry).ToArray(), cancellationToken);
     }
 
+    private (bool Exists, long Length, long WriteTicks)? _cachedOverridesStamp;
+
+    private Dictionary<string, WorkspaceScopeOverrides>? _cachedOverrides;
+
     public async Task<IReadOnlyDictionary<string, WorkspaceScopeOverrides>> ReadScopeOverridesAsync(CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -92,6 +96,8 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
             var bytes = JsonSerializer.SerializeToUtf8Bytes(values,
                 WorkspaceHistoryJsonContext.Default.DictionaryStringWorkspaceScopeOverrides);
             await WriteAsync(ScopeSettingsPath, bytes, cancellationToken).ConfigureAwait(false);
+            _cachedOverrides = new(values, StringComparer.Ordinal);
+            _cachedOverridesStamp = ReadFileStamp(ScopeSettingsPath);
         }
         finally
         {
@@ -101,13 +107,30 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
 
     private async Task<Dictionary<string, WorkspaceScopeOverrides>> ReadOverridesAsync(CancellationToken cancellationToken)
     {
-        if (!File.Exists(ScopeSettingsPath))
+        var stamp = ReadFileStamp(ScopeSettingsPath);
+        if (_cachedOverrides is not null && _cachedOverridesStamp == stamp)
         {
+            return new(_cachedOverrides, StringComparer.Ordinal);
+        }
+
+        if (!stamp.Exists)
+        {
+            _cachedOverrides = [];
+            _cachedOverridesStamp = stamp;
             return [];
         }
 
         var bytes = await File.ReadAllBytesAsync(ScopeSettingsPath, cancellationToken).ConfigureAwait(false);
-        return JsonSerializer.Deserialize(bytes, WorkspaceHistoryJsonContext.Default.DictionaryStringWorkspaceScopeOverrides) ?? [];
+        var loaded = JsonSerializer.Deserialize(bytes, WorkspaceHistoryJsonContext.Default.DictionaryStringWorkspaceScopeOverrides) ?? [];
+        _cachedOverrides = new(loaded, StringComparer.Ordinal);
+        _cachedOverridesStamp = stamp;
+        return loaded;
+    }
+
+    private static (bool Exists, long Length, long WriteTicks) ReadFileStamp(string path)
+    {
+        var info = new FileInfo(path);
+        return info.Exists ? (true, info.Length, info.LastWriteTimeUtc.Ticks) : (false, 0L, 0L);
     }
 
     public void Dispose()

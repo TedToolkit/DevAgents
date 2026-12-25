@@ -35,15 +35,15 @@ public sealed class WorkspaceServiceOptions
 
     public TimeSpan GroupAvatarRequestTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
-    public int MaxRefreshConcurrency { get; set; } = 4;
+    public int MaxRefreshConcurrency { get; set; } = 8;
 
-    public int MaxMetadataConcurrency { get; set; } = 4;
+    public int MaxMetadataConcurrency { get; set; } = 8;
 
-    public int MaxAvatarConcurrency { get; set; } = 4;
+    public int MaxAvatarConcurrency { get; set; } = 8;
 
     public int MinParallelism { get; set; } = 4;
 
-    public int MaxParallelism { get; set; } = 8;
+    public int MaxParallelism { get; set; } = 12;
 
     public int ResolveParallelism()
     {

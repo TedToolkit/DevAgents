@@ -11,6 +11,11 @@ namespace DevAgents.Application.Issues;
 
 public interface IManagedProjectStore
 {
+    Task<ManagedProjectData> ReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        CancellationToken cancellationToken);
+
     Task<IManagedProjectClaim> ClaimAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken);
+
+    bool AreEquivalent(ManagedProjectData left, ManagedProjectData right);
 }

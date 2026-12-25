@@ -47,34 +47,57 @@ public sealed partial class TaskProjectStore : ITaskProjectStore
         await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
         var path = ProjectStoragePaths.TaskStateFile(checkout);
-        if ((!File.Exists(path) && File.Exists(PathFor(projectStateId, project)))
-            || await IsLegacyAsync(path, cancellationToken).ConfigureAwait(false))
+        if (!File.Exists(path))
+        {
+            if (File.Exists(PathFor(projectStateId, project)))
+            {
+                var migration = await ClaimAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+                await migration.DisposeAsync().ConfigureAwait(false);
+                return await ReadCoreAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false);
+            }
+
+            return TaskProjectData.Empty(projectStateId, project);
+        }
+
+        var (data, isLegacy) = await ReadDocumentWithLegacyFlagAsync(path, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        if (isLegacy)
         {
             var migration = await ClaimAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
             await migration.DisposeAsync().ConfigureAwait(false);
+            return await ReadCoreAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false);
         }
 
-        return await ReadCoreAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false);
+        return await ResolveInterruptedPreparationsAsync(path, projectStateId, project, data, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     internal async Task<TaskProjectData> ReadAsync(Guid workspaceId, RepositoryIdentity project, CancellationToken cancellationToken)
     {
         var path = PathFor(workspaceId, project);
-        if (await IsLegacyAsync(path, cancellationToken).ConfigureAwait(false))
+        if (!File.Exists(path))
+        {
+            return TaskProjectData.Empty(workspaceId, project);
+        }
+
+        var (data, isLegacy) = await ReadDocumentWithLegacyFlagAsync(path, workspaceId, project, cancellationToken)
+            .ConfigureAwait(false);
+        if (isLegacy)
         {
             var migration = await ClaimAsync(workspaceId, project, cancellationToken).ConfigureAwait(false);
             await migration.DisposeAsync().ConfigureAwait(false);
+            return await ReadCoreAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
         }
 
-        return await ReadCoreAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
+        return await ResolveInterruptedPreparationsAsync(path, workspaceId, project, data, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The configured asynchronous lifetime disposes any acquired claim, including on early return.")]
-    private static async Task<TaskProjectData> ReadCoreAsync(string path, Guid workspaceId, RepositoryIdentity project,
-        CancellationToken cancellationToken)
+    private static async Task<TaskProjectData> ResolveInterruptedPreparationsAsync(string path, Guid workspaceId,
+        RepositoryIdentity project, TaskProjectData data, CancellationToken cancellationToken)
     {
-        var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
         if (data.Preparations.All(item => item.Status != PreparationStatus.Preparing))
         {
             return data;
@@ -96,6 +119,14 @@ public sealed partial class TaskProjectStore : ITaskProjectStore
                 ? item with { Status = PreparationStatus.Interrupted, Diagnostic = "The preparation was interrupted. Retry it.", }
                 : item).ToArray(),
         };
+    }
+
+    private static async Task<TaskProjectData> ReadCoreAsync(string path, Guid workspaceId, RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
+        return await ResolveInterruptedPreparationsAsync(path, workspaceId, project, data, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public async Task<ITaskProjectClaim> ClaimAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
@@ -136,8 +167,9 @@ public sealed partial class TaskProjectStore : ITaskProjectStore
                 await MigrateAsync(legacy, path, workspaceId, project, cancellationToken).ConfigureAwait(false);
             }
 
-            var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
-            if (await IsLegacyAsync(path, cancellationToken).ConfigureAwait(false))
+            var (data, isLegacy) = await ReadDocumentWithLegacyFlagAsync(path, workspaceId, project, cancellationToken)
+                .ConfigureAwait(false);
+            if (isLegacy)
             {
                 await WriteMigrationAsync(path, data, cancellationToken).ConfigureAwait(false);
             }
@@ -216,13 +248,21 @@ public sealed partial class TaskProjectStore : ITaskProjectStore
     private static async Task<TaskProjectData> ReadDocumentAsync(string path, Guid workspaceId, RepositoryIdentity project,
         CancellationToken cancellationToken)
     {
+        var (data, _) = await ReadDocumentWithLegacyFlagAsync(path, workspaceId, project, cancellationToken).ConfigureAwait(false);
+        return data;
+    }
+
+    private static async Task<(TaskProjectData Data, bool IsLegacy)> ReadDocumentWithLegacyFlagAsync(string path, Guid workspaceId,
+        RepositoryIdentity project, CancellationToken cancellationToken)
+    {
         ProjectStoragePaths.RequireOrdinaryFile(path);
         if (!File.Exists(path))
         {
-            return TaskProjectData.Empty(workspaceId, project);
+            return (TaskProjectData.Empty(workspaceId, project), false);
         }
 
-        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+            4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
         await using var lifetime = stream.ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
         var root = document.RootElement;
@@ -233,27 +273,12 @@ public sealed partial class TaskProjectStore : ITaskProjectStore
             throw new InvalidDataException("Task state uses an unsupported schema. The existing file has been preserved.");
         }
 
-        var data = (schema == 2 ? LegacyTaskState.UpgradeTaskState(root).Deserialize(TaskProjectJsonContext.Default.TaskProjectData)
+        var isLegacy = schema == 2;
+        var data = (isLegacy ? LegacyTaskState.UpgradeTaskState(root).Deserialize(TaskProjectJsonContext.Default.TaskProjectData)
                 : root.Deserialize(TaskProjectJsonContext.Default.TaskProjectData))
             ?? throw new InvalidDataException("Task state is empty.");
         TaskProjectData.Validate(data, workspaceId, project);
-        return data;
-    }
-
-    private static async Task<bool> IsLegacyAsync(string path, CancellationToken cancellationToken)
-    {
-        ProjectStoragePaths.RequireOrdinaryFile(path);
-        if (!File.Exists(path))
-        {
-            return false;
-        }
-
-        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        await using var lifetime = stream.ConfigureAwait(false);
-        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        return document.RootElement.ValueKind == JsonValueKind.Object
-            && document.RootElement.TryGetProperty("schemaVersion", out var version)
-            && version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var schema) && schema == 2;
+        return (data, isLegacy);
     }
 
     private static async Task WriteMigrationAsync(string path, TaskProjectData data, CancellationToken cancellationToken)
@@ -263,15 +288,20 @@ public sealed partial class TaskProjectStore : ITaskProjectStore
         if (!File.Exists(backup))
         {
             var backupTemporary = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var backupMoved = false;
             try
             {
                 File.Copy(path, backupTemporary);
                 cancellationToken.ThrowIfCancellationRequested();
                 File.Move(backupTemporary, backup);
+                backupMoved = true;
             }
             finally
             {
-                File.Delete(backupTemporary);
+                if (!backupMoved)
+                {
+                    File.Delete(backupTemporary);
+                }
             }
         }
         else
@@ -285,6 +315,7 @@ public sealed partial class TaskProjectStore : ITaskProjectStore
         }
 
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var moved = false;
         try
         {
             var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
@@ -298,10 +329,14 @@ public sealed partial class TaskProjectStore : ITaskProjectStore
 
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporary, path, true);
+            moved = true;
         }
         finally
         {
-            File.Delete(temporary);
+            if (!moved)
+            {
+                File.Delete(temporary);
+            }
         }
     }
 

@@ -33,14 +33,16 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     {
         context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         var projects = RequireContext(context).Projects;
-        var data = await ReadProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
-        var pending = new List<ChatDecision>();
-        foreach (var project in projects)
-        {
-            var item = project.Identity == context.Project ? data
-                : await ReadProjectAsync(project.Identity, cancellationToken).ConfigureAwait(false);
-            pending.AddRange(item.Proposals.Select(proposal => proposal.Decision).Where(decision => decision.RequiresAttention()));
-        }
+        var projectReads = await Task.WhenAll(projects.Select(async project =>
+            (project.Identity, Data: await ReadProjectAsync(project.Identity, cancellationToken).ConfigureAwait(false))))
+            .ConfigureAwait(false);
+        var data = projectReads.FirstOrDefault(item => item.Identity == context.Project).Data
+            ?? ChatProjectData.Empty(context.WorkspaceId, context.Project);
+        var pending = projectReads
+            .SelectMany(item => item.Data.Proposals)
+            .Select(proposal => proposal.Decision)
+            .Where(decision => decision.RequiresAttention())
+            .ToArray();
 
         RequireContext(context);
         var messages = data.Conversation(context);
@@ -49,7 +51,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             data.Proposals.Where(item => item.Decision.Context == context
                 && (visibleMessageIds.Contains(item.SourceMessageId) || item.Decision.RequiresAttention()))
                 .Select(item => item.Decision).ToArray(),
-            pending.ToArray(), agents.InteractiveBusy);
+            pending, agents.InteractiveBusy);
     }
 
     public async Task<ChatSnapshot> ClearAsync(ChatContext context, CancellationToken cancellationToken)
