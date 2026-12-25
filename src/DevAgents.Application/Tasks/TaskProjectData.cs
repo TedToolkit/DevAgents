@@ -338,11 +338,20 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         foreach (var source in definition.Sources)
         {
             if (source is null || source.Source is null || !issueIds.Add(source.Source.IssueId)
-                || !inventories.TryGetValue(source.Source, out var inventory)
                 || (source.Definition is { } reference && !IssueDefinitionPlanning.ValidReference(reference, source.Source))
                 || source.Coverage is null || (!allowOwnerCriteria && source.Coverage.Count == 0)
                 || source.Coverage.Any(item => item is null)
                 || source.Coverage.Select(item => item.RequirementId).Distinct().Count() != source.Coverage.Count)
+            {
+                throw new InvalidDataException("A persisted Task source association is malformed or repeated.");
+            }
+
+            if (source.Coverage.Count == 0)
+            {
+                continue;
+            }
+
+            if (!inventories.TryGetValue(source.Source, out var inventory))
             {
                 throw new InvalidDataException("A persisted Task source association is malformed or repeated.");
             }

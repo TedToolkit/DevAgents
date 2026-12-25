@@ -671,7 +671,12 @@
     "AutoSaving": "自动保存中…",
     "AskAiInChat": "在 Chat 中获取建议",
     "GeneratingSuggestions": "正在 Chat 中生成建议…",
-    "AppliedSuggestionFormat": "已应用：{0}"
+    "AppliedSuggestionFormat": "已应用：{0}",
+    "AllStatuses": "全部状态",
+    "AddDependency": "添加依赖 Task",
+    "AddRelatedIssue": "添加关联 Issue",
+    "NoDependencies": "暂无前置依赖",
+    "NoRelatedIssues": "暂无关联 Issue"
   },
   "Updates": {
     "AutoCheck": "自动检查更新",

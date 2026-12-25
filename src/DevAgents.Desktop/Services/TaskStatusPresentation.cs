@@ -33,7 +33,7 @@ internal static class TaskStatusPresentation
     internal static bool HasReadinessWarning(TaskOverview overview)
     {
         return !overview.IsSample && !string.IsNullOrEmpty(overview.Blocker)
-            && Resolve(overview) != TaskDisplayStatus.Blocked && overview.Status != PreparedTaskStatus.Cancelled;
+            && Resolve(overview) is TaskDisplayStatus.Backlog or TaskDisplayStatus.Queued or TaskDisplayStatus.Paused;
     }
 
     internal static TaskDisplayStatus Resolve(PreparedTask task)

@@ -671,7 +671,12 @@
     "AutoSaving": "Auto-saving…",
     "AskAiInChat": "Ask AI in Chat",
     "GeneratingSuggestions": "Generating suggestions in Chat…",
-    "AppliedSuggestionFormat": "Applied: {0}"
+    "AppliedSuggestionFormat": "Applied: {0}",
+    "AllStatuses": "All statuses",
+    "AddDependency": "Add dependency",
+    "AddRelatedIssue": "Add related Issue",
+    "NoDependencies": "No dependencies",
+    "NoRelatedIssues": "No related Issues"
   },
   "Updates": {
     "AutoCheck": "Buscar actualizaciones automáticamente",

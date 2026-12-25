@@ -28,6 +28,10 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
 
     private bool _suppressDirtyTracking;
 
+    private bool _linksModified;
+
+    private bool _prerequisitesModified;
+
     public TaskDefinitionEditor(TaskSelectionKey key, TaskDefinition definition, IReadOnlyList<TaskAcceptanceItem> acceptance,
         TaskDeliveryMode inheritedDeliveryMode = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE)
     {
@@ -45,6 +49,8 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         Deliverable = definition.Deliverable;
         DeliveryMode = definition.DeliveryMode;
         Criteria = new(acceptance.Select(item => new TaskCriterionEditor(item.Criterion, item.Sources)));
+        LinkedSources = new(definition.Sources);
+        Prerequisites = new(definition.Prerequisites);
         TitleIssues = IssuesForArea(nameof(definition.Title));
         ObjectiveIssues = IssuesForArea(nameof(definition.Objective));
         ContextIssues = IssuesForArea(nameof(definition.Context));
@@ -260,6 +266,10 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
 
     public ObservableCollection<TaskCriterionEditor> Criteria { get; }
 
+    public ObservableCollection<TaskSource> LinkedSources { get; }
+
+    public ObservableCollection<TaskPrerequisite> Prerequisites { get; }
+
     public bool CanRemoveCriterion
     {
         get
@@ -373,6 +383,8 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         }
 
         _dirty = false;
+        _linksModified = false;
+        _prerequisitesModified = false;
     }
 
     [RelayCommand]
@@ -477,12 +489,75 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         }
     }
 
+    internal bool AddLinkedIssue(ObservedIssue issue)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        if (LinkedSources.Any(item => item.Source.IssueId == issue.Issue.Id))
+        {
+            return false;
+        }
+
+        LinkedSources.Add(new TaskSource(issue.Reference, []));
+        _linksModified = true;
+        MarkDirty();
+        return true;
+    }
+
+    internal bool RemoveLinkedIssue(long issueId)
+    {
+        var existing = LinkedSources.FirstOrDefault(item => item.Source.IssueId == issueId);
+        if (existing is null)
+        {
+            return false;
+        }
+
+        LinkedSources.Remove(existing);
+        _linksModified = true;
+        MarkDirty();
+        return true;
+    }
+
+    internal bool AddPrerequisite(PreparedTask targetTask)
+    {
+        ArgumentNullException.ThrowIfNull(targetTask);
+        if (targetTask.Id == Key.TaskId || Prerequisites.Any(item => item.TaskId == targetTask.Id))
+        {
+            return false;
+        }
+
+        var outcome = string.IsNullOrWhiteSpace(targetTask.Current.Deliverable)
+            ? targetTask.Current.Title
+            : targetTask.Current.Deliverable;
+        Prerequisites.Add(new TaskPrerequisite(targetTask.Id, null, outcome, targetTask.Current.TargetBranch));
+        _prerequisitesModified = true;
+        MarkDirty();
+        return true;
+    }
+
+    internal bool RemovePrerequisite(TaskPrerequisite prerequisite)
+    {
+        ArgumentNullException.ThrowIfNull(prerequisite);
+        var existing = Prerequisites.FirstOrDefault(item =>
+            item.TaskId == prerequisite.TaskId && string.Equals(item.ExternalIssue, prerequisite.ExternalIssue, StringComparison.Ordinal));
+        if (existing is null)
+        {
+            return false;
+        }
+
+        Prerequisites.Remove(existing);
+        _prerequisitesModified = true;
+        MarkDirty();
+        return true;
+    }
+
     internal TaskDefinitionEdit CreateEdit(bool clearConfirmationItems = false)
     {
         return new((Title ?? "").Trim(), (Objective ?? "").Trim(), (Context ?? "").Trim(), Points(Scope), Points(Constraints),
             Criteria.Select(item => item.CreateCriterion()).ToArray(), (Deliverable ?? "").Trim(), DeliveryMode,
             clearConfirmationItems, IsManual ? (TargetBranch ?? "").Trim() : null, null,
-            clearConfirmationItems ? null : _confirmationItems.ToArray(), !clearConfirmationItems);
+            clearConfirmationItems ? null : _confirmationItems.ToArray(), !clearConfirmationItems,
+            _linksModified ? LinkedSources.Select(item => item.Source).ToArray() : null, _linksModified,
+            _prerequisitesModified ? Prerequisites.ToArray() : null, _prerequisitesModified);
     }
 
     private static string[] Points(IEnumerable<TaskBulletEditor> items)

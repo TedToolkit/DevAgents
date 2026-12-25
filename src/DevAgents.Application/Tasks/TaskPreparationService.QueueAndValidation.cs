@@ -311,18 +311,26 @@ public sealed partial class TaskPreparationService
             throw new InvalidOperationException("The selected Project changed. Reopen the Project before creating a Task.");
         }
 
+        var projectObservation = workspace.State.Projects.Single(item => item.Registration.Identity == project);
         var targetBranch = string.IsNullOrWhiteSpace(request.TargetBranch)
-            ? workspace.State.Projects.Single(item => item.Registration.Identity == project).Registration.LastKnownDefaultBranch
+            ? projectObservation.Registration.LastKnownDefaultBranch
             : request.TargetBranch.Trim();
-        var context = request.LinkedIssues is { Count: > 0, } linked
-            ? await workspace.CaptureTaskContextAsync(project, linked, cancellationToken, targetBranch).ConfigureAwait(false)
-            : await workspace.CaptureManualTaskContextAsync(project, targetBranch, cancellationToken).ConfigureAwait(false);
-        if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
+        var planningRevision = "manual-draft";
+        TaskWorkspaceContext? context = null;
+        if (request.LinkedIssues is { Count: > 0, } linked)
         {
-            throw new InvalidOperationException("The selected Workspace changed.");
+            context = await workspace.CaptureTaskContextAsync(project, linked, cancellationToken, targetBranch).ConfigureAwait(false);
+            if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
+            {
+                throw new InvalidOperationException("The selected Workspace changed.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(context.Target.Revision))
+            {
+                planningRevision = context.Target.Revision;
+            }
         }
 
-        var planningRevision = string.IsNullOrWhiteSpace(context.Target.Revision) ? "manual-draft" : context.Target.Revision;
         var draft = new TaskDefinition(
             1,
             string.IsNullOrWhiteSpace(request.Kind) ? "Development" : request.Kind.Trim(),
@@ -353,11 +361,20 @@ public sealed partial class TaskPreparationService
         var scope = new ChatContext(location.ProjectStateId, project);
         var contextDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes($"{project.RepositoryId}|{targetBranch}|{planningRevision}")));
-        await workspace.CommitTaskContextAsync(context,
-            new Dictionary<string, string>(StringComparer.Ordinal) { [targetBranch] = planningRevision, },
-            cancellation => claim.AdmitAsync(VerifiedTaskAdmission.CreateManualTask(
-                claim.Data, draft, scope, contextDigest, time.GetUtcNow()), cancellation),
-            cancellationToken, null).ConfigureAwait(false);
+        if (context is not null)
+        {
+            await workspace.CommitTaskContextAsync(context,
+                new Dictionary<string, string>(StringComparer.Ordinal) { [targetBranch] = planningRevision, },
+                cancellation => claim.AdmitAsync(VerifiedTaskAdmission.CreateManualTask(
+                    claim.Data, draft, scope, contextDigest, time.GetUtcNow()), cancellation),
+                cancellationToken, null).ConfigureAwait(false);
+        }
+        else
+        {
+            await claim.AdmitAsync(VerifiedTaskAdmission.CreateManualTask(
+                claim.Data, draft, scope, contextDigest, time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
+        }
+
         return claim.Data.Tasks[^1];
     }
 

@@ -173,14 +173,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         var page = _activeProjectPage;
-        var authority = page?.AuthorityVersion;
         var aggregate = IsAggregateScope;
         var scope = CurrentSettingsScope();
         TaskBusy = true;
         try
         {
-            await _taskService.ControlInWorkspaceAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId, action,
-                    cancellationToken).ConfigureAwait(true);
+            await Task.Run(() => _taskService.ControlInWorkspaceAsync(
+                key.Root, key.ProjectStateId, key.Project, key.TaskId, action, cancellationToken), cancellationToken)
+                .ConfigureAwait(true);
 
             if (CurrentSettingsScope() == scope)
             {
@@ -201,11 +201,31 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 if (aggregate)
                 {
+                    if (action == TaskControlAction.Cancel)
+                    {
+                        var now = DateTimeOffset.UtcNow;
+                        AggregateTasks = AggregateTasks.Select(item => item.Selection == key
+                            ? item with
+                            {
+                                Task = item.Task with
+                                {
+                                    ControlHistory =
+                                    [
+                                        .. item.Task.ControlHistory ?? [],
+                                        new(action, now, item.Task.Current.Revision),
+                                    ],
+                                },
+                            }
+                            : item).ToArray();
+                        RefreshAggregateTaskFilter();
+                        RefreshTaskStatusSummary();
+                    }
+
                     RequestCatalogRefresh();
                 }
-                else
+                else if (ReferenceEquals(_activeProjectPage, page))
                 {
-                    await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+                    await LoadTaskDataAsync().ConfigureAwait(true);
                 }
             }
             finally

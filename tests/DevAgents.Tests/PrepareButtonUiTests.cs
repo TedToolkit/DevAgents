@@ -182,6 +182,8 @@ internal sealed class PrepareButtonUiTests
                 await Assert.That(detail.FindControl<Button>("SaveTaskDefinitionButton")).IsNull();
                 await Assert.That(detail.FindControl<Button>("ValidateTaskButton")).IsNull();
                 await Assert.That(detail.FindControl<Button>("TaskTargetBranchLink")).IsNull();
+                await Assert.That(detail.FindControl<Button>("AddDependencyButton")).IsNotNull();
+                await Assert.That(detail.FindControl<Button>("AddRelatedIssueButton")).IsNotNull();
                 await Assert.That(badge.HasIssues).IsTrue();
                 await Assert.That(mdField.IsEditing).IsFalse();
                 await Assert.That(tabIcon.Bounds.Width).IsGreaterThanOrEqualTo(14);

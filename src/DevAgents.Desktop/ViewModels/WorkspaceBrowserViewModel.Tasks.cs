@@ -358,6 +358,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         _projectDownstreamCounts = CountDownstreamTasks(value.Select(item => (SelectionKey(item), item.Task)));
         OnPropertyChanged(nameof(TaskDownstreamCounts));
+        NotifyRelatedWorkChanged();
         RefreshTaskStatusSummary();
     }
 
@@ -408,8 +409,22 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskStatusFilterText))]
+    [NotifyPropertyChangedFor(nameof(ShowHideCancelledChip))]
     [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
     public partial TaskDisplayStatus? TaskStatusFilter { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowHideCancelledChip))]
+    [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
+    public partial bool HideCancelledTasks { get; set; } = true;
+
+    public bool ShowHideCancelledChip
+    {
+        get
+        {
+            return TaskStatusFilter is null && HideCancelledTasks;
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
@@ -448,7 +463,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return !string.IsNullOrWhiteSpace(TaskSearch) || TaskStatusFilter is not null
-                || TaskBranchFilter is not null || TaskProjectFilter is not null;
+                || TaskBranchFilter is not null || TaskProjectFilter is not null || !HideCancelledTasks;
         }
     }
 
@@ -613,6 +628,32 @@ internal sealed partial class WorkspaceBrowserViewModel
         TaskStatusFilter = status == TaskStatusFilter ? null : status;
     }
 
+    [RelayCommand]
+    private void ToggleHideCancelledTasks()
+    {
+        HideCancelledTasks = !HideCancelledTasks;
+    }
+
+    [RelayCommand]
+    private void ShowAllTaskStatuses()
+    {
+        TaskStatusFilter = null;
+        HideCancelledTasks = false;
+    }
+
+    [RelayCommand]
+    private void ShowActiveTaskStatuses()
+    {
+        TaskStatusFilter = null;
+        HideCancelledTasks = true;
+    }
+
+    partial void OnHideCancelledTasksChanged(bool value)
+    {
+        RefreshProjectTaskRows();
+        RefreshAggregateTaskFilter();
+    }
+
     partial void OnTaskStatusFilterChanged(TaskDisplayStatus? value)
     {
         RefreshProjectTaskRows();
@@ -635,6 +676,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             TaskStatusFilter = null;
             TaskBranchFilter = null;
             TaskProjectFilter = null;
+            HideCancelledTasks = true;
         }
         finally
         {
@@ -727,7 +769,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private bool MatchesTaskStatusFilter(TaskDisplayStatus status)
     {
-        return TaskStatusFilter is { } selected ? status == selected : status != TaskDisplayStatus.Cancelled;
+        return TaskStatusFilter is { } selected
+            ? status == selected
+            : !HideCancelledTasks || status != TaskDisplayStatus.Cancelled;
     }
 
     private bool MatchesTaskFilters(PreparedTask task, TaskDisplayStatus status, string projectPath)

@@ -212,6 +212,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             newValue.Changed += OnDefinitionContentChanged;
         }
 
+        NotifyRelatedWorkChanged();
         RefreshTaskControlAvailability();
     }
 
@@ -224,6 +225,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         OnPropertyChanged(nameof(IsEditingTaskDefinition));
+        NotifyRelatedWorkChanged();
         RefreshTaskControlAvailability();
     }
 
@@ -420,7 +422,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         TaskBusy = true;
         try
         {
-            var created = await _taskService.CreateManualTaskAsync(
+            var created = await Task.Run(() => _taskService.CreateManualTaskAsync(
                 root,
                 project.Registration.ProjectStateId,
                 project.Registration.Identity,
@@ -434,7 +436,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                     [],
                     project.Registration.LastKnownDefaultBranch,
                     ""),
-                cancellationToken).ConfigureAwait(true);
+                cancellationToken), cancellationToken).ConfigureAwait(true);
             await LoadTaskDataAsync().ConfigureAwait(true);
             if (IsCurrentProjectPage(page, authority, root, project.Registration)
                 && ProjectTasks.FirstOrDefault(item => item.Task.Id == created.Id) is { } createdRow)
@@ -658,7 +660,10 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return ViewedTaskDefinition?.Prerequisites.Select(item => new TaskDetailDependencyItem(item,
+            var prerequisites = !IsViewingHistoricalDefinition && DefinitionEditor is { } editor
+                ? editor.Prerequisites
+                : ViewedTaskDefinition?.Prerequisites;
+            return prerequisites?.Select(item => new TaskDetailDependencyItem(item,
                 ProjectTasks.FirstOrDefault(task => task.Task.Id == item.TaskId)?.Task)).ToArray()
                 ?? Array.Empty<TaskDetailDependencyItem>();
         }
@@ -668,7 +673,62 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return ViewedTaskDefinition?.Prerequisites.Count > 0;
+            return TaskDetailDependencies.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<TaskOverview> AvailablePrerequisiteTasks
+    {
+        get
+        {
+            if (SelectedTask is not { Task.Id: var currentId, })
+            {
+                return [];
+            }
+
+            var existingIds = (DefinitionEditor?.Prerequisites ?? ViewedTaskDefinition?.Prerequisites ?? [])
+                .Select(item => item.TaskId)
+                .OfType<int>()
+                .ToHashSet();
+            return ProjectTasks
+                .Where(item => !item.IsSample && item.Task.Id != currentId
+                    && item.Status != PreparedTaskStatus.Cancelled
+                    && !existingIds.Contains(item.Task.Id))
+                .ToArray();
+        }
+    }
+
+    public bool HasAvailablePrerequisiteTasks
+    {
+        get
+        {
+            return AvailablePrerequisiteTasks.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<ObservedIssue> AvailableLinkableIssues
+    {
+        get
+        {
+            if (SelectedProject is not { Issues.Issues: { } issues, })
+            {
+                return [];
+            }
+
+            var linkedIds = (DefinitionEditor?.LinkedSources ?? ViewedTaskDefinition?.Sources ?? [])
+                .Select(item => item.Source.IssueId)
+                .ToHashSet();
+            return issues
+                .Where(item => item.Issue.IsOpen && !linkedIds.Contains(item.Issue.Id))
+                .ToArray();
+        }
+    }
+
+    public bool HasAvailableLinkableIssues
+    {
+        get
+        {
+            return AvailableLinkableIssues.Count > 0;
         }
     }
 
@@ -738,11 +798,111 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return ViewedTaskDefinition is { } definition ? definition.Sources.Select(source => new TaskDetailSourceItem(source,
-                _issueSnapshots.GetValueOrDefault(source.Source), _requirementInventories.GetValueOrDefault(source.Source), definition,
-                ManagedIssues.FirstOrDefault(issue => issue.Source.Issue.Id == source.Source.IssueId)))
-                .ToArray() : [];
+            if (ViewedTaskDefinition is not { } definition)
+            {
+                return [];
+            }
+
+            var sources = !IsViewingHistoricalDefinition && DefinitionEditor is { } editor
+                ? editor.LinkedSources
+                : definition.Sources;
+            return sources.Select(source =>
+            {
+                var snapshot = _issueSnapshots.GetValueOrDefault(source.Source)
+                    ?? SelectedProject?.Issues.Issues.FirstOrDefault(item => item.Issue.Id == source.Source.IssueId);
+                return new TaskDetailSourceItem(source, snapshot, _requirementInventories.GetValueOrDefault(source.Source),
+                    definition, ManagedIssues.FirstOrDefault(issue => issue.Source.Issue.Id == source.Source.IssueId));
+            }).ToArray();
         }
+    }
+
+    public bool HasTaskDetailSources
+    {
+        get
+        {
+            return TaskDetailSources.Count > 0;
+        }
+    }
+
+    private void NotifyRelatedWorkChanged()
+    {
+        OnPropertyChanged(nameof(TaskDetailDependencies));
+        OnPropertyChanged(nameof(HasTaskDetailDependencies));
+        OnPropertyChanged(nameof(TaskDetailSources));
+        OnPropertyChanged(nameof(HasTaskDetailSources));
+        OnPropertyChanged(nameof(AvailablePrerequisiteTasks));
+        OnPropertyChanged(nameof(HasAvailablePrerequisiteTasks));
+        OnPropertyChanged(nameof(AvailableLinkableIssues));
+        OnPropertyChanged(nameof(HasAvailableLinkableIssues));
+    }
+
+    [RelayCommand]
+    private void AddTaskPrerequisite(TaskOverview? target)
+    {
+        if (target is null || DefinitionEditor is not { } editor || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        if (!editor.AddPrerequisite(target.Task))
+        {
+            return;
+        }
+
+        NotifyRelatedWorkChanged();
+        FlushTaskDefinitionAutoSaveImmediate();
+    }
+
+    [RelayCommand]
+    private void RemoveTaskPrerequisite(TaskDetailDependencyItem? item)
+    {
+        if (item is null || DefinitionEditor is not { } editor || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        if (!editor.RemovePrerequisite(item.Prerequisite))
+        {
+            return;
+        }
+
+        NotifyRelatedWorkChanged();
+        FlushTaskDefinitionAutoSaveImmediate();
+    }
+
+    [RelayCommand]
+    private void AddTaskRelatedIssue(ObservedIssue? issue)
+    {
+        if (issue is null || DefinitionEditor is not { } editor || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        _issueSnapshots.TryAdd(issue.Reference, issue);
+        if (!editor.AddLinkedIssue(issue))
+        {
+            return;
+        }
+
+        NotifyRelatedWorkChanged();
+        FlushTaskDefinitionAutoSaveImmediate();
+    }
+
+    [RelayCommand]
+    private void RemoveTaskRelatedIssue(TaskDetailSourceItem? source)
+    {
+        if (source is null || DefinitionEditor is not { } editor || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        if (!editor.RemoveLinkedIssue(source.Source.Source.IssueId))
+        {
+            return;
+        }
+
+        NotifyRelatedWorkChanged();
+        FlushTaskDefinitionAutoSaveImmediate();
     }
 
     partial void OnSelectedTaskChanged(TaskOverview? oldValue, TaskOverview? newValue)
@@ -776,6 +936,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             ShowTaskDetail(newValue);
         }
 
+        NotifyRelatedWorkChanged();
         RefreshTaskControlAvailability();
     }
 

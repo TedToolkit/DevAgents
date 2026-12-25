@@ -53,4 +53,10 @@ internal sealed partial class TaskDetailView : UserControl
 
         model.FlushTaskDefinitionAutoSaveImmediate();
     }
+
+    private void RelatedWorkPickerClicked(object? sender, RoutedEventArgs args)
+    {
+        AddDependencyButton.Flyout?.Hide();
+        AddRelatedIssueButton.Flyout?.Hide();
+    }
 }

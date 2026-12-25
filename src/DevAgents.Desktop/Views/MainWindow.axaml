@@ -480,12 +480,11 @@
                                         <DataTemplate x:DataType="models:TaskStatusChoice">
                                             <Button Classes="statusSummaryItem"
                                                     Click="TaskStatusSummaryItemClicked" CommandParameter="{Binding Status}">
-                                                <Grid ColumnDefinitions="20,*,Auto,Auto" ColumnSpacing="8">
-                                                    <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="16" Height="16" />
+                                                <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                                                    <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="16" Height="16" VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="2" Text="{Binding Count}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                    <icons:MaterialIcon Grid.Column="3" Classes="statusSummaryChevron" Kind="ChevronRight" Width="14" Height="14"
-                                                                        Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Count}" FontWeight="SemiBold"
+                                                               HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" />
                                                 </Grid>
                                             </Button>
                                         </DataTemplate>

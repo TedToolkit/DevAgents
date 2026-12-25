@@ -687,6 +687,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         TaskDefinitionEdit edit,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(edit);
         var location = ProjectLocation(workspace.State, project);
         if (location.ProjectStateId != projectStateId || !WorkspacePaths.SamePath(root, workspace.State.Root))
         {
@@ -698,6 +700,27 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         await using var lifetime = claim.ConfigureAwait(false);
         var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
             ?? throw new InvalidOperationException("The selected Task no longer exists.");
+        if (edit.UpdatePrerequisites && edit.Prerequisites is { Count: > 0, } rawPrerequisites)
+        {
+            var resolved = new TaskPrerequisite[rawPrerequisites.Count];
+            for (var i = 0; i < rawPrerequisites.Count; i++)
+            {
+                var prerequisite = rawPrerequisites[i];
+                if (prerequisite.TaskId is { } depId)
+                {
+                    var depTask = claim.Data.Tasks.FirstOrDefault(item => item.Id == depId)
+                        ?? throw new InvalidOperationException($"Prerequisite Task &{depId} no longer exists.");
+                    resolved[i] = prerequisite with { TargetBranch = depTask.Current.TargetBranch, };
+                }
+                else
+                {
+                    resolved[i] = prerequisite;
+                }
+            }
+
+            edit = edit with { Prerequisites = resolved, };
+        }
+
         var coalesce = VerifiedTaskAdmission.CanCoalesceHumanDraft(claim.Data, task);
         var definition = TaskDefinitionEditing.Apply(task, expectedRevision, edit, preserveRevision: coalesce);
         if (!TaskDefinitionEditing.HasChanges(task.Current, definition))
@@ -705,18 +728,25 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             return;
         }
 
-        var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
-        if (!task.Current.IsManual)
+        var scope = new ChatContext(location.ProjectStateId, project, TaskId: id);
+        if (task.Current.IsManual)
         {
-            RequireCurrentTarget(task, branch);
+            var localDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(
+                    $"{project.RepositoryId}|{definition.TargetBranch}|{definition.PlanningRevision}")));
+            await claim.AdmitAsync(VerifiedTaskAdmission.CreateHumanRevision(claim.Data, task, definition, scope,
+                localDigest, time.GetUtcNow(), inPlaceDraft: coalesce), cancellationToken).ConfigureAwait(false);
+            return;
         }
+
+        var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
+        RequireCurrentTarget(task, branch);
 
         var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, claim.Data, true, cancellationToken)
             .ConfigureAwait(false);
         var definitionLease = managedIssues is null || definitions is null ? Stream.Null
             : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken).ConfigureAwait(false);
         await using var definitionLifetime = definitionLease.ConfigureAwait(false);
-        var scope = new ChatContext(location.ProjectStateId, project, TaskId: id);
         await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
             cancellation => claim.AdmitAsync(VerifiedTaskAdmission.CreateHumanRevision(claim.Data, task, definition, scope,
                 TaskRevisionProof.ContextDigest(context, task, branch), time.GetUtcNow(), inPlaceDraft: coalesce), cancellation),
@@ -771,6 +801,38 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             && ProjectLocation(workspace.State, project).ProjectStateId == projectStateId)
         {
             await ControlAsync(project, id, action, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (action is TaskControlAction.Pause or TaskControlAction.Cancel)
+        {
+            var preview = await workspace.ReadCatalogPreviewAsync(root, cancellationToken).ConfigureAwait(false);
+            var registration = preview.Projects
+                .Select(item => item.Project.Registration)
+                .FirstOrDefault(item => item.Identity == project && item.ProjectStateId == projectStateId)
+                ?? throw new InvalidOperationException("The selected Project changed. Refresh before controlling Tasks.");
+            var checkout = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+            var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken)
+                .ConfigureAwait(false);
+            await using var lifetime = claim.ConfigureAwait(false);
+            var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
+                ?? throw new InvalidOperationException("The Task is no longer available.");
+            if (task.LastControlAction == action)
+            {
+                return;
+            }
+
+            if (task.LastControlAction == TaskControlAction.Cancel
+                || (action == TaskControlAction.Pause && (task.QueueOrder is null || task.Current.Prerequisites.Count > 0)))
+            {
+                throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
+            }
+
+            var updated = AddControlEvent(task, action);
+            await claim.CommitAsync(claim.Data with
+            {
+                Tasks = claim.Data.Tasks.Select(item => item.Id == id ? updated : item).ToArray(),
+            }, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -1100,6 +1162,19 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 throw new InvalidOperationException(snapshotError);
             }
 
+            if (task.Current.IsManual && task.Current.Sources.Count == 0
+                && task.Current.PlanningRevision == "manual-draft")
+            {
+                if (task.QueueOrder is null)
+                {
+                    return new(task, PreparedTaskStatus.Backlog, null, true, CanCancel: true);
+                }
+
+                return task.LastControlAction == TaskControlAction.Pause
+                    ? new(task, PreparedTaskStatus.Paused, null, true, CanCancel: true)
+                    : new(task, PreparedTaskStatus.Ready, null, false, true, true);
+            }
+
             TaskWorkspaceContext context;
             TaskBranchContext target;
             IReadOnlyDictionary<long, NativeIssueDiscussion>? discussions = null;
@@ -1211,7 +1286,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
     private static void RequireCurrentTarget(PreparedTask task, TaskBranchContext target)
     {
-        if (target.Revision == task.Current.PlanningRevision)
+        if ((task.Current.IsManual && task.Current.PlanningRevision == "manual-draft")
+            || target.Revision == task.Current.PlanningRevision)
         {
             return;
         }

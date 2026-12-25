@@ -12,6 +12,7 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Infrastructure.Tasks;
 using DevAgents.Infrastructure.Workspaces;
@@ -360,12 +361,8 @@ internal sealed class ManualTaskAndValidationTests
             try
             {
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
-                if (model.Browser.SelectedProject is null)
-                {
-                    model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
-                }
-
-                await model.Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+                model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+                await WaitForProjectTasksAsync(model.Browser, 1).ConfigureAwait(true);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 var initialRow = model.Browser.ProjectTasks.Single();
                 model.Browser.OpenTaskDetail(initialRow);
@@ -451,6 +448,149 @@ internal sealed class ManualTaskAndValidationTests
         using var process = Process.Start(startInfo)!;
         await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task ReadinessWarningHidesDuplicateIconOnNeedsConfirmationAndAllowsEditingRelatedWorkAndCancelledFilterAsync()
+    {
+        var baseTask = new PreparedTask(1,
+            [new(1, "Development", "Task 1", "Obj", "Ctx", ["src/A.cs",], [],
+                [new("AC-1", "Out", "Proof", TaskCriterionKind.Outcome),], "main", "rev1", [], [], "Deliv", IsManual: true),],
+            null);
+        await Assert.That(TaskStatusPresentation.HasReadinessWarning(
+            new(baseTask, PreparedTaskStatus.NeedsConfirmation, "Waiting confirmation"))).IsFalse();
+        await Assert.That(TaskStatusPresentation.HasReadinessWarning(
+            new(baseTask with
+            {
+                Revisions = [baseTask.Current with { Prerequisites = [new(2, null, "Req", "main"),], },],
+            }, PreparedTaskStatus.Blocked, "Blocked"))).IsFalse();
+        await Assert.That(TaskStatusPresentation.HasReadinessWarning(
+            new(baseTask, PreparedTaskStatus.Backlog, "Sync stale"))).IsTrue();
+
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var issue = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+
+        var dep = await service.CreateManualTaskAsync(fixture.Root, stateId, project,
+            new TaskCreateRequest("Prereq task", "Development", "Obj", "Ctx", ["src/P.cs",], [],
+                [new("AC-1", "Out", "Proof", TaskCriterionKind.Outcome),], "main", "Deliv 1"),
+            CancellationToken.None).ConfigureAwait(false);
+        var target = await service.CreateManualTaskAsync(fixture.Root, stateId, project,
+            new TaskCreateRequest("Main task", "Development", "Obj", "Ctx", ["src/M.cs",], [],
+                [new("AC-1", "Out", "Proof", TaskCriterionKind.Outcome),], "main", "Deliv 2"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await service.EditDefinitionAsync(fixture.Root, stateId, project, target.Id, target.Current.Revision,
+            new TaskDefinitionEdit(
+                target.Current.Title,
+                target.Current.Objective,
+                target.Current.Context,
+                target.Current.Scope,
+                target.Current.Constraints,
+                target.Current.AcceptanceCriteria,
+                target.Current.Deliverable,
+                TargetBranch: "main",
+                LinkedIssues: [issue.Reference,],
+                UpdateLinkedIssues: true,
+                Prerequisites: [new(dep.Id, null, dep.Current.Deliverable, dep.Current.TargetBranch),],
+                UpdatePrerequisites: true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var updatedTarget = view.Tasks.Single(t => t.Task.Id == target.Id).Task;
+        await Assert.That(updatedTarget.Current.Sources.Single().Source).IsEqualTo(issue.Reference);
+        await Assert.That(updatedTarget.Current.Prerequisites.Single().TaskId).IsEqualTo(dep.Id);
+
+        // Removing linked issue and prerequisite works cleanly.
+        await service.EditDefinitionAsync(fixture.Root, stateId, project, target.Id, updatedTarget.Current.Revision,
+            new TaskDefinitionEdit(
+                updatedTarget.Current.Title,
+                updatedTarget.Current.Objective,
+                updatedTarget.Current.Context,
+                updatedTarget.Current.Scope,
+                updatedTarget.Current.Constraints,
+                updatedTarget.Current.AcceptanceCriteria,
+                updatedTarget.Current.Deliverable,
+                TargetBranch: "main",
+                LinkedIssues: [],
+                UpdateLinkedIssues: true,
+                Prerequisites: [],
+                UpdatePrerequisites: true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var afterRemove = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false))
+            .Tasks.Single(t => t.Task.Id == target.Id).Task;
+        await Assert.That(afterRemove.Current.Sources).IsEmpty();
+        await Assert.That(afterRemove.Current.Prerequisites).IsEmpty();
+
+        // Cancelled filter chip defaults to active and can be toggled to reveal cancelled tasks.
+        await service.ControlAsync(project, dep.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, service);
+            var window = new DevAgents.Desktop.Views.MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+                await WaitForProjectTasksAsync(model.Browser, 2).ConfigureAwait(true);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.HideCancelledTasks).IsTrue();
+                await Assert.That(model.Browser.ShowHideCancelledChip).IsTrue();
+                await Assert.That(model.Browser.VisibleProjectTasks.Count).IsEqualTo(1);
+
+                model.Browser.ToggleHideCancelledTasksCommand.Execute(null);
+                await Assert.That(model.Browser.HideCancelledTasks).IsFalse();
+                await Assert.That(model.Browser.ShowHideCancelledChip).IsFalse();
+                await Assert.That(model.Browser.VisibleProjectTasks.Count).IsEqualTo(2);
+            }
+            finally
+            {
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static async Task WaitForProjectTasksAsync(WorkspaceBrowserViewModel browser, int expectedCount)
+    {
+        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName != nameof(WorkspaceBrowserViewModel.ProjectTasks)
+                || browser.ProjectTasks.Count < expectedCount)
+            {
+                return;
+            }
+
+            loaded.TrySetResult();
+        }
+
+        browser.PropertyChanged += OnChanged;
+        try
+        {
+            await browser.RefreshTaskDataAsync().ConfigureAwait(true);
+            if (browser.ProjectTasks.Count < expectedCount)
+            {
+                await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            browser.PropertyChanged -= OnChanged;
+        }
     }
 
     private sealed class StubPassenger : IEngineeringToolLocator

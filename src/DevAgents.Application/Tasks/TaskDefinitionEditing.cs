@@ -43,6 +43,9 @@ internal static class TaskDefinitionEditing
         var kind = current.IsManual && !string.IsNullOrWhiteSpace(edit.Kind)
             ? edit.Kind.Trim()
             : current.Kind;
+        var prunedSources = PruneSources(current.Sources, criterionIds);
+        var sources = ResolveSources(prunedSources, edit);
+        var prerequisites = ResolvePrerequisites(current.Prerequisites, edit);
         var candidateWithoutConfirmations = current with
         {
             Revision = preserveRevision ? current.Revision : current.Revision + 1,
@@ -54,7 +57,8 @@ internal static class TaskDefinitionEditing
             Constraints = edit.Constraints.ToArray(),
             AcceptanceCriteria = criteria.ToArray(),
             TargetBranch = targetBranch,
-            Sources = PruneSources(current.Sources, criterionIds),
+            Sources = sources,
+            Prerequisites = prerequisites,
             Deliverable = edit.Deliverable,
             DeliveryMode = edit.DeliveryMode,
             ConfirmationItems = null,
@@ -137,7 +141,8 @@ internal static class TaskDefinitionEditing
             Constraints = definition.Constraints,
             AcceptanceCriteria = definition.AcceptanceCriteria,
             TargetBranch = previous.IsManual ? definition.TargetBranch : previous.TargetBranch,
-            Sources = PruneSources(previous.Sources, criterionIds),
+            Sources = definition.Sources,
+            Prerequisites = definition.Prerequisites,
             Deliverable = definition.Deliverable,
             DeliveryMode = definition.DeliveryMode,
             ConfirmationItems = definition.ConfirmationItems,
@@ -149,6 +154,56 @@ internal static class TaskDefinitionEditing
         }
 
         throw new InvalidDataException("An owner edit must retain its planning target, dependencies and source linkage.");
+    }
+
+    private static TaskSource[] ResolveSources(TaskSource[] existing, TaskDefinitionEdit edit)
+    {
+        if (!edit.UpdateLinkedIssues)
+        {
+            return existing;
+        }
+
+        var existingByIssue = existing.ToDictionary(item => item.Source.IssueId);
+        var result = new List<TaskSource>();
+        var seen = new HashSet<long>();
+        foreach (var selection in edit.LinkedIssues ?? [])
+        {
+            if (selection is null || !seen.Add(selection.IssueId))
+            {
+                continue;
+            }
+
+            result.Add(existingByIssue.TryGetValue(selection.IssueId, out var prior)
+                ? prior
+                : new TaskSource(selection, []));
+        }
+
+        return result.ToArray();
+    }
+
+    private static TaskPrerequisite[] ResolvePrerequisites(
+        IReadOnlyList<TaskPrerequisite> existing,
+        TaskDefinitionEdit edit)
+    {
+        if (!edit.UpdatePrerequisites)
+        {
+            return existing.ToArray();
+        }
+
+        var result = new List<TaskPrerequisite>();
+        var seen = new HashSet<(int?, string?)>();
+        foreach (var item in edit.Prerequisites ?? [])
+        {
+            if (item is null || string.IsNullOrWhiteSpace(item.RequiredOutcome)
+                || !seen.Add((item.TaskId, item.ExternalIssue)))
+            {
+                continue;
+            }
+
+            result.Add(item);
+        }
+
+        return result.ToArray();
     }
 
     private static TaskSource[] PruneSources(IReadOnlyList<TaskSource> sources, IReadOnlySet<string> criterionIds)

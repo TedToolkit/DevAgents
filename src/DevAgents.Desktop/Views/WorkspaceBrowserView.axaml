@@ -503,6 +503,16 @@
                                             <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
                                         </StackPanel>
                                     </Button>
+                                    <Button x:Name="HideCancelledTasksChip" Classes="queryChip" Margin="0,0,5,0"
+                                            Command="{Binding ToggleHideCancelledTasksCommand}"
+                                            ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
+                                            IsVisible="{Binding ShowHideCancelledChip}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.Status}" Foreground="{DynamicResource LinkBrush}" FontSize="12" />
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.AllActive}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button Classes="queryChip" Margin="0,0,5,0" Command="{Binding FilterTaskBranchCommand}"
                                             ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
                                             CommandParameter="{Binding TaskBranchFilter}" IsVisible="{Binding TaskBranchFilter, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
@@ -534,6 +544,13 @@
                                         </StackPanel>
                                         <Button.Flyout>
                                             <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.AllActive}" Command="{Binding ShowActiveTaskStatusesCommand}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="FilterOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.AllStatuses}" Command="{Binding ShowAllTaskStatusesCommand}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="ViewListOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <Separator />
                                                 <MenuItem Header="{DynamicResource Loc.Tasks.WaitingForHuman}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.NeedsInput}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="AccountAlertOutline" Width="16" Height="16" /></MenuItem.Icon>
                                                 </MenuItem>
