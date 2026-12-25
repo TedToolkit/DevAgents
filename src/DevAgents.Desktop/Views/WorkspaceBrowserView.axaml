@@ -478,10 +478,11 @@
                                            IsVisible="{Binding PreparationMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>
                             <TextBlock Grid.Column="1" Text="{Binding PreparationSelectionText}" Classes="muted" VerticalAlignment="Center" />
-                            <ComboBox Grid.Column="2" x:Name="PrepareGranularitySelector" ItemsSource="{Binding PreparationGranularityOptions}"
+                            <ComboBox Grid.Column="2" x:Name="PrepareGranularitySelector" Classes="actionBar"
+                                      ItemsSource="{Binding PreparationGranularityOptions}"
                                       SelectedIndex="{Binding PreparationGranularityIndex, Mode=TwoWay}"
                                       ToolTip.Tip="{DynamicResource Loc.Tasks.GranularityTooltip}"
-                                      VerticalAlignment="Bottom" Height="32" MinHeight="32" Padding="10,0" MinWidth="128" />
+                                      VerticalAlignment="Bottom" Height="32" MinHeight="32" MinWidth="128" />
                             <controls:ChoiceSplitButton Grid.Column="3" x:Name="PrepareMenuButton" Classes="primary" IsEnabled="{Binding CanPrepareIssues}"
                                                         Choices="{Binding PreparationChoices}" SelectedValue="{Binding QueuePreparedTasks, Mode=TwoWay}"
                                                         Command="{Binding PrepareCurrentActionCommand}"
