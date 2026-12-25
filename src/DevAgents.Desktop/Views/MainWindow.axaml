@@ -382,7 +382,7 @@
         </Grid>
         <Border Grid.Row="1" Background="{DynamicResource SurfaceFooterBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                 BorderThickness="0,1,0,0" Padding="12,2">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
                 <Button x:Name="TaskStatusSummaryButton" Classes="breadcrumb usageIndicator" IsVisible="{Binding Browser.IsOpen}"
                         AutomationProperties.Name="{DynamicResource Loc.Nav.Tasks}" ToolTip.Tip="{DynamicResource Loc.Nav.Tasks}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
@@ -419,7 +419,200 @@
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
-                <Button x:Name="UpdateStatusButton" Grid.Column="1" HorizontalAlignment="Right"
+                <Button x:Name="AgentActivityButton" Grid.Column="1" HorizontalAlignment="Left"
+                        Classes="breadcrumb activityIndicator"
+                        Classes.hasAction="{Binding HasActionRequiredActivity}"
+                        PointerEntered="ActivityButtonPointerEntered"
+                        PointerExited="ActivityButtonPointerExited"
+                        ToolTip.Tip="{Binding ActivityStatusTooltip}"
+                        AutomationProperties.Name="{DynamicResource Loc.StatusBar.AgentActivity}"
+                        VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                            <icons:MaterialIcon Grid.Column="0" Kind="BullhornOutline" Width="14" Height="14"
+                                                VerticalAlignment="Center"
+                                                Foreground="{DynamicResource TextMutedBrush}"
+                                                IsVisible="{Binding !HasActionRequiredActivity}" />
+                            <icons:MaterialIcon Grid.Column="0" Kind="AlertCircleOutline" Width="14" Height="14"
+                                                VerticalAlignment="Center"
+                                                Foreground="{DynamicResource AccentTextBrush}"
+                                                IsVisible="{Binding HasActionRequiredActivity}" />
+                            <TextBlock x:Name="AgentActivityTickerText" Grid.Column="1"
+                                       Text="{Binding ActivityTickerText}"
+                                       FontSize="12"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxLines="1"
+                                       VerticalAlignment="Center" />
+                            <Border x:Name="AgentActivityActionBadge" Grid.Column="2"
+                                    Classes="activityActionBadge"
+                                    IsVisible="{Binding HasActionRequiredActivity}">
+                                <TextBlock Text="{Binding ActionRequiredBadgeText}"
+                                           FontSize="11" FontWeight="SemiBold"
+                                           Foreground="White"
+                                           VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                        <Button.Flyout>
+                            <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" Opening="ActivityFlyoutOpening">
+                                <StackPanel Width="510" Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock Text="{DynamicResource Loc.Activity.Title}"
+                                                       FontSize="14" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextHeadingBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <Border Classes="usageStatusPill compact" IsVisible="{Binding HasActionRequiredActivity}">
+                                                <TextBlock Text="{Binding ActionRequiredSummaryText}"
+                                                           FontSize="11" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource AccentTextBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                            <Button Classes="breadcrumb"
+                                                    Command="{Binding MarkAllActivityReadCommand}"
+                                                    IsEnabled="{Binding HasUnreadActivity}"
+                                                    ToolTip.Tip="{DynamicResource Loc.Activity.MarkAllRead}"
+                                                    AutomationProperties.Name="{DynamicResource Loc.Activity.MarkAllRead}"
+                                                    Padding="6,3">
+                                                <TextBlock Text="{DynamicResource Loc.Activity.MarkAllRead}" FontSize="12" />
+                                            </Button>
+                                            <Button Classes="breadcrumb"
+                                                    Command="{Binding ClearCompletedActivityCommand}"
+                                                    IsEnabled="{Binding HasAnyActivityMessages}"
+                                                    ToolTip.Tip="{DynamicResource Loc.Activity.ClearUpdates}"
+                                                    AutomationProperties.Name="{DynamicResource Loc.Activity.ClearUpdates}"
+                                                    Padding="6,3">
+                                                <TextBlock Text="{DynamicResource Loc.Activity.ClearUpdates}" FontSize="12" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                            <Button Classes="activityFilterChip" Classes.active="{Binding IsAllActivityFilter}"
+                                                    Command="{Binding SetActivityAttentionFilterCommand}"
+                                                    CommandParameter="{x:Static models:AgentActivityAttentionFilter.All}"
+                                                    Content="{DynamicResource Loc.Activity.FilterAll}" />
+                                            <Button Classes="activityFilterChip" Classes.active="{Binding IsActionRequiredActivityFilter}"
+                                                    Command="{Binding SetActivityAttentionFilterCommand}"
+                                                    CommandParameter="{x:Static models:AgentActivityAttentionFilter.ActionRequired}"
+                                                    Content="{DynamicResource Loc.Activity.FilterActionRequired}" />
+                                            <Button Classes="activityFilterChip" Classes.active="{Binding IsUpdatesActivityFilter}"
+                                                    Command="{Binding SetActivityAttentionFilterCommand}"
+                                                    CommandParameter="{x:Static models:AgentActivityAttentionFilter.Informational}"
+                                                    Content="{DynamicResource Loc.Activity.FilterUpdates}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                            <Button Classes="activityFilterChip" Classes.active="{Binding IsAllProjectsActivityScope}"
+                                                    Command="{Binding SetActivityScopeFilterCommand}"
+                                                    CommandParameter="{x:Static models:AgentActivityScopeFilter.AllProjects}"
+                                                    Content="{DynamicResource Loc.Activity.ScopeAll}" />
+                                            <Button Classes="activityFilterChip" Classes.active="{Binding IsCurrentScopeActivityScope}"
+                                                    Command="{Binding SetActivityScopeFilterCommand}"
+                                                    CommandParameter="{x:Static models:AgentActivityScopeFilter.CurrentScope}"
+                                                    Content="{DynamicResource Loc.Activity.ScopeCurrent}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,150" ColumnSpacing="8">
+                                        <TextBox x:Name="ActivitySearchBox"
+                                                 Text="{Binding ActivitySearchQuery}"
+                                                 PlaceholderText="{DynamicResource Loc.Activity.SearchPlaceholder}"
+                                                 AutomationProperties.Name="{DynamicResource Loc.Activity.SearchPlaceholder}">
+                                            <TextBox.InnerLeftContent>
+                                                <icons:MaterialIcon Kind="Magnify" Width="14" Height="14"
+                                                                    Foreground="{DynamicResource TextMutedBrush}"
+                                                                    Margin="8,0,0,0" VerticalAlignment="Center" />
+                                            </TextBox.InnerLeftContent>
+                                            <TextBox.InnerRightContent>
+                                                <Button Classes="breadcrumb clearAction"
+                                                        Command="{Binding ClearActivitySearchCommand}"
+                                                        IsVisible="{Binding HasActivitySearchQuery}"
+                                                        Padding="4" Margin="0,0,4,0">
+                                                    <icons:MaterialIcon Kind="Close" Width="13" Height="13" />
+                                                </Button>
+                                            </TextBox.InnerRightContent>
+                                        </TextBox>
+                                        <ComboBox Grid.Column="1"
+                                                  ItemsSource="{Binding ActivityRoleFilterOptions}"
+                                                  SelectedItem="{Binding SelectedActivityRoleFilter}"
+                                                  HorizontalAlignment="Stretch">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </Grid>
+                                    <Border Classes="noticeBanner" Padding="8,6" CornerRadius="6"
+                                            IsVisible="{Binding HasActivityNavigationDiagnostic}">
+                                        <TextBlock Text="{Binding ActivityNavigationDiagnostic}"
+                                                   FontSize="12" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextWarningBrush}" />
+                                    </Border>
+                                    <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                  IsVisible="{Binding HasFilteredActivityMessages}">
+                                        <ItemsControl x:Name="AgentActivityList" ItemsSource="{Binding FilteredActivityMessages}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:AgentActivityItem">
+                                                    <Button Classes="activityRow"
+                                                            Classes.actionRequired="{Binding IsActionRequired}"
+                                                            Classes.superseded="{Binding IsSuperseded}"
+                                                            Margin="0,0,0,6"
+                                                            Click="ActivityMessageRowClicked">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                            <icons:MaterialIcon Grid.Column="0" Kind="{Binding StatusIcon}" Width="16" Height="16"
+                                                                                VerticalAlignment="Top" Margin="0,2,0,0"
+                                                                                Foreground="{DynamicResource AccentTextBrush}"
+                                                                                IsVisible="{Binding IsActionRequired}" />
+                                                            <icons:MaterialIcon Grid.Column="0" Kind="{Binding StatusIcon}" Width="16" Height="16"
+                                                                                VerticalAlignment="Top" Margin="0,2,0,0"
+                                                                                Foreground="{DynamicResource TextMutedBrush}"
+                                                                                IsVisible="{Binding !IsActionRequired}" />
+                                                            <StackPanel Grid.Column="1" Spacing="3">
+                                                                <WrapPanel Orientation="Horizontal" ItemSpacing="6">
+                                                                    <TextBlock Text="{Binding ProjectName}" FontSize="12" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource TextHeadingBrush}" />
+                                                                    <Border Classes="metaBadge" IsVisible="{Binding HasObjectReference}">
+                                                                        <TextBlock Text="{Binding ObjectReference}" FontSize="11" FontWeight="SemiBold" />
+                                                                    </Border>
+                                                                    <TextBlock Text="{Binding AgentRoleLabel}" FontSize="12"
+                                                                               Foreground="{DynamicResource LinkBrush}" />
+                                                                    <Border Classes="metaBadge" IsVisible="{Binding IsSample}">
+                                                                        <TextBlock Text="{DynamicResource Loc.Activity.SampleTag}" FontSize="10.5" />
+                                                                    </Border>
+                                                                </WrapPanel>
+                                                                <TextBlock Text="{Binding Summary}" FontSize="12.5" TextWrapping="Wrap"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="2" Spacing="3" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                                                <TextBlock Text="{Binding TimestampLabel}" FontSize="11"
+                                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                                           HorizontalAlignment="Right" />
+                                                                <Border Classes="usageStatusPill compact"
+                                                                        IsVisible="{Binding HasAttentionBadge}"
+                                                                        HorizontalAlignment="Right">
+                                                                    <Panel>
+                                                                        <TextBlock Text="{Binding AttentionBadgeLabel}" FontSize="10.5"
+                                                                                   Foreground="{DynamicResource AccentTextBrush}"
+                                                                                   IsVisible="{Binding IsActionRequired}" />
+                                                                        <TextBlock Text="{Binding AttentionBadgeLabel}" FontSize="10.5"
+                                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                                   IsVisible="{Binding !IsActionRequired}" />
+                                                                    </Panel>
+                                                                </Border>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <TextBlock Text="{DynamicResource Loc.Activity.EmptyFiltered}"
+                                               IsVisible="{Binding !HasFilteredActivityMessages}"
+                                               Classes="muted" HorizontalAlignment="Center" Margin="0,12" />
+                                </StackPanel>
+                            </controls:WorkspaceFlyout>
+                        </Button.Flyout>
+                </Button>
+                <Button x:Name="UpdateStatusButton" Grid.Column="2" HorizontalAlignment="Right"
                         Classes="breadcrumb updateIndicator"
                         Classes.warning="{Binding IsUpdateIndicatorWarning}"
                         IsVisible="{Binding ShowUpdateIndicator}"
@@ -437,7 +630,7 @@
                                    FontSize="12" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="RuntimeUsageButton" Grid.Column="2" Classes="breadcrumb usageIndicator"
+                <Button x:Name="RuntimeUsageButton" Grid.Column="3" Classes="breadcrumb usageIndicator"
                         IsVisible="{Binding HasConnectedRuntimeIndicators}"
                         AutomationProperties.Name="{DynamicResource Loc.StatusBar.SubscriptionUsage}"
                         VerticalAlignment="Center">

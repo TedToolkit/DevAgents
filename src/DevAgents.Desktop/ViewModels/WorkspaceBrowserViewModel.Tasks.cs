@@ -119,6 +119,96 @@ internal sealed partial class WorkspaceBrowserViewModel
         return true;
     }
 
+    internal async Task<bool> NavigateToActivityTargetAsync(AgentActivityTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (!string.IsNullOrWhiteSpace(target.WorkspaceRoot) && !SameWorkspacePath(RootDirectory, target.WorkspaceRoot))
+        {
+            var isKnownWorkspace = RecentWorkspaces.Any(item => SameWorkspacePath(item.Path, target.WorkspaceRoot))
+                || RegisteredWorkspaceNodes.Any(item => SameWorkspacePath(item.Path, target.WorkspaceRoot));
+            if (!isKnownWorkspace)
+            {
+                return false;
+            }
+
+            await OpenFolderAsync(target.WorkspaceRoot, selectSingleProject: false).ConfigureAwait(true);
+            if (!SameWorkspacePath(RootDirectory, target.WorkspaceRoot))
+            {
+                return false;
+            }
+        }
+
+        var project = _workspace.State.Projects.FirstOrDefault(item =>
+            item.Registration.Identity == target.Project
+            && (target.ProjectStateId == Guid.Empty || item.Registration.ProjectStateId == target.ProjectStateId));
+        if (project is null)
+        {
+            return false;
+        }
+
+        SelectProject(project);
+        if (!HasConnectedProject && (target.ObjectKind is not null || target.PreparationId is not null))
+        {
+            return false;
+        }
+
+        if (target.ObjectKind == ProjectObjectKind.Issue && target.ObjectId is { } issueId)
+        {
+            return await NavigateToManagedIssueAsync(issueId).ConfigureAwait(true);
+        }
+
+        if (target.ObjectKind == ProjectObjectKind.Task && (target.PreviewTaskId ?? target.ObjectId) is { } taskId)
+        {
+            return await NavigateToResolvedTaskAsync(taskId).ConfigureAwait(true);
+        }
+
+        if (target.ObjectKind == ProjectObjectKind.Review && target.ObjectId is { } reviewId)
+        {
+            return await NavigateToReviewAsync(reviewId).ConfigureAwait(true);
+        }
+
+        if (target.PreparationId is { } preparationId)
+        {
+            await LoadTaskDataAsync().ConfigureAwait(true);
+            if (ProjectChatContext?.Project != target.Project)
+            {
+                return false;
+            }
+
+            var preparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == preparationId);
+            if (preparation is null)
+            {
+                return false;
+            }
+
+            var source = ManagedIssues.FirstOrDefault(item => preparation.Request.Sources.Any(selected =>
+                selected.IssueId == item.Source.Issue.Id));
+            if (source is not null)
+            {
+                await NavigateToManagedIssueAsync(source.Id).ConfigureAwait(true);
+            }
+
+            SelectedPreparation = preparation;
+        }
+
+        return true;
+    }
+
+    internal IReadOnlyList<ProjectRegistration> OpenProjectRegistrations
+    {
+        get
+        {
+            return _workspace.State.Projects.Select(item => item.Registration).ToArray();
+        }
+    }
+
+    internal Task ReconcileProjectAfterRestartAsync(RepositoryIdentity project, in CancellationToken cancellationToken)
+    {
+        return _taskService is null
+            ? Task.CompletedTask
+            : _taskService.ReconcileAfterRestartAsync(project, cancellationToken);
+    }
+
     internal string ChatProjectName(RepositoryIdentity identity)
     {
         return _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == identity)

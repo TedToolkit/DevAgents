@@ -411,6 +411,53 @@ internal sealed partial class MainWindow : SukiWindow
         viewModel.TryRefreshUsageOnPopupOpen();
     }
 
+    private void ActivityButtonPointerEntered(object? sender, Avalonia.Input.PointerEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.SetActivityTickerHovered(true);
+    }
+
+    private void ActivityButtonPointerExited(object? sender, Avalonia.Input.PointerEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.SetActivityTickerHovered(false);
+    }
+
+    private void ActivityFlyoutOpening(object? sender, EventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.ActivityNavigationDiagnostic = "";
+    }
+
+    private async void ActivityMessageRowClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: AgentActivityItem item, }
+            || DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        await viewModel.ActivateActivityMessageCommand.ExecuteAsync(item).ConfigureAwait(true);
+        if (viewModel.HasActivityNavigationDiagnostic)
+        {
+            return;
+        }
+
+        AgentActivityButton.Flyout?.Hide();
+    }
+
     private void OpenSettingsFromUsageFlyout(object? sender, RoutedEventArgs args)
     {
         RuntimeUsageButton.Flyout?.Hide();
