@@ -12,44 +12,26 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-$subcommand = $Arguments[0]
 
 for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-    if ($attempt -gt 1 -and -not [string]::IsNullOrWhiteSpace($CleanupPath) -and [IO.File]::Exists($CleanupPath)) {
+    if ($attempt -gt 1 -and $CleanupPath -and [IO.File]::Exists($CleanupPath)) {
         Remove-Item -LiteralPath $CleanupPath -Force
     }
 
     $global:LASTEXITCODE = 0
-    $previousErrorActionPreference = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    try {
-        $outputLines = @(& hdiutil @Arguments 2>&1 | ForEach-Object { $_.ToString() })
-        $exitCode = if ($null -eq $LASTEXITCODE) { 0 } else { [int]$LASTEXITCODE }
-    }
-    finally {
-        $ErrorActionPreference = $previousErrorActionPreference
-    }
-
+    $output = (& hdiutil @Arguments 2>&1 | ForEach-Object { $_.ToString() } | Where-Object { $_.Trim() }) -join "`n"
+    $exitCode = [int]$LASTEXITCODE
     if ($exitCode -eq 0) {
-        foreach ($line in $outputLines) {
-            if (-not [string]::IsNullOrWhiteSpace($line)) {
-                Write-Host $line
-            }
-        }
+        if ($output) { Write-Host $output }
         return
     }
 
-    $combinedOutput = ($outputLines -join [Environment]::NewLine).Trim()
-    $isTransient = $combinedOutput -match '(?i)(resource busy|temporarily unavailable|device not configured)'
-    if ($isTransient -and $attempt -lt $MaxAttempts) {
+    if ($attempt -lt $MaxAttempts -and $output -match '(?i)resource busy|temporarily unavailable|device not configured') {
         $delayMs = $InitialDelayMilliseconds * $attempt
-        Write-Warning "hdiutil $subcommand failed on attempt $attempt/$MaxAttempts (exit code $exitCode): $combinedOutput. Retrying in ${delayMs}ms..."
-        if ($delayMs -gt 0) {
-            Start-Sleep -Milliseconds $delayMs
-        }
+        Write-Warning "hdiutil $($Arguments[0]) failed ($attempt/$MaxAttempts, exit $exitCode): $output. Retrying in ${delayMs}ms..."
+        if ($delayMs -gt 0) { Start-Sleep -Milliseconds $delayMs }
         continue
     }
 
-    $detail = if ($combinedOutput) { ": $combinedOutput" } else { '' }
-    throw "hdiutil $subcommand failed with exit code $exitCode after $attempt attempt(s)$detail"
+    throw "hdiutil $($Arguments[0]) failed with exit code $exitCode after $attempt attempt(s)$(if ($output) { ": $output" })"
 }
