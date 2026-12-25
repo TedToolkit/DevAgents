@@ -153,7 +153,9 @@
     "ActiveChatsTitle": "活跃聊天",
     "WorkRunning": "运行中",
     "WorkQueued": "排队中",
-    "WorkValidating": "校验中"
+    "WorkValidating": "校验中",
+    "AgentSessionsTooltipWithUnread": "{{running}} 项运行中 · {{unread}} 条新回复 · {{chats}} 个活跃聊天",
+    "ChatNewReply": "新回复"
   },
   "Settings": {
     "Title": "应用设置",
@@ -500,7 +502,9 @@
     "ValidationAgentRoleDescription": "用于 Task 完整性校验与按段辅助填写的 AI 提供方、模型和思考深度。",
     "AgentProfileLabel": "提供方 / 账号",
     "AgentModelLabel": "模型",
-    "AgentEffortLabel": "思考深度"
+    "AgentEffortLabel": "思考深度",
+    "ChatAgentRoleDescription": "交互式 Chat 对话所使用的 AI 提供方、模型与推理强度。",
+    "ChatAgentRole": "Chat 对话 Agent"
   },
   "Setup": {
     "Tab": "配置",

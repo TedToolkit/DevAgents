@@ -333,7 +333,10 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             {history}
             """;
         await workspace.CheckChatTextAsync(context, prompt, cancellationToken).ConfigureAwait(false);
-        var result = await agents.AnalyzeAsync(evidence.Project.Directory, prompt, null, cancellationToken).ConfigureAwait(false);
+        await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
+        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Chat);
+        var result = await agents.AnalyzeAsync(evidence.Project.Directory, prompt, null, null, null, cancellationToken,
+            usesInteractiveSlot: true, roleAssignment: roleAssignment).ConfigureAwait(false);
         var response = result.FinalResponse;
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(response))
         {

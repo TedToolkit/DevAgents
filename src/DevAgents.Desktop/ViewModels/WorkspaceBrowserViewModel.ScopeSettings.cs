@@ -15,6 +15,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -77,6 +78,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         TaskDeliveryMode.PullRequestMerge,
         TaskDeliveryMode.PullRequestSquashMerge,
     ];
+
+    public AgentRoleAssignmentViewModel ChatAgentRole { get; }
 
     public AgentRoleAssignmentViewModel PrepareAgentRole { get; }
 
@@ -294,6 +297,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         return new(RootDirectory, group?.Provider, group?.Server,
             group is { IsLocal: true, } ? "local" : group?.NamespacePath, SelectedProject?.Registration.ProjectStateId,
             SelectedProject?.Registration.Identity);
+    }
+
+    internal IWorkspaceService WorkspaceService
+    {
+        get
+        {
+            return _workspace;
+        }
+    }
+
+    internal Task RefreshScopeSettingsAsync()
+    {
+        return LoadScopeSettingsAsync(force: true);
     }
 
     private async Task LoadScopeSettingsAsync(bool force = false)
@@ -522,6 +538,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var managedRoles = new HashSet<AgentRole>()
         {
+            AgentRole.Chat,
             AgentRole.Prepare,
             AgentRole.Validation,
             AgentRole.Developer,
@@ -547,7 +564,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private AgentRoleAssignmentViewModel[] AgentRoleEditors()
     {
-        return [PrepareAgentRole, ValidationAgentRole, DeveloperAgentRole, ReviewerAgentRole,];
+        return [ChatAgentRole, PrepareAgentRole, ValidationAgentRole, DeveloperAgentRole, ReviewerAgentRole,];
     }
 
     private static AgentRoleAssignment? FindRoleAssignment(IReadOnlyList<AgentRoleAssignment>? assignments, AgentRole role)

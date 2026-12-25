@@ -354,7 +354,11 @@ internal sealed partial class WorkspaceViewModel
 
     private void RuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
     {
-        Dispatcher.UIThread.Post(() => ApplyState(_runtime.State));
+        Dispatcher.UIThread.Post(() =>
+        {
+            ApplyState(_runtime.State);
+            _ = RefreshApplicationChatAgentRoleAsync();
+        });
     }
 
     private void ApplyState(RuntimeSettingsState state)

@@ -133,7 +133,17 @@ public sealed partial class WorkspaceService
         var effective = registration is not null
             ? ResolveScopeSettings(ProjectScope(state.Root, registration), registration).Effective
             : ResolveScopeSettings(new(state.Root)).Effective;
-        var assignments = effective.AgentAssignments;
+        return SelectEffectiveAssignment(effective.AgentAssignments, role);
+    }
+
+    internal AgentRoleAssignment? ResolveEffectiveAgentAssignment(WorkspaceSettingsScope scope, AgentRole role)
+    {
+        var effective = ResolveScopeSettings(scope).Effective;
+        return SelectEffectiveAssignment(effective.AgentAssignments, role);
+    }
+
+    private static AgentRoleAssignment? SelectEffectiveAssignment(IReadOnlyList<AgentRoleAssignment>? assignments, AgentRole role)
+    {
         if (assignments is not { Count: > 0, })
         {
             return null;

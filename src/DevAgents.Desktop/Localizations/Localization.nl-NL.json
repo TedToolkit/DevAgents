@@ -153,7 +153,9 @@
     "ActiveChatsTitle": "Actieve chats",
     "WorkRunning": "Actief",
     "WorkQueued": "In wachtrij",
-    "WorkValidating": "Valideert"
+    "WorkValidating": "Valideert",
+    "AgentSessionsTooltipWithUnread": "{{running}} actief · {{unread}} nieuw(e) antwoord(en) · {{chats}} actieve chat(s)",
+    "ChatNewReply": "Nieuw antwoord"
   },
   "Settings": {
     "Title": "Toepassingsinstellingen",
@@ -500,7 +502,9 @@
     "ValidationAgentRoleDescription": "AI-provider, model en redeneerdiepte voor taakvalidatie en veldsuggesties.",
     "AgentProfileLabel": "Provider / Account",
     "AgentModelLabel": "Model",
-    "AgentEffortLabel": "Reasoning effort"
+    "AgentEffortLabel": "Reasoning effort",
+    "ChatAgentRoleDescription": "AI-provider, model en redeneerdiepte gebruikt voor interactieve Chat-gesprekken.",
+    "ChatAgentRole": "Chat-agent"
   },
   "Setup": {
     "Tab": "Configuratie",

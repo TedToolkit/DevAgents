@@ -153,7 +153,9 @@
     "ActiveChatsTitle": "Chat attive",
     "WorkRunning": "In corso",
     "WorkQueued": "In coda",
-    "WorkValidating": "Validazione"
+    "WorkValidating": "Validazione",
+    "AgentSessionsTooltipWithUnread": "{{running}} in corso · {{unread}} nuova/e risposta/e · {{chats}} chat attiva/e",
+    "ChatNewReply": "Nuova risposta"
   },
   "Settings": {
     "Title": "Impostazioni applicazione",
@@ -500,7 +502,9 @@
     "ValidationAgentRoleDescription": "Provider IA, modello e livello di ragionamento usati per convalidare i Task e suggerire campi.",
     "AgentProfileLabel": "Provider / Account",
     "AgentModelLabel": "Model",
-    "AgentEffortLabel": "Reasoning effort"
+    "AgentEffortLabel": "Reasoning effort",
+    "ChatAgentRoleDescription": "Provider IA, modello e livello di ragionamento usati per le conversazioni Chat.",
+    "ChatAgentRole": "Agente Chat"
   },
   "Setup": {
     "Tab": "Configurazione",

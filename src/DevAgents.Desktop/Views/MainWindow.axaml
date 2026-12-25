@@ -494,16 +494,8 @@
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
                             <StackPanel Width="310" Spacing="10">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                    <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontSize="13"
-                                               Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                    <Button Grid.Column="1" Classes="breadcrumb" Padding="4"
-                                            Click="TaskStatusActiveClicked"
-                                            ToolTip.Tip="{DynamicResource Loc.Tasks.AllActive}"
-                                            AutomationProperties.Name="{DynamicResource Loc.Tasks.AllActive}">
-                                        <icons:MaterialIcon Kind="ViewListOutline" Width="15" Height="15" />
-                                    </Button>
-                                </Grid>
+                                <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontSize="13"
+                                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                                 <Border Classes="statusPopupCard">
                                     <StackPanel Spacing="6">
                                         <Button Classes="statusSummaryHeader" Click="TaskStatusActiveClicked">
@@ -582,27 +574,47 @@
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
+                <Border Classes="statusBarDivider" IsVisible="{Binding Browser.IsViewingWorkspace}" />
                 <Button x:Name="StatusBarAgentSessionsButton" HorizontalAlignment="Left"
                         Classes="breadcrumb usageIndicator"
                         ToolTip.Tip="{Binding AgentSessionsTooltip}"
                         AutomationProperties.Name="{DynamicResource Loc.StatusBar.AgentSessions}"
                         VerticalAlignment="Center">
                     <Grid Height="24">
-                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <suki:CircleProgressBar Width="12" Height="12" StrokeWidth="2" IsIndeterminate="True"
-                                                    IsVisible="{Binding HasActiveAgentWork}" />
-                            <icons:MaterialIcon Kind="ChatProcessingOutline" Width="15" Height="15"
-                                                Foreground="{DynamicResource TextSecondaryBrush}"
-                                                VerticalAlignment="Center"
-                                                IsVisible="{Binding !HasActiveAgentWork}" />
-                            <TextBlock Text="{Binding AgentSessionsBadgeText}" FontSize="12" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       VerticalAlignment="Center"
-                                       IsVisible="{Binding HasAgentSessionsBadgeText}" />
-                            <Border Width="6" Height="6" CornerRadius="3"
-                                    Background="{DynamicResource StatusWarningBrush}"
-                                    VerticalAlignment="Center"
-                                    IsVisible="{Binding HasPendingChatAttention}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <icons:MaterialIcon Kind="ChatProcessingOutline" Width="15" Height="15"
+                                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                                    VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding AgentSessionsBadgeText}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           VerticalAlignment="Center"
+                                           IsVisible="{Binding HasAgentSessionsBadgeText}" />
+                            </StackPanel>
+                            <Border Classes="statusBarGroupPill" IsVisible="{Binding HasAgentSessionHighlights}">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                                                IsVisible="{Binding HasActiveAgentWork}">
+                                        <suki:CircleProgressBar Width="12" Height="12" StrokeWidth="2" IsIndeterminate="True" />
+                                        <TextBlock Text="{Binding ActiveWorkCount}" FontSize="11.5" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                                                IsVisible="{Binding HasUnreadChatReplies}">
+                                        <icons:MaterialIcon Kind="MessageBadgeOutline" Width="14" Height="14"
+                                                            Foreground="{DynamicResource AccentTextBrush}" />
+                                        <TextBlock Text="{Binding UnreadChatReplyCount}" FontSize="11.5" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                                                IsVisible="{Binding HasPendingChatAttention}">
+                                        <icons:MaterialIcon Kind="Gavel" Width="14" Height="14"
+                                                            Foreground="{DynamicResource StatusWarningBrush}" />
+                                        <TextBlock Text="{Binding PendingChatAttentionCount}" FontSize="11.5" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Grid>
                     <Button.Flyout>
@@ -695,6 +707,10 @@
                                                                                     VerticalAlignment="Top" Margin="0,2,0,0" />
                                                                 <StackPanel Grid.Column="1" Spacing="2">
                                                                     <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                        <Border Width="6" Height="6" CornerRadius="3"
+                                                                                Background="{DynamicResource AccentTextBrush}"
+                                                                                VerticalAlignment="Center"
+                                                                                IsVisible="{Binding HasUnreadReply}" />
                                                                         <TextBlock Text="{Binding ScopeTitle}" FontSize="12.5" FontWeight="SemiBold"
                                                                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                    TextTrimming="CharacterEllipsis" />
@@ -712,9 +728,13 @@
                                                                                Foreground="{DynamicResource StatusWarningBrush}"
                                                                                IsVisible="{Binding HasPendingDecision}"
                                                                                HorizontalAlignment="Right" />
+                                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource AccentTextBrush}"
+                                                                               IsVisible="{Binding ShowUnreadOnly}"
+                                                                               HorizontalAlignment="Right" />
                                                                     <TextBlock Text="{Binding StatusLabel}" FontSize="10.5"
                                                                                Foreground="{DynamicResource TextMutedBrush}"
-                                                                               IsVisible="{Binding !HasPendingDecision}"
+                                                                               IsVisible="{Binding ShowDefaultStatus}"
                                                                                HorizontalAlignment="Right" />
                                                                 </StackPanel>
                                                             </Grid>
@@ -732,6 +752,7 @@
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
+                <Border Classes="statusBarDivider" />
                 </StackPanel>
                 <Button x:Name="AgentActivityButton" Grid.Column="1" HorizontalAlignment="Left"
                         Classes="breadcrumb activityIndicator"

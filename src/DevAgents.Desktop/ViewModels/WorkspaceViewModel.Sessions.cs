@@ -20,14 +20,15 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceViewModel
 {
+    private readonly HashSet<ChatContext> _unreadChatReplyScopes = [];
+
     private IReadOnlyList<ActiveChatSessionSummary> _activeChatSessionSummaries = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActiveAgentWork))]
     [NotifyPropertyChangedFor(nameof(HasAnySessionPopupContent))]
     [NotifyPropertyChangedFor(nameof(ActiveWorkCount))]
-    [NotifyPropertyChangedFor(nameof(AgentSessionsBadgeText))]
-    [NotifyPropertyChangedFor(nameof(HasAgentSessionsBadgeText))]
+    [NotifyPropertyChangedFor(nameof(HasAgentSessionHighlights))]
     [NotifyPropertyChangedFor(nameof(AgentSessionsTooltip))]
     public partial IReadOnlyList<ActiveAgentWorkItem> ActiveAgentWorkItems { get; set; } = [];
 
@@ -35,11 +36,15 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(HasActiveChatSessions))]
     [NotifyPropertyChangedFor(nameof(HasAnySessionPopupContent))]
     [NotifyPropertyChangedFor(nameof(ActiveChatSessionCount))]
+    [NotifyPropertyChangedFor(nameof(PendingChatAttentionCount))]
     [NotifyPropertyChangedFor(nameof(HasPendingChatAttention))]
+    [NotifyPropertyChangedFor(nameof(HasAgentSessionHighlights))]
     [NotifyPropertyChangedFor(nameof(AgentSessionsBadgeText))]
     [NotifyPropertyChangedFor(nameof(HasAgentSessionsBadgeText))]
     [NotifyPropertyChangedFor(nameof(AgentSessionsTooltip))]
     public partial IReadOnlyList<ActiveChatSessionItem> ActiveChatSessions { get; set; } = [];
+
+    public AgentRoleAssignmentViewModel ApplicationChatAgentRole { get; private set; } = null!;
 
     public bool HasActiveAgentWork
     {
@@ -81,11 +86,43 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
+    public int UnreadChatReplyCount
+    {
+        get
+        {
+            return _unreadChatReplyScopes.Count;
+        }
+    }
+
+    public bool HasUnreadChatReplies
+    {
+        get
+        {
+            return _unreadChatReplyScopes.Count > 0;
+        }
+    }
+
+    public int PendingChatAttentionCount
+    {
+        get
+        {
+            return Math.Max(PendingDecisionCount, ActiveChatSessions.Count(item => item.HasPendingDecision));
+        }
+    }
+
     public bool HasPendingChatAttention
     {
         get
         {
-            return PendingDecisionCount > 0 || ActiveChatSessions.Any(item => item.HasPendingDecision);
+            return PendingChatAttentionCount > 0;
+        }
+    }
+
+    public bool HasAgentSessionHighlights
+    {
+        get
+        {
+            return HasActiveAgentWork || HasUnreadChatReplies || HasPendingChatAttention;
         }
     }
 
@@ -93,17 +130,9 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            if (ActiveWorkCount > 0)
-            {
-                return ActiveWorkCount.ToString(CultureInfo.CurrentCulture);
-            }
-
-            if (ActiveChatSessionCount > 0)
-            {
-                return ActiveChatSessionCount.ToString(CultureInfo.CurrentCulture);
-            }
-
-            return "";
+            return ActiveChatSessionCount > 0
+                ? ActiveChatSessionCount.ToString(CultureInfo.CurrentCulture)
+                : "";
         }
     }
 
@@ -119,9 +148,17 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            if (!HasActiveAgentWork && !HasActiveChatSessions)
+            if (!HasActiveAgentWork && !HasActiveChatSessions && !HasUnreadChatReplies)
             {
                 return Localization.StatusBar.AgentSessionsTooltipIdle;
+            }
+
+            if (HasUnreadChatReplies)
+            {
+                return Localization.StatusBar.AgentSessionsTooltipWithUnread(
+                    ActiveWorkCount.ToString(CultureInfo.CurrentCulture),
+                    UnreadChatReplyCount.ToString(CultureInfo.CurrentCulture),
+                    ActiveChatSessionCount.ToString(CultureInfo.CurrentCulture));
             }
 
             return Localization.StatusBar.AgentSessionsTooltipSummary(
@@ -133,7 +170,42 @@ internal sealed partial class WorkspaceViewModel
     internal void OpenAgentSessionsPopup()
     {
         RefreshActiveAgentWork();
-        _ = RefreshActiveChatSessionsAsync();
+        _ = RefreshActiveChatSessionsAsync(CancellationToken.None);
+    }
+
+    internal void MarkChatScopeUnread(ChatContext context)
+    {
+        if (ShowChat && ChatScope == context)
+        {
+            return;
+        }
+
+        if (_unreadChatReplyScopes.Add(context))
+        {
+            NotifyUnreadChatStateChanged();
+            RebuildActiveChatSessionItems();
+        }
+
+        _ = RefreshActiveChatSessionsAsync(CancellationToken.None);
+    }
+
+    internal void MarkChatScopeRead(ChatContext? context)
+    {
+        if (context is not { } scope || !_unreadChatReplyScopes.Remove(scope))
+        {
+            return;
+        }
+
+        NotifyUnreadChatStateChanged();
+        RebuildActiveChatSessionItems();
+    }
+
+    private void NotifyUnreadChatStateChanged()
+    {
+        OnPropertyChanged(nameof(UnreadChatReplyCount));
+        OnPropertyChanged(nameof(HasUnreadChatReplies));
+        OnPropertyChanged(nameof(HasAgentSessionHighlights));
+        OnPropertyChanged(nameof(AgentSessionsTooltip));
     }
 
     private void RefreshActiveAgentWork()
@@ -149,7 +221,7 @@ internal sealed partial class WorkspaceViewModel
                 prep.IsRunning,
                 CanCancel: true,
                 prep.RequestId,
-                NavigationChatContext: null,
+                new ChatContext(Guid.Empty, prep.Project),
                 OpenChat: false));
         }
 
@@ -214,6 +286,9 @@ internal sealed partial class WorkspaceViewModel
         catch (OperationCanceledException)
         {
         }
+        catch (ObjectDisposedException)
+        {
+        }
         catch (IOException)
         {
         }
@@ -244,6 +319,7 @@ internal sealed partial class WorkspaceViewModel
             };
             var isLiveBusy = IsSendingChat && ChatScope == context;
             var hasPending = summary.PendingDecisionCount > 0;
+            var hasUnread = _unreadChatReplyScopes.Contains(context);
             string statusLabel;
             if (isLiveBusy)
             {
@@ -252,6 +328,10 @@ internal sealed partial class WorkspaceViewModel
             else if (hasPending)
             {
                 statusLabel = Localization.StatusBar.ChatPendingApproval;
+            }
+            else if (hasUnread)
+            {
+                statusLabel = Localization.StatusBar.ChatNewReply;
             }
             else
             {
@@ -270,8 +350,13 @@ internal sealed partial class WorkspaceViewModel
                 summary.LastPreview,
                 icon,
                 hasPending,
-                isLiveBusy);
-        }).ToArray();
+                isLiveBusy,
+                hasUnread);
+        })
+        .OrderByDescending(item => item.IsLiveBusy)
+        .ThenByDescending(item => item.HasUnreadReply)
+        .ThenByDescending(item => item.HasPendingDecision)
+        .ToArray();
     }
 
     private void RefreshSessionsLocalization()
@@ -279,6 +364,72 @@ internal sealed partial class WorkspaceViewModel
         RefreshActiveAgentWork();
         RebuildActiveChatSessionItems();
         OnPropertyChanged(nameof(AgentSessionsTooltip));
+    }
+
+    private async Task RefreshApplicationChatAgentRoleAsync()
+    {
+        try
+        {
+            var settings = await Browser.WorkspaceService.ReadScopeSettingsAsync(new WorkspaceSettingsScope(null), CancellationToken.None)
+                .ConfigureAwait(true);
+            var current = settings.Overrides.AgentAssignments?.FirstOrDefault(item => item.Role == AgentRole.Chat);
+            ApplicationChatAgentRole.Load(_runtime.State.AllRuntimes, current, null, canInherit: false, isControlEnabled: true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (IOException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private void SaveApplicationChatAgentRole()
+    {
+        _ = SaveApplicationChatAgentRoleAsync();
+    }
+
+    private async Task SaveApplicationChatAgentRoleAsync()
+    {
+        try
+        {
+            var current = await Browser.WorkspaceService.ReadScopeSettingsAsync(new WorkspaceSettingsScope(null), CancellationToken.None)
+                .ConfigureAwait(true);
+            var updated = new List<AgentRoleAssignment>();
+            if (current.Overrides.AgentAssignments is { Count: > 0, } existing)
+            {
+                updated.AddRange(existing.Where(item => item.Role != AgentRole.Chat));
+            }
+
+            if (ApplicationChatAgentRole.ToOverride() is { } chatOverride)
+            {
+                updated.Add(chatOverride);
+            }
+
+            var normalized = updated.Count > 0 ? updated.OrderBy(item => item.Role).ToArray() : null;
+            await Browser.WorkspaceService.UpdateScopeSettingsAsync(
+                new WorkspaceSettingsScope(null),
+                current.Overrides with { AgentAssignments = normalized, },
+                CancellationToken.None).ConfigureAwait(true);
+            await Browser.RefreshScopeSettingsAsync().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (IOException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 
     private static string ShortProjectName(string fullName)
@@ -303,6 +454,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         ClearSecondaryViews();
+        MarkChatScopeRead(item.Context);
         if (!await Browser.NavigateToChatContextAsync(item.Context).ConfigureAwait(true))
         {
             return;

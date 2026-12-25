@@ -153,7 +153,9 @@
     "ActiveChatsTitle": "Aktive Chats",
     "WorkRunning": "Läuft",
     "WorkQueued": "Warteschlange",
-    "WorkValidating": "Validiert"
+    "WorkValidating": "Validiert",
+    "AgentSessionsTooltipWithUnread": "{{running}} aktiv · {{unread}} neue Antwort(en) · {{chats}} aktive(r) Chat(s)",
+    "ChatNewReply": "Neue Antwort"
   },
   "Settings": {
     "Title": "Anwendungseinstellungen",
@@ -500,7 +502,9 @@
     "ValidationAgentRoleDescription": "KI-Anbieter, Modell und Denkaufwand für Aufgabenvalidierung und Feldvorschläge.",
     "AgentProfileLabel": "Provider / Account",
     "AgentModelLabel": "Model",
-    "AgentEffortLabel": "Reasoning effort"
+    "AgentEffortLabel": "Reasoning effort",
+    "ChatAgentRoleDescription": "KI-Anbieter, Modell und Denkaufwand für interaktive Chat-Unterhaltungen.",
+    "ChatAgentRole": "Chat-Agent"
   },
   "Setup": {
     "Tab": "Einrichtung",

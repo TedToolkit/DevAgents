@@ -20,13 +20,30 @@ internal sealed record ActiveChatSessionItem(
     string PreviewText,
     MaterialIconKind Icon,
     bool HasPendingDecision,
-    bool IsLiveBusy)
+    bool IsLiveBusy,
+    bool HasUnreadReply)
 {
     public bool HasPreview
     {
         get
         {
             return !string.IsNullOrWhiteSpace(PreviewText);
+        }
+    }
+
+    public bool ShowUnreadOnly
+    {
+        get
+        {
+            return HasUnreadReply && !HasPendingDecision;
+        }
+    }
+
+    public bool ShowDefaultStatus
+    {
+        get
+        {
+            return !HasUnreadReply && !HasPendingDecision;
         }
     }
 }

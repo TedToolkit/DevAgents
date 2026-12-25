@@ -484,6 +484,8 @@ internal static class DesktopLocalizationResources
             ["Loc.ProjectSettings.OutputLanguageDescription"] = Localization.ProjectSettings.OutputLanguageDescription,
             ["Loc.ProjectSettings.FollowInterfaceLanguage"] = Localization.ProjectSettings.FollowInterfaceLanguage,
             ["Loc.ProjectSettings.AgentsSection"] = Localization.ProjectSettings.AgentsSection,
+            ["Loc.ProjectSettings.ChatAgentRole"] = Localization.ProjectSettings.ChatAgentRole,
+            ["Loc.ProjectSettings.ChatAgentRoleDescription"] = Localization.ProjectSettings.ChatAgentRoleDescription,
             ["Loc.ProjectSettings.PrepareAgentRole"] = Localization.ProjectSettings.PrepareAgentRole,
             ["Loc.ProjectSettings.PrepareAgentRoleDescription"] = Localization.ProjectSettings.PrepareAgentRoleDescription,
             ["Loc.ProjectSettings.ValidationAgentRole"] = Localization.ProjectSettings.ValidationAgentRole,

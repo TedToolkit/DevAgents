@@ -7,6 +7,7 @@
 
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using DevAgents.Application.Activity;
 using DevAgents.Application.Appearance;
@@ -128,19 +129,52 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.ActiveChatSessions[0].ScopeTitle).IsEqualTo("&5");
                     await Assert.That(model.HasPendingChatAttention).IsTrue();
 
+                    model.ShowChat = false;
+                    clock.Advance(TimeSpan.FromSeconds(1));
+                    await activity.PublishAsync(
+                        new AgentActivityMessage(
+                            Guid.NewGuid(),
+                            default,
+                            AgentActivityRole.Architect,
+                            AgentActivityEventKind.ChatReplyReceived,
+                            AgentActivityAttention.Informational,
+                            target with { ProposalId = null, OpenChat = true, }),
+                        CancellationToken.None).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.HasUnreadChatReplies).IsTrue();
+                    await Assert.That(model.UnreadChatReplyCount).IsEqualTo(1);
+                    await Assert.That(model.HasAgentSessionHighlights).IsTrue();
+                    await Assert.That(model.ActiveChatSessions[0].HasUnreadReply).IsTrue();
+
+                    await model.OpenActiveChatSessionCommand.ExecuteAsync(model.ActiveChatSessions[0]).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.HasUnreadChatReplies).IsFalse();
+                    await Assert.That(model.UnreadChatReplyCount).IsEqualTo(0);
+
+                    var taskStatusButton = window.FindControl<Button>("TaskStatusSummaryButton")!;
+                    var taskStatusFlyout = (DevAgents.Desktop.Controls.WorkspaceFlyout)taskStatusButton.Flyout!;
+                    var taskStatusContent = (Control)taskStatusFlyout.Content!;
+                    await Assert.That(taskStatusContent.GetVisualDescendants().OfType<Button>()
+                        .Any(button => button.Classes.Contains("breadcrumb"))).IsFalse();
+
+                    var settingsView = new RuntimeSettingsView() { DataContext = model, };
+                    await Assert.That(settingsView.FindControl<SettingRow>("ChatAgentAssignmentRow")).IsNotNull();
+                    await Assert.That(model.ApplicationChatAgentRole.Role).IsEqualTo(AgentRole.Chat);
+
                     model.ActivitySearchQuery = "Approve";
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(1);
 
                     model.ClearActivitySearchCommand.Execute(null);
-                    await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(2);
+                    await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(3);
                     await Assert.That(model.FilteredActivityMessages[0].IsInfoAccent).IsTrue();
-                    await Assert.That(model.FilteredActivityMessages[1].IsWarningAccent).IsTrue();
+                    await Assert.That(model.FilteredActivityMessages[1].IsInfoAccent).IsTrue();
+                    await Assert.That(model.FilteredActivityMessages[2].IsWarningAccent).IsTrue();
                     await Assert.That(window.FindControl<TextBox>("ActivitySearchBox")).IsNotNull();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
 
                     model.OpenActivityPopup();
                     Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
-                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(2);
+                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(3);
 
                     var existingItem = model.VisibleActivityMessages[0];
                     var sawReset = false;
@@ -159,7 +193,7 @@ internal sealed class DesktopAgentActivityTests
                         CancellationToken.None).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
                     await Assert.That(sawReset).IsFalse();
-                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(3);
+                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(4);
                     await Assert.That(model.VisibleActivityMessages[1]).IsSameReferenceAs(existingItem);
 
                     model.CloseActivityPopup();
@@ -175,7 +209,7 @@ internal sealed class DesktopAgentActivityTests
                         new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.System),
                         CancellationToken.None).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(model.FilteredActivityMessages[1].TooltipText).Contains("实现者在 Geometry");
+                    await Assert.That(model.FilteredActivityMessages[2].TooltipText).Contains("实现者在 Geometry");
 
                     await model.ClearCompletedActivityCommand.ExecuteAsync(null).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();

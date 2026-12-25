@@ -26,4 +26,6 @@ public enum AgentRole
     Delivery = 7,
 
     IssueAuthor = 8,
+
+    Chat = 9,
 }

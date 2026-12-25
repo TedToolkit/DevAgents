@@ -153,7 +153,9 @@
     "ActiveChatsTitle": "アクティブなチャット",
     "WorkRunning": "実行中",
     "WorkQueued": "待機中",
-    "WorkValidating": "検証中"
+    "WorkValidating": "検証中",
+    "AgentSessionsTooltipWithUnread": "{{running}} 件実行中 · {{unread}} 件の新着返信 · {{chats}} 件のチャット",
+    "ChatNewReply": "新着返信"
   },
   "Settings": {
     "Title": "アプリケーション設定",
@@ -500,7 +502,9 @@
     "ValidationAgentRoleDescription": "タスクの検証および項目入力補助に使用する AI プロバイダー、モデル、思考の深さ。",
     "AgentProfileLabel": "Provider / Account",
     "AgentModelLabel": "Model",
-    "AgentEffortLabel": "Reasoning effort"
+    "AgentEffortLabel": "Reasoning effort",
+    "ChatAgentRoleDescription": "対話型チャットで使用する AI プロバイダー、モデル、および推論強度。",
+    "ChatAgentRole": "チャット Agent"
   },
   "Setup": {
     "Tab": "セットアップ",

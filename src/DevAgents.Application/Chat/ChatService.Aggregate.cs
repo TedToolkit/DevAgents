@@ -63,8 +63,11 @@ internal sealed partial class ChatService
                     {history}
                     """;
                 await workspace.CheckAggregateChatTextAsync(prompt, cancellationToken).ConfigureAwait(false);
-                var result = await agents.AnalyzeAsync(store.GetAggregateWorkingDirectory(), prompt, null, cancellationToken)
-                    .ConfigureAwait(false);
+                await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
+                var roleAssignment = workspace.ResolveEffectiveAgentAssignment(
+                    new WorkspaceSettingsScope(scope.WorkspacePath, NamespacePath: scope.GroupPath), AgentRole.Chat);
+                var result = await agents.AnalyzeAsync(store.GetAggregateWorkingDirectory(), prompt, null, null, null,
+                    cancellationToken, usesInteractiveSlot: true, roleAssignment: roleAssignment).ConfigureAwait(false);
                 if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse))
                 {
                     throw new InvalidOperationException("The interactive runtime did not return a complete response.");

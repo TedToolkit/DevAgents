@@ -153,7 +153,9 @@
     "ActiveChatsTitle": "Active chats",
     "WorkRunning": "Running",
     "WorkQueued": "Queued",
-    "WorkValidating": "Validating"
+    "WorkValidating": "Validating",
+    "AgentSessionsTooltipWithUnread": "{{running}} running · {{unread}} new reply · {{chats}} active chat(s)",
+    "ChatNewReply": "New reply"
   },
   "Settings": {
     "Title": "Application settings",
@@ -500,7 +502,9 @@
     "ValidationAgentRoleDescription": "AI provider, model, and reasoning effort used for Task validation and field suggestions.",
     "AgentProfileLabel": "Provider / Account",
     "AgentModelLabel": "Model",
-    "AgentEffortLabel": "Reasoning effort"
+    "AgentEffortLabel": "Reasoning effort",
+    "ChatAgentRoleDescription": "AI provider, model, and reasoning effort used for interactive Chat conversations.",
+    "ChatAgentRole": "Chat Agent"
   },
   "Setup": {
     "Tab": "Setup",

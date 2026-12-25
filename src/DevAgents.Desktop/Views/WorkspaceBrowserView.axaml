@@ -777,6 +777,17 @@
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
                             <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" Margin="0,8,0,0" />
+                            <views:InheritedSettingRow x:Name="ChatAgentInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.ChatAgentRole}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.ChatAgentRoleDescription}"
+                                                       EditorWidth="360"
+                                                       CanInherit="{Binding ChatAgentRole.CanInherit}"
+                                                       IsInherited="{Binding ChatAgentRole.IsInherited, Mode=TwoWay}"
+                                                       IsEnabled="{Binding ChatAgentRole.IsControlEnabled}">
+                                <views:InheritedSettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding ChatAgentRole}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
                             <views:InheritedSettingRow x:Name="PrepareAgentInheritanceMode"
                                                        Label="{DynamicResource Loc.ProjectSettings.PrepareAgentRole}"
                                                        Description="{DynamicResource Loc.ProjectSettings.PrepareAgentRoleDescription}"

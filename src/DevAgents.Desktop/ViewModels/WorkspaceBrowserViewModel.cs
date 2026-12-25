@@ -93,6 +93,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         _managedIssueService = managedIssues;
         _projectObjectResolver = resolver;
         _workspaceOptions = workspaceOptions ?? new();
+        ChatAgentRole = new(AgentRole.Chat, SaveAgentAssignments);
         PrepareAgentRole = new(AgentRole.Prepare, SaveAgentAssignments);
         ValidationAgentRole = new(AgentRole.Validation, SaveAgentAssignments);
         DeveloperAgentRole = new(AgentRole.Developer, SaveAgentAssignments);

@@ -160,6 +160,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         RefreshEngineeringTools();
         RefreshChatScopeTitle();
         SelectChatScope(null);
+        ApplicationChatAgentRole = new(AgentRole.Chat, SaveApplicationChatAgentRole);
+        _ = RefreshApplicationChatAgentRoleAsync();
         InitializeActivityFeed();
     }
 
@@ -305,6 +307,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     partial void OnShowChatChanged(bool value)
     {
         ConstrainPaneWidths();
+        if (value)
+        {
+            MarkChatScopeRead(ChatScope);
+        }
     }
 
     private void ConstrainPaneWidths()

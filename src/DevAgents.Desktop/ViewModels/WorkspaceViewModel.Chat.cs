@@ -115,6 +115,14 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     public partial string RevisionTargetTitle { get; set; } = "";
 
+    partial void OnChatScopeChanged(ChatContext? value)
+    {
+        if (ShowChat)
+        {
+            MarkChatScopeRead(value);
+        }
+    }
+
     public bool CanUseChat
     {
         get
@@ -892,6 +900,15 @@ internal sealed partial class WorkspaceViewModel
         {
             IsSendingChat = false;
             RefreshActiveAgentWork();
+            RebuildActiveChatSessionItems();
+        }
+
+        if (completed)
+        {
+            MarkChatScopeUnread(scope);
+        }
+        else
+        {
             _ = RefreshActiveChatSessionsAsync(CancellationToken.None);
         }
 

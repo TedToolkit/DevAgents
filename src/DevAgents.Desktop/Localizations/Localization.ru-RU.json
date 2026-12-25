@@ -153,7 +153,9 @@
     "ActiveChatsTitle": "Активные чаты",
     "WorkRunning": "В работе",
     "WorkQueued": "В очереди",
-    "WorkValidating": "Проверка"
+    "WorkValidating": "Проверка",
+    "AgentSessionsTooltipWithUnread": "{{running}} в работе · {{unread}} новых ответ(ов) · {{chats}} активн. чат(ов)",
+    "ChatNewReply": "Новый ответ"
   },
   "Settings": {
     "Title": "Настройки приложения",
@@ -500,7 +502,9 @@
     "ValidationAgentRoleDescription": "Провайдер ИИ, модель и глубина рассуждений для проверки задач и подсказок по полям.",
     "AgentProfileLabel": "Provider / Account",
     "AgentModelLabel": "Model",
-    "AgentEffortLabel": "Reasoning effort"
+    "AgentEffortLabel": "Reasoning effort",
+    "ChatAgentRoleDescription": "ИИ-провайдер, модель и глубина рассуждений для интерактивных диалогов в чате.",
+    "ChatAgentRole": "Агент чата"
   },
   "Setup": {
     "Tab": "Настройка",
