@@ -283,12 +283,24 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="{DynamicResource Loc.Tasks.RelatedWork}">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.RelatedWork}" VerticalAlignment="Center" />
+                        <icons:MaterialIcon Kind="AlertCircleOutline" Width="14" Height="14"
+                                            Foreground="{DynamicResource StatusWarningBrush}"
+                                            IsVisible="{Binding HasTaskDetailRelatedWorkWarning, FallbackValue=False}" />
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,12,8,4">
                     <StackPanel Spacing="14">
                         <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <TextBlock Text="{DynamicResource Loc.Tasks.Dependencies}" Classes="section" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource Loc.Tasks.Dependencies}" Classes="section" VerticalAlignment="Center" />
+                                    <views:TaskFieldValidationBadge Issues="{Binding DefinitionEditor.PrerequisitesIssues}"
+                                        FieldArea="Prerequisites" ShowAiAssist="False" />
+                                </StackPanel>
                                 <Button x:Name="AddDependencyButton" Grid.Column="1" Classes="breadcrumb" Padding="6,3"
                                         IsVisible="{Binding CanEditTaskDefinition}"
                                         IsEnabled="{Binding HasAvailablePrerequisiteTasks}">
@@ -334,6 +346,13 @@
                                                         <icons:MaterialIcon Kind="SourceMerge" Width="15" Height="15" />
                                                         <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" />
                                                         <TextBlock Text="{Binding Task.Current.Title}" TextWrapping="Wrap" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                                                    IsVisible="{Binding HasStatusBadge}">
+                                                            <icons:MaterialIcon Kind="{Binding StatusIcon}" Foreground="{Binding StatusBrush}"
+                                                                                Width="14" Height="14" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}"
+                                                                       FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                        </StackPanel>
                                                     </WrapPanel>
                                                 </Button>
                                                 <TextBlock Text="{Binding Reference}" IsVisible="{Binding !CanOpen}" Classes="muted" TextWrapping="Wrap" />

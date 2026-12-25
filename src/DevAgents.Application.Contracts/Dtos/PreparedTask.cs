@@ -47,6 +47,15 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
     }
 
     [JsonIgnore]
+    public bool IsArchived
+    {
+        get
+        {
+            return LastControlAction == TaskControlAction.Cancel || IsDone;
+        }
+    }
+
+    [JsonIgnore]
     public int? PreviewNumber { get; init; }
 
     [JsonIgnore]

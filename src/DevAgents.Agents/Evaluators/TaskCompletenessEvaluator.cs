@@ -11,7 +11,9 @@ namespace DevAgents.Agents.Evaluators;
 
 public static class TaskCompletenessEvaluator
 {
-    public static TaskValidationResult EvaluateDeterministic(TaskDefinition definition)
+    public static TaskValidationResult EvaluateDeterministic(
+        TaskDefinition definition,
+        bool includeExistingConfirmationItems = true)
     {
         ArgumentNullException.ThrowIfNull(definition);
         var issues = new List<TaskConfirmationItem>();
@@ -79,7 +81,7 @@ public static class TaskCompletenessEvaluator
                 nameof(definition.AcceptanceCriteria)));
         }
 
-        if (definition.ConfirmationItems is { Count: > 0, } pending)
+        if (includeExistingConfirmationItems && definition.ConfirmationItems is { Count: > 0, } pending)
         {
             issues.AddRange(pending);
         }

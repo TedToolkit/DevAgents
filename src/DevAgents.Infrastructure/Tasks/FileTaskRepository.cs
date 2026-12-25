@@ -448,7 +448,11 @@ public sealed partial class FileTaskRepository : ITaskRepository
         var itemPath = ProjectStoragePaths.TaskItemFile(checkout, taskId);
         if (!File.Exists(itemPath))
         {
-            throw new InvalidDataException(FormattableString.Invariant($"Task &{taskId} file is missing."));
+            itemPath = ProjectStoragePaths.TaskArchiveItemFile(checkout, taskId);
+            if (!File.Exists(itemPath))
+            {
+                throw new InvalidDataException(FormattableString.Invariant($"Task &{taskId} file is missing."));
+            }
         }
 
         var task = await ReadJsonAsync(itemPath, TaskProjectJsonContext.Default.PreparedTask,
@@ -495,16 +499,24 @@ public sealed partial class FileTaskRepository : ITaskRepository
         CancellationToken cancellationToken)
     {
         var itemsDirectory = ProjectStoragePaths.TaskItemsDirectory(checkout);
+        var archiveDirectory = ProjectStoragePaths.TaskArchiveDirectory(checkout);
         var preparationsDirectory = ProjectStoragePaths.TaskPreparationsDirectory(checkout);
         ProjectStoragePaths.RequireOrdinaryDirectory(itemsDirectory);
+        ProjectStoragePaths.RequireOrdinaryDirectory(archiveDirectory);
         ProjectStoragePaths.RequireOrdinaryDirectory(preparationsDirectory);
         Directory.CreateDirectory(itemsDirectory);
+        Directory.CreateDirectory(archiveDirectory);
         Directory.CreateDirectory(preparationsDirectory);
 
         var previousTasks = previous?.Tasks.ToDictionary(item => item.Id) ?? [];
         foreach (var task in next.Tasks)
         {
-            var itemPath = ProjectStoragePaths.TaskItemFile(checkout, task.Id);
+            var itemPath = task.IsArchived
+                ? ProjectStoragePaths.TaskArchiveItemFile(checkout, task.Id)
+                : ProjectStoragePaths.TaskItemFile(checkout, task.Id);
+            var alternatePath = task.IsArchived
+                ? ProjectStoragePaths.TaskItemFile(checkout, task.Id)
+                : ProjectStoragePaths.TaskArchiveItemFile(checkout, task.Id);
             var nextBytes = JsonSerializer.SerializeToUtf8Bytes(task, TaskProjectJsonContext.Default.PreparedTask);
             if (!previousTasks.TryGetValue(task.Id, out var prior)
                 || !File.Exists(itemPath)
@@ -512,6 +524,12 @@ public sealed partial class FileTaskRepository : ITaskRepository
                     .AsSpan().SequenceEqual(nextBytes))
             {
                 await ProjectStoragePaths.WriteAtomicAsync(itemPath, nextBytes, true, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (File.Exists(alternatePath))
+            {
+                ProjectStoragePaths.RequireOrdinaryFile(alternatePath);
+                File.Delete(alternatePath);
             }
         }
 

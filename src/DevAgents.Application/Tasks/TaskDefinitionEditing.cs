@@ -28,7 +28,8 @@ internal static class TaskDefinitionEditing
         }
 
         if (task.LastControlAction == TaskControlAction.Cancel
-            || (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause && current.Prerequisites.Count == 0))
+            || (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
+                && current.Prerequisites.Count == 0 && current.ConfirmationItems is not { Count: > 0, }))
         {
             throw new InvalidOperationException("Pause the Task before editing its definition.");
         }

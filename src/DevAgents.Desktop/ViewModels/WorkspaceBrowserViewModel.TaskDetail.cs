@@ -391,8 +391,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             return _taskService is not null && !TaskBusy && IsTaskScopeOperational() && DefinitionEditor is not null
                 && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
-                && task.LastControlAction != TaskControlAction.Cancel
-                && !task.IsDone
+                && !task.IsArchived
                 && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
                     || task.Current.Prerequisites.Count > 0 || task.Current.ConfirmationItems is { Count: > 0, });
         }
@@ -828,10 +827,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public bool HasTaskDetailRelatedWorkWarning
+    {
+        get
+        {
+            return DefinitionEditor?.HasRelatedWorkIssues == true || TaskDetailDependencies.Any(item => item.IsCancelled);
+        }
+    }
+
     private void NotifyRelatedWorkChanged()
     {
         OnPropertyChanged(nameof(TaskDetailDependencies));
         OnPropertyChanged(nameof(HasTaskDetailDependencies));
+        OnPropertyChanged(nameof(HasTaskDetailRelatedWorkWarning));
         OnPropertyChanged(nameof(TaskDetailSources));
         OnPropertyChanged(nameof(HasTaskDetailSources));
         OnPropertyChanged(nameof(AvailablePrerequisiteTasks));

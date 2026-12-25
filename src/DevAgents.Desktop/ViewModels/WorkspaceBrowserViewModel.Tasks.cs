@@ -409,20 +409,55 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskStatusFilterText))]
+    [NotifyPropertyChangedFor(nameof(ShowArchiveFilterChip))]
     [NotifyPropertyChangedFor(nameof(ShowHideCancelledChip))]
     [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
     public partial TaskDisplayStatus? TaskStatusFilter { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowArchiveFilterChip))]
+    [NotifyPropertyChangedFor(nameof(TaskArchiveFilterText))]
+    [NotifyPropertyChangedFor(nameof(HideCancelledTasks))]
     [NotifyPropertyChangedFor(nameof(ShowHideCancelledChip))]
     [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
-    public partial bool HideCancelledTasks { get; set; } = true;
+    public partial TaskArchiveFilter TaskArchiveFilter { get; set; } = TaskArchiveFilter.Active;
+
+    public bool HideCancelledTasks
+    {
+        get
+        {
+            return TaskArchiveFilter == TaskArchiveFilter.Active;
+        }
+
+        set
+        {
+            TaskArchiveFilter = value ? TaskArchiveFilter.Active : TaskArchiveFilter.All;
+        }
+    }
+
+    public bool ShowArchiveFilterChip
+    {
+        get
+        {
+            return TaskStatusFilter is null && TaskArchiveFilter != TaskArchiveFilter.All;
+        }
+    }
+
+    public string TaskArchiveFilterText
+    {
+        get
+        {
+            return TaskArchiveFilter == TaskArchiveFilter.Archived
+                ? Localization.Tasks.Archived
+                : Localization.Tasks.AllActive;
+        }
+    }
 
     public bool ShowHideCancelledChip
     {
         get
         {
-            return TaskStatusFilter is null && HideCancelledTasks;
+            return TaskStatusFilter is null && TaskArchiveFilter == TaskArchiveFilter.Active;
         }
     }
 
@@ -463,7 +498,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return !string.IsNullOrWhiteSpace(TaskSearch) || TaskStatusFilter is not null
-                || TaskBranchFilter is not null || TaskProjectFilter is not null || !HideCancelledTasks;
+                || TaskBranchFilter is not null || TaskProjectFilter is not null
+                || TaskArchiveFilter != TaskArchiveFilter.Active;
         }
     }
 
@@ -511,9 +547,15 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private IReadOnlyList<TaskStatusChoice> _taskStatusSummary = [];
 
+    private IReadOnlyList<TaskStatusChoice> _activeTaskStatusSummary = [];
+
+    private IReadOnlyList<TaskStatusChoice> _archivedTaskStatusSummary = [];
+
     private IReadOnlyList<TaskStatusChoice> _taskStatusHighlights = [];
 
     private int _taskSummaryTotal;
+
+    private int _taskArchivedTotal;
 
     private bool _resettingTaskFilters;
 
@@ -522,6 +564,22 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _taskStatusSummary;
+        }
+    }
+
+    public IReadOnlyList<TaskStatusChoice> ActiveTaskStatusSummary
+    {
+        get
+        {
+            return _activeTaskStatusSummary;
+        }
+    }
+
+    public IReadOnlyList<TaskStatusChoice> ArchivedTaskStatusSummary
+    {
+        get
+        {
+            return _archivedTaskStatusSummary;
         }
     }
 
@@ -538,6 +596,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _taskSummaryTotal;
+        }
+    }
+
+    public int TaskArchivedTotal
+    {
+        get
+        {
+            return _taskArchivedTotal;
         }
     }
 
@@ -558,14 +624,26 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void RefreshTaskStatusSummary()
     {
         var counts = new Dictionary<TaskDisplayStatus, int>();
-        var total = 0;
+        var activeTotal = 0;
+        var archivedTotal = 0;
         if (IsAggregateScope)
         {
+            var projectGroups = AggregateTasks
+                .GroupBy(item => item.Selection.ProjectStateId)
+                .ToDictionary(group => group.Key, group => group.Select(item => item.Task).ToArray());
             foreach (var item in AggregateTasks)
             {
-                var status = TaskStatusPresentation.Resolve(item.Task);
+                var siblings = projectGroups.GetValueOrDefault(item.Selection.ProjectStateId);
+                var status = TaskStatusPresentation.Resolve(item.Task, siblings);
                 counts[status] = counts.GetValueOrDefault(status) + 1;
-                total++;
+                if (TaskStatusPresentation.IsArchived(status))
+                {
+                    archivedTotal++;
+                }
+                else
+                {
+                    activeTotal++;
+                }
             }
         }
         else
@@ -574,17 +652,35 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 var status = TaskStatusPresentation.Resolve(item);
                 counts[status] = counts.GetValueOrDefault(status) + 1;
-                total++;
+                if (TaskStatusPresentation.IsArchived(status))
+                {
+                    archivedTotal++;
+                }
+                else
+                {
+                    activeTotal++;
+                }
             }
         }
 
         var summary = new TaskStatusChoice[_statusDisplayOrder.Length];
+        var activeSummary = new List<TaskStatusChoice>(8);
+        var archivedSummary = new List<TaskStatusChoice>(2);
         var highlights = new List<TaskStatusChoice>(4);
         for (var i = 0; i < _statusDisplayOrder.Length; i++)
         {
             var status = _statusDisplayOrder[i];
             var choice = new TaskStatusChoice(status, counts.GetValueOrDefault(status));
             summary[i] = choice;
+            if (TaskStatusPresentation.IsArchived(status))
+            {
+                archivedSummary.Add(choice);
+            }
+            else
+            {
+                activeSummary.Add(choice);
+            }
+
             if (choice.Count > 0 && status is TaskDisplayStatus.NeedsInput or TaskDisplayStatus.NeedsConfirmation
                 or TaskDisplayStatus.Failed or TaskDisplayStatus.Running)
             {
@@ -593,11 +689,17 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         _taskStatusSummary = summary;
+        _activeTaskStatusSummary = activeSummary.ToArray();
+        _archivedTaskStatusSummary = archivedSummary.ToArray();
         _taskStatusHighlights = highlights.ToArray();
-        _taskSummaryTotal = total;
+        _taskSummaryTotal = activeTotal;
+        _taskArchivedTotal = archivedTotal;
         OnPropertyChanged(nameof(TaskStatusSummary));
+        OnPropertyChanged(nameof(ActiveTaskStatusSummary));
+        OnPropertyChanged(nameof(ArchivedTaskStatusSummary));
         OnPropertyChanged(nameof(TaskStatusHighlights));
         OnPropertyChanged(nameof(TaskSummaryTotal));
+        OnPropertyChanged(nameof(TaskArchivedTotal));
     }
 
     internal void OpenTasksByStatus(TaskDisplayStatus status)
@@ -612,7 +714,32 @@ internal sealed partial class WorkspaceBrowserViewModel
             TaskSearch = "";
             TaskBranchFilter = null;
             TaskProjectFilter = null;
+            TaskArchiveFilter = TaskArchiveFilter.Active;
             TaskStatusFilter = status;
+        }
+        finally
+        {
+            _resettingTaskFilters = false;
+        }
+
+        RefreshProjectTaskRows();
+        RefreshAggregateTaskFilter();
+    }
+
+    internal void OpenArchivedTasks()
+    {
+        ResetIssueDetail();
+        ResetTaskDetail();
+        ShowApplicationHome();
+        SelectedProjectTab = 1;
+        _resettingTaskFilters = true;
+        try
+        {
+            TaskSearch = "";
+            TaskBranchFilter = null;
+            TaskProjectFilter = null;
+            TaskStatusFilter = null;
+            TaskArchiveFilter = TaskArchiveFilter.Archived;
         }
         finally
         {
@@ -632,24 +759,37 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private void ToggleHideCancelledTasks()
     {
-        HideCancelledTasks = !HideCancelledTasks;
+        TaskArchiveFilter = TaskArchiveFilter == TaskArchiveFilter.Active ? TaskArchiveFilter.All : TaskArchiveFilter.Active;
+    }
+
+    [RelayCommand]
+    private void ClearArchiveFilter()
+    {
+        TaskArchiveFilter = TaskArchiveFilter.All;
     }
 
     [RelayCommand]
     private void ShowAllTaskStatuses()
     {
         TaskStatusFilter = null;
-        HideCancelledTasks = false;
+        TaskArchiveFilter = TaskArchiveFilter.All;
     }
 
     [RelayCommand]
     private void ShowActiveTaskStatuses()
     {
         TaskStatusFilter = null;
-        HideCancelledTasks = true;
+        TaskArchiveFilter = TaskArchiveFilter.Active;
     }
 
-    partial void OnHideCancelledTasksChanged(bool value)
+    [RelayCommand]
+    private void ShowArchivedTaskStatuses()
+    {
+        TaskStatusFilter = null;
+        TaskArchiveFilter = TaskArchiveFilter.Archived;
+    }
+
+    partial void OnTaskArchiveFilterChanged(TaskArchiveFilter value)
     {
         RefreshProjectTaskRows();
         RefreshAggregateTaskFilter();
@@ -677,7 +817,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             TaskStatusFilter = null;
             TaskBranchFilter = null;
             TaskProjectFilter = null;
-            HideCancelledTasks = true;
+            TaskArchiveFilter = TaskArchiveFilter.Active;
         }
         finally
         {
@@ -770,9 +910,17 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private bool MatchesTaskStatusFilter(TaskDisplayStatus status)
     {
-        return TaskStatusFilter is { } selected
-            ? status == selected
-            : !HideCancelledTasks || status is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done);
+        if (TaskStatusFilter is { } selected)
+        {
+            return status == selected;
+        }
+
+        return TaskArchiveFilter switch
+        {
+            TaskArchiveFilter.Active => !TaskStatusPresentation.IsArchived(status),
+            TaskArchiveFilter.Archived => TaskStatusPresentation.IsArchived(status),
+            _ => true,
+        };
     }
 
     private bool MatchesTaskFilters(PreparedTask task, TaskDisplayStatus status, string projectPath)
@@ -1332,6 +1480,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(CreateManualTaskTooltip));
         RefreshProjectTaskRows();
         OnPropertyChanged(nameof(TaskStatusFilterText));
+        OnPropertyChanged(nameof(TaskArchiveFilterText));
         RefreshTaskStatusSummary();
         RefreshWorkflowPresentation();
         OnPropertyChanged(nameof(PreparationDetail));

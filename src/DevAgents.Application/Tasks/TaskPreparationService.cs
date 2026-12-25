@@ -242,8 +242,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             throw new InvalidOperationException("The selected Workspace changed.");
         }
 
-        var activeTasks = data.Tasks.Where(task =>
-            task.LastControlAction != TaskControlAction.Cancel && !task.IsDone).ToArray();
+        var activeTasks = data.Tasks.Where(task => !task.IsArchived).ToArray();
         TaskProjectReadSnapshot? snapshot = null;
         string? snapshotError = null;
         IReadOnlyList<ManagedIssue>? cachedIssues = null;
@@ -653,6 +652,12 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             throw new InvalidOperationException("Confirm or edit the Task definition before queuing.");
         }
 
+        var prereqState = TaskPrerequisiteState.Evaluate(task, data.Tasks);
+        if (prereqState.HasCancelledPrerequisites)
+        {
+            throw new InvalidOperationException(prereqState.FormatCancelledBlocker());
+        }
+
         var completeness = TaskCompletenessEvaluator.EvaluateDeterministic(task.Current);
         if (!completeness.IsComplete)
         {
@@ -706,12 +711,13 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         await using var lifetime = claim.ConfigureAwait(false);
         var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
             ?? throw new InvalidOperationException("The selected Task no longer exists.");
-        if (edit.UpdatePrerequisites && edit.Prerequisites is { Count: > 0, } rawPrerequisites)
+        if (edit.UpdatePrerequisites)
         {
-            var resolved = new TaskPrerequisite[rawPrerequisites.Count];
-            for (var i = 0; i < rawPrerequisites.Count; i++)
+            var nextPrerequisites = edit.Prerequisites ?? [];
+            var resolved = new TaskPrerequisite[nextPrerequisites.Count];
+            for (var i = 0; i < nextPrerequisites.Count; i++)
             {
-                var prerequisite = rawPrerequisites[i];
+                var prerequisite = nextPrerequisites[i];
                 if (prerequisite.TaskId is { } depId)
                 {
                     var depTask = claim.Data.Tasks.FirstOrDefault(item => item.Id == depId)
@@ -724,7 +730,43 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 }
             }
 
-            edit = edit with { Prerequisites = resolved, };
+            var nextIds = resolved.Select(item => item.TaskId).OfType<int>().ToHashSet();
+            var removedCancelledIds = task.Current.Prerequisites
+                .Select(item => item.TaskId)
+                .OfType<int>()
+                .Where(depId => !nextIds.Contains(depId))
+                .Distinct()
+                .Where(depId => claim.Data.Tasks.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel)
+                .ToArray();
+            var hasRemainingCancelled = nextIds.Any(depId =>
+                claim.Data.Tasks.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel);
+            var confirmationItems = edit.ConfirmationItems;
+            var updateConfirmations = edit.UpdateConfirmationItems;
+            if (removedCancelledIds.Length > 0 && !hasRemainingCancelled && !edit.ClearConfirmationItems)
+            {
+                var refs = string.Join(", ", removedCancelledIds.Select(depId => $"&{depId}"));
+                var revalidationItem = new TaskConfirmationItem(
+                    $"Cancelled prerequisite {refs} was removed. Run Validate before starting.",
+                    "Review the Task definition and click Validate to confirm scope and acceptance criteria without the cancelled dependency.",
+                    nameof(TaskDefinition.Prerequisites));
+                var existingItems = (updateConfirmations ? confirmationItems : task.Current.ConfirmationItems) ?? [];
+                var merged = existingItems.Where(item => item is not null).ToList();
+                if (!merged.Any(item => string.Equals(item.AffectedArea, revalidationItem.AffectedArea, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(item.Question, revalidationItem.Question, StringComparison.Ordinal)))
+                {
+                    merged.Add(revalidationItem);
+                }
+
+                confirmationItems = merged.ToArray();
+                updateConfirmations = true;
+            }
+
+            edit = edit with
+            {
+                Prerequisites = resolved,
+                ConfirmationItems = confirmationItems,
+                UpdateConfirmationItems = updateConfirmations,
+            };
         }
 
         var coalesce = VerifiedTaskAdmission.CanCoalesceHumanDraft(claim.Data, task);
@@ -784,7 +826,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         if (task.LastControlAction == TaskControlAction.Cancel || task.IsDone
-            || (action == TaskControlAction.Pause && (task.QueueOrder is null || task.Current.Prerequisites.Count > 0)))
+            || (action == TaskControlAction.Pause
+                && (task.QueueOrder is null || TaskPrerequisiteState.Evaluate(task, claim.Data.Tasks).HasBlockingPrerequisites)))
         {
             throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
         }
@@ -794,9 +837,10 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             throw new InvalidOperationException("The selected Workspace changed.");
         }
 
-        var updated = AddControlEvent(task, action);
-        await claim.CommitAsync(claim.Data with { Tasks = claim.Data.Tasks.Select(item => item.Id == id ? updated : item).ToArray(), },
-            cancellationToken).ConfigureAwait(false);
+        var nextData = action == TaskControlAction.Cancel
+            ? ApplyCancelWithDownstreamBlocking(claim.Data, id)
+            : claim.Data with { Tasks = claim.Data.Tasks.Select(item => item.Id == id ? AddControlEvent(task, action) : item).ToArray(), };
+        await claim.CommitAsync(nextData, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
@@ -829,16 +873,19 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             }
 
             if (task.LastControlAction == TaskControlAction.Cancel || task.IsDone
-                || (action == TaskControlAction.Pause && (task.QueueOrder is null || task.Current.Prerequisites.Count > 0)))
+                || (action == TaskControlAction.Pause
+                    && (task.QueueOrder is null || TaskPrerequisiteState.Evaluate(task, claim.Data.Tasks).HasBlockingPrerequisites)))
             {
                 throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
             }
 
-            var updated = AddControlEvent(task, action);
-            await claim.CommitAsync(claim.Data with
-            {
-                Tasks = claim.Data.Tasks.Select(item => item.Id == id ? updated : item).ToArray(),
-            }, cancellationToken).ConfigureAwait(false);
+            var nextData = action == TaskControlAction.Cancel
+                ? ApplyCancelWithDownstreamBlocking(claim.Data, id)
+                : claim.Data with
+                {
+                    Tasks = claim.Data.Tasks.Select(item => item.Id == id ? AddControlEvent(task, action) : item).ToArray(),
+                };
+            await claim.CommitAsync(nextData, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -859,6 +906,28 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         {
             await catalog.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         }
+    }
+
+    private TaskProjectData ApplyCancelWithDownstreamBlocking(TaskProjectData data, int cancelledId)
+    {
+        return data with
+        {
+            Tasks = data.Tasks.Select(item =>
+            {
+                if (item.Id == cancelledId)
+                {
+                    return AddControlEvent(item, TaskControlAction.Cancel);
+                }
+
+                if (!item.IsArchived && item.QueueOrder is not null && item.LastControlAction != TaskControlAction.Pause
+                    && item.Current.Prerequisites.Any(prereq => prereq.TaskId == cancelledId))
+                {
+                    return AddControlEvent(item, TaskControlAction.Pause);
+                }
+
+                return item;
+            }).ToArray(),
+        };
     }
 
     private PreparedTask AddControlEvent(PreparedTask task, TaskControlAction action)
@@ -1174,6 +1243,13 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             return new(task, PreparedTaskStatus.Done, null);
         }
 
+        var prereqState = TaskPrerequisiteState.Evaluate(task, data.Tasks);
+        if (prereqState.HasCancelledPrerequisites)
+        {
+            return new(task, PreparedTaskStatus.Blocked, prereqState.FormatCancelledBlocker(),
+                CanQueue: false, CanPause: false, CanCancel: true);
+        }
+
         if (task.Current.ConfirmationItems is { Count: > 0, } confirmationItems)
         {
             var confirmationSummary = confirmationItems.Count == 1
@@ -1198,8 +1274,14 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                     return new(task, PreparedTaskStatus.Backlog, null, true, CanCancel: true);
                 }
 
-                return task.LastControlAction == TaskControlAction.Pause
-                    ? new(task, PreparedTaskStatus.Paused, null, true, CanCancel: true)
+                if (task.LastControlAction == TaskControlAction.Pause)
+                {
+                    return new(task, PreparedTaskStatus.Paused, null, true, CanCancel: true);
+                }
+
+                return prereqState.HasPendingPrerequisites
+                    ? new(task, PreparedTaskStatus.Blocked, "Prerequisite outcomes are outstanding.",
+                        CanQueue: false, CanPause: false, CanCancel: true)
                     : new(task, PreparedTaskStatus.Ready, null, false, true, true);
             }
 
@@ -1254,7 +1336,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             return new(task, PreparedTaskStatus.Paused, blocker, blocker is null, CanCancel: true);
         }
 
-        var isPrerequisiteBlocked = task.Current.Prerequisites.Count > 0;
+        var isPrerequisiteBlocked = prereqState.HasBlockingPrerequisites;
         if (blocker is null && isPrerequisiteBlocked)
         {
             blocker = "Prerequisite outcomes are outstanding.";

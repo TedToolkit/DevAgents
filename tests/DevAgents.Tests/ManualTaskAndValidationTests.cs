@@ -567,12 +567,25 @@ internal sealed class ManualTaskAndValidationTests
                 await WaitForProjectTasksAsync(model.Browser, 2).ConfigureAwait(true);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.HideCancelledTasks).IsTrue();
-                await Assert.That(model.Browser.ShowHideCancelledChip).IsTrue();
+                await Assert.That(model.Browser.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.Active);
+                await Assert.That(model.Browser.ShowArchiveFilterChip).IsTrue();
+                await Assert.That(model.Browser.TaskSummaryTotal).IsEqualTo(1);
+                await Assert.That(model.Browser.TaskArchivedTotal).IsEqualTo(1);
                 await Assert.That(model.Browser.VisibleProjectTasks.Count).IsEqualTo(1);
 
+                model.Browser.ShowArchivedTaskStatusesCommand.Execute(null);
+                await Assert.That(model.Browser.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.Archived);
+                await Assert.That(model.Browser.ShowArchiveFilterChip).IsTrue();
+                await Assert.That(model.Browser.VisibleProjectTasks.Count).IsEqualTo(1);
+                await Assert.That(model.Browser.VisibleProjectTasks[0].Task.Id).IsEqualTo(dep.Id);
+
                 model.Browser.ToggleHideCancelledTasksCommand.Execute(null);
-                await Assert.That(model.Browser.HideCancelledTasks).IsFalse();
-                await Assert.That(model.Browser.ShowHideCancelledChip).IsFalse();
+                await Assert.That(model.Browser.HideCancelledTasks).IsTrue();
+                await Assert.That(model.Browser.VisibleProjectTasks.Count).IsEqualTo(1);
+
+                model.Browser.ShowAllTaskStatusesCommand.Execute(null);
+                await Assert.That(model.Browser.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.All);
+                await Assert.That(model.Browser.ShowArchiveFilterChip).IsFalse();
                 await Assert.That(model.Browser.VisibleProjectTasks.Count).IsEqualTo(2);
             }
             finally
@@ -583,6 +596,157 @@ internal sealed class ManualTaskAndValidationTests
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task CancelledPrerequisiteBlocksDownstreamAndRequiresRevalidationWhileDoneUnblocksAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var runtimeFixture = new RuntimeFixture()
+        {
+            Result = new(RuntimeKind.Gemini, "gemini-2.5-pro", null, "s1", "r1", AgentRunStatus.Completed, false,
+                """{"isComplete":true,"summary":"Validated cleanly","issues":[]}""", [], null),
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+
+        var prereq = await service.CreateManualTaskAsync(fixture.Root, stateId, project,
+            new TaskCreateRequest("Prereq A", "Development", "Obj A", "Ctx A", ["src/A.cs",], [],
+                [new("AC-1", "Out A", "Proof A", TaskCriterionKind.Outcome),], "main", "Deliv A"),
+            CancellationToken.None).ConfigureAwait(false);
+        var downstream = await service.CreateManualTaskAsync(fixture.Root, stateId, project,
+            new TaskCreateRequest("Downstream B", "Development", "Obj B", "Ctx B", ["src/B.cs",], [],
+                [new("AC-1", "Out B", "Proof B", TaskCriterionKind.Outcome),], "main", "Deliv B"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await service.EditDefinitionAsync(fixture.Root, stateId, project, downstream.Id, downstream.Current.Revision,
+            new TaskDefinitionEdit(
+                downstream.Current.Title,
+                downstream.Current.Objective,
+                downstream.Current.Context,
+                downstream.Current.Scope,
+                downstream.Current.Constraints,
+                downstream.Current.AcceptanceCriteria,
+                downstream.Current.Deliverable,
+                TargetBranch: "main",
+                Prerequisites: [new(prereq.Id, null, prereq.Current.Deliverable, prereq.Current.TargetBranch),],
+                UpdatePrerequisites: true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await service.QueueAsync(project, prereq.Id, CancellationToken.None).ConfigureAwait(false);
+        await service.QueueAsync(project, downstream.Id, CancellationToken.None).ConfigureAwait(false);
+
+        // Cancel Prereq A -> moves to archive/ and blocks Downstream B.
+        await service.ControlAsync(project, prereq.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+        var archiveFile = Path.Combine(fixture.Checkout, ".devagents", "tasks", "archive", $"task-{prereq.Id}.json");
+        await Assert.That(File.Exists(archiveFile)).IsTrue();
+
+        var blockedView = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var blockedB = blockedView.Tasks.Single(item => item.Task.Id == downstream.Id);
+        await Assert.That(blockedB.Status).IsEqualTo(PreparedTaskStatus.Blocked);
+        await Assert.That(blockedB.Blocker).Contains($"&{prereq.Id}");
+        await Assert.That(blockedB.CanQueue).IsFalse();
+        await Assert.That(() => service.QueueAsync(project, downstream.Id, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+
+        // Validate while cancelled prerequisite is still attached -> fails deterministically without AI.
+        var failedValidation = await service.ValidateTaskAsync(fixture.Root, stateId, project, downstream.Id, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(failedValidation.IsComplete).IsFalse();
+        await Assert.That(failedValidation.UsedAiReview).IsFalse();
+        await Assert.That(failedValidation.Issues.Any(item => item.AffectedArea == nameof(TaskDefinition.Prerequisites))).IsTrue();
+
+        // Remove cancelled prerequisite -> transitions from Blocked to NeedsConfirmation until validated.
+        var afterFailedVal = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false))
+            .Tasks.Single(item => item.Task.Id == downstream.Id);
+        await service.EditDefinitionAsync(fixture.Root, stateId, project, downstream.Id, afterFailedVal.Task.Current.Revision,
+            new TaskDefinitionEdit(
+                afterFailedVal.Task.Current.Title,
+                afterFailedVal.Task.Current.Objective,
+                afterFailedVal.Task.Current.Context,
+                afterFailedVal.Task.Current.Scope,
+                afterFailedVal.Task.Current.Constraints,
+                afterFailedVal.Task.Current.AcceptanceCriteria,
+                afterFailedVal.Task.Current.Deliverable,
+                TargetBranch: "main",
+                Prerequisites: [],
+                UpdatePrerequisites: true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var needsValView = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var needsValB = needsValView.Tasks.Single(item => item.Task.Id == downstream.Id);
+        await Assert.That(needsValB.Status).IsEqualTo(PreparedTaskStatus.NeedsConfirmation);
+        await Assert.That(() => service.QueueAsync(project, downstream.Id, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+
+        // Validate after removing cancelled prerequisite -> clears ConfirmationItems and allows queueing.
+        var passedValidation = await service.ValidateTaskAsync(fixture.Root, stateId, project, downstream.Id, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(passedValidation.IsComplete).IsTrue();
+
+        await service.QueueAsync(project, downstream.Id, CancellationToken.None).ConfigureAwait(false);
+        var readyB = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false))
+            .Tasks.Single(item => item.Task.Id == downstream.Id);
+        await Assert.That(readyB.Status).IsEqualTo(PreparedTaskStatus.Ready);
+
+        // Done prerequisite unblocks downstream task.
+        var doneTask = await service.CreateManualTaskAsync(fixture.Root, stateId, project,
+            new TaskCreateRequest("Done C", "Development", "Obj C", "Ctx C", ["src/C.cs",], [],
+                [new("AC-1", "Out C", "Proof C", TaskCriterionKind.Outcome),], "main", "Deliv C"),
+            CancellationToken.None).ConfigureAwait(false);
+        var unblockedTask = await service.CreateManualTaskAsync(fixture.Root, stateId, project,
+            new TaskCreateRequest("Unblocked D", "Development", "Obj D", "Ctx D", ["src/D.cs",], [],
+                [new("AC-1", "Out D", "Proof D", TaskCriterionKind.Outcome),], "main", "Deliv D"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var uow = await store.BeginUnitOfWorkAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (uow.ConfigureAwait(false))
+        {
+            var markedDone = uow.Data.Tasks.Single(item => item.Id == doneTask.Id) with
+            {
+                QueueOrder = 99,
+                WorkflowRevisions =
+                [
+                    new TaskWorkflowRevision(1, doneTask.Current.Revision,
+                    [
+                        new TaskWorkflowStage(1, "Delivery", TaskWorkflowStageKind.Delivery,
+                        [
+                            new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Agent,
+                                DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, doneTask.Current.PlanningRevision, "Delivered", []),
+                        ]),
+                    ],
+                    []),
+                ],
+            };
+            await uow.CommitAsync(uow.Data with
+            {
+                Tasks = uow.Data.Tasks.Select(item => item.Id == doneTask.Id ? markedDone : item).ToArray(),
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        await service.EditDefinitionAsync(fixture.Root, stateId, project, unblockedTask.Id, unblockedTask.Current.Revision,
+            new TaskDefinitionEdit(
+                unblockedTask.Current.Title,
+                unblockedTask.Current.Objective,
+                unblockedTask.Current.Context,
+                unblockedTask.Current.Scope,
+                unblockedTask.Current.Constraints,
+                unblockedTask.Current.AcceptanceCriteria,
+                unblockedTask.Current.Deliverable,
+                TargetBranch: "main",
+                Prerequisites: [new(doneTask.Id, null, doneTask.Current.Deliverable, doneTask.Current.TargetBranch),],
+                UpdatePrerequisites: true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await service.QueueAsync(project, unblockedTask.Id, CancellationToken.None).ConfigureAwait(false);
+        var unblockedView = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false))
+            .Tasks.Single(item => item.Task.Id == unblockedTask.Id);
+        await Assert.That(unblockedView.Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await Assert.That(unblockedView.CanPause).IsTrue();
     }
 
     private static async Task WaitForProjectTasksAsync(WorkspaceBrowserViewModel browser, int expectedCount)

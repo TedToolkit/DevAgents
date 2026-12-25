@@ -134,18 +134,30 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         if (IsAggregateScope)
         {
-            var task = AggregateTasks.FirstOrDefault(item => item.Selection == selection)?.Task;
-            if (task is null || task.LastControlAction == TaskControlAction.Cancel || task.IsDone)
+            var projectTasks = AggregateTasks
+                .Where(item => item.Selection.ProjectStateId == selection.ProjectStateId)
+                .Select(item => item.Task)
+                .ToArray();
+            var task = projectTasks.FirstOrDefault(item => item.Id == selection.TaskId);
+            if (task?.IsArchived != false)
             {
                 return false;
             }
 
+            var status = TaskStatusPresentation.Resolve(task, projectTasks);
+            var hasCancelledPrerequisite = task.Current.Prerequisites.Any(prereq => prereq.TaskId is { } depId
+                && projectTasks.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel);
+            var hasPendingPrerequisite = task.Current.Prerequisites.Any(prereq =>
+                prereq.TaskId is not { } depId
+                || projectTasks.FirstOrDefault(item => item.Id == depId) is not { } dep
+                || !dep.IsDone);
             return action switch
             {
-                TaskControlAction.Start => task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
-                    || TaskStatusPresentation.Resolve(task) == TaskDisplayStatus.Failed,
+                TaskControlAction.Start => !hasCancelledPrerequisite && status != TaskDisplayStatus.NeedsConfirmation
+                    && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
+                        || status == TaskDisplayStatus.Failed),
                 TaskControlAction.Pause => task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
-                    && task.Current.Prerequisites.Count == 0,
+                    && !hasPendingPrerequisite,
                 TaskControlAction.Cancel => true,
                 _ => false,
             };
@@ -206,19 +218,44 @@ internal sealed partial class WorkspaceBrowserViewModel
                     if (action == TaskControlAction.Cancel)
                     {
                         var now = DateTimeOffset.UtcNow;
-                        AggregateTasks = AggregateTasks.Select(item => item.Selection == key
-                            ? item with
+                        AggregateTasks = AggregateTasks.Select(item =>
+                        {
+                            if (item.Selection == key)
                             {
-                                Task = item.Task with
+                                return item with
                                 {
-                                    ControlHistory =
-                                    [
-                                        .. item.Task.ControlHistory ?? [],
-                                        new(action, now, item.Task.Current.Revision),
-                                    ],
-                                },
+                                    Task = item.Task with
+                                    {
+                                        ControlHistory =
+                                        [
+                                            .. item.Task.ControlHistory ?? [],
+                                            new(action, now, item.Task.Current.Revision),
+                                        ],
+                                    },
+                                };
                             }
-                            : item).ToArray();
+
+                            if (item.Selection.ProjectStateId == key.ProjectStateId
+                                && !item.Task.IsArchived
+                                && item.Task.QueueOrder is not null
+                                && item.Task.LastControlAction != TaskControlAction.Pause
+                                && item.Task.Current.Prerequisites.Any(prereq => prereq.TaskId == key.TaskId))
+                            {
+                                return item with
+                                {
+                                    Task = item.Task with
+                                    {
+                                        ControlHistory =
+                                        [
+                                            .. item.Task.ControlHistory ?? [],
+                                            new(TaskControlAction.Pause, now, item.Task.Current.Revision),
+                                        ],
+                                    },
+                                };
+                            }
+
+                            return item;
+                        }).ToArray();
                         RefreshAggregateTaskFilter();
                         RefreshTaskStatusSummary();
                     }

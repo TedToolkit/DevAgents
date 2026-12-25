@@ -16,6 +16,11 @@ namespace DevAgents.Desktop.Services;
 
 internal static class TaskStatusPresentation
 {
+    internal static bool IsArchived(TaskDisplayStatus status)
+    {
+        return status is TaskDisplayStatus.Done or TaskDisplayStatus.Cancelled;
+    }
+
     internal static TaskDisplayStatus Resolve(TaskOverview overview)
     {
         return overview.Status switch
@@ -23,6 +28,7 @@ internal static class TaskStatusPresentation
             PreparedTaskStatus.Cancelled => TaskDisplayStatus.Cancelled,
             PreparedTaskStatus.Done => TaskDisplayStatus.Done,
             _ when overview.Task.IsDone => TaskDisplayStatus.Done,
+            PreparedTaskStatus.Blocked => TaskDisplayStatus.Blocked,
             PreparedTaskStatus.NeedsConfirmation => TaskDisplayStatus.NeedsConfirmation,
             PreparedTaskStatus.Paused => TaskDisplayStatus.Paused,
             PreparedTaskStatus.Backlog => TaskDisplayStatus.Backlog,
@@ -38,18 +44,55 @@ internal static class TaskStatusPresentation
             && Resolve(overview) is TaskDisplayStatus.Backlog or TaskDisplayStatus.Queued or TaskDisplayStatus.Paused;
     }
 
-    internal static TaskDisplayStatus Resolve(PreparedTask task)
+    internal static TaskDisplayStatus Resolve(PreparedTask task, IReadOnlyList<PreparedTask>? projectTasks = null)
     {
+        if (task.LastControlAction == TaskControlAction.Cancel)
+        {
+            return TaskDisplayStatus.Cancelled;
+        }
+
+        if (task.IsDone)
+        {
+            return TaskDisplayStatus.Done;
+        }
+
+        if (projectTasks is not null && HasCancelledPrerequisite(task, projectTasks))
+        {
+            return TaskDisplayStatus.Blocked;
+        }
+
         return task.LastControlAction switch
         {
-            TaskControlAction.Cancel => TaskDisplayStatus.Cancelled,
-            _ when task.IsDone => TaskDisplayStatus.Done,
             _ when task.Current.ConfirmationItems is { Count: > 0, } => TaskDisplayStatus.NeedsConfirmation,
             TaskControlAction.Pause => TaskDisplayStatus.Paused,
             _ when task.QueueOrder is null => TaskDisplayStatus.Backlog,
-            _ when task.Current.Prerequisites.Count > 0 => TaskDisplayStatus.Blocked,
+            _ when HasPendingPrerequisite(task, projectTasks) => TaskDisplayStatus.Blocked,
             _ => ResolveQueued(task),
         };
+    }
+
+    private static bool HasCancelledPrerequisite(PreparedTask task, IReadOnlyList<PreparedTask> projectTasks)
+    {
+        return task.Current.Prerequisites.Any(prereq => prereq.TaskId is { } depId
+            && projectTasks.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel);
+    }
+
+    private static bool HasPendingPrerequisite(PreparedTask task, IReadOnlyList<PreparedTask>? projectTasks)
+    {
+        if (task.Current.Prerequisites.Count == 0)
+        {
+            return false;
+        }
+
+        if (projectTasks is null)
+        {
+            return true;
+        }
+
+        return task.Current.Prerequisites.Any(prereq =>
+            prereq.TaskId is not { } depId
+            || projectTasks.FirstOrDefault(item => item.Id == depId) is not { } dep
+            || !dep.IsDone);
     }
 
     private static TaskDisplayStatus ResolveQueued(PreparedTask task)

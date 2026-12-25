@@ -79,6 +79,11 @@ internal static class ProjectStoragePaths
         return Path.Combine(SubdirectoryFor(checkout, "tasks"), "items");
     }
 
+    internal static string TaskArchiveDirectory(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "tasks"), "archive");
+    }
+
     internal static string TaskPreparationsDirectory(string checkout)
     {
         return Path.Combine(SubdirectoryFor(checkout, "tasks"), "preparations");
@@ -87,6 +92,11 @@ internal static class ProjectStoragePaths
     internal static string TaskItemFile(string checkout, int taskId)
     {
         return Path.Combine(TaskItemsDirectory(checkout), FormattableString.Invariant($"task-{taskId}.json"));
+    }
+
+    internal static string TaskArchiveItemFile(string checkout, int taskId)
+    {
+        return Path.Combine(TaskArchiveDirectory(checkout), FormattableString.Invariant($"task-{taskId}.json"));
     }
 
     internal static string TaskPreparationFile(string checkout, in Guid preparationId)

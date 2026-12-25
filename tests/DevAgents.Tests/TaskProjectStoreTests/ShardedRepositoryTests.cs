@@ -180,6 +180,82 @@ internal sealed class ShardedRepositoryTests
         await Assert.That(File.Exists(Path.Combine(tasksDir, "index.json"))).IsFalse();
     }
 
+    [Test]
+    public async Task ArchivedTasksMoveBetweenItemsAndArchiveDirectoriesAndRemainReadableAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var repository = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var service = new TaskPreparationService(fixture.Service, repository, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+
+        var task1 = await service.CreateManualTaskAsync(fixture.Root, stateId, project,
+            new TaskCreateRequest("Active task", "Development", "Obj", "Ctx", ["src/A.cs",], [],
+                [new("AC-1", "Out", "Proof", TaskCriterionKind.Outcome),], "main", "Deliv"),
+            CancellationToken.None).ConfigureAwait(false);
+        var task2 = await service.CreateManualTaskAsync(fixture.Root, stateId, project,
+            new TaskCreateRequest("Done task", "Development", "Obj", "Ctx", ["src/B.cs",], [],
+                [new("AC-1", "Out", "Proof", TaskCriterionKind.Outcome),], "main", "Deliv"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var uow = await repository.BeginUnitOfWorkAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (uow.ConfigureAwait(false))
+        {
+            var markedDone = uow.Data.Tasks.Single(item => item.Id == task2.Id) with
+            {
+                QueueOrder = 1,
+                WorkflowRevisions =
+                [
+                    new TaskWorkflowRevision(1, task2.Current.Revision,
+                    [
+                        new TaskWorkflowStage(1, "Delivery", TaskWorkflowStageKind.Delivery,
+                        [
+                            new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Agent,
+                                DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, task2.Current.PlanningRevision, "Delivered", []),
+                        ]),
+                    ],
+                    []),
+                ],
+            };
+            await uow.CommitAsync(uow.Data with
+            {
+                Tasks = uow.Data.Tasks.Select(item => item.Id == task2.Id ? markedDone : item).ToArray(),
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        var tasksDir = Path.Combine(fixture.Checkout, ".devagents", "tasks");
+        var activePath = Path.Combine(tasksDir, "items", $"task-{task1.Id}.json");
+        var archivePath2 = Path.Combine(tasksDir, "archive", $"task-{task2.Id}.json");
+        await Assert.That(File.Exists(activePath)).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(tasksDir, "archive", $"task-{task1.Id}.json"))).IsFalse();
+        await Assert.That(File.Exists(archivePath2)).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(tasksDir, "items", $"task-{task2.Id}.json"))).IsFalse();
+
+        // Cancel task 1 -> moves from items/ to archive/.
+        await service.ControlAsync(project, task1.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+
+        var archivePath1 = Path.Combine(tasksDir, "archive", $"task-{task1.Id}.json");
+        await Assert.That(File.Exists(activePath)).IsFalse();
+        await Assert.That(File.Exists(archivePath1)).IsTrue();
+
+        var found1 = await repository.FindTaskAsync(stateId, project, fixture.Checkout, task1.Id, CancellationToken.None)
+            .ConfigureAwait(false);
+        var found2 = await repository.FindTaskAsync(stateId, project, fixture.Checkout, task2.Id, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(found1).IsNotNull();
+        await Assert.That(found1!.IsArchived).IsTrue();
+        await Assert.That(found2).IsNotNull();
+        await Assert.That(found2!.IsDone).IsTrue();
+
+        // Backward compatibility: an archived task still sitting in items/ remains readable.
+        File.Move(archivePath2, Path.Combine(tasksDir, "items", $"task-{task2.Id}.json"));
+        var restored = await repository.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(restored.Tasks.Count).IsEqualTo(2);
+    }
+
     private static ObservedIssue Source(RepositoryIdentity project, long id, int number, string title)
     {
         var issue = new NativeIssue(id, number, title, "Body",

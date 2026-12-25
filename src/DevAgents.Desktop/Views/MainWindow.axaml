@@ -473,9 +473,36 @@
                     </StackPanel>
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
-                            <StackPanel Spacing="6">
+                            <StackPanel Width="260" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                <ItemsControl Width="260" ItemsSource="{Binding Browser.TaskStatusSummary}">
+                                <ItemsControl ItemsSource="{Binding Browser.ActiveTaskStatusSummary}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="models:TaskStatusChoice">
+                                            <Button Classes="statusSummaryItem"
+                                                    Click="TaskStatusSummaryItemClicked" CommandParameter="{Binding Status}">
+                                                <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                                                    <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="16" Height="16" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Count}" FontWeight="SemiBold"
+                                                               HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Separator Margin="0,2" />
+                                <Button Classes="statusSummaryItem" Click="TaskStatusArchivedClicked">
+                                    <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                                        <icons:MaterialIcon Kind="ArchiveOutline" Foreground="{DynamicResource TextMutedBrush}"
+                                                            Width="16" Height="16" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Tasks.Archived}"
+                                                   Classes="muted" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Browser.TaskArchivedTotal}"
+                                                   Classes="muted" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Button>
+                                <ItemsControl ItemsSource="{Binding Browser.ArchivedTaskStatusSummary}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:TaskStatusChoice">
                                             <Button Classes="statusSummaryItem"

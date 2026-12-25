@@ -503,13 +503,13 @@
                                             <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
                                         </StackPanel>
                                     </Button>
-                                    <Button x:Name="HideCancelledTasksChip" Classes="queryChip" Margin="0,0,5,0"
-                                            Command="{Binding ToggleHideCancelledTasksCommand}"
+                                    <Button x:Name="ArchiveFilterChip" Classes="queryChip" Margin="0,0,5,0"
+                                            Command="{Binding ClearArchiveFilterCommand}"
                                             ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
-                                            IsVisible="{Binding ShowHideCancelledChip}">
+                                            IsVisible="{Binding ShowArchiveFilterChip}">
                                         <StackPanel Orientation="Horizontal" Spacing="3">
                                             <TextBlock Text="{DynamicResource Loc.Tasks.Status}" Foreground="{DynamicResource LinkBrush}" FontSize="12" />
-                                            <TextBlock Text="{DynamicResource Loc.Tasks.AllActive}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="{Binding TaskArchiveFilterText}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
                                             <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
                                         </StackPanel>
                                     </Button>
@@ -547,6 +547,9 @@
                                                 <MenuItem Header="{DynamicResource Loc.Tasks.AllActive}" Command="{Binding ShowActiveTaskStatusesCommand}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="FilterOutline" Width="16" Height="16" /></MenuItem.Icon>
                                                 </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Archived}" Command="{Binding ShowArchivedTaskStatusesCommand}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="ArchiveOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
                                                 <MenuItem Header="{DynamicResource Loc.Tasks.AllStatuses}" Command="{Binding ShowAllTaskStatusesCommand}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="ViewListOutline" Width="16" Height="16" /></MenuItem.Icon>
                                                 </MenuItem>
@@ -575,6 +578,7 @@
                                                 <MenuItem Header="{DynamicResource Loc.Tasks.Paused}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Paused}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="PauseCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
                                                 </MenuItem>
+                                                <Separator />
                                                 <MenuItem Header="{DynamicResource Loc.Tasks.Done}" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Done}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
                                                 </MenuItem>

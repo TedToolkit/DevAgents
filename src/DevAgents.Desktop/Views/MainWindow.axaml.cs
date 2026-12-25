@@ -493,6 +493,17 @@ internal sealed partial class MainWindow : SukiWindow
         viewModel.Browser.OpenTasksByStatus(status);
     }
 
+    private void TaskStatusArchivedClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        TaskStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenArchivedTasks();
+    }
+
     private void ShowSettings(WorkspaceViewModel viewModel, RuntimeSettingsSection section)
     {
         if (_activeOverlay is RuntimeSettingsView existingSettings)

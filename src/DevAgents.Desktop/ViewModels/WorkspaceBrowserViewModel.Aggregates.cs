@@ -141,9 +141,14 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var generation = ++_aggregateTaskFilterGeneration;
         var tasks = AggregateTasks;
-        if (TaskStatusFilter is not null || tasks.Any(item => TaskStatusPresentation.Resolve(item.Task) == TaskDisplayStatus.Cancelled))
+        var projectGroups = tasks
+            .GroupBy(item => item.Selection.ProjectStateId)
+            .ToDictionary(group => group.Key, group => group.Select(item => item.Task).ToArray());
+        if (TaskStatusFilter is not null || TaskArchiveFilter != TaskArchiveFilter.All)
         {
-            tasks = tasks.Where(item => MatchesTaskStatusFilter(TaskStatusPresentation.Resolve(item.Task))).ToArray();
+            tasks = tasks.Where(item => MatchesTaskStatusFilter(
+                TaskStatusPresentation.Resolve(item.Task, projectGroups.GetValueOrDefault(item.Selection.ProjectStateId))))
+                .ToArray();
         }
 
         var query = TaskSearch;
@@ -159,7 +164,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         _aggregateTaskFilterWork = FilterAggregateRowsAsync(_aggregateTaskFilterWork, tasks, query,
             item => MatchesTask(item.Task, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(item.Task))
+                || TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(
+                    item.Task, projectGroups.GetValueOrDefault(item.Selection.ProjectStateId)))
                     .Contains(query, StringComparison.OrdinalIgnoreCase),
             () => generation == _aggregateTaskFilterGeneration, rows => VisibleAggregateTasks = rows);
     }
@@ -667,6 +673,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 TaskStatusFilter = null;
                 TaskBranchFilter = null;
                 TaskProjectFilter = null;
+                TaskArchiveFilter = TaskArchiveFilter.Active;
             }
             finally
             {

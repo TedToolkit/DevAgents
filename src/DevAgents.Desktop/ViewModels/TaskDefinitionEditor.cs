@@ -59,6 +59,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         ConstraintsIssues = IssuesForArea(nameof(definition.Constraints));
         DeliverableIssues = IssuesForArea(nameof(definition.Deliverable));
         AcceptanceCriteriaIssues = IssuesForArea(nameof(definition.AcceptanceCriteria));
+        PrerequisitesIssues = IssuesForArea(nameof(definition.Prerequisites));
         PropertyChanged += ContentChanged;
         WatchCollection(Scope);
         WatchCollection(Constraints);
@@ -163,6 +164,24 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         get
         {
             return AcceptanceCriteriaIssues.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<TaskConfirmationItem> PrerequisitesIssues { get; private set; }
+
+    public bool HasPrerequisitesIssues
+    {
+        get
+        {
+            return PrerequisitesIssues.Count > 0;
+        }
+    }
+
+    public bool HasRelatedWorkIssues
+    {
+        get
+        {
+            return HasPrerequisitesIssues;
         }
     }
 
@@ -352,6 +371,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
             ConstraintsIssues = IssuesForArea(nameof(saved.Constraints));
             DeliverableIssues = IssuesForArea(nameof(saved.Deliverable));
             AcceptanceCriteriaIssues = IssuesForArea(nameof(saved.AcceptanceCriteria));
+            PrerequisitesIssues = IssuesForArea(nameof(saved.Prerequisites));
 
             OnPropertyChanged(nameof(TitleIssues));
             OnPropertyChanged(nameof(HasTitleIssues));
@@ -369,6 +389,9 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
             OnPropertyChanged(nameof(HasDeliverableIssues));
             OnPropertyChanged(nameof(AcceptanceCriteriaIssues));
             OnPropertyChanged(nameof(HasAcceptanceCriteriaIssues));
+            OnPropertyChanged(nameof(PrerequisitesIssues));
+            OnPropertyChanged(nameof(HasPrerequisitesIssues));
+            OnPropertyChanged(nameof(HasRelatedWorkIssues));
             OnPropertyChanged(nameof(HasOverviewIssues));
             OnPropertyChanged(nameof(HasImplementationIssues));
         }
