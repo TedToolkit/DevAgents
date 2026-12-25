@@ -226,6 +226,45 @@ internal sealed class ProjectContextProgressiveDisclosureTests
         await Assert.That(obs3.ContextDigest).IsNotEqualTo(obs1.ContextDigest);
     }
 
+    [Test]
+    public async Task UnavailableTargetBranchReportsAccurateContextMapAndPreservesSavedSetupAsync()
+    {
+        var emptyCategories = Enum.GetValues<ProjectContextCategory>()
+            .Select(category => new ProjectContextCategoryObservation(category, [], []))
+            .ToArray();
+        var unavailableMap = ProjectContextMapBuilder.BuildContextMap(
+            "missing-branch", "", false, "build/verify.ps1", false, emptyCategories);
+        await Assert.That(unavailableMap).Contains("(unverified; target revision unavailable)");
+        await Assert.That(unavailableMap).DoesNotContain("(missing at target revision)");
+        await Assert.That(unavailableMap).Contains("Target branch revision is unavailable in the local checkout");
+
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var identity = fixture.Service.State.Projects.Single().Registration.Identity;
+        var savedConfig = new ProjectSetupConfiguration(
+            "build/verify.ps1",
+            ["/README.md",],
+            [],
+            [],
+            [],
+            [],
+            [],
+            VerificationPrompt: "Keep `-Fast` for local checks.");
+        await fixture.Service.SaveProjectSetupAsync(identity, savedConfig, CancellationToken.None).ConfigureAwait(false);
+
+        fixture.Repository = fixture.Repository with { DefaultBranch = "renamed-main", };
+        fixture.GuidanceRevisionAvailable = false;
+        await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+
+        var project = fixture.Service.State.Projects.Single();
+        await Assert.That(project.Setup).IsNotNull();
+        await Assert.That(project.Setup!.Branch).IsEqualTo("renamed-main");
+        await Assert.That(project.Setup.RevisionAvailable).IsFalse();
+        await Assert.That(project.Setup.Configuration.VerificationScript).IsEqualTo("build/verify.ps1");
+        await Assert.That(project.Setup.Configuration.VerificationPrompt).IsEqualTo("Keep `-Fast` for local checks.");
+        await Assert.That(project.Setup.Configuration.Product.SequenceEqual(["/README.md",])).IsTrue();
+    }
+
     private static async Task WriteRepoFileAsync(string root, string relative, string content)
     {
         var path = Path.Combine(root, relative);

@@ -43,11 +43,14 @@ internal sealed class ProjectSetupDesktopTests
                 var setupView = browser.GetVisualDescendants().OfType<ProjectSetupView>().Single();
                 var branchLink = setupView.FindControl<Button>("SetupDefaultBranchLink")!;
                 var verificationPromptInput = setupView.FindControl<TextBox>("VerificationPromptInput")!;
+                var helpButton = setupView.FindControl<Button>("RepositoryContextHelpButton")!;
                 var previewMarkdown = setupView.FindControl<MarkdownDocumentView>("ContextMapPreviewMarkdown")!;
 
                 await Assert.That(model.DefaultBranchName).IsEqualTo("main");
                 await Assert.That(branchLink.IsVisible).IsTrue();
                 await Assert.That(verificationPromptInput.IsVisible).IsTrue();
+                await Assert.That(helpButton.IsVisible).IsTrue();
+                await Assert.That(helpButton.Flyout).IsNotNull();
                 await Assert.That(model.DefaultBranchUrl?.AbsoluteUri).IsEqualTo("https://github.com/owner/repo/tree/main");
                 await Assert.That(model.SetupCategories.Count).IsEqualTo(6);
                 await Assert.That(setupView.FindControl<Expander>("OtherContextExpander")).IsNull();
@@ -163,6 +166,55 @@ internal sealed class ProjectSetupDesktopTests
 
                 await Assert.That(model.SetupContextMapPreview).IsEqualTo(freshSetup.ContextMapPreview);
                 await Assert.That(model.SetupCategories[0].Matches[0].Title).IsEqualTo("Fixture Repository");
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task UnavailableBranchShowsNonBlockingDiagnosticAndStillSavesSetupAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        fixture.GuidanceRevisionAvailable = false;
+        var identity = fixture.Service.State.Projects.Single().Registration.Identity;
+        await fixture.Service.RefreshAsync(identity, CancellationToken.None).ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            var browser = new WorkspaceBrowserView() { DataContext = model, };
+            var window = new Window() { Content = browser, };
+            window.Show();
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                model.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+                model.SelectedProjectTab = 4;
+                Dispatcher.UIThread.RunJobs();
+
+                var setupView = browser.GetVisualDescendants().OfType<ProjectSetupView>().Single();
+                var diagnosticPanel = setupView.FindControl<StackPanel>("SetupBranchDiagnosticPanel")!;
+                await Assert.That(model.SetupBranchDiagnostic).IsNotEmpty();
+                await Assert.That(diagnosticPanel.IsVisible).IsTrue();
+
+                model.VerificationScriptPath = "build/verify.ps1";
+                model.SetupCategories[0].PatternsText = "/README.md";
+                await model.CommitProjectSetupAsync().ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                var store = new RepositoryLocalProjectSetupStore();
+                var persisted = await store.ReadAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(true);
+                await Assert.That(persisted).IsNotNull();
+                await Assert.That(persisted!.VerificationScript).IsEqualTo("build/verify.ps1");
             }
             finally
             {

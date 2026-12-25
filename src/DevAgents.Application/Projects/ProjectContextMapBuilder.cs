@@ -151,9 +151,16 @@ public static class ProjectContextMapBuilder
         var scriptSummary = "not configured";
         if (!string.IsNullOrWhiteSpace(verificationScriptPath))
         {
-            scriptSummary = verificationScriptPresent
-                ? $"`{verificationScriptPath}` (present)"
-                : $"`{verificationScriptPath}` (missing at target revision)";
+            if (!revisionAvailable)
+            {
+                scriptSummary = $"`{verificationScriptPath}` (unverified; target revision unavailable)";
+            }
+            else
+            {
+                scriptSummary = verificationScriptPresent
+                    ? $"`{verificationScriptPath}` (present)"
+                    : $"`{verificationScriptPath}` (missing at target revision)";
+            }
         }
 
         sb.AppendLine(CultureInfo.InvariantCulture,
@@ -228,7 +235,9 @@ public static class ProjectContextMapBuilder
         if (!hasAnyCategory && normalizedVerificationPrompt is null)
         {
             sb.AppendLine()
-                .AppendLine("- No categorized context documents configured.");
+                .AppendLine(revisionAvailable
+                    ? "- No categorized context documents configured."
+                    : "- Target branch revision is unavailable in the local checkout; file rules will be evaluated once fetched.");
         }
 
         return sb.ToString().TrimEnd();

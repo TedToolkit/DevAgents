@@ -22,6 +22,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private ProjectSetupObservation? _lastSyncedSetup;
 
+    private string? _lastSyncedProjectDiagnostic;
+
     private int _setupDebounceVersion;
 
     private Task _setupSave = Task.CompletedTask;
@@ -68,6 +70,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     public partial string SetupStatusMessage { get; set; } = "";
 
+    [ObservableProperty]
+    public partial string SetupBranchDiagnostic { get; set; } = "";
+
     internal Task CommitProjectSetupAsync()
     {
         _setupDebounceVersion++;
@@ -109,6 +114,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             _setupProjectIdentity = null;
             _lastSyncedSetupBranch = null;
             _lastSyncedSetup = null;
+            _lastSyncedProjectDiagnostic = null;
             _setupDirty = false;
             _applyingSetup = true;
             try
@@ -122,6 +128,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 VerificationScriptIsMissing = false;
                 SetupContextMapPreview = "";
                 SetupStatusMessage = "";
+                SetupBranchDiagnostic = "";
                 foreach (var category in SetupCategories)
                 {
                     category.Apply([], null, [], []);
@@ -148,6 +155,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var nextBranch = setup?.Branch ?? project.Registration.LastKnownDefaultBranch;
         if (!switchedProject
             && string.Equals(_lastSyncedSetupBranch, nextBranch, StringComparison.Ordinal)
+            && string.Equals(_lastSyncedProjectDiagnostic, project.Diagnostic, StringComparison.Ordinal)
             && AreSetupObservationsEquivalent(_lastSyncedSetup, setup))
         {
             return;
@@ -173,6 +181,19 @@ internal sealed partial class WorkspaceBrowserViewModel
                 ? setup.ContextMapPreview
                 : Localization.Setup.ContextMapEmpty;
 
+            if (!string.IsNullOrWhiteSpace(project.Diagnostic))
+            {
+                SetupBranchDiagnostic = project.Diagnostic;
+            }
+            else if (setup is { RevisionAvailable: false, })
+            {
+                SetupBranchDiagnostic = Localization.Setup.BranchUnavailableGuidance;
+            }
+            else
+            {
+                SetupBranchDiagnostic = "";
+            }
+
             if (switchedProject || !_setupDirty)
             {
                 var config = setup?.Configuration ?? ProjectSetupConfiguration.Empty;
@@ -193,6 +214,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             _lastSyncedSetupBranch = nextBranch;
             _lastSyncedSetup = setup;
+            _lastSyncedProjectDiagnostic = project.Diagnostic;
         }
         finally
         {

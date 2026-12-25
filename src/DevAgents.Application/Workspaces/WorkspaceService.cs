@@ -813,6 +813,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         ProjectRegistration registration;
         ProjectSetupObservation? existingSetup;
         string? knownRevision;
+        string? knownGuidanceBranch;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -821,7 +822,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             checkout = WorkspacePaths.Resolve(_root!, registration.CheckoutPath);
             var currentSlot = _slots.TryGetValue(identity, out var slot) ? slot : null;
             existingSetup = currentSlot?.Observation.Setup;
-            knownRevision = existingSetup?.Revision ?? currentSlot?.Observation.Guidance?.Revision;
+            knownRevision = currentSlot?.Observation.Guidance?.Revision;
+            knownGuidanceBranch = currentSlot?.Observation.Guidance?.Branch;
         }
         finally
         {
@@ -830,8 +832,19 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         await setupStore.WriteAsync(checkout, configuration, cancellationToken).ConfigureAwait(false);
         var saved = await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false) ?? configuration;
-        var branch = existingSetup?.Branch ?? registration.LastKnownDefaultBranch;
-        var revision = knownRevision ?? "";
+        var branch = !string.IsNullOrWhiteSpace(registration.LastKnownDefaultBranch)
+            ? registration.LastKnownDefaultBranch
+            : existingSetup?.Branch ?? "";
+        var revision = "";
+        if (string.Equals(existingSetup?.Branch, branch, StringComparison.Ordinal))
+        {
+            revision = existingSetup?.Revision ?? "";
+        }
+        else if (string.Equals(knownGuidanceBranch, branch, StringComparison.Ordinal))
+        {
+            revision = knownRevision ?? "";
+        }
+
         var inspected = await git.InspectProjectSetupAsync(checkout, branch, revision, saved, cancellationToken)
             .ConfigureAwait(false);
 
@@ -1642,9 +1655,10 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         IProjectProvider projectProvider, string root, ProjectRegistration project, NativeRepository repository,
         bool repositoryReadThisRefresh, string token, CancellationToken cancellationToken)
     {
+        string? checkout = null;
         try
         {
-            var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
+            checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
             var inspected = await git.InspectAsync(root, checkout, cancellationToken).ConfigureAwait(false);
             var remote = inspected.Remotes.FirstOrDefault(item => item.Name == project.RemoteName
                 && ProviderEndpoints.MatchesRemoteHost(item, project.Identity.Provider, project.Identity.ApiBaseUri));
@@ -1704,14 +1718,39 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)
         {
             LogGuidanceFailed(project.Identity.RepositoryId, exception.GetType().Name);
-            return (null, null, exception.Message);
+            var unavailableSetup = await InspectUnavailableSetupAsync(checkout, repository.DefaultBranch, cancellationToken)
+                .ConfigureAwait(false);
+            return (null, unavailableSetup, exception.Message);
         }
         catch (Exception exception) when (exception is not ProviderReadException
             && exception is (IOException or InvalidOperationException or ArgumentException or InvalidDataException))
         {
             LogGuidanceFailed(project.Identity.RepositoryId, exception.GetType().Name);
-            return (null, null, "Checkout or target revision needs verification. Check the registered checkout and branch.");
+            var unavailableSetup = await InspectUnavailableSetupAsync(checkout, repository.DefaultBranch, cancellationToken)
+                .ConfigureAwait(false);
+            return (null, unavailableSetup, "Checkout or target revision needs verification. Check the registered checkout and branch.");
         }
+    }
+
+    private async Task<ProjectSetupObservation?> InspectUnavailableSetupAsync(string? checkout, string branch,
+        CancellationToken cancellationToken)
+    {
+        if (setupStore is null || string.IsNullOrWhiteSpace(checkout))
+        {
+            return null;
+        }
+
+        ProjectSetupConfiguration? savedSetup = null;
+        try
+        {
+            savedSetup = await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            savedSetup = null;
+        }
+
+        return await git.InspectProjectSetupAsync(checkout, branch, "", savedSetup, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ReadAndPublishAvatarAsync(IProjectProvider provider, NativeRepository repository, string token,

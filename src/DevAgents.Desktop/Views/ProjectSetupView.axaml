@@ -12,6 +12,7 @@
         <StackPanel Spacing="18" Margin="0,12,8,16">
             <StackPanel Spacing="6">
                 <TextBlock Text="{DynamicResource Loc.Setup.DefaultBranch}" Classes="section" />
+                <TextBlock Text="{DynamicResource Loc.Setup.DefaultBranchDescription}" Classes="muted" TextWrapping="Wrap" />
                 <WrapPanel ItemSpacing="8" VerticalAlignment="Center">
                     <Panel IsVisible="{Binding DefaultBranchName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <Button x:Name="SetupDefaultBranchLink" Classes="breadcrumb issueMetadata link" Padding="6,3"
@@ -39,6 +40,13 @@
                         <icons:MaterialIcon Kind="Refresh" Width="15" Height="15" />
                     </Button>
                 </WrapPanel>
+                <StackPanel x:Name="SetupBranchDiagnosticPanel" Orientation="Horizontal" Spacing="6"
+                            IsVisible="{Binding SetupBranchDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <icons:MaterialIcon Kind="AlertCircleOutline" Width="15" Height="15"
+                                        Foreground="{DynamicResource StatusWarningBrush}" VerticalAlignment="Top" Margin="0,1,0,0" />
+                    <TextBlock x:Name="SetupBranchDiagnosticTextBlock" Text="{Binding SetupBranchDiagnostic}"
+                               Foreground="{DynamicResource StatusWarningBrush}" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
             </StackPanel>
 
             <StackPanel Spacing="5">
@@ -65,10 +73,24 @@
             <StackPanel Spacing="12">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource Loc.Setup.RepositoryContext}" Classes="section" VerticalAlignment="Center" />
-                    <Border Background="Transparent" Padding="2" VerticalAlignment="Center"
-                            ToolTip.Tip="{DynamicResource Loc.Setup.GitIgnoreSyntaxTooltip}">
+                    <Button x:Name="RepositoryContextHelpButton"
+                            Classes="breadcrumb"
+                            Padding="3"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="{DynamicResource Loc.Setup.GitIgnoreSyntaxHelpTitle}"
+                            AutomationProperties.Name="{DynamicResource Loc.Setup.GitIgnoreSyntaxHelpTitle}">
+                        <Button.Flyout>
+                            <controls:WorkspaceFlyout Placement="BottomEdgeAlignedLeft" IsCompact="True">
+                                <ScrollViewer MaxHeight="320" MaxWidth="420" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <views:MarkdownDocumentView x:Name="GitIgnoreSyntaxHelpMarkdown"
+                                                                Markdown="{DynamicResource Loc.Setup.GitIgnoreSyntaxHelpMarkdown}"
+                                                                FontSize="12"
+                                                                IsVirtualizationEnabled="False" />
+                                </ScrollViewer>
+                            </controls:WorkspaceFlyout>
+                        </Button.Flyout>
                         <icons:MaterialIcon Kind="HelpCircleOutline" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}" />
-                    </Border>
+                    </Button>
                 </StackPanel>
 
                 <TextBlock x:Name="SetupStatusTextBlock" Text="{Binding SetupStatusMessage}"
