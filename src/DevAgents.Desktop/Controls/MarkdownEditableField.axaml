@@ -5,12 +5,9 @@
              x:Name="Field">
     <Panel>
         <Border x:Name="PreviewSurface"
+                Classes="inputSurface"
+                Classes.readonly="{Binding #Field.IsReadOnly}"
                 IsVisible="{Binding !#Field.IsEditing}"
-                Background="{DynamicResource SurfacePanelBrush}"
-                BorderBrush="{DynamicResource BorderOutlineBrush}"
-                BorderThickness="1"
-                CornerRadius="6"
-                Padding="10,8"
                 MinHeight="{Binding #Field.FieldMinHeight}"
                 PointerPressed="PreviewPointerPressed">
             <Panel>

@@ -12,6 +12,14 @@
             <SolidColorBrush x:Key="SurfaceFooterBrush" Color="#E9EFF8" />
             <SolidColorBrush x:Key="SurfaceSelectedBrush" Color="#EAF0FD" />
 
+            <!-- Form Inputs -->
+            <SolidColorBrush x:Key="InputSurfaceBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="InputSurfaceHoverBrush" Color="#FAFBFD" />
+            <SolidColorBrush x:Key="InputSurfaceDisabledBrush" Color="#F0F4FA" />
+            <SolidColorBrush x:Key="InputBorderBrush" Color="#D5DFEC" />
+            <SolidColorBrush x:Key="InputBorderHoverBrush" Color="#9FB4CF" />
+            <SolidColorBrush x:Key="InputBorderFocusBrush" Color="#2563D5" />
+
             <!-- Popups -->
             <SolidColorBrush x:Key="PopupSurfaceBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="PopupBorderBrush" Color="#DAE2EE" />
@@ -78,6 +86,14 @@
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#29384D" />
             <SolidColorBrush x:Key="SurfaceFooterBrush" Color="#263141" />
             <SolidColorBrush x:Key="SurfaceSelectedBrush" Color="#293E5A" />
+
+            <!-- Form Inputs -->
+            <SolidColorBrush x:Key="InputSurfaceBrush" Color="#1D2430" />
+            <SolidColorBrush x:Key="InputSurfaceHoverBrush" Color="#212938" />
+            <SolidColorBrush x:Key="InputSurfaceDisabledBrush" Color="#191F29" />
+            <SolidColorBrush x:Key="InputBorderBrush" Color="#3D4B5E" />
+            <SolidColorBrush x:Key="InputBorderHoverBrush" Color="#5A6E88" />
+            <SolidColorBrush x:Key="InputBorderFocusBrush" Color="#60A5FA" />
 
             <!-- Popups -->
             <SolidColorBrush x:Key="PopupSurfaceBrush" Color="#222936" />

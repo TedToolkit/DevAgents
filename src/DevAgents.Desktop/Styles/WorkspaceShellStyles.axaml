@@ -45,11 +45,86 @@
             <Setter Property="Padding" Value="16" />
         </Style>
         <Style Selector="Border.composer">
-            <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="8" />
+        </Style>
+        <Style Selector="Border.composer:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="Border.composer:focus-within">
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+        </Style>
+        <Style Selector="Border.inputSurface">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+        <Style Selector="Border.inputSurface:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="Border.inputSurface.readonly, Border.inputSurface:disabled, Border.inputSurface.readonly:pointerover, Border.inputSurface:disabled:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        </Style>
+        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput)">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):focus, TextBox:not(.composerInput):not(.activitySearchInput):focus-within">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+        </Style>
+        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):disabled, TextBox[IsReadOnly=True]:not(.composerInput):not(.activitySearchInput)">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        </Style>
+        <Style Selector="ComboBox:not(.actionBar)">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="ComboBox:not(.actionBar):pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="ComboBox:not(.actionBar):dropdownopen, ComboBox:not(.actionBar):focus">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+        </Style>
+        <Style Selector="ComboBox:not(.actionBar):disabled">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        </Style>
+        <Style Selector="NumericUpDown">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="NumericUpDown:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="NumericUpDown:focus-within">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+        </Style>
+        <Style Selector="NumericUpDown:disabled">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
         </Style>
         <Style Selector="TextBox.composerInput">
             <Setter Property="Background" Value="Transparent" />
@@ -251,8 +326,8 @@
             <Setter Property="Height" Value="32" />
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="Padding" Value="10,0" />
@@ -305,13 +380,14 @@
                 </ControlTemplate>
             </Setter>
             <Style Selector="^:pointerover">
-                <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+                <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
             </Style>
             <Style Selector="^:dropdownopen">
-                <Setter Property="BorderBrush" Value="{DynamicResource ActionPrimaryBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
             </Style>
             <Style Selector="^:disabled">
+                <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
                 <Setter Property="Opacity" Value="0.55" />
             </Style>
         </Style>
