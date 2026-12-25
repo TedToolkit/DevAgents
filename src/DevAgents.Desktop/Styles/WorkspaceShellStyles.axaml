@@ -454,7 +454,6 @@
                 </Setter>
             </Style>
             <Style Selector="^ /template/ Button#PART_PrimaryButton:pointerover, ^ /template/ Button#PART_SecondaryButton:pointerover">
-                <Setter Property="Background" Value="{DynamicResource ActionPrimaryHoverBrush}" />
                 <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
             </Style>
             <Style Selector="^:disabled">
