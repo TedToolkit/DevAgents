@@ -29,9 +29,7 @@ internal static class AgentActivityPresentation
         var now = DateTimeOffset.Now;
         var localTime = message.Timestamp.ToLocalTime();
         var timestamp = FormatTimestamp(message.Timestamp, now);
-        var tooltipTime = localTime.Date == now.Date
-            ? localTime.ToString("HH:mm", CultureInfo.CurrentCulture)
-            : localTime.ToString("MM/dd HH:mm", CultureInfo.CurrentCulture);
+        var tooltipTime = FormatTooltipTime(localTime, now.ToLocalTime());
         var fullTimestamp = localTime.ToString("g", CultureInfo.CurrentCulture);
         var ticker = BuildTickerText(actionLabel, primaryText, summary);
         var tooltip = string.IsNullOrEmpty(objectRef)
@@ -87,9 +85,26 @@ internal static class AgentActivityPresentation
             return Localization.Activity.TimeMinutesAgo(((int)elapsed.TotalMinutes).ToString(CultureInfo.CurrentCulture));
         }
 
-        return local.Date == current.Date
-            ? local.ToString("HH:mm", CultureInfo.CurrentCulture)
-            : local.ToString("MM/dd", CultureInfo.CurrentCulture);
+        if (local.Date == current.Date)
+        {
+            return local.ToString("HH:mm", CultureInfo.CurrentCulture);
+        }
+
+        return local.Year == current.Year
+            ? local.ToString("MM/dd", CultureInfo.CurrentCulture)
+            : local.ToString("yyyy/MM/dd", CultureInfo.CurrentCulture);
+    }
+
+    private static string FormatTooltipTime(in DateTimeOffset local, in DateTimeOffset current)
+    {
+        if (local.Date == current.Date)
+        {
+            return local.ToString("HH:mm", CultureInfo.CurrentCulture);
+        }
+
+        return local.Year == current.Year
+            ? local.ToString("MM/dd HH:mm", CultureInfo.CurrentCulture)
+            : local.ToString("yyyy/MM/dd HH:mm", CultureInfo.CurrentCulture);
     }
 
     public static bool MatchesSearch(AgentActivityItem item, string query)

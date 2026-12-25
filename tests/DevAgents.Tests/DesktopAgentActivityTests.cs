@@ -192,6 +192,10 @@ internal sealed class DesktopAgentActivityTests
         var previousDay = now.AddDays(-1);
         await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(previousDay, now))
             .IsEqualTo(previousDay.ToLocalTime().ToString("MM/dd", System.Globalization.CultureInfo.CurrentCulture));
+
+        var previousYear = now.AddYears(-1);
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(previousYear, now))
+            .IsEqualTo(previousYear.ToLocalTime().ToString("yyyy/MM/dd", System.Globalization.CultureInfo.CurrentCulture));
     }
 
     private sealed class StubPassenger : IEngineeringToolLocator
