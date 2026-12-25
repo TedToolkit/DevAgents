@@ -56,7 +56,20 @@ internal static partial class Program
             }
             else
             {
-                exitCode = DesktopLauncher.Run(provider, args);
+                var singleInstance = provider.GetRequiredService<ISingleInstanceCoordinator>();
+                using (var lease = singleInstance.TryAcquireOrActivate())
+                {
+                    if (!lease.IsPrimary)
+                    {
+                        LogActivatedExistingInstance(logger);
+                        exitCode = 0;
+                    }
+                    else
+                    {
+                        exitCode = DesktopLauncher.Run(provider, args, lease);
+                    }
+                }
+
                 provider.GetRequiredService<IApplicationUpdateService>().InstallPendingOnExit();
             }
 
@@ -108,4 +121,7 @@ internal static partial class Program
 
     [LoggerMessage(Level = LogLevel.Error, Message = "DevAgents terminated unexpectedly ({ExceptionType}).")]
     private static partial void LogUnhandledFailure(ILogger logger, string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Activated existing DevAgents Desktop instance.")]
+    private static partial void LogActivatedExistingInstance(ILogger logger);
 }

@@ -40,6 +40,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private readonly IAppearanceService _appearance;
 
+    private readonly IDesktopPreferenceService? _desktopPreferences;
+
     private readonly IApplicationUpdateService? _updates;
 
     private readonly WorkspaceServiceOptions _workspaceOptions;
@@ -65,12 +67,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         IAppearanceService appearance, ITaskService? tasks = null, IManagedIssueService? managedIssues = null,
         IProjectObjectResolver? resolver = null, IApplicationUpdateService? updates = null,
         IOptions<WorkspaceServiceOptions>? workspaceOptions = null,
-        IOptions<AgentRuntimeOptions>? runtimeOptions = null)
+        IOptions<AgentRuntimeOptions>? runtimeOptions = null,
+        IDesktopPreferenceService? desktopPreferences = null)
     {
         _chat = chat;
         _runtime = runtime;
         _engineeringTools = engineeringTools;
         _appearance = appearance;
+        _desktopPreferences = desktopPreferences;
         _updates = updates;
         _workspaceOptions = workspaceOptions?.Value ?? new();
         _runtimeOptions = runtimeOptions?.Value ?? new();
@@ -104,6 +108,15 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             OnBrowserChatScopeChanged(args.PropertyName);
         };
         ApplyAppearanceState(appearance.State);
+        if (_desktopPreferences is not null)
+        {
+            ApplyDesktopPreferenceState(_desktopPreferences.State);
+        }
+        else
+        {
+            RefreshShortcutPresentation();
+        }
+
         ApplyState(runtime.State);
         if (_updates is not null)
         {
@@ -324,6 +337,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         _runtime.Changed += RuntimeChanged;
         _appearance.Changed += AppearanceChanged;
+        if (_desktopPreferences is not null)
+        {
+            _desktopPreferences.Changed += DesktopPreferenceChanged;
+        }
+
         if (_updates is not null)
         {
             _updates.Changed += UpdateServiceChanged;
@@ -355,6 +373,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             _runtime.Changed -= RuntimeChanged;
             _appearance.Changed -= AppearanceChanged;
+            if (_desktopPreferences is not null)
+            {
+                _desktopPreferences.Changed -= DesktopPreferenceChanged;
+            }
+
             if (_updates is not null)
             {
                 _updates.Changed -= UpdateServiceChanged;
@@ -370,7 +393,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         var commands = new IAsyncRelayCommand[]
         {
             CheckConnectionCommand,
-            CheckForUpdatesCommand, RestartToUpdateCommand, ActivateUpdateIndicatorCommand,
+            CheckForUpdatesCommand, DownloadUpdateCommand, RestartToUpdateCommand, ActivateUpdateIndicatorCommand,
             RefreshAiProfileCommand, AddAiProfileCommand, ReconnectAiProfileCommand,
             SendChatCommand, PrepareIssueCommand, ReviseTaskCommand,
             ClarifyPreparationCommand, ApproveDecisionCommand, RejectDecisionCommand,
@@ -391,6 +414,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         var tasks = commands.Select(command => command.ExecutionTask)
             .Append(_preferenceSave)
             .Append(_appearanceSave)
+            .Append(_desktopPreferenceSave)
             .Append(_updatePreferenceSave)
             .OfType<Task>();
         try
@@ -463,6 +487,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         Browser.RefreshLocalization();
         RefreshChatLocalization();
         RefreshUpdateLocalization();
+        RefreshDesktopPreferenceLocalization();
         OnPropertyChanged(nameof(HeaderBreadcrumbs));
     }
 

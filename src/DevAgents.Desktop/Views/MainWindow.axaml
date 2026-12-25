@@ -19,15 +19,15 @@
     </suki:SukiWindow.Hosts>
     <suki:SukiWindow.LogoContent>
         <StackPanel Orientation="Horizontal" Spacing="5" Margin="6,0">
-            <Button Classes="WindowControlsButton" Command="{Binding ToggleNavigationCommand}" ToolTip.Tip="{DynamicResource Loc.Menu.ToggleProjectNavigation}">
+            <Button Classes="WindowControlsButton" Command="{Binding ToggleNavigationCommand}" ToolTip.Tip="{DynamicResource Loc.Menu.ToggleProjectNavigationTip}" AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleProjectNavigation}">
                 <icons:MaterialIcon Kind="Menu" Width="17" Height="17" />
             </Button>
             <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateBackCommand}" IsEnabled="{Binding Browser.CanNavigateBack}"
-                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateBack}" AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateBack}">
+                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateBackTip}" AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateBack}">
                 <icons:MaterialIcon Kind="ArrowLeft" Width="17" Height="17" />
             </Button>
             <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateForwardCommand}" IsEnabled="{Binding Browser.CanNavigateForward}"
-                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateForward}" AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateForward}">
+                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateForwardTip}" AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateForward}">
                 <icons:MaterialIcon Kind="ArrowRight" Width="17" Height="17" />
             </Button>
             <Button x:Name="ApplicationHomeButton" Classes="WindowControlsButton" Command="{Binding OpenApplicationHomeCommand}" ToolTip.Tip="{DynamicResource Loc.Welcome.ApplicationHome}" AutomationProperties.Name="{DynamicResource Loc.Welcome.ApplicationHome}" Padding="0">
@@ -80,11 +80,12 @@
                 </Style>
             </StackPanel.Styles>
             <Button x:Name="ApplicationSettingsButton" Classes="WindowControlsButton" Click="OpenSettings"
-                    ToolTip.Tip="{DynamicResource Loc.Menu.ApplicationSettings}">
+                    ToolTip.Tip="{DynamicResource Loc.Menu.ApplicationSettingsTip}"
+                    AutomationProperties.Name="{DynamicResource Loc.Menu.ApplicationSettings}">
                 <icons:MaterialIcon Kind="CogOutline" Width="17" Height="17" VerticalAlignment="Center" />
             </Button>
             <Button x:Name="ToggleChatButton" Classes="WindowControlsButton" Command="{Binding ToggleChatCommand}"
-                    ToolTip.Tip="{DynamicResource Loc.Menu.ToggleChat}"
+                    ToolTip.Tip="{DynamicResource Loc.Menu.ToggleChatTip}"
                     AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleChat}">
                 <icons:MaterialIcon Kind="MessageTextOutline" Width="17" Height="17" VerticalAlignment="Center" />
             </Button>
@@ -114,6 +115,21 @@
                                             <icons:MaterialIcon Kind="Magnify" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}"
                                                                 Margin="8,0,0,0" VerticalAlignment="Center" />
                                         </TextBox.InnerLeftContent>
+                                        <TextBox.InnerRightContent>
+                                            <Border Classes="shortcutKeycap compact"
+                                                    Margin="0,0,6,0"
+                                                    VerticalAlignment="Center" IsHitTestVisible="False">
+                                                <Border.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="HasSearchShortcutHint" />
+                                                        <Binding Path="!IsKeyboardFocusWithin" ElementName="NavigationSearchBox" />
+                                                        <Binding Path="Browser.NavigationSearch" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+                                                    </MultiBinding>
+                                                </Border.IsVisible>
+                                                <TextBlock Text="{Binding SearchShortcutHint}" FontSize="10.5"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </Border>
+                                        </TextBox.InnerRightContent>
                                     </TextBox>
                                 <Button Grid.Column="1" x:Name="AddWorkspaceButton" Classes="breadcrumb" HorizontalAlignment="Right" Click="OpenFolderClicked"
                                         IsEnabled="{Binding !Browser.IsBusy}" ToolTip.Tip="{DynamicResource Loc.Welcome.AddWorkspace}" AutomationProperties.Name="{DynamicResource Loc.Welcome.AddWorkspace}">
@@ -345,7 +361,7 @@
                                 <icons:MaterialIcon Kind="Stop" Width="15" Height="15" />
                             </Button>
                             <Button x:Name="SendChatButton" Classes="primary" Command="{Binding SendChatCommand}" IsEnabled="{Binding CanSendChat}" Padding="10,7" CornerRadius="16"
-                                    ToolTip.Tip="{DynamicResource Loc.Chat.SendMessage}" AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}" AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
                                 <icons:MaterialIcon Kind="Send" Width="17" Height="17" />
                             </Button>
                         </StackPanel>
@@ -387,16 +403,8 @@
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
                             <StackPanel Spacing="8">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                    <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                    <ToggleButton Grid.Column="1" x:Name="TaskStatusSummaryDiagramToggle" Classes="workflowDisclosure"
-                                                  ToolTip.Tip="{DynamicResource Loc.Tasks.StatusFlow}"
-                                                  AutomationProperties.Name="{DynamicResource Loc.Tasks.StatusFlow}">
-                                        <icons:MaterialIcon Kind="SitemapOutline" Width="16" Height="16" />
-                                    </ToggleButton>
-                                </Grid>
-                                <ItemsControl Width="285" ItemsSource="{Binding Browser.TaskStatusSummary}"
-                                              IsVisible="{Binding !#TaskStatusSummaryDiagramToggle.IsChecked}">
+                                <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <ItemsControl Width="260" ItemsSource="{Binding Browser.TaskStatusSummary}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:TaskStatusChoice">
                                             <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8" Margin="0,3">
@@ -407,8 +415,6 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <views:TaskStatusDiagramView StatusCounts="{Binding Browser.TaskStatusSummary}"
-                                                             IsVisible="{Binding #TaskStatusSummaryDiagramToggle.IsChecked}" />
                             </StackPanel>
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
@@ -418,7 +424,6 @@
                         Classes.warning="{Binding IsUpdateIndicatorWarning}"
                         IsVisible="{Binding ShowUpdateIndicator}"
                         IsEnabled="{Binding !IsUpdateIndicatorBusy}"
-                        ToolTip.Tip="{Binding UpdateIndicatorTooltip}"
                         AutomationProperties.Name="{Binding UpdateIndicatorText}"
                         Click="UpdateStatusClicked"
                         RightTapped="UpdateStatusRightTapped"

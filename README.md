@@ -31,7 +31,7 @@ Download the package for your platform from [GitHub Releases](https://github.com
 
 macOS bundles are ad-hoc signed for integrity. Distribution with Apple Developer ID signing and notarization requires the maintainer's signing credentials. See [Apple's guidance on opening downloaded apps](https://support.apple.com/en-us/102445) and the [release verification guide](docs/development/verification.md#github-releases).
 
-The production Avalonia desktop uses the prototype-style workspace shell with native title bar navigation, a collapsible Projects panel, central workspace, persistent Chat, and status bar. Registered GitHub and GitLab projects present managed Issues, structured Issue Definitions, prepared Tasks, Review identities, refresh settings and target-revision guidance. Select an Issue to inspect its original content, analyze or refine its requirements, inspect history and linked Task coverage, and prepare work from its current Definition. Project, Issue and Task Chat guide agent-authored work. Review execution and automatic development delivery follow in later deliveries.
+The Avalonia desktop application provides native title bar navigation, a collapsible Projects panel, central workspace, persistent Chat, system tray residency with single-instance window activation, customizable keyboard shortcuts in Settings, two-step application updates with collapsible Markdown release notes, and status bar indicators. Registered GitHub and GitLab projects present managed Issues, local annotations, prepared Tasks, Review identities, refresh settings and target-revision guidance. Select an Issue to inspect its original content, add passage annotations, inspect linked Tasks, and prepare work. Project, Issue and Task Chat guide agent-authored work. Review execution and automatic development delivery follow in later deliveries.
 
 The host discovers the installed Codex CLI through the SDK and the registered Codex desktop package on Windows. Set `DEVAGENTS_CODEX_EXECUTABLE` to select a specific official CLI installation. Use Sign in in Agents settings or the official `codex login` command for ChatGPT subscription access. Model and reasoning-effort preferences are stored in the host-local DevAgents runtime settings file; authentication remains owned by Codex. Passenger uses its standard platform installation path, or `DEVAGENTS_PASSENGER_EXECUTABLE` when installed elsewhere. DevAgents uses `JKToolKit.CodexSDK` to connect to the installed Codex and configures Passenger MCP for each dispatched workspace.
 
@@ -66,16 +66,6 @@ dotnet run --project src/DevAgents -- --check-codex
 dotnet run --project src/DevAgents -- --analyze "/absolute/path/to/repository" "Summarize this repository's current architecture."
 dotnet run --project src/DevAgents -- --create-issue GitHub https://api.github.com/ owner/project unused "/absolute/path/to/workspace" "Plan the issue-to-draft delivery workflow."
 ```
-
-To explore the proposed product experience using illustrative local data and presentation-only interactions:
-
-```shell
-dotnet run --project src/DevAgents -- --prototype
-```
-
-The prototype includes provider-native namespace and subgroup navigation, many-to-many Issue and Task relationships, dependencies, structured definitions and acceptance criteria, iterative agent workflows, project and task conversations, issue triage within tasks, delivery evidence, discovery, guided repository setup, collaborator reviews, configurable agent roles and scoped engineering rules. DevAgents is written in C#/.NET, and managed repositories may define their own technologies. The prototype is intended for iterative design review.
-
-The legacy Repository inspection surface retains credential-variable compatibility. GitLab accepts a custom API base URL, including a self-managed server, port, and path prefix. Registered Projects use explicitly selected application Connections.
 
 Repository integrations use [Octokit](https://github.com/octokit/octokit.net) for GitHub and [NGitLab](https://github.com/ubisoft/NGitLab) for GitLab.
 

@@ -354,6 +354,26 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         return string.IsNullOrWhiteSpace(guidance) ? null : guidance;
     }
 
+    internal static void ValidateCurrent(
+        TaskWorkspaceContext context,
+        IReadOnlyList<IssueDefinition> definitions,
+        IReadOnlyList<ManagedIssue> issues,
+        IReadOnlyDictionary<long, NativeIssueDiscussion> discussions)
+    {
+        foreach (var definition in definitions)
+        {
+            var issue = issues.SingleOrDefault(item => item.Id == definition.IssueId);
+            if (issue?.Current is null || issue.IsStale || issue.Diagnostic is not null
+                || context.Sources.All(source => source.Reference != definition.Source)
+                || IssueDefinitionAnalysis.Digest(issue.Current) != IssueDefinitionAnalysis.Digest(definition)
+                || !discussions.TryGetValue(definition.Source.IssueId, out var discussion)
+                || !SameDiscussion(definition.Provenance.Discussion, discussion))
+            {
+                throw new InvalidOperationException("An Issue Definition changed during Task planning. Prepare again.");
+            }
+        }
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The returned lease is disposed by the Task admission caller.")]
     internal async Task<IAsyncDisposable> ClaimCurrentAsync(TaskWorkspaceContext context, IReadOnlyList<IssueDefinition> definitions,
@@ -364,18 +384,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         try
         {
             var discussions = await workspace.ReadTaskDiscussionsAsync(context, cancellationToken).ConfigureAwait(false);
-            foreach (var definition in definitions)
-            {
-                var issue = claim.Data.Issues.SingleOrDefault(item => item.Id == definition.IssueId);
-                if (issue?.Current is null || issue.IsStale || issue.Diagnostic is not null
-                    || context.Sources.All(source => source.Reference != definition.Source)
-                    || IssueDefinitionAnalysis.Digest(issue.Current) != IssueDefinitionAnalysis.Digest(definition)
-                    || !SameDiscussion(definition.Provenance.Discussion, discussions[definition.Source.IssueId]))
-                {
-                    throw new InvalidOperationException("An Issue Definition changed during Task planning. Prepare again.");
-                }
-            }
-
+            ValidateCurrent(context, definitions, claim.Data.Issues, discussions);
             return claim;
         }
         catch

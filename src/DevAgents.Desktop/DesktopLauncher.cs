@@ -22,24 +22,42 @@ public static class DesktopLauncher
 {
     public static int Run(IServiceProvider provider, string[] args)
     {
-        var appearance = provider.GetRequiredService<IAppearanceService>();
-        var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
-        return RunDesktop(() =>
-        {
-            DesktopAppearanceApplier.Apply(Avalonia.Application.Current, appearance.State);
-            return new MainWindow() { DataContext = viewModel, };
-        }, args);
+        return Run(provider, args, null);
     }
 
-    private static int RunDesktop(Func<Window> createWindow, string[] args)
+    public static int Run(IServiceProvider provider, string[] args, ISingleInstanceLease? singleInstance)
     {
+        var appearance = provider.GetRequiredService<IAppearanceService>();
+        var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
         using var lifetime = new ClassicDesktopStyleApplicationLifetime()
         {
             Args = args,
-            ShutdownMode = ShutdownMode.OnLastWindowClose,
+            ShutdownMode = ShutdownMode.OnExplicitShutdown,
         };
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
-        lifetime.MainWindow = createWindow();
+        DesktopAppearanceApplier.Apply(Avalonia.Application.Current, appearance.State);
+
+        var mainWindow = new MainWindow() { DataContext = viewModel, };
+        using var tray = new DesktopTrayController(
+            Avalonia.Application.Current,
+            lifetime,
+            mainWindow,
+            viewModel,
+            appearance,
+            singleInstance);
+        mainWindow.CanHideToTray = () => tray.IsTrayAvailable && viewModel.CloseToTray;
+        if (!tray.IsTrayAvailable)
+        {
+            lifetime.ShutdownMode = ShutdownMode.OnLastWindowClose;
+        }
+
+        mainWindow.Closed += (_, _) =>
+        {
+            tray.Dispose();
+            lifetime.Shutdown();
+        };
+
+        lifetime.MainWindow = mainWindow;
         return lifetime.Start(args);
     }
 }

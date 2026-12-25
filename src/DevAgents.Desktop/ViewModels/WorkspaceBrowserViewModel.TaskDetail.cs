@@ -18,6 +18,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 {
     private readonly Dictionary<TaskSelectionKey, TaskDefinitionEditor> _definitionDrafts = [];
 
+    private bool _openingDirectTask;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowProjectOverview))]
     public partial bool IsTaskDetailOpen { get; set; }
@@ -360,7 +362,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         WorkflowGroups = [];
         ViewedWorkflow = null;
         ResetIssueDetail();
-        IsTaskDetailOpen = false;
         TaskDetailTab = 0;
         ViewedTaskDefinition = task.Task.Current;
         if (DefinitionEditor is null)

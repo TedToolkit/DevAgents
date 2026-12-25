@@ -36,9 +36,6 @@ internal sealed partial class WorkspaceViewModel
     public partial string UpdateIndicatorText { get; set; } = "";
 
     [ObservableProperty]
-    public partial string UpdateIndicatorTooltip { get; set; } = "";
-
-    [ObservableProperty]
     public partial MaterialIconKind UpdateIndicatorIcon { get; set; } = MaterialIconKind.ArrowDownCircleOutline;
 
     [ObservableProperty]
@@ -85,6 +82,9 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     public partial int UpdateDownloadProgressPercent { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanDownloadUpdate { get; set; }
 
     [ObservableProperty]
     public partial bool CanRestartToUpdate { get; set; }
@@ -145,6 +145,17 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
+    private async Task DownloadUpdateAsync(CancellationToken cancellationToken)
+    {
+        if (_updates is null)
+        {
+            return;
+        }
+
+        await _updates.DownloadAvailableUpdateAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
     private async Task RestartToUpdateAsync(CancellationToken cancellationToken)
     {
         if (_updates is null)
@@ -171,25 +182,25 @@ internal sealed partial class WorkspaceViewModel
                 break;
 
             case ApplicationUpdateStage.Failed:
-                await _updates.CheckForUpdatesAsync(true, cancellationToken).ConfigureAwait(true);
+                if (state.CanSelfUpdate && state.AvailableRelease is not null)
+                {
+                    await _updates.DownloadAvailableUpdateAsync(cancellationToken).ConfigureAwait(true);
+                }
+                else
+                {
+                    await _updates.CheckForUpdatesAsync(true, cancellationToken).ConfigureAwait(true);
+                }
+
                 break;
 
             case ApplicationUpdateStage.Available:
                 if (state.CanSelfUpdate)
                 {
-                    await _updates.CheckForUpdatesAsync(true, cancellationToken).ConfigureAwait(true);
+                    await _updates.DownloadAvailableUpdateAsync(cancellationToken).ConfigureAwait(true);
                 }
                 else if (state.AvailableRelease is { } release)
                 {
                     ExternalUpdateUriRequested?.Invoke(this, release.LinkUri);
-                }
-
-                break;
-
-            case ApplicationUpdateStage.Downloading:
-                if (state.AvailableRelease is { } target)
-                {
-                    ExternalUpdateUriRequested?.Invoke(this, target.PageUri);
                 }
 
                 break;
@@ -258,6 +269,7 @@ internal sealed partial class WorkspaceViewModel
             UpdateStatusText = FormatUpdateStatusText(state);
             UpdateFailureText = state.FailureMessage ?? "";
             HasUpdateFailure = !string.IsNullOrWhiteSpace(UpdateFailureText);
+            CanDownloadUpdate = state.Stage == ApplicationUpdateStage.Available && state.CanSelfUpdate;
             CanRestartToUpdate = state.Stage == ApplicationUpdateStage.Ready;
             CanRetryUpdate = state.Stage == ApplicationUpdateStage.Failed;
 
@@ -289,7 +301,6 @@ internal sealed partial class WorkspaceViewModel
         if (!state.HasNotice)
         {
             UpdateIndicatorText = "";
-            UpdateIndicatorTooltip = "";
             IsUpdateIndicatorWarning = false;
             IsUpdateIndicatorBusy = false;
             return;
@@ -317,8 +328,6 @@ internal sealed partial class WorkspaceViewModel
             ApplicationUpdateStage.Failed => MaterialIconKind.AlertCircleOutline,
             _ => isSecurity ? MaterialIconKind.ShieldAlertOutline : MaterialIconKind.ArrowDownCircleOutline,
         };
-
-        UpdateIndicatorTooltip = BuildIndicatorTooltip(state);
     }
 
     private static string FormatUpdateStatusText(ApplicationUpdateState state)
@@ -331,37 +340,5 @@ internal sealed partial class WorkspaceViewModel
             ApplicationUpdateStage.Restarting => Localization.Updates.Restarting,
             _ => state.StatusMessage ?? "",
         };
-    }
-
-    private static string BuildIndicatorTooltip(ApplicationUpdateState state)
-    {
-        var lines = new List<string>() { $"{Localization.Updates.CurrentVersion}: {state.CurrentVersion}", };
-        if (state.AvailableRelease is { } release)
-        {
-            lines.Add($"{Localization.Updates.AvailableVersion}: {release.Version}");
-            if (!string.IsNullOrWhiteSpace(release.SecuritySummary))
-            {
-                lines.Add(release.SecuritySummary);
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(state.FailureMessage))
-        {
-            lines.Add(state.FailureMessage);
-        }
-        else if (!string.IsNullOrWhiteSpace(state.StatusMessage))
-        {
-            lines.Add(state.StatusMessage);
-        }
-
-        var actionHint = state.Stage switch
-        {
-            ApplicationUpdateStage.Ready => Localization.Updates.RestartToUpdate,
-            ApplicationUpdateStage.Failed => Localization.Updates.Retry,
-            ApplicationUpdateStage.Available when state.CanSelfUpdate => Localization.Updates.CheckForUpdates,
-            _ => Localization.Updates.OpenReleasePage,
-        };
-        lines.Add(actionHint);
-        return string.Join(Environment.NewLine, lines);
     }
 }

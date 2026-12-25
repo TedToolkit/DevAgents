@@ -454,4 +454,86 @@ internal sealed class PopupCoordinatorTests
         window.MouseUp(point, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
     }
+
+    [Test]
+    public async Task ContextMenuDismissesWhenClickingBlankAreaInsideTargetAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var menu = new ContextMenu();
+            menu.Items.Add(new MenuItem() { Header = "Copy", });
+            menu.Items.Add(new MenuItem() { Header = "Select all", });
+            var target = new Border()
+            {
+                Width = 600,
+                Height = 400,
+                Background = Brushes.Transparent,
+                ContextMenu = menu,
+            };
+            var window = new Window() { Width = 600, Height = 400, Content = target, };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                menu.Open(target);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(menu.IsOpen).IsTrue();
+
+                ClickBlank(window, target);
+                await Assert.That(menu.IsOpen).IsFalse();
+            }
+            finally
+            {
+                PopupCoordinator.CloseActive();
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task MarkdownContextFlyoutDismissesWhenClickingBlankAreaAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var markdown = new MarkdownDocumentView()
+            {
+                Width = 600,
+                Height = 400,
+                Markdown = "Hello **DevAgents**",
+            };
+            var window = new Window() { Width = 600, Height = 400, Content = markdown, };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                var point = new Point(40, 20);
+                markdown.RaiseEvent(new ContextRequestedEventArgs() { RoutedEvent = Control.ContextRequestedEvent, });
+                Dispatcher.UIThread.RunJobs();
+                if (!window.OpenedPopups.Any(popup => popup.IsOpen))
+                {
+                    window.MouseMove(point);
+                    window.MouseDown(point, MouseButton.Right);
+                    window.MouseUp(point, MouseButton.Right);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                await Assert.That(window.OpenedPopups.Any(popup => popup.IsOpen)).IsTrue();
+
+                var blankPoint = new Point(560, 360);
+                window.MouseDown(blankPoint, MouseButton.Left);
+                window.MouseUp(blankPoint, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(window.OpenedPopups.Any(popup => popup.IsOpen)).IsFalse();
+            }
+            finally
+            {
+                PopupCoordinator.CloseActive();
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
 }

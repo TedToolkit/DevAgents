@@ -7,20 +7,22 @@
 
 using Avalonia.Controls;
 
+using DevAgents.Desktop.Models;
+
 namespace DevAgents.Desktop.Services;
 
 internal static class DesktopLocalizationResources
 {
     private const string MARKER_KEY = "__DevAgentsLocalizationDictionary";
 
-    public static void Apply(Avalonia.Application? application)
+    public static void Apply(Avalonia.Application? application, IReadOnlyDictionary<string, string>? shortcutOverrides = null)
     {
         if (application is null)
         {
             return;
         }
 
-        var dictionary = Build();
+        var dictionary = Build(shortcutOverrides);
         var merged = application.Resources.MergedDictionaries;
         for (var i = 0; i < merged.Count; i++)
         {
@@ -34,7 +36,7 @@ internal static class DesktopLocalizationResources
         merged.Add(dictionary);
     }
 
-    public static ResourceDictionary Build()
+    public static ResourceDictionary Build(IReadOnlyDictionary<string, string>? shortcutOverrides = null)
     {
         return new()
         {
@@ -178,15 +180,35 @@ internal static class DesktopLocalizationResources
             ["Loc.Common.Reconnect"] = Localization.Common.Reconnect,
             ["Loc.Common.Connected"] = Localization.Common.Connected,
             ["Loc.Menu.ToggleProjectNavigation"] = Localization.Menu.ToggleProjectNavigation,
+            ["Loc.Menu.ToggleProjectNavigationTip"] = DesktopShortcuts.FormatTooltip(
+                Localization.Menu.ToggleProjectNavigation,
+                DesktopShortcutId.ToggleNavigation,
+                shortcutOverrides),
             ["Loc.Menu.ToggleChat"] = Localization.Menu.ToggleChat,
+            ["Loc.Menu.ToggleChatTip"] = DesktopShortcuts.FormatTooltip(
+                Localization.Menu.ToggleChat,
+                DesktopShortcutId.ToggleChat,
+                shortcutOverrides),
             ["Loc.Menu.NavigateBack"] = Localization.Menu.NavigateBack,
+            ["Loc.Menu.NavigateBackTip"] = DesktopShortcuts.FormatTooltip(
+                Localization.Menu.NavigateBack,
+                DesktopShortcutId.NavigateBack,
+                shortcutOverrides),
             ["Loc.Menu.NavigateForward"] = Localization.Menu.NavigateForward,
+            ["Loc.Menu.NavigateForwardTip"] = DesktopShortcuts.FormatTooltip(
+                Localization.Menu.NavigateForward,
+                DesktopShortcutId.NavigateForward,
+                shortcutOverrides),
             ["Loc.Menu.WorkspaceMenuName"] = Localization.Menu.WorkspaceMenuName,
             ["Loc.Menu.File"] = Localization.Menu.File,
             ["Loc.Menu.View"] = Localization.Menu.View,
             ["Loc.Menu.WorkspaceHome"] = Localization.Menu.WorkspaceHome,
             ["Loc.Menu.OpenFolder"] = Localization.Menu.OpenFolder,
             ["Loc.Menu.ApplicationSettings"] = Localization.Menu.ApplicationSettings,
+            ["Loc.Menu.ApplicationSettingsTip"] = DesktopShortcuts.FormatTooltip(
+                Localization.Menu.ApplicationSettings,
+                DesktopShortcutId.OpenSettings,
+                shortcutOverrides),
             ["Loc.Menu.Tasks"] = Localization.Menu.Tasks,
             ["Loc.Menu.Reviews"] = Localization.Menu.Reviews,
             ["Loc.Menu.Repository"] = Localization.Menu.Repository,
@@ -226,6 +248,10 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.Issue"] = Localization.Chat.Issue,
             ["Loc.Chat.CancelAnalysis"] = Localization.Chat.CancelAnalysis,
             ["Loc.Chat.SendMessage"] = Localization.Chat.SendMessage,
+            ["Loc.Chat.SendMessageTip"] = DesktopShortcuts.FormatTooltip(
+                Localization.Chat.SendMessage,
+                DesktopShortcutId.SendChat,
+                shortcutOverrides),
             ["Loc.StatusBar.BacklogTasks"] = Localization.StatusBar.BacklogTasks,
             ["Loc.StatusBar.ReadyTasks"] = Localization.StatusBar.ReadyTasks,
             ["Loc.StatusBar.RunningTasks"] = Localization.StatusBar.RunningTasks,
@@ -427,6 +453,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Updates.ReleaseNotes"] = Localization.Updates.ReleaseNotes,
             ["Loc.Updates.NoReleaseNotes"] = Localization.Updates.NoReleaseNotes,
             ["Loc.Updates.Downloading"] = Localization.Updates.Downloading,
+            ["Loc.Updates.DownloadUpdate"] = Localization.Updates.DownloadUpdate,
             ["Loc.Updates.RestartToUpdate"] = Localization.Updates.RestartToUpdate,
             ["Loc.Updates.Restarting"] = Localization.Updates.Restarting,
             ["Loc.Updates.Retry"] = Localization.Updates.Retry,
@@ -435,6 +462,17 @@ internal static class DesktopLocalizationResources
             ["Loc.Updates.AutoCheckDescription"] = Localization.Updates.AutoCheckDescription,
             ["Loc.Updates.Channel"] = Localization.Updates.Channel,
             ["Loc.Updates.ChannelDescription"] = Localization.Updates.ChannelDescription,
+            ["Loc.Tray.SettingsSectionTitle"] = Localization.Tray.SettingsSectionTitle,
+            ["Loc.Tray.CloseToTray"] = Localization.Tray.CloseToTray,
+            ["Loc.Tray.CloseToTrayDescription"] = Localization.Tray.CloseToTrayDescription,
+            ["Loc.Shortcuts.Title"] = Localization.Shortcuts.Title,
+            ["Loc.Shortcuts.Tab"] = Localization.Shortcuts.Tab,
+            ["Loc.Shortcuts.MenuItem"] = Localization.Shortcuts.MenuItem,
+            ["Loc.Shortcuts.CloseTooltip"] = Localization.Shortcuts.CloseTooltip,
+            ["Loc.Shortcuts.PageHistoryNote"] = Localization.Shortcuts.PageHistoryNote,
+            ["Loc.Shortcuts.ResetAll"] = Localization.Shortcuts.ResetAll,
+            ["Loc.Shortcuts.ResetDefault"] = Localization.Shortcuts.ResetDefault,
+            ["Loc.Shortcuts.RecordingHint"] = Localization.Shortcuts.RecordingHint,
         };
     }
 }

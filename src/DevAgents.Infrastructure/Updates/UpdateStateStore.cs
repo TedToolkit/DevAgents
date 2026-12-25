@@ -8,6 +8,7 @@
 using System.Text.Json;
 
 using DevAgents.Application.Updates;
+using DevAgents.Infrastructure.Persistence;
 
 using TedToolkit.DependencyInjection;
 
@@ -77,22 +78,6 @@ public sealed class UpdateStateStore(UpdateFeedOptions options) : IUpdateStateSt
 
     private void WriteUnlocked(UpdatePersistedState state)
     {
-        var destination = Path.GetFullPath(_path);
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(stream, state, UpdateJsonContext.Default.UpdatePersistedState);
-                stream.Flush(true);
-            }
-
-            File.Move(temporary, destination, true);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
+        AtomicJsonFile.Write(_path, state, UpdateJsonContext.Default.UpdatePersistedState);
     }
 }

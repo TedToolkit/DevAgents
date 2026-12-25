@@ -50,4 +50,4 @@ stateDiagram-v2
 
 The Task control applies to the selected Task. Simply leaving its page or closing the app preserves its current status. For admitted Tasks, Start validates the current target and source context both when it queues a Task and when it resumes one. A failed readiness check leaves the request unqueued or paused and shows the reason. Queue admission alone does not establish live agent activity, and a historical attempt cannot establish that a Task is currently running.
 
-The Tasks count at the bottom left opens the status totals for the current scope. The local sample Prepare mode saves drafts and status changes and simulates queue admission for UI review. It does not dispatch an agent.
+The Tasks count at the bottom left opens concise status totals for the current scope, while the interactive status flow diagram is available from the Tasks toolbar status-flow icon and the Task detail top-right status icon. The local sample Prepare mode saves drafts and status changes and simulates queue admission for UI review. It does not dispatch an agent.

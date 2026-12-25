@@ -10,6 +10,7 @@ using DevAgents.Application.Appearance;
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Desktop;
 using DevAgents.Application.EntryPoints;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Repositories;
@@ -81,6 +82,9 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(ReferenceEquals(runtime, provider.GetRequiredService<RuntimeService>())).IsTrue();
         var appearance = provider.GetRequiredService<IAppearanceService>();
         await Assert.That(ReferenceEquals(appearance, provider.GetRequiredService<AppearanceService>())).IsTrue();
+        var desktopPreferences = provider.GetRequiredService<IDesktopPreferenceService>();
+        await Assert.That(ReferenceEquals(desktopPreferences, provider.GetRequiredService<DesktopPreferenceService>())).IsTrue();
+        await Assert.That(provider.GetRequiredService<ISingleInstanceCoordinator>()).IsNotNull();
         var updates = provider.GetRequiredService<IApplicationUpdateService>();
         await Assert.That(ReferenceEquals(updates, provider.GetRequiredService<ApplicationUpdateService>())).IsTrue();
     }

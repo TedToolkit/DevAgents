@@ -9,6 +9,7 @@ using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Updates;
+using DevAgents.Infrastructure.Persistence;
 
 using TedToolkit.DependencyInjection;
 
@@ -51,22 +52,6 @@ public sealed class UpdatePreferenceStore(UpdateFeedOptions options) : IUpdatePr
             throw new JsonException("Update channel is invalid.");
         }
 
-        var destination = Path.GetFullPath(_path);
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(stream, preference, UpdateJsonContext.Default.ApplicationUpdatePreference);
-                stream.Flush(true);
-            }
-
-            File.Move(temporary, destination, true);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
+        AtomicJsonFile.Write(_path, preference, UpdateJsonContext.Default.ApplicationUpdatePreference);
     }
 }
