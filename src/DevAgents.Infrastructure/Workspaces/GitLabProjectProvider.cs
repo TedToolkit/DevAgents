@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 
@@ -25,6 +26,8 @@ namespace DevAgents.Infrastructure.Workspaces;
 public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? providerOptions = null) : IProjectProvider
 {
     private readonly ProviderClientOptions _providerOptions = providerOptions?.Value ?? new();
+
+    private readonly ConcurrentDictionary<(string Server, string Token, long TimeoutTicks), GitLabClient> _clients = [];
 
     public RepositoryPlatform Platform
     {
@@ -309,11 +312,23 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         }
     }
 
-    private static GitLabClient CreateClient(Uri apiBaseUri, string token, in TimeSpan timeout)
+    private GitLabClient CreateClient(Uri apiBaseUri, string token, in TimeSpan timeout)
     {
+        var server = ResolveServerUrl(apiBaseUri);
+        var key = (server, token, timeout.Ticks);
+        if (_clients.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        if (_clients.Count >= 64)
+        {
+            _clients.Clear();
+        }
+
         var options = RequestOptions.Default;
         options.HttpClientTimeout = timeout;
-        return new(ResolveServerUrl(apiBaseUri), token, options);
+        return _clients.GetOrAdd(key, static (k, opts) => new(k.Server, k.Token, opts), options);
     }
 
     private static Exception TranslateReadException(Exception exception, string operation, string server, string? repositoryName,

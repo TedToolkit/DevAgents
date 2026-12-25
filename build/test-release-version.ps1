@@ -41,11 +41,13 @@ function Assert-Version {
 $published = '{"tag_name":"2026.12.21.40","draft":false,"target_commitish":"main"}'
 $other = '{"tag_name":"2026.12.22.0","draft":false,"target_commitish":"1111111111111111111111111111111111111111"}'
 $draft = '{"tag_name":"2026.12.22.1","draft":true,"target_commitish":"1111111111111111111111111111111111111111"}'
+$nightly = '{"tag_name":"2026.12.25.0-nightly","draft":false,"prerelease":true,"target_commitish":"1111111111111111111111111111111111111111"}'
 
 Assert-Version
 Assert-Version -Response "[[$other],[$published]]" -RevisionTags '2026.12.21.40' -Expected '2026.12.21.40'
 Assert-Version -Response "[[$other],[$published]]"
 Assert-Version -Response "[[$draft]]" -Expected '2026.12.22.1'
+Assert-Version -Response "[[$nightly]]" -RevisionTags '2026.12.25.0-nightly' -Expected ''
 Assert-Version -Response "[[$draft]]" -AllTags '2026.12.22.1' -Failure 'targets a different revision'
 Assert-Version -Response "[[$other,$draft]]" -RevisionTags '2026.12.22.0' -Failure 'Multiple releases'
 Assert-Version -ApiExitCode 1 -Failure 'Could not read repository releases'

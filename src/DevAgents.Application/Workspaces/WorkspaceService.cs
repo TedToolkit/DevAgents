@@ -321,6 +321,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         Publish();
         var publicationGate = new object();
+        var anyCacheApplied = false;
         var options = new ParallelOptions()
         {
             CancellationToken = cancellationToken,
@@ -331,7 +332,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var project = read.Slot.Observation.Registration;
             var entry = await ReadCacheSafeAsync(_root!, project, read.Connection.CredentialId, token, startupPreview)
                 .ConfigureAwait(false);
-            if (entry is null || !await _connections.IsCurrentAsync(read.Connection, token).ConfigureAwait(false))
+            if (entry is null || snapshot is null || !ConnectionService.Matches(snapshot, read.Connection))
             {
                 return;
             }
@@ -345,9 +346,15 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 read.Slot.Observation = new(project, entry.Guidance, Reevaluate(staleIssues), entry.Diagnostic)
                 { Presentation = entry.Presentation, IsStartupPreview = startupPreview, Setup = entry.Setup, };
                 read.Slot.CredentialId = read.Connection.CredentialId;
-                Publish();
+                anyCacheApplied = true;
             }
         }).ConfigureAwait(false);
+        if (!anyCacheApplied)
+        {
+            return;
+        }
+
+        Publish();
     }
 
     private async Task<IConnectionCatalogClaim?> WaitForCatalogClaimAsync(CancellationToken cancellationToken)
@@ -2862,24 +2869,32 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             return;
         }
 
-        var available = new List<(Guid Id, bool SessionOnly)>();
-        foreach (var connection in current.Connections)
-        {
-            if (InvalidCredentialDiagnostic(connection) is not null)
+        var validConnections = current.Connections.Where(connection => InvalidCredentialDiagnostic(connection) is null).ToArray();
+        var credentialReads = await Task.WhenAll(validConnections
+            .Select(item => item.CredentialId)
+            .Distinct()
+            .Select(async credentialId =>
             {
-                continue;
-            }
-
-            try
-            {
-                if (await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false) is { } secret)
+                try
                 {
-                    available.Add((connection.Id, secret.SessionOnly));
+                    return (
+                        CredentialId: credentialId,
+                        Secret: await credentials.ReadAsync(credentialId, cancellationToken).ConfigureAwait(false));
                 }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    return (CredentialId: credentialId, Secret: (HostCredential?)null);
+                }
+            })).ConfigureAwait(false);
+        var secretsByCredential = credentialReads
+            .Where(item => item.Secret is not null)
+            .ToDictionary(item => item.CredentialId, item => item.Secret!);
+        var available = new List<(Guid Id, bool SessionOnly)>(validConnections.Length);
+        foreach (var connection in validConnections)
+        {
+            if (secretsByCredential.TryGetValue(connection.CredentialId, out var secret))
             {
-                // An unavailable credential leaves only its connection definition visible.
+                available.Add((connection.Id, secret.SessionOnly));
             }
         }
 

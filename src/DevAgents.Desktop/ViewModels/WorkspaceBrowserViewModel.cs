@@ -832,16 +832,31 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         try
         {
             ApplyState();
-            await ReadRecentsAsync(cancellationToken).ConfigureAwait(true);
-            try
+            var recentsTask = ReadRecentsAsync(cancellationToken, refreshCatalog: false);
+            var connectionsTask = Task.Run(async () =>
             {
-                await _workspace.LoadConnectionsAsync(cancellationToken).ConfigureAwait(true);
+                try
+                {
+                    await _workspace.LoadConnectionsAsync(cancellationToken).ConfigureAwait(false);
+                    return (string?)null;
+                }
+                catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    return exception.Message;
+                }
+            }, cancellationToken);
+
+            await Task.WhenAll(recentsTask, connectionsTask).ConfigureAwait(true);
+            if (await connectionsTask.ConfigureAwait(true) is { } connectionError)
+            {
+                Status = connectionError;
+            }
+            else
+            {
                 ApplyState();
             }
-            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
-            {
-                Status = exception.Message;
-            }
+
+            RequestCatalogRefresh();
 
             await Task.WhenAll(_workspace.MonitorAsync(cancellationToken), MonitorCatalogAsync(cancellationToken)).ConfigureAwait(true);
         }
@@ -853,6 +868,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             _workspace.StateChanged -= OnWorkspaceChanged;
             _running = false;
+            CancelTaskPreload();
             CancelCatalogRefresh();
             await _catalogRefreshTask.ConfigureAwait(true);
             await _settingsSave.ConfigureAwait(true);
@@ -1058,7 +1074,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         FilterRecents();
     }
 
-    private async Task ReadRecentsAsync(CancellationToken cancellationToken)
+    private async Task ReadRecentsAsync(CancellationToken cancellationToken, bool refreshCatalog = true)
     {
         try
         {
@@ -1067,7 +1083,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             Title = ResolveWorkspaceTitle(RootDirectory);
             RebuildNavigationRoots();
             RefreshAggregateScope();
-            RequestCatalogRefresh();
+            if (refreshCatalog)
+            {
+                RequestCatalogRefresh();
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
             or ArgumentException)
@@ -1615,9 +1634,21 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
                 ReviewSearch = "";
                 PreparationSelection = [];
-                ClearTaskData();
-                ClearManagedIssueData();
-                ClearReviewData();
+                if (_activeProjectPage?.Tasks.Value is null)
+                {
+                    ClearTaskData();
+                }
+
+                if (_activeProjectPage?.ManagedIssues.Value is null)
+                {
+                    ClearManagedIssueData();
+                }
+
+                if (_activeProjectPage?.Reviews.Value is null)
+                {
+                    ClearReviewData();
+                }
+
                 PreparationMessage = "";
                 PublishCachedProjectContent();
                 OnPropertyChanged(nameof(VisibleIssues));
@@ -2232,6 +2263,15 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             _synchronizingNavigation = false;
             _applying = false;
             RefreshAggregateScope();
+            if (!state.IsDiscovering && IsOpen)
+            {
+                ScheduleWorkspaceTaskPreload();
+                if (ActiveWorkspaceNode is { } activeNode
+                    && (activeNode.Preview is null || activeNode.Preview.Projects.Count != state.Projects.Count))
+                {
+                    RequestCatalogRefresh();
+                }
+            }
         }
     }
 
@@ -2460,8 +2500,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             {
                 PreparationSelection = selection;
             }
-
-            OnPropertyChanged(nameof(VisibleIssues));
         }
 
         SelectedIssue = VisibleIssues.FirstOrDefault(item => IssueIdentity(item) == selectedIdentity);

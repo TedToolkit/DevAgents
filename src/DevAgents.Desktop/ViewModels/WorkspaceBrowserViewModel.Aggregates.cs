@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia.Threading;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -306,16 +308,16 @@ internal sealed partial class WorkspaceBrowserViewModel
             await ReadCatalogStageAsync(pendingDirectories, (path, _, _) => _workspace.ReadCatalogDirectoryAsync(path, cancellation.Token),
                 false, generation, 4, cancellation.Token).ConfigureAwait(true);
 
-            var activeNodes = nodes.Where(node => node.Preview is not null && SameWorkspacePath(node.Path, RootDirectory)).ToArray();
+            var contentNodes = nodes.Where(node => node.Preview is not null).ToArray();
+            await ReadCatalogStageAsync(contentNodes,
+                (path, preview, _) => _workspace.ReadCatalogContentAsync(path, preview!, cancellation.Token),
+                false, generation, 6, cancellation.Token).ConfigureAwait(true);
+
             var staleNodes = nodes.Where(node => !SameWorkspacePath(node.Path, RootDirectory) && (node.NextSynchronizationAt is null
                 || node.NextSynchronizationAt <= DateTimeOffset.UtcNow)).ToArray();
-            await Task.WhenAll(
-                ReadCatalogStageAsync(activeNodes,
-                    (path, preview, _) => _workspace.ReadCatalogContentAsync(path, preview!, cancellation.Token),
-                    false, generation, 4, cancellation.Token),
-                ReadCatalogStageAsync(staleNodes,
-                    (path, preview, progress) => _workspace.SynchronizeCatalogAsync(path, cancellation.Token, progress, preview),
-                    true, generation, 2, cancellation.Token)).ConfigureAwait(true);
+            await ReadCatalogStageAsync(staleNodes,
+                (path, preview, progress) => _workspace.SynchronizeCatalogAsync(path, cancellation.Token, progress, preview),
+                true, generation, 4, cancellation.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -436,6 +438,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         RefreshAggregateScope();
     }
 
+    private bool _aggregateRefreshQueued;
+
     private void ApplyCatalogProject(WorkspaceRootNode node, ProjectObservation observation)
     {
         if (SameWorkspacePath(RootDirectory, node.Path) || !WorkspaceNodes.Contains(node))
@@ -451,7 +455,17 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         entry.UpdateObservation(entry.Checkout, observation);
-        RefreshAggregateScope();
+        if (_aggregateRefreshQueued)
+        {
+            return;
+        }
+
+        _aggregateRefreshQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _aggregateRefreshQueued = false;
+            RefreshAggregateScope();
+        }, DispatcherPriority.Background);
     }
 
     private async Task MonitorCatalogAsync(CancellationToken cancellationToken)

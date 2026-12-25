@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 
@@ -17,6 +18,7 @@ using DevAgents.Application.Projects;
 using Microsoft.Extensions.Options;
 
 using Octokit;
+using Octokit.Internal;
 
 using TedToolkit.DependencyInjection;
 
@@ -25,13 +27,18 @@ namespace DevAgents.Infrastructure.Workspaces;
 [Singleton<IProjectProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
 public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublisher
 {
+    private static readonly ConcurrentDictionary<long, HttpClientAdapter> _httpClients = [];
+
     private readonly Uri? _endpoint;
 
     private readonly ProviderClientOptions _providerOptions;
 
+    private readonly HttpClientAdapter _httpClient;
+
     public GitHubProjectProvider(IOptions<ProviderClientOptions>? providerOptions = null)
     {
         _providerOptions = providerOptions?.Value ?? new();
+        _httpClient = GetOrCreateHttpClient(_providerOptions.GitHubApiTimeout);
         ProjectAvatarReader.Configure(_providerOptions);
     }
 
@@ -39,7 +46,35 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
     {
         _endpoint = endpoint;
         _providerOptions = providerOptions ?? new();
+        _httpClient = GetOrCreateHttpClient(_providerOptions.GitHubApiTimeout);
         ProjectAvatarReader.Configure(_providerOptions);
+    }
+
+    private static HttpClientAdapter GetOrCreateHttpClient(in TimeSpan timeout)
+    {
+        return _httpClients.GetOrAdd(timeout.Ticks, static ticks => CreateHttpClient(TimeSpan.FromTicks(ticks)));
+    }
+
+    private static HttpClientAdapter CreateHttpClient(in TimeSpan timeout)
+    {
+        var adapter = new HttpClientAdapter(() => new SocketsHttpHandler()
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+            AutomaticDecompression = DecompressionMethods.All,
+        });
+        adapter.SetRequestTimeout(timeout);
+        return adapter;
+    }
+
+    private GitHubClient CreateClient(Uri apiBaseUri, string token)
+    {
+        var connection = new Connection(
+            new ProductHeaderValue("DevAgents"),
+            _endpoint ?? apiBaseUri,
+            new InMemoryCredentialStore(new Credentials(token)),
+            _httpClient,
+            new SimpleJsonSerializer());
+        return new(connection);
     }
 
     [Singleton<IGitHubIssuePublisher>]
@@ -63,9 +98,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
 
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
-        var connection = new Connection(new ProductHeaderValue("DevAgents"), endpoint);
-        var client = new GitHubClient(connection) { Credentials = new(token), };
-        client.SetRequestTimeout(_providerOptions.GitHubApiTimeout);
+        var client = CreateClient(endpoint, token);
         try
         {
             var issue = await client.Issue.Create(project.RepositoryId, new NewIssue(title) { Body = body, })
@@ -201,9 +234,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
-        var connection = new Connection(new ProductHeaderValue("DevAgents"), _endpoint ?? apiBaseUri);
-        var client = new GitHubClient(connection) { Credentials = new(token), };
-        client.SetRequestTimeout(_providerOptions.GitHubApiTimeout);
+        var client = CreateClient(apiBaseUri, token);
         var target = repositoryName is null ? operation : $"{operation} for {repositoryName}";
         try
         {

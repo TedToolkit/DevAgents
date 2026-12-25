@@ -55,6 +55,10 @@ An administrator must establish `main` from the chosen initial integration basel
 
 The workflow verifies the merged `main` revision again, then publishes and smoke-tests the application on each matching native runner. Official releases use the pinned TedToolkit `BUILD_STAGE=version` action to resolve `yyyy.M.d.N` from the UTC date and latest release. The first release of a day uses `.0`, then increments the latest suffix, preserving any historical gaps. All main packages use the same resolved version, and a retry reuses an existing release or draft for that commit. Main workflows queue from allocation through publication. Other CI jobs derive a provisional `.0` version from the checked-out commit's UTC date.
 
+### Nightly pre-releases (`development`)
+
+`.github/workflows/nightly.yml` runs on a daily schedule at `20:00 UTC` (`04:00 UTC+8`, plus manual `workflow_dispatch`) against the `development` branch. It verifies the full test suite across all four platform runners, resolves a daily prerelease version `yyyy.M.d.N-nightly` via `./build/resolve-nightly-version.ps1` (incrementing `N` past any existing tags or releases on that UTC date), and publishes all verified platform packages as a GitHub **Pre-release** (`--prerelease`). These builds are offered only to installations configured on `UpdateChannel.Prerelease` and are ignored by `build/find-release-version.ps1` for `main` releases.
+
 A GitHub Release is published only when all of these verified assets are present, together with `COPYING`, `COPYING.LESSER`, and generated release notes:
 
 - `DevAgents-<version>-win-x64.exe` and `DevAgents-<version>-win-x64.zip`

@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -17,7 +18,8 @@ namespace DevAgents.Infrastructure.Workspaces;
 [Singleton<IWorkspaceCacheStore>]
 public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
 {
-    private readonly SemaphoreSlim _gate = new(1);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     private readonly string _directory;
 
@@ -83,7 +85,9 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
     {
         ArgumentNullException.ThrowIfNull(observation);
         ArgumentNullException.ThrowIfNull(project);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var key = WorkspacePaths.Resolve(checkout, ".");
+        var gate = _gates.GetOrAdd(key, static _ => new(1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
@@ -125,7 +129,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         {
             try
             {
-                _gate.Release();
+                gate.Release();
             }
             catch (ObjectDisposedException)
             {
@@ -136,7 +140,10 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
 
     public void Dispose()
     {
-        _gate.Dispose();
+        foreach (var gate in _gates.Values)
+        {
+            gate.Dispose();
+        }
     }
 
     private static bool Matches(ProjectObservationCache cache, ProjectRegistration project, in Guid credentialId)

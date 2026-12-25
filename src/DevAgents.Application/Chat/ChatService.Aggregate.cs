@@ -104,19 +104,20 @@ internal sealed partial class ChatService
             return [];
         }
 
-        var pending = new List<ChatDecision>();
-        foreach (var project in state.Manifest.Projects.Where(project => MatchesGroup(scope, project)))
+        var matchingProjects = state.Manifest.Projects.Where(project => MatchesGroup(scope, project)).ToArray();
+        var pendingReads = await Task.WhenAll(matchingProjects.Select(async project =>
         {
             try
             {
                 var data = await ReadProjectAsync(project.Identity, cancellationToken).ConfigureAwait(false);
-                pending.AddRange(data.Proposals.Select(item => item.Decision).Where(decision => decision.RequiresAttention()));
+                return data.Proposals.Select(item => item.Decision).Where(decision => decision.RequiresAttention()).ToArray();
             }
             catch (Exception exception) when (IsExpectedFailure(exception))
             {
-                // An unavailable Project must not prevent use of the aggregate conversation.
+                return [];
             }
-        }
+        })).ConfigureAwait(false);
+        var pending = pendingReads.SelectMany(items => items).ToArray();
 
         return string.Equals(workspace.State.Root, state.Root, StringComparison.Ordinal) ? pending : [];
     }
@@ -124,27 +125,44 @@ internal sealed partial class ChatService
     private async Task<string> AggregateContextAsync(AggregateChatScope scope, CancellationToken cancellationToken)
     {
         var workspaces = await workspace.ReadRecentWorkspacesAsync(cancellationToken).ConfigureAwait(false);
-        var summary = new StringBuilder();
-        foreach (var item in workspaces.Where(item => MatchesWorkspace(scope, item.Path)))
+        var matching = workspaces.Where(item => MatchesWorkspace(scope, item.Path)).ToArray();
+        var previews = await Task.WhenAll(matching.Select(async item =>
         {
-            summary.AppendLine(item.Name);
             if (!item.Available)
+            {
+                return (Item: item, Preview: (WorkspaceCatalogPreview?)null, Failed: false);
+            }
+
+            try
+            {
+                return (Item: item, Preview: (WorkspaceCatalogPreview?)await workspace.ReadCatalogPreviewAsync(item.Path, cancellationToken)
+                    .ConfigureAwait(false), Failed: false);
+            }
+            catch (Exception exception) when (IsExpectedFailure(exception))
+            {
+                return (Item: item, Preview: (WorkspaceCatalogPreview?)null, Failed: true);
+            }
+        })).ConfigureAwait(false);
+
+        var summary = new StringBuilder();
+        foreach (var entry in previews)
+        {
+            summary.AppendLine(entry.Item.Name);
+            if (!entry.Item.Available)
             {
                 summary.AppendLine("  Folder unavailable.");
                 continue;
             }
 
-            try
-            {
-                var preview = await workspace.ReadCatalogPreviewAsync(item.Path, cancellationToken).ConfigureAwait(false);
-                foreach (var project in preview.Projects.Where(project => MatchesGroup(scope, project.Project.Registration)))
-                {
-                    AppendProjectSummary(summary, project);
-                }
-            }
-            catch (Exception exception) when (IsExpectedFailure(exception))
+            if (entry.Failed || entry.Preview is null)
             {
                 summary.AppendLine("  Local Project information currently unavailable.");
+                continue;
+            }
+
+            foreach (var project in entry.Preview.Projects.Where(project => MatchesGroup(scope, project.Project.Registration)))
+            {
+                AppendProjectSummary(summary, project);
             }
         }
 

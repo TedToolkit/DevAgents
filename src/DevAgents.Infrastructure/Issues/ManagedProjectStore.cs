@@ -25,6 +25,21 @@ public sealed class ManagedProjectStore(IOptions<FileLockOptions>? fileLockOptio
 {
     private readonly FileLockOptions _fileLockOptions = fileLockOptions?.Value ?? new();
 
+    public async Task<ManagedProjectData> ReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        CancellationToken cancellationToken)
+    {
+        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var path = Path.Combine(ProjectStoragePaths.SubdirectoryFor(checkout, "issues"), "state.json");
+        return await ReadAsync(path, projectStateId, project, cancellationToken).ConfigureAwait(false);
+    }
+
+    public bool AreEquivalent(ManagedProjectData left, ManagedProjectData right)
+    {
+        return ReferenceEquals(left, right) || Serialize(left).AsSpan().SequenceEqual(Serialize(right));
+    }
+
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The returned claim owns the lock stream.")]
     public async Task<IManagedProjectClaim> ClaimAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
@@ -78,7 +93,8 @@ public sealed class ManagedProjectStore(IOptions<FileLockOptions>? fileLockOptio
             return ManagedProjectData.Empty(projectStateId, project);
         }
 
-        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+            4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
         await using var lifetime = stream.ConfigureAwait(false);
         var state = await JsonSerializer.DeserializeAsync(stream, ManagedProjectJsonContext.Default.ManagedProjectData,
             cancellationToken).ConfigureAwait(false) ?? throw new InvalidDataException("Managed Project object state is empty.");
@@ -103,19 +119,21 @@ public sealed class ManagedProjectStore(IOptions<FileLockOptions>? fileLockOptio
             data.Validate(Data.ProjectStateId, Data.Project);
             data.ValidateTransition(Data);
             var current = await ReadAsync(path, Data.ProjectStateId, Data.Project, cancellationToken).ConfigureAwait(false);
-            if (current.Revision != Data.Revision || !Serialize(current).SequenceEqual(Serialize(Data)))
+            var currentBytes = Serialize(current);
+            if (current.Revision != Data.Revision || !currentBytes.AsSpan().SequenceEqual(Serialize(Data)))
             {
                 throw new InvalidOperationException("Managed Project state changed outside its operation claim.");
             }
 
             var bytes = Serialize(data);
-            if (bytes.SequenceEqual(Serialize(current)))
+            if (bytes.AsSpan().SequenceEqual(currentBytes))
             {
                 return;
             }
 
             var replacement = data with { Revision = checked(data.Revision + 1), };
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var moved = false;
             try
             {
                 var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
@@ -129,11 +147,15 @@ public sealed class ManagedProjectStore(IOptions<FileLockOptions>? fileLockOptio
 
                 cancellationToken.ThrowIfCancellationRequested();
                 File.Move(temporary, path, true);
+                moved = true;
                 Data = replacement;
             }
             finally
             {
-                File.Delete(temporary);
+                if (!moved)
+                {
+                    File.Delete(temporary);
+                }
             }
         }
 
@@ -141,10 +163,10 @@ public sealed class ManagedProjectStore(IOptions<FileLockOptions>? fileLockOptio
         {
             return claim.DisposeAsync();
         }
+    }
 
-        private static byte[] Serialize(ManagedProjectData data)
-        {
-            return JsonSerializer.SerializeToUtf8Bytes(data, ManagedProjectJsonContext.Default.ManagedProjectData);
-        }
+    private static byte[] Serialize(ManagedProjectData data)
+    {
+        return JsonSerializer.SerializeToUtf8Bytes(data, ManagedProjectJsonContext.Default.ManagedProjectData);
     }
 }
