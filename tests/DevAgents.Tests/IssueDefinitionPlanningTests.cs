@@ -285,13 +285,14 @@ internal sealed class IssueDefinitionPlanningTests
             [new(1, "Implement result", "Meet acceptance criteria", criteria,
                 [new(1, "Verify result", TaskWorkflowStageKind.Verification, [attempt,]),]),]);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
-        var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
-        var claim = await store.ClaimAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
-            await claim.WriteAsync(claim.Data with { Tasks = [task with { WorkflowRevisions = [revision,], },], }, CancellationToken.None)
+            await claim.CommitAsync(claim.Data with { Tasks = [task with { WorkflowRevisions = [revision,], },], }, CancellationToken.None)
                 .ConfigureAwait(false);
-            await Assert.That(() => claim.WriteAsync(claim.Data with
+            await Assert.That(() => claim.CommitAsync(claim.Data with
             {
                 Tasks = [task with { WorkflowRevisions = [revision with { Slices = [], },], },],
             }, CancellationToken.None)).Throws<InvalidOperationException>();
@@ -526,8 +527,8 @@ internal sealed class IssueDefinitionPlanningTests
         RuntimeFixture runtimeFixture, RuntimeService runtime)
     {
         var workflow = runtimeFixture.CreateWorkflow(runtime);
-        var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
-        var issues = new ManagedIssueService(fixture.Service, new ManagedProjectStore(), store, workflow, TimeProvider.System);
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var issues = new ManagedIssueService(fixture.Service, new FileManagedIssueRepository(), store, workflow, TimeProvider.System);
         return (issues, new TaskPreparationService(fixture.Service, store, workflow, TimeProvider.System, issues));
     }
 }

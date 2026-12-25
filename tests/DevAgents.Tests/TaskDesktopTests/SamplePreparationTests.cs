@@ -33,12 +33,12 @@ internal sealed class SamplePreparationTests
     [Test]
     public async Task PrepareShowsSampleTasksWithoutAgentOrBranchVerificationAsync()
     {
-        var previews = new TaskPreviewStore(new TaskProjectStore());
+        var previews = new TaskPreviewStore(new FileTaskRepository());
         using var fixture = new WorkspaceFixture(taskPreviews: previews);
         fixture.Issues = [fixture.Issues.Single() with { Body = "Target branch: preview-missing", },];
         fixture.UnavailableBranch = "preview-missing";
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
-        var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
         var runtimeFixture = new RuntimeFixture();
         using var runtime = runtimeFixture.CreateService();
         var admitted = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
@@ -68,7 +68,7 @@ internal sealed class SamplePreparationTests
                 var firstKey = model.SelectionKey(first)!;
                 await Assert.That(model.TaskDownstreamCounts[firstKey]).IsEqualTo(1);
                 await Assert.That(first.Task.DisplayReference).IsEqualTo("&1");
-                var managed = new ManagedIssueService(fixture.Service, new ManagedProjectStore(), store,
+                var managed = new ManagedIssueService(fixture.Service, new FileManagedIssueRepository(), store,
                     runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
                 var resolver = new ProjectObjectResolver(fixture.Service, service, managed);
                 var resolved = await resolver.ResolveAsync("&1", project, cancellation.Token).ConfigureAwait(true);
@@ -264,7 +264,7 @@ internal sealed class SamplePreparationTests
                 await Assert.That(paused.Tasks.Single(item => item.Task.Id == first.Task.Id).Status).IsEqualTo(PreparedTaskStatus.Paused);
                 await service.ControlAsync(project, first.Task.Id, TaskControlAction.Cancel, cancellation.Token).ConfigureAwait(true);
                 var reopened = new SampleTaskService(fixture.Service, admitted,
-                    new TaskPreviewStore(new TaskProjectStore()), TimeProvider.System);
+                    new TaskPreviewStore(new FileTaskRepository()), TimeProvider.System);
                 var restored = await reopened.ReadAsync(project, cancellation.Token).ConfigureAwait(true);
                 var restoredEdit = restored.Tasks.Single(item => item.Task.Id == editedTaskId);
                 await Assert.That(restoredEdit.Task.Current.Revision).IsEqualTo(2);

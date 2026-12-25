@@ -62,7 +62,7 @@ internal sealed class PreparationControlsTests
             FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
         };
         using var runtime = runtimeFixture.CreateService();
-        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
+        var service = new TaskPreparationService(fixture.Service, new FileTaskRepository(Path.Combine(fixture.Root, "task-state")),
             runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
@@ -308,7 +308,7 @@ internal sealed class PreparationControlsTests
         using var runtime = runtimeFixture.CreateService();
         var path = Path.Combine(fixture.Root, "task-state");
         var agents = runtimeFixture.CreateWorkflow(runtime);
-        var service = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
+        var service = new TaskPreparationService(fixture.Service, new FileTaskRepository(path), agents, TimeProvider.System);
         var initial = await service.PrepareAsync(project, [new(source.Issue.Id, source.Revision),], false, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(initial.Status).IsEqualTo(PreparationStatus.NeedsInput);
@@ -324,7 +324,7 @@ internal sealed class PreparationControlsTests
         {
             FinalResponse = JsonSerializer.Serialize(completed, PlannerJsonContext.Default.PlannerProposal),
         };
-        var reopened = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
+        var reopened = new TaskPreparationService(fixture.Service, new FileTaskRepository(path), agents, TimeProvider.System);
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var model = new WorkspaceBrowserViewModel(fixture.Service, tasks: reopened);

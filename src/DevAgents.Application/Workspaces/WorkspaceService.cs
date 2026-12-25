@@ -29,8 +29,8 @@ namespace DevAgents.Application.Workspaces;
 public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, IHostCredentialStore credentials,
     IEnumerable<IProjectProvider> providers, IGitCheckoutInspector git, IWorkspaceHistoryStore history,
     ILogger<WorkspaceService> logger, IConnectionCatalogStore catalogStore, IWorkspaceCacheStore? cache = null,
-    IManagedProjectStore? managedObjects = null, IGitHubDeviceAuthClient? githubDeviceAuth = null,
-    ITaskProjectStore? catalogTasks = null, IOptions<WorkspaceServiceOptions>? workspaceOptions = null,
+    IManagedIssueRepository? managedObjects = null, IGitHubDeviceAuthClient? githubDeviceAuth = null,
+    ITaskRepository? catalogTasks = null, IOptions<WorkspaceServiceOptions>? workspaceOptions = null,
     IOptions<ProviderClientOptions>? providerOptions = null, IOptions<FileLockOptions>? fileLockOptions = null,
     TaskPreviewStore? taskPreviews = null)
     : IWorkspaceService, IDisposable
@@ -1350,12 +1350,12 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
 
         // Claim managed Issue state before acquiring Workspace authority, as in analysis and Task admission.
-        IManagedProjectClaim? objectClaim = null;
+        IManagedIssueUnitOfWork? objectClaim = null;
         if (managedObjects is not null && observation.State == IssueSyncState.Fresh)
         {
             try
             {
-                objectClaim = await managedObjects.ClaimAsync(project.ProjectStateId, project.Identity,
+                objectClaim = await managedObjects.BeginUnitOfWorkAsync(project.ProjectStateId, project.Identity,
                     WorkspacePaths.Resolve(root, project.CheckoutPath), cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -1471,7 +1471,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             {
                 try
                 {
-                    await objectClaim.WriteAsync(objectClaim.Data.ObserveIssues(currentObservation.Issues), CancellationToken.None)
+                    await objectClaim.CommitAsync(objectClaim.Data.ObserveIssues(currentObservation.Issues), CancellationToken.None)
                         .ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException

@@ -23,23 +23,23 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Application.Tasks;
 
 [Singleton]
-public sealed partial class TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents,
+public sealed partial class TaskPreparationService(WorkspaceService workspace, ITaskRepository store, AgentWorkflow agents,
     TimeProvider time, ManagedIssueService? managedIssues, IAppearanceService? appearance = null,
     ILogger<TaskPreparationService>? logger = null) : ITaskService
 {
     /// <summary>Retains direct B04 fixture construction without the managed Issue analysis service.</summary>
-    internal TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents, TimeProvider time)
+    internal TaskPreparationService(WorkspaceService workspace, ITaskRepository store, AgentWorkflow agents, TimeProvider time)
         : this(workspace, store, agents, time, null, null, null)
     {
     }
 
-    internal TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents, TimeProvider time,
+    internal TaskPreparationService(WorkspaceService workspace, ITaskRepository store, AgentWorkflow agents, TimeProvider time,
         ManagedIssueService? managedIssues)
         : this(workspace, store, agents, time, managedIssues, null, null)
     {
     }
 
-    internal TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents, TimeProvider time,
+    internal TaskPreparationService(WorkspaceService workspace, ITaskRepository store, AgentWorkflow agents, TimeProvider time,
         ManagedIssueService? managedIssues, IAppearanceService? appearance)
         : this(workspace, store, agents, time, managedIssues, appearance, null)
     {
@@ -62,7 +62,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         var location = ProjectLocation(workspace.State, scope.Project);
-        var claim = await store.ClaimAsync(location.ProjectStateId, scope.Project, location.Checkout, cancellationToken)
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, scope.Project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var request = claim.Data.Preparations.SingleOrDefault(item => item.Id == requestId)
@@ -103,7 +103,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         {
             var clarification = new PreparationClarification(messageId, text, time.GetUtcNow(), request.Questions.ToArray());
             request = request with { Clarifications = [.. request.Clarifications ?? [], clarification,], };
-            await claim.WriteAsync(claim.Data.WithPreparation(request), cancellationToken).ConfigureAwait(false);
+            await claim.CommitAsync(claim.Data.WithPreparation(request), cancellationToken).ConfigureAwait(false);
         }
 
         return await PrepareClaimedAsync(claim, context, request.Queue, request, cancellationToken).ConfigureAwait(false);
@@ -195,7 +195,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         var location = ProjectLocation(workspace.State, draft.Scope.Project);
-        var claim = await store.ClaimAsync(location.ProjectStateId, draft.Scope.Project, location.Checkout, cancellationToken)
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, draft.Scope.Project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var committed = claim.Data.RevisionReceipts?.SingleOrDefault(item => item.ProposalId == receipt.ProposalId
@@ -317,7 +317,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
         bool queue, bool allowMultiple, TaskPreparationGranularity granularity, CancellationToken cancellationToken)
     {
-        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var contexts = await workspace.CaptureTaskContextsAsync(project, selection, cancellationToken,
             managedIssues is not null || allowMultiple).ConfigureAwait(false);
@@ -395,7 +396,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
     }
 
-    private async Task<TaskPreparation> PrepareClaimedAsync(ITaskProjectClaim claim, TaskWorkspaceContext context,
+    private async Task<TaskPreparation> PrepareClaimedAsync(ITaskUnitOfWork claim, TaskWorkspaceContext context,
         bool queue, TaskPreparation? existing, CancellationToken cancellationToken,
         TaskPreparationGranularity granularity = TaskPreparationGranularity.Auto)
     {
@@ -438,14 +439,14 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 Diagnostic = targetDiagnostic,
                 Questions = preparation.Sources.Select(source => new PreparationQuestion(source.IssueId, "", targetDiagnostic)).ToArray(),
             };
-            await claim.WriteAsync(snapshots.WithPreparation(unresolved), cancellationToken).ConfigureAwait(false);
+            await claim.CommitAsync(snapshots.WithPreparation(unresolved), cancellationToken).ConfigureAwait(false);
             return unresolved;
         }
 
         var targets = new Dictionary<string, TaskBranchContext>(StringComparer.Ordinal) { [context.Target.Branch] = context.Target, };
         try
         {
-            await claim.WriteAsync(snapshots.WithPreparation(preparation), cancellationToken).ConfigureAwait(false);
+            await claim.CommitAsync(snapshots.WithPreparation(preparation), cancellationToken).ConfigureAwait(false);
             BatchPlannerExecution? batch = null;
             var definitions = managedIssues is null ? null
                 : await managedIssues.EnsureCurrentAsync(context, claim.Data.Inventories, cancellationToken, preparation.Clarifications,
@@ -461,7 +462,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             {
                 var analyzed = inputAttempts[^1] with { Definitions = definitions.Select(IssueDefinitionPlanning.Reference).ToArray(), };
                 preparation = preparation with { InputAttempts = [.. inputAttempts.Take(inputAttempts.Count - 1), analyzed,], };
-                await claim.WriteAsync(claim.Data.WithPreparation(preparation), cancellationToken).ConfigureAwait(false);
+                await claim.CommitAsync(claim.Data.WithPreparation(preparation), cancellationToken).ConfigureAwait(false);
             }
 
             var (questionsBeforePlanning, blocked) = DefinitionQuestions(claim.Data, preparation.Sources, definitions);
@@ -490,7 +491,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 if (!plannerResult && !data.Tasks.Any(task => result.TaskIds.Contains(task.Id)
                     && TaskProjectData.MatchesTarget(task.Current, targetRevisions)))
                 {
-                    return claim.WriteAsync(data, cancellation);
+                    return claim.CommitAsync(data, cancellation);
                 }
 
                 var admission = VerifiedTaskAdmission.Create(claim.Data, data, result, context, targetRevisions, plannerResult,
@@ -581,7 +582,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     {
         ArgumentNullException.ThrowIfNull(project);
         var location = ProjectLocation(workspace.State, project);
-        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var data = claim.Data;
         var task = data.Tasks.SingleOrDefault(item => item.Id == id)
@@ -616,7 +618,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             Tasks = data.Tasks.Select(item => item.Id == id ? started : item).ToArray(),
         };
         await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
-            cancellation => claim.WriteAsync(updated, cancellation), cancellationToken, Discussions(definitions)).ConfigureAwait(false);
+            cancellation => claim.CommitAsync(updated, cancellation), cancellationToken, Discussions(definitions)).ConfigureAwait(false);
     }
 
     public async Task EditDefinitionAsync(string root, Guid projectStateId, RepositoryIdentity project, int id, int expectedRevision,
@@ -629,7 +631,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             throw new InvalidOperationException("The selected Project changed. Reopen the Task before editing.");
         }
 
-        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
             ?? throw new InvalidOperationException("The selected Task no longer exists.");
@@ -667,7 +670,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         var location = ProjectLocation(workspace.State, project);
-        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
             ?? throw new InvalidOperationException("The Task is no longer available.");
@@ -688,7 +692,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         var updated = AddControlEvent(task, action);
-        await claim.WriteAsync(claim.Data with { Tasks = claim.Data.Tasks.Select(item => item.Id == id ? updated : item).ToArray(), },
+        await claim.CommitAsync(claim.Data with { Tasks = claim.Data.Tasks.Select(item => item.Id == id ? updated : item).ToArray(), },
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -727,7 +731,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         return task with { ControlHistory = [.. task.ControlHistory ?? [], new(action, time.GetUtcNow(), task.Current.Revision),], };
     }
 
-    private async Task<TaskProjectData> PrepareCoreAsync(TaskWorkspaceContext context, ITaskProjectClaim claim,
+    private async Task<TaskProjectData> PrepareCoreAsync(TaskWorkspaceContext context, ITaskUnitOfWork claim,
         TaskPreparation preparation, Dictionary<string, TaskBranchContext> targets, IReadOnlyList<IssueDefinition>? definitions,
         CancellationToken cancellationToken)
     {
@@ -888,7 +892,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     }
 
     private async Task<(TaskPreparation Preparation, PlannerProposal Proposal)> RequestProposalAsync(TaskWorkspaceContext context,
-        ITaskProjectClaim claim, TaskPreparation preparation, Dictionary<string, TaskBranchContext> targets,
+        ITaskUnitOfWork claim, TaskPreparation preparation, Dictionary<string, TaskBranchContext> targets,
         List<string> unavailable, IReadOnlyList<IssueDefinition>? definitions, CancellationToken cancellationToken)
     {
         var started = time.GetUtcNow();
@@ -1137,27 +1141,27 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         throw new InvalidOperationException("The Task's target planning revision changed. Reconcile the existing definition.");
     }
 
-    private static Task PersistAttemptAsync(ITaskProjectClaim claim, TaskPreparation preparation, in CancellationToken cancellationToken)
+    private static Task PersistAttemptAsync(ITaskUnitOfWork claim, TaskPreparation preparation, in CancellationToken cancellationToken)
     {
         var current = claim.Data.Preparations.Single(item => item.Id == preparation.Id);
-        return claim.WriteAsync(claim.Data.WithPreparation(current with { Attempts = preparation.Attempts, }), cancellationToken);
+        return claim.CommitAsync(claim.Data.WithPreparation(current with { Attempts = preparation.Attempts, }), cancellationToken);
     }
 
-    private static Task CapturePreparationInputsAsync(ITaskProjectClaim claim, Guid requestId, IReadOnlyList<PreparationIssueInput> inputs,
+    private static Task CapturePreparationInputsAsync(ITaskUnitOfWork claim, Guid requestId, IReadOnlyList<PreparationIssueInput> inputs,
         in DateTimeOffset capturedAt, in CancellationToken cancellationToken)
     {
         var current = claim.Data.Preparations.Single(item => item.Id == requestId);
         var previous = current.InputAttempts ?? [];
         var attempt = new PreparationInputAttempt(checked(previous.Count + 1), capturedAt, inputs);
-        return claim.WriteAsync(claim.Data.WithPreparation(current with { InputAttempts = [.. previous, attempt,], }), cancellationToken);
+        return claim.CommitAsync(claim.Data.WithPreparation(current with { InputAttempts = [.. previous, attempt,], }), cancellationToken);
     }
 
-    private static async Task<TaskPreparation> RecordFailureAsync(ITaskProjectClaim claim, TaskPreparation preparation,
+    private static async Task<TaskPreparation> RecordFailureAsync(ITaskUnitOfWork claim, TaskPreparation preparation,
         IReadOnlyList<ObservedIssue> observed, PreparationStatus status, string diagnostic, CancellationToken cancellationToken)
     {
         var current = claim.Data.Preparations.FirstOrDefault(item => item.Id == preparation.Id) ?? preparation;
         var failed = current with { Status = status, Diagnostic = diagnostic, };
-        await claim.WriteAsync(claim.Data.WithIssueSnapshots(observed).WithPreparation(failed), cancellationToken).ConfigureAwait(false);
+        await claim.CommitAsync(claim.Data.WithIssueSnapshots(observed).WithPreparation(failed), cancellationToken).ConfigureAwait(false);
         return failed;
     }
 }

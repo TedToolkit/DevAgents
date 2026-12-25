@@ -335,7 +335,7 @@ internal sealed class WorkspaceNavigationTests
     [Test]
     public async Task OpeningGroupTaskNavigatesDirectlyToTaskDetailWithoutShowingProjectOverviewAsync()
     {
-        var previews = new DevAgents.Application.Tasks.TaskPreviewStore(new DevAgents.Infrastructure.Tasks.TaskProjectStore());
+        var previews = new DevAgents.Application.Tasks.TaskPreviewStore(new DevAgents.Infrastructure.Tasks.FileTaskRepository());
         using var fixture = new WorkspaceFixture(taskPreviews: previews);
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var selected = fixture.Service.State.Projects.Single().Issues.Issues.Select(item => item.Reference).ToArray();
@@ -343,7 +343,7 @@ internal sealed class WorkspaceNavigationTests
         using var runtime = runtimeFixture.CreateService();
         var admitted = new DevAgents.Application.Tasks.TaskPreparationService(
             fixture.Service,
-            new DevAgents.Infrastructure.Tasks.TaskProjectStore(),
+            new DevAgents.Infrastructure.Tasks.FileTaskRepository(),
             runtimeFixture.CreateWorkflow(runtime),
             TimeProvider.System);
         var sampleTasks = new DevAgents.Application.Tasks.SampleTaskService(

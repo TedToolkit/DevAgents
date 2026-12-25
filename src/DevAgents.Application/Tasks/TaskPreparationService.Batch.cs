@@ -61,7 +61,7 @@ public sealed partial class TaskPreparationService
         return new(started, result, proposal);
     }
 
-    private static async Task<TaskProjectData> AdmitBatchPlanAsync(ITaskProjectClaim claim, TaskPreparation preparation,
+    private static async Task<TaskProjectData> AdmitBatchPlanAsync(ITaskUnitOfWork claim, TaskPreparation preparation,
         Dictionary<string, TaskBranchContext> targets, IReadOnlyList<IssueDefinition> definitions, BatchPlannerExecution execution,
         CancellationToken cancellationToken)
     {

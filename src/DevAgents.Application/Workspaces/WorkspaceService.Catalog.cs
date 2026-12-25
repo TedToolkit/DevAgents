@@ -285,7 +285,7 @@ public sealed partial class WorkspaceService
             return new(observation, [], visibleTasks, []);
         }
 
-        var claim = await managedObjects.ClaimAsync(project.ProjectStateId, project.Identity, checkout, cancellationToken)
+        var claim = await managedObjects.BeginUnitOfWorkAsync(project.ProjectStateId, project.Identity, checkout, cancellationToken)
             .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         return new(observation, claim.Data.Issues, visibleTasks, claim.Data.Reviews);

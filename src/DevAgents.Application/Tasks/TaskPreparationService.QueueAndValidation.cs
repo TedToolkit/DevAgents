@@ -147,7 +147,8 @@ public sealed partial class TaskPreparationService
             throw new InvalidOperationException("The selected Project changed. Reopen the Task before validating.");
         }
 
-        var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
             ?? throw new InvalidOperationException("The selected Task no longer exists.");
@@ -201,7 +202,7 @@ public sealed partial class TaskPreparationService
     }
 
     private async Task RecordValidationAttemptAsync(
-        ITaskProjectClaim claim,
+        ITaskUnitOfWork claim,
         PreparedTask task,
         TaskValidationResult validation,
         DateTimeOffset startedAt,
@@ -273,7 +274,7 @@ public sealed partial class TaskPreparationService
         {
             Tasks = claim.Data.Tasks.Select(item => item.Id == task.Id ? updatedTask : item).ToArray(),
         };
-        await claim.WriteAsync(updatedData, cancellationToken).ConfigureAwait(false);
+        await claim.CommitAsync(updatedData, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ProcessPreparationQueueAsync()

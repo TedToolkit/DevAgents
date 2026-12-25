@@ -966,7 +966,7 @@ internal sealed class ChatServiceTests
             _chatRoot = chatRoot ?? Path.Combine(Workspace.Root, "chatstate");
             TaskStore = new(Path.Combine(Workspace.Root, "taskstate"));
             Tasks = new(Workspace.Service, TaskStore, _agents, _clock);
-            ManagedIssues = new(Workspace.Service, new ManagedProjectStore(), TaskStore, _agents, _clock);
+            ManagedIssues = new(Workspace.Service, new FileManagedIssueRepository(), TaskStore, _agents, _clock);
             Publisher = new(Workspace);
             Chat = CreateChat();
         }
@@ -981,7 +981,7 @@ internal sealed class ChatServiceTests
 
         internal ChatService Chat { get; }
 
-        internal TaskProjectStore TaskStore { get; }
+        internal FileTaskRepository TaskStore { get; }
 
         internal TaskPreparationService Tasks { get; }
 

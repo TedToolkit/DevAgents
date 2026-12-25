@@ -39,6 +39,66 @@ internal static class ProjectStoragePaths
         return directory;
     }
 
+    internal static string IssueIndexFile(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "issues"), "index.json");
+    }
+
+    internal static string IssueLegacyStateFile(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "issues"), "state.json");
+    }
+
+    internal static string IssueItemsDirectory(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "issues"), "items");
+    }
+
+    internal static string IssueReviewsDirectory(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "issues"), "reviews");
+    }
+
+    internal static string IssueItemFile(string checkout, int issueId)
+    {
+        return Path.Combine(IssueItemsDirectory(checkout), FormattableString.Invariant($"issue-{issueId}.json"));
+    }
+
+    internal static string IssueReviewFile(string checkout, int reviewId)
+    {
+        return Path.Combine(IssueReviewsDirectory(checkout), FormattableString.Invariant($"review-{reviewId}.json"));
+    }
+
+    internal static string TaskIndexFile(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "tasks"), "index.json");
+    }
+
+    internal static string TaskItemsDirectory(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "tasks"), "items");
+    }
+
+    internal static string TaskPreparationsDirectory(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "tasks"), "preparations");
+    }
+
+    internal static string TaskItemFile(string checkout, int taskId)
+    {
+        return Path.Combine(TaskItemsDirectory(checkout), FormattableString.Invariant($"task-{taskId}.json"));
+    }
+
+    internal static string TaskPreparationFile(string checkout, in Guid preparationId)
+    {
+        return Path.Combine(TaskPreparationsDirectory(checkout), FormattableString.Invariant($"prep-{preparationId:N}.json"));
+    }
+
+    internal static string CommitLockFile(string directory)
+    {
+        return Path.Combine(directory, "commit.lock");
+    }
+
     internal static string TaskStateFile(string checkout)
     {
         return Path.Combine(SubdirectoryFor(checkout, "tasks"), "state.json");
@@ -131,7 +191,7 @@ internal static class ProjectStoragePaths
         throw new InvalidDataException("DevAgents project data must use ordinary files.");
     }
 
-    private static void RequireOrdinaryDirectory(string path)
+    internal static void RequireOrdinaryDirectory(string path)
     {
         if (new DirectoryInfo(path).LinkTarget is null && !File.Exists(path))
         {

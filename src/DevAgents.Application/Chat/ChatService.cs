@@ -22,7 +22,7 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Application.Chat;
 
 [Singleton<IChatService>]
-internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskProjectStore taskStore,
+internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskRepository taskStore,
     TaskPreparationService tasks, AgentWorkflow agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
     TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null)
     : IChatService
@@ -407,8 +407,8 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             if (proposal.Decision.State != ChatDecisionState.Reconcile
                 && (context.TaskId is not null || context.PreparationId is not null))
             {
-                var taskClaim = await taskStore.ClaimAsync(location.ProjectStateId, context.Project, location.Checkout, cancellationToken)
-                    .ConfigureAwait(false);
+                var taskClaim = await taskStore.BeginUnitOfWorkAsync(location.ProjectStateId, context.Project, location.Checkout,
+                    cancellationToken).ConfigureAwait(false);
                 await using var lifetime = taskClaim.ConfigureAwait(false);
                 await PublishWithScopeAsync(claim, proposal, receipt, ScopeFrom(context, taskClaim.Data), cancellationToken)
                     .ConfigureAwait(false);

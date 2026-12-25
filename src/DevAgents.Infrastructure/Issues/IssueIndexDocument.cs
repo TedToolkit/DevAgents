@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="IManagedProjectStore.cs" company="TedToolkit">
+// <copyright file="IssueIndexDocument.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
 // </copyright>
@@ -7,10 +7,10 @@
 
 using DevAgents.Application.Contracts.Dtos;
 
-namespace DevAgents.Application.Issues;
+namespace DevAgents.Infrastructure.Issues;
 
-public interface IManagedProjectStore
+internal sealed record IssueIndexDocument(int SchemaVersion, Guid ProjectStateId, RepositoryIdentity Project, long Revision,
+    int LastIssueId, int LastReviewId, IReadOnlyList<int> IssueIds, IReadOnlyList<int> ReviewIds)
 {
-    Task<IManagedProjectClaim> ClaimAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
-        CancellationToken cancellationToken);
+    internal const int CURRENT_SCHEMA_VERSION = 2;
 }

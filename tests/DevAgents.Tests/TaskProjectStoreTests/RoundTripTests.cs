@@ -15,7 +15,7 @@ using DevAgents.Application.Issues;
 using DevAgents.Application.Tasks;
 using DevAgents.Infrastructure.Tasks;
 
-namespace DevAgents.Tests.TaskProjectStoreTests;
+namespace DevAgents.Tests.FileTaskRepositoryTests;
 
 internal sealed class RoundTripTests
 {
@@ -30,20 +30,20 @@ internal sealed class RoundTripTests
         var root = Path.Combine(fixture.Root, "legacy");
         var workspace = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
         var id = Guid.NewGuid();
-        var store = new TaskProjectStore(root);
-        var claim = await store.ClaimAsync(workspace, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var store = new FileTaskRepository(root);
+        var claim = await store.BeginUnitOfWorkAsync(workspace, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             var source = Source(project);
             var request = new TaskPreparation(id, [source.Reference,], "development", false, PreparationStatus.NeedsInput,
                 [], [], [], null, "Clarify");
             var before = claim.Data;
-            await claim.WriteAsync(before with { Preparations = [request,], IssueSnapshots = [source,], }, CancellationToken.None)
+            await claim.CommitAsync(before with { Preparations = [request,], IssueSnapshots = [source,], }, CancellationToken.None)
                 .ConfigureAwait(false);
-            await Assert.That(() => claim.WriteAsync(before, CancellationToken.None)).Throws<InvalidOperationException>();
+            await Assert.That(() => claim.CommitAsync(before, CancellationToken.None)).Throws<InvalidOperationException>();
         }
 
-        var reopened = await new TaskProjectStore(root).ReadAsync(workspace, project, fixture.Checkout, CancellationToken.None)
+        var reopened = await new FileTaskRepository(root).ReadAsync(workspace, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(reopened.Preparations.Single().Id).IsEqualTo(id);
         await Assert.That(reopened.Revision).IsEqualTo(1);
@@ -64,7 +64,7 @@ internal sealed class RoundTripTests
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var root = Path.Combine(fixture.Root, "legacy-tasks");
         var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
-        var store = new TaskProjectStore(root);
+        var store = new FileTaskRepository(root);
         var source = Source(project);
         var request = new TaskPreparation(Guid.NewGuid(), [source.Reference,], "development", false, PreparationStatus.NeedsInput,
             [], [], [], null, "Clarify");
@@ -81,9 +81,13 @@ internal sealed class RoundTripTests
         await Assert.That(migrated.WorkspaceId).IsEqualTo(stateId);
         await Assert.That(migrated.Revision).IsEqualTo(1);
         var local = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
-        await Assert.That(await File.ReadAllTextAsync(local).ConfigureAwait(false)).IsEqualTo(original);
+        await Assert.That(File.Exists(local)).IsFalse();
+        await Assert.That(await File.ReadAllTextAsync(local + ".v3").ConfigureAwait(false)).IsEqualTo(original);
+        await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "index.json"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(fixture.Checkout, ".devagents", "tasks", "preparations",
+            $"prep-{request.Id:N}.json"))).IsTrue();
         await Assert.That(await File.ReadAllTextAsync(sourceFile).ConfigureAwait(false)).IsEqualTo(original);
-        var reopened = await new TaskProjectStore(root).ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+        var reopened = await new FileTaskRepository(root).ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(reopened.Preparations.Single().Id).IsEqualTo(request.Id);
     }
@@ -99,8 +103,8 @@ internal sealed class RoundTripTests
         var root = Path.Combine(fixture.Root, "legacy");
         var workspace = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
         var id = Guid.NewGuid();
-        var store = new TaskProjectStore(root);
-        var claim = await store.ClaimAsync(workspace, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var store = new FileTaskRepository(root);
+        var claim = await store.BeginUnitOfWorkAsync(workspace, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             var attempt = new PreparationAttempt(DateTimeOffset.UnixEpoch, RuntimeKind.Codex, "fixture", "session", "run", null,
@@ -108,7 +112,7 @@ internal sealed class RoundTripTests
             var source = Source(project);
             var request = new TaskPreparation(id, [source.Reference,], "development", false, PreparationStatus.Preparing,
                 [attempt,], [], [], null, null);
-            await claim.WriteAsync(claim.Data with { Preparations = [request,], IssueSnapshots = [source,], }, CancellationToken.None)
+            await claim.CommitAsync(claim.Data with { Preparations = [request,], IssueSnapshots = [source,], }, CancellationToken.None)
                 .ConfigureAwait(false);
             var active = await store.ReadAsync(workspace, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
             await Assert.That(active.Preparations.Single().Status).IsEqualTo(PreparationStatus.Preparing);
@@ -116,17 +120,17 @@ internal sealed class RoundTripTests
 
         var reopened = await store.ReadAsync(workspace, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(reopened.Preparations.Single().Status).IsEqualTo(PreparationStatus.Interrupted);
-        var path = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
+        var path = Path.Combine(fixture.Checkout, ".devagents", "tasks", "preparations", $"prep-{id:N}.json");
         var original = await File.ReadAllTextAsync(path, CancellationToken.None).ConfigureAwait(false);
         var node = JsonNode.Parse(original)!;
-        node["preparations"]![0]!["attempts"]![0]!["targets"] = new JsonArray() { null, };
+        node["attempts"]![0]!["targets"] = new JsonArray() { null, };
         var corruptAttempt = node.ToJsonString();
         await File.WriteAllTextAsync(path, corruptAttempt, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => store.ReadAsync(workspace, project, fixture.Checkout, CancellationToken.None))
             .Throws<InvalidDataException>();
         await Assert.That(await File.ReadAllTextAsync(path, CancellationToken.None).ConfigureAwait(false)).IsEqualTo(corruptAttempt);
         node = JsonNode.Parse(original)!;
-        node["preparations"]![0]!["sources"] = new JsonArray();
+        node["sources"] = new JsonArray();
         var invalid = node.ToJsonString();
         await File.WriteAllTextAsync(path, invalid, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => store.ReadAsync(workspace, project, fixture.Checkout, CancellationToken.None))

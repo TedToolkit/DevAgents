@@ -27,7 +27,7 @@ internal sealed class ApplyRevisionAsyncTests
         using var runtime = runtimeFixture.CreateService();
         var agents = runtimeFixture.CreateWorkflow(runtime);
         var path = Path.Combine(fixture.Root, "task-state");
-        var store = new TaskProjectStore(path);
+        var store = new FileTaskRepository(path);
         var service = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System);
         var initial = await service.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
@@ -65,7 +65,7 @@ internal sealed class ApplyRevisionAsyncTests
         await Assert.That(unchanged.Tasks.Single().Revisions.Count).IsEqualTo(1);
         fixture.TargetRevisionOverride = null;
         await service.ApplyRevisionAsync(draft, receipt, CancellationToken.None).ConfigureAwait(false);
-        var reopened = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
+        var reopened = new TaskPreparationService(fixture.Service, new FileTaskRepository(path), agents, TimeProvider.System);
         await reopened.ApplyRevisionAsync(draft, receipt, CancellationToken.None).ConfigureAwait(false);
         var updated = await store.ReadAsync(projectStateId, project, fixture.Checkout,
             CancellationToken.None).ConfigureAwait(false);
@@ -78,7 +78,7 @@ internal sealed class ApplyRevisionAsyncTests
         await Assert.That(task.Current.Objective).IsEqualTo(revision.Objective);
         await Assert.That(updated.Preparations.Single().Receipts!.Single().Id).IsEqualTo(initial.Receipts!.Single().Id);
         await Assert.That(updated.RevisionReceipts!.Single().ProposalId).IsEqualTo(proposalId);
-        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
+        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "index.json");
         var node = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false))!;
         node["revisionReceipts"]![0]!["definitionDigest"] = "changed";
         await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
@@ -96,7 +96,7 @@ internal sealed class ApplyRevisionAsyncTests
         using var runtime = runtimeFixture.CreateService();
         var agents = runtimeFixture.CreateWorkflow(runtime);
         var path = Path.Combine(fixture.Root, "task-state");
-        var store = new TaskProjectStore(path);
+        var store = new FileTaskRepository(path);
         var service = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System);
         var prepared = await service.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
@@ -116,7 +116,7 @@ internal sealed class ApplyRevisionAsyncTests
             edit with { AcceptanceCriteria = [], }, CancellationToken.None)).Throws<InvalidDataException>();
         await service.EditDefinitionAsync(fixture.Root, projectStateId, project, original.Id, 1, edit, CancellationToken.None)
             .ConfigureAwait(false);
-        var reopened = new TaskPreparationService(fixture.Service, new TaskProjectStore(path), agents, TimeProvider.System);
+        var reopened = new TaskPreparationService(fixture.Service, new FileTaskRepository(path), agents, TimeProvider.System);
         await Assert.That(() => reopened.EditDefinitionAsync(fixture.Root, projectStateId, project, original.Id, 1,
             edit, CancellationToken.None))
             .Throws<InvalidOperationException>();
@@ -132,7 +132,7 @@ internal sealed class ApplyRevisionAsyncTests
         await Assert.That(updated.RevisionReceipts!.Single().HumanEdited).IsTrue();
         await Assert.That(updated.RevisionReceipts!.Single().Attempt).IsNull();
         await Assert.That(updated.Preparations.Single().Receipts!.Single().Id).IsEqualTo(prepared.Receipts!.Single().Id);
-        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
+        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "index.json");
         var node = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(file, CancellationToken.None)
             .ConfigureAwait(false))!;
         node["revisionReceipts"]![0]!["payloadDigest"] = "changed";
@@ -151,7 +151,7 @@ internal sealed class ApplyRevisionAsyncTests
         using var runtime = runtimeFixture.CreateService();
         var agents = runtimeFixture.CreateWorkflow(runtime);
         var path = Path.Combine(fixture.Root, "task-state");
-        var store = new TaskProjectStore(path);
+        var store = new FileTaskRepository(path);
         var service = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System);
         await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
@@ -173,7 +173,7 @@ internal sealed class ApplyRevisionAsyncTests
         await service.EditDefinitionAsync(fixture.Root, projectStateId, project, original.Id, 2, removed, CancellationToken.None)
             .ConfigureAwait(false);
 
-        var reopened = new TaskProjectStore(path);
+        var reopened = new FileTaskRepository(path);
         var updated = await reopened.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         var task = updated.Tasks.Single();

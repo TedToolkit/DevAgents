@@ -233,6 +233,12 @@ internal static class RepositoryLocalProjectStore
     private static async Task CopyHistoryForRelinkAsync(string source, string destination, CancellationToken cancellationToken)
     {
         RequireRelinkIdle(source);
+        await CopyFileAsync(ProjectStoragePaths.TaskIndexFile(source), ProjectStoragePaths.TaskIndexFile(destination),
+            cancellationToken).ConfigureAwait(false);
+        await CopyDirectoryFilesAsync(ProjectStoragePaths.TaskItemsDirectory(source),
+            ProjectStoragePaths.TaskItemsDirectory(destination), cancellationToken).ConfigureAwait(false);
+        await CopyDirectoryFilesAsync(ProjectStoragePaths.TaskPreparationsDirectory(source),
+            ProjectStoragePaths.TaskPreparationsDirectory(destination), cancellationToken).ConfigureAwait(false);
         await CopyFileAsync(ProjectStoragePaths.TaskStateFile(source), ProjectStoragePaths.TaskStateFile(destination), cancellationToken)
             .ConfigureAwait(false);
         await CopyFileAsync(ProjectStoragePaths.TaskPreviewFile(source), ProjectStoragePaths.TaskPreviewFile(destination),
@@ -240,8 +246,20 @@ internal static class RepositoryLocalProjectStore
         await CopyFileAsync(ProjectStoragePaths.TaskStateFile(source) + ".v2", ProjectStoragePaths.TaskStateFile(destination) + ".v2",
             cancellationToken)
             .ConfigureAwait(false);
-        await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "issues"), "state.json"),
-            Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "issues"), "state.json"), cancellationToken)
+        await CopyFileAsync(ProjectStoragePaths.TaskStateFile(source) + ".v3", ProjectStoragePaths.TaskStateFile(destination) + ".v3",
+            cancellationToken)
+            .ConfigureAwait(false);
+        await CopyFileAsync(ProjectStoragePaths.IssueIndexFile(source), ProjectStoragePaths.IssueIndexFile(destination),
+            cancellationToken).ConfigureAwait(false);
+        await CopyDirectoryFilesAsync(ProjectStoragePaths.IssueItemsDirectory(source),
+            ProjectStoragePaths.IssueItemsDirectory(destination), cancellationToken).ConfigureAwait(false);
+        await CopyDirectoryFilesAsync(ProjectStoragePaths.IssueReviewsDirectory(source),
+            ProjectStoragePaths.IssueReviewsDirectory(destination), cancellationToken).ConfigureAwait(false);
+        await CopyFileAsync(ProjectStoragePaths.IssueLegacyStateFile(source),
+            ProjectStoragePaths.IssueLegacyStateFile(destination), cancellationToken)
+            .ConfigureAwait(false);
+        await CopyFileAsync(ProjectStoragePaths.IssueLegacyStateFile(source) + ".v1",
+            ProjectStoragePaths.IssueLegacyStateFile(destination) + ".v1", cancellationToken)
             .ConfigureAwait(false);
         await CopyFileAsync(Path.Combine(ProjectStoragePaths.SubdirectoryFor(source, "conversations"), "project.json"),
             Path.Combine(ProjectStoragePaths.SubdirectoryFor(destination, "conversations"), "project.json"), cancellationToken)
@@ -307,6 +325,24 @@ internal static class RepositoryLocalProjectStore
         }
 
         await ProjectStoragePaths.WriteAtomicAsync(destination, bytes, false, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task CopyDirectoryFilesAsync(string sourceDirectory, string destinationDirectory,
+        CancellationToken cancellationToken)
+    {
+        ProjectStoragePaths.RequireOrdinaryDirectory(sourceDirectory);
+        ProjectStoragePaths.RequireOrdinaryDirectory(destinationDirectory);
+        if (!Directory.Exists(sourceDirectory))
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(destinationDirectory);
+        foreach (var file in Directory.EnumerateFiles(sourceDirectory, "*.json", SearchOption.TopDirectoryOnly))
+        {
+            var destination = Path.Combine(destinationDirectory, Path.GetFileName(file));
+            await CopyFileAsync(file, destination, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     internal static async Task<T?> ReadAsync<T>(string path, CancellationToken cancellationToken)

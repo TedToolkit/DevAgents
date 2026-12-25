@@ -49,11 +49,11 @@ internal sealed class ProjectObjectResolverTests
         var runtimeFixture = TaskPreparationServiceTests.PrepareAsyncTests.CreateRuntime(source);
         using var runtime = runtimeFixture.CreateService();
         var agents = runtimeFixture.CreateWorkflow(runtime);
-        var taskStore = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
+        var taskStore = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
         var tasks = new TaskPreparationService(fixture.Service, taskStore, agents, TimeProvider.System);
         var prepared = await tasks.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(prepared.Status).IsEqualTo(PreparationStatus.Prepared);
-        var issues = new ManagedIssueService(fixture.Service, new ManagedProjectStore(), taskStore, agents, TimeProvider.System);
+        var issues = new ManagedIssueService(fixture.Service, new FileManagedIssueRepository(), taskStore, agents, TimeProvider.System);
         var nativeReview = new Uri("https://github.com/owner/repo/pull/21");
         await issues.ObserveReviewAsync(project, 200, 21, nativeReview, "candidate", CancellationToken.None).ConfigureAwait(false);
         var resolver = new ProjectObjectResolver(fixture.Service, tasks, issues);

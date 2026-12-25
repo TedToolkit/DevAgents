@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="IManagedProjectClaim.cs" company="TedToolkit">
+// <copyright file="IManagedIssueUnitOfWork.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
 // </copyright>
@@ -7,9 +7,9 @@
 
 namespace DevAgents.Application.Issues;
 
-public interface IManagedProjectClaim : IAsyncDisposable
+public interface IManagedIssueUnitOfWork : IAsyncDisposable
 {
     ManagedProjectData Data { get; }
 
-    Task WriteAsync(ManagedProjectData data, CancellationToken cancellationToken);
+    Task CommitAsync(ManagedProjectData data, CancellationToken cancellationToken);
 }

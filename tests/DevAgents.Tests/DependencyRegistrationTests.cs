@@ -12,6 +12,7 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Desktop;
 using DevAgents.Application.EntryPoints;
+using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Repositories;
 using DevAgents.Application.Runtimes;
@@ -19,6 +20,8 @@ using DevAgents.Application.Tasks;
 using DevAgents.Application.Updates;
 using DevAgents.Application.Workspaces;
 using DevAgents.Infrastructure.Agents;
+using DevAgents.Infrastructure.Issues;
+using DevAgents.Infrastructure.Tasks;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -65,6 +68,8 @@ internal sealed class DependencyRegistrationTests
         await Assert.That(provider.GetRequiredService<IChatService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<ITaskService>()).IsTypeOf<TaskPreparationService>();
         await Assert.That(provider.GetRequiredService<ITaskService>().IsPreview).IsFalse();
+        await Assert.That(provider.GetRequiredService<ITaskRepository>()).IsTypeOf<FileTaskRepository>();
+        await Assert.That(provider.GetRequiredService<IManagedIssueRepository>()).IsTypeOf<FileManagedIssueRepository>();
         await Assert.That(provider.GetRequiredService<IRuntimeService>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IProjectObjectResolver>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IGitHubDeviceAuthClient>().IsConfigured).IsTrue();

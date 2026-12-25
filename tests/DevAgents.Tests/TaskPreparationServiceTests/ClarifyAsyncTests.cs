@@ -31,7 +31,7 @@ internal sealed class ClarifyAsyncTests
             FinalResponse = JsonSerializer.Serialize(unresolved, PlannerJsonContext.Default.PlannerProposal),
         };
         using var runtime = runtimeFixture.CreateService();
-        var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
         var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var initial = await service.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(initial.Status).IsEqualTo(PreparationStatus.NeedsInput);
@@ -73,9 +73,9 @@ internal sealed class ClarifyAsyncTests
         await Assert.That((await store.ReadAsync(projectStateId, project, fixture.Checkout,
             CancellationToken.None).ConfigureAwait(false))
             .Inventories.Single().Requirements.Single()).IsEqualTo(frozen);
-        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
+        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "preparations", $"prep-{clarified.Id:N}.json");
         var node = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false))!;
-        node["preparations"]![0]!["clarifications"]![0]!["guidance"] = "changed";
+        node["clarifications"]![0]!["guidance"] = "changed";
         await File.WriteAllTextAsync(file, node.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => store.ReadAsync(projectStateId, project, fixture.Checkout,
             CancellationToken.None)).Throws<InvalidDataException>();
@@ -97,7 +97,7 @@ internal sealed class ClarifyAsyncTests
         };
         using var runtime = runtimeFixture.CreateService();
         var path = Path.Combine(fixture.Root, "task-state");
-        var store = new TaskProjectStore(path);
+        var store = new FileTaskRepository(path);
         var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var initial = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
         var scope = new ChatContext(fixture.Service.State.Manifest!.WorkspaceId, project, PreparationId: initial.Id);
@@ -110,7 +110,7 @@ internal sealed class ClarifyAsyncTests
         await Assert.That(failed.Status).IsEqualTo(PreparationStatus.Failed);
         await Assert.That(failed.Diagnostic).IsEqualTo("Chat content contains a host credential.");
         await Assert.That(failed.Attempts.Count).IsEqualTo(1);
-        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json");
+        var file = Path.Combine(fixture.Checkout, ".devagents", "tasks", "preparations", $"prep-{failed.Id:N}.json");
         await Assert.That((await File.ReadAllTextAsync(file, CancellationToken.None).ConfigureAwait(false)).Contains("test-token",
             StringComparison.Ordinal)).IsFalse();
     }

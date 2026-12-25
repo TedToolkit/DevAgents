@@ -26,7 +26,7 @@ internal sealed class ManagedIssueTests
     public async Task CompleteSynchronizationAllocatesManagedIdentitiesBeforeIssueDetailIsReadAsync()
     {
         using var fixture = new WorkspaceFixture();
-        var store = new ManagedProjectStore();
+        var store = new FileManagedIssueRepository();
         using var service = new WorkspaceService(fixture.Store, fixture, [fixture, fixture.GitLabProvider,], fixture, fixture,
             NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, managedObjects: store);
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
@@ -34,7 +34,7 @@ internal sealed class ManagedIssueTests
         var project = await service.RegisterAsync(fixture.Checkout, "origin", service.State.Connections[0].Connection.Id, false,
             CancellationToken.None).ConfigureAwait(false);
         var registration = service.State.Projects.Single().Registration;
-        var claim = await store.ClaimAsync(registration.ProjectStateId, project, fixture.Checkout, CancellationToken.None)
+        var claim = await store.BeginUnitOfWorkAsync(registration.ProjectStateId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
@@ -44,7 +44,7 @@ internal sealed class ManagedIssueTests
 
         fixture.Issues = [fixture.Issues[0], fixture.Issues[0] with { Id = 93, Number = 2, },];
         await service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
-        var reopened = await store.ClaimAsync(registration.ProjectStateId, project, fixture.Checkout, CancellationToken.None)
+        var reopened = await store.BeginUnitOfWorkAsync(registration.ProjectStateId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         await using (reopened.ConfigureAwait(false))
         {
@@ -295,7 +295,7 @@ internal sealed class ManagedIssueTests
             FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
         };
         using var legacy = legacyRuntime.CreateService();
-        var store = new TaskProjectStore(Path.Combine(fixture.Root, "task-state"));
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
         var legacyTasks = new TaskPreparationService(fixture.Service, store, legacyRuntime.CreateWorkflow(legacy), TimeProvider.System);
         var prepared = await legacyTasks.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(prepared.Status).IsEqualTo(PreparationStatus.Prepared);
@@ -338,7 +338,7 @@ internal sealed class ManagedIssueTests
     private static ManagedIssueService Service(WorkspaceFixture fixture, RuntimeFixture runtimeFixture,
         DevAgents.Application.Runtimes.RuntimeService runtime)
     {
-        return new(fixture.Service, new ManagedProjectStore(), new TaskProjectStore(Path.Combine(fixture.Root, "task-state")),
+        return new(fixture.Service, new FileManagedIssueRepository(), new FileTaskRepository(Path.Combine(fixture.Root, "task-state")),
             runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
     }
 }
