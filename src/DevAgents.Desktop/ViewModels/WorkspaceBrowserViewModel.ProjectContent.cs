@@ -121,7 +121,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException)
+            or UnauthorizedAccessException or JsonException or OperationCanceledException)
         {
             if (readVersion == slot.Version && workspaceGeneration == _workspaceGeneration)
             {

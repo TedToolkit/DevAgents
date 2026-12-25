@@ -38,4 +38,12 @@ internal sealed record TaskStatusChoice(TaskDisplayStatus Status, int Count)
             return TaskStatusPresentation.Brush(Status);
         }
     }
+
+    public double CountOpacity
+    {
+        get
+        {
+            return Count > 0 ? 1.0 : 0.45;
+        }
+    }
 }

@@ -5,6 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -332,7 +335,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
             if (ReferenceEquals(DefinitionEditor, editor))
             {
@@ -447,7 +450,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
             Status = exception.Message;
         }
@@ -488,7 +491,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             DefinitionEditMessage = validation.Summary;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
             DefinitionEditMessage = exception.Message;
         }
@@ -527,7 +530,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
             DefinitionEditMessage = exception.Message;
         }
@@ -611,7 +614,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
             if (ReferenceEquals(DefinitionEditor, editor))
             {
@@ -735,7 +738,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public bool HasDeliveryEvidence
     {
         get
@@ -744,7 +747,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public IReadOnlyList<string> TaskCriterionKindOptions
     {
         get

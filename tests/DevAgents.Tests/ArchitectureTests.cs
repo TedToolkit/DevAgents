@@ -236,6 +236,58 @@ internal sealed partial class ArchitectureTests
         }
     }
 
+    /// <summary>Verifies Desktop MVVM folder references, XAML xmlns hygiene, and DynamicResource localization keys.</summary>
+    [Test]
+    public async Task DesktopFrontendReferencesRespectMvvmAndXamlBoundariesAsync()
+    {
+        var root = FindRepositoryRoot();
+        var desktopRoot = Path.Combine(root, "src", "DevAgents.Desktop");
+        var modelsDir = Path.Combine(desktopRoot, "Models");
+        foreach (var file in Directory.EnumerateFiles(modelsDir, "*.cs", SearchOption.AllDirectories))
+        {
+            var content = await File.ReadAllTextAsync(file).ConfigureAwait(false);
+            await Assert.That(content.Contains("DevAgents.Desktop.ViewModels", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(content.Contains("DevAgents.Desktop.Views", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(content.Contains("DevAgents.Desktop.Controls", StringComparison.Ordinal)).IsFalse();
+        }
+
+        var viewModelsDir = Path.Combine(desktopRoot, "ViewModels");
+        foreach (var file in Directory.EnumerateFiles(viewModelsDir, "*.cs", SearchOption.AllDirectories))
+        {
+            var content = await File.ReadAllTextAsync(file).ConfigureAwait(false);
+            await Assert.That(content.Contains("DevAgents.Desktop.Views", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(content.Contains("DevAgents.Desktop.Controls", StringComparison.Ordinal)).IsFalse();
+        }
+
+        var locResourcesFile = Path.Combine(desktopRoot, "Services", "DesktopLocalizationResources.cs");
+        var locResourcesContent = await File.ReadAllTextAsync(locResourcesFile).ConfigureAwait(false);
+        var definedLocKeys = LocalizationDictionaryKeyPattern()
+            .Matches(locResourcesContent)
+            .Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var file in Directory.EnumerateFiles(desktopRoot, "*.axaml", SearchOption.AllDirectories))
+        {
+            var content = await File.ReadAllTextAsync(file).ConfigureAwait(false);
+            foreach (Match match in XmlnsPrefixPattern().Matches(content))
+            {
+                var prefix = match.Groups[1].Value;
+                if (prefix == "x")
+                {
+                    continue;
+                }
+
+                var usagePattern = FormattableString.Invariant($@"(?<!xmlns:)\b{Regex.Escape(prefix)}:");
+                await Assert.That(Regex.IsMatch(content, usagePattern, RegexOptions.CultureInvariant)).IsTrue();
+            }
+
+            foreach (Match match in DynamicLocResourcePattern().Matches(content))
+            {
+                await Assert.That(definedLocKeys.Contains(match.Groups[1].Value)).IsTrue();
+            }
+        }
+    }
+
     private static bool IsInMvvmRole(string ns, string role)
     {
         return ns.Equals($"DevAgents.Desktop.{role}", StringComparison.Ordinal)
@@ -255,4 +307,13 @@ internal sealed partial class ArchitectureTests
 
     [GeneratedRegex(@"^\s*namespace\s+([A-Za-z_][A-Za-z0-9_.]*)\s*[;{]", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex NamespaceDeclarationPattern();
+
+    [GeneratedRegex(@"\[\s*""(Loc\.[^""]+)""\s*\]", RegexOptions.CultureInvariant)]
+    private static partial Regex LocalizationDictionaryKeyPattern();
+
+    [GeneratedRegex(@"xmlns:([A-Za-z_][A-Za-z0-9_]*)=""[^""]+""", RegexOptions.CultureInvariant)]
+    private static partial Regex XmlnsPrefixPattern();
+
+    [GeneratedRegex(@"DynamicResource\s+(Loc\.[A-Za-z0-9_.]+)", RegexOptions.CultureInvariant)]
+    private static partial Regex DynamicLocResourcePattern();
 }

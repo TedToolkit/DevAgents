@@ -16,6 +16,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
@@ -493,6 +494,17 @@ internal sealed partial class MainWindow : SukiWindow
         viewModel.Browser.OpenTasksByStatus(status);
     }
 
+    private void TaskStatusActiveClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        TaskStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenActiveTasks();
+    }
+
     private void TaskStatusArchivedClicked(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel)
@@ -708,7 +720,7 @@ internal sealed partial class MainWindow : SukiWindow
             && _activeConfirmation is null && isTextInput)
         {
             if (args.Source is Control textSource
-                && textSource.FindAncestorOfType<Controls.MarkdownEditableField>() is { } markdownField)
+                && textSource.FindAncestorOfType<MarkdownEditableField>() is { } markdownField)
             {
                 markdownField.ExitEditing();
             }

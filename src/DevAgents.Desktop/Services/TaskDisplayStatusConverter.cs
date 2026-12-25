@@ -12,6 +12,8 @@ using Avalonia.Data.Converters;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 
+using Material.Icons;
+
 namespace DevAgents.Desktop.Services;
 
 internal sealed class TaskDisplayStatusConverter : IValueConverter
@@ -36,9 +38,9 @@ internal sealed class TaskDisplayStatusConverter : IValueConverter
             "PrimaryText" => TaskStatusPresentation.PrimaryAction(value) == TaskControlAction.Start
                 ? Localization.Tasks.Start : Localization.Tasks.Pause,
             "PrimaryIcon" when TaskStatusPresentation.IsValidationPrimary(value)
-                => Material.Icons.MaterialIconKind.ClipboardCheckOutline,
+                => MaterialIconKind.ClipboardCheckOutline,
             "PrimaryIcon" => TaskStatusPresentation.PrimaryAction(value) == TaskControlAction.Start
-                ? Material.Icons.MaterialIconKind.Play : Material.Icons.MaterialIconKind.Pause,
+                ? MaterialIconKind.Play : MaterialIconKind.Pause,
             "Icon" => TaskStatusPresentation.Icon(state),
             "Brush" => TaskStatusPresentation.Brush(state),
             "Text" => TaskStatusPresentation.Text(state),

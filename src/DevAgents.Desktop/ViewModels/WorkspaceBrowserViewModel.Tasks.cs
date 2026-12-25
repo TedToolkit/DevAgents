@@ -5,8 +5,13 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+
+using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -144,7 +149,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     public partial TaskPreparationGranularity PreparationGranularity { get; set; } = TaskPreparationGranularity.Auto;
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public IReadOnlyList<string> PreparationGranularityOptions
     {
         get
@@ -158,7 +163,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public IReadOnlyList<MenuChoice> PreparationGranularityChoices
     {
         get
@@ -253,17 +258,17 @@ internal sealed partial class WorkspaceBrowserViewModel
             if (PreparationQueue.WaitingCount > 0)
             {
                 return string.Format(CultureInfo.CurrentCulture,
-                    System.Text.CompositeFormat.Parse(Localization.Tasks.PreparingQueueFormat),
+                    CompositeFormat.Parse(Localization.Tasks.PreparingQueueFormat),
                     PreparationQueue.RunningCount, PreparationQueue.WaitingCount);
             }
 
             return string.Format(CultureInfo.CurrentCulture,
-                System.Text.CompositeFormat.Parse(Localization.Tasks.PreparingActiveFormat),
+                CompositeFormat.Parse(Localization.Tasks.PreparingActiveFormat),
                 PreparationQueue.RunningCount);
         }
     }
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, TaskCompletionSource> _pendingPreparationWaiters = [];
+    private readonly ConcurrentDictionary<Guid, TaskCompletionSource> _pendingPreparationWaiters = [];
 
     private void OnTaskServicePreparationQueueChanged(object? sender, PreparationQueueChangedEventArgs args)
     {
@@ -276,7 +281,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        Dispatcher.UIThread.Post(() =>
         {
             var previousCount = PreparationQueue.TotalCount;
             PreparationQueue = args.Snapshot;
@@ -551,7 +556,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private IReadOnlyList<TaskStatusChoice> _archivedTaskStatusSummary = [];
 
-    private IReadOnlyList<TaskStatusChoice> _taskStatusHighlights = [];
+    private TaskStatusChoice[] _taskStatusHighlights = [];
 
     private int _taskSummaryTotal;
 
@@ -588,6 +593,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _taskStatusHighlights;
+        }
+    }
+
+    public bool HasTaskStatusHighlights
+    {
+        get
+        {
+            return _taskStatusHighlights.Length > 0;
         }
     }
 
@@ -698,6 +711,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(ActiveTaskStatusSummary));
         OnPropertyChanged(nameof(ArchivedTaskStatusSummary));
         OnPropertyChanged(nameof(TaskStatusHighlights));
+        OnPropertyChanged(nameof(HasTaskStatusHighlights));
         OnPropertyChanged(nameof(TaskSummaryTotal));
         OnPropertyChanged(nameof(TaskArchivedTotal));
     }
@@ -716,6 +730,30 @@ internal sealed partial class WorkspaceBrowserViewModel
             TaskProjectFilter = null;
             TaskArchiveFilter = TaskArchiveFilter.Active;
             TaskStatusFilter = status;
+        }
+        finally
+        {
+            _resettingTaskFilters = false;
+        }
+
+        RefreshProjectTaskRows();
+        RefreshAggregateTaskFilter();
+    }
+
+    internal void OpenActiveTasks()
+    {
+        ResetIssueDetail();
+        ResetTaskDetail();
+        ShowApplicationHome();
+        SelectedProjectTab = 1;
+        _resettingTaskFilters = true;
+        try
+        {
+            TaskSearch = "";
+            TaskBranchFilter = null;
+            TaskProjectFilter = null;
+            TaskStatusFilter = null;
+            TaskArchiveFilter = TaskArchiveFilter.Active;
         }
         finally
         {
@@ -1215,7 +1253,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
+            or UnauthorizedAccessException or OperationCanceledException or JsonException)
         {
             if (IsCurrentProjectPage(page, authority, root, project.Registration))
             {
@@ -1337,7 +1375,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                     }
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
-                    or ArgumentException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                    or ArgumentException or UnauthorizedAccessException or JsonException)
                 {
                     messages.Add($"{batch.Path}: {exception.Message}");
                     severity = DiagnosticSeverity.Error;

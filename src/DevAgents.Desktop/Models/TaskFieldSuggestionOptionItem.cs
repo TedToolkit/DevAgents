@@ -6,11 +6,10 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Models;
 
 internal sealed record TaskFieldSuggestionOptionItem(
     TaskFieldSuggestionOption Option,
     string PreviewText,
-    ChatFieldSuggestionCard? Card = null);
+    Guid? CardId = null);

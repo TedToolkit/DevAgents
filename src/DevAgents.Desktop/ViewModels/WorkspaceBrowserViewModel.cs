@@ -7,6 +7,7 @@
 
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text.Json;
 
 using Avalonia.Collections;
 using Avalonia.Threading;
@@ -19,6 +20,8 @@ using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
+
+using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -806,11 +809,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         }
     }
 
-    public Material.Icons.MaterialIconKind ScopeRepositoryIcon
+    public MaterialIconKind ScopeRepositoryIcon
     {
         get
         {
-            return SelectedEntry?.Icon ?? SelectedGroup?.Icon ?? Material.Icons.MaterialIconKind.SourceRepository;
+            return SelectedEntry?.Icon ?? SelectedGroup?.Icon ?? MaterialIconKind.SourceRepository;
         }
     }
 

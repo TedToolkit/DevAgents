@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -108,7 +110,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             DefinitionEditMessage = validation.Summary;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
             DefinitionEditMessage = exception.Message;
         }
@@ -202,7 +204,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
             if (CurrentSettingsScope() == scope)
             {

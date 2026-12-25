@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Globalization;
+using System.Text.Json;
 
 using Avalonia.Threading;
 
@@ -652,7 +653,7 @@ internal sealed partial class WorkspaceViewModel
                 .ConfigureAwait(true);
             card.Explanation = suggestion.Explanation;
             card.Options = suggestion.Options
-                .Select(option => new TaskFieldSuggestionOptionItem(option, FormatSuggestionOptionPreview(option), card))
+                .Select(option => new TaskFieldSuggestionOptionItem(option, FormatSuggestionOptionPreview(option), card.Id))
                 .ToArray();
         }
         catch (Exception exception) when (IsChatFailure(exception) || exception is NotSupportedException)
@@ -688,7 +689,13 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private void ApplyChatFieldSuggestionOption(TaskFieldSuggestionOptionItem? optionItem)
     {
-        if (optionItem?.Card is not { } card)
+        if (optionItem?.CardId is not { } cardId)
+        {
+            return;
+        }
+
+        var card = _chatFieldSuggestions.Values.SelectMany(list => list).FirstOrDefault(item => item.Id == cardId);
+        if (card is null)
         {
             return;
         }
@@ -1004,6 +1011,6 @@ internal sealed partial class WorkspaceViewModel
     private static bool IsChatFailure(Exception exception)
     {
         return exception is ArgumentException or IOException or InvalidDataException or InvalidOperationException
-            or OperationCanceledException or UnauthorizedAccessException or System.Text.Json.JsonException or HttpRequestException;
+            or OperationCanceledException or UnauthorizedAccessException or JsonException or HttpRequestException;
     }
 }

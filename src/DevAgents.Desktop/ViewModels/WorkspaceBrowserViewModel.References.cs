@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -89,7 +91,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or InvalidDataException
-            or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException or HttpRequestException)
+            or UnauthorizedAccessException or JsonException or OperationCanceledException or HttpRequestException)
         {
             if (RootDirectory == root && generation == _workspaceGeneration)
             {

@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -328,7 +330,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             // Superseded catalog reads are canceled when the navigation scope changes.
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
-            or ArgumentException or System.Text.Json.JsonException or OperationCanceledException)
+            or ArgumentException or JsonException or OperationCanceledException)
         {
             if (generation == _catalogPreviewGeneration && !_windowCancellation.IsCancellationRequested)
             {
@@ -395,7 +397,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
-            or ArgumentException or System.Text.Json.JsonException)
+            or ArgumentException or JsonException)
         {
             if (generation == _catalogPreviewGeneration)
             {

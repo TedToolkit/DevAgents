@@ -4,7 +4,6 @@
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:models="using:DevAgents.Desktop.Models"
-             xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ProjectReviewsView" x:DataType="vm:WorkspaceBrowserViewModel">
     <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="0,9,0,0">
         <StackPanel Spacing="4">

@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Globalization;
+using System.Text;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -83,7 +84,7 @@ internal sealed partial class ChatFieldSuggestionCard(
             return string.IsNullOrWhiteSpace(AppliedOptionLabel)
                 ? ""
                 : string.Format(CultureInfo.CurrentCulture,
-                    System.Text.CompositeFormat.Parse(Localization.Tasks.AppliedSuggestionFormat),
+                    CompositeFormat.Parse(Localization.Tasks.AppliedSuggestionFormat),
                     AppliedOptionLabel);
         }
     }

@@ -5,7 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.Json;
 
 using Avalonia.Threading;
 
@@ -171,7 +173,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public IReadOnlyList<string> DefaultDeliveryModeOptions
     {
         get
@@ -233,7 +235,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public IReadOnlyList<string> OutputLanguageOptions
     {
         get
@@ -349,7 +351,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             OnPropertyChanged(nameof(ShowConnectionPrompt));
             IsScopeSettingsReady = true;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
             or ArgumentException or InvalidOperationException or OperationCanceledException)
         {
             if (CurrentSettingsScope() == scope && generation == _scopeSettingsLoadGeneration
@@ -598,7 +600,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             await Task.Run(() => _workspace.UpdateScopeSettingsAsync(scope, overrides, _windowCancellation)).ConfigureAwait(true);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
             or ArgumentException or InvalidOperationException or OperationCanceledException)
         {
             if (CurrentSettingsScope() == scope && generation == _scopeSettingsSaveGeneration
