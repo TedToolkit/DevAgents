@@ -18,7 +18,13 @@ internal sealed partial class WorkspaceBrowserViewModel
 {
     private readonly Dictionary<TaskSelectionKey, TaskDefinitionEditor> _definitionDrafts = [];
 
+    private int _autoSaveScheduleVersion;
+
+    private bool _autoSavingInFlight;
+
     private bool _openingDirectTask;
+
+    internal event Func<TaskSelectionKey, string, IReadOnlyList<TaskConfirmationItem>, Task>? TaskFieldSuggestionRequested;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowProjectOverview))]
@@ -129,7 +135,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && !IsValidatingTask && IsProjectReadyForActions
+            return _taskService is not null && !TaskBusy && !IsValidatingTask && IsTaskScopeOperational()
                 && SelectedTask is { Task.Id: > 0, };
         }
     }
@@ -189,6 +195,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [ObservableProperty]
+    public partial bool IsAutoSavingTask { get; set; }
+
+    [ObservableProperty]
     public partial string DefinitionEditMessage { get; set; } = "";
 
     partial void OnDefinitionEditorChanged(TaskDefinitionEditor? oldValue, TaskDefinitionEditor? newValue)
@@ -211,14 +220,139 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (sender is TaskDefinitionEditor editor)
         {
             _definitionDrafts[editor.Key] = editor;
+            ScheduleTaskDefinitionAutoSave(editor);
         }
 
         OnPropertyChanged(nameof(IsEditingTaskDefinition));
         RefreshTaskControlAvailability();
     }
 
+    private void ScheduleTaskDefinitionAutoSave(TaskDefinitionEditor editor)
+    {
+        var version = unchecked(++_autoSaveScheduleVersion);
+        _ = DebounceTaskDefinitionAutoSaveAsync(editor, version);
+    }
+
+    private async Task DebounceTaskDefinitionAutoSaveAsync(TaskDefinitionEditor editor, int version)
+    {
+        await Task.Delay(800).ConfigureAwait(true);
+        if (_autoSaveScheduleVersion != version || !ReferenceEquals(DefinitionEditor, editor) || !editor.IsDirty)
+        {
+            return;
+        }
+
+        await FlushTaskDefinitionAutoSaveAsync(CancellationToken.None).ConfigureAwait(true);
+    }
+
+    internal void FlushTaskDefinitionAutoSaveImmediate()
+    {
+        if (DefinitionEditor is not { IsDirty: true, })
+        {
+            return;
+        }
+
+        _ = FlushTaskDefinitionAutoSaveAsync(CancellationToken.None);
+    }
+
+    internal async Task FlushTaskDefinitionAutoSaveAsync(CancellationToken cancellationToken)
+    {
+        unchecked
+        {
+            _autoSaveScheduleVersion++;
+        }
+
+        if (_autoSavingInFlight || _taskService is null || _switching || TaskBusy || !IsTaskScopeOperational()
+            || DefinitionEditor is not { IsDirty: true, } editor
+            || SelectedTask is not { } selected || SelectionKey(selected) != editor.Key)
+        {
+            return;
+        }
+
+        if (ViewedTaskDefinition?.Revision != editor.ExpectedRevision || selected.Task.Current.Revision != editor.ExpectedRevision)
+        {
+            DefinitionEditMessage = Localization.Tasks.DefinitionEditStale;
+            return;
+        }
+
+        _autoSavingInFlight = true;
+        IsAutoSavingTask = true;
+        DefinitionEditMessage = "";
+        try
+        {
+            var passes = 0;
+            while (passes++ < 4 && ReferenceEquals(DefinitionEditor, editor)
+                && editor.IsDirty && !cancellationToken.IsCancellationRequested)
+            {
+                var savedVersion = editor.EditVersion;
+                var edit = editor.CreateEdit(clearConfirmationItems: false);
+                await _taskService.EditDefinitionAsync(
+                    editor.Key.Root,
+                    editor.Key.ProjectStateId,
+                    editor.Key.Project,
+                    editor.Key.TaskId,
+                    editor.ExpectedRevision,
+                    edit,
+                    cancellationToken).ConfigureAwait(true);
+
+                var updatedView = await _taskService.ReadAsync(editor.Key.Project, cancellationToken).ConfigureAwait(true);
+                var updatedOverview = updatedView.Tasks.FirstOrDefault(item => item.Task.Id == editor.Key.TaskId);
+                if (updatedOverview is not null && ReferenceEquals(DefinitionEditor, editor))
+                {
+                    editor.SyncFromSaved(updatedOverview.Task.Current, savedVersion);
+                    if (!editor.IsDirty)
+                    {
+                        _definitionDrafts.Remove(editor.Key);
+                    }
+
+                    IsRestoringTaskSelection = true;
+                    try
+                    {
+                        ProjectTasks = updatedView.Tasks;
+                        if (SelectedTask?.Task.Id == editor.Key.TaskId)
+                        {
+                            SelectedTask = updatedOverview;
+                            ViewedTaskDefinition = updatedOverview.Task.Current;
+                        }
+
+                        RefreshProjectTaskRows();
+                    }
+                    finally
+                    {
+                        IsRestoringTaskSelection = false;
+                    }
+                }
+                else
+                {
+                    break;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+        {
+            if (ReferenceEquals(DefinitionEditor, editor))
+            {
+                DefinitionEditMessage = exception.Message;
+            }
+        }
+        finally
+        {
+            _autoSavingInFlight = false;
+            IsAutoSavingTask = false;
+            OnPropertyChanged(nameof(IsEditingTaskDefinition));
+            RefreshTaskControlAvailability();
+        }
+    }
+
     partial void OnViewedTaskDefinitionChanged(TaskDefinition? value)
     {
+        if (IsRestoringTaskSelection && value is not null && DefinitionEditor is { } existing
+            && SelectedTask is { } selectedTask && SelectionKey(selectedTask) == existing.Key)
+        {
+            RefreshWorkflowPresentation();
+            return;
+        }
+
         if (DefinitionEditor is not { IsDirty: true, } editor || SelectedTask is not { } selected
             || SelectionKey(selected) != editor.Key)
         {
@@ -251,7 +385,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && IsProjectReadyForActions && DefinitionEditor is not null
+            return _taskService is not null && !TaskBusy && IsTaskScopeOperational() && DefinitionEditor is not null
                 && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
                 && task.LastControlAction != TaskControlAction.Cancel
                 && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
@@ -365,8 +499,18 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         if (_taskService is null || _switching || TaskBusy || IsSuggestingFieldFix || string.IsNullOrWhiteSpace(affectedArea)
             || SelectedProject is not { IsStartupPreview: false, } project || RootDirectory is not { } root
-            || SelectedTask is not { Task.Id: > 0, } selected)
+            || SelectedTask is not { Task.Id: > 0, } selected
+            || SelectionKey(selected) is not { } key)
         {
+            return;
+        }
+
+        if (TaskFieldSuggestionRequested is { } handler)
+        {
+            var issues = (selected.Task.Current.ConfirmationItems ?? [])
+                .Where(item => string.Equals(item.AffectedArea, affectedArea, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            await handler(key, affectedArea, issues).ConfigureAwait(true);
             return;
         }
 
@@ -389,6 +533,17 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    internal void ApplyFieldSuggestionOptionToTask(TaskSelectionKey key, string affectedArea, TaskFieldSuggestionOption option)
+    {
+        if (DefinitionEditor is not { } editor || editor.Key != key || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        editor.ApplySuggestion(affectedArea, option);
+        FlushTaskDefinitionAutoSaveImmediate();
+    }
+
     [RelayCommand]
     private void ApplyFieldSuggestionOption(TaskFieldSuggestionOptionItem? optionItem)
     {
@@ -399,6 +554,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         DefinitionEditor.ApplySuggestion(suggestion.AffectedArea, optionItem.Option);
         PendingFieldSuggestion = null;
+        FlushTaskDefinitionAutoSaveImmediate();
     }
 
     [RelayCommand]
@@ -410,7 +566,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private Task SaveTaskDefinitionAsync(CancellationToken cancellationToken)
     {
-        return SaveTaskDefinitionCoreAsync(clearConfirmationItems: false, cancellationToken);
+        return FlushTaskDefinitionAutoSaveAsync(cancellationToken);
     }
 #pragma warning restore RCS1231
 
@@ -611,6 +767,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             ViewedTaskDefinition = revision == oldValue?.Task.Current.Revision ? newValue.Task.Current
                 : newValue.Task.Revisions.FirstOrDefault(item => item.Revision == revision) ?? newValue.Task.Current;
             RefreshWorkflowPresentation();
+            RefreshTaskControlAvailability();
             return;
         }
 
@@ -618,11 +775,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             ShowTaskDetail(newValue);
         }
+
+        RefreshTaskControlAvailability();
     }
 
     [RelayCommand]
     internal void OpenTaskDetail(TaskOverview task)
     {
+        FlushTaskDefinitionAutoSaveImmediate();
         if (IsIssueDetailOpen)
         {
             ResetIssueDetail();
@@ -730,6 +890,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private void CloseTaskDetail()
     {
+        FlushTaskDefinitionAutoSaveImmediate();
         ResetTaskDetail();
         RecordNavigation();
     }

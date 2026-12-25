@@ -693,6 +693,20 @@ internal sealed partial class MainWindow : SukiWindow
                 return true;
             });
 
+        if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None
+            && _activeConfirmation is null && isTextInput)
+        {
+            if (args.Source is Control textSource
+                && textSource.FindAncestorOfType<Controls.MarkdownEditableField>() is { } markdownField)
+            {
+                markdownField.ExitEditing();
+            }
+
+            FocusManager?.Focus(null);
+            args.Handled = true;
+            return;
+        }
+
         DesktopShortcuts.HandleKeyDown(args, isTextInput, isChatPromptInput, viewModel.ShortcutOverrides, actions);
     }
 

@@ -112,7 +112,14 @@
     "PromptPlaceholder": "描述你的意图或提供指导。",
     "Issue": "Issue",
     "CancelAnalysis": "取消分析",
-    "SendMessage": "发送消息"
+    "SendMessage": "发送消息",
+    "RoleGlobal": "全局助理：跨工作区汇总阻塞、失败与待确认 Task，协助安排优先级。",
+    "RoleWorkspace": "工作区助理：跨仓库依赖分析、影响面评估与多项目协调。",
+    "RoleGroup": "分组助理：分组范围内的依赖分析与 Task 协调。",
+    "RoleProject": "项目助理：代码库问答、需求分诊以及起草发布 Issue。",
+    "RoleIssue": "Issue 助理：澄清需求细节与风险，协助整理后续 Issue。",
+    "RoleTask": "Task 助理：打磨字段、生成并应用校验修改建议，或整体修订当前 Task。",
+    "RolePreparation": "Prepare 助理：回答待澄清问题或重试中断的准备请求。"
   },
   "StatusBar": {
     "BacklogTasks": "待办任务",
@@ -660,7 +667,11 @@
     "NewTaskDisabledHint": "请等待项目加载完成后再创建任务。",
     "PrepareBusyLoading": "请等待项目加载完成。",
     "ValidateTaskSelectHint": "请先选择一个任务再进行校验。",
-    "ValidateTaskValidating": "任务校验正在进行中。"
+    "ValidateTaskValidating": "任务校验正在进行中。",
+    "AutoSaving": "自动保存中…",
+    "AskAiInChat": "在 Chat 中获取建议",
+    "GeneratingSuggestions": "正在 Chat 中生成建议…",
+    "AppliedSuggestionFormat": "已应用：{0}"
   },
   "Updates": {
     "AutoCheck": "自动检查更新",

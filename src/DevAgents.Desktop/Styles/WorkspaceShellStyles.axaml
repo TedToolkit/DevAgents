@@ -61,13 +61,41 @@
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.nav:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
         <Style Selector="Button.nav.active">
             <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.statusSummaryItem">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="7,5" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.statusSummaryItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Button.statusSummaryItem:pressed">
+            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
+        </Style>
+        <Style Selector="Button.statusSummaryItem icons|MaterialIcon.statusSummaryChevron">
+            <Setter Property="Opacity" Value="0.35" />
+        </Style>
+        <Style Selector="Button.statusSummaryItem:pointerover icons|MaterialIcon.statusSummaryChevron">
+            <Setter Property="Opacity" Value="0.9" />
         </Style>
         <Style Selector="Button.primary">
             <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />

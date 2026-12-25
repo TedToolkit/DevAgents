@@ -7,6 +7,8 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -14,8 +16,10 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
 using Material.Icons;
@@ -174,6 +178,8 @@ internal sealed class PrepareButtonUiTests
 
                 await Assert.That(detail.FindControl<ComboBox>("TaskTargetBranchSelector")).IsNotNull();
                 await Assert.That(detail.FindControl<Border>("TaskConfirmationBanner")).IsNull();
+                await Assert.That(detail.FindControl<Border>("FieldSuggestionBanner")).IsNull();
+                await Assert.That(detail.FindControl<Button>("SaveTaskDefinitionButton")).IsNull();
                 await Assert.That(detail.FindControl<Button>("ValidateTaskButton")).IsNull();
                 await Assert.That(detail.FindControl<Button>("TaskTargetBranchLink")).IsNull();
                 await Assert.That(badge.HasIssues).IsTrue();
@@ -204,5 +210,114 @@ internal sealed class PrepareButtonUiTests
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task EscapeExitsMarkdownEditingClearsFocusInMainWindowAndStatusPopupUsesHoverButtonsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(
+                new DesktopChatFixture(),
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance);
+            var mdField = new MarkdownEditableField()
+            {
+                Text = "Initial **markdown**",
+                IsReadOnly = false,
+            };
+            var mdWindow = new Window()
+            {
+                Width = 500,
+                Height = 200,
+                Content = mdField,
+            };
+            mdWindow.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var previewSurface = mdField.FindControl<Border>("PreviewSurface")!;
+                previewSurface.RaiseEvent(new PointerPressedEventArgs(
+                    previewSurface,
+                    new Pointer(1, PointerType.Mouse, true),
+                    mdWindow,
+                    new Point(10, 10),
+                    0,
+                    new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonPressed),
+                    KeyModifiers.None));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(mdField.IsEditing).IsTrue();
+
+                var editingFinished = false;
+                mdField.EditingFinished += (_, _) => editingFinished = true;
+                var editorBox = mdField.FindControl<TextBox>("EditorBox")!;
+                editorBox.RaiseEvent(new KeyEventArgs()
+                {
+                    RoutedEvent = InputElement.KeyDownEvent,
+                    Key = Key.Escape,
+                    KeyModifiers = KeyModifiers.None,
+                    Source = editorBox,
+                });
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(mdField.IsEditing).IsFalse();
+                await Assert.That(editingFinished).IsTrue();
+            }
+            finally
+            {
+                mdWindow.Close();
+            }
+
+            var window = new MainWindow() { DataContext = model, };
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                var searchBox = window.FindControl<TextBox>("NavigationSearchBox")!;
+                searchBox.Focus();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(searchBox.IsFocused).IsTrue();
+
+                var escapeArgs = new KeyEventArgs()
+                {
+                    RoutedEvent = InputElement.KeyDownEvent,
+                    Key = Key.Escape,
+                    KeyModifiers = KeyModifiers.None,
+                    Source = searchBox,
+                };
+                searchBox.RaiseEvent(escapeArgs);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(escapeArgs.Handled).IsTrue();
+                await Assert.That(searchBox.IsFocused).IsFalse();
+                await Assert.That(window.IsVisible).IsTrue();
+
+                var summaryButton = window.FindControl<Button>("TaskStatusSummaryButton")!;
+                var flyout = summaryButton.Flyout as WorkspaceFlyout;
+                await Assert.That(flyout).IsNotNull();
+                await Assert.That(flyout!.Content).IsNotNull();
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private sealed class StubPassenger : IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
+        }
     }
 }

@@ -26,6 +26,8 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
 
     private bool _dirty;
 
+    private bool _suppressDirtyTracking;
+
     public TaskDefinitionEditor(TaskSelectionKey key, TaskDefinition definition, IReadOnlyList<TaskAcceptanceItem> acceptance,
         TaskDeliveryMode inheritedDeliveryMode = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE)
     {
@@ -61,7 +63,9 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
 
     public TaskSelectionKey Key { get; }
 
-    public int ExpectedRevision { get; }
+    public int ExpectedRevision { get; private set; }
+
+    public int EditVersion { get; private set; }
 
     public bool IsManual { get; }
 
@@ -307,13 +311,68 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
 
     private void MarkDirty()
     {
-        if (_dirty)
+        if (_suppressDirtyTracking)
         {
             return;
         }
 
+        EditVersion++;
         _dirty = true;
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void SyncFromSaved(TaskDefinition saved, int savedEditVersion)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        _suppressDirtyTracking = true;
+        try
+        {
+            ExpectedRevision = saved.Revision;
+            _confirmationItems.Clear();
+            if (saved.ConfirmationItems is { Count: > 0, } items)
+            {
+                _confirmationItems.AddRange(items);
+            }
+
+            TitleIssues = IssuesForArea(nameof(saved.Title));
+            ObjectiveIssues = IssuesForArea(nameof(saved.Objective));
+            ContextIssues = IssuesForArea(nameof(saved.Context));
+            TargetBranchIssues = IssuesForArea(nameof(saved.TargetBranch));
+            ScopeIssues = IssuesForArea(nameof(saved.Scope));
+            ConstraintsIssues = IssuesForArea(nameof(saved.Constraints));
+            DeliverableIssues = IssuesForArea(nameof(saved.Deliverable));
+            AcceptanceCriteriaIssues = IssuesForArea(nameof(saved.AcceptanceCriteria));
+
+            OnPropertyChanged(nameof(TitleIssues));
+            OnPropertyChanged(nameof(HasTitleIssues));
+            OnPropertyChanged(nameof(ObjectiveIssues));
+            OnPropertyChanged(nameof(HasObjectiveIssues));
+            OnPropertyChanged(nameof(ContextIssues));
+            OnPropertyChanged(nameof(HasContextIssues));
+            OnPropertyChanged(nameof(TargetBranchIssues));
+            OnPropertyChanged(nameof(HasTargetBranchIssues));
+            OnPropertyChanged(nameof(ScopeIssues));
+            OnPropertyChanged(nameof(HasScopeIssues));
+            OnPropertyChanged(nameof(ConstraintsIssues));
+            OnPropertyChanged(nameof(HasConstraintsIssues));
+            OnPropertyChanged(nameof(DeliverableIssues));
+            OnPropertyChanged(nameof(HasDeliverableIssues));
+            OnPropertyChanged(nameof(AcceptanceCriteriaIssues));
+            OnPropertyChanged(nameof(HasAcceptanceCriteriaIssues));
+            OnPropertyChanged(nameof(HasOverviewIssues));
+            OnPropertyChanged(nameof(HasImplementationIssues));
+        }
+        finally
+        {
+            _suppressDirtyTracking = false;
+        }
+
+        if (EditVersion != savedEditVersion)
+        {
+            return;
+        }
+
+        _dirty = false;
     }
 
     [RelayCommand]

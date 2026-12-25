@@ -1550,6 +1550,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         _ = RefreshSelectedIfDueAsync(project.Registration.Identity);
     }
 
+    internal Task WaitForPendingRefreshWorkAsync()
+    {
+        return _activeProjectPage?.RefreshWork ?? Task.CompletedTask;
+    }
+
     private Task RefreshSelectedIfDueAsync(RepositoryIdentity identity)
     {
         if (_activeProjectPage is not { } page)

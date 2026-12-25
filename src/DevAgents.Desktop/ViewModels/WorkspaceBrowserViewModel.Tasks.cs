@@ -1301,13 +1301,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             ProjectTasks = tasks;
             PreparationRequests = requests;
-            RefreshProjectTaskRows();
             SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == taskId);
             SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == preparationId);
+            RefreshProjectTaskRows();
         }
         finally
         {
             IsRestoringTaskSelection = false;
+            RefreshTaskControlAvailability();
         }
 
         if (SelectedTask is not null)

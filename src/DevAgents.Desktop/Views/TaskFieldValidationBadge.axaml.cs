@@ -9,6 +9,7 @@ using System.Windows.Input;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 
 using DevAgents.Application.Contracts.Dtos;
 
@@ -143,5 +144,10 @@ internal sealed partial class TaskFieldValidationBadge : UserControl
     private void UpdateHasIssues()
     {
         HasIssues = Issues is { Count: > 0, };
+    }
+
+    private void AskAiSuggestClicked(object? sender, RoutedEventArgs args)
+    {
+        BadgeButton.Flyout?.Hide();
     }
 }

@@ -14,6 +14,7 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" Margin="0,2">
                 <controls:MarkdownEditableField Text="{Binding Text, Mode=TwoWay}"
                     IsReadOnly="{Binding !$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
+                    EditingFinished="TaskFieldEditingFinished"
                     FieldMinHeight="36" />
                 <Button Grid.Column="1" Classes="breadcrumb" ToolTip.Tip="{DynamicResource Loc.Tasks.RemoveItem}"
                     IsVisible="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
@@ -63,53 +64,8 @@
                     </StackPanel>
                 </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="0,12,8,4">
-                    <StackPanel Spacing="16">
-                        <Border x:Name="FieldSuggestionBanner"
-                                IsVisible="{Binding HasPendingFieldSuggestion}"
-                                Background="{DynamicResource SurfaceRaisedBrush}"
-                                BorderBrush="{DynamicResource AccentTextBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Padding="14,12">
-                            <StackPanel Spacing="10">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <icons:MaterialIcon Kind="Creation" Width="16" Height="16" Foreground="{DynamicResource AccentTextBrush}" />
-                                        <TextBlock Text="{DynamicResource Loc.Tasks.AiSuggestionTitle}" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding PendingFieldSuggestion.AffectedArea}" Classes="muted" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Classes="breadcrumb" Content="{DynamicResource Loc.Tasks.DismissSuggestion}"
-                                            Command="{Binding DismissFieldSuggestionCommand}" />
-                                </Grid>
-                                <TextBlock Text="{Binding PendingFieldSuggestion.Explanation}" TextWrapping="Wrap" />
-                                <ItemsControl ItemsSource="{Binding FieldSuggestionOptions}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="models:TaskFieldSuggestionOptionItem">
-                                            <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="10,8" Margin="0,3">
-                                                <StackPanel Spacing="6">
-                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                        <StackPanel Spacing="2">
-                                                            <TextBlock Text="{Binding Option.Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                            <TextBlock Text="{Binding Option.Rationale}" Classes="muted" FontSize="12" TextWrapping="Wrap"
-                                                                       IsVisible="{Binding Option.Rationale, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                        </StackPanel>
-                                                        <Button Grid.Column="1" Classes="primary" Content="{DynamicResource Loc.Tasks.ApplySuggestion}"
-                                                                Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ApplyFieldSuggestionOptionCommand}"
-                                                                CommandParameter="{Binding .}"
-                                                                IsEnabled="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
-                                                                VerticalAlignment="Top" />
-                                                    </Grid>
-                                                    <views:MarkdownDocumentView Markdown="{Binding PreviewText}"
-                                                                                IsVisible="{Binding PreviewText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                </StackPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
-                        <StackPanel Classes="taskFields" Spacing="18" x:DataType="vm:TaskDefinitionEditor"
-                            DataContext="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).DefinitionEditor}">
+                    <StackPanel Classes="taskFields" Spacing="18" x:DataType="vm:TaskDefinitionEditor"
+                        DataContext="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).DefinitionEditor}">
                         <StackPanel Spacing="5">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Tasks.Title}" Classes="section" TextWrapping="Wrap" VerticalAlignment="Center" />
@@ -118,7 +74,7 @@
                                     IsSuggesting="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).IsSuggestingFieldFix}" />
                             </StackPanel>
                             <TextBlock Text="{DynamicResource Loc.Tasks.TitleDescription}" Classes="muted" TextWrapping="Wrap" />
-                            <TextBox Text="{Binding Title, Mode=TwoWay}" />
+                            <TextBox Text="{Binding Title, Mode=TwoWay}" LostFocus="TaskTitleLostFocus" />
                         </StackPanel>
                         <StackPanel Spacing="5" IsVisible="{Binding CanEditTargetBranch}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -130,6 +86,7 @@
                                       ItemsSource="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).AvailableTargetBranches}"
                                       SelectedItem="{Binding TargetBranch, Mode=TwoWay}"
                                       IsEnabled="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
+                                      SelectionChanged="TaskFieldComboSelectionChanged"
                                       HorizontalAlignment="Stretch" />
                         </StackPanel>
                         <StackPanel Spacing="5">
@@ -141,6 +98,7 @@
                             </StackPanel>
                             <TextBlock Text="{DynamicResource Loc.Tasks.ObjectiveDescription}" Classes="muted" TextWrapping="Wrap" />
                             <controls:MarkdownEditableField Text="{Binding Objective, Mode=TwoWay}"
+                                EditingFinished="TaskFieldEditingFinished"
                                 IsReadOnly="{Binding !$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}" />
                         </StackPanel>
                         <StackPanel Spacing="5">
@@ -152,6 +110,7 @@
                             </StackPanel>
                             <TextBlock Text="{DynamicResource Loc.Tasks.ContextDescription}" Classes="muted" TextWrapping="Wrap" />
                             <controls:MarkdownEditableField Text="{Binding Context, Mode=TwoWay}"
+                                EditingFinished="TaskFieldEditingFinished"
                                 IsReadOnly="{Binding !$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}" />
                         </StackPanel>
                         <views:InheritedSettingRow x:Name="TaskDeliveryModeInheritanceMode"
@@ -166,10 +125,10 @@
                                           ItemsSource="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).DefaultDeliveryModeOptions}"
                                           SelectedIndex="{Binding EffectiveDeliveryModeIndex, Mode=TwoWay}"
                                           IsEnabled="{Binding !InheritDeliveryMode}"
+                                          SelectionChanged="TaskFieldComboSelectionChanged"
                                           HorizontalAlignment="Stretch" />
                             </views:InheritedSettingRow.Editor>
                         </views:InheritedSettingRow>
-                    </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -226,6 +185,7 @@
                             </StackPanel>
                             <TextBlock Text="{DynamicResource Loc.Tasks.DeliverableDescription}" Classes="muted" TextWrapping="Wrap" />
                             <controls:MarkdownEditableField Text="{Binding Deliverable, Mode=TwoWay}"
+                                EditingFinished="TaskFieldEditingFinished"
                                 IsReadOnly="{Binding !$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}" />
                         </StackPanel>
                     </StackPanel>
@@ -262,6 +222,7 @@
                                                     <ComboBox ItemsSource="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).TaskCriterionKindOptions}"
                                                               SelectedIndex="{Binding KindIndex, Mode=TwoWay}"
                                                               IsVisible="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
+                                                              SelectionChanged="TaskFieldComboSelectionChanged"
                                                               MinWidth="168" />
                                                 </WrapPanel>
                                                 <Button Grid.Column="1" Classes="breadcrumb" ToolTip.Tip="{DynamicResource Loc.Tasks.RemoveItem}"
@@ -277,11 +238,13 @@
                                                 </Button>
                                             </Grid>
                                             <controls:MarkdownEditableField Text="{Binding Outcome, Mode=TwoWay}"
+                                                EditingFinished="TaskFieldEditingFinished"
                                                 IsReadOnly="{Binding !$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
                                                 PlaceholderText="{DynamicResource Loc.Tasks.CriterionOutcomePlaceholder}" />
                                             <StackPanel Spacing="4">
                                                 <TextBlock Text="{DynamicResource Loc.Tasks.Proof}" Classes="muted" FontWeight="SemiBold" />
                                                 <controls:MarkdownEditableField Text="{Binding Proof, Mode=TwoWay}"
+                                                    EditingFinished="TaskFieldEditingFinished"
                                                     IsReadOnly="{Binding !$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}"
                                                     PlaceholderText="{DynamicResource Loc.Tasks.CriterionProofPlaceholder}" />
                                             </StackPanel>
@@ -377,13 +340,17 @@
                 </ScrollViewer>
             </TabItem>
         </TabControl>
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding IsEditingTaskDefinition}">
-            <TextBlock Text="{Binding DefinitionEditMessage}" Foreground="{DynamicResource StatusWarningBrush}" TextWrapping="Wrap" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                <Button Content="{DynamicResource Loc.Tasks.CancelTask}" Command="{Binding CancelTaskDefinitionEditCommand}" IsEnabled="{Binding !TaskBusy}" />
-                <Button x:Name="SaveTaskDefinitionButton" Classes="primary" Content="{DynamicResource Loc.Tasks.SaveDefinition}"
-                    Command="{Binding SaveTaskDefinitionCommand}" IsEnabled="{Binding CanEditTaskDefinition}" />
-            </StackPanel>
-        </Grid>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+            <StackPanel.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                    <Binding Path="IsAutoSavingTask" />
+                    <Binding Path="DefinitionEditMessage" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
+                </MultiBinding>
+            </StackPanel.IsVisible>
+            <TextBlock Text="{DynamicResource Loc.Tasks.AutoSaving}" Classes="muted"
+                       IsVisible="{Binding IsAutoSavingTask}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding DefinitionEditMessage}" Foreground="{DynamicResource StatusWarningBrush}"
+                       TextWrapping="Wrap" VerticalAlignment="Center" />
+        </StackPanel>
     </Grid>
 </UserControl>

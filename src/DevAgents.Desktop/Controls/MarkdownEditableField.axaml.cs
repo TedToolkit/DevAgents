@@ -42,6 +42,8 @@ internal sealed partial class MarkdownEditableField : UserControl
         UpdateCursor();
     }
 
+    public event EventHandler? EditingFinished;
+
     public string Text
     {
         get
@@ -152,9 +154,33 @@ internal sealed partial class MarkdownEditableField : UserControl
         });
     }
 
+    internal void ExitEditing()
+    {
+        var wasEditing = IsEditing;
+        IsEditing = false;
+        if (EditorBox.IsFocused)
+        {
+            TopLevel.GetTopLevel(this)?.FocusManager?.Focus(null);
+        }
+
+        if (!wasEditing)
+        {
+            return;
+        }
+
+        EditingFinished?.Invoke(this, EventArgs.Empty);
+    }
+
     private void EditorLostFocus(object? sender, RoutedEventArgs args)
     {
+        var wasEditing = IsEditing;
         IsEditing = false;
+        if (!wasEditing)
+        {
+            return;
+        }
+
+        EditingFinished?.Invoke(this, EventArgs.Empty);
     }
 
     private void EditorKeyDown(object? sender, KeyEventArgs args)
@@ -164,7 +190,7 @@ internal sealed partial class MarkdownEditableField : UserControl
             return;
         }
 
-        IsEditing = false;
+        ExitEditing();
         args.Handled = true;
     }
 }

@@ -7,7 +7,7 @@
              x:Name="Badge"
              IsVisible="{Binding #Badge.HasIssues}"
              VerticalAlignment="Center">
-    <Button Classes="breadcrumb" Padding="3" VerticalAlignment="Center"
+    <Button x:Name="BadgeButton" Classes="breadcrumb" Padding="3" VerticalAlignment="Center"
             ToolTip.Tip="{DynamicResource Loc.Tasks.FieldIssuesTooltip}">
         <StackPanel Orientation="Horizontal" Spacing="5">
             <icons:MaterialIcon Kind="AlertCircleOutline" Width="15" Height="15" Foreground="{DynamicResource StatusWarningBrush}" />
@@ -31,12 +31,13 @@
                     </ItemsControl>
                     <Button x:Name="AskAiSuggestButton" Classes="breadcrumb" HorizontalAlignment="Left"
                             IsVisible="{Binding #Badge.ShowAiAssist}"
+                            Click="AskAiSuggestClicked"
                             Command="{Binding #Badge.SuggestCommand}"
                             CommandParameter="{Binding #Badge.FieldArea}"
                             IsEnabled="{Binding !#Badge.IsSuggesting}">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <icons:MaterialIcon Kind="Creation" Width="14" Height="14" />
-                            <TextBlock Text="{DynamicResource Loc.Tasks.AskAiToSuggestFix}" FontSize="12" />
+                            <TextBlock Text="{DynamicResource Loc.Tasks.AskAiInChat}" FontSize="12" />
                         </StackPanel>
                     </Button>
                 </StackPanel>

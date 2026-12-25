@@ -40,6 +40,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
 
     private readonly IAppearanceService _appearance;
 
+    private readonly ITaskService? _tasks;
+
     private readonly IDesktopPreferenceService? _desktopPreferences;
 
     private readonly IApplicationUpdateService? _updates;
@@ -74,6 +76,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         _runtime = runtime;
         _engineeringTools = engineeringTools;
         _appearance = appearance;
+        _tasks = tasks;
         _desktopPreferences = desktopPreferences;
         _updates = updates;
         _workspaceOptions = workspaceOptions?.Value ?? new();
@@ -87,6 +90,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             ResetChatScope();
         };
         Browser.NavigationActivated += (_, _) => ClearSecondaryViews();
+        Browser.TaskFieldSuggestionRequested += RequestTaskFieldSuggestionInChatAsync;
         Browser.PropertyChanged += (_, args) =>
         {
             var projectPresenceChanged = _hasProjectBreadcrumb != Browser.HasProject;

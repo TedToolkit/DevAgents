@@ -228,6 +228,7 @@ internal sealed class WorkspaceDesktopTests
             {
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
                 model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+                await model.Browser.RefreshTaskDataAsync().ConfigureAwait(true);
                 await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.ChatMessages.Count).IsEqualTo(2);
@@ -341,11 +342,107 @@ internal sealed class WorkspaceDesktopTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task ChatRoutesActionsByScopeAndHandlesTaskFieldSuggestionCardsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var issue = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var source = new TaskIssueSelection(issue.Issue.Id, issue.Revision);
+        var task = new PreparedTask(1,
+            [new(1, "Development", "Draft Task", "", "Context", ["src/A.cs",], [],
+                [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "main", "commit", [], [], "Delivery",
+                ConfirmationItems: [new("Objective is empty", "Describe objective", "Objective"),], IsManual: true),], null);
+        var preparation = new TaskPreparation(Guid.NewGuid(), [source,], "main", false, PreparationStatus.NeedsInput, [], [],
+            [new(source.IssueId, "requirement", "Which outcome?"),], null, null);
+        var chat = new DesktopChatFixture();
+        var tasks = new DesktopTasks(new([new(task, PreparedTaskStatus.NeedsConfirmation, null),], [preparation,], [issue,], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(chat, runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks);
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+                await model.Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                var prepare = window.FindControl<Button>("PrepareIssueButton")!;
+                var revise = window.FindControl<Button>("ReviseTaskButton")!;
+                var clarify = window.FindControl<Button>("ClarifyPreparationButton")!;
+                await Assert.That(prepare.IsVisible).IsTrue();
+                await Assert.That(revise.IsVisible).IsFalse();
+                await Assert.That(clarify.IsVisible).IsFalse();
+
+                model.Browser.OpenTaskDetail(model.Browser.ProjectTasks.Single());
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(prepare.IsVisible).IsFalse();
+                await Assert.That(revise.IsVisible).IsTrue();
+                await Assert.That(clarify.IsVisible).IsFalse();
+
+                model.ShowChat = false;
+                await model.Browser.SuggestTaskFieldFixCommand.ExecuteAsync("Objective").ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.ShowChat).IsTrue();
+                await Assert.That(model.ActiveChatFieldSuggestions.Count).IsEqualTo(1);
+                var card = model.ActiveChatFieldSuggestions.Single();
+                await Assert.That(card.IsLoading).IsFalse();
+                await Assert.That(card.Options.Count).IsEqualTo(2);
+
+                model.ApplyChatFieldSuggestionOptionCommand.Execute(card.Options[0]);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.DefinitionEditor!.Objective).IsEqualTo("Concise objective option 1");
+                await Assert.That(card.AppliedOptionLabel).IsEqualTo("Option 1");
+
+                model.Browser.SelectedPreparation = model.Browser.PreparationRequests.Single();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(prepare.IsVisible).IsFalse();
+                await Assert.That(revise.IsVisible).IsFalse();
+                await Assert.That(clarify.IsVisible).IsTrue();
+            }
+            finally
+            {
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class DesktopTasks(TaskProjectView view) : ITaskService
     {
         public Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
         {
             return Task.FromResult(view);
+        }
+
+        public Task EditDefinitionAsync(string root, Guid projectStateId, RepositoryIdentity project, int id, int expectedRevision,
+            TaskDefinitionEdit edit, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task<TaskFieldSuggestion> SuggestTaskFieldFixAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+            string affectedArea, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new TaskFieldSuggestion(
+                affectedArea,
+                "Choose a clearer objective.",
+                [
+                    new("Option 1", "Focused scope", SuggestedText: "Concise objective option 1"),
+                    new("Option 2", "Broader scope", SuggestedText: "Detailed objective option 2"),
+                ]));
         }
 
         public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection, bool queue,

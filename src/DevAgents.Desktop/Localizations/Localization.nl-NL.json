@@ -112,7 +112,14 @@
     "PromptPlaceholder": "Beschrijf je bedoeling of geef aanwijzingen.",
     "Issue": "Issue",
     "CancelAnalysis": "Analyse annuleren",
-    "SendMessage": "Bericht verzenden"
+    "SendMessage": "Bericht verzenden",
+    "RoleGlobal": "Global assistant: cross-workspace Task status, blockers, and priorities.",
+    "RoleWorkspace": "Workspace assistant: cross-project dependencies, impact, and coordination.",
+    "RoleGroup": "Group assistant: scoped dependency analysis and Task coordination.",
+    "RoleProject": "Project assistant: codebase Q&A, triage, and drafting Issues.",
+    "RoleIssue": "Issue assistant: clarify requirements, risks, and prepare follow-up Issues.",
+    "RoleTask": "Task assistant: refine fields, apply validation suggestions, or revise this Task.",
+    "RolePreparation": "Preparation assistant: clarify open questions or retry failed preparation."
   },
   "StatusBar": {
     "BacklogTasks": "Backlogtaken",
@@ -660,7 +667,11 @@
     "NewTaskDisabledHint": "Wacht tot het laden van het project is voltooid voordat u een taak maakt.",
     "PrepareBusyLoading": "Wacht tot het laden van het project is voltooid.",
     "ValidateTaskSelectHint": "Selecteer een taak om te valideren.",
-    "ValidateTaskValidating": "Taakvalidatie wordt momenteel uitgevoerd."
+    "ValidateTaskValidating": "Taakvalidatie wordt momenteel uitgevoerd.",
+    "AutoSaving": "Auto-saving…",
+    "AskAiInChat": "Ask AI in Chat",
+    "GeneratingSuggestions": "Generating suggestions in Chat…",
+    "AppliedSuggestionFormat": "Applied: {0}"
   },
   "Updates": {
     "AutoCheck": "Automatisch controleren op updates",

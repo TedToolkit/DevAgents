@@ -698,7 +698,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         await using var lifetime = claim.ConfigureAwait(false);
         var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
             ?? throw new InvalidOperationException("The selected Task no longer exists.");
-        var definition = TaskDefinitionEditing.Apply(task, expectedRevision, edit);
+        var coalesce = VerifiedTaskAdmission.CanCoalesceHumanDraft(claim.Data, task);
+        var definition = TaskDefinitionEditing.Apply(task, expectedRevision, edit, preserveRevision: coalesce);
         if (!TaskDefinitionEditing.HasChanges(task.Current, definition))
         {
             return;
@@ -718,7 +719,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var scope = new ChatContext(location.ProjectStateId, project, TaskId: id);
         await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
             cancellation => claim.AdmitAsync(VerifiedTaskAdmission.CreateHumanRevision(claim.Data, task, definition, scope,
-                TaskRevisionProof.ContextDigest(context, task, branch), time.GetUtcNow()), cancellation),
+                TaskRevisionProof.ContextDigest(context, task, branch), time.GetUtcNow(), inPlaceDraft: coalesce), cancellation),
             cancellationToken, Discussions(definitions)).ConfigureAwait(false);
     }
 

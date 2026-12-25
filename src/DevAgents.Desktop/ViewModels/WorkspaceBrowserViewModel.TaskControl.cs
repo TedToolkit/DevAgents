@@ -26,12 +26,19 @@ internal sealed partial class WorkspaceBrowserViewModel
             ? new(root, owner.ProjectStateId, owner.Identity, overview.Task.Id) : null;
     }
 
+    private bool IsTaskScopeOperational()
+    {
+        return !_switching && !IsBusy && !IsDiscovering && !IsInitializing
+            && (IsAggregateScope || (HasConnectedProject && SelectedProject is { IsStartupPreview: false, }));
+    }
+
     internal bool CanControlRow(object? row, TaskControlAction action)
     {
-        return row is not null && _taskService is not null && !IsProjectLoading && !TaskBusy && !IsEditingTaskDefinition
-            && (IsAggregateScope ? AggregateTasks.Any(item => ReferenceEquals(item, row))
-                : ProjectTasks.Any(item => ReferenceEquals(item, row)))
-            && SelectionKey(row) is { } key && CanControlTask(key, action);
+        return row is not null && _taskService is not null && IsTaskScopeOperational() && !TaskBusy
+            && SelectionKey(row) is { } key
+            && (IsAggregateScope ? AggregateTasks.Any(item => item.Selection == key)
+                : ProjectTasks.Any(item => SelectionKey(item) == key))
+            && CanControlTask(key, action);
     }
 
     [RelayCommand(CanExecute = nameof(CanApplyPrimaryTaskAction))]
@@ -55,11 +62,10 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     internal bool CanValidateRow(object? row)
     {
-        return row is not null && _taskService is not null && !IsProjectLoading && !TaskBusy && !IsValidatingTask
-            && SelectionKey(row) is { TaskId: > 0, }
-            && (IsAggregateScope ? AggregateTasks.Any(item => ReferenceEquals(item, row))
-                : HasConnectedProject && SelectedProject is { IsStartupPreview: false, }
-                    && ProjectTasks.Any(item => ReferenceEquals(item, row)));
+        return row is not null && _taskService is not null && IsTaskScopeOperational() && !TaskBusy && !IsValidatingTask
+            && SelectionKey(row) is { TaskId: > 0, } key
+            && (IsAggregateScope ? AggregateTasks.Any(item => item.Selection == key)
+                : ProjectTasks.Any(item => SelectionKey(item) == key));
     }
 
     [RelayCommand(CanExecute = nameof(CanValidateRow))]
@@ -72,7 +78,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (DefinitionEditor is { IsDirty: true, } editor && editor.Key == key && CanEditTaskDefinition)
         {
-            await SaveTaskDefinitionCoreAsync(clearConfirmationItems: false, cancellationToken).ConfigureAwait(true);
+            await FlushTaskDefinitionAutoSaveAsync(cancellationToken).ConfigureAwait(true);
             if (!string.IsNullOrEmpty(DefinitionEditMessage))
             {
                 return;
@@ -212,6 +218,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void RefreshTaskControlAvailability()
     {
         ApplyPrimaryTaskActionCommand.NotifyCanExecuteChanged();
+        ValidateTaskRowCommand.NotifyCanExecuteChanged();
         CancelTaskCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanEditTaskDefinition));
         OnPropertyChanged(nameof(ShowNewTaskButton));

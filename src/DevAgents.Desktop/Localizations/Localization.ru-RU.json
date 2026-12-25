@@ -112,7 +112,14 @@
     "PromptPlaceholder": "Опишите свои намерения или дайте указания.",
     "Issue": "Issue",
     "CancelAnalysis": "Отменить анализ",
-    "SendMessage": "Отправить сообщение"
+    "SendMessage": "Отправить сообщение",
+    "RoleGlobal": "Global assistant: cross-workspace Task status, blockers, and priorities.",
+    "RoleWorkspace": "Workspace assistant: cross-project dependencies, impact, and coordination.",
+    "RoleGroup": "Group assistant: scoped dependency analysis and Task coordination.",
+    "RoleProject": "Project assistant: codebase Q&A, triage, and drafting Issues.",
+    "RoleIssue": "Issue assistant: clarify requirements, risks, and prepare follow-up Issues.",
+    "RoleTask": "Task assistant: refine fields, apply validation suggestions, or revise this Task.",
+    "RolePreparation": "Preparation assistant: clarify open questions or retry failed preparation."
   },
   "StatusBar": {
     "BacklogTasks": "Задачи в бэклоге",
@@ -660,7 +667,11 @@
     "NewTaskDisabledHint": "Дождитесь завершения загрузки проекта перед созданием задачи.",
     "PrepareBusyLoading": "Дождитесь завершения загрузки проекта.",
     "ValidateTaskSelectHint": "Выберите задачу для проверки.",
-    "ValidateTaskValidating": "Выполняется проверка задачи."
+    "ValidateTaskValidating": "Выполняется проверка задачи.",
+    "AutoSaving": "Auto-saving…",
+    "AskAiInChat": "Ask AI in Chat",
+    "GeneratingSuggestions": "Generating suggestions in Chat…",
+    "AppliedSuggestionFormat": "Applied: {0}"
   },
   "Updates": {
     "AutoCheck": "Проверять обновления автоматически",

@@ -12,7 +12,8 @@ namespace DevAgents.Application.Tasks;
 
 internal static class TaskDefinitionEditing
 {
-    internal static TaskDefinition Apply(PreparedTask task, int expectedRevision, TaskDefinitionEdit edit)
+    internal static TaskDefinition Apply(PreparedTask task, int expectedRevision, TaskDefinitionEdit edit,
+        bool preserveRevision = false)
     {
         ArgumentNullException.ThrowIfNull(edit);
         var current = task.Current;
@@ -44,7 +45,7 @@ internal static class TaskDefinitionEditing
             : current.Kind;
         var candidateWithoutConfirmations = current with
         {
-            Revision = current.Revision + 1,
+            Revision = preserveRevision ? current.Revision : current.Revision + 1,
             Kind = kind,
             Title = edit.Title,
             Objective = edit.Objective,
@@ -61,7 +62,7 @@ internal static class TaskDefinitionEditing
         var confirmationItems = ResolveConfirmationItems(current, edit, candidateWithoutConfirmations);
         var definition = candidateWithoutConfirmations with { ConfirmationItems = confirmationItems, };
         TaskProjectData.ValidateDefinition(definition);
-        ValidateHumanRevision(current, definition);
+        ValidateHumanRevision(current, definition, preserveRevision);
         return definition;
     }
 
@@ -121,12 +122,13 @@ internal static class TaskDefinitionEditing
         return merged.Count == 0 ? null : merged.ToArray();
     }
 
-    internal static void ValidateHumanRevision(TaskDefinition previous, TaskDefinition definition)
+    internal static void ValidateHumanRevision(TaskDefinition previous, TaskDefinition definition,
+        bool preserveRevision = false)
     {
         var criterionIds = definition.AcceptanceCriteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var candidate = previous with
         {
-            Revision = previous.Revision + 1,
+            Revision = preserveRevision ? previous.Revision : previous.Revision + 1,
             Kind = previous.IsManual ? definition.Kind : previous.Kind,
             Title = definition.Title,
             Objective = definition.Objective,

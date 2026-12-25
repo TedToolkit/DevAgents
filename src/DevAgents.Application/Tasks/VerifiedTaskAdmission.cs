@@ -108,8 +108,35 @@ public sealed class VerifiedTaskAdmission
         return new(candidate, StateDigest(previous));
     }
 
+    internal static bool CanCoalesceHumanDraft(TaskProjectData data, PreparedTask task)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(task);
+        var revision = task.Current.Revision;
+        if (task.QueueOrder is not null || task.ControlHistory is { Count: > 0, })
+        {
+            return false;
+        }
+
+        if (task.WorkflowRevisions?.Any(rev => rev.DefinitionRevision == revision) == true)
+        {
+            return false;
+        }
+
+        var hasHumanReceipt = data.RevisionReceipts?.Any(receipt =>
+            receipt.HumanEdited && receipt.Scope.TaskId == task.Id && receipt.DefinitionRevision == revision) == true;
+        if (!hasHumanReceipt)
+        {
+            return false;
+        }
+
+        return data.Preparations.All(prep =>
+            prep.Receipts?.All(receipt =>
+                receipt.TaskRevisions.All(tr => tr.TaskId != task.Id || tr.DefinitionRevision != revision)) != false);
+    }
+
     internal static VerifiedTaskAdmission CreateHumanRevision(TaskProjectData previous, PreparedTask task, TaskDefinition definition,
-        ChatContext scope, string contextDigest, in DateTimeOffset editedAt)
+        ChatContext scope, string contextDigest, in DateTimeOffset editedAt, bool inPlaceDraft = false)
     {
         if (scope.Project != previous.Project || scope.WorkspaceId != previous.WorkspaceId || scope.TaskId != task.Id
             || scope.IssueId is not null || scope.PreparationId is not null)
@@ -117,7 +144,39 @@ public sealed class VerifiedTaskAdmission
             throw new InvalidOperationException("The owner edit does not identify its owning Task.");
         }
 
-        TaskDefinitionEditing.ValidateHumanRevision(task.Current, definition);
+        var coalesce = inPlaceDraft && CanCoalesceHumanDraft(previous, task);
+        TaskDefinitionEditing.ValidateHumanRevision(task.Current, definition, preserveRevision: coalesce);
+        if (coalesce)
+        {
+            if (definition.Revision != task.Current.Revision)
+            {
+                throw new InvalidDataException("An in-place draft edit must preserve the current Task revision.");
+            }
+
+            TaskProjectData.ValidateDefinition(definition);
+            var existingReceipt = previous.RevisionReceipts?.SingleOrDefault(receipt =>
+                receipt.HumanEdited && receipt.Scope.TaskId == task.Id && receipt.DefinitionRevision == definition.Revision)
+                ?? throw new InvalidOperationException("The draft Task revision receipt is missing.");
+            var updatedReceipt = existingReceipt with
+            {
+                DefinitionDigest = DefinitionDigest(definition),
+                ContextDigest = contextDigest,
+                ApprovedAt = editedAt,
+                PayloadDigest = "",
+            };
+            updatedReceipt = updatedReceipt with { PayloadDigest = TaskRevisionProof.ReceiptDigest(updatedReceipt), };
+            var updatedCandidate = previous with
+            {
+                Tasks = previous.Tasks.Select(item => item.Id == task.Id
+                    ? item with { Revisions = [.. item.Revisions.Take(item.Revisions.Count - 1), definition,], }
+                    : item).ToArray(),
+                RevisionReceipts = previous.RevisionReceipts!.Select(receipt =>
+                    ReferenceEquals(receipt, existingReceipt) ? updatedReceipt : receipt).ToArray(),
+            };
+            TaskProjectData.Validate(updatedCandidate, previous.WorkspaceId, previous.Project);
+            return new(updatedCandidate, StateDigest(previous));
+        }
+
         TaskProjectData.ValidateRevisionCandidate(previous, task, definition, isHumanEdited: true);
         var receipt = new TaskRevisionReceipt(scope, Guid.Empty, 0, task.Current.Revision, definition.Revision,
             DefinitionDigest(task.Current), DefinitionDigest(definition), "", contextDigest, editedAt, null, HumanEdited: true);

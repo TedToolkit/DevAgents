@@ -206,12 +206,16 @@
                     Padding="17,20,17,15">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
-                        <TextBlock x:Name="ChatScopeTitleText" Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding ChatScopeTitle}"
-                                   services:TrimmedTextTooltip.Enabled="True" />
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="ChatScopeTitleText" Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ChatScopeTitle}"
+                                       services:TrimmedTextTooltip.Enabled="True" />
+                            <TextBlock Text="{Binding ChatScopeRoleHint}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                                       IsVisible="{Binding ChatScopeRoleHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </StackPanel>
                         <Button Grid.Column="1" x:Name="ClearChatButton" Classes="breadcrumb clearAction" Click="ClearChatClicked"
                                 IsEnabled="{Binding CanClearChat}" ToolTip.Tip="{DynamicResource Loc.Chat.Clear}"
-                                AutomationProperties.Name="{DynamicResource Loc.Chat.Clear}" Padding="5">
+                                AutomationProperties.Name="{DynamicResource Loc.Chat.Clear}" Padding="5" VerticalAlignment="Top">
                             <icons:MaterialIcon Kind="Close" Width="18" Height="18" />
                         </Button>
                     </Grid>
@@ -254,6 +258,68 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </Border>
+                                <ItemsControl x:Name="ChatFieldSuggestionsList" ItemsSource="{Binding ActiveChatFieldSuggestions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ChatFieldSuggestionCard">
+                                            <Border Background="{DynamicResource SurfaceRaisedBrush}"
+                                                    BorderBrush="{DynamicResource AccentTextBrush}"
+                                                    BorderThickness="1" CornerRadius="8" Padding="10,9" Margin="0,0,0,10">
+                                                <StackPanel Spacing="8">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                            <icons:MaterialIcon Kind="Creation" Width="15" Height="15" Foreground="{DynamicResource AccentTextBrush}" />
+                                                            <TextBlock Text="{DynamicResource Loc.Tasks.AiSuggestionTitle}" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding AffectedArea}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1" Classes="breadcrumb clearAction" Padding="3"
+                                                                ToolTip.Tip="{DynamicResource Loc.Tasks.DismissSuggestion}"
+                                                                Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).DismissChatFieldSuggestionCommand}"
+                                                                CommandParameter="{Binding .}">
+                                                            <icons:MaterialIcon Kind="Close" Width="14" Height="14" />
+                                                        </Button>
+                                                    </Grid>
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsLoading}">
+                                                        <suki:CircleProgressBar Width="14" Height="14" StrokeWidth="2" IsIndeterminate="True" />
+                                                        <TextBlock Text="{DynamicResource Loc.Tasks.GeneratingSuggestions}" Classes="muted" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource TextDangerBrush}"
+                                                               TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+                                                    <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" IsVisible="{Binding HasExplanation}" />
+                                                    <TextBlock Text="{Binding AppliedMessage}" Foreground="{DynamicResource StatusSuccessBrush}"
+                                                               FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                               IsVisible="{Binding HasAppliedOption}" />
+                                                    <ItemsControl ItemsSource="{Binding Options}" IsVisible="{Binding HasOptions}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:TaskFieldSuggestionOptionItem">
+                                                                <Border Background="{DynamicResource SurfaceInsetBrush}"
+                                                                        BorderBrush="{DynamicResource BorderOutlineBrush}"
+                                                                        BorderThickness="1" CornerRadius="6" Padding="8,7" Margin="0,3">
+                                                                    <StackPanel Spacing="6">
+                                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                                            <StackPanel Spacing="2">
+                                                                                <TextBlock Text="{Binding Option.Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                                                <TextBlock Text="{Binding Option.Rationale}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                                                                                           IsVisible="{Binding Option.Rationale, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                                            </StackPanel>
+                                                                            <Button Grid.Column="1" Classes="primary" Padding="8,4" FontSize="12"
+                                                                                    Content="{DynamicResource Loc.Tasks.ApplySuggestion}"
+                                                                                    Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).ApplyChatFieldSuggestionOptionCommand}"
+                                                                                    CommandParameter="{Binding .}"
+                                                                                    IsEnabled="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).Browser.CanEditTaskDefinition}"
+                                                                                    VerticalAlignment="Top" />
+                                                                        </Grid>
+                                                                        <views:MarkdownDocumentView Markdown="{Binding PreviewText}"
+                                                                                                    IsVisible="{Binding PreviewText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <ItemsControl ItemsSource="{Binding ChatDecisions}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:ChatDecisionItem">
@@ -308,7 +374,7 @@
                                                     <TextBlock Grid.Column="1" Text="{Binding At, StringFormat='{}{0:g}'}" Classes="muted" FontSize="11" />
                                                 </Grid>
                                                 <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="7" Padding="10,9">
-                                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                                    <views:MarkdownDocumentView Markdown="{Binding Text}" />
                                                 </Border>
                                                 <TextBlock Text="{Binding RunId}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                                             </StackPanel>
@@ -337,6 +403,7 @@
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                         <WrapPanel ItemSpacing="3" LineSpacing="3">
                             <Button x:Name="PrepareIssueButton" Classes="breadcrumb" Command="{Binding PrepareIssueCommand}" IsEnabled="{Binding CanPrepareIssue}"
+                                    IsVisible="{Binding ShowPrepareIssueAction}"
                                     ToolTip.Tip="{DynamicResource Loc.Chat.PrepareIssue}">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <icons:MaterialIcon Kind="Plus" Width="15" Height="15" />
@@ -344,8 +411,10 @@
                                 </StackPanel>
                             </Button>
                             <Button x:Name="ReviseTaskButton" Classes="breadcrumb" Command="{Binding ReviseTaskCommand}" IsEnabled="{Binding CanReviseTask}"
+                                    IsVisible="{Binding ShowReviseTaskAction}"
                                     Content="{DynamicResource Loc.Chat.ReviseTask}" />
                             <Button x:Name="ClarifyPreparationButton" Classes="breadcrumb" Command="{Binding ClarifyPreparationCommand}" IsEnabled="{Binding CanClarifyPreparation}"
+                                    IsVisible="{Binding ShowClarifyPreparationAction}"
                                     Content="{DynamicResource Loc.Chat.Clarify}" />
                             <Button x:Name="RetryPreparationButton" Classes="breadcrumb" Command="{Binding Browser.RetryPreparationCommand}"
                                     Content="{DynamicResource Loc.Tasks.Retry}">
@@ -409,12 +478,14 @@
                                 <ItemsControl Width="260" ItemsSource="{Binding Browser.TaskStatusSummary}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:TaskStatusChoice">
-                                            <Button Classes="nav" Padding="6,4" HorizontalContentAlignment="Stretch"
+                                            <Button Classes="statusSummaryItem"
                                                     Click="TaskStatusSummaryItemClicked" CommandParameter="{Binding Status}">
-                                                <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                                                <Grid ColumnDefinitions="20,*,Auto,Auto" ColumnSpacing="8">
                                                     <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="16" Height="16" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="2" Text="{Binding Count}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <icons:MaterialIcon Grid.Column="3" Classes="statusSummaryChevron" Kind="ChevronRight" Width="14" Height="14"
+                                                                        Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                                                 </Grid>
                                             </Button>
                                         </DataTemplate>

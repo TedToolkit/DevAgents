@@ -112,7 +112,14 @@
     "PromptPlaceholder": "Descrivi il tuo intento o fornisci indicazioni.",
     "Issue": "Issue",
     "CancelAnalysis": "Annulla analisi",
-    "SendMessage": "Invia messaggio"
+    "SendMessage": "Invia messaggio",
+    "RoleGlobal": "Global assistant: cross-workspace Task status, blockers, and priorities.",
+    "RoleWorkspace": "Workspace assistant: cross-project dependencies, impact, and coordination.",
+    "RoleGroup": "Group assistant: scoped dependency analysis and Task coordination.",
+    "RoleProject": "Project assistant: codebase Q&A, triage, and drafting Issues.",
+    "RoleIssue": "Issue assistant: clarify requirements, risks, and prepare follow-up Issues.",
+    "RoleTask": "Task assistant: refine fields, apply validation suggestions, or revise this Task.",
+    "RolePreparation": "Preparation assistant: clarify open questions or retry failed preparation."
   },
   "StatusBar": {
     "BacklogTasks": "Attività in backlog",
@@ -660,7 +667,11 @@
     "NewTaskDisabledHint": "Attendi il completamento del caricamento del progetto prima di creare un'attività.",
     "PrepareBusyLoading": "Attendi il completamento del caricamento del progetto.",
     "ValidateTaskSelectHint": "Seleziona un'attività da convalidare.",
-    "ValidateTaskValidating": "La convalida dell'attività è attualmente in corso."
+    "ValidateTaskValidating": "La convalida dell'attività è attualmente in corso.",
+    "AutoSaving": "Auto-saving…",
+    "AskAiInChat": "Ask AI in Chat",
+    "GeneratingSuggestions": "Generating suggestions in Chat…",
+    "AppliedSuggestionFormat": "Applied: {0}"
   },
   "Updates": {
     "AutoCheck": "Verifica aggiornamenti automaticamente",

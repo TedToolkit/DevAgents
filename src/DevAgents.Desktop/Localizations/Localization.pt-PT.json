@@ -112,7 +112,14 @@
     "PromptPlaceholder": "Descreva a sua intenção ou forneça orientação.",
     "Issue": "Issue",
     "CancelAnalysis": "Cancelar análise",
-    "SendMessage": "Enviar mensagem"
+    "SendMessage": "Enviar mensagem",
+    "RoleGlobal": "Global assistant: cross-workspace Task status, blockers, and priorities.",
+    "RoleWorkspace": "Workspace assistant: cross-project dependencies, impact, and coordination.",
+    "RoleGroup": "Group assistant: scoped dependency analysis and Task coordination.",
+    "RoleProject": "Project assistant: codebase Q&A, triage, and drafting Issues.",
+    "RoleIssue": "Issue assistant: clarify requirements, risks, and prepare follow-up Issues.",
+    "RoleTask": "Task assistant: refine fields, apply validation suggestions, or revise this Task.",
+    "RolePreparation": "Preparation assistant: clarify open questions or retry failed preparation."
   },
   "StatusBar": {
     "BacklogTasks": "Tarefas em backlog",
@@ -660,7 +667,11 @@
     "NewTaskDisabledHint": "Aguarde a conclusão do carregamento do projeto antes de criar uma tarefa.",
     "PrepareBusyLoading": "Aguarde a conclusão do carregamento do projeto.",
     "ValidateTaskSelectHint": "Selecione uma tarefa para validar.",
-    "ValidateTaskValidating": "A validação da tarefa está em curso."
+    "ValidateTaskValidating": "A validação da tarefa está em curso.",
+    "AutoSaving": "Auto-saving…",
+    "AskAiInChat": "Ask AI in Chat",
+    "GeneratingSuggestions": "Generating suggestions in Chat…",
+    "AppliedSuggestionFormat": "Applied: {0}"
   },
   "Updates": {
     "AutoCheck": "Procurar atualizações automaticamente",

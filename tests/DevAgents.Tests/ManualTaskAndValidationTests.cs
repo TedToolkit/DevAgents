@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
@@ -302,6 +303,104 @@ internal sealed class ManualTaskAndValidationTests
     }
 
     [Test]
+    public async Task ConsecutiveHumanDraftEditsCoalesceInPlaceAndValidateRemainsEnabledAcrossRefreshAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+
+        var created = await service.CreateManualTaskAsync(
+            fixture.Root,
+            stateId,
+            project,
+            new TaskCreateRequest("Draft task", "Development", "", "Context", ["src/A.cs",], [],
+                [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "main", "Deliverable"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await service.EditDefinitionAsync(
+            fixture.Root,
+            stateId,
+            project,
+            created.Id,
+            created.Current.Revision,
+            new TaskDefinitionEdit("Draft task 2", "", "Second ctx", ["src/A.cs",], [],
+                [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "Deliverable", TargetBranch: "main"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await service.EditDefinitionAsync(
+            fixture.Root,
+            stateId,
+            project,
+            created.Id,
+            created.Current.Revision,
+            new TaskDefinitionEdit("Draft task 3", "", "Third ctx", ["src/A.cs",], [],
+                [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "Deliverable", TargetBranch: "main"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var persisted = view.Tasks.Single().Task;
+        await Assert.That(persisted.Revisions.Count).IsEqualTo(1);
+        await Assert.That(persisted.Current.Revision).IsEqualTo(1);
+        await Assert.That(persisted.Current.Title).IsEqualTo("Draft task 3");
+        await Assert.That(persisted.Current.Context).IsEqualTo("Third ctx");
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, service);
+            var window = new DevAgents.Desktop.Views.MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                if (model.Browser.SelectedProject is null)
+                {
+                    model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+                }
+
+                await model.Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var initialRow = model.Browser.ProjectTasks.Single();
+                model.Browser.OpenTaskDetail(initialRow);
+                await Assert.That(model.Browser.ApplyPrimaryTaskActionCommand.CanExecute(model.Browser.SelectedTask)).IsTrue();
+                await Assert.That(model.Browser.ValidateTaskRowCommand.CanExecute(model.Browser.SelectedTask)).IsTrue();
+
+                // Simulate background task refresh producing a new TaskOverview instance after an edit.
+                await service.EditDefinitionAsync(
+                    fixture.Root,
+                    stateId,
+                    project,
+                    created.Id,
+                    persisted.Current.Revision,
+                    new TaskDefinitionEdit("Draft task 4", "", "Fourth ctx", ["src/A.cs",], [],
+                        [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "Deliverable", TargetBranch: "main"),
+                    CancellationToken.None).ConfigureAwait(true);
+                await model.Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.Browser.SelectedTask).IsNotNull();
+                await Assert.That(ReferenceEquals(model.Browser.SelectedTask, initialRow)).IsFalse();
+                await Assert.That(model.Browser.ApplyPrimaryTaskActionCommand.CanExecute(initialRow)).IsTrue();
+                await Assert.That(model.Browser.ApplyPrimaryTaskActionCommand.CanExecute(model.Browser.SelectedTask)).IsTrue();
+                await Assert.That(model.Browser.ValidateTaskRowCommand.CanExecute(model.Browser.SelectedTask)).IsTrue();
+            }
+            finally
+            {
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task GitCheckoutInspectorListsLocalAndSlashBranchesAsync()
     {
         var repoDir = Path.Combine(Path.GetTempPath(), $"devagents-branches-{Guid.NewGuid():N}");
@@ -352,5 +451,13 @@ internal sealed class ManualTaskAndValidationTests
         using var process = Process.Start(startInfo)!;
         await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    private sealed class StubPassenger : IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
+        }
     }
 }
