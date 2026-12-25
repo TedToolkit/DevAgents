@@ -547,8 +547,8 @@ internal sealed partial class WorkspaceViewModel
                     },
                     ReplacementKey: spec.ReplacementKey,
                     SubjectTitle: spec.Title,
-                    Detail: spec.Detail,
                     Count: spec.Count,
+                    Detail: spec.Detail,
                     IsSample: true);
                 await _activity!.PublishAsync(message, cancellationToken).ConfigureAwait(false);
                 step++;
@@ -569,7 +569,7 @@ internal sealed partial class WorkspaceViewModel
         new(AgentActivityRole.Architect, AgentActivityEventKind.ProposalPendingApproval, AgentActivityAttention.ActionRequired,
             Title: "Publish issue draft v1", ReplacementKey: "debug-demo:proposal-1", HasProposal: true, OpenChat: true),
         new(AgentActivityRole.Planner, AgentActivityEventKind.IssueAnalysisNeedsInput, AgentActivityAttention.ActionRequired,
-            Title: "Clarify edge case tolerance", ReplacementKey: "debug-demo:issue-12", Count: 2,
+            Title: "Clarify edge case tolerance", Count: 2, ReplacementKey: "debug-demo:issue-12",
             ObjectKind: ProjectObjectKind.Issue, ObjectId: 12, OpenChat: true),
         new(AgentActivityRole.Coordinator, AgentActivityEventKind.TaskResumedAfterRestart, AgentActivityAttention.Informational,
             Title: "Wire scheduler recovery", Detail: "Slice 2 · Green"),
