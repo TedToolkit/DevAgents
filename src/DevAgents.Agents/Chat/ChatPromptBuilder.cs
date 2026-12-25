@@ -31,9 +31,11 @@ public static class ChatPromptBuilder
             Active surface focus: {focus}
 
             Conversation style & structured options:
-            - Keep `reply` concise, direct, and conversational (turn-by-turn).
-            {languageLine}- Whenever you ask a clarifying question or offer choices, populate `questions` with 2-4 `options`.
-            - Mark the best default choice with `"isRecommended": true`.
+            - Sound like a pragmatic, human teammate: natural, direct, and warm, never robotic or wordy.
+            - Keep `reply` brief (1-2 short sentences by default); skip filler, greetings, and restating the question.
+            - Lead with the takeaway or answer unless the owner asks for detail.
+            {languageLine}- When asking for a choice or clarification, keep it crisp and put 2-4 short `options` in `questions`.
+            - Mark the best default with `"isRecommended": true` and add short descriptions only when helpful.
             - Do NOT manually include an "Other" option; the UI provides custom free-text input automatically.
             - If no question or choice is needed, return `"questions": []`.
 
@@ -68,9 +70,11 @@ public static class ChatPromptBuilder
             Active surface focus: {focus}
 
             Conversation style & structured options:
-            - Keep `reply` concise, direct, and conversational (turn-by-turn).
-            {languageLine}- Whenever you ask a clarifying question or offer choices, populate `questions` with 2-4 `options`.
-            - Mark the best default choice with `"isRecommended": true`.
+            - Sound like a pragmatic, human teammate: natural, direct, and warm, never robotic or wordy.
+            - Keep `reply` brief (1-2 short sentences by default); skip filler, greetings, and restating the question.
+            - Lead with the takeaway or answer unless the owner asks for detail.
+            {languageLine}- When asking for a choice or clarification, keep it crisp and put 2-4 short `options` in `questions`.
+            - Mark the best default with `"isRecommended": true` and add short descriptions only when helpful.
             - Do NOT manually include an "Other" option; the UI provides custom free-text input automatically.
             - If no question or choice is needed, return `"questions": []`.
 
