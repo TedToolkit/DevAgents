@@ -426,7 +426,7 @@
                         ToolTip.Tip="{Binding ActivityStatusTooltip}"
                         AutomationProperties.Name="{DynamicResource Loc.StatusBar.AgentActivity}"
                         VerticalAlignment="Center">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="4" VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="4" VerticalAlignment="Center">
                             <Grid Grid.Column="0" VerticalAlignment="Center">
                                 <icons:MaterialIcon Kind="BullhornOutline" Width="14" Height="14"
                                                     VerticalAlignment="Center"
@@ -484,6 +484,13 @@
                                        TextTrimming="CharacterEllipsis"
                                        MaxLines="1"
                                        VerticalAlignment="Center" />
+                            <TextBlock x:Name="AgentActivityTickerTime" Grid.Column="4"
+                                       Text="{Binding CurrentActivityTicker.TimestampLabel, FallbackValue=''}"
+                                       FontSize="10.5"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="4,0,0,0"
+                                       VerticalAlignment="Center"
+                                       IsVisible="{Binding HasActivityTicker}" />
                         </Grid>
                         <Button.Flyout>
                             <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" IsCompact="True"
@@ -523,12 +530,6 @@
                                         </Button>
                                     </Grid>
                                     <Separator />
-                                    <Border Classes="noticeBanner" Padding="8,5" CornerRadius="6"
-                                            IsVisible="{Binding HasActivityNavigationDiagnostic}">
-                                        <TextBlock Text="{Binding ActivityNavigationDiagnostic}"
-                                                   FontSize="12" TextWrapping="Wrap"
-                                                   Foreground="{DynamicResource TextWarningBrush}" />
-                                    </Border>
                                     <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                                   IsVisible="{Binding HasFilteredActivityMessages}">
                                         <ItemsControl x:Name="AgentActivityList" ItemsSource="{Binding VisibleActivityMessages}">

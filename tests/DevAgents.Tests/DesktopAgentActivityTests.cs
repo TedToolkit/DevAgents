@@ -94,8 +94,10 @@ internal sealed class DesktopAgentActivityTests
                 {
                     var activityButton = window.FindControl<Button>("AgentActivityButton")!;
                     var tickerText = window.FindControl<TextBlock>("AgentActivityTickerText")!;
+                    var tickerTime = window.FindControl<TextBlock>("AgentActivityTickerTime")!;
 
                     await Assert.That(activityButton.IsVisible).IsTrue();
+                    await Assert.That(tickerTime.IsVisible).IsTrue();
                     await Assert.That(window.FindControl<Border>("AgentActivityActionBadge")).IsNull();
                     await Assert.That(tickerText.Text).IsEqualTo("Implement slice 1");
                     await Assert.That(model.ActivityStatusTooltip).Contains("Geometry");
@@ -141,11 +143,10 @@ internal sealed class DesktopAgentActivityTests
                     model.CloseActivityPopup();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
 
-                    // Unavailable target degrades gracefully with diagnostic instead of throwing.
+                    // Unavailable target degrades gracefully without throwing.
                     await model.ActivateActivityMessageCommand.ExecuteAsync(model.FilteredActivityMessages[0]).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(model.HasActivityNavigationDiagnostic).IsTrue();
-                    await Assert.That(model.FilteredActivityMessages[0].IsUnread).IsFalse();
+                    await Assert.That(model.FilteredActivityMessages[0].Message.IsRead).IsTrue();
 
                     // Language switch re-localizes full-sentence tooltips.
                     await appearance.SetPreferenceAsync(
@@ -171,6 +172,26 @@ internal sealed class DesktopAgentActivityTests
                 Directory.Delete(root, true);
             }
         }
+    }
+
+    [Test]
+    public async Task FormatTimestampUsesTieredRelativeAndAbsoluteLabelsAsync()
+    {
+        var now = new DateTimeOffset(2026, 12, 25, 14, 30, 0, TimeSpan.Zero);
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(now.AddSeconds(-2), now))
+            .IsEqualTo("just now");
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(now.AddSeconds(-18), now))
+            .IsEqualTo("18s ago");
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(now.AddMinutes(-14), now))
+            .IsEqualTo("14m ago");
+
+        var sameDay = now.AddHours(-3);
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(sameDay, now))
+            .IsEqualTo(sameDay.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.CurrentCulture));
+
+        var previousDay = now.AddDays(-1);
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(previousDay, now))
+            .IsEqualTo(previousDay.ToLocalTime().ToString("MM/dd", System.Globalization.CultureInfo.CurrentCulture));
     }
 
     private sealed class StubPassenger : IEngineeringToolLocator

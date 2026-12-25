@@ -26,8 +26,6 @@ internal sealed record AgentActivityItem(
     string FullTimestampLabel,
     string TickerText,
     string TooltipText,
-    string AttentionBadgeLabel,
-    MaterialIconKind StatusIcon,
     MaterialIconKind ProjectIcon,
     MaterialIconKind RoleIcon,
     MaterialIconKind ActionIcon,
@@ -82,72 +80,11 @@ internal sealed record AgentActivityItem(
         }
     }
 
-    public string DisplayText
-    {
-        get
-        {
-            if (HasPrimaryText)
-            {
-                return PrimaryText;
-            }
-
-            return HasActionLabel ? ActionLabel : Summary;
-        }
-    }
-
-    public bool IsActionRequired
-    {
-        get
-        {
-            return Message.Attention == AgentActivityAttention.ActionRequired;
-        }
-    }
-
-    public bool IsResolved
-    {
-        get
-        {
-            return Message.Attention == AgentActivityAttention.Resolved;
-        }
-    }
-
     public bool IsSuperseded
     {
         get
         {
             return Message.Attention == AgentActivityAttention.Superseded;
-        }
-    }
-
-    public bool IsInformational
-    {
-        get
-        {
-            return Message.Attention == AgentActivityAttention.Informational;
-        }
-    }
-
-    public bool IsUnread
-    {
-        get
-        {
-            return !Message.IsRead;
-        }
-    }
-
-    public bool IsSample
-    {
-        get
-        {
-            return Message.IsSample;
-        }
-    }
-
-    public bool HasAttentionBadge
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(AttentionBadgeLabel);
         }
     }
 

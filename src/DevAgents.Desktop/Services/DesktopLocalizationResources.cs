@@ -507,19 +507,9 @@ internal static class DesktopLocalizationResources
             ["Loc.Shortcuts.RecordingHint"] = Localization.Shortcuts.RecordingHint,
             ["Loc.StatusBar.AgentActivity"] = Localization.StatusBar.AgentActivity,
             ["Loc.Activity.Title"] = Localization.Activity.Title,
-            ["Loc.Activity.EmptyTicker"] = Localization.Activity.EmptyTicker,
             ["Loc.Activity.EmptyFiltered"] = Localization.Activity.EmptyFiltered,
-            ["Loc.Activity.FilterAll"] = Localization.Activity.FilterAll,
-            ["Loc.Activity.FilterActionRequired"] = Localization.Activity.FilterActionRequired,
-            ["Loc.Activity.FilterUpdates"] = Localization.Activity.FilterUpdates,
-            ["Loc.Activity.ScopeAll"] = Localization.Activity.ScopeAll,
-            ["Loc.Activity.ScopeCurrent"] = Localization.Activity.ScopeCurrent,
-            ["Loc.Activity.RoleAll"] = Localization.Activity.RoleAll,
             ["Loc.Activity.SearchPlaceholder"] = Localization.Activity.SearchPlaceholder,
-            ["Loc.Activity.MarkAllRead"] = Localization.Activity.MarkAllRead,
             ["Loc.Activity.ClearUpdates"] = Localization.Activity.ClearUpdates,
-            ["Loc.Activity.ToggleFilters"] = Localization.Activity.ToggleFilters,
-            ["Loc.Activity.SampleTag"] = Localization.Activity.SampleTag,
         };
     }
 }

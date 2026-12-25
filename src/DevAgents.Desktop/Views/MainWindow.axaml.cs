@@ -501,7 +501,6 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        viewModel.ActivityNavigationDiagnostic = "";
         viewModel.OpenActivityPopup();
     }
 
@@ -524,11 +523,6 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         await viewModel.ActivateActivityMessageCommand.ExecuteAsync(item).ConfigureAwait(true);
-        if (viewModel.HasActivityNavigationDiagnostic)
-        {
-            return;
-        }
-
         AgentActivityButton.Flyout?.Hide();
     }
 
