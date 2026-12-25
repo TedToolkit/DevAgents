@@ -5,6 +5,7 @@
   <ItemGroup>
     <AvaloniaResource Include="..\..\assets\icon.ico" Link="Assets\icon.ico" />
     <AvaloniaResource Include="..\..\assets\icon.png" Link="Assets\icon.png" />
+    <AvaloniaResource Include="Assets\tray-exit-danger.png" />
     <AdditionalFiles Include="Localizations\Localization*.json" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />

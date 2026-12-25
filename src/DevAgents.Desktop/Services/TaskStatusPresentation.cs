@@ -28,7 +28,7 @@ internal static class TaskStatusPresentation
             PreparedTaskStatus.Cancelled => TaskDisplayStatus.Cancelled,
             PreparedTaskStatus.Done => TaskDisplayStatus.Done,
             _ when overview.Task.IsDone => TaskDisplayStatus.Done,
-            PreparedTaskStatus.Blocked => TaskDisplayStatus.Blocked,
+            PreparedTaskStatus.Blocked when overview.Task.Current.Prerequisites.Count > 0 => TaskDisplayStatus.Blocked,
             PreparedTaskStatus.NeedsConfirmation => TaskDisplayStatus.NeedsConfirmation,
             PreparedTaskStatus.Paused => TaskDisplayStatus.Paused,
             PreparedTaskStatus.Backlog => TaskDisplayStatus.Backlog,

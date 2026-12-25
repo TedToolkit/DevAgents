@@ -125,6 +125,15 @@ internal sealed class PreparationControlsTests
                 await Assert.That(model.ProjectTasks).IsEmpty();
                 var prepareCommand = (IAsyncRelayCommand)prepareButton.Command!;
                 await prepareCommand.ExecuteAsync(null).ConfigureAwait(true);
+                for (var attempt = 0;
+                    attempt < 200
+                    && (model.ProjectTasks.Count == 0 || string.IsNullOrEmpty(model.PreparationDetail));
+                    attempt++)
+                {
+                    await Task.Delay(25).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
                 await Assert.That(model.ProjectTasks.Count).IsEqualTo(1);
                 await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.VerifiedByHarness, StringComparison.Ordinal))
                     .IsTrue();
@@ -152,11 +161,18 @@ internal sealed class PreparationControlsTests
                 browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
+                var archiveChip = browser.FindControl<Button>("ArchiveFilterChip")!;
+                await Assert.That(archiveChip.IsEffectivelyVisible).IsTrue();
+                model.ClearArchiveFilterCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
                 var searchBox = browser.FindControl<TextBox>("TaskSearchBox")!;
                 var statusFilter = browser.FindControl<Button>("TaskStatusFilterButton")!;
                 var inputLeft = searchBox.TranslatePoint(new Avalonia.Point(searchBox.Padding.Left, 0), browser);
                 var filterLeft = statusFilter.TranslatePoint(new Avalonia.Point(statusFilter.Padding.Left, 0), browser);
                 await Assert.That(inputLeft?.X).IsEqualTo(filterLeft?.X);
+                model.ShowActiveTaskStatusesCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
                 var taskList = browser.FindControl<ItemsControl>("TaskList")!;
                 model.TaskSearch = "not-a-matching-task";
                 Dispatcher.UIThread.RunJobs();
@@ -184,8 +200,8 @@ internal sealed class PreparationControlsTests
                 await Assert.That(model.IsEditingTaskDefinition).IsTrue();
                 model.DefinitionEditor!.AddScopeCommand.Execute(null);
                 model.DefinitionEditor.Scope[^1].Text = "Cover the explicit owner requirement.";
-                var save = detailPage.FindControl<Button>("SaveTaskDefinitionButton")!;
-                await ((IAsyncRelayCommand)save.Command!).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(detailPage.FindControl<Button>("SaveTaskDefinitionButton")).IsNull();
+                await model.SaveTaskDefinitionCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.IsEditingTaskDefinition).IsFalse();
                 await Assert.That(model.SelectedTask!.Task.Current.Title).IsEqualTo("Owner-confirmed task title");
                 await Assert.That(model.SelectedTask.Task.Current.Revision).IsEqualTo(2);
@@ -209,13 +225,15 @@ internal sealed class PreparationControlsTests
                 detailTabs.SelectedIndex = 1;
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var points = inputs.Where(box => box.DataContext is TaskBulletEditor).ToArray();
+                var points = detailPage.GetVisualDescendants().OfType<MarkdownEditableField>()
+                    .Where(field => field.IsEffectivelyVisible && field.DataContext is TaskBulletEditor).ToArray();
                 await Assert.That(points.Length).IsEqualTo(model.DefinitionEditor!.Scope.Count + model.DefinitionEditor.Constraints.Count);
                 await Assert.That(points.All(point => !point.IsReadOnly)).IsTrue();
                 detailTabs.SelectedIndex = 2;
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var criterionText = detailPage.GetVisualDescendants().OfType<TextBox>().Where(item => item.IsEffectivelyVisible)
+                var criterionText = detailPage.GetVisualDescendants().OfType<MarkdownEditableField>()
+                    .Where(item => item.IsEffectivelyVisible)
                     .Select(item => item.Text).ToArray();
                 await Assert.That(string.Join(" | ", criterionText)).Contains("Observable result");
                 await Assert.That(criterionText.Contains("Existing behavior stays intact")).IsTrue();
@@ -345,19 +363,26 @@ internal sealed class PreparationControlsTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var badge = browser.FindControl<ItemsControl>("IssueList")!.GetVisualDescendants().OfType<Button>()
-                    .Single(button => button.Name == "IssuePreparationBadge");
-                await Assert.That(badge.IsEffectivelyVisible).IsTrue();
-                badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    .SingleOrDefault(button => button.Name == "IssuePreparationBadge");
+                await Assert.That(badge).IsNull();
+                model.SelectedPreparation = model.PreparationRequests.Single();
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.PreparationDetail.Contains("What outcome is required?", StringComparison.Ordinal)).IsTrue();
                 await Assert.That(model.CanRetryPreparation).IsTrue();
                 await model.RetryPreparationCommand.ExecuteAsync(null).ConfigureAwait(true);
+                for (var attempt = 0;
+                    attempt < 200
+                    && (model.ProjectTasks.Count == 0 || string.IsNullOrEmpty(model.PreparationDetail));
+                    attempt++)
+                {
+                    await Task.Delay(25).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
                 var task = model.ProjectTasks.Single().Task;
                 await Assert.That(task.Current.Sources.Single().Source.Revision).IsEqualTo(current.Revision);
                 await Assert.That(task.QueueOrder).IsNull();
                 await Assert.That(model.PreparationRequests.Count).IsEqualTo(2);
-                Dispatcher.UIThread.RunJobs();
-                await Assert.That(badge.IsEffectivelyVisible).IsFalse();
             }
             finally
             {

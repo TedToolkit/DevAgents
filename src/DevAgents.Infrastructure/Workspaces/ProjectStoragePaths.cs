@@ -183,11 +183,34 @@ internal static class ProjectStoragePaths
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporary, path, overwrite);
+            await MoveFileAtomicAsync(temporary, path, overwrite, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            File.Delete(temporary);
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
+    }
+
+    private static async Task MoveFileAtomicAsync(string temporary, string path, bool overwrite,
+        CancellationToken cancellationToken)
+    {
+        const int maxAttempts = 5;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temporary, path, overwrite);
+                return;
+            }
+            catch (Exception ex) when (overwrite
+                && attempt < maxAttempts
+                && ex is IOException or UnauthorizedAccessException)
+            {
+                await Task.Delay(20 * attempt, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 

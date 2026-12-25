@@ -199,6 +199,7 @@ internal sealed class DesktopTrayAndLifecycleTests
                 await Task.Delay(50).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(tray.ExitHeader).IsEqualTo("退出 DevAgents");
+                await Assert.That(tray.ExitIcon).IsNotNull();
 
                 hideToTray = false;
                 var closed = false;

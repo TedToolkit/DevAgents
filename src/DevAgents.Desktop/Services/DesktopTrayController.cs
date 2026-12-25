@@ -10,6 +10,7 @@ using System.Globalization;
 
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 
@@ -83,7 +84,8 @@ internal sealed class DesktopTrayController : IDisposable
         _updateItem = new();
         _updateItem.Click += OnUpdateClicked;
 
-        _exitItem = new();
+        ExitIcon = LoadExitDangerIcon();
+        _exitItem = new() { Icon = ExitIcon, };
         _exitItem.Click += OnExitClicked;
 
         var menu = new NativeMenu();
@@ -197,6 +199,8 @@ internal sealed class DesktopTrayController : IDisposable
         }
     }
 
+    internal Bitmap? ExitIcon { get; }
+
     internal void SimulateLeftClick()
     {
         OnTrayIconClicked(this, EventArgs.Empty);
@@ -293,6 +297,7 @@ internal sealed class DesktopTrayController : IDisposable
         _settingsItem.Click -= OnSettingsClicked;
         _updateItem.Click -= OnUpdateClicked;
         _exitItem.Click -= OnExitClicked;
+        ExitIcon?.Dispose();
 
         if (_trayIcon is null)
         {
@@ -349,6 +354,25 @@ internal sealed class DesktopTrayController : IDisposable
 
         using var stream = AssetLoader.Open(uri);
         return new(stream);
+    }
+
+    private static Bitmap? LoadExitDangerIcon()
+    {
+        try
+        {
+            var uri = new Uri("avares://DevAgents.Desktop/Assets/tray-exit-danger.png");
+            if (!AssetLoader.Exists(uri))
+            {
+                return null;
+            }
+
+            using var stream = AssetLoader.Open(uri);
+            return new(stream);
+        }
+        catch (Exception exception) when (IsTrayIntegrationFailure(exception))
+        {
+            return null;
+        }
     }
 
     private static bool IsTrayIntegrationFailure(Exception exception)

@@ -145,17 +145,25 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var generation = ++_aggregateTaskFilterGeneration;
         var tasks = AggregateTasks;
-        var projectGroups = tasks
-            .GroupBy(item => item.Selection.ProjectStateId)
-            .ToDictionary(group => group.Key, group => group.Select(item => item.Task).ToArray());
-        if (TaskStatusFilter is not null || TaskArchiveFilter != TaskArchiveFilter.All)
+        var query = TaskSearch;
+        var needsStatusFilter = TaskStatusFilter is not null
+            || TaskArchiveFilter == TaskArchiveFilter.Archived
+            || (TaskArchiveFilter == TaskArchiveFilter.Active && tasks.Any(item => item.Task.IsArchived));
+        Dictionary<Guid, PreparedTask[]>? projectGroups = null;
+        if (needsStatusFilter || !string.IsNullOrWhiteSpace(query))
+        {
+            projectGroups = tasks
+                .GroupBy(item => item.Selection.ProjectStateId)
+                .ToDictionary(group => group.Key, group => group.Select(item => item.Task).ToArray());
+        }
+
+        if (needsStatusFilter)
         {
             tasks = tasks.Where(item => MatchesTaskStatusFilter(
-                TaskStatusPresentation.Resolve(item.Task, projectGroups.GetValueOrDefault(item.Selection.ProjectStateId))))
+                TaskStatusPresentation.Resolve(item.Task, projectGroups!.GetValueOrDefault(item.Selection.ProjectStateId))))
                 .ToArray();
         }
 
-        var query = TaskSearch;
         if (TaskBranchFilter is { } branch)
         {
             tasks = tasks.Where(item => item.Task.Current.TargetBranch == branch).ToArray();
@@ -169,7 +177,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         _aggregateTaskFilterWork = FilterAggregateRowsAsync(_aggregateTaskFilterWork, tasks, query,
             item => MatchesTask(item.Task, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(
-                    item.Task, projectGroups.GetValueOrDefault(item.Selection.ProjectStateId)))
+                    item.Task, projectGroups?.GetValueOrDefault(item.Selection.ProjectStateId)))
                     .Contains(query, StringComparison.OrdinalIgnoreCase),
             () => generation == _aggregateTaskFilterGeneration, rows => VisibleAggregateTasks = rows);
     }

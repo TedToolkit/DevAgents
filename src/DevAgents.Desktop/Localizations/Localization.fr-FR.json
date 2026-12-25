@@ -692,7 +692,7 @@
     "RecentPreparationsTitle": "Recent Prepare results",
     "ClearRecentPreparations": "Clear",
     "OpenLogsFolder": "Open logs",
-    "ConfirmAndSaveReadOnlyHint": "Mettez en pause ou ouvrez une tâche modificabile pour confirmer et enregistrer.",
+    "ConfirmAndSaveReadOnlyHint": "Mettez en pause ou ouvrez une tâche modifiable pour confirmer et enregistrer.",
     "PrepareBusyAction": "Une autre opération sur les tâches est en cours.",
     "PrepareBusySwitching": "Attendez la fin du chargement de l'espace de travail.",
     "PrepareConnectProject": "Connectez et synchronisez ce projet avant de préparer des Issues.",

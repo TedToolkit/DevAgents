@@ -101,9 +101,8 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
                 await settings.RecordUsageLimitAsync(request.Preference.Runtime, request.AccountKey).ConfigureAwait(false);
             }
 
-            var diagnostic = string.IsNullOrWhiteSpace(result.Diagnostic) ? "none" : result.Diagnostic;
             LogAnalysisFinished((result.Status is AgentRunStatus.Completed or AgentRunStatus.Canceled) && !result.IsPartial
-                ? LogLevel.Information : LogLevel.Warning, result.Runtime, result.Status, result.IsPartial, diagnostic);
+                ? LogLevel.Information : LogLevel.Warning, result.Runtime, result.Status, result.IsPartial);
             return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -125,9 +124,9 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
     private partial void LogAnalysisStarted(RuntimeKind runtime);
 
     [LoggerMessage(
-        Message = "Read-only analysis ({Runtime}) finished with status {Status}; partial: {IsPartial}; diagnostic: {Diagnostic}.")]
+        Message = "Read-only analysis ({Runtime}) finished with status {Status}; partial: {IsPartial}.")]
     private partial void LogAnalysisFinished(
-        LogLevel level, RuntimeKind runtime, AgentRunStatus status, bool isPartial, string diagnostic);
+        LogLevel level, RuntimeKind runtime, AgentRunStatus status, bool isPartial);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Read-only analysis canceled.")]
     private partial void LogAnalysisCanceled();

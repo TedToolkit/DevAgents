@@ -23,7 +23,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private int _autoSaveScheduleVersion;
 
-    private bool _autoSavingInFlight;
+    private Task? _autoSaveTask;
 
     private bool _openingDirectTask;
 
@@ -268,20 +268,44 @@ internal sealed partial class WorkspaceBrowserViewModel
             _autoSaveScheduleVersion++;
         }
 
-        if (_autoSavingInFlight || _taskService is null || _switching || TaskBusy || !IsTaskScopeOperational()
+        if (_autoSaveTask is { IsCompleted: false, } inFlight)
+        {
+            await inFlight.ConfigureAwait(true);
+        }
+
+        if (_taskService is null || _switching || TaskBusy || !IsTaskScopeOperational()
             || DefinitionEditor is not { IsDirty: true, } editor
             || SelectedTask is not { } selected || SelectionKey(selected) != editor.Key)
         {
             return;
         }
 
+        var task = FlushTaskDefinitionAutoSaveCoreAsync(editor, selected, cancellationToken);
+        _autoSaveTask = task;
+        try
+        {
+            await task.ConfigureAwait(true);
+        }
+        finally
+        {
+            if (ReferenceEquals(_autoSaveTask, task))
+            {
+                _autoSaveTask = null;
+            }
+        }
+    }
+
+    private async Task FlushTaskDefinitionAutoSaveCoreAsync(
+        TaskDefinitionEditor editor,
+        TaskOverview selected,
+        CancellationToken cancellationToken)
+    {
         if (ViewedTaskDefinition?.Revision != editor.ExpectedRevision || selected.Task.Current.Revision != editor.ExpectedRevision)
         {
             DefinitionEditMessage = Localization.Tasks.DefinitionEditStale;
             return;
         }
 
-        _autoSavingInFlight = true;
         IsAutoSavingTask = true;
         DefinitionEditMessage = "";
         try
@@ -292,7 +316,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 var savedVersion = editor.EditVersion;
                 var edit = editor.CreateEdit(clearConfirmationItems: false);
-                await _taskService.EditDefinitionAsync(
+                await _taskService!.EditDefinitionAsync(
                     editor.Key.Root,
                     editor.Key.ProjectStateId,
                     editor.Key.Project,
@@ -344,7 +368,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         finally
         {
-            _autoSavingInFlight = false;
             IsAutoSavingTask = false;
             OnPropertyChanged(nameof(IsEditingTaskDefinition));
             RefreshTaskControlAvailability();

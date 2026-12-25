@@ -1375,8 +1375,18 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             await LoadTaskDataAsync().ConfigureAwait(true);
+            while (IsCurrentProjectPage(page, authority, root, registration) && page!.Tasks.IsReading)
+            {
+                await LoadTaskDataAsync(reuse: true).ConfigureAwait(true);
+            }
+
             if (IsCurrentProjectPage(page, authority, root, registration))
             {
+                if (page!.Tasks.Value is { } currentData)
+                {
+                    ApplyTaskData(currentData);
+                }
+
                 var latest = PreparationRequests.FirstOrDefault(item => item.Request.Sources.ToHashSet().SetEquals(selection));
                 if (latest is not null)
                 {

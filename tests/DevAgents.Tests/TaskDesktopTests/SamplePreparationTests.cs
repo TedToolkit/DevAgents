@@ -139,21 +139,21 @@ internal sealed class SamplePreparationTests
                 await Assert.That(model.TaskDetailTab).IsEqualTo(0);
                 var detailView = browser.FindControl<TaskDetailView>("TaskDetailPage")!;
                 await Assert.That(detailView.FindControl<SettingRow>("TaskTargetBranchRow")).IsNull();
-                await Assert.That(detailView.FindControl<Button>("TaskTargetBranchLink")).IsNotNull();
+                await Assert.That(detailView.FindControl<Button>("TaskTargetBranchLink")).IsNull();
                 var detailStatusButton = detailView.FindControl<Button>("TaskDetailStatusButton")!;
                 await Assert.That(detailStatusButton.Content is Material.Icons.Avalonia.MaterialIcon).IsTrue();
                 await Assert.That(ToolTip.GetTip(detailStatusButton)?.ToString())
                     .IsEqualTo(TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(model.SelectedTask!)));
                 var tab = browser.GetVisualDescendants().OfType<TabControl>().Single(item => item.Name == "TaskDetailTabs");
-                await Assert.That(((TabItem)tab.Items[0]!).Header).IsEqualTo(Localization.Tasks.Overview);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[0]!)).IsEqualTo(Localization.Tasks.Overview);
                 await Assert.That(model.TaskDetailSources.Single().Snapshot!.Issue.Title).IsEqualTo("Work");
                 await Assert.That(model.TaskDetailAcceptance.All(item => item.Sources.Count > 0)).IsTrue();
                 await Assert.That(model.HasDefinitionHistory).IsFalse();
-                await Assert.That(((TabItem)tab.Items[1]!).Header).IsEqualTo(Localization.Tasks.Implementation);
-                await Assert.That(((TabItem)tab.Items[2]!).Header).IsEqualTo(Localization.Tasks.AcceptanceCriteria);
-                await Assert.That(((TabItem)tab.Items[3]!).Header).IsEqualTo(Localization.Tasks.RelatedWork);
-                await Assert.That(((TabItem)tab.Items[4]!).Header).IsEqualTo(Localization.Tasks.Workflow);
-                await Assert.That(((TabItem)tab.Items[5]!).Header).IsEqualTo(Localization.Tasks.Delivery);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[1]!)).IsEqualTo(Localization.Tasks.Implementation);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[2]!)).IsEqualTo(Localization.Tasks.AcceptanceCriteria);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[3]!)).IsEqualTo(Localization.Tasks.RelatedWork);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[4]!)).IsEqualTo(Localization.Tasks.Workflow);
+                await Assert.That(TabHeaderText((TabItem)tab.Items[5]!)).IsEqualTo(Localization.Tasks.Delivery);
                 await Assert.That(model.TaskSummaryTotal).IsEqualTo(model.ProjectTasks.Count);
                 await Assert.That(model.SelectedTask?.Blocker).IsNull();
                 await Assert.That(model.ProjectTasks.All(item => item.Task.Current.Kind == "Development")).IsTrue();
@@ -322,5 +322,15 @@ internal sealed class SamplePreparationTests
                 window.Close();
             }
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static string? TabHeaderText(TabItem item)
+    {
+        return item.Header switch
+        {
+            string text => text,
+            Panel panel => panel.Children.OfType<TextBlock>().FirstOrDefault()?.Text,
+            _ => null,
+        };
     }
 }

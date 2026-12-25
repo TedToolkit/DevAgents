@@ -223,6 +223,14 @@ internal sealed class ProjectPageViewModel
 
         public long SuccessfulVersion { get; private set; }
 
+        public bool IsReading
+        {
+            get
+            {
+                return _flight is { IsCompleted: false, };
+            }
+        }
+
         public void Invalidate()
         {
             _version++;

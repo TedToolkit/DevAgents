@@ -453,7 +453,8 @@
         </Grid>
         <Border Grid.Row="1" Background="{DynamicResource SurfaceFooterBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                 BorderThickness="0,1,0,0" Padding="12,2">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="14">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Button x:Name="TaskStatusSummaryButton" Classes="breadcrumb usageIndicator" IsVisible="{Binding Browser.IsOpen}"
                         AutomationProperties.Name="{DynamicResource Loc.Nav.Tasks}" ToolTip.Tip="{DynamicResource Loc.Nav.Tasks}" VerticalAlignment="Center">
                     <Grid Height="24">
@@ -574,7 +575,7 @@
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
-                <Button x:Name="StatusBarPreparingButton" Grid.Column="1" HorizontalAlignment="Left"
+                <Button x:Name="StatusBarPreparingButton" HorizontalAlignment="Left"
                         Classes="breadcrumb usageIndicator"
                         IsVisible="{Binding ShowPreparingStatusIndicator}" VerticalAlignment="Center">
                     <Grid Height="24">
@@ -610,7 +611,8 @@
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
-                <Button x:Name="AgentActivityButton" Grid.Column="2" HorizontalAlignment="Left"
+                </StackPanel>
+                <Button x:Name="AgentActivityButton" Grid.Column="1" HorizontalAlignment="Left"
                         Classes="breadcrumb activityIndicator"
                         PointerEntered="ActivityButtonPointerEntered"
                         PointerExited="ActivityButtonPointerExited"
@@ -831,7 +833,7 @@
                             </controls:WorkspaceFlyout>
                         </Button.Flyout>
                 </Button>
-                <Button x:Name="UpdateStatusButton" Grid.Column="3" HorizontalAlignment="Right"
+                <Button x:Name="UpdateStatusButton" Grid.Column="2" HorizontalAlignment="Right"
                         Classes="breadcrumb updateIndicator"
                         Classes.warning="{Binding IsUpdateIndicatorWarning}"
                         IsVisible="{Binding ShowUpdateIndicator}"
@@ -849,7 +851,7 @@
                                    FontSize="12" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="RuntimeUsageButton" Grid.Column="4" Classes="breadcrumb usageIndicator"
+                <Button x:Name="RuntimeUsageButton" Grid.Column="3" Classes="breadcrumb usageIndicator"
                         IsVisible="{Binding HasConnectedRuntimeIndicators}"
                         AutomationProperties.Name="{DynamicResource Loc.StatusBar.SubscriptionUsage}"
                         VerticalAlignment="Center">

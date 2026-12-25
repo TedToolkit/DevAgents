@@ -905,6 +905,9 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                     Tasks = claim.Data.Tasks.Select(item => item.Id == id ? AddControlEvent(task, action) : item).ToArray(),
                 };
             await claim.CommitAsync(nextData, cancellationToken).ConfigureAwait(false);
+            var updated = nextData.Tasks.Single(item => item.Id == id);
+            await PublishTaskControlActivityAsync(projectStateId, project, updated, action, cancellationToken)
+                .ConfigureAwait(false);
             return;
         }
 

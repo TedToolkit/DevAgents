@@ -177,7 +177,8 @@ internal sealed class ApplyRevisionAsyncTests
         var updated = await reopened.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         var task = updated.Tasks.Single();
-        await Assert.That(task.Current.Revision).IsEqualTo(3);
+        await Assert.That(task.Current.Revision).IsEqualTo(2);
+        await Assert.That(task.Revisions.Count).IsEqualTo(2);
         await Assert.That(task.Current.AcceptanceCriteria.Count).IsEqualTo(1);
         await Assert.That(task.Current.AcceptanceCriteria.Single().Id).IsEqualTo("AC-owner-1");
         await Assert.That(task.Current.Sources.Single().Source).IsEqualTo(current.Sources.Single().Source);
