@@ -17,8 +17,12 @@
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
-    <Border Classes="composer">
-        <StackPanel Spacing="5">
+    <controls:SearchFilterComposer ClearButtonName="ClearIssueSearchButton"
+                                   HasClearableQuery="{Binding HasIssueSearch}"
+                                   ClearRequested="ClearQuery"
+                                   ClearToolTip="{DynamicResource Loc.Issues.ClearSearch}"
+                                   ClearAutomationName="{DynamicResource Loc.Issues.ClearSearch}">
+        <controls:SearchFilterComposer.QueryContent>
             <controls:QueryFlowPanel Chips="{Binding IssueQueryChips}" MinHeight="38">
                 <controls:QueryFlowPanel.ChipTemplate>
                     <DataTemplate x:DataType="services:IssueQueryChip">
@@ -40,6 +44,8 @@
                      PlaceholderText="{DynamicResource Loc.Issues.SearchQueryPlaceholder}"
                      TextChanged="QueryTextChanged" GotFocus="QueryFocused" LostFocus="QueryLostFocus" />
             </controls:QueryFlowPanel>
+        </controls:SearchFilterComposer.QueryContent>
+        <controls:SearchFilterComposer.SuggestionsContent>
             <ListBox x:Name="QuerySuggestions" Classes="issueFilterOptions" IsVisible="False" MaxHeight="165"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" LostFocus="QueryLostFocus">
                 <ListBox.ItemTemplate>
@@ -56,43 +62,38 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                <WrapPanel ItemSpacing="7" LineSpacing="3" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <Button x:Name="IssueProjectsFilter" Classes="breadcrumb" Margin="0" Padding="3,2" Tag="project" Click="OpenFilter" IsVisible="{Binding IsAggregateScope}"
-                            ToolTip.Tip="{DynamicResource Loc.Nav.Projects}" AutomationProperties.Name="{DynamicResource Loc.Nav.Projects}">
-                        <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="SourceRepository" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
-                    </Button>
-                    <Button Classes="breadcrumb" Margin="0" Padding="3,2" Tag="label" Click="OpenFilter" ToolTip.Tip="{DynamicResource Loc.Issues.FilterLabels}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterLabels}">
-                        <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="TagOutline" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
-                    </Button>
-                    <Button Classes="breadcrumb" Tag="assignee" Click="OpenFilter" ToolTip.Tip="{DynamicResource Loc.Issues.FilterAssignees}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterAssignees}">
-                        <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="AccountCheckOutline" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
-                    </Button>
-                    <Button Classes="breadcrumb" Tag="type" Click="OpenFilter" ToolTip.Tip="{DynamicResource Loc.Issues.FilterTypes}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterTypes}">
-                        <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="ShapeOutline" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
-                    </Button>
-                    <Button x:Name="IssueFieldsFilter" Classes="breadcrumb" Tag="field" Click="OpenFilter" IsVisible="{Binding HasIssueFields}"
-                            ToolTip.Tip="{DynamicResource Loc.Issues.FilterFields}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterFields}">
-                        <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="FormTextbox" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
-                    </Button>
-                    <Button x:Name="IssueMoreFilters" Classes="breadcrumb"
-                            ToolTip.Tip="{DynamicResource Loc.Issues.FilterMore}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterMore}">
-                        <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="FilterPlusOutline" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                <MenuItem Classes="issueFilterMenuItem" Header="{DynamicResource Loc.Issues.FilterAuthors}" Tag="author" Click="OpenMoreFilter" />
-                                <MenuItem Classes="issueFilterMenuItem" Header="{DynamicResource Loc.Issues.FilterMilestones}" Tag="milestone" Click="OpenMoreFilter" />
-                                <MenuItem Classes="issueFilterMenuItem" Header="{DynamicResource Loc.Issues.FilterTime}" Tag="time" Click="OpenMoreFilter" />
-                            </MenuFlyout>
-                        </Button.Flyout>
-                    </Button>
-                </WrapPanel>
-                <Button Grid.Column="1" x:Name="ClearIssueSearchButton" Classes="breadcrumb clearAction" Click="ClearQuery"
-                        VerticalAlignment="Center" IsVisible="{Binding Search, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                        ToolTip.Tip="{DynamicResource Loc.Issues.ClearSearch}" AutomationProperties.Name="{DynamicResource Loc.Issues.ClearSearch}">
-                    <icons:MaterialIcon Kind="Close" Width="17" Height="17" />
+        </controls:SearchFilterComposer.SuggestionsContent>
+        <controls:SearchFilterComposer.FilterActions>
+            <WrapPanel ItemSpacing="7" LineSpacing="3" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Button x:Name="IssueProjectsFilter" Classes="breadcrumb" Margin="0" Padding="3,2" Tag="project" Click="OpenFilter" IsVisible="{Binding IsAggregateScope}"
+                        ToolTip.Tip="{DynamicResource Loc.Nav.Projects}" AutomationProperties.Name="{DynamicResource Loc.Nav.Projects}">
+                    <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="SourceRepository" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
                 </Button>
-            </Grid>
-        </StackPanel>
-    </Border>
+                <Button Classes="breadcrumb" Margin="0" Padding="3,2" Tag="label" Click="OpenFilter" ToolTip.Tip="{DynamicResource Loc.Issues.FilterLabels}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterLabels}">
+                    <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="TagOutline" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
+                </Button>
+                <Button Classes="breadcrumb" Tag="assignee" Click="OpenFilter" ToolTip.Tip="{DynamicResource Loc.Issues.FilterAssignees}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterAssignees}">
+                    <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="AccountCheckOutline" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
+                </Button>
+                <Button Classes="breadcrumb" Tag="type" Click="OpenFilter" ToolTip.Tip="{DynamicResource Loc.Issues.FilterTypes}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterTypes}">
+                    <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="ShapeOutline" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
+                </Button>
+                <Button x:Name="IssueFieldsFilter" Classes="breadcrumb" Tag="field" Click="OpenFilter" IsVisible="{Binding HasIssueFields}"
+                        ToolTip.Tip="{DynamicResource Loc.Issues.FilterFields}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterFields}">
+                    <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="FormTextbox" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
+                </Button>
+                <Button x:Name="IssueMoreFilters" Classes="breadcrumb"
+                        ToolTip.Tip="{DynamicResource Loc.Issues.FilterMore}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterMore}">
+                    <StackPanel Orientation="Horizontal" Spacing="3"><icons:MaterialIcon Kind="FilterPlusOutline" Width="17" Height="17" /><icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" /></StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                            <MenuItem Classes="issueFilterMenuItem" Header="{DynamicResource Loc.Issues.FilterAuthors}" Tag="author" Click="OpenMoreFilter" />
+                            <MenuItem Classes="issueFilterMenuItem" Header="{DynamicResource Loc.Issues.FilterMilestones}" Tag="milestone" Click="OpenMoreFilter" />
+                            <MenuItem Classes="issueFilterMenuItem" Header="{DynamicResource Loc.Issues.FilterTime}" Tag="time" Click="OpenMoreFilter" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </WrapPanel>
+        </controls:SearchFilterComposer.FilterActions>
+    </controls:SearchFilterComposer>
 </UserControl>

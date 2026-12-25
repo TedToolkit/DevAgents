@@ -103,12 +103,19 @@ internal sealed class SamplePreparationTests
                 await Assert.That(model.TaskBranchFilter).IsEqualTo("preview-missing");
                 await Assert.That(model.IsTaskDetailOpen).IsFalse();
                 model.ClearTaskSearchCommand.Execute(null);
-                var clearSearch = browser.FindControl<Button>("ClearTaskSearchButton")!;
+                var clearSearch = browser.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "ClearTaskSearchButton");
+                await Assert.That(model.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.All);
                 await Assert.That(clearSearch.IsVisible).IsFalse();
                 model.FilterTaskBranchCommand.Execute("no-match");
                 await Assert.That(model.VisibleProjectTasks).IsEmpty();
                 await Assert.That(clearSearch.IsVisible).IsTrue();
                 model.ClearTaskSearchCommand.Execute(null);
+                await Assert.That(clearSearch.IsVisible).IsFalse();
+                model.ShowActiveTaskStatusesCommand.Execute(null);
+                await Assert.That(clearSearch.IsVisible).IsTrue();
+                model.ClearTaskSearchCommand.Execute(null);
+                await Assert.That(model.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.All);
                 await Assert.That(clearSearch.IsVisible).IsFalse();
                 model.FilterTaskBranchCommand.Execute("preview-missing");
                 await Assert.That(model.VisibleProjectTasks.Count).IsEqualTo(model.ProjectTasks.Count);

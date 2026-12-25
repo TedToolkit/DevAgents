@@ -598,9 +598,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return !string.IsNullOrWhiteSpace(TaskSearch) || TaskStatusFilter is not null
-                || TaskBranchFilter is not null || TaskProjectFilter is not null
-                || TaskArchiveFilter != TaskArchiveFilter.Active;
+            return !string.IsNullOrEmpty(TaskSearch) || TaskStatusFilter is not null
+                || !string.IsNullOrEmpty(TaskBranchFilter) || !string.IsNullOrEmpty(TaskProjectFilter)
+                || TaskArchiveFilter != TaskArchiveFilter.All;
         }
     }
 
@@ -951,7 +951,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             TaskStatusFilter = null;
             TaskBranchFilter = null;
             TaskProjectFilter = null;
-            TaskArchiveFilter = TaskArchiveFilter.Active;
+            TaskArchiveFilter = TaskArchiveFilter.All;
         }
         finally
         {

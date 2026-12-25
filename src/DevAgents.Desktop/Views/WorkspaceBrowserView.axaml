@@ -491,8 +491,12 @@
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.Nav.Tasks}" IsEnabled="{Binding CanBrowseScope}">
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
-                        <Border Classes="composer">
-                            <StackPanel Spacing="5">
+                        <controls:SearchFilterComposer ClearButtonName="ClearTaskSearchButton"
+                                                       HasClearableQuery="{Binding HasTaskSearch}"
+                                                       ClearCommand="{Binding ClearTaskSearchCommand}"
+                                                       ClearToolTip="{DynamicResource Loc.Issues.ClearSearch}"
+                                                       ClearAutomationName="{DynamicResource Loc.Issues.ClearSearch}">
+                            <controls:SearchFilterComposer.QueryContent>
                                 <controls:QueryFlowPanel MinHeight="38">
                                     <Button Classes="queryChip" Margin="0,0,5,0" Command="{Binding FilterTaskStatusCommand}" CommandParameter="{Binding TaskStatusFilter}"
                                             ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
@@ -534,8 +538,9 @@
                                     <TextBox x:Name="TaskSearchBox" Classes="composerInput" Margin="0" Padding="3,6" Text="{Binding TaskSearch}"
                                              PlaceholderText="{DynamicResource Loc.Tasks.SearchPlaceholder}" MinWidth="105" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 </controls:QueryFlowPanel>
-                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5">
-                                    <WrapPanel ItemSpacing="7" LineSpacing="4" VerticalAlignment="Center">
+                            </controls:SearchFilterComposer.QueryContent>
+                            <controls:SearchFilterComposer.FilterActions>
+                                <WrapPanel ItemSpacing="7" LineSpacing="4" VerticalAlignment="Center">
                                     <Button x:Name="TaskStatusFilterButton" Classes="breadcrumb" HorizontalAlignment="Left" Margin="0" Padding="3,2"
                                             ToolTip.Tip="{DynamicResource Loc.Tasks.Status}">
                                         <StackPanel Orientation="Horizontal" Spacing="3">
@@ -602,13 +607,11 @@
                                             <icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" />
                                         </StackPanel>
                                     </Button>
-                                    </WrapPanel>
-                                    <Button x:Name="ClearTaskSearchButton" Classes="breadcrumb clearAction" Grid.Column="1" Command="{Binding ClearTaskSearchCommand}"
-                                            IsVisible="{Binding HasTaskSearch}"
-                                            ToolTip.Tip="{DynamicResource Loc.Issues.ClearSearch}">
-                                        <icons:MaterialIcon Kind="Close" Width="17" Height="17" />
-                                    </Button>
-                                    <Button x:Name="TaskStatusFlowButton" Grid.Column="2" Classes="breadcrumb" Padding="5,3" VerticalAlignment="Center"
+                                </WrapPanel>
+                            </controls:SearchFilterComposer.FilterActions>
+                            <controls:SearchFilterComposer.TrailingActions>
+                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <Button x:Name="TaskStatusFlowButton" Classes="breadcrumb" Padding="5,3" VerticalAlignment="Center"
                                             ToolTip.Tip="{DynamicResource Loc.Tasks.StatusFlow}" AutomationProperties.Name="{DynamicResource Loc.Tasks.StatusFlow}">
                                         <icons:MaterialIcon Kind="StateMachine" Width="16" Height="16" />
                                         <Button.Flyout>
@@ -617,7 +620,7 @@
                                             </controls:WorkspaceFlyout>
                                         </Button.Flyout>
                                     </Button>
-                                    <Button x:Name="NewTaskButton" Grid.Column="3" Classes="breadcrumb" Padding="7,3" VerticalAlignment="Center"
+                                    <Button x:Name="NewTaskButton" Classes="breadcrumb" Padding="7,3" VerticalAlignment="Center"
                                             Command="{Binding CreateManualTaskCommand}"
                                             IsVisible="{Binding ShowNewTaskButton}"
                                             IsEnabled="{Binding CanCreateManualTask}"
@@ -627,21 +630,21 @@
                                             <TextBlock Text="{DynamicResource Loc.Tasks.NewTask}" FontSize="12" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
-                        <Border Grid.Column="4" Classes="viewToggleGroup" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="1">
-                                <Button x:Name="TaskListViewButton" Classes="viewOption" Classes.active="{Binding !ShowTaskCanvas}" Padding="6,2" CornerRadius="5"
-                                        Command="{Binding ShowTaskListCommand}">
-                                    <StackPanel Orientation="Horizontal" Spacing="5"><icons:MaterialIcon Kind="ViewListOutline" Width="15" Height="15" /><TextBlock Text="{DynamicResource Loc.Tasks.List}" FontSize="12" /></StackPanel>
-                                </Button>
-                                <Button x:Name="TaskCanvasViewButton" Classes="viewOption" Classes.active="{Binding ShowTaskCanvas}" Padding="6,2" CornerRadius="5"
-                                        Command="{Binding ShowTaskDependenciesCommand}">
-                                    <StackPanel Orientation="Horizontal" Spacing="5"><icons:MaterialIcon Kind="SourceMerge" Width="15" Height="15" /><TextBlock Text="{DynamicResource Loc.Tasks.Canvas}" FontSize="12" /></StackPanel>
-                                </Button>
-                            </StackPanel>
-                        </Border>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
+                                    <Border Classes="viewToggleGroup" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="1">
+                                            <Button x:Name="TaskListViewButton" Classes="viewOption" Classes.active="{Binding !ShowTaskCanvas}" Padding="6,2" CornerRadius="5"
+                                                    Command="{Binding ShowTaskListCommand}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5"><icons:MaterialIcon Kind="ViewListOutline" Width="15" Height="15" /><TextBlock Text="{DynamicResource Loc.Tasks.List}" FontSize="12" /></StackPanel>
+                                            </Button>
+                                            <Button x:Name="TaskCanvasViewButton" Classes="viewOption" Classes.active="{Binding ShowTaskCanvas}" Padding="6,2" CornerRadius="5"
+                                                    Command="{Binding ShowTaskDependenciesCommand}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5"><icons:MaterialIcon Kind="SourceMerge" Width="15" Height="15" /><TextBlock Text="{DynamicResource Loc.Tasks.Canvas}" FontSize="12" /></StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </controls:SearchFilterComposer.TrailingActions>
+                        </controls:SearchFilterComposer>
                         <Grid Grid.Row="1" IsVisible="{Binding !ShowTaskCanvas}">
                         <ScrollViewer x:Name="AggregateTasksScrollViewer" IsVisible="{Binding IsAggregateScope}" Margin="0,0,-15,0"
                                       AllowAutoHide="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

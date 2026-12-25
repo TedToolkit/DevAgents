@@ -831,6 +831,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public partial bool ShowManagement { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIssueSearch))]
     public partial string Search { get; set; } = IssueQuery.DEFAULT_QUERY;
 
     public AvaloniaList<ObservedIssue> VisibleIssues
@@ -1920,11 +1921,21 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIssueSearch))]
     public partial IReadOnlyList<IssueQueryChip> IssueQueryChips { get; set; } = IssueQuery.Chips(IssueQuery.DEFAULT_QUERY,
         IssueQuery.Options(null), true);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIssueSearch))]
     public partial string IssueQueryText { get; set; } = "";
+
+    public bool HasIssueSearch
+    {
+        get
+        {
+            return !string.IsNullOrEmpty(Search) || IssueQueryChips.Count > 0 || !string.IsNullOrEmpty(IssueQueryText);
+        }
+    }
 
     partial void OnSearchChanged(string value)
     {

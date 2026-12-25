@@ -89,7 +89,14 @@
             <Button x:Name="ToggleChatButton" Classes="WindowControlsButton" Command="{Binding ToggleChatCommand}"
                     ToolTip.Tip="{DynamicResource Loc.Menu.ToggleChatTip}"
                     AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleChat}">
-                <icons:MaterialIcon Kind="MessageTextOutline" Width="17" Height="17" VerticalAlignment="Center" />
+                <Panel Width="17" Height="17" VerticalAlignment="Center">
+                    <PathIcon Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              IsVisible="{Binding ShowChat}"
+                              Data="M20 4H4A2 2 0 0 0 2 6V18A2 2 0 0 0 4 20H20A2 2 0 0 0 22 18V6A2 2 0 0 0 20 4M15 18H4V6H15Z" />
+                    <PathIcon Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              IsVisible="{Binding !ShowChat}"
+                              Data="M20 4H4A2 2 0 0 0 2 6V18A2 2 0 0 0 4 20H20A2 2 0 0 0 22 18V6A2 2 0 0 0 20 4M14 18H4V6H14ZM20 18H16V6H20Z" />
+                </Panel>
             </Button>
         </StackPanel>
     </suki:SukiWindow.RightWindowTitleBarControls>

@@ -1415,11 +1415,17 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(model.ShowChat).IsFalse();
                 await Assert.That(chatSplitView!.IsPaneOpen).IsFalse();
                 await Assert.That(model.ChatPaneLength).IsEqualTo(380);
+                var toggleIcons = chatToggle.GetVisualDescendants().OfType<PathIcon>().ToArray();
+                await Assert.That(toggleIcons.Length).IsEqualTo(2);
+                await Assert.That(toggleIcons[0].IsVisible).IsFalse();
+                await Assert.That(toggleIcons[1].IsVisible).IsTrue();
                 chatToggle.Command.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.ShowChat).IsTrue();
                 await Assert.That(chatSplitView.IsPaneOpen).IsTrue();
                 await Assert.That(chatSplitView.OpenPaneLength).IsEqualTo(380);
+                await Assert.That(toggleIcons[0].IsVisible).IsTrue();
+                await Assert.That(toggleIcons[1].IsVisible).IsFalse();
 
                 window.Width = window.MinWidth;
                 Dispatcher.UIThread.RunJobs();
