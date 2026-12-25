@@ -1,6 +1,7 @@
 # Implement Task Workflow stage execution with isolated worktrees and reliable pause, resume, and recovery
 
 - Source: [DevAgents Issue #74](https://github.com/TedToolkit/DevAgents/issues/74)
+- Architecture specification: [Task workflow and agent architecture](../../architecture/task-workflow-and-agents.md) (codifies the 3 Workflow Profiles, `Review → Re-Plan` rollover, 5-slot `Planner` role model, and **Precise, Need-to-Know AI Context Control**)
 - Baseline: `development`
 
 ## Goal
