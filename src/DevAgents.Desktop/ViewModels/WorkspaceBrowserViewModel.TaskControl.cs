@@ -37,12 +37,78 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand(CanExecute = nameof(CanApplyPrimaryTaskAction))]
     private async Task ApplyPrimaryTaskActionAsync(object? row, CancellationToken cancellationToken)
     {
+        if (TaskStatusPresentation.IsValidationPrimary(row))
+        {
+            await ValidateTaskRowAsync(row, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
         await ControlTaskAsync(row, TaskStatusPresentation.PrimaryAction(row), cancellationToken).ConfigureAwait(true);
     }
 
     private bool CanApplyPrimaryTaskAction(object? row)
     {
-        return CanControlRow(row, TaskStatusPresentation.PrimaryAction(row));
+        return TaskStatusPresentation.IsValidationPrimary(row)
+            ? CanValidateRow(row)
+            : CanControlRow(row, TaskStatusPresentation.PrimaryAction(row));
+    }
+
+    internal bool CanValidateRow(object? row)
+    {
+        return row is not null && _taskService is not null && !IsProjectLoading && !TaskBusy && !IsValidatingTask
+            && SelectionKey(row) is { TaskId: > 0, }
+            && (IsAggregateScope ? AggregateTasks.Any(item => ReferenceEquals(item, row))
+                : HasConnectedProject && SelectedProject is { IsStartupPreview: false, }
+                    && ProjectTasks.Any(item => ReferenceEquals(item, row)));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanValidateRow))]
+    private async Task ValidateTaskRowAsync(object? row, CancellationToken cancellationToken)
+    {
+        if (row is null || !CanValidateRow(row) || _taskService is null || SelectionKey(row) is not { } key)
+        {
+            return;
+        }
+
+        if (DefinitionEditor is { IsDirty: true, } editor && editor.Key == key && CanEditTaskDefinition)
+        {
+            await SaveTaskDefinitionCoreAsync(clearConfirmationItems: false, cancellationToken).ConfigureAwait(true);
+            if (!string.IsNullOrEmpty(DefinitionEditMessage))
+            {
+                return;
+            }
+        }
+
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
+        IsValidatingTask = true;
+        DefinitionEditMessage = "";
+        try
+        {
+            var validation = await _taskService.ValidateTaskAsync(
+                key.Root, key.ProjectStateId, key.Project, key.TaskId, cancellationToken)
+                .ConfigureAwait(true);
+            if (IsAggregateScope)
+            {
+                RequestCatalogRefresh();
+            }
+            else
+            {
+                await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+            }
+
+            DefinitionEditMessage = validation.Summary;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+        {
+            DefinitionEditMessage = exception.Message;
+        }
+        finally
+        {
+            IsValidatingTask = false;
+            RefreshTaskControlAvailability();
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanCancelTask))]

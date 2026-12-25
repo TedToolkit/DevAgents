@@ -612,7 +612,24 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (!sameProjects || !AggregateTasks.Select(TaskDisplay).SequenceEqual(projection.Tasks.Select(TaskDisplay)))
         {
-            AggregateTasks = projection.Tasks;
+            var erroredEmptyIds = projection.Projects
+                .Where(item => !string.IsNullOrEmpty(item.Observation.Diagnostic))
+                .Select(item => item.Registration.ProjectStateId)
+                .ToHashSet();
+            if (erroredEmptyIds.Count > 0 && AggregateTasks.Count > 0)
+            {
+                var retained = AggregateTasks
+                    .Where(item => erroredEmptyIds.Contains(item.Selection.ProjectStateId)
+                        && projection.Tasks.All(next => next.Selection.ProjectStateId != item.Selection.ProjectStateId))
+                    .ToArray();
+                AggregateTasks = retained.Length > 0
+                    ? projection.Tasks.Concat(retained).ToArray()
+                    : projection.Tasks;
+            }
+            else
+            {
+                AggregateTasks = projection.Tasks;
+            }
         }
 
         if (!sameProjects || !AggregateReviews.Select(item => (item.ProjectPath, item.Review))

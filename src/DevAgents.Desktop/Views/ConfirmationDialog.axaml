@@ -1,21 +1,23 @@
-<Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:models="using:DevAgents.Desktop.Models"
-        xmlns:icons="using:Material.Icons.Avalonia"
-        x:Class="DevAgents.Desktop.Views.ConfirmationDialog" x:DataType="models:ConfirmationRequest"
-        Title="{Binding Title}" Width="460" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
-        WindowStartupLocation="CenterOwner" Background="{DynamicResource SurfacePanelBrush}">
-    <StackPanel Margin="22" Spacing="20">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
-            <icons:MaterialIcon Kind="AlertCircleOutline" Width="28" Height="28" VerticalAlignment="Top"
-                                Foreground="{DynamicResource TextDangerBrush}" IsVisible="{Binding IsDestructive}" />
-            <TextBlock Grid.Column="1" x:Name="ConfirmationMessage" Text="{Binding Message}" TextWrapping="Wrap" FontSize="15" />
-        </Grid>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-            <Button x:Name="CancelConfirmationButton" Classes="danger" Content="{Binding CancelLabel}" IsCancel="True" IsDefault="True"
-                    Click="CancelClicked" />
-            <Button x:Name="ConfirmActionButton" Classes.primary="{Binding !IsDestructive}" Classes.dangerAction="{Binding IsDestructive}"
-                    Content="{Binding ConfirmLabel}" Click="ConfirmClicked" />
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.ConfirmationDialog" x:DataType="models:ConfirmationRequest"
+             Width="460">
+    <Border Classes="panel" Padding="22" CornerRadius="10">
+        <StackPanel Spacing="18">
+            <TextBlock Text="{Binding Title}" Classes="section" FontSize="17" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
+                <icons:MaterialIcon Kind="AlertCircleOutline" Width="26" Height="26" VerticalAlignment="Top"
+                                    Foreground="{DynamicResource TextDangerBrush}" IsVisible="{Binding IsDestructive}" />
+                <TextBlock Grid.Column="1" x:Name="ConfirmationMessage" Text="{Binding Message}" TextWrapping="Wrap" FontSize="14.5" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button x:Name="CancelConfirmationButton" Classes="danger" Content="{Binding CancelLabel}" IsCancel="True" IsDefault="True"
+                        Click="CancelClicked" />
+                <Button x:Name="ConfirmActionButton" Classes.primary="{Binding !IsDestructive}" Classes.dangerAction="{Binding IsDestructive}"
+                        Content="{Binding ConfirmLabel}" Click="ConfirmClicked" />
+            </StackPanel>
         </StackPanel>
-    </StackPanel>
-</Window>
+    </Border>
+</UserControl>

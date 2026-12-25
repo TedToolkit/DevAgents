@@ -15,6 +15,7 @@
         <services:IssueReferenceConverter x:Key="IssueReference" />
         <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
         <services:IssueCheckedConverter x:Key="IssueChecked" />
+        <services:IssuePreparingConverter x:Key="IssuePreparing" />
         <services:IssueDividerConverter x:Key="IssueDivider" />
         <services:ListDividerConverter x:Key="ListDivider" />
         <services:IssueAccountAvatarConverter x:Key="IssueAccountAvatar" />
@@ -224,7 +225,20 @@
                                     <Grid ColumnDefinitions="28,*" ColumnSpacing="8">
                                         <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <CheckBox x:Name="IssueSelectionCheckBox" Classes="issueCheck" HorizontalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0"
-                                                      Click="ToggleIssueSelection" AutomationProperties.Name="{DynamicResource Loc.Issues.SelectForPreparation}">
+                                                      Click="ToggleIssueSelection" ToolTip.ShowOnDisabled="True"
+                                                      AutomationProperties.Name="{DynamicResource Loc.Issues.SelectForPreparation}">
+                                                <CheckBox.IsEnabled>
+                                                    <MultiBinding Converter="{StaticResource IssuePreparing}" ConverterParameter="NotPreparing">
+                                                        <Binding Path="." />
+                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).PreparingIssueIds" />
+                                                    </MultiBinding>
+                                                </CheckBox.IsEnabled>
+                                                <ToolTip.Tip>
+                                                    <MultiBinding Converter="{StaticResource IssuePreparing}" ConverterParameter="Tooltip">
+                                                        <Binding Path="." />
+                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).PreparingIssueIds" />
+                                                    </MultiBinding>
+                                                </ToolTip.Tip>
                                                 <CheckBox.IsChecked>
                                                     <MultiBinding Converter="{StaticResource IssueChecked}" Mode="OneWay">
                                                         <Binding Path="." />
@@ -744,33 +758,40 @@
                                                        IsInherited="{Binding PrepareAgentRole.IsInherited, Mode=TwoWay}"
                                                        IsEnabled="{Binding PrepareAgentRole.IsControlEnabled}">
                                 <views:InheritedSettingRow.Editor>
-                                    <StackPanel Spacing="6" DataContext="{Binding PrepareAgentRole}" x:DataType="vm:AgentRoleAssignmentViewModel">
-                                        <ComboBox ItemsSource="{Binding ProfileOptions}" SelectedIndex="{Binding SelectedProfileIndex, Mode=TwoWay}"
-                                                  IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
-                                                  ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentProfileLabel}">
-                                            <ComboBox.ItemTemplate>
-                                                <DataTemplate x:DataType="models:AgentProfileChoice">
-                                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                                        <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="15" Height="15" VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                        <icons:MaterialIcon Grid.Column="2" Kind="AlertCircleOutline" Width="14" Height="14"
-                                                                            Foreground="{DynamicResource StatusWarningBrush}"
-                                                                            IsVisible="{Binding IsExhausted}"
-                                                                            ToolTip.Tip="{DynamicResource Loc.Tasks.AgentQuotaExhausted}"
-                                                                            VerticalAlignment="Center" />
-                                                    </Grid>
-                                                </DataTemplate>
-                                            </ComboBox.ItemTemplate>
-                                        </ComboBox>
-                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
-                                            <ComboBox ItemsSource="{Binding ModelOptions}" SelectedIndex="{Binding SelectedModelIndex, Mode=TwoWay}"
-                                                      IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
-                                                      ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentModelLabel}" />
-                                            <ComboBox Grid.Column="1" ItemsSource="{Binding EffortOptions}" SelectedIndex="{Binding SelectedEffortIndex, Mode=TwoWay}"
-                                                      IsVisible="{Binding HasEffortOptions}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
-                                                      ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentEffortLabel}" />
-                                        </Grid>
-                                    </StackPanel>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding PrepareAgentRole}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="ValidationAgentInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.ValidationAgentRole}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.ValidationAgentRoleDescription}"
+                                                       EditorWidth="360"
+                                                       CanInherit="{Binding ValidationAgentRole.CanInherit}"
+                                                       IsInherited="{Binding ValidationAgentRole.IsInherited, Mode=TwoWay}"
+                                                       IsEnabled="{Binding ValidationAgentRole.IsControlEnabled}">
+                                <views:InheritedSettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding ValidationAgentRole}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DeveloperAgentInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeveloperAgentRole}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeveloperAgentRoleDescription}"
+                                                       EditorWidth="360"
+                                                       CanInherit="{Binding DeveloperAgentRole.CanInherit}"
+                                                       IsInherited="{Binding DeveloperAgentRole.IsInherited, Mode=TwoWay}"
+                                                       IsEnabled="{Binding DeveloperAgentRole.IsControlEnabled}">
+                                <views:InheritedSettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding DeveloperAgentRole}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="ReviewerAgentInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.ReviewerAgentRole}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.ReviewerAgentRoleDescription}"
+                                                       EditorWidth="360"
+                                                       CanInherit="{Binding ReviewerAgentRole.CanInherit}"
+                                                       IsInherited="{Binding ReviewerAgentRole.IsInherited, Mode=TwoWay}"
+                                                       IsEnabled="{Binding ReviewerAgentRole.IsControlEnabled}">
+                                <views:InheritedSettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding ReviewerAgentRole}" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
                             <Panel IsVisible="{Binding !ShowScopeHeader}">

@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             x:Class="DevAgents.Desktop.Controls.MarkdownEditableField"
+             x:Name="Field">
+    <Panel>
+        <Border x:Name="PreviewSurface"
+                IsVisible="{Binding !#Field.IsEditing}"
+                Background="{DynamicResource SurfacePanelBrush}"
+                BorderBrush="{DynamicResource BorderOutlineBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="10,8"
+                MinHeight="{Binding #Field.FieldMinHeight}"
+                PointerPressed="PreviewPointerPressed">
+            <Panel>
+                <views:MarkdownDocumentView Markdown="{Binding #Field.Text}"
+                                            IsVisible="{Binding #Field.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Text="{Binding #Field.PlaceholderText}"
+                           Classes="muted"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"
+                           IsVisible="{Binding #Field.Text, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+            </Panel>
+        </Border>
+        <TextBox x:Name="EditorBox"
+                 IsVisible="{Binding #Field.IsEditing}"
+                 Text="{Binding #Field.Text, Mode=TwoWay}"
+                 PlaceholderText="{Binding #Field.PlaceholderText}"
+                 AcceptsReturn="{Binding #Field.AcceptsReturn}"
+                 TextWrapping="Wrap"
+                 MinHeight="{Binding #Field.FieldMinHeight}"
+                 LostFocus="EditorLostFocus"
+                 KeyDown="EditorKeyDown" />
+    </Panel>
+</UserControl>

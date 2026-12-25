@@ -248,7 +248,7 @@ internal sealed class ManualTaskAndValidationTests
     }
 
     [Test]
-    public async Task TaskDefinitionEditorPerSectionDismissAndSaveGraduatesTaskToBacklogAsync()
+    public async Task TaskDefinitionEditorAutoClearsDeterministicEmptyWarningsOnSaveAndSupportsPrMergeAndMultiOptionsAsync()
     {
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
@@ -273,21 +273,17 @@ internal sealed class ManualTaskAndValidationTests
         await Assert.That(editor.HasImplementationIssues).IsTrue();
         await Assert.That(editor.HasAcceptanceCriteriaIssues).IsTrue();
 
-        editor.Objective = "Implement feature completely";
-        editor.ResolveAreaIssues(nameof(TaskDefinition.Objective));
-        await Assert.That(editor.HasObjectiveIssues).IsFalse();
-
+        editor.ApplySuggestion(nameof(TaskDefinition.Objective), new TaskFieldSuggestionOption(
+            "Concise goal",
+            "Clear measurable objective",
+            SuggestedText: "Implement feature completely"));
         editor.Scope.Add(new("src/Program.cs"));
         editor.Deliverable = "Updated feature";
-        editor.ResolveAreaIssues(nameof(TaskDefinition.Scope));
-        editor.ResolveAreaIssues(nameof(TaskDefinition.Deliverable));
-        await Assert.That(editor.HasImplementationIssues).IsFalse();
-
         editor.Criteria.Add(new(
             new("AC-1", "Feature works", "Tests pass", TaskCriterionKind.Outcome),
             Array.Empty<TaskAcceptanceSourceItem>()));
-        editor.ResolveAreaIssues(nameof(TaskDefinition.AcceptanceCriteria));
-        await Assert.That(editor.HasAcceptanceCriteriaIssues).IsFalse();
+        editor.DeliveryMode = TaskDeliveryMode.PullRequestMerge;
+        await Assert.That(editor.EffectiveDeliveryModeIndex).IsEqualTo(2);
 
         await service.EditDefinitionAsync(
             fixture.Root,
@@ -302,6 +298,7 @@ internal sealed class ManualTaskAndValidationTests
         var updated = view.Tasks.Single();
         await Assert.That(updated.Status).IsEqualTo(PreparedTaskStatus.Backlog);
         await Assert.That(updated.Task.Current.ConfirmationItems).IsNull();
+        await Assert.That(updated.Task.Current.DeliveryMode).IsEqualTo(TaskDeliveryMode.PullRequestMerge);
     }
 
     [Test]

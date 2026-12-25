@@ -10,6 +10,4 @@ namespace DevAgents.Application.Contracts.Dtos;
 public sealed record TaskFieldSuggestion(
     string AffectedArea,
     string Explanation,
-    string? SuggestedText = null,
-    IReadOnlyList<string>? SuggestedList = null,
-    IReadOnlyList<TaskCriterion>? SuggestedCriteria = null);
+    IReadOnlyList<TaskFieldSuggestionOption> Options);

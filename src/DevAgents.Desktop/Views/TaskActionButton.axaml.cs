@@ -56,6 +56,16 @@ internal sealed partial class TaskActionButton : UserControl
         }
     }
 
+    private async void ValidateTask(object? sender, RoutedEventArgs args)
+    {
+        if (Browser is not { } model || Row is not { } row)
+        {
+            return;
+        }
+
+        await model.ValidateTaskRowCommand.ExecuteAsync(row).ConfigureAwait(true);
+    }
+
     private async void CancelTask(object? sender, RoutedEventArgs args)
     {
         if (Browser is not { } model || Row is not { } row || !model.CanControlRow(row, TaskControlAction.Cancel)

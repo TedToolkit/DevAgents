@@ -192,8 +192,22 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PreparingRunningCount), nameof(PreparingWaitingCount),
-        nameof(HasActivePreparations), nameof(ShowPreparingStatusIndicator), nameof(PreparationQueueSummaryText))]
+        nameof(HasActivePreparations), nameof(ShowPreparingStatusIndicator), nameof(PreparationQueueSummaryText),
+        nameof(PreparingIssueIds))]
     public partial PreparationQueueSnapshot PreparationQueue { get; set; } = PreparationQueueSnapshot.Empty;
+
+    public IReadOnlySet<long> PreparingIssueIds
+    {
+        get
+        {
+            return PreparationQueue.Items.SelectMany(item => item.Sources).Select(item => item.IssueId).ToHashSet();
+        }
+    }
+
+    internal bool IsIssuePreparing(ObservedIssue issue)
+    {
+        return PreparingIssueIds.Contains(issue.Issue.Id);
+    }
 
     public int PreparingRunningCount
     {
@@ -266,6 +280,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             var previousCount = PreparationQueue.TotalCount;
             PreparationQueue = args.Snapshot;
+            if (PreparationSelection.Count > 0)
+            {
+                var pruned = PreparationSelection.Where(item => !IsIssuePreparing(item)).ToArray();
+                if (pruned.Length != PreparationSelection.Count)
+                {
+                    PreparationSelection = pruned;
+                }
+            }
+
             if (args.Snapshot.TotalCount >= previousCount)
             {
                 return;
@@ -303,7 +326,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     public void SetIssueChecked(ObservedIssue issue, bool isChecked)
     {
         var remaining = PreparationSelection.Where(item => IssueIdentity(item) != IssueIdentity(issue));
-        PreparationSelection = isChecked && VisibleIssues.Any(item => IssueIdentity(item) == IssueIdentity(issue))
+        PreparationSelection = isChecked && !IsIssuePreparing(issue)
+            && VisibleIssues.Any(item => IssueIdentity(item) == IssueIdentity(issue))
             ? remaining.Append(issue).ToArray() : remaining.ToArray();
     }
 
@@ -558,6 +582,29 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(TaskStatusSummary));
         OnPropertyChanged(nameof(TaskStatusHighlights));
         OnPropertyChanged(nameof(TaskSummaryTotal));
+    }
+
+    internal void OpenTasksByStatus(TaskDisplayStatus status)
+    {
+        ResetIssueDetail();
+        ResetTaskDetail();
+        ShowApplicationHome();
+        SelectedProjectTab = 1;
+        _resettingTaskFilters = true;
+        try
+        {
+            TaskSearch = "";
+            TaskBranchFilter = null;
+            TaskProjectFilter = null;
+            TaskStatusFilter = status;
+        }
+        finally
+        {
+            _resettingTaskFilters = false;
+        }
+
+        RefreshProjectTaskRows();
+        RefreshAggregateTaskFilter();
     }
 
     [RelayCommand]
@@ -905,6 +952,12 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (!_taskService.IsPreview && selected.Any(item => !item.Issue.IsOpen))
         {
             SetPreparationMessage(Localization.Tasks.PrepareOpenIssues, DiagnosticSeverity.Warning);
+            return;
+        }
+
+        selected = selected.Where(item => !IsIssuePreparing(item)).ToArray();
+        if (selected.Count == 0)
+        {
             return;
         }
 

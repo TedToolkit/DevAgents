@@ -14,4 +14,6 @@ public enum TaskDeliveryMode
     PullRequest = 1,
 
     PullRequestSquashMerge = 2,
+
+    PullRequestMerge = 3,
 }

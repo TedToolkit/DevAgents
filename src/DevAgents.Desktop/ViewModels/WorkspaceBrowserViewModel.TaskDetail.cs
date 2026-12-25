@@ -34,7 +34,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial TaskDefinition? ViewedTaskDefinition { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPendingFieldSuggestion), nameof(FieldSuggestionPreviewText))]
+    [NotifyPropertyChangedFor(nameof(HasPendingFieldSuggestion), nameof(FieldSuggestionOptions))]
     public partial TaskFieldSuggestion? PendingFieldSuggestion { get; set; }
 
     public bool HasPendingFieldSuggestion
@@ -45,32 +45,37 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    public string FieldSuggestionPreviewText
+    public IReadOnlyList<TaskFieldSuggestionOptionItem> FieldSuggestionOptions
     {
         get
         {
-            if (PendingFieldSuggestion is not { } suggestion)
+            if (PendingFieldSuggestion is not { Options: { Count: > 0, } options, })
             {
-                return "";
+                return [];
             }
 
-            if (!string.IsNullOrWhiteSpace(suggestion.SuggestedText))
-            {
-                return suggestion.SuggestedText;
-            }
-
-            if (suggestion.SuggestedList is { Count: > 0, } list)
-            {
-                return string.Join(Environment.NewLine, list.Select(item => $"• {item}"));
-            }
-
-            if (suggestion.SuggestedCriteria is { Count: > 0, } criteria)
-            {
-                return string.Join(Environment.NewLine, criteria.Select(c => $"[{c.Kind}] {c.Outcome} (Proof: {c.Proof})"));
-            }
-
-            return "";
+            return options.Select(option => new TaskFieldSuggestionOptionItem(option, FormatOptionPreview(option))).ToArray();
         }
+    }
+
+    private static string FormatOptionPreview(TaskFieldSuggestionOption option)
+    {
+        if (!string.IsNullOrWhiteSpace(option.SuggestedText))
+        {
+            return option.SuggestedText;
+        }
+
+        if (option.SuggestedList is { Count: > 0, } list)
+        {
+            return string.Join(Environment.NewLine, list.Select(item => $"• {item}"));
+        }
+
+        if (option.SuggestedCriteria is { Count: > 0, } criteria)
+        {
+            return string.Join(Environment.NewLine, criteria.Select(c => $"[{c.Kind}] {c.Outcome} (Proof: {c.Proof})"));
+        }
+
+        return "";
     }
 
     [ObservableProperty]
@@ -385,14 +390,14 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [RelayCommand]
-    private void ApplyFieldSuggestion()
+    private void ApplyFieldSuggestionOption(TaskFieldSuggestionOptionItem? optionItem)
     {
-        if (PendingFieldSuggestion is not { } suggestion || DefinitionEditor is null || !CanEditTaskDefinition)
+        if (PendingFieldSuggestion is not { } suggestion || optionItem is null || DefinitionEditor is null || !CanEditTaskDefinition)
         {
             return;
         }
 
-        DefinitionEditor.ApplySuggestion(suggestion);
+        DefinitionEditor.ApplySuggestion(suggestion.AffectedArea, optionItem.Option);
         PendingFieldSuggestion = null;
     }
 
@@ -400,17 +405,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void DismissFieldSuggestion()
     {
         PendingFieldSuggestion = null;
-    }
-
-    [RelayCommand]
-    private void ResolveTaskSection(string affectedArea)
-    {
-        if (!CanEditTaskDefinition || DefinitionEditor is null || string.IsNullOrWhiteSpace(affectedArea))
-        {
-            return;
-        }
-
-        DefinitionEditor.ResolveAreaIssues(affectedArea);
     }
 
     [RelayCommand]

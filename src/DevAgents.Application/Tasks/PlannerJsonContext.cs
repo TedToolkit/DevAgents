@@ -30,4 +30,6 @@ namespace DevAgents.Application.Tasks;
 [JsonSerializable(typeof(TaskRevisionReceipt))]
 [JsonSerializable(typeof(PreparationClarification))]
 [JsonSerializable(typeof(TaskFieldSuggestionPayload))]
+[JsonSerializable(typeof(TaskFieldSuggestionOptionPayload))]
+[JsonSerializable(typeof(TaskFieldSuggestionOption))]
 internal sealed partial class PlannerJsonContext : JsonSerializerContext;

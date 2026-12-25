@@ -17,25 +17,39 @@ public static class TaskFieldSuggestionSchema
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["explanation", "suggestedText", "suggestedList", "suggestedCriteria"],
+              "required": ["explanation", "options"],
               "properties": {
                 "explanation": { "type": "string" },
-                "suggestedText": { "type": ["string", "null"] },
-                "suggestedList": {
-                  "type": ["array", "null"],
-                  "items": { "type": "string" }
-                },
-                "suggestedCriteria": {
-                  "type": ["array", "null"],
+                "options": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 3,
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["id", "outcome", "proof", "kind"],
+                    "required": ["label", "rationale", "suggestedText", "suggestedList", "suggestedCriteria"],
                     "properties": {
-                      "id": { "type": "string" },
-                      "outcome": { "type": "string" },
-                      "proof": { "type": "string" },
-                      "kind": { "type": "string", "enum": ["Outcome", "Frame"] }
+                      "label": { "type": "string" },
+                      "rationale": { "type": "string" },
+                      "suggestedText": { "type": ["string", "null"] },
+                      "suggestedList": {
+                        "type": ["array", "null"],
+                        "items": { "type": "string" }
+                      },
+                      "suggestedCriteria": {
+                        "type": ["array", "null"],
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["id", "outcome", "proof", "kind"],
+                          "properties": {
+                            "id": { "type": "string" },
+                            "outcome": { "type": "string" },
+                            "proof": { "type": "string" },
+                            "kind": { "type": "string", "enum": ["Outcome", "Frame"] }
+                          }
+                        }
+                      }
                     }
                   }
                 }

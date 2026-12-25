@@ -91,6 +91,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         _projectObjectResolver = resolver;
         _workspaceOptions = workspaceOptions ?? new();
         PrepareAgentRole = new(AgentRole.Prepare, SaveAgentAssignments);
+        ValidationAgentRole = new(AgentRole.Validation, SaveAgentAssignments);
+        DeveloperAgentRole = new(AgentRole.Developer, SaveAgentAssignments);
+        ReviewerAgentRole = new(AgentRole.Reviewer, SaveAgentAssignments);
         if (_taskService is not null)
         {
             PreparationQueue = _taskService.PreparationQueue;
@@ -257,9 +260,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             return IsBusy || _switching || IsDiscovering || IsInitializing || IsProjectRefreshing
-                || SelectedProject?.IsRefreshing == true
-                || SelectedProject?.Issues.State == IssueSyncState.Pending
-                || SelectedProject?.IsStartupPreview == true;
+                || SelectedProject?.IsStartupPreview == true
+                || (SelectedProject?.Issues.State == IssueSyncState.Pending
+                    && SelectedProject.Issues.Issues.Count == 0);
         }
     }
 

@@ -1,6 +1,33 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:icons="using:Material.Icons.Avalonia">
+        <Style Selector="TabControl.taskDetailTabs TabItem">
+            <Setter Property="ClipToBounds" Value="False" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent" Padding="{TemplateBinding Padding}" ClipToBounds="False">
+                        <StackPanel Spacing="4" ClipToBounds="False">
+                            <ContentPresenter Content="{TemplateBinding Header}"
+                                              ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              ClipToBounds="False" />
+                            <Border x:Name="PART_SelectionIndicator"
+                                    Height="2"
+                                    CornerRadius="1"
+                                    Background="{DynamicResource ActionPrimaryBrush}"
+                                    IsVisible="False" />
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:selected /template/ Border#PART_SelectionIndicator">
+                <Setter Property="IsVisible" Value="True" />
+            </Style>
+        </Style>
         <Style Selector="TextBlock.muted">
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
             <Setter Property="FontSize" Value="12" />

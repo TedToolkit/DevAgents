@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.AgentRoleAssignmentEditor"
+             x:DataType="vm:AgentRoleAssignmentViewModel">
+    <StackPanel Spacing="3">
+        <ComboBox ItemsSource="{Binding ProfileOptions}" SelectedIndex="{Binding SelectedProfileIndex, Mode=TwoWay}"
+                  IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
+                  ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentProfileLabel}">
+            <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="models:AgentProfileChoice">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="15" Height="15" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <icons:MaterialIcon Grid.Column="2" Kind="AlertCircleOutline" Width="14" Height="14"
+                                            Foreground="{DynamicResource StatusWarningBrush}"
+                                            IsVisible="{Binding IsExhausted}"
+                                            ToolTip.Tip="{DynamicResource Loc.Tasks.AgentQuotaExhausted}"
+                                            VerticalAlignment="Center" />
+                    </Grid>
+                </DataTemplate>
+            </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+            <ComboBox ItemsSource="{Binding ModelOptions}" SelectedIndex="{Binding SelectedModelIndex, Mode=TwoWay}"
+                      IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
+                      ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentModelLabel}" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding EffortOptions}" SelectedIndex="{Binding SelectedEffortIndex, Mode=TwoWay}"
+                      IsVisible="{Binding HasEffortOptions}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
+                      ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentEffortLabel}" />
+        </Grid>
+    </StackPanel>
+</UserControl>

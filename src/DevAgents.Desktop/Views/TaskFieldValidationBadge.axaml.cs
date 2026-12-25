@@ -31,12 +31,6 @@ internal sealed partial class TaskFieldValidationBadge : UserControl
     public static readonly StyledProperty<ICommand?> SuggestCommandProperty =
         AvaloniaProperty.Register<TaskFieldValidationBadge, ICommand?>(nameof(SuggestCommand));
 
-    public static readonly StyledProperty<ICommand?> ResolveCommandProperty =
-        AvaloniaProperty.Register<TaskFieldValidationBadge, ICommand?>(nameof(ResolveCommand));
-
-    public static readonly StyledProperty<bool> CanResolveProperty =
-        AvaloniaProperty.Register<TaskFieldValidationBadge, bool>(nameof(CanResolve), true);
-
     public static readonly StyledProperty<bool> IsSuggestingProperty =
         AvaloniaProperty.Register<TaskFieldValidationBadge, bool>(nameof(IsSuggesting));
 
@@ -117,32 +111,6 @@ internal sealed partial class TaskFieldValidationBadge : UserControl
         set
         {
             SetValue(SuggestCommandProperty, value);
-        }
-    }
-
-    public ICommand? ResolveCommand
-    {
-        get
-        {
-            return GetValue(ResolveCommandProperty);
-        }
-
-        set
-        {
-            SetValue(ResolveCommandProperty, value);
-        }
-    }
-
-    public bool CanResolve
-    {
-        get
-        {
-            return GetValue(CanResolveProperty);
-        }
-
-        set
-        {
-            SetValue(CanResolveProperty, value);
         }
     }
 

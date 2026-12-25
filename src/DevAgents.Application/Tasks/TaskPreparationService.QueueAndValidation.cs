@@ -389,13 +389,23 @@ public sealed partial class TaskPreparationService
             .ToArray();
         var prompt = TaskFieldSuggestionPromptBuilder.Build(task.Current, affectedArea, fieldIssues, outputLanguage);
         var schema = TaskFieldSuggestionSchema.CreateSchema();
-        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
+        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Validation)
+            ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
         var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schema, null,
             cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment).ConfigureAwait(false);
         RequireStructuredResponse(result, requirePassengerInspection: false);
         var parsed = JsonSerializer.Deserialize(result.FinalResponse!, PlannerJsonContext.Default.TaskFieldSuggestionPayload)
             ?? throw new InvalidDataException("The assistant returned no structured field suggestion.");
-        return new(affectedArea, parsed.Explanation, parsed.SuggestedText, parsed.SuggestedList, parsed.SuggestedCriteria);
+        var options = (parsed.Options ?? [])
+            .Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Label))
+            .Select(item => new TaskFieldSuggestionOption(
+                item.Label,
+                item.Rationale ?? "",
+                item.SuggestedText,
+                item.SuggestedList,
+                item.SuggestedCriteria))
+            .ToArray();
+        return new(affectedArea, parsed.Explanation, options);
     }
 
     private async Task ProcessPreparationQueueAsync()

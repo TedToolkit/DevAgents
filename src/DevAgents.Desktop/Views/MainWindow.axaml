@@ -16,6 +16,8 @@
                  Width="1460" Height="880" MinWidth="1060" MinHeight="680">
     <suki:SukiWindow.Hosts>
         <suki:SukiDialogHost x:Name="DialogHost" />
+        <Grid x:Name="ConfirmationOverlayHost" IsVisible="False" Background="#78000000"
+              PointerPressed="ConfirmationBackdropPressed" />
     </suki:SukiWindow.Hosts>
     <suki:SukiWindow.LogoContent>
         <StackPanel Orientation="Horizontal" Spacing="5" Margin="6,0">
@@ -402,16 +404,19 @@
                     </StackPanel>
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
-                            <StackPanel Spacing="8">
+                            <StackPanel Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 <ItemsControl Width="260" ItemsSource="{Binding Browser.TaskStatusSummary}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:TaskStatusChoice">
-                                            <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8" Margin="0,3">
-                                                <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="16" Height="16" />
-                                                <TextBlock Grid.Column="1" Text="{Binding Label}" />
-                                                <TextBlock Grid.Column="2" Text="{Binding Count}" FontWeight="SemiBold" />
-                                            </Grid>
+                                            <Button Classes="nav" Padding="6,4" HorizontalContentAlignment="Stretch"
+                                                    Click="TaskStatusSummaryItemClicked" CommandParameter="{Binding Status}">
+                                                <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                                                    <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="16" Height="16" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Count}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Button>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -428,17 +433,17 @@
                     </StackPanel>
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
-                            <StackPanel Width="320" Spacing="8">
+                            <StackPanel Width="280" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Tasks.PreparingQueueTitle}" FontWeight="SemiBold" />
                                 <ItemsControl ItemsSource="{Binding Browser.PreparationQueue.Items}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="dto:PreparationQueueItem">
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,3">
-                                                <StackPanel Spacing="1">
-                                                    <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding Sources.Count, StringFormat='{}{0} Issues'}" Classes="muted" FontSize="11" />
-                                                </StackPanel>
-                                                <Button Grid.Column="1" Classes="breadcrumb danger" Padding="6,2"
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,2">
+                                                <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Sources.Count, StringFormat='{}{0} Issues'}"
+                                                           Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
+                                                <Button Grid.Column="2" Classes="breadcrumb danger" Padding="5,1" FontSize="11.5"
                                                         Content="{DynamicResource Loc.Tasks.CancelQueuedPreparation}"
                                                         Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).Browser.CancelQueuedPreparationCommand}"
                                                         CommandParameter="{Binding RequestId}" />

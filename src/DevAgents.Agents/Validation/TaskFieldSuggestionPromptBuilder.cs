@@ -49,9 +49,12 @@ public static class TaskFieldSuggestionPromptBuilder
             Do NOT modify any files. The human owner will review your suggestion before deciding whether to apply it.
 
             Output language requirement:
-            - Write `explanation` and the suggested field content in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).
+            - Write `explanation`, `label`, `rationale`, and the suggested field content in {outputLanguage.InstructionName}
+              (`{outputLanguage.CultureTag}`).
 
             Response shape requirement:
+            - Return 2 to 3 distinct candidate options in `options` so the maintainer can choose the best fit.
+            - Each option must provide a short `label` (2-5 words), a concise `rationale`, and the candidate value:
             - {fieldKindHint}
 
             Reported issues for `{affectedArea}`:

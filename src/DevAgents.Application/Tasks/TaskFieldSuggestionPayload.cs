@@ -5,12 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using DevAgents.Application.Contracts.Dtos;
-
 namespace DevAgents.Application.Tasks;
 
 internal sealed record TaskFieldSuggestionPayload(
     string Explanation,
-    string? SuggestedText,
-    IReadOnlyList<string>? SuggestedList,
-    IReadOnlyList<TaskCriterion>? SuggestedCriteria);
+    IReadOnlyList<TaskFieldSuggestionOptionPayload> Options);

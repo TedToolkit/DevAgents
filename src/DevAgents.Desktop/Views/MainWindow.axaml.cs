@@ -11,6 +11,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -43,6 +44,10 @@ internal sealed partial class MainWindow : SukiWindow
     private bool _readyToClose;
 
     private Control? _activeOverlay;
+
+    private ConfirmationDialog? _activeConfirmation;
+
+    private TaskCompletionSource<bool>? _activeConfirmationTcs;
 
     private (Guid Id, int Revision)? _lastPendingDecision;
 
@@ -476,6 +481,18 @@ internal sealed partial class MainWindow : SukiWindow
         await NavigationLinks.OpenExternalUriAsync(this, uri).ConfigureAwait(true);
     }
 
+    private void TaskStatusSummaryItemClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not Button { CommandParameter: TaskDisplayStatus status, })
+        {
+            return;
+        }
+
+        TaskStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenTasksByStatus(status);
+    }
+
     private void ShowSettings(WorkspaceViewModel viewModel, RuntimeSettingsSection section)
     {
         if (_activeOverlay is RuntimeSettingsView existingSettings)
@@ -505,6 +522,51 @@ internal sealed partial class MainWindow : SukiWindow
             await model.RenameWorkspaceAsync(workspace, name).ConfigureAwait(true);
         };
         ShowOverlay(rename);
+    }
+
+    internal Task<bool> ShowConfirmationAsync(ConfirmationRequest request)
+    {
+        if (_activeConfirmationTcs is not null)
+        {
+            DismissConfirmation(false);
+        }
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialog = new ConfirmationDialog()
+        {
+            DataContext = request,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _activeConfirmation = dialog;
+        _activeConfirmationTcs = tcs;
+        dialog.Completed += (_, result) => DismissConfirmation(result);
+
+        ConfirmationOverlayHost.Children.Clear();
+        ConfirmationOverlayHost.Children.Add(dialog);
+        ConfirmationOverlayHost.IsVisible = true;
+        return tcs.Task;
+    }
+
+    private void DismissConfirmation(bool result)
+    {
+        ConfirmationOverlayHost.Children.Clear();
+        ConfirmationOverlayHost.IsVisible = false;
+        _activeConfirmation = null;
+        var tcs = _activeConfirmationTcs;
+        _activeConfirmationTcs = null;
+        tcs?.TrySetResult(result);
+    }
+
+    private void ConfirmationBackdropPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (!ReferenceEquals(args.Source, ConfirmationOverlayHost))
+        {
+            return;
+        }
+
+        DismissConfirmation(false);
+        args.Handled = true;
     }
 
     private bool ShowOverlay(Control content)
@@ -609,6 +671,12 @@ internal sealed partial class MainWindow : SukiWindow
             ExitApplication: RequestExplicitExit,
             DismissOverlayOrDetail: () =>
             {
+                if (_activeConfirmation is not null)
+                {
+                    DismissConfirmation(false);
+                    return true;
+                }
+
                 if (_activeOverlay is not null)
                 {
                     _dialogs.DismissDialog();

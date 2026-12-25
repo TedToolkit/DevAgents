@@ -285,9 +285,16 @@ public sealed partial class WorkspaceService
             return new(observation, [], visibleTasks, []);
         }
 
-        var claim = await managedObjects.BeginUnitOfWorkAsync(project.ProjectStateId, project.Identity, checkout, cancellationToken)
-            .ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
-        return new(observation, claim.Data.Issues, visibleTasks, claim.Data.Reviews);
+        try
+        {
+            var managedData = await managedObjects.ReadAsync(project.ProjectStateId, project.Identity, checkout, cancellationToken)
+                .ConfigureAwait(false);
+            return new(observation, managedData.Issues, visibleTasks, managedData.Reviews);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
+            or ArgumentException or System.Text.Json.JsonException)
+        {
+            return new(observation with { Diagnostic = exception.Message, }, [], visibleTasks, []);
+        }
     }
 }

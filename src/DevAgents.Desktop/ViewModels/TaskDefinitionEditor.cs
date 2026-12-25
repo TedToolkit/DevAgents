@@ -43,15 +43,14 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         Deliverable = definition.Deliverable;
         DeliveryMode = definition.DeliveryMode;
         Criteria = new(acceptance.Select(item => new TaskCriterionEditor(item.Criterion, item.Sources)));
-        TitleIssues = Array.Empty<TaskConfirmationItem>();
-        ObjectiveIssues = Array.Empty<TaskConfirmationItem>();
-        ContextIssues = Array.Empty<TaskConfirmationItem>();
-        TargetBranchIssues = Array.Empty<TaskConfirmationItem>();
-        ScopeIssues = Array.Empty<TaskConfirmationItem>();
-        ConstraintsIssues = Array.Empty<TaskConfirmationItem>();
-        DeliverableIssues = Array.Empty<TaskConfirmationItem>();
-        AcceptanceCriteriaIssues = Array.Empty<TaskConfirmationItem>();
-        RefreshIssueLists();
+        TitleIssues = IssuesForArea(nameof(definition.Title));
+        ObjectiveIssues = IssuesForArea(nameof(definition.Objective));
+        ContextIssues = IssuesForArea(nameof(definition.Context));
+        TargetBranchIssues = IssuesForArea(nameof(definition.TargetBranch));
+        ScopeIssues = IssuesForArea(nameof(definition.Scope));
+        ConstraintsIssues = IssuesForArea(nameof(definition.Constraints));
+        DeliverableIssues = IssuesForArea(nameof(definition.Deliverable));
+        AcceptanceCriteriaIssues = IssuesForArea(nameof(definition.AcceptanceCriteria));
         PropertyChanged += ContentChanged;
         WatchCollection(Scope);
         WatchCollection(Constraints);
@@ -173,54 +172,6 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         }
     }
 
-    public void ResolveAreaIssues(string affectedArea)
-    {
-        if (string.IsNullOrWhiteSpace(affectedArea))
-        {
-            return;
-        }
-
-        var removed = _confirmationItems.RemoveAll(item =>
-            string.Equals(item.AffectedArea, affectedArea, StringComparison.OrdinalIgnoreCase));
-        if (removed == 0)
-        {
-            return;
-        }
-
-        RefreshIssueLists();
-        MarkDirty();
-    }
-
-    private void RefreshIssueLists()
-    {
-        TitleIssues = IssuesForArea(nameof(TaskDefinition.Title));
-        ObjectiveIssues = IssuesForArea(nameof(TaskDefinition.Objective));
-        ContextIssues = IssuesForArea(nameof(TaskDefinition.Context));
-        TargetBranchIssues = IssuesForArea(nameof(TaskDefinition.TargetBranch));
-        ScopeIssues = IssuesForArea(nameof(TaskDefinition.Scope));
-        ConstraintsIssues = IssuesForArea(nameof(TaskDefinition.Constraints));
-        DeliverableIssues = IssuesForArea(nameof(TaskDefinition.Deliverable));
-        AcceptanceCriteriaIssues = IssuesForArea(nameof(TaskDefinition.AcceptanceCriteria));
-        OnPropertyChanged(nameof(TitleIssues));
-        OnPropertyChanged(nameof(HasTitleIssues));
-        OnPropertyChanged(nameof(ObjectiveIssues));
-        OnPropertyChanged(nameof(HasObjectiveIssues));
-        OnPropertyChanged(nameof(ContextIssues));
-        OnPropertyChanged(nameof(HasContextIssues));
-        OnPropertyChanged(nameof(TargetBranchIssues));
-        OnPropertyChanged(nameof(HasTargetBranchIssues));
-        OnPropertyChanged(nameof(ScopeIssues));
-        OnPropertyChanged(nameof(HasScopeIssues));
-        OnPropertyChanged(nameof(ConstraintsIssues));
-        OnPropertyChanged(nameof(HasConstraintsIssues));
-        OnPropertyChanged(nameof(DeliverableIssues));
-        OnPropertyChanged(nameof(HasDeliverableIssues));
-        OnPropertyChanged(nameof(AcceptanceCriteriaIssues));
-        OnPropertyChanged(nameof(HasAcceptanceCriteriaIssues));
-        OnPropertyChanged(nameof(HasOverviewIssues));
-        OnPropertyChanged(nameof(HasImplementationIssues));
-    }
-
     private TaskConfirmationItem[] IssuesForArea(string area)
     {
         return _confirmationItems
@@ -278,17 +229,17 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     {
         get
         {
-            return (int)(DeliveryMode ?? _inheritedDeliveryMode);
+            return WorkspaceBrowserViewModel.IndexOfDeliveryMode(DeliveryMode ?? _inheritedDeliveryMode);
         }
 
         set
         {
-            if (InheritDeliveryMode || value is < 0 or > 2)
+            if (InheritDeliveryMode || value < 0 || value >= WorkspaceBrowserViewModel.DefaultDeliveryModeOrderCount)
             {
                 return;
             }
 
-            DeliveryMode = (TaskDeliveryMode)value;
+            DeliveryMode = WorkspaceBrowserViewModel.DeliveryModeAt(value);
         }
     }
 
@@ -412,52 +363,53 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         Criteria.Remove(item);
     }
 
-    internal void ApplySuggestion(TaskFieldSuggestion suggestion)
+    internal void ApplySuggestion(string affectedArea, TaskFieldSuggestionOption option)
     {
-        ArgumentNullException.ThrowIfNull(suggestion);
-        switch (suggestion.AffectedArea)
+        ArgumentException.ThrowIfNullOrWhiteSpace(affectedArea);
+        ArgumentNullException.ThrowIfNull(option);
+        switch (affectedArea)
         {
-            case nameof(TaskDefinition.Title) when suggestion.SuggestedText is not null:
-                Title = suggestion.SuggestedText;
+            case nameof(TaskDefinition.Title) when option.SuggestedText is not null:
+                Title = option.SuggestedText;
                 break;
 
-            case nameof(TaskDefinition.Objective) when suggestion.SuggestedText is not null:
-                Objective = suggestion.SuggestedText;
+            case nameof(TaskDefinition.Objective) when option.SuggestedText is not null:
+                Objective = option.SuggestedText;
                 break;
 
-            case nameof(TaskDefinition.Context) when suggestion.SuggestedText is not null:
-                Context = suggestion.SuggestedText;
+            case nameof(TaskDefinition.Context) when option.SuggestedText is not null:
+                Context = option.SuggestedText;
                 break;
 
-            case nameof(TaskDefinition.TargetBranch) when suggestion.SuggestedText is not null && IsManual:
-                TargetBranch = suggestion.SuggestedText;
+            case nameof(TaskDefinition.TargetBranch) when option.SuggestedText is not null && IsManual:
+                TargetBranch = option.SuggestedText;
                 break;
 
-            case nameof(TaskDefinition.Deliverable) when suggestion.SuggestedText is not null:
-                Deliverable = suggestion.SuggestedText;
+            case nameof(TaskDefinition.Deliverable) when option.SuggestedText is not null:
+                Deliverable = option.SuggestedText;
                 break;
 
-            case nameof(TaskDefinition.Scope) when suggestion.SuggestedList is not null:
+            case nameof(TaskDefinition.Scope) when option.SuggestedList is not null:
                 Scope.Clear();
-                foreach (var item in suggestion.SuggestedList.Where(text => !string.IsNullOrWhiteSpace(text)))
+                foreach (var item in option.SuggestedList.Where(text => !string.IsNullOrWhiteSpace(text)))
                 {
                     Scope.Add(new(item.Trim()));
                 }
 
                 break;
 
-            case nameof(TaskDefinition.Constraints) when suggestion.SuggestedList is not null:
+            case nameof(TaskDefinition.Constraints) when option.SuggestedList is not null:
                 Constraints.Clear();
-                foreach (var item in suggestion.SuggestedList.Where(text => !string.IsNullOrWhiteSpace(text)))
+                foreach (var item in option.SuggestedList.Where(text => !string.IsNullOrWhiteSpace(text)))
                 {
                     Constraints.Add(new(item.Trim()));
                 }
 
                 break;
 
-            case nameof(TaskDefinition.AcceptanceCriteria) when suggestion.SuggestedCriteria is not null:
+            case nameof(TaskDefinition.AcceptanceCriteria) when option.SuggestedCriteria is not null:
                 Criteria.Clear();
-                foreach (var criterion in suggestion.SuggestedCriteria)
+                foreach (var criterion in option.SuggestedCriteria)
                 {
                     Criteria.Add(new(criterion, []));
                 }

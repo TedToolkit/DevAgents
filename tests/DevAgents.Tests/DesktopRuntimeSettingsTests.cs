@@ -102,7 +102,8 @@ internal sealed class DesktopRuntimeSettingsTests
                     .Single(button => button.Name == "RemoveConnectionButton" && button.IsEffectivelyVisible);
                 remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
-                var confirmation = window.OwnedWindows.OfType<ConfirmationDialog>().Single();
+                var confirmation = window.GetVisualDescendants().OfType<ConfirmationDialog>().Single();
+                await Assert.That(window.OwnedWindows.Count).IsEqualTo(0);
                 await Assert.That(confirmation.FindControl<TextBlock>("ConfirmationMessage")!.Text).Contains("Renamed");
                 confirmation.FindControl<Button>("CancelConfirmationButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
@@ -110,7 +111,7 @@ internal sealed class DesktopRuntimeSettingsTests
 
                 remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
-                confirmation = window.OwnedWindows.OfType<ConfirmationDialog>().Single();
+                confirmation = window.GetVisualDescendants().OfType<ConfirmationDialog>().Single();
                 confirmation.FindControl<Button>("ConfirmActionButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
                 await model.Browser.RemoveConnectionCommand.ExecutionTask!.WaitAsync(timeout.Token).ConfigureAwait(true);

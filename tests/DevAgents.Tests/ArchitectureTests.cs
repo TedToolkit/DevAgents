@@ -59,6 +59,18 @@ internal sealed partial class ArchitectureTests
         await Assert.That(nativePackage).IsEqualTo(project == "Infrastructure");
     }
 
+    /// <summary>Verifies the single-window principle: MainWindow is the only OS Window subclass in Desktop.</summary>
+    [Test]
+    public async Task DesktopAssemblyHasOnlyMainWindowAsOsWindowAsync()
+    {
+        var windowTypes = typeof(App).Assembly.GetTypes()
+            .Where(type => !type.IsAbstract && typeof(Window).IsAssignableFrom(type))
+            .Select(type => type.Name)
+            .ToArray();
+        await Assert.That(windowTypes.Length).IsEqualTo(1);
+        await Assert.That(windowTypes[0]).IsEqualTo("MainWindow");
+    }
+
     /// <summary>Checks the actual compiled client and core assemblies for native implementation references.</summary>
     [Test]
     public async Task CompiledAssembliesOnlyReferenceAllowedLayersAsync()

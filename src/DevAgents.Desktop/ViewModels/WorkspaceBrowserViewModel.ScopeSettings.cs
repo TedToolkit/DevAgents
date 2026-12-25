@@ -68,7 +68,21 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(CanEditOutputLanguage))]
     public partial bool InheritOutputLanguage { get; set; } = true;
 
+    private static readonly TaskDeliveryMode[] _deliveryModeOrder =
+    [
+        TaskDeliveryMode.DirectCommit,
+        TaskDeliveryMode.PullRequest,
+        TaskDeliveryMode.PullRequestMerge,
+        TaskDeliveryMode.PullRequestSquashMerge,
+    ];
+
     public AgentRoleAssignmentViewModel PrepareAgentRole { get; }
+
+    public AgentRoleAssignmentViewModel ValidationAgentRole { get; }
+
+    public AgentRoleAssignmentViewModel DeveloperAgentRole { get; }
+
+    public AgentRoleAssignmentViewModel ReviewerAgentRole { get; }
 
     public bool IsConnectionInherited
     {
@@ -166,6 +180,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             [
                 Localization.Tasks.DeliveryModeDirectCommit,
                 Localization.Tasks.DeliveryModePullRequest,
+                Localization.Tasks.DeliveryModePullRequestMerge,
                 Localization.Tasks.DeliveryModePullRequestSquashMerge,
             ];
         }
@@ -175,18 +190,39 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return (int)DefaultDeliveryMode;
+            return IndexOfDeliveryMode(DefaultDeliveryMode);
         }
 
         set
         {
-            if (value is < 0 or > 2)
+            if (value < 0 || value >= _deliveryModeOrder.Length)
             {
                 return;
             }
 
-            DefaultDeliveryMode = (TaskDeliveryMode)value;
+            DefaultDeliveryMode = _deliveryModeOrder[value];
         }
+    }
+
+    internal static int DefaultDeliveryModeOrderCount
+    {
+        get
+        {
+            return _deliveryModeOrder.Length;
+        }
+    }
+
+    internal static int IndexOfDeliveryMode(TaskDeliveryMode mode)
+    {
+        var index = Array.IndexOf(_deliveryModeOrder, mode);
+        return index >= 0 ? index : 0;
+    }
+
+    internal static TaskDeliveryMode DeliveryModeAt(int index)
+    {
+        return index >= 0 && index < _deliveryModeOrder.Length
+            ? _deliveryModeOrder[index]
+            : WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
     }
 
     public bool CanEditOutputLanguage
@@ -448,10 +484,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var snapshots = _runtime?.State.AllRuntimes ?? [];
         var canInherit = CanInheritScopeSettings;
         var enabled = CanChangeScopeSettings;
-        PrepareAgentRole.Load(snapshots,
-            FindRoleAssignment(_currentOverrides.AgentAssignments, AgentRole.Prepare),
-            FindRoleAssignment(_parentOverrides.AgentAssignments, AgentRole.Prepare),
-            canInherit, enabled);
+        LoadAgentRoleEditors(snapshots, _currentOverrides, _parentOverrides, canInherit, enabled);
     }
 
     private void RefreshAgentAssignmentEditors(WorkspaceScopeSettings settings)
@@ -459,10 +492,23 @@ internal sealed partial class WorkspaceBrowserViewModel
         var snapshots = _runtime?.State.AllRuntimes ?? [];
         var canInherit = CanInheritScopeSettings;
         var enabled = !_switching && !IsBusy;
-        PrepareAgentRole.Load(snapshots,
-            FindRoleAssignment(settings.Overrides.AgentAssignments, AgentRole.Prepare),
-            FindRoleAssignment(settings.Parent.AgentAssignments, AgentRole.Prepare),
-            canInherit, enabled);
+        LoadAgentRoleEditors(snapshots, settings.Overrides, settings.Parent, canInherit, enabled);
+    }
+
+    private void LoadAgentRoleEditors(
+        IReadOnlyList<RuntimeSnapshot> snapshots,
+        WorkspaceScopeOverrides currentOverrides,
+        WorkspaceScopeOverrides parentOverrides,
+        bool canInherit,
+        bool enabled)
+    {
+        foreach (var editor in AgentRoleEditors())
+        {
+            editor.Load(snapshots,
+                FindRoleAssignment(currentOverrides.AgentAssignments, editor.Role),
+                FindRoleAssignment(parentOverrides.AgentAssignments, editor.Role),
+                canInherit, enabled);
+        }
     }
 
     private void SaveAgentAssignments()
@@ -472,19 +518,34 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        var managedRoles = new HashSet<AgentRole>()
+        {
+            AgentRole.Prepare,
+            AgentRole.Validation,
+            AgentRole.Developer,
+            AgentRole.Reviewer,
+        };
         var updated = new List<AgentRoleAssignment>();
         if (_currentOverrides.AgentAssignments is { Count: > 0, } existing)
         {
-            updated.AddRange(existing.Where(item => item.Role != AgentRole.Prepare));
+            updated.AddRange(existing.Where(item => !managedRoles.Contains(item.Role)));
         }
 
-        if (PrepareAgentRole.ToOverride() is { } prepareOverride)
+        foreach (var editor in AgentRoleEditors())
         {
-            updated.Add(prepareOverride);
+            if (editor.ToOverride() is { } roleOverride)
+            {
+                updated.Add(roleOverride);
+            }
         }
 
         var normalized = updated.Count > 0 ? updated.OrderBy(item => item.Role).ToArray() : null;
         QueueScopeSettings(_currentOverrides with { AgentAssignments = normalized, });
+    }
+
+    private AgentRoleAssignmentViewModel[] AgentRoleEditors()
+    {
+        return [PrepareAgentRole, ValidationAgentRole, DeveloperAgentRole, ReviewerAgentRole,];
     }
 
     private static AgentRoleAssignment? FindRoleAssignment(IReadOnlyList<AgentRoleAssignment>? assignments, AgentRole role)

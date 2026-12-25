@@ -74,6 +74,19 @@ internal static class TaskStatusPresentation
         };
     }
 
+    internal static bool IsValidationPrimary(object? row)
+    {
+        var status = row switch
+        {
+            TaskOverview overview => Resolve(overview),
+            AggregateTaskItem aggregate => Resolve(aggregate.Task),
+            PreparedTask task => Resolve(task),
+            TaskDisplayStatus display => display,
+            _ => (TaskDisplayStatus?)null,
+        };
+        return status == TaskDisplayStatus.NeedsConfirmation;
+    }
+
     internal static TaskControlAction PrimaryAction(object? row)
     {
         var status = row switch

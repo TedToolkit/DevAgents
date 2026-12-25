@@ -5,7 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -15,6 +17,9 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Views;
+
+using Material.Icons;
+using Material.Icons.Avalonia;
 
 namespace DevAgents.Tests;
 
@@ -115,7 +120,7 @@ internal sealed class PrepareButtonUiTests
     }
 
     [Test]
-    public async Task TaskDetailUsesBranchComboBoxAndInlineValidationBadgesWithoutBannerAsync()
+    public async Task TaskDetailUsesBranchComboBoxNoValidateOrBranchHeaderAndMarkdownEditableFieldsAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
@@ -125,13 +130,41 @@ internal sealed class PrepareButtonUiTests
                 FieldArea = "Objective",
                 Issues = [new("Objective needs detail", "Add outcome", "Objective"),],
                 ShowAiAssist = true,
-                CanResolve = true,
+            };
+            var mdField = new MarkdownEditableField()
+            {
+                Text = "**Bold** objective",
+                IsReadOnly = false,
+            };
+            var tabIcon = new MaterialIcon()
+            {
+                Kind = MaterialIconKind.AlertCircleOutline,
+                Width = 14,
+                Height = 14,
+            };
+            var tabItem = new TabItem()
+            {
+                Header = new StackPanel()
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 6,
+                    Children =
+                    {
+                        new TextBlock() { Text = "Implementation", },
+                        tabIcon,
+                    },
+                },
+            };
+            var tabs = new TabControl()
+            {
+                Classes = { "taskDetailTabs", },
+                Items = { tabItem, },
             };
             var window = new Window()
             {
                 Width = 900,
                 Height = 600,
-                Content = new StackPanel() { Children = { detail, badge, }, },
+                Content = new StackPanel() { Children = { detail, badge, mdField, tabs, }, },
             };
             window.Show();
             try
@@ -141,7 +174,28 @@ internal sealed class PrepareButtonUiTests
 
                 await Assert.That(detail.FindControl<ComboBox>("TaskTargetBranchSelector")).IsNotNull();
                 await Assert.That(detail.FindControl<Border>("TaskConfirmationBanner")).IsNull();
+                await Assert.That(detail.FindControl<Button>("ValidateTaskButton")).IsNull();
+                await Assert.That(detail.FindControl<Button>("TaskTargetBranchLink")).IsNull();
                 await Assert.That(badge.HasIssues).IsTrue();
+                await Assert.That(mdField.IsEditing).IsFalse();
+                await Assert.That(tabIcon.Bounds.Width).IsGreaterThanOrEqualTo(14);
+                var iconRight = tabIcon.TranslatePoint(new Point(tabIcon.Bounds.Width, 0), tabItem);
+                await Assert.That(iconRight).IsNotNull();
+                await Assert.That(iconRight!.Value.X).IsLessThanOrEqualTo(tabItem.Bounds.Width + 0.5);
+
+                var actionButton = detail.FindControl<TaskActionButton>("TaskDetailActionButton")
+                    ?? detail.GetVisualDescendants().OfType<TaskActionButton>().FirstOrDefault();
+                await Assert.That(actionButton).IsNotNull();
+
+                var needsConfirmation = new PreparedTask(1,
+                    [new TaskDefinition(1, "Development", "Draft", "", "Context", [], [], [], "main", "r1",
+                        [], [], "", ConfirmationItems: [new("Objective missing", "Fill objective", "Objective"),], IsManual: true),],
+                    null);
+                await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.IsValidationPrimary(needsConfirmation)).IsTrue();
+                await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.IsValidationPrimary(
+                    new PreparedTask(2, [new TaskDefinition(1, "Development", "Ready", "Obj", "Ctx", ["S",], [],
+                        [new("AC-1", "Out", "Proof", TaskCriterionKind.Outcome),], "main", "r1", [], [], "Deliv", IsManual: true),], null)))
+                    .IsFalse();
             }
             finally
             {
