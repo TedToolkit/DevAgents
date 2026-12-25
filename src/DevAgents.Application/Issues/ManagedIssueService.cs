@@ -8,6 +8,7 @@
 using System.Text.Json;
 using System.Text.Json.Schema;
 
+using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
@@ -21,7 +22,7 @@ namespace DevAgents.Application.Issues;
 
 [Singleton]
 public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProjectStore store, ITaskProjectStore tasks,
-    AgentWorkflow agents, TimeProvider time) : IManagedIssueService
+    AgentWorkflow agents, TimeProvider time, IAgentActivityService? activity = null) : IManagedIssueService
 {
     [Singleton<IManagedIssueService>]
     internal static IManagedIssueService AsContract(ManagedIssueService service)
@@ -31,7 +32,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
 
     internal ManagedIssueService ForWorkspace(WorkspaceService catalog)
     {
-        return new(catalog, store, tasks, agents, time);
+        return new(catalog, store, tasks, agents, time, activity);
     }
 
     public async Task<IReadOnlyList<ManagedIssue>> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
@@ -168,7 +169,10 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
         {
             await MarkFailureAsync(claim, issue, capture.Project.Discussion?.Diagnostic ?? "Issue discussion is unavailable.",
                 cancellationToken).ConfigureAwait(false);
-            return claim.Data.Issues.Single(item => item.Id == issueId);
+            var failed = claim.Data.Issues.Single(item => item.Id == issueId);
+            await PublishIssueAnalysisActivityAsync(location.ProjectStateId, project, failed, cancellationToken)
+                .ConfigureAwait(false);
+            return failed;
         }
 
         try
@@ -193,13 +197,63 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedProj
                 await SaveDefinitionAsync(claim, issue, definition, cancellation).ConfigureAwait(false);
                 return true;
             }, cancellationToken, discussionIssueId: issue.Source.Issue.Id).ConfigureAwait(false);
-            return claim.Data.Issues.Single(item => item.Id == issueId);
+            var analyzed = claim.Data.Issues.Single(item => item.Id == issueId);
+            await PublishIssueAnalysisActivityAsync(location.ProjectStateId, project, analyzed, cancellationToken)
+                .ConfigureAwait(false);
+            return analyzed;
         }
         catch (Exception exception) when (AnalysisFailure(exception))
         {
             await MarkFailureAsync(claim, issue, exception.Message, cancellationToken).ConfigureAwait(false);
-            return claim.Data.Issues.Single(item => item.Id == issueId);
+            var failed = claim.Data.Issues.Single(item => item.Id == issueId);
+            await PublishIssueAnalysisActivityAsync(location.ProjectStateId, project, failed, cancellationToken)
+                .ConfigureAwait(false);
+            return failed;
         }
+    }
+
+    private async Task PublishIssueAnalysisActivityAsync(Guid projectStateId, RepositoryIdentity project, ManagedIssue issue,
+        CancellationToken cancellationToken)
+    {
+        var key = $"issue-needs-input:{projectStateId}:{issue.Id}";
+        var target = AgentActivityPublisher.CreateTarget(
+            workspace.State,
+            project,
+            projectStateId,
+            ProjectObjectKind.Issue,
+            issue.Id,
+            openChat: issue.AnalysisState != ManagedIssueAnalysisState.Ready);
+        if (issue.AnalysisState == ManagedIssueAnalysisState.Ready)
+        {
+            await AgentActivityPublisher.TryResolveAsync(activity, key, AgentActivityAttention.Resolved, cancellationToken)
+                .ConfigureAwait(false);
+            await AgentActivityPublisher.TryPublishAsync(
+                activity,
+                AgentActivityRole.Planner,
+                AgentActivityEventKind.IssueDefinitionGenerated,
+                AgentActivityAttention.Informational,
+                target,
+                time,
+                subjectTitle: issue.Source.Issue.Title,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var eventKind = issue.AnalysisState == ManagedIssueAnalysisState.NeedsInput
+            ? AgentActivityEventKind.IssueAnalysisNeedsInput
+            : AgentActivityEventKind.IssueAnalysisFailed;
+        await AgentActivityPublisher.TryPublishAsync(
+            activity,
+            AgentActivityRole.Planner,
+            eventKind,
+            AgentActivityAttention.ActionRequired,
+            target,
+            time,
+            replacementKey: key,
+            subjectTitle: issue.Source.Issue.Title,
+            count: issue.Current?.OpenQuestions.Count,
+            detail: issue.Diagnostic,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     internal async Task<IReadOnlyList<IssueDefinition>> EnsureCurrentAsync(TaskWorkspaceContext context,

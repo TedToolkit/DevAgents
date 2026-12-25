@@ -8,6 +8,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
@@ -24,7 +25,8 @@ namespace DevAgents.Application.Chat;
 [Singleton<IChatService>]
 internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskProjectStore taskStore,
     TaskPreparationService tasks, AgentWorkflow agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
-    TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null)
+    TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null,
+    IAgentActivityService? activity = null)
     : IChatService
 {
     public async Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken)
@@ -148,11 +150,13 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
                 };
                 await ReplaceAsync(claim, proposal, cancellationToken).ConfigureAwait(false);
                 await ExecuteApprovedAsync(claim, proposal, cancellationToken).ConfigureAwait(false);
+                await PublishDecisionOutcomeAsync(context, proposal, true, cancellationToken).ConfigureAwait(false);
             }
             else
             {
                 await UpdateAsync(claim, proposal, ChatDecisionState.Rejected, "Rejected by owner.", cancellationToken)
                     .ConfigureAwait(false);
+                await PublishDecisionOutcomeAsync(context, proposal, false, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -256,6 +260,14 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
 
         await workspace.CheckChatTextAsync(context, response, cancellationToken).ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Agent", response, result.RunId), cancellationToken).ConfigureAwait(false);
+        await AgentActivityPublisher.TryPublishAsync(
+            activity,
+            AgentActivityRole.Architect,
+            AgentActivityEventKind.ChatReplyReceived,
+            AgentActivityAttention.Informational,
+            CreateChatTarget(context, openChat: true),
+            time,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     private async Task PrepareIssueAsync(IChatProjectClaim claim, ChatContext context, ChatMessage owner, ChatProposal? prior,
@@ -328,6 +340,8 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         var proposal = new ChatProposal(decision, IssuePublication.PayloadDigest(title, body), current.Digest, owner.Id, objective,
             operation, title, body, RunId: run.RunId);
         await AddProposalAsync(claim, proposal, prior, cancellationToken).ConfigureAwait(false);
+        await PublishPendingProposalAsync(context, decision, AgentActivityRole.Architect, cancellationToken)
+            .ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Issue Author", "The Issue draft is ready for owner review.", run.RunId),
                 cancellationToken)
             .ConfigureAwait(false);
@@ -363,8 +377,64 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         await AddProposalAsync(claim, new ChatProposal(decision, draft.PayloadDigest, draft.ContextDigest, owner.Id,
                 TaskRevision: draft, RunId: draft.Attempt.RunId),
             prior, cancellationToken).ConfigureAwait(false);
+        await PublishPendingProposalAsync(context, decision, AgentActivityRole.Planner, cancellationToken)
+            .ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Planner", "The revised Task definition is ready for owner review.", draft.Attempt.RunId),
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private AgentActivityTarget CreateChatTarget(ChatContext context, Guid? proposalId = null, int? proposalRevision = null,
+        bool openChat = false)
+    {
+        var (kind, id) = context switch
+        {
+            { TaskId: { } taskId, } => ((ProjectObjectKind?)ProjectObjectKind.Task, (int?)taskId),
+            { IssueId: { } issueId, } => ((ProjectObjectKind?)ProjectObjectKind.Issue, (int?)issueId),
+            _ => (null, null),
+        };
+        return AgentActivityPublisher.CreateTarget(
+            workspace.State,
+            context.Project,
+            context.WorkspaceId,
+            kind,
+            id,
+            preparationId: context.PreparationId,
+            proposalId: proposalId,
+            proposalRevision: proposalRevision,
+            openChat: openChat);
+    }
+
+    private Task PublishPendingProposalAsync(ChatContext context, ChatDecision decision, AgentActivityRole role,
+        in CancellationToken cancellationToken)
+    {
+        var key = $"proposal:{context.WorkspaceId}:{decision.Id}";
+        return AgentActivityPublisher.TryPublishAsync(
+            activity,
+            role,
+            AgentActivityEventKind.ProposalPendingApproval,
+            AgentActivityAttention.ActionRequired,
+            CreateChatTarget(context, decision.Id, decision.Revision, openChat: true),
+            time,
+            replacementKey: key,
+            subjectTitle: decision.Title,
+            cancellationToken: cancellationToken);
+    }
+
+    private async Task PublishDecisionOutcomeAsync(ChatContext context, ChatProposal proposal, bool approved,
+        CancellationToken cancellationToken)
+    {
+        var key = $"proposal:{context.WorkspaceId}:{proposal.Decision.Id}";
+        await AgentActivityPublisher.TryResolveAsync(activity, key, AgentActivityAttention.Resolved, cancellationToken)
+            .ConfigureAwait(false);
+        await AgentActivityPublisher.TryPublishAsync(
+            activity,
+            AgentActivityRole.System,
+            approved ? AgentActivityEventKind.ProposalApproved : AgentActivityEventKind.ProposalRejected,
+            AgentActivityAttention.Informational,
+            CreateChatTarget(context, proposal.Decision.Id, proposal.Decision.Revision, openChat: true),
+            time,
+            subjectTitle: proposal.Decision.Title,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ExecuteApprovedAsync(IChatProjectClaim claim, ChatProposal proposal, CancellationToken cancellationToken)

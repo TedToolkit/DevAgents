@@ -13,6 +13,7 @@ using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Tasks;
 using DevAgents.Application.Updates;
 using DevAgents.Desktop;
+using DevAgents.Infrastructure.Activity;
 using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Appearance;
 using DevAgents.Infrastructure.Desktop;
@@ -82,6 +83,7 @@ internal static class DevAgentsComposition
         services.AddSingleton(preferences);
         services.AddSingleton(appearanceOptions);
         services.AddSingleton(new DesktopPreferenceStoreOptions(Path.Combine(stateRoot, "desktop.json")));
+        services.AddSingleton(new AgentActivityStoreOptions(Path.Combine(stateRoot, "activity.json")));
         services.AddSingleton(new SingleInstanceOptions(stateRoot));
         services.AddSingleton(githubAuth ?? new(GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID));
         services.AddSingleton(updateOptions);
