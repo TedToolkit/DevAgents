@@ -676,7 +676,9 @@
     "AddDependency": "Add dependency",
     "AddRelatedIssue": "Add related Issue",
     "NoDependencies": "No dependencies",
-    "NoRelatedIssues": "No related Issues"
+    "NoRelatedIssues": "No related Issues",
+    "Done": "Done",
+    "StatusFlowDone": "Completed and delivered to the target branch. Hidden from the default active Task list unless selected."
   },
   "Updates": {
     "AutoCheck": "Rechercher les mises à jour automatiquement",

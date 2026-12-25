@@ -379,7 +379,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var counts = new Dictionary<TaskSelectionKey, int>();
         foreach (var (key, task) in tasks)
         {
-            if (key is null || task.LastControlAction == TaskControlAction.Cancel)
+            if (key is null || task.LastControlAction == TaskControlAction.Cancel || task.IsDone)
             {
                 continue;
             }
@@ -551,6 +551,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         TaskDisplayStatus.Queued,
         TaskDisplayStatus.Backlog,
         TaskDisplayStatus.Paused,
+        TaskDisplayStatus.Done,
         TaskDisplayStatus.Cancelled,
     ];
 
@@ -771,7 +772,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         return TaskStatusFilter is { } selected
             ? status == selected
-            : !HideCancelledTasks || status != TaskDisplayStatus.Cancelled;
+            : !HideCancelledTasks || status is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done);
     }
 
     private bool MatchesTaskFilters(PreparedTask task, TaskDisplayStatus status, string projectPath)

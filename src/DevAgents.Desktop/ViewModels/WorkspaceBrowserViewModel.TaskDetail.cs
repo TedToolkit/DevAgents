@@ -136,7 +136,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _taskService is not null && !TaskBusy && !IsValidatingTask && IsTaskScopeOperational()
-                && SelectedTask is { Task.Id: > 0, };
+                && SelectedTask is { Task: { Id: > 0, } task, }
+                && task.LastControlAction != TaskControlAction.Cancel
+                && !task.IsDone;
         }
     }
 
@@ -390,6 +392,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return _taskService is not null && !TaskBusy && IsTaskScopeOperational() && DefinitionEditor is not null
                 && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
                 && task.LastControlAction != TaskControlAction.Cancel
+                && !task.IsDone
                 && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
                     || task.Current.Prerequisites.Count > 0 || task.Current.ConfirmationItems is { Count: > 0, });
         }
@@ -693,6 +696,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return ProjectTasks
                 .Where(item => !item.IsSample && item.Task.Id != currentId
                     && item.Status != PreparedTaskStatus.Cancelled
+                    && item.Status != PreparedTaskStatus.Done
                     && !existingIds.Contains(item.Task.Id))
                 .ToArray();
         }

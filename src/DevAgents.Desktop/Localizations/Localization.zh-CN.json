@@ -676,7 +676,9 @@
     "AddDependency": "添加依赖 Task",
     "AddRelatedIssue": "添加关联 Issue",
     "NoDependencies": "暂无前置依赖",
-    "NoRelatedIssues": "暂无关联 Issue"
+    "NoRelatedIssues": "暂无关联 Issue",
+    "Done": "已完成",
+    "StatusFlowDone": "已完成并交付到目标分支。默认在活跃列表中隐藏，可通过状态筛选查看。"
   },
   "Updates": {
     "AutoCheck": "自动检查更新",

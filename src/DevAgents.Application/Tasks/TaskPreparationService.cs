@@ -242,7 +242,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             throw new InvalidOperationException("The selected Workspace changed.");
         }
 
-        var activeTasks = data.Tasks.Where(task => task.LastControlAction != TaskControlAction.Cancel).ToArray();
+        var activeTasks = data.Tasks.Where(task =>
+            task.LastControlAction != TaskControlAction.Cancel && !task.IsDone).ToArray();
         TaskProjectReadSnapshot? snapshot = null;
         string? snapshotError = null;
         IReadOnlyList<ManagedIssue>? cachedIssues = null;
@@ -642,6 +643,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             throw new InvalidOperationException("A cancelled Task cannot be restarted.");
         }
 
+        if (task.IsDone)
+        {
+            throw new InvalidOperationException("A completed Task cannot be restarted.");
+        }
+
         if (task.Current.ConfirmationItems is { Count: > 0, })
         {
             throw new InvalidOperationException("Confirm or edit the Task definition before queuing.");
@@ -777,7 +783,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             return;
         }
 
-        if (task.LastControlAction == TaskControlAction.Cancel
+        if (task.LastControlAction == TaskControlAction.Cancel || task.IsDone
             || (action == TaskControlAction.Pause && (task.QueueOrder is null || task.Current.Prerequisites.Count > 0)))
         {
             throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
@@ -822,7 +828,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 return;
             }
 
-            if (task.LastControlAction == TaskControlAction.Cancel
+            if (task.LastControlAction == TaskControlAction.Cancel || task.IsDone
                 || (action == TaskControlAction.Pause && (task.QueueOrder is null || task.Current.Prerequisites.Count > 0)))
             {
                 throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
@@ -943,7 +949,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var input = new PlannerInput(context.Registration.Identity,
             data.IssueSnapshots.Where(item => preparation.Sources.Contains(item.Reference)).ToArray(),
             inventories.Values.ToArray(),
-            data.Tasks.Select(task => new PlannerExistingTask(task.Id, task.Current)).ToArray(),
+            data.Tasks.Select(task => new PlannerExistingTask(task.Id, task.Current, ExistingTaskStatus(task))).ToArray(),
             targets.Values.ToArray(), context.Target.Branch,
             unavailable.ToArray(), preparation.Clarifications, definitions);
         var targetRule = context.RepositoryDefaultBranch is null ? ""
@@ -1120,6 +1126,23 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         return (context, branch);
     }
 
+    private static string ExistingTaskStatus(PreparedTask task)
+    {
+        if (task.LastControlAction == TaskControlAction.Cancel)
+        {
+            return "Cancelled";
+        }
+
+        if (task.IsDone)
+        {
+            return "Done";
+        }
+
+        return task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
+            ? "ActiveQueuedOrRunning"
+            : "ActiveBacklogOrDraft";
+    }
+
     private static void RequireCompletePlannerResult(AgentRunResult result)
     {
         RequireStructuredResponse(result, requirePassengerInspection: result.Runtime != RuntimeKind.Gemini);
@@ -1144,6 +1167,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         if (task.LastControlAction == TaskControlAction.Cancel)
         {
             return new(task, PreparedTaskStatus.Cancelled, null);
+        }
+
+        if (task.IsDone)
+        {
+            return new(task, PreparedTaskStatus.Done, null);
         }
 
         if (task.Current.ConfirmationItems is { Count: > 0, } confirmationItems)

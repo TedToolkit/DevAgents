@@ -64,8 +64,10 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         return row is not null && _taskService is not null && IsTaskScopeOperational() && !TaskBusy && !IsValidatingTask
             && SelectionKey(row) is { TaskId: > 0, } key
-            && (IsAggregateScope ? AggregateTasks.Any(item => item.Selection == key)
-                : ProjectTasks.Any(item => SelectionKey(item) == key));
+            && (IsAggregateScope ? AggregateTasks.FirstOrDefault(item => item.Selection == key)?.Task
+                : ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key)?.Task) is { } task
+            && task.LastControlAction != TaskControlAction.Cancel
+            && !task.IsDone;
     }
 
     [RelayCommand(CanExecute = nameof(CanValidateRow))]
@@ -133,7 +135,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (IsAggregateScope)
         {
             var task = AggregateTasks.FirstOrDefault(item => item.Selection == selection)?.Task;
-            if (task is null || task.LastControlAction == TaskControlAction.Cancel)
+            if (task is null || task.LastControlAction == TaskControlAction.Cancel || task.IsDone)
             {
                 return false;
             }

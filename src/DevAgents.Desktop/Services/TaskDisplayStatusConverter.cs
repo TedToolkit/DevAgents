@@ -28,10 +28,9 @@ internal sealed class TaskDisplayStatusConverter : IValueConverter
         };
         return parameter switch
         {
-            "Active" => state is not null && state != TaskDisplayStatus.Cancelled,
+            "Active" => state is not null && state is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done),
             "ShowValidateInMenu" => state is not null
-                && state != TaskDisplayStatus.Cancelled
-                && state != TaskDisplayStatus.NeedsConfirmation,
+                && state is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done or TaskDisplayStatus.NeedsConfirmation),
             "PrimaryText" when TaskStatusPresentation.IsValidationPrimary(value)
                 => Localization.Tasks.ValidateTask,
             "PrimaryText" => TaskStatusPresentation.PrimaryAction(value) == TaskControlAction.Start

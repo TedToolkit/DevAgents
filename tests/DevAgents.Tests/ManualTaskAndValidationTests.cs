@@ -467,6 +467,27 @@ internal sealed class ManualTaskAndValidationTests
         await Assert.That(TaskStatusPresentation.HasReadinessWarning(
             new(baseTask, PreparedTaskStatus.Backlog, "Sync stale"))).IsTrue();
 
+        var doneTask = baseTask with
+        {
+            QueueOrder = 1,
+            WorkflowRevisions =
+            [
+                new TaskWorkflowRevision(1, baseTask.Current.Revision,
+                [
+                    new TaskWorkflowStage(1, "Delivery", TaskWorkflowStageKind.Delivery,
+                    [
+                        new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Agent,
+                            DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "rev1", "Delivered", []),
+                    ]),
+                ],
+                []),
+            ],
+        };
+        await Assert.That(doneTask.IsDone).IsTrue();
+        await Assert.That(TaskStatusPresentation.Resolve(doneTask)).IsEqualTo(TaskDisplayStatus.Done);
+        await Assert.That(TaskStatusPresentation.HasReadinessWarning(
+            new(doneTask, PreparedTaskStatus.Done, "Ignored"))).IsFalse();
+
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;

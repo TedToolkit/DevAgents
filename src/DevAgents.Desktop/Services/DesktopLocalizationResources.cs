@@ -480,6 +480,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Tasks.AddRelatedIssue"] = Localization.Tasks.AddRelatedIssue,
             ["Loc.Tasks.NoDependencies"] = Localization.Tasks.NoDependencies,
             ["Loc.Tasks.NoRelatedIssues"] = Localization.Tasks.NoRelatedIssues,
+            ["Loc.Tasks.Done"] = Localization.Tasks.Done,
             ["Loc.Tasks.StageValidation"] = Localization.Tasks.StageValidation,
             ["Loc.Tasks.StatusFlow"] = Localization.Tasks.StatusFlow,
             ["Loc.Tasks.StatusFlowHint"] = Localization.Tasks.StatusFlowHint,

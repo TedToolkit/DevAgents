@@ -21,6 +21,8 @@ internal static class TaskStatusPresentation
         return overview.Status switch
         {
             PreparedTaskStatus.Cancelled => TaskDisplayStatus.Cancelled,
+            PreparedTaskStatus.Done => TaskDisplayStatus.Done,
+            _ when overview.Task.IsDone => TaskDisplayStatus.Done,
             PreparedTaskStatus.NeedsConfirmation => TaskDisplayStatus.NeedsConfirmation,
             PreparedTaskStatus.Paused => TaskDisplayStatus.Paused,
             PreparedTaskStatus.Backlog => TaskDisplayStatus.Backlog,
@@ -41,6 +43,7 @@ internal static class TaskStatusPresentation
         return task.LastControlAction switch
         {
             TaskControlAction.Cancel => TaskDisplayStatus.Cancelled,
+            _ when task.IsDone => TaskDisplayStatus.Done,
             _ when task.Current.ConfirmationItems is { Count: > 0, } => TaskDisplayStatus.NeedsConfirmation,
             TaskControlAction.Pause => TaskDisplayStatus.Paused,
             _ when task.QueueOrder is null => TaskDisplayStatus.Backlog,
@@ -114,6 +117,7 @@ internal static class TaskStatusPresentation
             TaskDisplayStatus.Blocked => Localization.Tasks.Blocked,
             TaskDisplayStatus.Paused => Localization.Tasks.Paused,
             TaskDisplayStatus.Failed => Localization.Tasks.Failed,
+            TaskDisplayStatus.Done => Localization.Tasks.Done,
             TaskDisplayStatus.Cancelled => Localization.Tasks.Cancelled,
             _ => Localization.Tasks.AllActive,
         };
@@ -131,6 +135,7 @@ internal static class TaskStatusPresentation
             TaskDisplayStatus.Blocked => MaterialIconKind.LockOutline,
             TaskDisplayStatus.Paused => MaterialIconKind.PauseCircleOutline,
             TaskDisplayStatus.Failed => MaterialIconKind.AlertCircleOutline,
+            TaskDisplayStatus.Done => MaterialIconKind.CheckCircleOutline,
             TaskDisplayStatus.Cancelled => MaterialIconKind.CloseCircleOutline,
             _ => MaterialIconKind.ViewListOutline,
         };
@@ -141,7 +146,7 @@ internal static class TaskStatusPresentation
         return status switch
         {
             TaskDisplayStatus.Queued => ThemeBrushes.StatusInfo,
-            TaskDisplayStatus.Running => ThemeBrushes.StatusSuccess,
+            TaskDisplayStatus.Running or TaskDisplayStatus.Done => ThemeBrushes.StatusSuccess,
             TaskDisplayStatus.NeedsInput or TaskDisplayStatus.NeedsConfirmation => ThemeBrushes.StatusWarning,
             TaskDisplayStatus.Blocked or TaskDisplayStatus.Failed => ThemeBrushes.StatusDanger,
             _ => ThemeBrushes.StatusNeutral,

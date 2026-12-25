@@ -67,9 +67,12 @@ public static class PreparePromptBuilder
 
             Each Task needs a title, kind, objective, context, scope, constraints, measurable acceptance criteria and proof,
             source allocations, prerequisites, expected deliverable, and optional confirmationItems. Use known Task IDs or
-            proposed Task keys for local dependencies. Reuse existing coverage without modifying it. Include one inventory
-            per planning source with actionable requirements and allocate each uncovered requirement once. Do not create Tasks
-            for sources excluded from planningSources. Do not produce implementation work, commits or publication actions.
+            proposed Task keys for local dependencies. When designing `prerequisites`, inspect `existingTasks` on this same
+            target branch whose status is active (`ActiveQueuedOrRunning` or `ActiveBacklogOrDraft`) — NEVER add a
+            prerequisite on a `Done` or `Cancelled` Task, since `Done` work is already merged into the target branch.
+            Reuse existing coverage without modifying it. Include one inventory per planning source with actionable
+            requirements and allocate each uncovered requirement once. Do not create Tasks for sources excluded from
+            planningSources. Do not produce implementation work, commits or publication actions.
 
             Authorized batch input (JSON):
             {serializedBatchInput}

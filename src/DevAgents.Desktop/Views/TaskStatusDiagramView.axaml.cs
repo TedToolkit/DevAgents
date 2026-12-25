@@ -224,6 +224,7 @@ internal sealed partial class TaskStatusDiagramView : UserControl
             TaskDisplayStatus.NeedsInput => Localization.Tasks.StatusFlowNeedsInput,
             TaskDisplayStatus.Paused => Localization.Tasks.StatusFlowPaused,
             TaskDisplayStatus.Failed => Localization.Tasks.StatusFlowFailed,
+            TaskDisplayStatus.Done => Localization.Tasks.StatusFlowDone,
             TaskDisplayStatus.Cancelled => Localization.Tasks.StatusFlowCancelled,
             _ => "",
         };

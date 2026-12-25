@@ -20,4 +20,6 @@ public enum PreparedTaskStatus
     Cancelled = 4,
 
     NeedsConfirmation = 5,
+
+    Done = 6,
 }

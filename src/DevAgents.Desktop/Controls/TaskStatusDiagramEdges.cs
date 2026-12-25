@@ -34,6 +34,7 @@ internal sealed class TaskStatusDiagramEdges : Control
         [TaskDisplayStatus.Running] = new(326, 10),
         [TaskDisplayStatus.NeedsInput] = new(326, 102),
         [TaskDisplayStatus.Failed] = new(326, 194),
+        [TaskDisplayStatus.Done] = new(482, 10),
         [TaskDisplayStatus.Cancelled] = new(482, 194),
     };
 
@@ -48,6 +49,7 @@ internal sealed class TaskStatusDiagramEdges : Control
         new(TaskDisplayStatus.Queued, TaskDisplayStatus.Running, true),
         new(TaskDisplayStatus.Running, TaskDisplayStatus.NeedsInput, true),
         new(TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Queued, true),
+        new(TaskDisplayStatus.Running, TaskDisplayStatus.Done, true),
         new(TaskDisplayStatus.Running, TaskDisplayStatus.Failed, true),
         new(TaskDisplayStatus.Failed, TaskDisplayStatus.Queued, true),
         new(TaskDisplayStatus.Queued, TaskDisplayStatus.Paused, false),
@@ -196,8 +198,10 @@ internal sealed class TaskStatusDiagramEdges : Control
                 [new(252, 54), new(252, 74), new(541, 74), new(541, 194),],
             (TaskDisplayStatus.Blocked, TaskDisplayStatus.Cancelled) =>
                 [new(225, 146), new(225, 170), new(541, 170), new(541, 194),],
+            (TaskDisplayStatus.Running, TaskDisplayStatus.Done) =>
+                [new(444, 16), new(482, 16),],
             (TaskDisplayStatus.Running, TaskDisplayStatus.Cancelled) =>
-                [new(444, 24), new(541, 24), new(541, 194),],
+                [new(444, 26), new(470, 26), new(470, 74), new(541, 74), new(541, 194),],
             (TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Cancelled) =>
                 [new(444, 124), new(541, 124), new(541, 194),],
             (TaskDisplayStatus.Failed, TaskDisplayStatus.Cancelled) =>

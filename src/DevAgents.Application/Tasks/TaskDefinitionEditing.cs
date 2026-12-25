@@ -22,6 +22,11 @@ internal static class TaskDefinitionEditing
             throw new InvalidOperationException("The Task definition changed. Reopen it before editing.");
         }
 
+        if (task.IsDone)
+        {
+            throw new InvalidOperationException("Completed Tasks cannot be edited.");
+        }
+
         if (task.LastControlAction == TaskControlAction.Cancel
             || (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause && current.Prerequisites.Count == 0))
         {

@@ -34,8 +34,8 @@ public sealed partial class TaskPreparationService
         }
 
         var planning = new PlannerInput(context.Registration.Identity, context.Sources, inventories.Values.ToArray(),
-            data.Tasks.Select(task => new PlannerExistingTask(task.Id, task.Current)).ToArray(), [context.Target,],
-            context.Target.Branch, [], preparation.Clarifications, current);
+            data.Tasks.Select(task => new PlannerExistingTask(task.Id, task.Current, ExistingTaskStatus(task))).ToArray(),
+            [context.Target,], context.Target.Branch, [], preparation.Clarifications, current);
         var input = new BatchPlannerInput(planning, pending, eligible);
         var outputLanguage = ResolveProjectOutputLanguage(context.Registration.Identity);
         var prompt = PreparePromptBuilder.BuildBatchPrompt(
