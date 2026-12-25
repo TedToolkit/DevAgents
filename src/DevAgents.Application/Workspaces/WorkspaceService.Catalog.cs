@@ -7,6 +7,7 @@
 
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Issues;
 
 using Microsoft.Extensions.Options;
 
@@ -14,7 +15,7 @@ namespace DevAgents.Application.Workspaces;
 
 public sealed partial class WorkspaceService
 {
-    private readonly SemaphoreSlim _catalogSyncGate = new(2, 2);
+    private readonly SemaphoreSlim _catalogSyncGate = new(4, 4);
 
     private readonly CancellationTokenSource _catalogLifetime = new();
 
@@ -275,19 +276,35 @@ public sealed partial class WorkspaceService
         }
 
         var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
-        var tasks = catalogTasks is null ? null : await catalogTasks.ReadAsync(project.ProjectStateId, project.Identity, checkout,
-            cancellationToken).ConfigureAwait(false);
-        var previews = taskPreviews is null ? null : await taskPreviews.ReadForDisplayAsync(project.ProjectStateId, project.Identity,
-            checkout, tasks?.TaskHighWater ?? 0, cancellationToken).ConfigureAwait(false);
-        var visibleTasks = (tasks?.Tasks ?? []).Concat(previews?.Tasks.Select(item => item.Task) ?? []).ToArray();
-        if (managedObjects is null)
-        {
-            return new(observation, [], visibleTasks, []);
-        }
+        var tasksTask = ReadCatalogTasksAsync(project, checkout, cancellationToken);
+        var managedTask = ReadCatalogManagedAsync(project, checkout, cancellationToken);
+        await Task.WhenAll(tasksTask, managedTask).ConfigureAwait(false);
+        var visibleTasks = await tasksTask.ConfigureAwait(false);
+        var managed = await managedTask.ConfigureAwait(false);
+        return managed is null
+            ? new(observation, [], visibleTasks, [])
+            : new(observation, managed.Issues, visibleTasks, managed.Reviews);
+    }
 
-        var claim = await managedObjects.ClaimAsync(project.ProjectStateId, project.Identity, checkout, cancellationToken)
-            .ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
-        return new(observation, claim.Data.Issues, visibleTasks, claim.Data.Reviews);
+    private async Task<ManagedProjectData?> ReadCatalogManagedAsync(ProjectRegistration project, string checkout,
+        CancellationToken cancellationToken)
+    {
+        return managedObjects is null
+            ? null
+            : await managedObjects.ReadAsync(project.ProjectStateId, project.Identity, checkout, cancellationToken)
+                .ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<PreparedTask>> ReadCatalogTasksAsync(ProjectRegistration project, string checkout,
+        CancellationToken cancellationToken)
+    {
+        var tasks = catalogTasks is null
+            ? null
+            : await catalogTasks.ReadAsync(project.ProjectStateId, project.Identity, checkout, cancellationToken).ConfigureAwait(false);
+        var previews = taskPreviews is null
+            ? null
+            : await taskPreviews.ReadForDisplayAsync(project.ProjectStateId, project.Identity, checkout,
+                tasks?.TaskHighWater ?? 0, cancellationToken).ConfigureAwait(false);
+        return [.. tasks?.Tasks ?? [], .. previews?.Tasks.Select(item => item.Task) ?? [],];
     }
 }

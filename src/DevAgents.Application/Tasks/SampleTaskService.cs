@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Application.Activity;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Workspaces;
@@ -12,8 +13,13 @@ using DevAgents.Application.Workspaces;
 namespace DevAgents.Application.Tasks;
 
 /// <summary>Routes Prepare to local sample Tasks while preserving access to admitted Tasks.</summary>
+/// <param name="workspace"></param>
+/// <param name="admittedTasks"></param>
+/// <param name="previews"></param>
+/// <param name="time"></param>
+/// <param name="activity"></param>
 public sealed class SampleTaskService(WorkspaceService workspace, TaskPreparationService admittedTasks,
-    TaskPreviewStore previews, TimeProvider time) : ITaskService
+    TaskPreviewStore previews, TimeProvider time, IAgentActivityService? activity = null) : ITaskService
 {
     public bool IsPreview
     {
@@ -36,14 +42,17 @@ public sealed class SampleTaskService(WorkspaceService workspace, TaskPreparatio
             TaskPreviewStore.MergeInventories(admitted.Inventories, sample.Inventories));
     }
 
-    public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
+    public async Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
         bool queue, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(selection);
         cancellationToken.ThrowIfCancellationRequested();
         var (root, observation) = CurrentLocation(project);
-        return previews.GenerateAsync(observation.Registration, Select(observation, selection), queue,
-            WorkspacePaths.Resolve(root, observation.Registration.CheckoutPath), time.GetUtcNow(), cancellationToken);
+        var prepared = await previews.GenerateAsync(observation.Registration, Select(observation, selection), queue,
+            WorkspacePaths.Resolve(root, observation.Registration.CheckoutPath), time.GetUtcNow(), cancellationToken)
+            .ConfigureAwait(false);
+        await PublishSamplePreparationAsync(root, observation.Registration, prepared, cancellationToken).ConfigureAwait(false);
+        return prepared;
     }
 
     public Task<IReadOnlyList<TaskPreparation>> PrepareGroupedAsync(RepositoryIdentity project,
@@ -60,8 +69,10 @@ public sealed class SampleTaskService(WorkspaceService workspace, TaskPreparatio
         ArgumentNullException.ThrowIfNull(selection);
         var observation = await FindProjectAsync(root, projectStateId, project, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        return await previews.GenerateAsync(observation.Registration, Select(observation, selection), queue,
+        var prepared = await previews.GenerateAsync(observation.Registration, Select(observation, selection), queue,
             WorkspacePaths.Resolve(root, observation.Registration.CheckoutPath), time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        await PublishSamplePreparationAsync(root, observation.Registration, prepared, cancellationToken).ConfigureAwait(false);
+        return prepared;
     }
 
     public async Task<IReadOnlyList<TaskPreparation>> PrepareGroupedInWorkspaceAsync(string root, Guid projectStateId,
@@ -127,10 +138,17 @@ public sealed class SampleTaskService(WorkspaceService workspace, TaskPreparatio
         if (await previews.TryControlAsync(projectStateId, project, checkout, id, action, time.GetUtcNow(), cancellationToken)
                 .ConfigureAwait(false))
         {
+            await PublishSampleControlAsync(root, observation.Registration, checkout, id, action, cancellationToken)
+                .ConfigureAwait(false);
             return;
         }
 
         throw new InvalidOperationException("The selected sample Task no longer exists.");
+    }
+
+    public Task ReconcileAfterRestartAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        return admittedTasks.ReconcileAfterRestartAsync(project, cancellationToken);
     }
 
     private async Task<IReadOnlyList<TaskPreparation>> GenerateGroupedAsync(string root, ProjectObservation observation,
@@ -145,10 +163,77 @@ public sealed class SampleTaskService(WorkspaceService workspace, TaskPreparatio
         {
             var prepared = await previews.GenerateAsync(registration, group.ToArray(), queue, checkout, time.GetUtcNow(),
                 cancellationToken).ConfigureAwait(false);
+            await PublishSamplePreparationAsync(root, registration, prepared, cancellationToken).ConfigureAwait(false);
             results.Add(prepared);
         }
 
         return results;
+    }
+
+    private async Task PublishSamplePreparationAsync(string root, ProjectRegistration registration, TaskPreparation preparation,
+        CancellationToken cancellationToken)
+    {
+        if (activity is null || preparation.TaskIds.Count == 0)
+        {
+            return;
+        }
+
+        var firstTaskId = preparation.TaskIds[0];
+        var target = new AgentActivityTarget(
+            root,
+            registration.ProjectStateId,
+            registration.Identity,
+            registration.LastKnownFullName ?? $"{registration.Identity.Provider} #{registration.Identity.RepositoryId}",
+            ProjectObjectKind.Task,
+            firstTaskId,
+            PreviewTaskId: firstTaskId);
+        await AgentActivityPublisher.TryPublishAsync(
+            activity,
+            AgentActivityRole.Planner,
+            AgentActivityEventKind.TasksPrepared,
+            AgentActivityAttention.Informational,
+            target,
+            time,
+            count: preparation.TaskIds.Count,
+            isSample: true,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task PublishSampleControlAsync(string root, ProjectRegistration registration, string checkout, int id,
+        TaskControlAction action, CancellationToken cancellationToken)
+    {
+        if (activity is null)
+        {
+            return;
+        }
+
+        var view = await previews.ReadAsync(registration.ProjectStateId, registration.Identity, checkout, cancellationToken)
+            .ConfigureAwait(false);
+        var task = view.Tasks.FirstOrDefault(item => item.Task.Id == id);
+        var (role, eventKind) = action switch
+        {
+            TaskControlAction.Start => (AgentActivityRole.Implementer, AgentActivityEventKind.TaskStarted),
+            TaskControlAction.Pause => (AgentActivityRole.Coordinator, AgentActivityEventKind.TaskPaused),
+            _ => (AgentActivityRole.Coordinator, AgentActivityEventKind.TaskCanceled),
+        };
+        var target = new AgentActivityTarget(
+            root,
+            registration.ProjectStateId,
+            registration.Identity,
+            registration.LastKnownFullName ?? $"{registration.Identity.Provider} #{registration.Identity.RepositoryId}",
+            ProjectObjectKind.Task,
+            id,
+            PreviewTaskId: id);
+        await AgentActivityPublisher.TryPublishAsync(
+            activity,
+            role,
+            eventKind,
+            AgentActivityAttention.Informational,
+            target,
+            time,
+            subjectTitle: task?.Task.Current.Title,
+            isSample: true,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     private ProjectObservation CurrentProject(RepositoryIdentity project)

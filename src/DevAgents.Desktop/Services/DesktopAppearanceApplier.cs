@@ -46,7 +46,15 @@ internal static class DesktopAppearanceApplier
                 sukiTheme.Locale = state.ResolvedCulture;
             }
 
-            sukiTheme.ChangeBaseTheme(variant);
+            if (application.RequestedThemeVariant != variant)
+            {
+                sukiTheme.ChangeBaseTheme(variant);
+            }
+        }
+
+        if (application.RequestedThemeVariant == variant)
+        {
+            return;
         }
 
         application.RequestedThemeVariant = variant;

@@ -5,8 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
 
 using Avalonia.Media.Imaging;
 
@@ -14,16 +14,33 @@ namespace DevAgents.Desktop.Services;
 
 internal static class ProjectAvatarImages
 {
-    private static readonly ConditionalWeakTable<byte[], DecodedAvatar> _images = [];
+    private const int MAX_CACHED_AVATARS = 512;
 
-    private static readonly ConditionalWeakTable<string, DecodedAvatar> _accountImages = [];
+    private static readonly ConcurrentDictionary<string, Bitmap?> _images = new(StringComparer.Ordinal);
+
+    private static readonly ConcurrentDictionary<string, Bitmap?> _accountImages = new(StringComparer.Ordinal);
 
     public static Bitmap? GetBase64(string? data)
     {
-        return string.IsNullOrEmpty(data) ? null : _accountImages.GetValue(data, DecodeBase64).Bitmap;
+        if (string.IsNullOrEmpty(data))
+        {
+            return null;
+        }
+
+        if (_accountImages.TryGetValue(data, out var cached))
+        {
+            return cached;
+        }
+
+        if (_accountImages.Count >= MAX_CACHED_AVATARS)
+        {
+            _accountImages.Clear();
+        }
+
+        return _accountImages.GetOrAdd(data, DecodeBase64);
     }
 
-    private static DecodedAvatar DecodeBase64(string data)
+    private static Bitmap? DecodeBase64(string data)
     {
         try
         {
@@ -31,7 +48,7 @@ internal static class ProjectAvatarImages
         }
         catch (FormatException)
         {
-            return new(null);
+            return null;
         }
     }
 
@@ -42,23 +59,31 @@ internal static class ProjectAvatarImages
             return null;
         }
 
-        return MemoryMarshal.TryGetArray(bytes, out var segment) && segment.Array is { } buffer && segment.Count == buffer.Length
-            ? _images.GetValue(buffer, Decode).Bitmap : Decode(bytes.ToArray()).Bitmap;
+        var key = Convert.ToHexString(SHA256.HashData(bytes.Span));
+        if (_images.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        if (_images.Count >= MAX_CACHED_AVATARS)
+        {
+            _images.Clear();
+        }
+
+        return _images.GetOrAdd(key, _ => Decode(bytes.ToArray()));
     }
 
-    private static DecodedAvatar Decode(byte[] data)
+    private static Bitmap? Decode(byte[] data)
     {
         try
         {
             using var stream = new MemoryStream(data, false);
-            return new(Bitmap.DecodeToWidth(stream, 64));
+            return Bitmap.DecodeToWidth(stream, 64);
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException
             or NotSupportedException)
         {
-            return new(null);
+            return null;
         }
     }
-
-    private sealed record DecodedAvatar(Bitmap? Bitmap);
 }

@@ -52,6 +52,14 @@
             <SolidColorBrush x:Key="StatusDangerBrush" Color="#B63838" />
             <SolidColorBrush x:Key="StatusNeutralBrush" Color="#65758B" />
             <SolidColorBrush x:Key="StatusCreditsBrush" Color="#7C3AED" />
+            <SolidColorBrush x:Key="ActivityStateInfoSurfaceBrush" Color="#142563D5" />
+            <SolidColorBrush x:Key="ActivityStateInfoBorderBrush" Color="#402563D5" />
+            <SolidColorBrush x:Key="ActivityStateSuccessSurfaceBrush" Color="#1415803D" />
+            <SolidColorBrush x:Key="ActivityStateSuccessBorderBrush" Color="#4015803D" />
+            <SolidColorBrush x:Key="ActivityStateWarningSurfaceBrush" Color="#18A16207" />
+            <SolidColorBrush x:Key="ActivityStateWarningBorderBrush" Color="#48A16207" />
+            <SolidColorBrush x:Key="ActivityStateDangerSurfaceBrush" Color="#14B63838" />
+            <SolidColorBrush x:Key="ActivityStateDangerBorderBrush" Color="#40B63838" />
 
             <!-- Usage Ring -->
             <SolidColorBrush x:Key="UsageTrackBrush" Color="#4865758B" />
@@ -111,6 +119,14 @@
             <SolidColorBrush x:Key="StatusDangerBrush" Color="#F87171" />
             <SolidColorBrush x:Key="StatusNeutralBrush" Color="#94A3B8" />
             <SolidColorBrush x:Key="StatusCreditsBrush" Color="#A78BFA" />
+            <SolidColorBrush x:Key="ActivityStateInfoSurfaceBrush" Color="#2460A5FA" />
+            <SolidColorBrush x:Key="ActivityStateInfoBorderBrush" Color="#5560A5FA" />
+            <SolidColorBrush x:Key="ActivityStateSuccessSurfaceBrush" Color="#224ADE80" />
+            <SolidColorBrush x:Key="ActivityStateSuccessBorderBrush" Color="#504ADE80" />
+            <SolidColorBrush x:Key="ActivityStateWarningSurfaceBrush" Color="#24FACC15" />
+            <SolidColorBrush x:Key="ActivityStateWarningBorderBrush" Color="#55FACC15" />
+            <SolidColorBrush x:Key="ActivityStateDangerSurfaceBrush" Color="#24F87171" />
+            <SolidColorBrush x:Key="ActivityStateDangerBorderBrush" Color="#55F87171" />
 
             <!-- Usage Ring -->
             <SolidColorBrush x:Key="UsageTrackBrush" Color="#58AEBBD0" />

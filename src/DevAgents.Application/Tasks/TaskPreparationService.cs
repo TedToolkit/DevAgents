@@ -8,6 +8,7 @@
 using System.Text.Json;
 using System.Text.Json.Schema;
 
+using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
@@ -21,11 +22,15 @@ namespace DevAgents.Application.Tasks;
 
 [Singleton]
 public sealed partial class TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents,
-    TimeProvider time, ManagedIssueService? managedIssues) : ITaskService
+    TimeProvider time, ManagedIssueService? managedIssues, IAgentActivityService? activity = null) : ITaskService
 {
     /// <summary>Retains direct B04 fixture construction without the managed Issue analysis service.</summary>
+    /// <param name="workspace"></param>
+    /// <param name="store"></param>
+    /// <param name="agents"></param>
+    /// <param name="time"></param>
     internal TaskPreparationService(WorkspaceService workspace, ITaskProjectStore store, AgentWorkflow agents, TimeProvider time)
-        : this(workspace, store, agents, time, null)
+        : this(workspace, store, agents, time, null, null)
     {
     }
 
@@ -300,7 +305,10 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var results = new List<TaskPreparation>();
         foreach (var context in contexts)
         {
-            results.Add(await PrepareClaimedAsync(claim, context, queue, null, cancellationToken).ConfigureAwait(false));
+            var prepared = await PrepareClaimedAsync(claim, context, queue, null, cancellationToken).ConfigureAwait(false);
+            results.Add(prepared);
+            await PublishPreparationActivityAsync(location.ProjectStateId, project, prepared, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         return results;
@@ -342,7 +350,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 throw new InvalidOperationException("The selected Project changed. Refresh before preparing Issues.");
             }
 
-            var service = new TaskPreparationService(catalog, store, agents, time, managedIssues?.ForWorkspace(catalog));
+            var service = new TaskPreparationService(catalog, store, agents, time, managedIssues?.ForWorkspace(catalog), activity);
             return await service.PrepareAtLocationAsync(project, ProjectLocation(catalog.State, project), selection, queue, allowMultiple,
                 cancellationToken).ConfigureAwait(false);
         }
@@ -545,6 +553,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         };
         await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
             cancellation => claim.WriteAsync(updated, cancellation), cancellationToken, Discussions(definitions)).ConfigureAwait(false);
+        await PublishTaskControlActivityAsync(location.ProjectStateId, project, started, TaskControlAction.Start,
+            cancellationToken).ConfigureAwait(false);
     }
 
     public async Task EditDefinitionAsync(string root, Guid projectStateId, RepositoryIdentity project, int id, int expectedRevision,
@@ -618,6 +628,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var updated = AddControlEvent(task, action);
         await claim.WriteAsync(claim.Data with { Tasks = claim.Data.Tasks.Select(item => item.Id == id ? updated : item).ToArray(), },
             cancellationToken).ConfigureAwait(false);
+        await PublishTaskControlActivityAsync(location.ProjectStateId, project, updated, action, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public async Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
@@ -641,7 +653,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 throw new InvalidOperationException("The selected Project changed. Refresh before controlling Tasks.");
             }
 
-            var service = new TaskPreparationService(catalog, store, agents, time, managedIssues?.ForWorkspace(catalog));
+            var service = new TaskPreparationService(catalog, store, agents, time, managedIssues?.ForWorkspace(catalog), activity);
             await service.ControlAsync(project, id, action, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -1079,5 +1091,236 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var failed = current with { Status = status, Diagnostic = diagnostic, };
         await claim.WriteAsync(claim.Data.WithIssueSnapshots(observed).WithPreparation(failed), cancellationToken).ConfigureAwait(false);
         return failed;
+    }
+
+    public async Task ReconcileAfterRestartAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var state = workspace.State;
+        if (string.IsNullOrWhiteSpace(state.Root)
+            || state.Projects.All(item => item.Registration.Identity != project))
+        {
+            return;
+        }
+
+        var location = ProjectLocation(state, project);
+        var data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
+        if (data.Tasks.Count == 0)
+        {
+            return;
+        }
+
+        var now = time.GetUtcNow();
+        var activeRecoveryKeys = new HashSet<string>(StringComparer.Ordinal);
+        var updatedTasks = new List<PreparedTask>(data.Tasks.Count);
+        var changed = false;
+
+        foreach (var task in data.Tasks)
+        {
+            var latestRevision = task.WorkflowRevisions is { Count: > 0, } revisions ? revisions[^1] : null;
+            var runningStage = latestRevision is null ? null
+                : AllStages(latestRevision).FirstOrDefault(stage =>
+                    stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running);
+            if (runningStage is null)
+            {
+                updatedTasks.Add(task);
+                continue;
+            }
+
+            var interruptedCount = runningStage.Attempts.Count(attempt =>
+                attempt.State is TaskWorkflowAttemptState.Interrupted or TaskWorkflowAttemptState.Failed);
+            var key = $"restart-recovery:{location.ProjectStateId}:{task.Id}";
+            var target = AgentActivityPublisher.CreateTarget(
+                workspace.State,
+                project,
+                location.ProjectStateId,
+                ProjectObjectKind.Task,
+                task.Id,
+                openChat: interruptedCount >= 2);
+
+            if (task.LastControlAction == TaskControlAction.Pause || interruptedCount >= 2)
+            {
+                // Mark the in-flight attempt Interrupted so it will not loop on repeated crashes.
+                var reconciledTask = MarkRunningAttemptInterrupted(task, runningStage.Id, now,
+                    "Interrupted by application restart after exceeding automatic recovery retries.");
+                updatedTasks.Add(reconciledTask);
+                changed = true;
+                activeRecoveryKeys.Add(key);
+                await AgentActivityPublisher.TryPublishAsync(
+                    activity,
+                    AgentActivityRole.Coordinator,
+                    AgentActivityEventKind.TaskRecoveryNeedsAttention,
+                    AgentActivityAttention.ActionRequired,
+                    target,
+                    time,
+                    replacementKey: key,
+                    subjectTitle: task.Current.Title,
+                    detail: runningStage.Title,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            var resumedTask = MarkRunningAttemptInterrupted(task, runningStage.Id, now,
+                "Interrupted by application restart; stage checkpoint ready to resume.");
+            updatedTasks.Add(resumedTask);
+            changed = true;
+            await AgentActivityPublisher.TryPublishAsync(
+                activity,
+                AgentActivityRole.Coordinator,
+                AgentActivityEventKind.TaskResumedAfterRestart,
+                AgentActivityAttention.Informational,
+                target,
+                time,
+                replacementKey: key,
+                subjectTitle: task.Current.Title,
+                detail: runningStage.Title,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        if (changed)
+        {
+            var claim = await store.ClaimAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+                .ConfigureAwait(false);
+            await using var lifetime = claim.ConfigureAwait(false);
+            await claim.WriteAsync(claim.Data with { Tasks = updatedTasks.ToArray(), }, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (activity is null)
+        {
+            return;
+        }
+
+        await activity.ReconcileActiveAttentionAsync($"restart-recovery:{location.ProjectStateId}:", activeRecoveryKeys,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private static IEnumerable<TaskWorkflowStage> AllStages(TaskWorkflowRevision revision)
+    {
+        return revision.Stages.Concat(revision.Slices.SelectMany(slice => slice.Stages));
+    }
+
+    private static PreparedTask MarkRunningAttemptInterrupted(PreparedTask task, int stageId, DateTimeOffset now, string summary)
+    {
+        var revisions = task.WorkflowRevisions;
+        if (revisions is not { Count: > 0, })
+        {
+            return task;
+        }
+
+        var latest = revisions[^1];
+        TaskWorkflowStage UpdateStage(TaskWorkflowStage stage)
+        {
+            if (stage.Id != stageId || stage.Attempts.Count == 0)
+            {
+                return stage;
+            }
+
+            var last = stage.Attempts[^1];
+            if (last.State != TaskWorkflowAttemptState.Running)
+            {
+                return stage;
+            }
+
+            var updatedAttempt = last with
+            {
+                State = TaskWorkflowAttemptState.Interrupted,
+                FinishedAt = now,
+                Summary = string.IsNullOrWhiteSpace(last.Summary) ? summary : last.Summary,
+            };
+            return stage with { Attempts = [.. stage.Attempts.Take(stage.Attempts.Count - 1), updatedAttempt,], };
+        }
+
+        var nextRevision = latest with
+        {
+            Revision = checked(latest.Revision + 1),
+            Stages = latest.Stages.Select(UpdateStage).ToArray(),
+            Slices = latest.Slices.Select(slice => slice with { Stages = slice.Stages.Select(UpdateStage).ToArray(), }).ToArray(),
+        };
+        return task with { WorkflowRevisions = [.. revisions, nextRevision,], };
+    }
+
+    private async Task PublishPreparationActivityAsync(Guid projectStateId, RepositoryIdentity project, TaskPreparation preparation,
+        CancellationToken cancellationToken)
+    {
+        var key = $"prep-needs-input:{projectStateId}:{preparation.Id}";
+        if (preparation.Status == PreparationStatus.Prepared)
+        {
+            await AgentActivityPublisher.TryResolveAsync(activity, key, AgentActivityAttention.Resolved, cancellationToken)
+                .ConfigureAwait(false);
+            if (preparation.TaskIds.Count > 0)
+            {
+                var target = AgentActivityPublisher.CreateTarget(
+                    workspace.State,
+                    project,
+                    projectStateId,
+                    ProjectObjectKind.Task,
+                    preparation.TaskIds[0],
+                    preparationId: preparation.Id);
+                await AgentActivityPublisher.TryPublishAsync(
+                    activity,
+                    AgentActivityRole.Planner,
+                    AgentActivityEventKind.TasksPrepared,
+                    AgentActivityAttention.Informational,
+                    target,
+                    time,
+                    count: preparation.TaskIds.Count,
+                    isSample: preparation.IsSample,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        if (preparation.Status is PreparationStatus.NeedsInput or PreparationStatus.Failed)
+        {
+            var eventKind = preparation.Status == PreparationStatus.NeedsInput
+                ? AgentActivityEventKind.TaskPreparationNeedsInput
+                : AgentActivityEventKind.TaskPreparationFailed;
+            var target = AgentActivityPublisher.CreateTarget(
+                workspace.State,
+                project,
+                projectStateId,
+                preparationId: preparation.Id,
+                openChat: true);
+            await AgentActivityPublisher.TryPublishAsync(
+                activity,
+                AgentActivityRole.Planner,
+                eventKind,
+                AgentActivityAttention.ActionRequired,
+                target,
+                time,
+                replacementKey: key,
+                count: preparation.Questions.Count,
+                detail: preparation.Diagnostic,
+                isSample: preparation.IsSample,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task PublishTaskControlActivityAsync(Guid projectStateId, RepositoryIdentity project, PreparedTask task,
+        TaskControlAction action, CancellationToken cancellationToken)
+    {
+        var (role, eventKind) = action switch
+        {
+            TaskControlAction.Start => (AgentActivityRole.Implementer, AgentActivityEventKind.TaskStarted),
+            TaskControlAction.Pause => (AgentActivityRole.Coordinator, AgentActivityEventKind.TaskPaused),
+            _ => (AgentActivityRole.Coordinator, AgentActivityEventKind.TaskCanceled),
+        };
+        var target = AgentActivityPublisher.CreateTarget(
+            workspace.State,
+            project,
+            projectStateId,
+            ProjectObjectKind.Task,
+            task.Id);
+        await AgentActivityPublisher.TryPublishAsync(
+            activity,
+            role,
+            eventKind,
+            AgentActivityAttention.Informational,
+            target,
+            time,
+            subjectTitle: task.Current.Title,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 }

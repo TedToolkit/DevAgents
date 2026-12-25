@@ -397,10 +397,11 @@ internal sealed class DesktopTrayController : IDisposable
 
     private string BuildTooltip(int pendingCount, string runStatus)
     {
-        if (pendingCount > 0)
+        var actionableCount = Math.Max(pendingCount, _viewModel.ActionRequiredActivityCount);
+        if (actionableCount > 0)
         {
             return Localization.Tray.TooltipWithStatus(
-                Localization.Tray.PendingDecisions(pendingCount.ToString(CultureInfo.InvariantCulture)));
+                Localization.Tray.PendingDecisions(actionableCount.ToString(CultureInfo.InvariantCulture)));
         }
 
         if (_viewModel.CanRestartToUpdate)
@@ -472,6 +473,7 @@ internal sealed class DesktopTrayController : IDisposable
     {
         if (args.PropertyName is not (nameof(WorkspaceViewModel.RunStatus)
             or nameof(WorkspaceViewModel.PendingDecisionCount)
+            or nameof(WorkspaceViewModel.ActionRequiredActivityCount)
             or nameof(WorkspaceViewModel.CanDownloadUpdate)
             or nameof(WorkspaceViewModel.CanRestartToUpdate)
             or nameof(WorkspaceViewModel.IsUpdateChecking)
