@@ -308,16 +308,14 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
-        <Style Selector="Button.statusSummaryItem">
+        <Style Selector="Button.statusSummaryItem, Button.statusSummaryHeader">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="5" />
-            <Setter Property="Padding" Value="6,4.5" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Background="{TemplateBinding Background}"
@@ -330,45 +328,21 @@
                 </ControlTemplate>
             </Setter>
         </Style>
-        <Style Selector="Button.statusSummaryItem:pointerover">
-            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
-        </Style>
-        <Style Selector="Button.statusSummaryItem:pressed">
-            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
-        </Style>
-        <Style Selector="Button.statusSummaryItem:disabled">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Opacity" Value="0.6" />
+        <Style Selector="Button.statusSummaryItem">
+            <Setter Property="Padding" Value="6,4.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
         <Style Selector="Button.statusSummaryHeader">
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="4,3" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="{DynamicResource TextHeadingBrush}" />
-            <Setter Property="Template">
-                <ControlTemplate>
-                    <Border Background="{TemplateBinding Background}"
-                            CornerRadius="{TemplateBinding CornerRadius}"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter Content="{TemplateBinding Content}"
-                                          HorizontalAlignment="Stretch"
-                                          VerticalAlignment="Center" />
-                    </Border>
-                </ControlTemplate>
-            </Setter>
         </Style>
-        <Style Selector="Button.statusSummaryHeader:pointerover">
+        <Style Selector="Button.statusSummaryItem:pointerover, Button.statusSummaryHeader:pointerover">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
-        <Style Selector="Button.statusSummaryHeader:pressed">
+        <Style Selector="Button.statusSummaryItem:pressed, Button.statusSummaryHeader:pressed">
             <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
         </Style>
-        <Style Selector="Button.statusSummaryHeader:disabled">
+        <Style Selector="Button.statusSummaryItem:disabled, Button.statusSummaryHeader:disabled">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Opacity" Value="0.6" />
         </Style>
@@ -494,9 +468,7 @@
             <Setter Property="Opacity" Value="0.55" />
         </Style>
         <Style Selector="ComboBox.actionBar ComboBoxItem">
-            <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="8,5" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
         <Style Selector="ToggleButton.workflowDisclosure">
             <Setter Property="Background" Value="Transparent" />
@@ -864,9 +836,6 @@
             <Setter Property="MinWidth" Value="160" />
         </Style>
         <Style Selector="TextBox.activitySearchInput">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="MinHeight" Value="0" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Margin" Value="0" />
             <Setter Property="FontSize" Value="12" />

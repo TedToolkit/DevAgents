@@ -13,10 +13,13 @@ The maintainer approved the intended dependency layout in [ADR-001](../adr/ADR-0
 | Module | Responsibility | Direct DevAgents dependencies |
 | --- | --- | --- |
 | `Application.Contracts` | Client-facing application service interfaces and related values | None |
-| `Application` | Domain state, use cases, orchestration, authorization, and outbound service interfaces | Application.Contracts |
+| `Agents` | Output language resolution, prompt/schema builders, and deterministic evaluators | Application.Contracts |
+| `Application` | Domain state, use cases, orchestration, authorization, and outbound service interfaces | Agents, Application.Contracts |
 | `Infrastructure` | Codex and Passenger adapters, repository providers, Git workspaces, persistence, and other external adapters | Application |
 | `Desktop` | Avalonia presentation, window lifecycle, input bindings, and view models | Application.Contracts |
 | `DevAgents` | Executable, host configuration, composition root, entry-point selection, process lifetime | Application, Infrastructure, Desktop |
+
+Each registered repository persists its local Issues and Tasks as per-entity JSON records under `.devagents/issues/` and `.devagents/tasks/` through Infrastructure repository stores using atomic writes. The `tests/DevAgents.Evals` suite verifies prompt language compliance, Task completeness, and granularity invariants independently of live model calls.
 
 The application remains a modular monolith. Application combines the responsibilities of a domain core and use-case layer and owns the outbound service contracts implemented by Infrastructure. The Desktop library uses the client-facing services through Application.Contracts. The executable composes the generated TedToolkit.DependencyInjection registrations and selects the desktop or Application command-line entry point. Application owns command routing and invokes the same service contracts used by Desktop. Command-line input/output streams are provided by the executable.
 

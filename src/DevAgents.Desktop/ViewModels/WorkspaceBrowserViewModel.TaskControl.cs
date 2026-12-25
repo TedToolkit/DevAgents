@@ -67,13 +67,26 @@ internal sealed partial class WorkspaceBrowserViewModel
             : CanControlRow(row, TaskStatusPresentation.PrimaryAction(row));
     }
 
+    private PreparedTask[] ProjectTasksForSelection(TaskSelectionKey key)
+    {
+        return IsAggregateScope
+            ? AggregateTasks.Where(item => item.Selection.ProjectStateId == key.ProjectStateId).Select(item => item.Task).ToArray()
+            : ProjectTasks.Select(item => item.Task).ToArray();
+    }
+
+    private PreparedTask? FindTask(TaskSelectionKey key)
+    {
+        return IsAggregateScope
+            ? AggregateTasks.FirstOrDefault(item => item.Selection == key)?.Task
+            : ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key)?.Task;
+    }
+
     internal bool CanValidateRow(object? row)
     {
         return row is not null && _taskService is not null && IsTaskScopeOperational()
             && SelectionKey(row) is { TaskId: > 0, } key
             && !_validatingTasks.Contains(key) && !_controllingTasks.Contains(key)
-            && (IsAggregateScope ? AggregateTasks.FirstOrDefault(item => item.Selection == key)?.Task
-                : ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key)?.Task) is { } task
+            && FindTask(key) is { } task
             && task.LastControlAction != TaskControlAction.Cancel
             && !task.IsDone;
     }
@@ -145,10 +158,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         if (IsAggregateScope)
         {
-            var projectTasks = AggregateTasks
-                .Where(item => item.Selection.ProjectStateId == selection.ProjectStateId)
-                .Select(item => item.Task)
-                .ToArray();
+            var projectTasks = ProjectTasksForSelection(selection);
             var task = projectTasks.FirstOrDefault(item => item.Id == selection.TaskId);
             if (task?.IsArchived != false)
             {
@@ -340,9 +350,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return Localization.Disabled.TaskActionInProgress;
         }
 
-        var task = IsAggregateScope
-            ? AggregateTasks.FirstOrDefault(item => item.Selection == key)?.Task
-            : ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key)?.Task;
+        var task = FindTask(key);
         if (task is null)
         {
             return Localization.Disabled.TaskActionUnavailable;
@@ -368,9 +376,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private string ResolveStartDisabledReason(TaskSelectionKey key, PreparedTask task)
     {
-        var projectTasks = IsAggregateScope
-            ? AggregateTasks.Where(item => item.Selection.ProjectStateId == key.ProjectStateId).Select(item => item.Task).ToArray()
-            : ProjectTasks.Select(item => item.Task).ToArray();
+        var projectTasks = ProjectTasksForSelection(key);
         var hasCancelledPrerequisite = task.Current.Prerequisites.Any(prereq => prereq.TaskId is { } depId
             && projectTasks.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel);
         if (hasCancelledPrerequisite)
@@ -396,9 +402,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private string ResolvePauseDisabledReason(TaskSelectionKey key, PreparedTask task)
     {
-        var projectTasks = IsAggregateScope
-            ? AggregateTasks.Where(item => item.Selection.ProjectStateId == key.ProjectStateId).Select(item => item.Task).ToArray()
-            : ProjectTasks.Select(item => item.Task).ToArray();
+        var projectTasks = ProjectTasksForSelection(key);
         var hasPendingPrerequisite = task.Current.Prerequisites.Any(prereq =>
             prereq.TaskId is not { } depId
             || projectTasks.FirstOrDefault(item => item.Id == depId) is not { } dep
