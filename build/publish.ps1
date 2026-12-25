@@ -230,12 +230,13 @@ try {
         & ditto $app (Join-Path $dmgStage 'DevAgents.app')
         & ln -s /Applications (Join-Path $dmgStage 'Applications')
         $dmgOut = Join-Path $output "DevAgents-macos-$archSuffix.dmg"
-        & hdiutil create -volname "DevAgents $Version" -srcfolder $dmgStage -fs HFS+ -format ULMO -ov $dmgOut
-        & hdiutil verify -quiet $dmgOut
+        $invokeHdiutil = Join-Path $PSScriptRoot 'invoke-hdiutil.ps1'
+        & $invokeHdiutil -Arguments @('create', '-volname', "DevAgents $Version", '-srcfolder', $dmgStage, '-fs', 'HFS+', '-format', 'ULMO', '-ov', $dmgOut) -CleanupPath $dmgOut
+        & $invokeHdiutil -Arguments @('verify', '-quiet', $dmgOut)
 
         $mountPoint = Join-Path $stage 'dmg-mount'
         [void][IO.Directory]::CreateDirectory($mountPoint)
-        & hdiutil attach $dmgOut -readonly -nobrowse -noautoopen -mountpoint $mountPoint -quiet
+        & $invokeHdiutil -Arguments @('attach', $dmgOut, '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', $mountPoint, '-quiet')
         try {
             & codesign --verify --deep --strict (Join-Path $mountPoint 'DevAgents.app')
             if ($RuntimeIdentifier -eq "$platform-$architecture") {
@@ -243,7 +244,7 @@ try {
             }
         }
         finally {
-            & hdiutil detach $mountPoint -force -quiet
+            & $invokeHdiutil -Arguments @('detach', $mountPoint, '-force', '-quiet')
         }
 
         Write-Host "Verified macOS disk image ($dmgOut)."
