@@ -287,12 +287,134 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public string TaskDefinitionEditDisabledReason
+    {
+        get
+        {
+            if (!IsTaskScopeOperational())
+            {
+                return Localization.Disabled.WorkspaceBusy;
+            }
+
+            if (SelectedTask is { } selected && SelectionKey(selected) is { } key)
+            {
+                if (_validatingTasks.Contains(key))
+                {
+                    return Localization.Disabled.TaskValidating;
+                }
+
+                if (_controllingTasks.Contains(key))
+                {
+                    return Localization.Disabled.TaskActionInProgress;
+                }
+            }
+
+            return Localization.Disabled.TaskDefinitionReadOnly;
+        }
+    }
+
+    internal string PrimaryTaskActionDisabledReason(object? row)
+    {
+        if (row is null || _taskService is null)
+        {
+            return Localization.Disabled.TaskActionUnavailable;
+        }
+
+        if (!IsTaskScopeOperational())
+        {
+            return Localization.Disabled.WorkspaceBusy;
+        }
+
+        if (SelectionKey(row) is not { } key)
+        {
+            return Localization.Disabled.TaskActionUnavailable;
+        }
+
+        if (_validatingTasks.Contains(key))
+        {
+            return Localization.Disabled.TaskValidating;
+        }
+
+        if (_controllingTasks.Contains(key))
+        {
+            return Localization.Disabled.TaskActionInProgress;
+        }
+
+        var task = IsAggregateScope
+            ? AggregateTasks.FirstOrDefault(item => item.Selection == key)?.Task
+            : ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key)?.Task;
+        if (task is null)
+        {
+            return Localization.Disabled.TaskActionUnavailable;
+        }
+
+        if (task.IsArchived)
+        {
+            return Localization.Disabled.TaskArchived;
+        }
+
+        if (TaskStatusPresentation.IsValidationPrimary(row))
+        {
+            return Localization.Disabled.TaskActionUnavailable;
+        }
+
+        return TaskStatusPresentation.PrimaryAction(row) switch
+        {
+            TaskControlAction.Start => ResolveStartDisabledReason(key, task),
+            TaskControlAction.Pause => ResolvePauseDisabledReason(key, task),
+            _ => Localization.Disabled.TaskActionUnavailable,
+        };
+    }
+
+    private string ResolveStartDisabledReason(TaskSelectionKey key, PreparedTask task)
+    {
+        var projectTasks = IsAggregateScope
+            ? AggregateTasks.Where(item => item.Selection.ProjectStateId == key.ProjectStateId).Select(item => item.Task).ToArray()
+            : ProjectTasks.Select(item => item.Task).ToArray();
+        var hasCancelledPrerequisite = task.Current.Prerequisites.Any(prereq => prereq.TaskId is { } depId
+            && projectTasks.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel);
+        if (hasCancelledPrerequisite)
+        {
+            return Localization.Disabled.TaskPrerequisiteCancelled;
+        }
+
+        var status = TaskStatusPresentation.Resolve(task, projectTasks);
+        if (status == TaskDisplayStatus.NeedsConfirmation)
+        {
+            return Localization.Disabled.TaskNeedsValidation;
+        }
+
+        if (!IsAggregateScope
+            && ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key) is { IsSample: false, }
+            && SelectedProject?.Issues.State != IssueSyncState.Fresh)
+        {
+            return Localization.Disabled.ProjectIssuesNotSynced;
+        }
+
+        return Localization.Disabled.TaskActionUnavailable;
+    }
+
+    private string ResolvePauseDisabledReason(TaskSelectionKey key, PreparedTask task)
+    {
+        var projectTasks = IsAggregateScope
+            ? AggregateTasks.Where(item => item.Selection.ProjectStateId == key.ProjectStateId).Select(item => item.Task).ToArray()
+            : ProjectTasks.Select(item => item.Task).ToArray();
+        var hasPendingPrerequisite = task.Current.Prerequisites.Any(prereq =>
+            prereq.TaskId is not { } depId
+            || projectTasks.FirstOrDefault(item => item.Id == depId) is not { } dep
+            || !dep.IsDone);
+        return hasPendingPrerequisite
+            ? Localization.Disabled.TaskBlockedByPrerequisites
+            : Localization.Disabled.TaskActionUnavailable;
+    }
+
     private void RefreshTaskControlAvailability()
     {
         ApplyPrimaryTaskActionCommand.NotifyCanExecuteChanged();
         ValidateTaskRowCommand.NotifyCanExecuteChanged();
         CancelTaskCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanEditTaskDefinition));
+        OnPropertyChanged(nameof(TaskDefinitionEditDisabledReason));
         OnPropertyChanged(nameof(ShowNewTaskButton));
         OnPropertyChanged(nameof(CanCreateManualTask));
         OnPropertyChanged(nameof(CreateManualTaskTooltip));

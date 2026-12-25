@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskFieldValidationBadge"
              x:Name="Badge"
@@ -34,7 +35,8 @@
                             Click="AskAiSuggestClicked"
                             Command="{Binding #Badge.SuggestCommand}"
                             CommandParameter="{Binding #Badge.FieldArea}"
-                            IsEnabled="{Binding !#Badge.IsSuggesting}">
+                            IsEnabled="{Binding !#Badge.IsSuggesting}"
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.AiSuggestionsRunning}">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <icons:MaterialIcon Kind="Creation" Width="14" Height="14" />
                             <TextBlock Text="{DynamicResource Loc.Tasks.AskAiInChat}" FontSize="12" />

@@ -10,6 +10,8 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 
+using DevAgents.Desktop.Services;
+
 using Material.Icons;
 
 namespace DevAgents.Desktop.Controls;
@@ -33,6 +35,9 @@ internal sealed partial class StatusPopupCard : UserControl
 
     public static readonly StyledProperty<bool> IsHeaderEnabledProperty =
         AvaloniaProperty.Register<StatusPopupCard, bool>(nameof(IsHeaderEnabled), defaultValue: true);
+
+    public static readonly StyledProperty<string?> DisabledHeaderReasonProperty =
+        AvaloniaProperty.Register<StatusPopupCard, string?>(nameof(DisabledHeaderReason));
 
     public static readonly StyledProperty<object?> CardContentProperty =
         AvaloniaProperty.Register<StatusPopupCard, object?>(nameof(CardContent));
@@ -122,6 +127,19 @@ internal sealed partial class StatusPopupCard : UserControl
         }
     }
 
+    public string? DisabledHeaderReason
+    {
+        get
+        {
+            return GetValue(DisabledHeaderReasonProperty);
+        }
+
+        set
+        {
+            SetValue(DisabledHeaderReasonProperty, value);
+        }
+    }
+
     public object? CardContent
     {
         get
@@ -178,6 +196,10 @@ internal sealed partial class StatusPopupCard : UserControl
         else if (change.Property == IsHeaderEnabledProperty)
         {
             InteractiveHeader.IsEnabled = change.NewValue is true;
+        }
+        else if (change.Property == DisabledHeaderReasonProperty)
+        {
+            DisabledTooltip.SetReason(InteractiveHeader, change.NewValue);
         }
         else if (change.Property == CardContentProperty)
         {

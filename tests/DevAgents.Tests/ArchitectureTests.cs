@@ -288,6 +288,47 @@ internal sealed partial class ArchitectureTests
         }
     }
 
+    /// <summary>Verifies that global App styles enable ToolTip.ShowOnDisabled and disable-able buttons define a disabled reason.</summary>
+    [Test]
+    public async Task DisabledButtonsDefineDisabledTooltipReasonAsync()
+    {
+        var root = FindRepositoryRoot();
+        var desktopRoot = Path.Combine(root, "src", "DevAgents.Desktop");
+        var appXaml = await File.ReadAllTextAsync(Path.Combine(desktopRoot, "App.axaml")).ConfigureAwait(false);
+        await Assert.That(appXaml.Contains(":is(Button), :is(SplitButton)", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(appXaml.Contains("ToolTip.ShowOnDisabled", StringComparison.Ordinal)).IsTrue();
+
+        string[] buttonTags = ["Button", "ToggleButton", "SplitButton", "ChoiceSplitButton",];
+        foreach (var folder in new[] { "Views", "Controls", })
+        {
+            var dir = Path.Combine(desktopRoot, folder);
+            foreach (var file in Directory.EnumerateFiles(dir, "*.axaml", SearchOption.AllDirectories))
+            {
+                var document = XDocument.Load(file);
+                foreach (var element in document.Descendants()
+                    .Where(node => buttonTags.Contains(node.Name.LocalName, StringComparer.Ordinal)))
+                {
+                    var hasDirectIsEnabled = element.Attributes().Any(attr => attr.Name.LocalName == "IsEnabled");
+                    var hasContainerIsEnabled = element.Ancestors()
+                        .TakeWhile(ancestor => ancestor.Name.LocalName is not ("WorkspaceFlyout" or "MenuFlyout" or "Button.Flyout"
+                            or "TabItem" or "DataTemplate"))
+                        .Any(ancestor => ancestor.Attributes().Any(attr => attr.Name.LocalName == "IsEnabled"));
+                    if (!hasDirectIsEnabled && !hasContainerIsEnabled)
+                    {
+                        continue;
+                    }
+
+                    var hasDisabledReason = element.Attributes().Any(attr => attr.Name.LocalName == "DisabledTooltip.Reason");
+                    var hasDynamicTip = element.Attributes().Any(attr =>
+                        attr.Name.LocalName == "ToolTip.Tip"
+                        && attr.Value.Contains("{Binding", StringComparison.Ordinal));
+                    var hasExplicitDisableReasonTest = hasDisabledReason || hasDynamicTip;
+                    await Assert.That(hasExplicitDisableReasonTest).IsTrue();
+                }
+            }
+        }
+    }
+
     private static bool IsInMvvmRole(string ns, string role)
     {
         return ns.Equals($"DevAgents.Desktop.{role}", StringComparison.Ordinal)

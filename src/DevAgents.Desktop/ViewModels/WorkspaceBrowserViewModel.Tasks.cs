@@ -436,6 +436,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(CanPrepareIssues))]
     [NotifyPropertyChangedFor(nameof(PrepareButtonTooltip))]
     [NotifyPropertyChangedFor(nameof(CanEditTaskDefinition))]
+    [NotifyPropertyChangedFor(nameof(TaskDefinitionEditDisabledReason))]
     [NotifyPropertyChangedFor(nameof(CanRetryPreparation))]
     public partial bool TaskBusy { get; set; }
 
@@ -1112,6 +1113,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditTaskDefinition))]
+    [NotifyPropertyChangedFor(nameof(TaskDefinitionEditDisabledReason))]
     [NotifyPropertyChangedFor(nameof(TaskPreparationHistory))]
     [NotifyPropertyChangedFor(nameof(TaskDetailReference))]
     [NotifyPropertyChangedFor(nameof(HasDefinitionHistory), nameof(IsViewingHistoricalDefinition))]
@@ -1719,6 +1721,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(PrepareButtonTooltip));
         OnPropertyChanged(nameof(ValidateTaskButtonTooltip));
         OnPropertyChanged(nameof(CreateManualTaskTooltip));
+        OnPropertyChanged(nameof(TaskDefinitionEditDisabledReason));
         RefreshProjectTaskRows();
         OnPropertyChanged(nameof(TaskStatusFilterText));
         OnPropertyChanged(nameof(TaskArchiveFilterText));

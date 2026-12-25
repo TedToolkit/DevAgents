@@ -68,6 +68,7 @@
                         <Panel IsVisible="{Binding !IsLoading}">
                             <Button x:Name="ProjectRefreshButton" Classes="breadcrumb" Command="{Binding RefreshCommand}" IsVisible="{Binding HasProject}"
                                     IsEnabled="{Binding IsProjectReadyForActions}" ToolTip.Tip="{Binding ProjectRefreshTooltip}"
+                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ProjectLoading}"
                                     HorizontalAlignment="Center" VerticalAlignment="Center" Padding="5">
                                 <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
                             </Button>
@@ -78,7 +79,8 @@
                     </Grid>
                 </StackPanel>
                 <Button Grid.Column="1" x:Name="ProjectConnectionPicker" IsVisible="{Binding HasConnectionScope}" IsEnabled="{Binding CanChangeScopeSettings}"
-                        Padding="8,5" ToolTip.Tip="{DynamicResource Loc.ProjectSettings.Connection}">
+                        Padding="8,5" ToolTip.Tip="{DynamicResource Loc.ProjectSettings.Connection}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <views:ConnectionAvatarView Width="22" Height="22" ShowStatus="True" DataContext="{Binding HeaderConnection}" VerticalAlignment="Center" />
                         <TextBlock Text="{DynamicResource Loc.ProjectSettings.Inherited}" Classes="muted" IsVisible="{Binding IsConnectionInherited}"
@@ -143,7 +145,9 @@
                 </Button>
                 <Button Grid.Column="2" x:Name="OpenProjectRepositoryButton" Click="OpenProjectRepository" IsVisible="{Binding SelectedRepositoryUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
                         IsEnabled="{Binding SelectedRepositoryUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
-                        ToolTip.Tip="{DynamicResource Loc.Menu.Repository}" AutomationProperties.Name="{DynamicResource Loc.Menu.Repository}" Padding="8">
+                        ToolTip.Tip="{DynamicResource Loc.Menu.Repository}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoRepositoryUrl}"
+                        AutomationProperties.Name="{DynamicResource Loc.Menu.Repository}" Padding="8">
                     <icons:MaterialIcon Kind="{Binding ScopeRepositoryIcon}" Width="18" Height="18" />
                 </Button>
                 <Button Grid.Column="3" x:Name="OpenProjectFolderButton" Click="OpenProjectFolder" IsVisible="{Binding HasSelection}"
@@ -165,7 +169,8 @@
                         <TextBlock Text="{DynamicResource Loc.Workspace.RemoteSetupHint}" Classes="muted" TextWrapping="Wrap" />
                         <ComboBox ItemsSource="{Binding RemoteProviders}" SelectedItem="{Binding RemoteProvider}" HorizontalAlignment="Stretch" />
                         <TextBox Text="{Binding RemoteAddress}" PlaceholderText="{DynamicResource Loc.Workspace.RemoteAddressPlaceholder}" />
-                        <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding ConfigureRemoteCommand}" HorizontalAlignment="Stretch" />
+                        <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding ConfigureRemoteCommand}"
+                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" HorizontalAlignment="Stretch" />
                     </StackPanel>
                     <StackPanel Spacing="10" IsVisible="{Binding HasConnectableRemote}">
                         <TextBlock Text="{Binding SelectedRemote.FullName}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -184,10 +189,13 @@
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
-                            <Button Grid.Column="1" Content="{DynamicResource Loc.Connection.Manage}" Command="{Binding ManageConnectionsCommand}" />
+                            <Button Grid.Column="1" Content="{DynamicResource Loc.Connection.Manage}" Command="{Binding ManageConnectionsCommand}"
+                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" />
                         </Grid>
-                        <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding LinkRepositoryCommand}" HorizontalAlignment="Stretch" />
-                        <Button Content="{DynamicResource Loc.Workspace.RelinkCheckout}" Command="{Binding RelinkCommand}" IsVisible="{Binding CanRelink}" />
+                        <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding LinkRepositoryCommand}"
+                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" HorizontalAlignment="Stretch" />
+                        <Button Content="{DynamicResource Loc.Workspace.RelinkCheckout}" Command="{Binding RelinkCommand}"
+                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" IsVisible="{Binding CanRelink}" />
                     </StackPanel>
                     <StackPanel Spacing="8" IsVisible="{Binding HasUnmanagedRemote}">
                         <ItemsControl ItemsSource="{Binding SelectedEntry.Checkout.Remotes}">
@@ -198,7 +206,8 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock Text="{Binding UnmanagedRemoteMessage}" Classes="muted" TextWrapping="Wrap" />
-                        <Button Content="{DynamicResource Loc.Workspace.RefreshGitRemotes}" Command="{Binding DiscoverCommand}" HorizontalAlignment="Left" />
+                        <Button Content="{DynamicResource Loc.Workspace.RefreshGitRemotes}" Command="{Binding DiscoverCommand}"
+                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" HorizontalAlignment="Left" />
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -855,7 +864,9 @@
             </Button>
             <Button Grid.Column="2" x:Name="ToggleIssueAnnotationsButton" Classes="breadcrumb viewOption" Classes.active="{Binding ShowIssueAnnotations}"
                     Command="{Binding ToggleIssueAnnotationsCommand}" IsEnabled="{Binding HasIssueAnnotations}" VerticalAlignment="Top" Padding="5"
-                    ToolTip.Tip="{DynamicResource Loc.Issues.ToggleAnnotations}" AutomationProperties.Name="{DynamicResource Loc.Issues.ToggleAnnotations}">
+                    ToolTip.Tip="{DynamicResource Loc.Issues.ToggleAnnotations}"
+                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoIssueAnnotations}"
+                    AutomationProperties.Name="{DynamicResource Loc.Issues.ToggleAnnotations}">
                 <icons:MaterialIcon Kind="CommentTextOutline" Width="20" Height="20" />
             </Button>
         </Grid>
@@ -897,11 +908,15 @@
                                FontWeight="SemiBold" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding IssueAnnotationCount}" Classes="muted" VerticalAlignment="Center" />
                     <Button Grid.Column="2" x:Name="PreviousAnnotationButton" Classes="breadcrumb" Click="PreviousAnnotation"
-                            IsEnabled="{Binding HasIssueAnnotationItems}" ToolTip.Tip="{DynamicResource Loc.Issues.PreviousAnnotation}">
+                            IsEnabled="{Binding HasIssueAnnotationItems}"
+                            ToolTip.Tip="{DynamicResource Loc.Issues.PreviousAnnotation}"
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoIssueAnnotations}">
                         <icons:MaterialIcon Kind="ChevronUp" Width="17" Height="17" />
                     </Button>
                     <Button Grid.Column="3" x:Name="NextAnnotationButton" Classes="breadcrumb" Click="NextAnnotation"
-                            IsEnabled="{Binding HasIssueAnnotationItems}" ToolTip.Tip="{DynamicResource Loc.Issues.NextAnnotation}">
+                            IsEnabled="{Binding HasIssueAnnotationItems}"
+                            ToolTip.Tip="{DynamicResource Loc.Issues.NextAnnotation}"
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoIssueAnnotations}">
                         <icons:MaterialIcon Kind="ChevronDown" Width="17" Height="17" />
                     </Button>
                 </Grid>
@@ -939,7 +954,9 @@
                                                     </Border>
                                                 </Button>
                                                 <Button Grid.Column="1" x:Name="RemoveIssueAnnotationButton" Classes="breadcrumb" VerticalAlignment="Top" Padding="4"
-                                                        ToolTip.Tip="{DynamicResource Loc.Issues.RemoveAnnotation}" AutomationProperties.Name="{DynamicResource Loc.Issues.RemoveAnnotation}"
+                                                        ToolTip.Tip="{DynamicResource Loc.Issues.RemoveAnnotation}"
+                                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.IssueAnnotationsReadOnly}"
+                                                        AutomationProperties.Name="{DynamicResource Loc.Issues.RemoveAnnotation}"
                                                         Command="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).RemoveIssueAnnotationCommentCommand}"
                                                         CommandParameter="{Binding .}" IsEnabled="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditIssueAnnotations}">
                                                     <icons:MaterialIcon Kind="Close" Width="16" Height="16" />

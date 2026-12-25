@@ -4,6 +4,7 @@
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:icons="using:Material.Icons.Avalonia"
              xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
              x:Class="DevAgents.Desktop.Views.WorkspaceConnectionView" x:DataType="vm:WorkspaceBrowserViewModel">
@@ -30,6 +31,7 @@
                                     <Button x:Name="RemoveConnectionButton" Classes="breadcrumb danger" Padding="6"
                                             Click="RemoveConnectionClicked"
                                             ToolTip.Tip="{DynamicResource Loc.Connection.Remove}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
                                             AutomationProperties.Name="{DynamicResource Loc.Connection.Remove}">
                                         <icons:MaterialIcon Kind="DeleteOutline" Width="18" Height="18" />
                                     </Button>
@@ -39,7 +41,8 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Separator Margin="6,2" />
-                <Button x:Name="AddConnectionButton" Classes="addListRow" IsEnabled="{Binding !IsBusy}">
+                <Button x:Name="AddConnectionButton" Classes="addListRow" IsEnabled="{Binding !IsBusy}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
                     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                         <icons:MaterialIcon Kind="Plus" Width="17" Height="17" VerticalAlignment="Center" />
                         <TextBlock Text="{DynamicResource Loc.Connection.New}" VerticalAlignment="Center" />

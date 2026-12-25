@@ -33,7 +33,18 @@ internal sealed partial class WorkspaceViewModel
     public partial bool ShowUpdateIndicator { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdateStatusDisabledReason))]
     public partial string UpdateIndicatorText { get; set; } = "";
+
+    public string UpdateStatusDisabledReason
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(UpdateIndicatorText)
+                ? UpdateIndicatorText
+                : Localization.Disabled.UpdateInProgress;
+        }
+    }
 
     [ObservableProperty]
     public partial MaterialIconKind UpdateIndicatorIcon { get; set; } = MaterialIconKind.ArrowDownCircleOutline;
@@ -111,6 +122,7 @@ internal sealed partial class WorkspaceViewModel
 
     internal void RefreshUpdateLocalization()
     {
+        OnPropertyChanged(nameof(UpdateStatusDisabledReason));
         if (_updates is not null)
         {
             ApplyUpdateState(_updates.State);

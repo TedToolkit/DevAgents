@@ -303,7 +303,8 @@
                                 </StackPanel>
                                 <Button x:Name="AddDependencyButton" Grid.Column="1" Classes="breadcrumb" Padding="6,3"
                                         IsVisible="{Binding CanEditTaskDefinition}"
-                                        IsEnabled="{Binding HasAvailablePrerequisiteTasks}">
+                                        IsEnabled="{Binding HasAvailablePrerequisiteTasks}"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoAvailablePrerequisites}">
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <icons:MaterialIcon Kind="Plus" Width="15" Height="15" />
                                         <TextBlock Text="{DynamicResource Loc.Tasks.AddDependency}" FontSize="12" VerticalAlignment="Center" />
@@ -375,7 +376,8 @@
                                 <TextBlock Text="{DynamicResource Loc.Tasks.RelatedIssues}" Classes="section" VerticalAlignment="Center" />
                                 <Button x:Name="AddRelatedIssueButton" Grid.Column="1" Classes="breadcrumb" Padding="6,3"
                                         IsVisible="{Binding CanEditTaskDefinition}"
-                                        IsEnabled="{Binding HasAvailableLinkableIssues}">
+                                        IsEnabled="{Binding HasAvailableLinkableIssues}"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoAvailableRelatedIssues}">
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <icons:MaterialIcon Kind="Plus" Width="15" Height="15" />
                                         <TextBlock Text="{DynamicResource Loc.Tasks.AddRelatedIssue}" FontSize="12" VerticalAlignment="Center" />

@@ -4,6 +4,7 @@
              xmlns:models="using:DevAgents.Desktop.Models"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              xmlns:icons="using:Material.Icons.Avalonia"
              xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
@@ -184,6 +185,7 @@
                                                     Command="{Binding CheckForUpdatesCommand}"
                                                     IsEnabled="{Binding !IsUpdateChecking}"
                                                     ToolTip.Tip="{DynamicResource Loc.Updates.CheckForUpdates}"
+                                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.CheckingForUpdates}"
                                                     AutomationProperties.Name="{DynamicResource Loc.Updates.CheckForUpdates}">
                                                 <Panel>
                                                     <icons:MaterialIcon Kind="CloudRefreshOutline" Width="18" Height="18"
@@ -274,6 +276,7 @@
                                 <Button x:Name="ResetAllShortcutsButton" Grid.Column="1"
                                         Command="{Binding ResetAllShortcutsCommand}"
                                         IsEnabled="{Binding HasCustomShortcuts}"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoCustomShortcuts}"
                                         VerticalAlignment="Center"
                                         Content="{DynamicResource Loc.Shortcuts.ResetAll}" />
                             </Grid>
@@ -376,6 +379,7 @@
                                                                     Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RefreshAiProfileCommand}"
                                                                     CommandParameter="{Binding ProfileId}"
                                                                     ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
+                                                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}"
                                                                     AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">
                                                                 <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
                                                             </Button>
@@ -392,7 +396,8 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                     <Separator Margin="6,2" />
-                                    <Button x:Name="ConnectAiButton" Classes="addListRow" IsEnabled="{Binding !IsRuntimeBusy}">
+                                    <Button x:Name="ConnectAiButton" Classes="addListRow" IsEnabled="{Binding !IsRuntimeBusy}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}">
                                         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                                             <icons:MaterialIcon Kind="Plus" Width="17" Height="17" VerticalAlignment="Center" />
                                             <TextBlock Text="{DynamicResource Loc.Agents.AddAi}" VerticalAlignment="Center" />
@@ -459,7 +464,8 @@
                                                                     <Button Classes="danger" Content="{DynamicResource Loc.Agents.CancelSignIn}" Command="{Binding AddAiProfileCancelCommand}"
                                                                             IsVisible="{Binding AddAiProfileCommand.IsRunning}" />
                                                                     <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding AddAiProfileCommand}"
-                                                                            IsEnabled="{Binding !IsRuntimeBusy}" />
+                                                                            IsEnabled="{Binding !IsRuntimeBusy}"
+                                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}" />
                                                                 </StackPanel>
                                                             </Grid>
                                                         </StackPanel>
@@ -483,7 +489,8 @@
                                                                     <Button Classes="danger" Content="{DynamicResource Loc.Agents.CancelSignIn}" Command="{Binding AddAiProfileCancelCommand}"
                                                                             IsVisible="{Binding AddAiProfileCommand.IsRunning}" />
                                                                     <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding AddAiProfileCommand}"
-                                                                            IsEnabled="{Binding !IsRuntimeBusy}" />
+                                                                            IsEnabled="{Binding !IsRuntimeBusy}"
+                                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}" />
                                                                 </StackPanel>
                                                             </Grid>
                                                         </StackPanel>
