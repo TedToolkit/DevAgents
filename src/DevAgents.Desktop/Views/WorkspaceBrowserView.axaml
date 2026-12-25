@@ -727,24 +727,7 @@
                     </ScrollViewer>
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.Setup.Tab}" IsVisible="{Binding HasProject}">
-                    <StackPanel Spacing="10" Margin="0,12">
-                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.RepositoryDefaultBranch}" Classes="section" />
-                        <TextBlock Text="{Binding SelectedProject.Registration.LastKnownDefaultBranch}" />
-                        <TextBlock Text="{DynamicResource Loc.Setup.EngineeringGuidance}" Classes="section" />
-                        <TextBlock Text="{Binding GuidanceStatus}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding SelectedProject.Guidance.RevisionAvailable, FallbackValue=False}" />
-                        <ItemsControl ItemsSource="{Binding SelectedProject.Guidance.Files}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="dto:GuidanceFile">
-                                    <Grid ColumnDefinitions="*,Auto" Margin="0,6">
-                                        <TextBlock Text="{Binding Path}" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Common.Present}" IsVisible="{Binding Present}" />
-                                        <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Common.Missing}" IsVisible="{Binding !Present}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <Button Command="{Binding RefreshCommand}" Content="{DynamicResource Loc.Setup.CheckTargetRevision}" HorizontalAlignment="Left" />
-                    </StackPanel>
+                    <views:ProjectSetupView />
                 </TabItem>
             </TabControl>
         </Grid>

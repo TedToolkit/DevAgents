@@ -87,6 +87,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         _managedIssueService = managedIssues;
         _projectObjectResolver = resolver;
         _workspaceOptions = workspaceOptions ?? new();
+        InitializeSetupCategories();
         RefreshLocalization();
         NavigationActivated += (_, _) => RecordNavigation();
         RecordNavigation();
@@ -1510,6 +1511,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     partial void OnSelectedEntryChanged(WorkspaceProjectEntry? value)
     {
         RefreshSelectedEntryState(value, _applying);
+        OnPropertyChanged(nameof(DefaultBranchUrl));
     }
 
     private void RefreshSelectedEntryState(WorkspaceProjectEntry? value, bool preserveRemote)
@@ -2322,6 +2324,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     {
         if (project is null)
         {
+            SyncSetupFromProject(null);
             return;
         }
 
@@ -2334,6 +2337,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 ? $"{guidance.Branch} · {guidance.Revision}"
                 : Localization.Setup.NeedsVerificationDetail(
                     project.Guidance?.Revision ?? project.Diagnostic ?? Localization.Setup.TargetRevisionUnavailable);
+            SyncSetupFromProject(project);
         }
         finally
         {
