@@ -468,15 +468,11 @@
     "OutputLanguageDescription": "AI Agent 生成 Task 定义与提示时使用的语言。",
     "FollowInterfaceLanguage": "跟随界面语言",
     "AgentsSection": "Agent 分配",
-    "DefaultAgentRole": "默认 Agent",
-    "DefaultAgentRoleDescription": "此作用域下 Agent 的默认 AI 提供方、模型与思考深度。",
     "PrepareAgentRole": "Prepare Agent",
     "PrepareAgentRoleDescription": "从 Issue 准备生成 Task 时使用的 AI 提供方、模型与思考深度。",
     "AgentProfileLabel": "提供方 / 账号",
     "AgentModelLabel": "模型",
-    "AgentEffortLabel": "思考深度",
-    "UseGlobalRuntimeDefault": "使用全局运行时设置",
-    "RuntimeDefaultModel": "运行时默认"
+    "AgentEffortLabel": "思考深度"
   },
   "Setup": {
     "Tab": "配置",

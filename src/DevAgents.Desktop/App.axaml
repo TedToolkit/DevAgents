@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:suki="clr-namespace:SukiUI;assembly=SukiUI"
              xmlns:icons="using:Material.Icons.Avalonia"
+             xmlns:services="using:DevAgents.Desktop.Services"
              x:Class="DevAgents.Desktop.App"
              RequestedThemeVariant="Default">
     <Application.Resources>
@@ -30,6 +31,25 @@
         <Style Selector="SelectableTextBlock">
             <Setter Property="SelectionBrush" Value="{DynamicResource TextSelectionBrush}" />
             <Setter Property="SelectionForegroundBrush" Value="{DynamicResource TextSelectionForegroundBrush}" />
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="services:TrimmedTextTooltip.AutoText" Value="True" />
+        </Style>
+        <Style Selector="ComboBoxItem">
+            <Setter Property="services:TrimmedTextTooltip.AutoText" Value="True" />
+        </Style>
+        <Style Selector="ComboBox /template/ ContentControl, ComboBox /template/ ContentPresenter">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="ComboBox /template/ ContentControl">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="ComboBox TextBlock, ComboBoxItem TextBlock, ComboBox /template/ ContentControl TextBlock, ComboBox /template/ ContentPresenter TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+        <Style Selector="TextBlock[TextTrimming=CharacterEllipsis], TextBlock[TextTrimming=WordEllipsis]">
+            <Setter Property="services:TrimmedTextTooltip.AutoText" Value="True" />
         </Style>
     </Application.Styles>
 </Application>

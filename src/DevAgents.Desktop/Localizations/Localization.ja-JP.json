@@ -468,15 +468,11 @@
     "OutputLanguageDescription": "Language used by AI Agents when generating Task definitions and notes.",
     "FollowInterfaceLanguage": "Follow interface language",
     "AgentsSection": "Agent assignments",
-    "DefaultAgentRole": "Default Agent",
-    "DefaultAgentRoleDescription": "Default AI provider, model, and reasoning effort for Agents in this scope.",
     "PrepareAgentRole": "Prepare Agent",
     "PrepareAgentRoleDescription": "AI provider, model, and reasoning effort used when preparing Tasks from Issues.",
     "AgentProfileLabel": "Provider / Account",
     "AgentModelLabel": "Model",
-    "AgentEffortLabel": "Reasoning effort",
-    "UseGlobalRuntimeDefault": "Use global runtime setting",
-    "RuntimeDefaultModel": "Runtime default"
+    "AgentEffortLabel": "Reasoning effort"
   },
   "Setup": {
     "Tab": "セットアップ",
