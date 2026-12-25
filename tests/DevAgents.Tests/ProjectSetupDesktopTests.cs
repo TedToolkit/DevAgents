@@ -38,12 +38,13 @@ internal sealed class ProjectSetupDesktopTests
 
                 var setupView = browser.GetVisualDescendants().OfType<ProjectSetupView>().Single();
                 var branchLink = setupView.FindControl<Button>("SetupDefaultBranchLink")!;
-                var otherExpander = setupView.FindControl<Expander>("OtherContextExpander")!;
+                var previewMarkdown = setupView.FindControl<MarkdownDocumentView>("ContextMapPreviewMarkdown")!;
 
                 await Assert.That(model.DefaultBranchName).IsEqualTo("main");
                 await Assert.That(branchLink.IsVisible).IsTrue();
                 await Assert.That(model.DefaultBranchUrl?.AbsoluteUri).IsEqualTo("https://github.com/owner/repo/tree/main");
-                await Assert.That(otherExpander.IsExpanded).IsFalse();
+                await Assert.That(model.SetupCategories.Count).IsEqualTo(6);
+                await Assert.That(setupView.FindControl<Expander>("OtherContextExpander")).IsNull();
                 await Assert.That(setupView.FindControl<Button>("SaveSetupButton")).IsNull();
                 await Assert.That(setupView.FindControl<Button>("AutoDetectSetupButton")).IsNull();
                 var allCompactInputs = setupView.GetVisualDescendants().OfType<TextBox>()
@@ -60,6 +61,7 @@ internal sealed class ProjectSetupDesktopTests
                 await Assert.That(model.SetupCategories[0].Matches.Count).IsEqualTo(2);
                 await Assert.That(model.SetupCategories[0].MatchCountText).IsEqualTo("2");
                 await Assert.That(model.SetupContextMapPreview).Contains("Fixture Repository");
+                await Assert.That(previewMarkdown.Markdown).Contains("Fixture Repository");
                 await Assert.That(model.SetupStatusMessage).IsEqualTo("");
 
                 var store = new RepositoryLocalProjectSetupStore();

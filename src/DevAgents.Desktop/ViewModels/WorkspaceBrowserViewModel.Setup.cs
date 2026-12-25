@@ -34,8 +34,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     public ObservableCollection<ProjectSetupCategoryViewModel> SetupCategories { get; } = [];
 
-    public ProjectSetupCategoryViewModel SetupOtherCategory { get; private set; } = null!;
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DefaultBranchUrl))]
     public partial string DefaultBranchName { get; set; } = "";
@@ -98,8 +96,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             Localization.Setup.CategoryTestingDescription, "docs/testing/**", ScheduleSetupSave));
         SetupCategories.Add(new(ProjectContextCategory.Delivery, Localization.Setup.CategoryDelivery,
             Localization.Setup.CategoryDeliveryDescription, "docs/development/commits.md", ScheduleSetupSave));
-        SetupOtherCategory = new(ProjectContextCategory.Other, Localization.Setup.CategoryOther,
-            Localization.Setup.CategoryOtherDescription, "docs/glossary.md", ScheduleSetupSave);
+        SetupCategories.Add(new(ProjectContextCategory.Other, Localization.Setup.CategoryOther,
+            Localization.Setup.CategoryOtherDescription, "docs/glossary.md", ScheduleSetupSave));
     }
 
     private void SyncSetupFromProject(ProjectObservation? project)
@@ -123,7 +121,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 VerificationScriptIsMissing = false;
                 SetupContextMapPreview = "";
                 SetupStatusMessage = "";
-                foreach (var category in AllSetupCategoryViewModels())
+                foreach (var category in SetupCategories)
                 {
                     category.Apply([], [], []);
                 }
@@ -179,7 +177,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 var config = setup?.Configuration ?? ProjectSetupConfiguration.Empty;
                 VerificationScriptPath = config.VerificationScript ?? "";
-                foreach (var category in AllSetupCategoryViewModels())
+                foreach (var category in SetupCategories)
                 {
                     var observation = setup?.Categories.FirstOrDefault(item => item.Category == category.Category);
                     category.Apply(
@@ -297,11 +295,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    private IEnumerable<ProjectSetupCategoryViewModel> AllSetupCategoryViewModels()
-    {
-        return SetupCategories.Append(SetupOtherCategory);
-    }
-
     private ProjectSetupConfiguration BuildSetupConfiguration()
     {
         var script = string.IsNullOrWhiteSpace(VerificationScriptPath) ? null : VerificationScriptPath.Trim();
@@ -312,6 +305,6 @@ internal sealed partial class WorkspaceBrowserViewModel
             SetupCategories.First(item => item.Category == ProjectContextCategory.Architecture).GetLines(),
             SetupCategories.First(item => item.Category == ProjectContextCategory.Testing).GetLines(),
             SetupCategories.First(item => item.Category == ProjectContextCategory.Delivery).GetLines(),
-            SetupOtherCategory.GetLines());
+            SetupCategories.First(item => item.Category == ProjectContextCategory.Other).GetLines());
     }
 }

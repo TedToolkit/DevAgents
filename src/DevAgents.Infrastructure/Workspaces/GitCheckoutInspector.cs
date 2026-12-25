@@ -1044,6 +1044,7 @@ public sealed partial class GitCheckoutInspector(
             return null;
         }
 
+        var utf8NoBom = new System.Text.UTF8Encoding(false);
         var start = new ProcessStartInfo("git")
         {
             UseShellExecute = false,
@@ -1051,7 +1052,14 @@ public sealed partial class GitCheckoutInspector(
             RedirectStandardInput = stdin is not null,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = utf8NoBom,
+            StandardErrorEncoding = utf8NoBom,
         };
+        if (stdin is not null)
+        {
+            start.StandardInputEncoding = utf8NoBom;
+        }
+
         foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
         {
             start.Environment.Remove(key);

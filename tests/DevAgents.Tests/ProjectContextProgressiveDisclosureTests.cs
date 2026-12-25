@@ -21,6 +21,7 @@ internal sealed class ProjectContextProgressiveDisclosureTests
         using var fixture = new WorkspaceFixture();
         await GitAsync(fixture.Checkout, "init").ConfigureAwait(false);
         await WriteRepoFileAsync(fixture.Checkout, "README.md", "# Sample Product\n\nIntent.").ConfigureAwait(false);
+        await WriteRepoFileAsync(fixture.Checkout, "AGENTS.md", "\uFEFF# 项目协作规范\n\nRule.").ConfigureAwait(false);
         await WriteRepoFileAsync(fixture.Checkout, "docs/testing/unit.md",
             "---\ndescription: Unit test conventions with TUnit\n---\n# Ignored").ConfigureAwait(false);
         await WriteRepoFileAsync(fixture.Checkout, "docs/unrelated.md", "# Unrelated").ConfigureAwait(false);
@@ -36,7 +37,7 @@ internal sealed class ProjectContextProgressiveDisclosureTests
         var config = new ProjectSetupConfiguration(
             "build/verify.ps1",
             ["README.md",],
-            [],
+            ["AGENTS.md",],
             [],
             ["docs/testing/**",],
             [],
@@ -48,6 +49,8 @@ internal sealed class ProjectContextProgressiveDisclosureTests
         await Assert.That(obs1.VerificationScriptPresent).IsTrue();
         await Assert.That(obs1.Categories.Single(c => c.Category == ProjectContextCategory.Product).Matches[0].Title)
             .IsEqualTo("Sample Product");
+        await Assert.That(obs1.Categories.Single(c => c.Category == ProjectContextCategory.Principles).Matches[0].Title)
+            .IsEqualTo("项目协作规范");
         await Assert.That(obs1.Categories.Single(c => c.Category == ProjectContextCategory.Testing).Matches[0].Title)
             .IsEqualTo("Unit test conventions with TUnit");
 
@@ -128,6 +131,8 @@ internal sealed class ProjectContextProgressiveDisclosureTests
             WorkingDirectory = workingDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
+            StandardErrorEncoding = System.Text.Encoding.UTF8,
             UseShellExecute = false,
             CreateNoWindow = true,
         };

@@ -82,7 +82,7 @@ public static class ProjectContextMapBuilder
             return null;
         }
 
-        var lines = content.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var lines = content.TrimStart('\uFEFF').Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var index = 0;
 
         if (lines.Length > 0 && lines[0].Trim() == "---")
@@ -140,20 +140,23 @@ public static class ProjectContextMapBuilder
         ArgumentNullException.ThrowIfNull(categories);
         var sb = new StringBuilder();
         var shortSha = !string.IsNullOrWhiteSpace(revision) && revision.Length > 10 ? revision[..10] : revision ?? "unavailable";
-        sb.AppendLine(CultureInfo.InvariantCulture,
-            $"Repository Context Map (Branch: {branch}, Revision: {(revisionAvailable ? shortSha : "unavailable")})");
+        sb.AppendLine("## Repository Context Map")
+            .AppendLine()
+            .AppendLine(CultureInfo.InvariantCulture,
+                $"- **Branch**: `{branch}` (`{(revisionAvailable ? shortSha : "unavailable")}`)");
 
         if (string.IsNullOrWhiteSpace(verificationScriptPath))
         {
-            sb.AppendLine("- Verification Script: not configured");
+            sb.AppendLine("- **Verification script**: not configured");
         }
         else if (verificationScriptPresent)
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"- Verification Script: `{verificationScriptPath}` (present)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"- **Verification script**: `{verificationScriptPath}` (present)");
         }
         else
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"- Verification Script: `{verificationScriptPath}` (missing at target revision)");
+            sb.AppendLine(CultureInfo.InvariantCulture,
+                $"- **Verification script**: `{verificationScriptPath}` (missing at target revision)");
         }
 
         var hasAnyCategory = false;

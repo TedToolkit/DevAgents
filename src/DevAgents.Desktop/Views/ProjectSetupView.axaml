@@ -4,6 +4,7 @@
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ProjectSetupView"
              x:DataType="vm:WorkspaceBrowserViewModel">
@@ -118,66 +119,16 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-
-                <Expander x:Name="OtherContextExpander"
-                          Header="{DynamicResource Loc.Setup.CategoryOther}"
-                          IsExpanded="{Binding SetupOtherCategory.IsExpanded, Mode=TwoWay}"
-                          HorizontalAlignment="Stretch">
-                    <StackPanel Spacing="5" Margin="0,8,0,0" DataContext="{Binding SetupOtherCategory}" x:DataType="vm:ProjectSetupCategoryViewModel">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBlock Text="{DynamicResource Loc.Setup.CategoryOtherDescription}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Classes="breadcrumb issueMetadata" Padding="6,2"
-                                    IsVisible="{Binding HasMatches}"
-                                    ToolTip.Tip="{Binding MatchSummary}">
-                                <Button.Flyout>
-                                    <controls:WorkspaceFlyout Placement="BottomEdgeAlignedRight" IsCompact="True">
-                                        <ScrollViewer MaxHeight="280" MaxWidth="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                            <ItemsControl ItemsSource="{Binding Matches}" Margin="2">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="dto:ProjectContextMatch">
-                                                        <StackPanel Spacing="1" Margin="0,3" ToolTip.Tip="{Binding Title}">
-                                                            <TextBlock Text="{Binding Path}" FontFamily="Consolas,Menlo,monospace" FontSize="12" TextWrapping="Wrap" />
-                                                            <TextBlock Text="{Binding Title}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis"
-                                                                       IsVisible="{Binding Title, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                        </StackPanel>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </ScrollViewer>
-                                    </controls:WorkspaceFlyout>
-                                </Button.Flyout>
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <icons:MaterialIcon Kind="FileDocumentMultipleOutline" Width="13" Height="13" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding MatchCountText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                        </Grid>
-                        <TextBox Text="{Binding PatternsText, Mode=TwoWay}"
-                                 AcceptsReturn="True"
-                                 TextWrapping="Wrap"
-                                 PlaceholderText="{Binding Placeholder}"
-                                 FontFamily="Consolas,Menlo,monospace"
-                                 LostFocus="CommitSetupOnLostFocus" />
-                        <ItemsControl ItemsSource="{Binding Warnings}" IsVisible="{Binding HasWarnings}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                    <TextBlock Text="{Binding .}" Foreground="{DynamicResource StatusWarningBrush}" FontSize="12" TextWrapping="Wrap" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Expander>
             </StackPanel>
 
             <Expander x:Name="ContextMapPreviewExpander"
                       Header="{DynamicResource Loc.Setup.ContextMapPreview}"
                       HorizontalAlignment="Stretch">
                 <Border Classes="panel" Padding="12" Margin="0,8,0,0">
-                    <SelectableTextBlock x:Name="ContextMapPreviewText"
-                                         Text="{Binding SetupContextMapPreview}"
-                                         FontFamily="Consolas,Menlo,monospace"
-                                         FontSize="12"
-                                         TextWrapping="Wrap" />
+                    <views:MarkdownDocumentView x:Name="ContextMapPreviewMarkdown"
+                                                Markdown="{Binding SetupContextMapPreview}"
+                                                BaseUri="{Binding DefaultBranchUrl}"
+                                                IsVirtualizationEnabled="False" />
                 </Border>
             </Expander>
         </StackPanel>

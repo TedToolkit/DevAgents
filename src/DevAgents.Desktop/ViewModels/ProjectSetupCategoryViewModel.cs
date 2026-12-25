@@ -48,9 +48,6 @@ internal sealed partial class ProjectSetupCategoryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasWarnings))]
     public partial IReadOnlyList<string> Warnings { get; set; } = [];
 
-    [ObservableProperty]
-    public partial bool IsExpanded { get; set; }
-
     public bool HasMatches
     {
         get
@@ -106,10 +103,6 @@ internal sealed partial class ProjectSetupCategoryViewModel : ObservableObject
             PatternsText = string.Join(Environment.NewLine, patterns);
             Matches = matches;
             Warnings = warnings;
-            if (Category == ProjectContextCategory.Other && (patterns.Count > 0 || matches.Count > 0 || warnings.Count > 0))
-            {
-                IsExpanded = true;
-            }
         }
         finally
         {
