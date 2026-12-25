@@ -9,6 +9,7 @@ using System.Text.Json;
 
 using DevAgents.Application.Appearance;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Infrastructure.Persistence;
 
 using TedToolkit.DependencyInjection;
 
@@ -50,23 +51,7 @@ public sealed class AppearancePreferenceStore(AppearancePreferenceStoreOptions o
     {
         ArgumentNullException.ThrowIfNull(preference);
         Validate(preference);
-        var destination = Path.GetFullPath(options.Path);
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(stream, preference, AppearancePreferenceJsonContext.Default.AppearancePreference);
-                stream.Flush(true);
-            }
-
-            File.Move(temporary, destination, true);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
+        AtomicJsonFile.Write(options.Path, preference, AppearancePreferenceJsonContext.Default.AppearancePreference);
     }
 
     private static void Validate(AppearancePreference preference)

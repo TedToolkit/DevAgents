@@ -460,15 +460,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    private IReadOnlyList<TaskStatusChoice> _taskStatusSummary = [];
+
+    private IReadOnlyList<TaskStatusChoice> _taskStatusHighlights = [];
+
+    private int _taskSummaryTotal;
+
+    private bool _resettingTaskFilters;
+
     public IReadOnlyList<TaskStatusChoice> TaskStatusSummary
     {
         get
         {
-            var states = IsAggregateScope ? AggregateTasks.Select(item => TaskStatusPresentation.Resolve(item.Task))
-                : ProjectTasks.Select(TaskStatusPresentation.Resolve);
-            var counts = states.GroupBy(status => status).ToDictionary(group => group.Key, group => group.Count());
-            return Enum.GetValues<TaskDisplayStatus>().Select(status =>
-                new TaskStatusChoice(status, counts.GetValueOrDefault(status))).ToArray();
+            return _taskStatusSummary;
         }
     }
 
@@ -476,7 +480,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return TaskStatusSummary.Where(item => item.Count > 0).ToArray();
+            return _taskStatusHighlights;
         }
     }
 
@@ -484,12 +488,49 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return TaskStatusSummary.Sum(item => item.Count);
+            return _taskSummaryTotal;
         }
     }
 
     private void RefreshTaskStatusSummary()
     {
+        var counts = new Dictionary<TaskDisplayStatus, int>();
+        var total = 0;
+        if (IsAggregateScope)
+        {
+            foreach (var item in AggregateTasks)
+            {
+                var status = TaskStatusPresentation.Resolve(item.Task);
+                counts[status] = counts.GetValueOrDefault(status) + 1;
+                total++;
+            }
+        }
+        else
+        {
+            foreach (var item in ProjectTasks)
+            {
+                var status = TaskStatusPresentation.Resolve(item);
+                counts[status] = counts.GetValueOrDefault(status) + 1;
+                total++;
+            }
+        }
+
+        var statuses = Enum.GetValues<TaskDisplayStatus>();
+        var summary = new TaskStatusChoice[statuses.Length];
+        var highlights = new List<TaskStatusChoice>(statuses.Length);
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            var choice = new TaskStatusChoice(statuses[i], counts.GetValueOrDefault(statuses[i]));
+            summary[i] = choice;
+            if (choice.Count > 0)
+            {
+                highlights.Add(choice);
+            }
+        }
+
+        _taskStatusSummary = summary;
+        _taskStatusHighlights = highlights.ToArray();
+        _taskSummaryTotal = total;
         OnPropertyChanged(nameof(TaskStatusSummary));
         OnPropertyChanged(nameof(TaskStatusHighlights));
         OnPropertyChanged(nameof(TaskSummaryTotal));
@@ -516,15 +557,26 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private void ClearTaskSearch()
     {
-        TaskSearch = "";
-        TaskStatusFilter = null;
-        TaskBranchFilter = null;
-        TaskProjectFilter = null;
+        _resettingTaskFilters = true;
+        try
+        {
+            TaskSearch = "";
+            TaskStatusFilter = null;
+            TaskBranchFilter = null;
+            TaskProjectFilter = null;
+        }
+        finally
+        {
+            _resettingTaskFilters = false;
+        }
+
+        RefreshProjectTaskRows();
+        RefreshAggregateTaskFilter();
     }
 
     private void RefreshProjectTaskRows()
     {
-        if (_activeProjectPage is not { } page)
+        if (IsAggregateScope || _resettingTaskFilters || _activeProjectPage is not { } page)
         {
             return;
         }
@@ -533,13 +585,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         var requests = page.Tasks.Value?.Requests ?? [];
         var query = TaskSearch;
         WorkspaceNavigationBuilder.Reconcile(page.VisibleTasks, tasks.Where(item =>
-            MatchesTaskStatusFilter(TaskStatusPresentation.Resolve(item))
-            && MatchesTaskFilters(item.Task, TaskStatusPresentation.Resolve(item), "")).ToArray());
+        {
+            var status = TaskStatusPresentation.Resolve(item);
+            return MatchesTaskStatusFilter(status) && MatchesTaskFilters(item.Task, status, "");
+        }).ToArray());
         WorkspaceNavigationBuilder.Reconcile(page.VisiblePreparations, string.IsNullOrWhiteSpace(query) ? requests
             : requests.Where(item => item.SourceLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || PreparationStatusText(item.Request.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
         OnPropertyChanged(nameof(HasVisibleProjectTasks));
-        OnPropertyChanged(nameof(DependencyGraph));
+        if (ShowTaskCanvas)
+        {
+            OnPropertyChanged(nameof(DependencyGraph));
+        }
+
         OnPropertyChanged(nameof(TaskBranchOptions));
         RefreshTaskControlAvailability();
     }
@@ -1063,6 +1121,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         ProjectTasks = [];
         PreparationRequests = [];
         RefreshProjectTaskRows();
+        if (_openingDirectTask)
+        {
+            return;
+        }
+
         SelectedTask = null;
         SelectedPreparation = null;
         ResetTaskDetail();

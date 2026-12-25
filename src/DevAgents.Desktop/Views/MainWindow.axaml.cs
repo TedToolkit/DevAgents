@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -33,9 +34,15 @@ internal sealed partial class MainWindow : SukiWindow
 
     private Task? _monitor;
 
+    private bool _initialized;
+
+    private bool _exitRequested;
+
     private bool _closing;
 
     private bool _readyToClose;
+
+    private Control? _activeOverlay;
 
     private (Guid Id, int Revision)? _lastPendingDecision;
 
@@ -47,17 +54,128 @@ internal sealed partial class MainWindow : SukiWindow
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
         NavigationTreeInput.Attach(NavigationTree, ShowNavigationActions);
         DialogHost.Manager = _dialogs;
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel);
         Opened += OnOpened;
         Closing += OnClosing;
     }
 
-    private void OnOpened(object? sender, EventArgs args)
+    internal Func<bool>? CanHideToTray { get; set; }
+
+    internal event EventHandler? VisibilityStateChanged;
+
+    internal bool IsShownAndUnminimized
+    {
+        get
+        {
+            return IsVisible && WindowState != WindowState.Minimized;
+        }
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != IsVisibleProperty && change.Property != WindowStateProperty)
+        {
+            return;
+        }
+
+        VisibilityStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void HideToTray()
+    {
+        ShowInTaskbar = false;
+        Hide();
+        VisibilityStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void RestoreFromTray()
+    {
+        ShowInTaskbar = true;
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+        VisibilityStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void RequestExplicitExit()
+    {
+        _exitRequested = true;
+        Close();
+    }
+
+    internal void OpenSettingsFromTray()
+    {
+        RestoreFromTray();
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ShowSettings(viewModel, RuntimeSettingsSection.General);
+    }
+
+    internal void OpenPendingDecisionsFromTray()
+    {
+        RestoreFromTray();
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.ShowChat = true;
+        viewModel.ShowPendingDecisions = true;
+        if (viewModel.PendingDecisions.Count == 0)
+        {
+            return;
+        }
+
+        var pending = viewModel.PendingDecisions[0].Decision;
+        if (!viewModel.OpenPendingDecisionCommand.CanExecute(pending))
+        {
+            return;
+        }
+
+        viewModel.OpenPendingDecisionCommand.Execute(pending);
+    }
+
+    internal void ToggleShortcutsOverlay()
     {
         if (DataContext is not WorkspaceViewModel viewModel)
         {
             return;
         }
 
+        if (_activeOverlay is RuntimeSettingsView)
+        {
+            viewModel.CancelShortcutRecording();
+            _dialogs.DismissDialog();
+            return;
+        }
+
+        ShowSettings(viewModel, RuntimeSettingsSection.Shortcuts);
+    }
+
+    private void OnOpened(object? sender, EventArgs args)
+    {
+        if (_initialized || DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        _initialized = true;
         _monitor = Task.WhenAll(viewModel.MonitorAsync(_monitorCancellation.Token),
             viewModel.Browser.MonitorAsync(_monitorCancellation.Token), viewModel.MonitorChatAsync(_monitorCancellation.Token));
         viewModel.PropertyChanged += OnChatChanged;
@@ -131,6 +249,15 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
+        if (!_exitRequested
+            && args.CloseReason == WindowCloseReason.WindowClosing
+            && CanHideToTray?.Invoke() == true)
+        {
+            args.Cancel = true;
+            HideToTray();
+            return;
+        }
+
         args.Cancel = true;
         if (_closing)
         {
@@ -145,10 +272,14 @@ internal sealed partial class MainWindow : SukiWindow
             if (DataContext is WorkspaceViewModel viewModel)
             {
                 viewModel.PrepareForWindowClose();
-                viewModel.PropertyChanged -= OnChatChanged;
-                viewModel.Browser.ConnectionsRequested -= OpenConnections;
-                viewModel.RestartToUpdateRequested -= OnRestartToUpdateRequested;
-                viewModel.ExternalUpdateUriRequested -= OnExternalUpdateUriRequested;
+                if (_initialized)
+                {
+                    viewModel.PropertyChanged -= OnChatChanged;
+                    viewModel.Browser.ConnectionsRequested -= OpenConnections;
+                    viewModel.RestartToUpdateRequested -= OnRestartToUpdateRequested;
+                    viewModel.ExternalUpdateUriRequested -= OnExternalUpdateUriRequested;
+                }
+
                 await viewModel.StopAsync().ConfigureAwait(true);
             }
 
@@ -337,7 +468,7 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void OnRestartToUpdateRequested(object? sender, EventArgs args)
     {
-        Close();
+        RequestExplicitExit();
     }
 
     private async void OnExternalUpdateUriRequested(object? sender, Uri uri)
@@ -347,6 +478,12 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void ShowSettings(WorkspaceViewModel viewModel, RuntimeSettingsSection section)
     {
+        if (_activeOverlay is RuntimeSettingsView existingSettings)
+        {
+            existingSettings.SelectSection(section);
+            return;
+        }
+
         var settings = new RuntimeSettingsView() { DataContext = viewModel, };
         settings.SelectSection(section);
         settings.CloseRequested += (_, _) => _dialogs.DismissDialog();
@@ -372,7 +509,143 @@ internal sealed partial class MainWindow : SukiWindow
 
     private bool ShowOverlay(Control content)
     {
-        return _dialogs.CreateDialog().WithContent(content).ShowCardBackground(false).Dismiss().ByClickingBackground().TryShow();
+        if (!_dialogs.CreateDialog().WithContent(content).ShowCardBackground(false).Dismiss().ByClickingBackground().TryShow())
+        {
+            return false;
+        }
+
+        _activeOverlay = content;
+        content.DetachedFromVisualTree += OnOverlayDetached;
+        return true;
+    }
+
+    private void OnOverlayDetached(object? sender, VisualTreeAttachmentEventArgs args)
+    {
+        if (sender is not Control control)
+        {
+            return;
+        }
+
+        control.DetachedFromVisualTree -= OnOverlayDetached;
+        if (control is RuntimeSettingsView && DataContext is WorkspaceViewModel viewModel)
+        {
+            viewModel.CancelShortcutRecording();
+        }
+
+        if (!ReferenceEquals(_activeOverlay, control))
+        {
+            return;
+        }
+
+        _activeOverlay = null;
+    }
+
+    private async void OnWindowKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        if (viewModel.IsRecordingShortcut)
+        {
+            await RuntimeSettingsView.HandleShortcutRecordingKeyDownAsync(args, viewModel).ConfigureAwait(true);
+            return;
+        }
+
+        var isTextInput = DesktopShortcuts.IsTextInput(args.Source);
+        var isChatPromptInput = args.Source is Control sourceControl
+            && (ReferenceEquals(sourceControl, ChatPromptBox)
+                || (sourceControl.FindAncestorOfType<TextBox>() is { } box && ReferenceEquals(box, ChatPromptBox)));
+
+        var actions = new DesktopShortcutActions(
+            NavigateBack: () =>
+            {
+                if (!viewModel.Browser.CanNavigateBack)
+                {
+                    return;
+                }
+
+                viewModel.Browser.NavigateBackCommand.Execute(null);
+            },
+            NavigateForward: () =>
+            {
+                if (!viewModel.Browser.CanNavigateForward)
+                {
+                    return;
+                }
+
+                viewModel.Browser.NavigateForwardCommand.Execute(null);
+            },
+            SearchNavigation: () =>
+            {
+                viewModel.ShowNavigation = true;
+                NavigationSearchBox.Focus();
+                NavigationSearchBox.SelectAll();
+            },
+            RefreshScope: () =>
+            {
+                if (!viewModel.Browser.RefreshCommand.CanExecute(null))
+                {
+                    return;
+                }
+
+                viewModel.Browser.RefreshCommand.Execute(null);
+            },
+            ToggleNavigation: () => viewModel.ToggleNavigationCommand.Execute(null),
+            ToggleChat: () => viewModel.ToggleChatCommand.Execute(null),
+            SendChat: () =>
+            {
+                if (!viewModel.SendChatCommand.CanExecute(null))
+                {
+                    return;
+                }
+
+                viewModel.SendChatCommand.Execute(null);
+            },
+            OpenSettings: () => ShowSettings(viewModel, RuntimeSettingsSection.General),
+            ToggleShortcuts: ToggleShortcutsOverlay,
+            CloseWindow: Close,
+            ExitApplication: RequestExplicitExit,
+            DismissOverlayOrDetail: () =>
+            {
+                if (_activeOverlay is not null)
+                {
+                    _dialogs.DismissDialog();
+                    return true;
+                }
+
+                if (isTextInput || !viewModel.Browser.IsIssueDetailOpen
+                    || !viewModel.Browser.CloseIssueDetailCommand.CanExecute(null))
+                {
+                    return false;
+                }
+
+                viewModel.Browser.CloseIssueDetailCommand.Execute(null);
+                return true;
+            });
+
+        DesktopShortcuts.HandleKeyDown(args, isTextInput, isChatPromptInput, viewModel.ShortcutOverrides, actions);
+    }
+
+    private void OnWindowPointerPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        var point = args.GetCurrentPoint(this);
+        if (point.Properties.IsXButton1Pressed && viewModel.Browser.CanNavigateBack)
+        {
+            viewModel.Browser.NavigateBackCommand.Execute(null);
+            args.Handled = true;
+        }
+        else if (point.Properties.IsXButton2Pressed && viewModel.Browser.CanNavigateForward)
+        {
+            viewModel.Browser.NavigateForwardCommand.Execute(null);
+            args.Handled = true;
+        }
     }
 
     private void NavigationTreeTapped(object? sender, TappedEventArgs args)

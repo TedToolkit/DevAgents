@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Controls.NoticeBanner"
+             x:Name="Banner">
+    <Border Classes="noticeBanner"
+            IsVisible="{Binding #Banner.Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <icons:MaterialIcon Kind="{Binding #Banner.IconKind}" Width="17" Height="17"
+                                Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Top" />
+            <TextBlock Grid.Column="1" Text="{Binding #Banner.Message}"
+                       TextWrapping="Wrap" Classes="muted" />
+        </Grid>
+    </Border>
+</UserControl>

@@ -19,6 +19,8 @@ public interface IApplicationUpdateService
 
     Task<ApplicationUpdateState> CheckForUpdatesAsync(bool userInitiated, CancellationToken cancellationToken);
 
+    Task<ApplicationUpdateState> DownloadAvailableUpdateAsync(CancellationToken cancellationToken);
+
     Task<ApplicationUpdateActionResult> RequestRestartToUpdateAsync(CancellationToken cancellationToken);
 
     Task<ApplicationUpdateState> SetPreferenceAsync(ApplicationUpdatePreference preference, CancellationToken cancellationToken);

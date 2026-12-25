@@ -22,7 +22,7 @@ internal sealed class CommandLineApplicationTests
         await Assert.That(CommandLineApplication.CanHandle(["--create-issue", "GitHub", "url", "project", "token", "workspace", "goal",]))
             .IsTrue();
         await Assert.That(CommandLineApplication.CanHandle([])).IsFalse();
-        await Assert.That(CommandLineApplication.CanHandle(["--prototype",])).IsFalse();
+        await Assert.That(CommandLineApplication.CanHandle(["--unknown",])).IsFalse();
         await Assert.That(CommandLineApplication.CanHandle(["--analyze", "workspace",])).IsFalse();
         await Assert.That(CommandLineApplication.CanHandle(["--resolve-reference", "workspace", "owner/repo/#1",])).IsTrue();
         await Assert.That(CommandLineApplication.CanHandle(["--resolve-reference", "workspace", "owner/repo", "&1",])).IsTrue();

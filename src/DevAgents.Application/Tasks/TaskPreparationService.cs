@@ -222,6 +222,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
     public async Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(project);
         var state = workspace.State;
         var location = ProjectLocation(state, project);
         var data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
@@ -231,10 +232,35 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             throw new InvalidOperationException("The selected Workspace changed.");
         }
 
-        var views = new List<TaskOverview>();
+        var activeTasks = data.Tasks.Where(task => task.LastControlAction != TaskControlAction.Cancel).ToArray();
+        TaskProjectReadSnapshot? snapshot = null;
+        string? snapshotError = null;
+        IReadOnlyList<ManagedIssue>? cachedIssues = null;
+        if (activeTasks.Length > 0)
+        {
+            try
+            {
+                var branches = activeTasks.Select(task => task.Current.TargetBranch).Distinct(StringComparer.Ordinal).ToArray();
+                var sources = activeTasks.SelectMany(task => task.Current.Sources.Select(item => item.Source)).Distinct().ToArray();
+                snapshot = await workspace.CaptureTaskReadSnapshotAsync(project, branches, sources, cancellationToken)
+                    .ConfigureAwait(false);
+                if (managedIssues is not null)
+                {
+                    cachedIssues = await managedIssues.ReadAsync(project, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or IOException
+                or UnauthorizedAccessException or ArgumentException)
+            {
+                snapshotError = exception.Message;
+            }
+        }
+
+        var views = new List<TaskOverview>(data.Tasks.Count);
         foreach (var task in data.Tasks)
         {
-            views.Add(await OverviewAsync(location, project, task, data, cancellationToken).ConfigureAwait(false));
+            views.Add(await OverviewAsync(location, project, task, data, snapshot, snapshotError, cachedIssues, cancellationToken)
+                .ConfigureAwait(false));
         }
 
         if (workspace.State.Root != state.Root || ProjectLocation(workspace.State, project) != location)
@@ -944,7 +970,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     }
 
     private async Task<TaskOverview> OverviewAsync((Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
-        RepositoryIdentity project, PreparedTask task, TaskProjectData data, CancellationToken cancellationToken)
+        RepositoryIdentity project, PreparedTask task, TaskProjectData data, TaskProjectReadSnapshot? snapshot,
+        string? snapshotError, IReadOnlyList<ManagedIssue>? cachedIssues, CancellationToken cancellationToken)
     {
         if (task.LastControlAction == TaskControlAction.Cancel)
         {
@@ -962,13 +989,44 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         string? blocker = null;
         try
         {
-            var (context, target) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
+            if (snapshotError is not null)
+            {
+                throw new InvalidOperationException(snapshotError);
+            }
+
+            TaskWorkspaceContext context;
+            TaskBranchContext target;
+            IReadOnlyDictionary<long, NativeIssueDiscussion>? discussions = null;
+            if (snapshot is not null)
+            {
+                (context, target, discussions) = snapshot.ResolveTask(
+                    task.Current.Sources.Select(item => item.Source).ToArray(),
+                    task.Current.TargetBranch);
+            }
+            else
+            {
+                (context, target) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
+            }
+
+            if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
+            {
+                throw new InvalidOperationException("The selected Workspace changed.");
+            }
+
             RequireCurrentTarget(task, target);
-            var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken).ConfigureAwait(false);
+            var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken, cachedIssues)
+                .ConfigureAwait(false);
             if (managedIssues is not null && definitions is not null)
             {
-                var claim = await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken).ConfigureAwait(false);
-                await claim.DisposeAsync().ConfigureAwait(false);
+                if (cachedIssues is not null && discussions is not null)
+                {
+                    ManagedIssueService.ValidateCurrent(context, definitions, cachedIssues, discussions);
+                }
+                else
+                {
+                    var claim = await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken).ConfigureAwait(false);
+                    await claim.DisposeAsync().ConfigureAwait(false);
+                }
             }
         }
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or IOException
@@ -999,14 +1057,15 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     }
 
     private async Task<IReadOnlyList<IssueDefinition>?> CurrentTaskDefinitionsAsync(RepositoryIdentity project, TaskDefinition task,
-        TaskProjectData data, bool requireExactVersion, CancellationToken cancellationToken)
+        TaskProjectData data, bool requireExactVersion, CancellationToken cancellationToken,
+        IReadOnlyList<ManagedIssue>? cachedIssues = null)
     {
         if (managedIssues is null)
         {
             return null;
         }
 
-        var issues = await managedIssues.ReadAsync(project, cancellationToken).ConfigureAwait(false);
+        var issues = cachedIssues ?? await managedIssues.ReadAsync(project, cancellationToken).ConfigureAwait(false);
         var definitions = new List<IssueDefinition>();
         foreach (var source in task.Sources)
         {

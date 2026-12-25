@@ -574,7 +574,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
-        SelectedProjectTab = 0;
+        RunWithoutNavigationHistory(() => SelectedProjectTab = 0);
+        ReplaceCurrentNavigation();
     }
 
     private async Task<bool> ChangeProjectConnectionAsync(ProjectObservation project, ConnectionObservation connection,
@@ -1454,7 +1455,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             ResetIssueDetail();
         }
 
-        if (IsTaskDetailOpen)
+        if (IsTaskDetailOpen && !_openingDirectTask)
         {
             ResetTaskDetail();
         }
@@ -1621,10 +1622,19 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                     _resettingIssueScope = false;
                 }
 
-                TaskSearch = "";
-                TaskStatusFilter = null;
-                TaskBranchFilter = null;
-                TaskProjectFilter = null;
+                _resettingTaskFilters = true;
+                try
+                {
+                    TaskSearch = "";
+                    TaskStatusFilter = null;
+                    TaskBranchFilter = null;
+                    TaskProjectFilter = null;
+                }
+                finally
+                {
+                    _resettingTaskFilters = false;
+                }
+
                 ReviewSearch = "";
                 PreparationSelection = [];
                 ClearTaskData();
@@ -1653,7 +1663,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             if (SelectedProjectTab == 3)
             {
-                SelectedProjectTab = 0;
+                RunWithoutNavigationHistory(() => SelectedProjectTab = 0);
+                ReplaceCurrentNavigation();
             }
 
             _ = RefreshSelectedIfDueAsync(value.Registration.Identity);
@@ -1950,22 +1961,36 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             return;
         }
 
-        if (IsIssueDetailOpen)
+        var changed = false;
+        RunWithoutNavigationHistory(() =>
         {
-            ResetIssueDetail();
-        }
+            if (IsIssueDetailOpen)
+            {
+                ResetIssueDetail();
+                changed = true;
+            }
 
-        if (IsTaskDetailOpen)
-        {
-            ResetTaskDetail();
-        }
+            if (IsTaskDetailOpen)
+            {
+                ResetTaskDetail();
+                changed = true;
+            }
 
-        if (SelectedProjectTab is < 0 or >= 3)
+            if (SelectedProjectTab is < 0 or >= 3)
+            {
+                return;
+            }
+
+            SelectedProjectTab = 3;
+            changed = true;
+        });
+
+        if (!changed)
         {
             return;
         }
 
-        SelectedProjectTab = 3;
+        ReplaceCurrentNavigation();
     }
 
     private Task RegisterCoreAsync(bool relink, CancellationToken cancellationToken)

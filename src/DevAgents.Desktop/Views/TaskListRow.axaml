@@ -10,7 +10,8 @@
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4">
         <Button x:Name="TaskTitleButton" Classes="issueTitle" Command="{Binding #Row.OpenCommand}"
                 CommandParameter="{Binding #Row.DataContext}" HorizontalAlignment="Stretch" FontWeight="Bold"
-                ToolTip.Tip="{Binding #Row.Task.Current.Title}" AutomationProperties.Name="{Binding #Row.Task.Current.Title}">
+                ToolTip.Tip="{Binding #Row.Task.Current.Title}" services:TrimmedTextTooltip.Enabled="True"
+                AutomationProperties.Name="{Binding #Row.Task.Current.Title}">
             <views:MarkdownTitle x:Name="TaskListTitle" Markdown="{Binding #Row.Task.Current.Title}" FontWeight="Bold"
                                  TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                  MaxWidth="{Binding #TaskTitleButton.Bounds.Width}" />
@@ -24,7 +25,8 @@
             <TextBlock Text="{Binding #Row.Task.DisplayReference}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                        VerticalAlignment="Center" />
             <Button x:Name="TaskRowBranchButton" Classes="breadcrumb issueMetadata" Padding="3,1" Command="{Binding #Row.Browser.FilterTaskBranchCommand}"
-                    CommandParameter="{Binding #Row.Task.Current.TargetBranch}" ToolTip.Tip="{Binding #Row.Task.Current.TargetBranch}">
+                    CommandParameter="{Binding #Row.Task.Current.TargetBranch}" ToolTip.Tip="{Binding #Row.Task.Current.TargetBranch}"
+                    services:TrimmedTextTooltip.Enabled="True">
                 <StackPanel Orientation="Horizontal" Spacing="3">
                     <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding #Row.Task.Current.TargetBranch}" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="220" />

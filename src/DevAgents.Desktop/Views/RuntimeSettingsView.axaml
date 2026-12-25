@@ -9,6 +9,7 @@
              xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
              x:Class="DevAgents.Desktop.Views.RuntimeSettingsView"
              x:DataType="vm:WorkspaceViewModel"
+             Focusable="True"
              Width="780" Height="550">
     <UserControl.Styles>
         <Style Selector="Border.settingIcon">
@@ -63,6 +64,12 @@
                                 <TextBlock Text="{DynamicResource Loc.Settings.GeneralTab}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="ShortcutsNavButton" Classes="settingsNav" Click="ShortcutsNavClicked">
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <icons:MaterialIcon Kind="KeyboardOutline" Width="17" Height="17" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Shortcuts.Tab}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="AiNavButton" Classes="settingsNav" Click="AiNavClicked">
                             <StackPanel Orientation="Horizontal" Spacing="9">
                                 <icons:MaterialIcon Kind="Creation" Width="17" Height="17" VerticalAlignment="Center" />
@@ -83,38 +90,41 @@
                         <StackPanel x:Name="GeneralPanel" Spacing="18">
                             <StackPanel Spacing="8">
                                 <TextBlock x:Name="AppearanceHeading" Text="{DynamicResource Loc.Appearance.Title}" Classes="section" />
-                                <Border Classes="panel">
-                                    <StackPanel Spacing="12" IsEnabled="{Binding !IsAppearanceBusy}">
-                                        <Grid ColumnDefinitions="*,210" ColumnSpacing="12">
-                                            <StackPanel Spacing="3" VerticalAlignment="Center">
-                                                <TextBlock Text="{DynamicResource Loc.Appearance.Language}" FontWeight="SemiBold" />
-                                                <TextBlock Text="{DynamicResource Loc.Appearance.LanguageDescription}" Classes="muted" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                            <ComboBox x:Name="LanguageSelector" Grid.Column="1" ItemsSource="{Binding LanguageOptions}"
+                                <StackPanel Spacing="10" IsEnabled="{Binding !IsAppearanceBusy}">
+                                    <views:SettingRow Label="{DynamicResource Loc.Appearance.Language}"
+                                                      Description="{DynamicResource Loc.Appearance.LanguageDescription}"
+                                                      EditorWidth="210">
+                                        <views:SettingRow.Editor>
+                                            <ComboBox x:Name="LanguageSelector" ItemsSource="{Binding LanguageOptions}"
                                                       SelectedItem="{Binding SelectedLanguage}" HorizontalAlignment="Stretch"
                                                       AutomationProperties.Name="{DynamicResource Loc.Appearance.Language}" />
-                                        </Grid>
-                                        <Separator />
-                                        <Grid ColumnDefinitions="*,210" ColumnSpacing="12">
-                                            <StackPanel Spacing="3" VerticalAlignment="Center">
-                                                <TextBlock Text="{DynamicResource Loc.Appearance.Theme}" FontWeight="SemiBold" />
-                                                <TextBlock Text="{DynamicResource Loc.Appearance.ThemeDescription}" Classes="muted" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                            <ComboBox x:Name="ThemeSelector" Grid.Column="1" ItemsSource="{Binding ThemeOptions}"
+                                        </views:SettingRow.Editor>
+                                    </views:SettingRow>
+                                    <views:SettingRow Label="{DynamicResource Loc.Appearance.Theme}"
+                                                      Description="{DynamicResource Loc.Appearance.ThemeDescription}"
+                                                      EditorWidth="210">
+                                        <views:SettingRow.Editor>
+                                            <ComboBox x:Name="ThemeSelector" ItemsSource="{Binding ThemeOptions}"
                                                       SelectedItem="{Binding SelectedTheme}" HorizontalAlignment="Stretch"
                                                       AutomationProperties.Name="{DynamicResource Loc.Appearance.Theme}" />
-                                        </Grid>
-                                        <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="10"
-                                                IsVisible="{Binding HasAppearanceStatus}">
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                                <icons:MaterialIcon Kind="InformationOutline" Width="17" Height="17"
-                                                                    Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Top" />
-                                                <TextBlock x:Name="AppearanceDiagnostic" Grid.Column="1" Text="{Binding AppearanceStatus}"
-                                                           TextWrapping="Wrap" Classes="muted" />
-                                            </Grid>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
+                                        </views:SettingRow.Editor>
+                                    </views:SettingRow>
+                                    <controls:NoticeBanner Message="{Binding AppearanceStatus}" IconKind="InformationOutline" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel x:Name="SystemTraySection" Spacing="8">
+                                <TextBlock x:Name="SystemTrayHeading" Text="{DynamicResource Loc.Tray.SettingsSectionTitle}" Classes="section" />
+                                <StackPanel Spacing="10" IsEnabled="{Binding !IsDesktopPreferenceBusy}">
+                                    <views:SettingRow Label="{DynamicResource Loc.Tray.CloseToTray}"
+                                                      Description="{DynamicResource Loc.Tray.CloseToTrayDescription}"
+                                                      EditorWidth="NaN">
+                                        <views:SettingRow.Editor>
+                                            <ToggleSwitch x:Name="CloseToTraySwitch" IsChecked="{Binding CloseToTray}"
+                                                          AutomationProperties.Name="{DynamicResource Loc.Tray.CloseToTray}" />
+                                        </views:SettingRow.Editor>
+                                    </views:SettingRow>
+                                    <controls:NoticeBanner Message="{Binding DesktopPreferenceStatus}" IconKind="InformationOutline" />
+                                </StackPanel>
                             </StackPanel>
                             <StackPanel Spacing="8">
                                 <TextBlock Text="{DynamicResource Loc.EngineeringTools.Tab}" Classes="section" />
@@ -191,15 +201,7 @@
                                         <TextBlock x:Name="UpdateStatusMessageText" Text="{Binding UpdateStatusText}" Classes="muted" TextWrapping="Wrap"
                                                    IsVisible="{Binding UpdateStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-                                        <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="10"
-                                                IsVisible="{Binding HasUpdateFailure}">
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                                <icons:MaterialIcon Kind="AlertCircleOutline" Width="17" Height="17"
-                                                                    Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Top" />
-                                                <TextBlock x:Name="UpdateFailureTextBlock" Grid.Column="1" Text="{Binding UpdateFailureText}"
-                                                           TextWrapping="Wrap" Classes="muted" />
-                                            </Grid>
-                                        </Border>
+                                        <controls:NoticeBanner Message="{Binding UpdateFailureText}" IconKind="AlertCircleOutline" />
 
                                         <StackPanel Spacing="10" IsVisible="{Binding HasAvailableUpdate}">
                                             <Separator />
@@ -209,6 +211,9 @@
                                                     <TextBlock x:Name="AvailableVersionText" Text="{Binding AvailableUpdateVersion}" Classes="muted" VerticalAlignment="Center" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                    <Button Classes="primary" Content="{DynamicResource Loc.Updates.DownloadUpdate}"
+                                                            Command="{Binding DownloadUpdateCommand}"
+                                                            IsVisible="{Binding CanDownloadUpdate}" />
                                                     <Button Classes="primary" Content="{DynamicResource Loc.Updates.RestartToUpdate}"
                                                             Command="{Binding RestartToUpdateCommand}"
                                                             IsVisible="{Binding CanRestartToUpdate}" />
@@ -217,18 +222,19 @@
                                                             IsVisible="{Binding CanRetryUpdate}" />
                                                 </StackPanel>
                                             </Grid>
-                                            <TextBlock Text="{DynamicResource Loc.Updates.ReleaseNotes}" FontWeight="SemiBold" />
-                                            <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="10" MaxHeight="160">
-                                                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                                                    <StackPanel>
-                                                        <TextBlock x:Name="ReleaseNotesText" Text="{Binding AvailableUpdateReleaseNotes}"
-                                                                   TextWrapping="Wrap" Classes="muted"
-                                                                   IsVisible="{Binding HasAvailableUpdateReleaseNotes}" />
-                                                        <TextBlock Text="{DynamicResource Loc.Updates.NoReleaseNotes}"
-                                                                   Classes="muted" IsVisible="{Binding !HasAvailableUpdateReleaseNotes}" />
-                                                    </StackPanel>
-                                                </ScrollViewer>
-                                            </Border>
+                                            <Expander x:Name="ReleaseNotesExpander"
+                                                      Classes="subtle"
+                                                      Header="{DynamicResource Loc.Updates.ReleaseNotes}"
+                                                      IsExpanded="False">
+                                                <Panel MaxHeight="220">
+                                                    <views:MarkdownDocumentView x:Name="ReleaseNotesMarkdown"
+                                                                                Markdown="{Binding AvailableUpdateReleaseNotes}"
+                                                                                BaseUri="{Binding UpdateReleasesPageUri}"
+                                                                                IsVisible="{Binding HasAvailableUpdateReleaseNotes}" />
+                                                    <TextBlock Text="{DynamicResource Loc.Updates.NoReleaseNotes}"
+                                                               Classes="muted" IsVisible="{Binding !HasAvailableUpdateReleaseNotes}" />
+                                                </Panel>
+                                            </Expander>
                                         </StackPanel>
 
                                         <Separator />
@@ -254,6 +260,91 @@
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
+                        </StackPanel>
+
+                        <!-- Shortcuts -->
+                        <StackPanel x:Name="ShortcutsPanel" Spacing="14" IsVisible="False">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource Loc.Shortcuts.RecordingHint}" Classes="muted" TextWrapping="Wrap"
+                                               IsVisible="{Binding IsRecordingShortcut}" />
+                                    <TextBlock Text="{DynamicResource Loc.Shortcuts.PageHistoryNote}" Classes="muted" TextWrapping="Wrap"
+                                               IsVisible="{Binding !IsRecordingShortcut}" />
+                                </StackPanel>
+                                <Button x:Name="ResetAllShortcutsButton" Grid.Column="1"
+                                        Command="{Binding ResetAllShortcutsCommand}"
+                                        IsEnabled="{Binding HasCustomShortcuts}"
+                                        VerticalAlignment="Center"
+                                        Content="{DynamicResource Loc.Shortcuts.ResetAll}" />
+                            </Grid>
+                            <controls:NoticeBanner Message="{Binding ShortcutFeedback}" IconKind="AlertCircleOutline" />
+                            <ItemsControl x:Name="ShortcutGroupsList" ItemsSource="{Binding ShortcutGroups}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:DesktopShortcutGroup">
+                                        <StackPanel Spacing="6" Margin="0,0,0,14">
+                                            <TextBlock Text="{Binding Title}" Classes="section" FontSize="13" />
+                                            <Border Classes="panel" Padding="14,6">
+                                                <ItemsControl ItemsSource="{Binding Items}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="models:DesktopShortcutItem">
+                                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,5">
+                                                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                <Button Grid.Column="1"
+                                                                        Classes="breadcrumb shortcutRecordButton"
+                                                                        Classes.active="{Binding IsRecording}"
+                                                                        Padding="4"
+                                                                        AutomationProperties.Name="{Binding DisplayGesture}"
+                                                                        Click="ShortcutRecordClicked">
+                                                                    <Grid IsHitTestVisible="False">
+                                                                        <ItemsControl ItemsSource="{Binding DisplayTokens}"
+                                                                                      IsVisible="{Binding ShowKeyTokens}">
+                                                                            <ItemsControl.ItemsPanel>
+                                                                                <ItemsPanelTemplate>
+                                                                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
+                                                                                </ItemsPanelTemplate>
+                                                                            </ItemsControl.ItemsPanel>
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate x:DataType="models:DesktopShortcutKeyToken">
+                                                                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                                        <TextBlock Text="+" IsVisible="{Binding ShowSeparatorBefore}"
+                                                                                                   FontSize="11" FontWeight="SemiBold"
+                                                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                                                   VerticalAlignment="Center" />
+                                                                                        <Border Classes="shortcutKeycap">
+                                                                                            <TextBlock Text="{Binding Text}" FontSize="12" FontWeight="Medium"
+                                                                                                       HorizontalAlignment="Center" />
+                                                                                        </Border>
+                                                                                    </StackPanel>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                        <Border Classes="shortcutKeycap"
+                                                                                Classes.recording="{Binding IsRecording}"
+                                                                                Classes.unassigned="{Binding !IsAssigned}"
+                                                                                IsVisible="{Binding !ShowKeyTokens}">
+                                                                            <TextBlock Text="{Binding DisplayGesture}"
+                                                                                       FontSize="12" FontWeight="Medium"
+                                                                                       HorizontalAlignment="Center" />
+                                                                        </Border>
+                                                                    </Grid>
+                                                                </Button>
+                                                                <Button Grid.Column="2" Classes="breadcrumb shortcutResetButton" Padding="5"
+                                                                        IsVisible="{Binding IsCustomized}"
+                                                                        ToolTip.Tip="{DynamicResource Loc.Shortcuts.ResetDefault}"
+                                                                        AutomationProperties.Name="{DynamicResource Loc.Shortcuts.ResetDefault}"
+                                                                        Click="ShortcutResetClicked">
+                                                                    <icons:MaterialIcon Kind="Restore" Width="15" Height="15" />
+                                                                </Button>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </Border>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
 
                         <!-- AI (mirrors Connections layout) -->
@@ -307,7 +398,7 @@
                                             <TextBlock Text="{DynamicResource Loc.Agents.AddAi}" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <Button.Flyout>
-                                            <controls:WorkspaceFlyout Placement="Bottom" Opening="PopupFlyoutOpening">
+                                            <controls:WorkspaceFlyout Placement="Bottom">
                                                 <Border Width="440" Padding="6">
                                                     <StackPanel Spacing="14">
                                                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">

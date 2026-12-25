@@ -42,12 +42,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        var detailTab = IsTaskDetailOpen ? TaskDetailTab : 0;
-        var location = new NavigationLocation(IsAtRoot ? null : RootDirectory, IsAtRoot ? null : SelectedGroup?.Key,
-            IsAtRoot ? null : SelectedEntry?.RelativePath, SelectedProjectTab, IsIssueDetailOpen ? IssueDetailSource?.Issue.Url : null,
-            IsIssueDetailOpen ? IssueDetailSource?.Issue.Id : null,
-            detailTab,
-            IsTaskDetailOpen ? SelectedTask?.Task.Id : null);
+        var location = CreateCurrentLocation();
         if (_navigationHistoryIndex >= 0 && _navigationHistory[_navigationHistoryIndex] == location)
         {
             return;
@@ -57,6 +52,46 @@ internal sealed partial class WorkspaceBrowserViewModel
         _navigationHistory.Add(location);
         _navigationHistoryIndex = _navigationHistory.Count - 1;
         NotifyNavigationHistory();
+    }
+
+    private void ReplaceCurrentNavigation()
+    {
+        if (_restoringNavigation || _navigationHistorySuspensions > 0 || _applying || _synchronizingNavigation || _switching)
+        {
+            return;
+        }
+
+        var location = CreateCurrentLocation();
+        if (_navigationHistoryIndex < 0 || _navigationHistoryIndex >= _navigationHistory.Count)
+        {
+            return;
+        }
+
+        _navigationHistory[_navigationHistoryIndex] = location;
+        NotifyNavigationHistory();
+    }
+
+    private void RunWithoutNavigationHistory(Action action)
+    {
+        _navigationHistorySuspensions++;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            _navigationHistorySuspensions--;
+        }
+    }
+
+    private NavigationLocation CreateCurrentLocation()
+    {
+        var detailTab = IsTaskDetailOpen ? TaskDetailTab : 0;
+        return new(IsAtRoot ? null : RootDirectory, IsAtRoot ? null : SelectedGroup?.Key,
+            IsAtRoot ? null : SelectedEntry?.RelativePath, SelectedProjectTab, IsIssueDetailOpen ? IssueDetailSource?.Issue.Url : null,
+            IsIssueDetailOpen ? IssueDetailSource?.Issue.Id : null,
+            detailTab,
+            IsTaskDetailOpen ? SelectedTask?.Task.Id : null);
     }
 
     private void NotifyNavigationHistory()

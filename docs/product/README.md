@@ -16,4 +16,4 @@ Project state, agent history and isolated task worktrees belong to each independ
 
 The product succeeds when maintainers can understand what needs attention, see which work is ready or blocked, guide agents through conversations and tasks, and receive verifiable results with minimal manual coordination. Human owners determine project direction and delegation rules.
 
-See the [product design](design.md) for the complete product requirements draft based on the confirmed prototype direction, including user journeys, task and agent behavior, acceptance scenarios, and outstanding product decisions. Release scope will be planned separately after product review.
+See the [product design](design.md) for the complete product requirements draft, including user journeys, task and agent behavior, acceptance scenarios, and outstanding product decisions. Release scope will be planned separately after product review.

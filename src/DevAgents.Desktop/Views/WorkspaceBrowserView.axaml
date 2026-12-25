@@ -615,7 +615,7 @@
                                     </Button>
                                     <Button x:Name="TaskStatusFlowButton" Grid.Column="2" Classes="breadcrumb" Padding="5,3" VerticalAlignment="Center"
                                             ToolTip.Tip="{DynamicResource Loc.Tasks.StatusFlow}" AutomationProperties.Name="{DynamicResource Loc.Tasks.StatusFlow}">
-                                        <icons:MaterialIcon Kind="SitemapOutline" Width="16" Height="16" />
+                                        <icons:MaterialIcon Kind="StateMachine" Width="16" Height="16" />
                                         <Button.Flyout>
                                             <controls:WorkspaceFlyout Placement="BottomEdgeAlignedRight" IsCompact="True">
                                                 <views:TaskStatusDiagramView StatusCounts="{Binding TaskStatusSummary}" />
