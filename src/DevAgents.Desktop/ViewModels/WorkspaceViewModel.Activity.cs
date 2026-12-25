@@ -69,6 +69,8 @@ internal sealed partial class WorkspaceViewModel
 
     private bool _isActivityPopupOpen;
 
+    private bool _activityPopupLoadedAll;
+
     private long _activityPopupLoadVersion;
 
     public AvaloniaList<AgentActivityItem> FilteredActivityMessages { get; } = [];
@@ -286,8 +288,7 @@ internal sealed partial class WorkspaceViewModel
             items.Add(item);
         }
 
-        FilteredActivityMessages.Clear();
-        FilteredActivityMessages.AddRange(items);
+        ReconcileActivityList(FilteredActivityMessages, items);
 
         HasFilteredActivityMessages = FilteredActivityMessages.Count > 0;
         if (!_isActivityPopupOpen)
@@ -295,14 +296,41 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        if (VisibleActivityMessages.Count == 0)
+        {
+            if (FilteredActivityMessages.Count == 0)
+            {
+                _activityPopupLoadedAll = true;
+                return;
+            }
+
+            _activityPopupLoadedAll = false;
+            ScheduleActivityPopupBatch(_activityPopupLoadVersion, 0);
+            return;
+        }
+
         var version = ++_activityPopupLoadVersion;
-        VisibleActivityMessages.Clear();
-        ScheduleActivityPopupBatch(version, 0);
+        var visibleLimit = _activityPopupLoadedAll
+            ? FilteredActivityMessages.Count
+            : Math.Min(FilteredActivityMessages.Count, Math.Max(VisibleActivityMessages.Count + 1, 8));
+        IReadOnlyList<AgentActivityItem> desiredVisible = visibleLimit == FilteredActivityMessages.Count
+            ? FilteredActivityMessages
+            : FilteredActivityMessages.Take(visibleLimit).ToArray();
+        ReconcileActivityList(VisibleActivityMessages, desiredVisible);
+        if (VisibleActivityMessages.Count >= FilteredActivityMessages.Count)
+        {
+            _activityPopupLoadedAll = true;
+            return;
+        }
+
+        _activityPopupLoadedAll = false;
+        ScheduleActivityPopupBatch(version, VisibleActivityMessages.Count);
     }
 
     internal void OpenActivityPopup()
     {
         _isActivityPopupOpen = true;
+        _activityPopupLoadedAll = false;
         var version = ++_activityPopupLoadVersion;
         VisibleActivityMessages.Clear();
         ScheduleActivityPopupBatch(version, 0);
@@ -311,6 +339,7 @@ internal sealed partial class WorkspaceViewModel
     internal void CloseActivityPopup()
     {
         _isActivityPopupOpen = false;
+        _activityPopupLoadedAll = false;
         _activityPopupLoadVersion++;
         VisibleActivityMessages.Clear();
     }
@@ -336,11 +365,67 @@ internal sealed partial class WorkspaceViewModel
             var nextIndex = startIndex + count;
             if (nextIndex >= FilteredActivityMessages.Count)
             {
+                _activityPopupLoadedAll = true;
                 return;
             }
 
             ScheduleActivityPopupBatch(version, nextIndex);
         }, DispatcherPriority.Background);
+    }
+
+    private static void ReconcileActivityList(AvaloniaList<AgentActivityItem> target, IReadOnlyList<AgentActivityItem> desired)
+    {
+        var desiredIds = desired.Select(item => item.Message.Id).ToHashSet();
+        for (var index = target.Count - 1; index >= 0; index--)
+        {
+            if (!desiredIds.Contains(target[index].Message.Id))
+            {
+                target.RemoveAt(index);
+            }
+        }
+
+        var indexById = new Dictionary<Guid, int>(target.Count);
+        for (var index = 0; index < target.Count; index++)
+        {
+            indexById[target[index].Message.Id] = index;
+        }
+
+        for (var index = 0; index < desired.Count; index++)
+        {
+            var item = desired[index];
+            var id = item.Message.Id;
+            if (index < target.Count && target[index].Message.Id == id)
+            {
+                if (!Equals(target[index], item))
+                {
+                    target[index] = item;
+                }
+
+                continue;
+            }
+
+            if (indexById.TryGetValue(id, out var existingIndex) && existingIndex > index)
+            {
+                target.Move(existingIndex, index);
+                if (!Equals(target[index], item))
+                {
+                    target[index] = item;
+                }
+
+                for (var update = index; update <= existingIndex; update++)
+                {
+                    indexById[target[update].Message.Id] = update;
+                }
+
+                continue;
+            }
+
+            target.Insert(index, item);
+            for (var update = index; update < target.Count; update++)
+            {
+                indexById[target[update].Message.Id] = update;
+            }
+        }
     }
 
     private static bool MatchesSearch(AgentActivityItem item, string query)

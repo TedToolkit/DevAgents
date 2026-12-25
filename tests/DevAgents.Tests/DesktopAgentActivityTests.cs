@@ -118,6 +118,26 @@ internal sealed class DesktopAgentActivityTests
                     Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(2);
 
+                    var existingItem = model.VisibleActivityMessages[0];
+                    var sawReset = false;
+                    model.VisibleActivityMessages.CollectionChanged += (_, args) =>
+                        sawReset |= args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset;
+                    clock.Advance(TimeSpan.FromSeconds(1));
+                    await activity.PublishAsync(
+                        new AgentActivityMessage(
+                            Guid.NewGuid(),
+                            default,
+                            AgentActivityRole.Reviewer,
+                            AgentActivityEventKind.TaskCompleted,
+                            AgentActivityAttention.Informational,
+                            target with { ProposalId = null, OpenChat = false, },
+                            SubjectTitle: "Verify in-place insert"),
+                        CancellationToken.None).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
+                    await Assert.That(sawReset).IsFalse();
+                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(3);
+                    await Assert.That(model.VisibleActivityMessages[1]).IsSameReferenceAs(existingItem);
+
                     model.CloseActivityPopup();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
 
