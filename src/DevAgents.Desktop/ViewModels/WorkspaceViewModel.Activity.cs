@@ -755,7 +755,7 @@ internal sealed partial class WorkspaceViewModel
     }
 
 #if DEBUG
-    internal void StartDebugActivityDemo(CancellationToken cancellationToken)
+    internal void StartDebugActivityDemo(in CancellationToken cancellationToken)
     {
         if (_activity is null)
         {
@@ -774,7 +774,7 @@ internal sealed partial class WorkspaceViewModel
             while (!cancellationToken.IsCancellationRequested)
             {
                 var target = CreateDebugDemoTarget(step);
-                var message = step % 8 switch
+                var message = (step % 8) switch
                 {
                     0 => new AgentActivityMessage(
                         Guid.NewGuid(),
