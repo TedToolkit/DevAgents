@@ -63,6 +63,9 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
         <Style Selector="Border.inputSurface:pointerover">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
@@ -72,23 +75,81 @@
             <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
         </Style>
-        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput)">
+        <Style Selector="TextBox">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
-        </Style>
-        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput) Border#PART_BorderCardLight, TextBox:not(.composerInput):not(.activitySearchInput) Border#PART_BorderCardDark">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_BorderElement"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            MinWidth="{TemplateBinding MinWidth}"
+                            MinHeight="{TemplateBinding MinHeight}">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <ContentPresenter Grid.Column="0"
+                                              Content="{TemplateBinding InnerLeftContent}"
+                                              VerticalAlignment="Center" />
+                            <ScrollViewer x:Name="PART_ScrollViewer"
+                                          Grid.Column="1"
+                                          HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}"
+                                          VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}"
+                                          IsScrollChainingEnabled="{TemplateBinding (ScrollViewer.IsScrollChainingEnabled)}"
+                                          AllowAutoHide="{TemplateBinding (ScrollViewer.AllowAutoHide)}"
+                                          BringIntoViewOnFocusChange="{TemplateBinding (ScrollViewer.BringIntoViewOnFocusChange)}">
+                                <Panel Margin="{TemplateBinding Padding}">
+                                    <TextBlock x:Name="PART_Watermark"
+                                               Text="{TemplateBinding PlaceholderText}"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               TextAlignment="{TemplateBinding TextAlignment}"
+                                               TextWrapping="{TemplateBinding TextWrapping}"
+                                               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                               IsHitTestVisible="False">
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding ElementName="PART_TextPresenter" Path="PreeditText" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+                                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Text" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
+                                    <TextPresenter x:Name="PART_TextPresenter"
+                                                   Text="{TemplateBinding Text, Mode=TwoWay}"
+                                                   CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}"
+                                                   CaretIndex="{TemplateBinding CaretIndex}"
+                                                   SelectionStart="{TemplateBinding SelectionStart}"
+                                                   SelectionEnd="{TemplateBinding SelectionEnd}"
+                                                   TextAlignment="{TemplateBinding TextAlignment}"
+                                                   TextWrapping="{TemplateBinding TextWrapping}"
+                                                   LineHeight="{TemplateBinding LineHeight}"
+                                                   LetterSpacing="{TemplateBinding LetterSpacing}"
+                                                   PasswordChar="{TemplateBinding PasswordChar}"
+                                                   RevealPassword="{TemplateBinding RevealPassword}"
+                                                   SelectionBrush="{TemplateBinding SelectionBrush}"
+                                                   SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                                                   CaretBrush="{TemplateBinding CaretBrush}"
+                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                   VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                </Panel>
+                            </ScrollViewer>
+                            <ContentPresenter Grid.Column="2"
+                                              Content="{TemplateBinding InnerRightContent}"
+                                              VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
         </Style>
         <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):pointerover">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
-        </Style>
-        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):pointerover Border#PART_BorderCardLight, TextBox:not(.composerInput):not(.activitySearchInput):pointerover Border#PART_BorderCardDark">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
         </Style>
@@ -96,71 +157,122 @@
             <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
         </Style>
-        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):focus Border#PART_BorderCardLight, TextBox:not(.composerInput):not(.activitySearchInput):focus Border#PART_BorderCardDark, TextBox:not(.composerInput):not(.activitySearchInput):focus-within Border#PART_BorderCardLight, TextBox:not(.composerInput):not(.activitySearchInput):focus-within Border#PART_BorderCardDark">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
-        </Style>
         <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):disabled, TextBox[IsReadOnly=True]:not(.composerInput):not(.activitySearchInput)">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
         </Style>
-        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):disabled Border#PART_BorderCardLight, TextBox:not(.composerInput):not(.activitySearchInput):disabled Border#PART_BorderCardDark, TextBox[IsReadOnly=True]:not(.composerInput):not(.activitySearchInput) Border#PART_BorderCardLight, TextBox[IsReadOnly=True]:not(.composerInput):not(.activitySearchInput) Border#PART_BorderCardDark">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        <Style Selector="TextBox.composerInput, TextBox.composerInput:pointerover, TextBox.composerInput:focus, TextBox.composerInput:focus-within, TextBox.composerInput:disabled, TextBox.activitySearchInput, TextBox.activitySearchInput:pointerover, TextBox.activitySearchInput:focus, TextBox.activitySearchInput:focus-within, TextBox.activitySearchInput:disabled">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
         </Style>
-        <Style Selector="ComboBox:not(.actionBar)">
+        <Style Selector="TextBox.composerInput">
+            <Setter Property="Padding" Value="6,6" />
+        </Style>
+        <Style Selector="ComboBox">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_BorderElement"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <Panel Grid.Column="0">
+                                <TextBlock x:Name="PlaceholderTextBlock"
+                                           Text="{TemplateBinding PlaceholderText}"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                           TextTrimming="CharacterEllipsis"
+                                           IsVisible="{TemplateBinding SelectionBoxItem, Converter={x:Static ObjectConverters.IsNull}}" />
+                                <ContentControl x:Name="ContentPresenter"
+                                                Content="{TemplateBinding SelectionBoxItem}"
+                                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                Foreground="{TemplateBinding Foreground}"
+                                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Panel>
+                            <icons:MaterialIcon Grid.Column="1"
+                                                Kind="UnfoldMoreHorizontal"
+                                                Width="15"
+                                                Height="15"
+                                                VerticalAlignment="Center"
+                                                Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Popup Name="PART_Popup"
+                                   IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}"
+                                   MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"
+                                   MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                   PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                   Placement="BottomEdgeAlignedLeft"
+                                   WindowManagerAddShadowHint="False"
+                                   IsLightDismissEnabled="True">
+                                <Border Background="{DynamicResource PopupSurfaceBrush}"
+                                        BorderBrush="{DynamicResource PopupBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="4"
+                                        Margin="0,4,0,0">
+                                    <ScrollViewer HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                                  VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
+                                        <ItemsPresenter Name="PART_ItemsPresenter"
+                                                        ItemsPanel="{TemplateBinding ItemsPanel}" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
         </Style>
-        <Style Selector="ComboBox:not(.actionBar) Border#PART_BorderCardLight, ComboBox:not(.actionBar) Border#PART_BorderCardDark">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-        </Style>
-        <Style Selector="ComboBox:not(.actionBar):pointerover">
+        <Style Selector="ComboBox:pointerover">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
         </Style>
-        <Style Selector="ComboBox:not(.actionBar):pointerover Border#PART_BorderCardLight, ComboBox:not(.actionBar):pointerover Border#PART_BorderCardDark">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
-        </Style>
-        <Style Selector="ComboBox:not(.actionBar):dropdownopen, ComboBox:not(.actionBar):focus">
+        <Style Selector="ComboBox:dropdownopen, ComboBox:focus, ComboBox:focus-within">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
         </Style>
-        <Style Selector="ComboBox:not(.actionBar):dropdownopen Border#PART_BorderCardLight, ComboBox:not(.actionBar):dropdownopen Border#PART_BorderCardDark, ComboBox:not(.actionBar):focus Border#PART_BorderCardLight, ComboBox:not(.actionBar):focus Border#PART_BorderCardDark">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
-        </Style>
-        <Style Selector="ComboBox:not(.actionBar):disabled">
+        <Style Selector="ComboBox:disabled">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
         </Style>
-        <Style Selector="ComboBox:not(.actionBar):disabled Border#PART_BorderCardLight, ComboBox:not(.actionBar):disabled Border#PART_BorderCardDark">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        <Style Selector="ComboBoxItem">
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="ComboBoxItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="ComboBoxItem:selected">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="NumericUpDown">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
-        </Style>
-        <Style Selector="NumericUpDown Border#PART_BorderCardLight, NumericUpDown Border#PART_BorderCardDark">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
         <Style Selector="NumericUpDown:pointerover">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
-        </Style>
-        <Style Selector="NumericUpDown:pointerover Border#PART_BorderCardLight, NumericUpDown:pointerover Border#PART_BorderCardDark">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
         </Style>
@@ -168,26 +280,15 @@
             <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
         </Style>
-        <Style Selector="NumericUpDown:focus-within Border#PART_BorderCardLight, NumericUpDown:focus-within Border#PART_BorderCardDark">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
-        </Style>
         <Style Selector="NumericUpDown:disabled">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
         </Style>
-        <Style Selector="NumericUpDown:disabled Border#PART_BorderCardLight, NumericUpDown:disabled Border#PART_BorderCardDark">
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
-        </Style>
-        <Style Selector="TextBox.composerInput">
+        <Style Selector="NumericUpDown TextBox">
             <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="6,6" />
-        </Style>
-        <Style Selector="TextBox.composerInput Border#PART_BorderCardLight, TextBox.composerInput Border#PART_BorderCardDark">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
         </Style>
         <Style Selector="Button.nav">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -384,70 +485,13 @@
             <Setter Property="Height" Value="32" />
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="Padding" Value="10,0" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Template">
-                <ControlTemplate>
-                    <Border x:Name="Background"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{TemplateBinding CornerRadius}"
-                            Padding="{TemplateBinding Padding}">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                            <ContentControl x:Name="ContentPresenter"
-                                            Grid.Column="0"
-                                            Content="{TemplateBinding SelectionBoxItem}"
-                                            ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                            <icons:MaterialIcon Grid.Column="1"
-                                                Kind="UnfoldMoreHorizontal"
-                                                Width="15"
-                                                Height="15"
-                                                VerticalAlignment="Center"
-                                                Foreground="{DynamicResource TextMutedBrush}" />
-                            <Popup Name="PART_Popup"
-                                   IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}"
-                                   MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"
-                                   MaxHeight="{TemplateBinding MaxDropDownHeight}"
-                                   PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
-                                   Placement="TopEdgeAlignedLeft"
-                                   WindowManagerAddShadowHint="False"
-                                   IsLightDismissEnabled="True">
-                                <Border Background="{DynamicResource PopupSurfaceBrush}"
-                                        BorderBrush="{DynamicResource PopupBorderBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="8"
-                                        Padding="4"
-                                        Margin="0,0,0,4">
-                                    <ScrollViewer HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
-                                                  VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
-                                        <ItemsPresenter Name="PART_ItemsPresenter"
-                                                        ItemsPanel="{TemplateBinding ItemsPanel}" />
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-                        </Grid>
-                    </Border>
-                </ControlTemplate>
-            </Setter>
-            <Style Selector="^:pointerover">
-                <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
-            </Style>
-            <Style Selector="^:dropdownopen">
-                <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
-            </Style>
-            <Style Selector="^:disabled">
-                <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
-                <Setter Property="Opacity" Value="0.55" />
-            </Style>
+        </Style>
+        <Style Selector="ComboBox.actionBar /template/ Popup#PART_Popup">
+            <Setter Property="Placement" Value="TopEdgeAlignedLeft" />
+        </Style>
+        <Style Selector="ComboBox.actionBar:disabled">
+            <Setter Property="Opacity" Value="0.55" />
         </Style>
         <Style Selector="ComboBox.actionBar ComboBoxItem">
             <Setter Property="CornerRadius" Value="5" />

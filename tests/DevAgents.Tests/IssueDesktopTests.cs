@@ -356,7 +356,7 @@ internal sealed class IssueDesktopTests
                 var prepare = view.FindControl<SplitButton>("PrepareMenuButton")!;
                 var granularity = view.FindControl<ComboBox>("PrepareGranularitySelector")!;
                 var granularityBorder = granularity.GetVisualDescendants().OfType<Border>()
-                    .First(border => border.Name == "Background");
+                    .First(border => border.Name is "PART_BorderElement" or "Background");
                 var chatComposer = window.FindControl<Border>("ChatPanel")!.GetVisualDescendants()
                     .OfType<Border>().Single(border => border.Classes.Contains("composer"));
                 var prepareTop = prepare.TranslatePoint(new Point(0, 0), window);
