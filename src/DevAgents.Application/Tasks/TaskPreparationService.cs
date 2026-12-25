@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Schema;
 
 using DevAgents.Agents;
+using DevAgents.Agents.Evaluators;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
@@ -379,14 +380,14 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         try
         {
             await catalog.OpenCatalogAsync(root, cancellationToken).ConfigureAwait(false);
-            await catalog.SynchronizeOpenCatalogAsync(cancellationToken).ConfigureAwait(false);
+            await catalog.RefreshAsync(project, cancellationToken).ConfigureAwait(false);
             if (ProjectLocation(catalog.State, project).ProjectStateId != projectStateId)
             {
                 throw new InvalidOperationException("The selected Project changed. Refresh before preparing Issues.");
             }
 
             var service = new TaskPreparationService(
-                catalog, store, agents, time, managedIssues?.ForWorkspace(catalog), appearance);
+                catalog, store, agents, time, managedIssues?.ForWorkspace(catalog), appearance, logger);
             return await service.PrepareAtLocationAsync(project, ProjectLocation(catalog.State, project), selection, queue, allowMultiple,
                 granularity, cancellationToken).ConfigureAwait(false);
         }
@@ -598,6 +599,15 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             throw new InvalidOperationException("Confirm or edit the Task definition before queuing.");
         }
 
+        var completeness = TaskCompletenessEvaluator.EvaluateDeterministic(task.Current);
+        if (!completeness.IsComplete)
+        {
+            await RecordValidationAttemptAsync(claim, task, completeness, time.GetUtcNow(), null, cancellationToken)
+                .ConfigureAwait(false);
+            throw new InvalidOperationException(
+                $"Task {task.Reference} is incomplete and cannot enter the workflow: {completeness.Summary}");
+        }
+
         if (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
             && !TaskWorkflowValidation.HasFailedAttempt(task))
         {
@@ -605,7 +615,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
-        RequireCurrentTarget(task, branch);
+        if (!task.Current.IsManual)
+        {
+            RequireCurrentTarget(task, branch);
+        }
+
         var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken).ConfigureAwait(false);
         var definitionLease = managedIssues is null || definitions is null ? Stream.Null
             : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken).ConfigureAwait(false);
@@ -643,7 +657,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
-        RequireCurrentTarget(task, branch);
+        if (!task.Current.IsManual)
+        {
+            RequireCurrentTarget(task, branch);
+        }
+
         var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, claim.Data, true, cancellationToken)
             .ConfigureAwait(false);
         var definitionLease = managedIssues is null || definitions is null ? Stream.Null
@@ -969,8 +987,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
         RepositoryIdentity project, PreparedTask task, CancellationToken cancellationToken)
     {
-        var context = await workspace.CaptureTaskContextAsync(project, task.Current.Sources.Select(item => item.Source).ToArray(),
-            cancellationToken).ConfigureAwait(false);
+        var context = task.Current.Sources.Count == 0
+            ? await workspace.CaptureManualTaskContextAsync(project, task.Current.TargetBranch, cancellationToken)
+                .ConfigureAwait(false)
+            : await workspace.CaptureTaskContextAsync(project, task.Current.Sources.Select(item => item.Source).ToArray(),
+                cancellationToken).ConfigureAwait(false);
         if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
         {
             throw new InvalidOperationException("The selected Workspace changed.");
@@ -1025,7 +1046,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             TaskWorkspaceContext context;
             TaskBranchContext target;
             IReadOnlyDictionary<long, NativeIssueDiscussion>? discussions = null;
-            if (snapshot is not null)
+            if (snapshot is not null && task.Current.Sources.Count > 0)
             {
                 (context, target, discussions) = snapshot.ResolveTask(
                     task.Current.Sources.Select(item => item.Source).ToArray(),

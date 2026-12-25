@@ -148,5 +148,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         ApplyPrimaryTaskActionCommand.NotifyCanExecuteChanged();
         CancelTaskCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanEditTaskDefinition));
+        OnPropertyChanged(nameof(CanCreateManualTask));
+        OnPropertyChanged(nameof(CanValidateTask));
     }
 }

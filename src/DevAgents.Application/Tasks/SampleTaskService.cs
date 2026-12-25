@@ -133,6 +133,18 @@ public sealed class SampleTaskService(WorkspaceService workspace, TaskPreparatio
         throw new InvalidOperationException("The selected sample Task no longer exists.");
     }
 
+    public Task<PreparedTask> CreateManualTaskAsync(string root, Guid projectStateId, RepositoryIdentity project,
+        TaskCreateRequest request, CancellationToken cancellationToken)
+    {
+        return admittedTasks.CreateManualTaskAsync(root, projectStateId, project, request, cancellationToken);
+    }
+
+    public Task<TaskFieldSuggestion> SuggestTaskFieldFixAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+        string affectedArea, CancellationToken cancellationToken)
+    {
+        return admittedTasks.SuggestTaskFieldFixAsync(root, projectStateId, project, id, affectedArea, cancellationToken);
+    }
+
     private async Task<IReadOnlyList<TaskPreparation>> GenerateGroupedAsync(string root, ProjectObservation observation,
         IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
     {

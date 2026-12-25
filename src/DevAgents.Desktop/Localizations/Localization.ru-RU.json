@@ -487,6 +487,17 @@
     "NeedsVerificationDetail": "Требуется проверка · {{detail}}"
   },
   "Tasks": {
+    "NewTask": "New Task",
+    "ValidateTask": "Validate",
+    "FieldIssuesTooltip": "Validation issues & AI assist",
+    "AskAiToSuggestFix": "Ask AI to suggest fix",
+    "AiSuggestionTitle": "AI suggestion (requires your approval)",
+    "ApplySuggestion": "Apply to editor",
+    "DismissSuggestion": "Dismiss",
+    "AgentQuotaExhausted": "Included usage is exhausted for this provider.",
+    "TargetBranch": "Target branch",
+    "TargetBranchDescription": "Git branch this Task targets for delivery.",
+    "UntitledTask": "Untitled Task",
     "DownstreamTasks": "Активные задачи с прямой зависимостью",
     "PlanningStagesDescription": "Проверьте требования и определите проверки приёмки.",
     "VerificationStagesDescription": "Проверьте изменения, оцените результат и подготовьте поставку.",

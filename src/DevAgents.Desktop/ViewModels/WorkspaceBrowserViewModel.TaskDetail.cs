@@ -59,6 +59,72 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingFieldSuggestion), nameof(FieldSuggestionPreviewText))]
+    public partial TaskFieldSuggestion? PendingFieldSuggestion { get; set; }
+
+    public bool HasPendingFieldSuggestion
+    {
+        get
+        {
+            return PendingFieldSuggestion is not null;
+        }
+    }
+
+    public string FieldSuggestionPreviewText
+    {
+        get
+        {
+            if (PendingFieldSuggestion is not { } suggestion)
+            {
+                return "";
+            }
+
+            if (!string.IsNullOrWhiteSpace(suggestion.SuggestedText))
+            {
+                return suggestion.SuggestedText;
+            }
+
+            if (suggestion.SuggestedList is { Count: > 0, } list)
+            {
+                return string.Join(Environment.NewLine, list.Select(item => $"• {item}"));
+            }
+
+            if (suggestion.SuggestedCriteria is { Count: > 0, } criteria)
+            {
+                return string.Join(Environment.NewLine, criteria.Select(c => $"[{c.Kind}] {c.Outcome} (Proof: {c.Proof})"));
+            }
+
+            return "";
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanValidateTask))]
+    public partial bool IsValidatingTask { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSuggestingFieldFix { get; set; }
+
+    public bool CanCreateManualTask
+    {
+        get
+        {
+            return _taskService is not null && !_switching && !TaskBusy
+                && HasConnectedProject && SelectedProject is { IsStartupPreview: false, } && !IsAggregateScope;
+        }
+    }
+
+    public bool CanValidateTask
+    {
+        get
+        {
+            return _taskService is not null && !_switching && !TaskBusy && !IsValidatingTask
+                && HasConnectedProject && SelectedProject is { IsStartupPreview: false, }
+                && SelectedTask is { Task.Id: > 0, };
+        }
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
     public partial TaskDefinitionEditor? DefinitionEditor { get; set; }
 
@@ -151,11 +217,146 @@ internal sealed partial class WorkspaceBrowserViewModel
             _definitionDrafts.Remove(editor.Key);
         }
 
+        PendingFieldSuggestion = null;
         RebuildDefinitionEditor();
         DefinitionEditMessage = "";
     }
 
 #pragma warning disable RCS1231 // RelayCommand requires by-value CancellationToken.
+    [RelayCommand]
+    private async Task CreateManualTaskAsync(CancellationToken cancellationToken)
+    {
+        if (!CanCreateManualTask || _taskService is null || SelectedProject is not { } project || RootDirectory is not { } root)
+        {
+            return;
+        }
+
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
+        TaskBusy = true;
+        try
+        {
+            var created = await _taskService.CreateManualTaskAsync(
+                root,
+                project.Registration.ProjectStateId,
+                project.Registration.Identity,
+                new TaskCreateRequest(
+                    Localization.Tasks.UntitledTask,
+                    "Development",
+                    "",
+                    "",
+                    [],
+                    [],
+                    [],
+                    project.Registration.LastKnownDefaultBranch,
+                    ""),
+                cancellationToken).ConfigureAwait(true);
+            await LoadTaskDataAsync().ConfigureAwait(true);
+            if (IsCurrentProjectPage(page, authority, root, project.Registration)
+                && ProjectTasks.FirstOrDefault(item => item.Task.Id == created.Id) is { } createdRow)
+            {
+                OpenTaskDetail(createdRow);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+        {
+            Status = exception.Message;
+        }
+        finally
+        {
+            TaskBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ValidateTaskAsync(CancellationToken cancellationToken)
+    {
+        if (!CanValidateTask || _taskService is null || SelectedProject is not { } project || RootDirectory is not { } root
+            || SelectedTask is not { Task: { } task, })
+        {
+            return;
+        }
+
+        if (IsEditingTaskDefinition)
+        {
+            await SaveTaskDefinitionCoreAsync(clearConfirmationItems: false, cancellationToken).ConfigureAwait(true);
+            if (!string.IsNullOrEmpty(DefinitionEditMessage))
+            {
+                return;
+            }
+        }
+
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
+        IsValidatingTask = true;
+        DefinitionEditMessage = "";
+        try
+        {
+            var validation = await _taskService.ValidateTaskAsync(
+                root, project.Registration.ProjectStateId, project.Registration.Identity, task.Id, cancellationToken)
+                .ConfigureAwait(true);
+            await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+            DefinitionEditMessage = validation.Summary;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+        {
+            DefinitionEditMessage = exception.Message;
+        }
+        finally
+        {
+            IsValidatingTask = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SuggestTaskFieldFixAsync(string affectedArea, CancellationToken cancellationToken)
+    {
+        if (_taskService is null || _switching || TaskBusy || IsSuggestingFieldFix || string.IsNullOrWhiteSpace(affectedArea)
+            || SelectedProject is not { IsStartupPreview: false, } project || RootDirectory is not { } root
+            || SelectedTask is not { Task.Id: > 0, } selected)
+        {
+            return;
+        }
+
+        IsSuggestingFieldFix = true;
+        DefinitionEditMessage = "";
+        try
+        {
+            PendingFieldSuggestion = await _taskService.SuggestTaskFieldFixAsync(
+                root, project.Registration.ProjectStateId, project.Registration.Identity, selected.Task.Id, affectedArea,
+                cancellationToken).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException)
+        {
+            DefinitionEditMessage = exception.Message;
+        }
+        finally
+        {
+            IsSuggestingFieldFix = false;
+        }
+    }
+
+    [RelayCommand]
+    private void ApplyFieldSuggestion()
+    {
+        if (PendingFieldSuggestion is not { } suggestion || DefinitionEditor is null || !CanEditTaskDefinition)
+        {
+            return;
+        }
+
+        DefinitionEditor.ApplySuggestion(suggestion);
+        PendingFieldSuggestion = null;
+    }
+
+    [RelayCommand]
+    private void DismissFieldSuggestion()
+    {
+        PendingFieldSuggestion = null;
+    }
+
     [RelayCommand]
     private Task ConfirmAndSaveTaskDefinitionAsync(CancellationToken cancellationToken)
     {

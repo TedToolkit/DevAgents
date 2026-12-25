@@ -525,7 +525,7 @@
                                     <TextBox x:Name="TaskSearchBox" Classes="composerInput" Margin="0" Padding="3,6" Text="{Binding TaskSearch}"
                                              PlaceholderText="{DynamicResource Loc.Tasks.SearchPlaceholder}" MinWidth="105" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 </controls:QueryFlowPanel>
-                                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5">
                                     <WrapPanel ItemSpacing="7" LineSpacing="4" VerticalAlignment="Center">
                                     <Button x:Name="TaskStatusFilterButton" Classes="breadcrumb" HorizontalAlignment="Left" Margin="0" Padding="3,2"
                                             ToolTip.Tip="{DynamicResource Loc.Tasks.Status}">
@@ -594,7 +594,14 @@
                                             </controls:WorkspaceFlyout>
                                         </Button.Flyout>
                                     </Button>
-                        <Border Grid.Column="3" Classes="viewToggleGroup" VerticalAlignment="Center">
+                                    <Button x:Name="NewTaskButton" Grid.Column="3" Classes="breadcrumb" Padding="7,3" VerticalAlignment="Center"
+                                            Command="{Binding CreateManualTaskCommand}" IsVisible="{Binding CanCreateManualTask}">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <icons:MaterialIcon Kind="Plus" Width="15" Height="15" />
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.NewTask}" FontSize="12" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                        <Border Grid.Column="4" Classes="viewToggleGroup" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="1">
                                 <Button x:Name="TaskListViewButton" Classes="viewOption" Classes.active="{Binding !ShowTaskCanvas}" Padding="6,2" CornerRadius="5"
                                         Command="{Binding ShowTaskListCommand}">
@@ -741,29 +748,6 @@
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
                             <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" Margin="0,8,0,0" />
-                            <views:InheritedSettingRow x:Name="DefaultAgentInheritanceMode"
-                                                       Label="{DynamicResource Loc.ProjectSettings.DefaultAgentRole}"
-                                                       Description="{DynamicResource Loc.ProjectSettings.DefaultAgentRoleDescription}"
-                                                       EditorWidth="360"
-                                                       CanInherit="{Binding DefaultAgentRole.CanInherit}"
-                                                       IsInherited="{Binding DefaultAgentRole.IsInherited, Mode=TwoWay}"
-                                                       IsEnabled="{Binding DefaultAgentRole.IsControlEnabled}">
-                                <views:InheritedSettingRow.Editor>
-                                    <StackPanel Spacing="6" DataContext="{Binding DefaultAgentRole}" x:DataType="vm:AgentRoleAssignmentViewModel">
-                                        <ComboBox ItemsSource="{Binding ProfileOptions}" SelectedIndex="{Binding SelectedProfileIndex, Mode=TwoWay}"
-                                                  IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
-                                                  ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentProfileLabel}" />
-                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
-                                            <ComboBox ItemsSource="{Binding ModelOptions}" SelectedIndex="{Binding SelectedModelIndex, Mode=TwoWay}"
-                                                      IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
-                                                      ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentModelLabel}" />
-                                            <ComboBox Grid.Column="1" ItemsSource="{Binding EffortOptions}" SelectedIndex="{Binding SelectedEffortIndex, Mode=TwoWay}"
-                                                      IsVisible="{Binding HasEffortOptions}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
-                                                      ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentEffortLabel}" />
-                                        </Grid>
-                                    </StackPanel>
-                                </views:InheritedSettingRow.Editor>
-                            </views:InheritedSettingRow>
                             <views:InheritedSettingRow x:Name="PrepareAgentInheritanceMode"
                                                        Label="{DynamicResource Loc.ProjectSettings.PrepareAgentRole}"
                                                        Description="{DynamicResource Loc.ProjectSettings.PrepareAgentRoleDescription}"
@@ -775,7 +759,21 @@
                                     <StackPanel Spacing="6" DataContext="{Binding PrepareAgentRole}" x:DataType="vm:AgentRoleAssignmentViewModel">
                                         <ComboBox ItemsSource="{Binding ProfileOptions}" SelectedIndex="{Binding SelectedProfileIndex, Mode=TwoWay}"
                                                   IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"
-                                                  ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentProfileLabel}" />
+                                                  ToolTip.Tip="{DynamicResource Loc.ProjectSettings.AgentProfileLabel}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="models:AgentProfileChoice">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                        <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="15" Height="15" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                        <icons:MaterialIcon Grid.Column="2" Kind="AlertCircleOutline" Width="14" Height="14"
+                                                                            Foreground="{DynamicResource StatusWarningBrush}"
+                                                                            IsVisible="{Binding IsExhausted}"
+                                                                            ToolTip.Tip="{DynamicResource Loc.Tasks.AgentQuotaExhausted}"
+                                                                            VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                         <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
                                             <ComboBox ItemsSource="{Binding ModelOptions}" SelectedIndex="{Binding SelectedModelIndex, Mode=TwoWay}"
                                                       IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"

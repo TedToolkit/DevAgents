@@ -68,8 +68,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(CanEditOutputLanguage))]
     public partial bool InheritOutputLanguage { get; set; } = true;
 
-    public AgentRoleAssignmentViewModel DefaultAgentRole { get; }
-
     public AgentRoleAssignmentViewModel PrepareAgentRole { get; }
 
     public bool IsConnectionInherited
@@ -450,10 +448,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         var snapshots = _runtime?.State.AllRuntimes ?? [];
         var canInherit = CanInheritScopeSettings;
         var enabled = CanChangeScopeSettings;
-        DefaultAgentRole.Load(snapshots,
-            FindRoleAssignment(_currentOverrides.AgentAssignments, AgentRole.Default),
-            FindRoleAssignment(_parentOverrides.AgentAssignments, AgentRole.Default),
-            canInherit, enabled);
         PrepareAgentRole.Load(snapshots,
             FindRoleAssignment(_currentOverrides.AgentAssignments, AgentRole.Prepare),
             FindRoleAssignment(_parentOverrides.AgentAssignments, AgentRole.Prepare),
@@ -465,10 +459,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         var snapshots = _runtime?.State.AllRuntimes ?? [];
         var canInherit = CanInheritScopeSettings;
         var enabled = !_switching && !IsBusy;
-        DefaultAgentRole.Load(snapshots,
-            FindRoleAssignment(settings.Overrides.AgentAssignments, AgentRole.Default),
-            FindRoleAssignment(settings.Parent.AgentAssignments, AgentRole.Default),
-            canInherit, enabled);
         PrepareAgentRole.Load(snapshots,
             FindRoleAssignment(settings.Overrides.AgentAssignments, AgentRole.Prepare),
             FindRoleAssignment(settings.Parent.AgentAssignments, AgentRole.Prepare),
@@ -485,12 +475,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var updated = new List<AgentRoleAssignment>();
         if (_currentOverrides.AgentAssignments is { Count: > 0, } existing)
         {
-            updated.AddRange(existing.Where(item => item.Role is not (AgentRole.Default or AgentRole.Prepare)));
-        }
-
-        if (DefaultAgentRole.ToOverride() is { } defaultOverride)
-        {
-            updated.Add(defaultOverride);
+            updated.AddRange(existing.Where(item => item.Role != AgentRole.Prepare));
         }
 
         if (PrepareAgentRole.ToOverride() is { } prepareOverride)

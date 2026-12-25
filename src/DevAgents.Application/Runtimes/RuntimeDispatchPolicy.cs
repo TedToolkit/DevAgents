@@ -46,7 +46,7 @@ public static class RuntimeDispatchPolicy
 
         if (snapshot.Usage.OrdinaryUsageAllowed is false)
         {
-            return "The native runtime reports that included usage is exhausted. Wait for confirmed recovery.";
+            return $"{snapshot.Runtime} included usage is exhausted. Switch runtime in Settings -> Agents or wait for confirmed recovery.";
         }
 
         if (!snapshot.Usage.PaidFallbackExcluded)

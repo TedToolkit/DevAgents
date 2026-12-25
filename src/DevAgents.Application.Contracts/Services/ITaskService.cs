@@ -102,6 +102,20 @@ public interface ITaskService
             : Task.FromException<TaskValidationResult>(new NotSupportedException("Validating Tasks is unavailable."));
     }
 
+    Task<PreparedTask> CreateManualTaskAsync(string root, Guid projectStateId, RepositoryIdentity project, TaskCreateRequest request,
+        CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested ? Task.FromCanceled<PreparedTask>(cancellationToken)
+            : Task.FromException<PreparedTask>(new NotSupportedException("Creating manual Tasks is unavailable."));
+    }
+
+    Task<TaskFieldSuggestion> SuggestTaskFieldFixAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+        string affectedArea, CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested ? Task.FromCanceled<TaskFieldSuggestion>(cancellationToken)
+            : Task.FromException<TaskFieldSuggestion>(new NotSupportedException("AI field suggestions are unavailable."));
+    }
+
 #pragma warning restore RCS1231
 
     Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken);

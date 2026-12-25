@@ -946,18 +946,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             PreparationSelection = [];
             SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
-            await waiter.Task.ConfigureAwait(true);
-            await LoadTaskDataAsync().ConfigureAwait(true);
-            if (IsCurrentProjectPage(page, authority, root, project.Registration))
-            {
-                var latest = PreparationRequests.FirstOrDefault(item => item.Request.Sources.ToHashSet().SetEquals(selection));
-                if (latest is not null)
-                {
-                    SelectedPreparation = latest;
-                    SetPreparationMessage(PreparationSummary(latest.Request), PreparationSeverity(latest.Request.Status));
-                }
-            }
-
+            _ = ObserveSinglePreparationAsync(waiter.Task, page, authority, root, project.Registration, selection);
             return;
         }
 
@@ -992,6 +981,52 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             TaskBusy = false;
             await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+        }
+    }
+
+    private async Task ObserveSinglePreparationAsync(Task waitTask, ProjectPageViewModel? page, long? authority,
+        string? root, ProjectRegistration registration, TaskIssueSelection[] selection)
+    {
+        try
+        {
+            await waitTask.ConfigureAwait(true);
+            if (!IsCurrentProjectPage(page, authority, root, registration))
+            {
+                return;
+            }
+
+            await LoadTaskDataAsync().ConfigureAwait(true);
+            if (IsCurrentProjectPage(page, authority, root, registration))
+            {
+                var latest = PreparationRequests.FirstOrDefault(item => item.Request.Sources.ToHashSet().SetEquals(selection));
+                if (latest is not null)
+                {
+                    SelectedPreparation = latest;
+                    SetPreparationMessage(PreparationSummary(latest.Request), PreparationSeverity(latest.Request.Status));
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignore cancellation while observing background preparation.
+        }
+    }
+
+    private async Task ObserveAggregatePreparationsAsync(IReadOnlyList<Task> waiters, IReadOnlyList<string> roots)
+    {
+        try
+        {
+            await Task.WhenAll(waiters).ConfigureAwait(true);
+            foreach (var node in WorkspaceNodes.Where(node => roots.Any(root => SameWorkspacePath(root, node.Path))))
+            {
+                node.NextSynchronizationAt = null;
+            }
+
+            RequestCatalogRefresh();
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignore cancellation while observing background preparations.
         }
     }
 
@@ -1031,13 +1066,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             PreparationSelection = [];
             SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
-            await Task.WhenAll(waiters).ConfigureAwait(true);
-            foreach (var node in WorkspaceNodes.Where(node => batches.Any(batch => SameWorkspacePath(batch.Root, node.Path))))
-            {
-                node.NextSynchronizationAt = null;
-            }
-
-            RequestCatalogRefresh();
+            _ = ObserveAggregatePreparationsAsync(waiters, batches.Select(batch => batch.Root).Distinct().ToArray());
             return;
         }
 

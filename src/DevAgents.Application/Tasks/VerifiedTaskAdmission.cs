@@ -133,6 +133,34 @@ public sealed class VerifiedTaskAdmission
         return new(candidate, StateDigest(previous));
     }
 
+    internal static VerifiedTaskAdmission CreateManualTask(TaskProjectData previous, TaskDefinition definition, ChatContext scope,
+        string contextDigest, in DateTimeOffset createdAt)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(definition);
+        if (scope.Project != previous.Project || scope.WorkspaceId != previous.WorkspaceId || scope.IssueId is not null
+            || scope.PreparationId is not null || !definition.IsManual || definition.Revision != 1)
+        {
+            throw new InvalidOperationException("The manual Task does not belong to its owning Project.");
+        }
+
+        TaskProjectData.ValidateDefinition(definition);
+        var nextId = checked(previous.TaskHighWater + 1);
+        var task = new PreparedTask(nextId, [definition,], null);
+        var taskScope = scope with { TaskId = nextId, };
+        var receipt = new TaskRevisionReceipt(taskScope, Guid.Empty, 0, 0, 1, "", DefinitionDigest(definition), "", contextDigest,
+            createdAt, null, HumanEdited: true);
+        receipt = receipt with { PayloadDigest = TaskRevisionProof.ReceiptDigest(receipt), };
+        var candidate = previous with
+        {
+            TaskHighWater = nextId,
+            Tasks = [.. previous.Tasks, task,],
+            RevisionReceipts = [.. previous.RevisionReceipts ?? [], receipt,],
+        };
+        TaskProjectData.Validate(candidate, previous.WorkspaceId, previous.Project);
+        return new(candidate, StateDigest(previous));
+    }
+
     public void VerifyPrior(TaskProjectData current)
     {
         ArgumentNullException.ThrowIfNull(current);

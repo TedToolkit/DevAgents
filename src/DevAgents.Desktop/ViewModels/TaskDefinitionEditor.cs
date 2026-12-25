@@ -20,6 +20,8 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskDefinitionEditor : ObservableObject
 {
+    private readonly IReadOnlyList<TaskConfirmationItem> _confirmationItems;
+
     private TaskDeliveryMode _inheritedDeliveryMode;
 
     private bool _dirty;
@@ -28,8 +30,10 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         TaskDeliveryMode inheritedDeliveryMode = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE)
     {
         _inheritedDeliveryMode = inheritedDeliveryMode;
+        _confirmationItems = definition.ConfirmationItems ?? [];
         Key = key;
         ExpectedRevision = definition.Revision;
+        IsManual = definition.IsManual;
         TargetBranch = definition.TargetBranch;
         Title = definition.Title;
         Objective = definition.Objective;
@@ -39,6 +43,14 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         Deliverable = definition.Deliverable;
         DeliveryMode = definition.DeliveryMode;
         Criteria = new(acceptance.Select(item => new TaskCriterionEditor(item.Criterion, item.Sources)));
+        TitleIssues = IssuesForArea(nameof(definition.Title));
+        ObjectiveIssues = IssuesForArea(nameof(definition.Objective));
+        ContextIssues = IssuesForArea(nameof(definition.Context));
+        TargetBranchIssues = IssuesForArea(nameof(definition.TargetBranch));
+        ScopeIssues = IssuesForArea(nameof(definition.Scope));
+        ConstraintsIssues = IssuesForArea(nameof(definition.Constraints));
+        DeliverableIssues = IssuesForArea(nameof(definition.Deliverable));
+        AcceptanceCriteriaIssues = IssuesForArea(nameof(definition.AcceptanceCriteria));
         PropertyChanged += ContentChanged;
         WatchCollection(Scope);
         WatchCollection(Constraints);
@@ -51,7 +63,105 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
 
     public int ExpectedRevision { get; }
 
-    public string TargetBranch { get; }
+    public bool IsManual { get; }
+
+    public bool CanEditTargetBranch
+    {
+        get
+        {
+            return IsManual;
+        }
+    }
+
+    [ObservableProperty]
+    public partial string TargetBranch { get; set; }
+
+    public IReadOnlyList<TaskConfirmationItem> TitleIssues { get; }
+
+    public bool HasTitleIssues
+    {
+        get
+        {
+            return TitleIssues.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<TaskConfirmationItem> ObjectiveIssues { get; }
+
+    public bool HasObjectiveIssues
+    {
+        get
+        {
+            return ObjectiveIssues.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<TaskConfirmationItem> ContextIssues { get; }
+
+    public bool HasContextIssues
+    {
+        get
+        {
+            return ContextIssues.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<TaskConfirmationItem> TargetBranchIssues { get; }
+
+    public bool HasTargetBranchIssues
+    {
+        get
+        {
+            return TargetBranchIssues.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<TaskConfirmationItem> ScopeIssues { get; }
+
+    public bool HasScopeIssues
+    {
+        get
+        {
+            return ScopeIssues.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<TaskConfirmationItem> ConstraintsIssues { get; }
+
+    public bool HasConstraintsIssues
+    {
+        get
+        {
+            return ConstraintsIssues.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<TaskConfirmationItem> DeliverableIssues { get; }
+
+    public bool HasDeliverableIssues
+    {
+        get
+        {
+            return DeliverableIssues.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<TaskConfirmationItem> AcceptanceCriteriaIssues { get; }
+
+    public bool HasAcceptanceCriteriaIssues
+    {
+        get
+        {
+            return AcceptanceCriteriaIssues.Count > 0;
+        }
+    }
+
+    private TaskConfirmationItem[] IssuesForArea(string area)
+    {
+        return _confirmationItems
+            .Where(item => string.Equals(item.AffectedArea, area, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+    }
 
     public bool IsDirty
     {
@@ -134,7 +244,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     {
         get
         {
-            return Criteria.Count > 1;
+            return IsManual ? Criteria.Count > 0 : Criteria.Count > 1;
         }
     }
 
@@ -229,7 +339,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     [RelayCommand]
     private void RemoveCriterion(TaskCriterionEditor item)
     {
-        if (Criteria.Count <= 1)
+        if (!IsManual && Criteria.Count <= 1)
         {
             return;
         }
@@ -237,11 +347,65 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         Criteria.Remove(item);
     }
 
+    internal void ApplySuggestion(TaskFieldSuggestion suggestion)
+    {
+        ArgumentNullException.ThrowIfNull(suggestion);
+        switch (suggestion.AffectedArea)
+        {
+            case nameof(TaskDefinition.Title) when suggestion.SuggestedText is not null:
+                Title = suggestion.SuggestedText;
+                break;
+
+            case nameof(TaskDefinition.Objective) when suggestion.SuggestedText is not null:
+                Objective = suggestion.SuggestedText;
+                break;
+
+            case nameof(TaskDefinition.Context) when suggestion.SuggestedText is not null:
+                Context = suggestion.SuggestedText;
+                break;
+
+            case nameof(TaskDefinition.TargetBranch) when suggestion.SuggestedText is not null && IsManual:
+                TargetBranch = suggestion.SuggestedText;
+                break;
+
+            case nameof(TaskDefinition.Deliverable) when suggestion.SuggestedText is not null:
+                Deliverable = suggestion.SuggestedText;
+                break;
+
+            case nameof(TaskDefinition.Scope) when suggestion.SuggestedList is not null:
+                Scope.Clear();
+                foreach (var item in suggestion.SuggestedList.Where(text => !string.IsNullOrWhiteSpace(text)))
+                {
+                    Scope.Add(new(item.Trim()));
+                }
+
+                break;
+
+            case nameof(TaskDefinition.Constraints) when suggestion.SuggestedList is not null:
+                Constraints.Clear();
+                foreach (var item in suggestion.SuggestedList.Where(text => !string.IsNullOrWhiteSpace(text)))
+                {
+                    Constraints.Add(new(item.Trim()));
+                }
+
+                break;
+
+            case nameof(TaskDefinition.AcceptanceCriteria) when suggestion.SuggestedCriteria is not null:
+                Criteria.Clear();
+                foreach (var criterion in suggestion.SuggestedCriteria)
+                {
+                    Criteria.Add(new(criterion, []));
+                }
+
+                break;
+        }
+    }
+
     internal TaskDefinitionEdit CreateEdit(bool clearConfirmationItems = false)
     {
         return new((Title ?? "").Trim(), (Objective ?? "").Trim(), (Context ?? "").Trim(), Points(Scope), Points(Constraints),
             Criteria.Select(item => item.CreateCriterion()).ToArray(), (Deliverable ?? "").Trim(), DeliveryMode,
-            clearConfirmationItems);
+            clearConfirmationItems, IsManual ? (TargetBranch ?? "").Trim() : null);
     }
 
     private static string[] Points(IEnumerable<TaskBulletEditor> items)

@@ -487,6 +487,17 @@
     "NeedsVerificationDetail": "Necessita de verificação · {{detail}}"
   },
   "Tasks": {
+    "NewTask": "New Task",
+    "ValidateTask": "Validate",
+    "FieldIssuesTooltip": "Validation issues & AI assist",
+    "AskAiToSuggestFix": "Ask AI to suggest fix",
+    "AiSuggestionTitle": "AI suggestion (requires your approval)",
+    "ApplySuggestion": "Apply to editor",
+    "DismissSuggestion": "Dismiss",
+    "AgentQuotaExhausted": "Included usage is exhausted for this provider.",
+    "TargetBranch": "Target branch",
+    "TargetBranchDescription": "Git branch this Task targets for delivery.",
+    "UntitledTask": "Untitled Task",
     "DownstreamTasks": "Tarefas ativas que dependem diretamente desta",
     "PlanningStagesDescription": "Reveja os requisitos e defina as verificações de aceitação.",
     "VerificationStagesDescription": "Verifique as alterações, reveja o resultado e prepare a entrega.",

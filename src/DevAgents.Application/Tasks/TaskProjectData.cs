@@ -157,7 +157,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 throw new InvalidDataException("A persisted Task definition or revision is invalid.");
             }
 
-            hasHumanEdit |= humanEdited.Contains((task.Id, definition.Revision));
+            hasHumanEdit |= humanEdited.Contains((task.Id, definition.Revision)) || definition.IsManual;
             ValidateDefinition(definition);
             ValidateSources(definition, inventories, allowOwnerCriteria: hasHumanEdit);
             ValidatePrerequisites(task.Id, definition.Prerequisites, targets);
@@ -225,10 +225,26 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                     : receipt.ProposalId == Guid.Empty || receipt.ProposalRevision <= 0
                         || !approvals.Add((receipt.ProposalId, receipt.ProposalRevision)))
                 || !tasks.TryGetValue(taskId, out var task) || !revised.Add((taskId, receipt.DefinitionRevision))
-                || receipt.PreviousRevision <= 0 || receipt.DefinitionRevision != receipt.PreviousRevision + 1
+                || receipt.PreviousRevision < 0 || receipt.DefinitionRevision != receipt.PreviousRevision + 1
+                || (!receipt.HumanEdited && receipt.PreviousRevision == 0)
                 || receipt.DefinitionRevision > task.Revisions.Count || string.IsNullOrWhiteSpace(receipt.ContextDigest))
             {
                 throw new InvalidDataException("A material Task revision receipt has an invalid identity or revision.");
+            }
+
+            if (receipt.PreviousRevision == 0)
+            {
+                var created = task.Revisions[0];
+                if (!created.IsManual || receipt.Attempt is not null || receipt.LegacyIdentity || scope.IssueId is not null
+                    || scope.WorkspaceId != data.WorkspaceId
+                    || receipt.PreviousDefinitionDigest.Length != 0
+                    || receipt.DefinitionDigest != VerifiedTaskAdmission.DefinitionDigest(created)
+                    || receipt.PayloadDigest != TaskRevisionProof.ReceiptDigest(receipt with { PayloadDigest = "", }))
+                {
+                    throw new InvalidDataException("The manual Task creation receipt does not bind to its initial definition.");
+                }
+
+                continue;
             }
 
             var previous = task.Revisions[receipt.PreviousRevision - 1];
@@ -271,6 +287,23 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
     internal static void ValidateDefinition(TaskDefinition definition)
     {
+        if (definition.IsManual)
+        {
+            if (!string.IsNullOrWhiteSpace(definition.Kind) && !string.IsNullOrWhiteSpace(definition.Title)
+                && !string.IsNullOrWhiteSpace(definition.TargetBranch)
+                && !string.IsNullOrWhiteSpace(definition.PlanningRevision)
+                && definition.Scope is not null && definition.Constraints is not null
+                && definition.AcceptanceCriteria?.All(criterion => criterion is not null
+                    && !string.IsNullOrWhiteSpace(criterion.Id) && Enum.IsDefined(criterion.Kind)) == true
+                && definition.AcceptanceCriteria.Select(item => item.Id).Distinct().Count() == definition.AcceptanceCriteria.Count
+                && definition.Sources is not null && definition.Prerequisites is not null)
+            {
+                return;
+            }
+
+            throw new InvalidDataException("A manual Task definition requires a valid title, kind, target branch, and collections.");
+        }
+
         if (!string.IsNullOrWhiteSpace(definition.Kind) && !string.IsNullOrWhiteSpace(definition.Title)
             && !string.IsNullOrWhiteSpace(definition.Objective) && !string.IsNullOrWhiteSpace(definition.Context)
             && !string.IsNullOrWhiteSpace(definition.Deliverable) && !string.IsNullOrWhiteSpace(definition.TargetBranch)
@@ -294,6 +327,11 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     private static void ValidateSources(TaskDefinition definition, Dictionary<TaskIssueSelection, RequirementInventory> inventories,
         bool allowOwnerCriteria = false)
     {
+        if (definition.IsManual && definition.Sources.Count == 0)
+        {
+            return;
+        }
+
         var criteria = definition.AcceptanceCriteria.ToDictionary(item => item.Id, StringComparer.Ordinal);
         var issueIds = new HashSet<long>();
         var mappedCriteria = new HashSet<string>(StringComparer.Ordinal);
@@ -399,7 +437,8 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         var intents = new HashSet<(string Target, string Change)>();
         foreach (var task in tasks)
         {
-            if (!intents.Add(TaskAdmission.Intent(task.Current)))
+            if (!(task.Current.IsManual && string.IsNullOrWhiteSpace(task.Current.Objective))
+                && !intents.Add(TaskAdmission.Intent(task.Current)))
             {
                 throw new InvalidDataException("Persisted Tasks repeat the same normalized delivery intent.");
             }

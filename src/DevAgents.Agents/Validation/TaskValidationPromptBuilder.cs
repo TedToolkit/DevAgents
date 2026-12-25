@@ -40,7 +40,10 @@ public static class TaskValidationPromptBuilder
             4. Missing decisions or ambiguities that would force an implementing agent to guess.
 
             If the Task is complete and ready for execution, return `isComplete: true` with an empty `issues` list.
-            If any issue, ambiguity, or missing detail is found, return `isComplete: false` and list each concrete item in `issues`.
+            If any issue, ambiguity, or missing detail is found, return `isComplete: false` and list each concrete item in `issues`:
+            - Set `affectedArea` to one of: `Title`, `Objective`, `Context`, `TargetBranch`, `Scope`, `Constraints`, `Deliverable`, `AcceptanceCriteria`.
+            - Write a clear question or problem description in `question`, and concrete fix guidance in `defaultAssumption`.
+            - Do NOT modify any repository or Task files; this is a read-only review.
 
             Task Definition (Revision {definition.Revision}):
             Title: {definition.Title}

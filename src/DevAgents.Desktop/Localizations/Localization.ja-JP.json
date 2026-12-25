@@ -487,6 +487,17 @@
     "NeedsVerificationDetail": "確認が必要 · {{detail}}"
   },
   "Tasks": {
+    "NewTask": "New Task",
+    "ValidateTask": "Validate",
+    "FieldIssuesTooltip": "Validation issues & AI assist",
+    "AskAiToSuggestFix": "Ask AI to suggest fix",
+    "AiSuggestionTitle": "AI suggestion (requires your approval)",
+    "ApplySuggestion": "Apply to editor",
+    "DismissSuggestion": "Dismiss",
+    "AgentQuotaExhausted": "Included usage is exhausted for this provider.",
+    "TargetBranch": "Target branch",
+    "TargetBranchDescription": "Git branch this Task targets for delivery.",
+    "UntitledTask": "Untitled Task",
     "DownstreamTasks": "このタスクに直接依存する未キャンセルのタスク",
     "PlanningStagesDescription": "要件を確認し、受け入れ確認を定義します。",
     "VerificationStagesDescription": "変更を検証し、結果をレビューして納品を準備します。",

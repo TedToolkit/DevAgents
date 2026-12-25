@@ -14,4 +14,5 @@ public sealed record TaskDefinition(int Revision, string Kind, string Title, str
     string TargetBranch, string PlanningRevision, IReadOnlyList<TaskSource> Sources,
     IReadOnlyList<TaskPrerequisite> Prerequisites, string Deliverable,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskDeliveryMode? DeliveryMode = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskConfirmationItem>? ConfirmationItems = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskConfirmationItem>? ConfirmationItems = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsManual = false);

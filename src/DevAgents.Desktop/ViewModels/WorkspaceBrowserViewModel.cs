@@ -90,7 +90,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         _managedIssueService = managedIssues;
         _projectObjectResolver = resolver;
         _workspaceOptions = workspaceOptions ?? new();
-        DefaultAgentRole = new(AgentRole.Default, SaveAgentAssignments);
         PrepareAgentRole = new(AgentRole.Prepare, SaveAgentAssignments);
         if (_taskService is not null)
         {

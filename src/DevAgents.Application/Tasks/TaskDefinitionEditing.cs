@@ -26,8 +26,9 @@ internal static class TaskDefinitionEditing
             throw new InvalidOperationException("Pause the Task before editing its definition.");
         }
 
-        if (edit.Scope is null || edit.Constraints is null || edit.AcceptanceCriteria is not { Count: > 0, } criteria
+        if (edit.Scope is null || edit.Constraints is null || edit.AcceptanceCriteria is not { } criteria
             || criteria.Any(item => item is null)
+            || (!current.IsManual && criteria.Count == 0)
             || (edit.DeliveryMode is not null && !Enum.IsDefined(edit.DeliveryMode.Value)))
         {
             throw new InvalidDataException("A Task definition requires at least one valid acceptance criterion.");
@@ -35,41 +36,51 @@ internal static class TaskDefinitionEditing
 
         var criterionIds = criteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var confirmationItems = edit.ClearConfirmationItems ? null : current.ConfirmationItems;
+        var targetBranch = current.IsManual && !string.IsNullOrWhiteSpace(edit.TargetBranch)
+            ? edit.TargetBranch.Trim()
+            : current.TargetBranch;
+        var kind = current.IsManual && !string.IsNullOrWhiteSpace(edit.Kind)
+            ? edit.Kind.Trim()
+            : current.Kind;
         var definition = current with
         {
             Revision = current.Revision + 1,
+            Kind = kind,
             Title = edit.Title,
             Objective = edit.Objective,
             Context = edit.Context,
             Scope = edit.Scope.ToArray(),
             Constraints = edit.Constraints.ToArray(),
             AcceptanceCriteria = criteria.ToArray(),
+            TargetBranch = targetBranch,
             Sources = PruneSources(current.Sources, criterionIds),
             Deliverable = edit.Deliverable,
             DeliveryMode = edit.DeliveryMode,
             ConfirmationItems = confirmationItems,
         };
         TaskProjectData.ValidateDefinition(definition);
-        ValidateHumanRevision(current, definition, edit.ClearConfirmationItems);
+        ValidateHumanRevision(current, definition);
         return definition;
     }
 
-    internal static void ValidateHumanRevision(TaskDefinition previous, TaskDefinition definition, bool clearConfirmationItems = false)
+    internal static void ValidateHumanRevision(TaskDefinition previous, TaskDefinition definition)
     {
         var criterionIds = definition.AcceptanceCriteria.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var candidate = previous with
         {
             Revision = previous.Revision + 1,
+            Kind = previous.IsManual ? definition.Kind : previous.Kind,
             Title = definition.Title,
             Objective = definition.Objective,
             Context = definition.Context,
             Scope = definition.Scope,
             Constraints = definition.Constraints,
             AcceptanceCriteria = definition.AcceptanceCriteria,
+            TargetBranch = previous.IsManual ? definition.TargetBranch : previous.TargetBranch,
             Sources = PruneSources(previous.Sources, criterionIds),
             Deliverable = definition.Deliverable,
             DeliveryMode = definition.DeliveryMode,
-            ConfirmationItems = clearConfirmationItems ? null : previous.ConfirmationItems,
+            ConfirmationItems = definition.ConfirmationItems,
         };
         if ((definition.DeliveryMode is null || Enum.IsDefined(definition.DeliveryMode.Value))
             && VerifiedTaskAdmission.DefinitionDigest(candidate) == VerifiedTaskAdmission.DefinitionDigest(definition))

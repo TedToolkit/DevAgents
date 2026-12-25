@@ -166,7 +166,8 @@ public sealed partial class TaskPreparationService
             && rev.Stages.Any(stage => stage.Kind == TaskWorkflowStageKind.Validation
                 && stage.Attempts.Any(attempt => attempt.State is TaskWorkflowAttemptState.Failed or TaskWorkflowAttemptState.NeedsInput)))
             == true;
-        if (task.Current.Revision == 1 && !hasPriorValidationFailure && branch.Revision == task.Current.PlanningRevision)
+        if (!task.Current.IsManual && task.Current.Revision == 1 && !hasPriorValidationFailure
+            && branch.Revision == task.Current.PlanningRevision)
         {
             var cached = new TaskValidationResult(true, "Reused validated Prepare completeness proof.", [],
                 UsedAiReview: false, ReusedCachedProof: true);
@@ -259,109 +260,249 @@ public sealed partial class TaskPreparationService
             revisions.Add(currentRevision);
         }
 
-        var updatedTask = task with { WorkflowRevisions = revisions, };
-        if (!validation.IsComplete && validation.Issues.Count > 0)
+        var updatedTask = task with
         {
-            var nextDef = task.Current with
-            {
-                Revision = task.Current.Revision + 1,
-                ConfirmationItems = validation.Issues,
-            };
-            updatedTask = updatedTask with { Revisions = [.. task.Revisions, nextDef,], QueueOrder = null, };
-        }
-
+            WorkflowRevisions = revisions,
+            QueueOrder = !validation.IsComplete && validation.Issues.Count > 0 ? null : task.QueueOrder,
+        };
         var updatedData = claim.Data with
         {
             Tasks = claim.Data.Tasks.Select(item => item.Id == task.Id ? updatedTask : item).ToArray(),
         };
         await claim.CommitAsync(updatedData, cancellationToken).ConfigureAwait(false);
+
+        if (!validation.IsComplete && validation.Issues.Count > 0)
+        {
+            var refreshedTask = claim.Data.Tasks.Single(item => item.Id == task.Id);
+            var nextDef = refreshedTask.Current with
+            {
+                Revision = refreshedTask.Current.Revision + 1,
+                ConfirmationItems = validation.Issues,
+            };
+            if (TaskDefinitionEditing.HasChanges(refreshedTask.Current, nextDef))
+            {
+                var location = ProjectLocation(workspace.State, claim.Data.Project);
+                var (context, branch) = await CaptureTaskTargetAsync(location, claim.Data.Project, refreshedTask, cancellationToken)
+                    .ConfigureAwait(false);
+                var scope = new ChatContext(location.ProjectStateId, claim.Data.Project, TaskId: refreshedTask.Id);
+                await claim.AdmitAsync(VerifiedTaskAdmission.CreateHumanRevision(
+                    claim.Data,
+                    refreshedTask,
+                    nextDef,
+                    scope,
+                    TaskRevisionProof.ContextDigest(context, refreshedTask, branch),
+                    time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    public async Task<PreparedTask> CreateManualTaskAsync(
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        TaskCreateRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(request);
+        var location = ProjectLocation(workspace.State, project);
+        if (location.ProjectStateId != projectStateId || !WorkspacePaths.SamePath(root, workspace.State.Root))
+        {
+            throw new InvalidOperationException("The selected Project changed. Reopen the Project before creating a Task.");
+        }
+
+        var targetBranch = string.IsNullOrWhiteSpace(request.TargetBranch)
+            ? workspace.State.Projects.Single(item => item.Registration.Identity == project).Registration.LastKnownDefaultBranch
+            : request.TargetBranch.Trim();
+        var context = request.LinkedIssues is { Count: > 0, } linked
+            ? await workspace.CaptureTaskContextAsync(project, linked, cancellationToken, targetBranch).ConfigureAwait(false)
+            : await workspace.CaptureManualTaskContextAsync(project, targetBranch, cancellationToken).ConfigureAwait(false);
+        if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
+        {
+            throw new InvalidOperationException("The selected Workspace changed.");
+        }
+
+        var planningRevision = string.IsNullOrWhiteSpace(context.Target.Revision) ? "manual-draft" : context.Target.Revision;
+        var draft = new TaskDefinition(
+            1,
+            string.IsNullOrWhiteSpace(request.Kind) ? "Development" : request.Kind.Trim(),
+            string.IsNullOrWhiteSpace(request.Title) ? "Untitled Task" : request.Title.Trim(),
+            request.Objective?.Trim() ?? "",
+            request.Context?.Trim() ?? "",
+            request.Scope?.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).ToArray()
+                ?? Array.Empty<string>(),
+            request.Constraints?.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).ToArray()
+                ?? Array.Empty<string>(),
+            request.AcceptanceCriteria?.ToArray() ?? Array.Empty<TaskCriterion>(),
+            targetBranch,
+            planningRevision,
+            [],
+            [],
+            request.Deliverable?.Trim() ?? "",
+            request.DeliveryMode,
+            IsManual: true);
+        var validation = TaskCompletenessEvaluator.EvaluateDeterministic(draft);
+        if (!validation.IsComplete)
+        {
+            draft = draft with { ConfirmationItems = validation.Issues, };
+        }
+
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        var scope = new ChatContext(location.ProjectStateId, project);
+        var contextDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{project.RepositoryId}|{targetBranch}|{planningRevision}")));
+        await workspace.CommitTaskContextAsync(context,
+            new Dictionary<string, string>(StringComparer.Ordinal) { [targetBranch] = planningRevision, },
+            cancellation => claim.AdmitAsync(VerifiedTaskAdmission.CreateManualTask(
+                claim.Data, draft, scope, contextDigest, time.GetUtcNow()), cancellation),
+            cancellationToken, null).ConfigureAwait(false);
+        return claim.Data.Tasks[^1];
+    }
+
+    public async Task<TaskFieldSuggestion> SuggestTaskFieldFixAsync(
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        int id,
+        string affectedArea,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(affectedArea);
+        var location = ProjectLocation(workspace.State, project);
+        if (location.ProjectStateId != projectStateId || !WorkspacePaths.SamePath(root, workspace.State.Root))
+        {
+            throw new InvalidOperationException("The selected Project changed. Reopen the Task before requesting AI help.");
+        }
+
+        var data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var task = data.Tasks.SingleOrDefault(item => item.Id == id)
+            ?? throw new InvalidOperationException("The selected Task no longer exists.");
+        var (context, _) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
+
+        await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
+        var outputLanguage = ResolveProjectOutputLanguage(project);
+        var fieldIssues = (task.Current.ConfirmationItems ?? [])
+            .Where(item => string.Equals(item.AffectedArea, affectedArea, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var prompt = TaskFieldSuggestionPromptBuilder.Build(task.Current, affectedArea, fieldIssues, outputLanguage);
+        var schema = TaskFieldSuggestionSchema.CreateSchema();
+        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
+        var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schema, null,
+            cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment).ConfigureAwait(false);
+        RequireCompletePlannerResult(result);
+        var parsed = JsonSerializer.Deserialize(result.FinalResponse!, PlannerJsonContext.Default.TaskFieldSuggestionPayload)
+            ?? throw new InvalidDataException("The assistant returned no structured field suggestion.");
+        return new(affectedArea, parsed.Explanation, parsed.SuggestedText, parsed.SuggestedList, parsed.SuggestedCriteria);
     }
 
     private async Task ProcessPreparationQueueAsync()
     {
-        while (true)
+        var restart = false;
+        try
         {
-            QueuedPreparationEntry? next;
-            PreparationQueueSnapshot snapshot;
-            lock (_queueGate)
+            while (true)
             {
-                next = _queuedEntries.FirstOrDefault(item => !item.Cancellation.IsCancellationRequested);
-                if (next is null)
-                {
-                    _queuedEntries.Clear();
-                    _queueWorkerActive = false;
-                    snapshot = BuildQueueSnapshotLocked();
-                    PreparationQueueChanged?.Invoke(this, new(snapshot));
-                    return;
-                }
-
-                next.IsRunning = true;
-                next.StartedAt = time.GetUtcNow();
-                snapshot = BuildQueueSnapshotLocked();
-            }
-
-            PreparationQueueChanged?.Invoke(this, new(snapshot));
-            PreparationQueueOutcome? outcome = null;
-            try
-            {
-                IReadOnlyList<TaskPreparation> results;
-                if (next.Root is not null && next.ProjectStateId is { } projectStateId)
-                {
-                    results = await PrepareGroupedInWorkspaceAsync(next.Root, projectStateId, next.Project, next.Sources,
-                        next.Queue, next.Granularity, next.Cancellation.Token).ConfigureAwait(false);
-                }
-                else
-                {
-                    results = await PrepareGroupedAsync(next.Project, next.Sources, next.Queue, next.Granularity,
-                        next.Cancellation.Token).ConfigureAwait(false);
-                }
-
-                var primary = results.FirstOrDefault(item => item.Status is PreparationStatus.Failed or PreparationStatus.Interrupted)
-                    ?? (results.Count > 0 ? results[0] : null);
-                var totalTasks = results.Sum(item => item.TaskIds.Count);
-                outcome = new(
-                    next.RequestId,
-                    next.ProjectName,
-                    primary?.Status ?? PreparationStatus.Prepared,
-                    totalTasks,
-                    primary?.Diagnostic,
-                    time.GetUtcNow());
-                if (logger is not null)
-                {
-                    LogPrepareCompleted(logger, next.RequestId, next.ProjectName, outcome.Status, totalTasks,
-                        outcome.Diagnostic ?? "none");
-                }
-            }
-            catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException
-                or InvalidDataException or JsonException or ArgumentException or IOException or UnauthorizedAccessException)
-            {
-                var status = exception is OperationCanceledException ? PreparationStatus.Interrupted : PreparationStatus.Failed;
-                outcome = new(next.RequestId, next.ProjectName, status, 0, exception.Message, time.GetUtcNow());
-                if (logger is not null)
-                {
-                    LogPrepareBackgroundEnded(logger, exception, next.RequestId, next.ProjectName, status, exception.Message);
-                }
-            }
-            finally
-            {
-                PreparationQueueSnapshot doneSnapshot;
+                QueuedPreparationEntry? next;
+                PreparationQueueSnapshot snapshot;
                 lock (_queueGate)
                 {
-                    _queuedEntries.Remove(next);
-                    if (outcome is not null)
+                    next = _queuedEntries.FirstOrDefault(item => !item.Cancellation.IsCancellationRequested);
+                    if (next is null)
                     {
-                        _recentOutcomes.Insert(0, outcome);
-                        if (_recentOutcomes.Count > MAX_RECENT_OUTCOMES)
-                        {
-                            _recentOutcomes.RemoveRange(MAX_RECENT_OUTCOMES, _recentOutcomes.Count - MAX_RECENT_OUTCOMES);
-                        }
+                        _queuedEntries.Clear();
+                        _queueWorkerActive = false;
+                        snapshot = BuildQueueSnapshotLocked();
+                        PreparationQueueChanged?.Invoke(this, new(snapshot));
+                        return;
                     }
 
-                    doneSnapshot = BuildQueueSnapshotLocked();
+                    next.IsRunning = true;
+                    next.StartedAt = time.GetUtcNow();
+                    snapshot = BuildQueueSnapshotLocked();
                 }
 
-                next.Cancellation.Dispose();
-                PreparationQueueChanged?.Invoke(this, new(doneSnapshot));
+                PreparationQueueChanged?.Invoke(this, new(snapshot));
+                PreparationQueueOutcome? outcome = null;
+                try
+                {
+                    IReadOnlyList<TaskPreparation> results;
+                    if (next.Root is not null && next.ProjectStateId is { } projectStateId)
+                    {
+                        results = await PrepareGroupedInWorkspaceAsync(next.Root, projectStateId, next.Project, next.Sources,
+                            next.Queue, next.Granularity, next.Cancellation.Token).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        results = await PrepareGroupedAsync(next.Project, next.Sources, next.Queue, next.Granularity,
+                            next.Cancellation.Token).ConfigureAwait(false);
+                    }
+
+                    var primary = results.FirstOrDefault(item => item.Status is PreparationStatus.Failed or PreparationStatus.Interrupted)
+                        ?? (results.Count > 0 ? results[0] : null);
+                    var totalTasks = results.Sum(item => item.TaskIds.Count);
+                    outcome = new(
+                        next.RequestId,
+                        next.ProjectName,
+                        primary?.Status ?? PreparationStatus.Prepared,
+                        totalTasks,
+                        primary?.Diagnostic,
+                        time.GetUtcNow());
+                    if (logger is not null)
+                    {
+                        LogPrepareCompleted(logger, next.RequestId, next.ProjectName, outcome.Status, totalTasks,
+                            outcome.Diagnostic ?? "none");
+                    }
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    var status = exception is OperationCanceledException ? PreparationStatus.Interrupted : PreparationStatus.Failed;
+                    outcome = new(next.RequestId, next.ProjectName, status, 0, exception.Message, time.GetUtcNow());
+                    if (logger is not null)
+                    {
+                        LogPrepareBackgroundEnded(logger, exception, next.RequestId, next.ProjectName, status, exception.Message);
+                    }
+                }
+                finally
+                {
+                    PreparationQueueSnapshot doneSnapshot;
+                    lock (_queueGate)
+                    {
+                        _queuedEntries.Remove(next);
+                        if (outcome is not null)
+                        {
+                            _recentOutcomes.Insert(0, outcome);
+                            if (_recentOutcomes.Count > MAX_RECENT_OUTCOMES)
+                            {
+                                _recentOutcomes.RemoveRange(MAX_RECENT_OUTCOMES, _recentOutcomes.Count - MAX_RECENT_OUTCOMES);
+                            }
+                        }
+
+                        doneSnapshot = BuildQueueSnapshotLocked();
+                    }
+
+                    next.Cancellation.Dispose();
+                    PreparationQueueChanged?.Invoke(this, new(doneSnapshot));
+                }
+            }
+        }
+        finally
+        {
+            lock (_queueGate)
+            {
+                _queueWorkerActive = false;
+                if (_queuedEntries.Count > 0)
+                {
+                    _queueWorkerActive = true;
+                    restart = true;
+                }
+            }
+
+            if (restart)
+            {
+                _ = ProcessPreparationQueueAsync();
             }
         }
     }

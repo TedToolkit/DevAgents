@@ -398,14 +398,22 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         var state = await RefreshAsync(directory, credentialVariable, cancellationToken).ConfigureAwait(false);
         if (roleAssignment is null)
         {
-            if (!state.CanRunManually || state.Snapshot.AccountKey is null)
+            if (state.CanRunManually && state.Snapshot.AccountKey is not null)
             {
-                throw new InvalidOperationException(state.DispatchDiagnostic ?? "Runtime execution is unavailable.");
+                var activeProfile = ResolveActiveProfile(state.Preference);
+                return new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey,
+                    true, schema, credentialVariable, activeProfile.ProfileDirectory);
             }
 
-            var activeProfile = ResolveActiveProfile(state.Preference);
-            return new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey,
-                true, schema, credentialVariable, activeProfile.ProfileDirectory);
+            if (state.Snapshot.Usage.OrdinaryUsageAllowed is false
+                && TryFindHealthyFallback(state) is { } fallback)
+            {
+                LogRuntimeFallback(state.Snapshot.Runtime, fallback.Snapshot.Runtime);
+                return new AgentRunRequest(directory, prompt, fallback.Preference, fallback.Snapshot.AccountKey!,
+                    true, schema, credentialVariable, fallback.Profile.ProfileDirectory);
+            }
+
+            throw new InvalidOperationException(state.DispatchDiagnostic ?? "Runtime execution is unavailable.");
         }
 
         var targetProfile = ResolveRoleProfile(roleAssignment, state);
@@ -428,6 +436,32 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
         return new AgentRunRequest(directory, prompt, effectivePreference, snapshot.AccountKey,
             true, schema, credentialVariable, targetProfile.ProfileDirectory);
+    }
+
+    private (RuntimeAccountProfile Profile, RuntimeSnapshot Snapshot, RuntimePreference Preference)? TryFindHealthyFallback(
+        RuntimeSettingsState state)
+    {
+        foreach (var candidate in state.AllRuntimes)
+        {
+            if (candidate.ProfileId is not { } profileId || candidate.AccountKey is null)
+            {
+                continue;
+            }
+
+            var profile = _profiles.FirstOrDefault(item => item.Id == profileId);
+            if (profile is null)
+            {
+                continue;
+            }
+
+            var preference = new RuntimePreference(candidate.Runtime, SelectedProfileId: profileId);
+            if (RuntimeDispatchPolicy.Evaluate(candidate, preference, true, state.PreferenceError) is null)
+            {
+                return (profile, candidate, preference);
+            }
+        }
+
+        return null;
     }
 
     private RuntimeAccountProfile ResolveRoleProfile(AgentRoleAssignment assignment, RuntimeSettingsState state)
@@ -923,6 +957,10 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Dispatch rejected for role {Role} (runtime={Runtime}, model={Model}): {Diagnostic}")]
     private partial void LogRoleDispatchRejected(AgentRole role, RuntimeKind runtime, string model, string diagnostic);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Default runtime {FromRuntime} usage exhausted; automatically falling back to connected {ToRuntime}.")]
+    private partial void LogRuntimeFallback(RuntimeKind fromRuntime, RuntimeKind toRuntime);
 
     [Singleton<IRuntimeService>]
     internal static IRuntimeService AsContract(RuntimeService service)
