@@ -40,7 +40,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $version = & ./build/resolve-nightly-version.ps1 -Repository $env:GITHUB_REPOSITORY
+          $version = & ./build/resolve-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Nightly
           if ($version -notmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d+-nightly$') {
             throw "Invalid nightly version: $version"
           }
