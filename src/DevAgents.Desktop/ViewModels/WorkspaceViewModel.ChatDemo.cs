@@ -173,6 +173,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        _stoppedChats.Remove(key);
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", text);
         var scopeTitle = key.Project is { } p ? DescribeChatScope(p) : DescribeAggregateTitle(key.Aggregate!);
@@ -197,14 +198,57 @@ internal sealed partial class WorkspaceViewModel
         RefreshActiveAgentWork();
         RebuildActiveChatSessionItems();
 
+        await RunDemoReplyCoreAsync(key, text, withOwner, cts, 2200).ConfigureAwait(true);
+    }
+
+    private async Task ContinueDemoChatAsync(ChatConversationKey key, string originalPrompt, CancellationToken cancellationToken)
+    {
+        if (_inFlightChats.ContainsKey(key))
+        {
+            return;
+        }
+
+        var existing = _demoConversations.TryGetValue(key, out var current) ? current : [];
+        if (existing.Count > 0 && existing[^1].ActionEvent is { Kind: ChatEventKind.Warning, })
+        {
+            existing = existing.Take(existing.Count - 1).ToArray();
+            _demoConversations[key] = existing;
+        }
+
+        var lastOwner = existing.LastOrDefault(item => string.Equals(item.Author, "Owner", StringComparison.OrdinalIgnoreCase))
+            ?? new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", originalPrompt);
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var scopeTitle = key.Project is { } p ? DescribeChatScope(p) : DescribeAggregateTitle(key.Aggregate!);
+        var projectLabel = key.Project is { } proj
+            ? AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(proj.Project))
+            : DescribeAggregateProjectLabel(key.Aggregate!);
+        var icon = key.Project is { } ctx ? IconForContext(ctx) : MaterialIconKind.ForumOutline;
+
+        _inFlightChats[key] = new(cts, lastOwner, DateTimeOffset.UtcNow, scopeTitle, projectLabel, icon);
+        ApplyDemoMessages(key, existing);
+        SyncCurrentConversationBusyState();
+        RefreshConversationPresentation();
+        RefreshActiveAgentWork();
+        RebuildActiveChatSessionItems();
+
+        await RunDemoReplyCoreAsync(key, originalPrompt, existing, cts, 1600).ConfigureAwait(true);
+    }
+
+    private async Task RunDemoReplyCoreAsync(
+        ChatConversationKey key,
+        string promptText,
+        IReadOnlyList<ChatMessage> baseMessages,
+        CancellationTokenSource cts,
+        int delayMs)
+    {
         try
         {
-            await Task.Delay(700, cts.Token).ConfigureAwait(true);
+            await Task.Delay(delayMs, cts.Token).ConfigureAwait(true);
             var isChinese = IsDemoChinese();
-            var wantsQuestions = text.Contains("问题", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("question", StringComparison.OrdinalIgnoreCase)
-                || text.Contains('?', StringComparison.Ordinal)
-                || text.Contains('？', StringComparison.Ordinal);
+            var wantsQuestions = promptText.Contains("问题", StringComparison.OrdinalIgnoreCase)
+                || promptText.Contains("question", StringComparison.OrdinalIgnoreCase)
+                || promptText.Contains('?', StringComparison.Ordinal)
+                || promptText.Contains('？', StringComparison.Ordinal);
             ChatMessage reply;
             if (wantsQuestions)
             {
@@ -250,8 +294,8 @@ internal sealed partial class WorkspaceViewModel
                 issueEvent.Summary, ActionEvent: issueEvent);
 
             ChatMessage[] updated = wantsQuestions
-                ? [.. withOwner, reply,]
-                : [.. withOwner, eventMessage, reply,];
+                ? [.. baseMessages, reply,]
+                : [.. baseMessages, eventMessage, reply,];
             _demoConversations[key] = updated;
             ApplyDemoMessages(key, updated);
             if (!ShowChat || CurrentConversationKey != key)
@@ -261,7 +305,18 @@ internal sealed partial class WorkspaceViewModel
         }
         catch (OperationCanceledException)
         {
-            // User canceled the demo turn.
+            _stoppedChats[key] = new(promptText, ChatIntent.Discuss, null, DateTimeOffset.UtcNow);
+            var isChinese = IsDemoChinese();
+            var stoppedEvent = new ChatActionEvent(
+                ChatEventKind.Warning,
+                isChinese ? "已停止生成" : "Response stopped");
+            ChatMessage[] stoppedMessages =
+            [
+                .. baseMessages,
+                new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Harness", stoppedEvent.Summary, ActionEvent: stoppedEvent),
+            ];
+            _demoConversations[key] = stoppedMessages;
+            ApplyDemoMessages(key, stoppedMessages);
         }
         finally
         {

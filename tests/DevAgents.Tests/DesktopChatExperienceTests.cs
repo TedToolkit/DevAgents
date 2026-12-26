@@ -339,6 +339,82 @@ internal sealed class DesktopChatExperienceTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task StoppingInFlightChatShowsContinueBannerAndResumesCleanlyAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture() { DelayedResult = new(), };
+            var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            var scope = model.ChatScope!;
+
+            model.Prompt = "Summarize open blockers";
+            var sendRun = model.SendChatCommand.ExecuteAsync(null);
+            await chat.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+
+            await Assert.That(model.IsSendingChat).IsTrue();
+            await Assert.That(model.HasStoppedChatTurn).IsFalse();
+
+            model.CancelInteractiveChatCommand.Execute(null);
+            chat.DelayedResult.TrySetCanceled();
+            await sendRun.ConfigureAwait(true);
+
+            await Assert.That(model.IsSendingChat).IsFalse();
+            await Assert.That(model.HasStoppedChatTurn).IsTrue();
+            await Assert.That(model.ChatDiagnostic).IsEqualTo("");
+
+            model.Browser.SelectedProjectTab = 1;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.HasStoppedChatTurn).IsFalse();
+
+            model.Browser.SelectedProjectTab = 0;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.HasStoppedChatTurn).IsTrue();
+
+            chat.DelayedResult = new();
+            var continueRun = model.ContinueChatCommand.ExecuteAsync(null);
+            await Assert.That(model.HasStoppedChatTurn).IsFalse();
+            chat.DelayedResult.SetResult(new(
+                scope,
+                [
+                    new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", "Summarize open blockers"),
+                    new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Resumed and completed."),
+                ],
+                [],
+                [],
+                false));
+            await continueRun.ConfigureAwait(true);
+
+            await Assert.That(model.HasStoppedChatTurn).IsFalse();
+            await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.Discuss);
+
+            chat.DelayedResult = new();
+            model.Prompt = "Second question";
+            var secondRun = model.SendChatCommand.ExecuteAsync(null);
+            await chat.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            model.CancelInteractiveChatCommand.Execute(null);
+            chat.DelayedResult.TrySetCanceled();
+            await secondRun.ConfigureAwait(true);
+            await Assert.That(model.HasStoppedChatTurn).IsTrue();
+
+            model.DismissStoppedChatCommand.Execute(null);
+            await Assert.That(model.HasStoppedChatTurn).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class StubPassenger : IEngineeringToolLocator
     {
         public string FindPassenger()

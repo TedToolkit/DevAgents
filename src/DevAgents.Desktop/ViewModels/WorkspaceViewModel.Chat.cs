@@ -33,6 +33,8 @@ internal sealed partial class WorkspaceViewModel
 
     private readonly Dictionary<ChatConversationKey, InFlightChatRequest> _inFlightChats = [];
 
+    private readonly Dictionary<ChatConversationKey, StoppedChatTurn> _stoppedChats = [];
+
     private readonly HashSet<Guid> _expandedActionEventIds = [];
 
     private long _chatGeneration;
@@ -150,6 +152,9 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     public partial bool IsSendingChat { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasStoppedChatTurn { get; set; }
 
     [ObservableProperty]
     public partial bool ShowPendingDecisions { get; set; }
@@ -897,6 +902,7 @@ internal sealed partial class WorkspaceViewModel
             var aggKey = ChatConversationKey.FromAggregate(discussion);
             _chatDrafts.Remove(aggKey);
             _aggregateChatCache.Remove(aggKey);
+            _stoppedChats.Remove(aggKey);
             if (DiscussionScope == discussion)
             {
                 Prompt = "";
@@ -920,6 +926,7 @@ internal sealed partial class WorkspaceViewModel
         var key = ChatConversationKey.FromProject(scope);
         _chatDrafts.Remove(key);
         _projectChatCache.Remove(key);
+        _stoppedChats.Remove(key);
         Prompt = "";
         CancelRevision();
         _chatFieldSuggestions.Remove(scope);
@@ -1181,6 +1188,49 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
+    private async Task ContinueChatAsync(CancellationToken cancellationToken)
+    {
+        if (!CanUseChat || IsChatBusy || !CurrentConversationKey.IsValid)
+        {
+            return;
+        }
+
+        var key = CurrentConversationKey;
+        if (!_stoppedChats.Remove(key, out var stopped))
+        {
+            return;
+        }
+
+        HasStoppedChatTurn = false;
+        if (_chatDemoEnabled)
+        {
+            await ContinueDemoChatAsync(key, stopped.PromptText, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
+        if (stopped.RevisionTarget is { } target)
+        {
+            _revisionTarget = target;
+            RevisionTargetTitle = $"{target.Title} · r{target.Revision.ToString(CultureInfo.CurrentCulture)}";
+        }
+
+        await SendChatTextAsync(Localization.Chat.ContinuePrompt, stopped.Intent, cancellationToken).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void DismissStoppedChat()
+    {
+        var key = CurrentConversationKey;
+        if (!key.IsValid)
+        {
+            return;
+        }
+
+        _stoppedChats.Remove(key);
+        HasStoppedChatTurn = false;
+    }
+
+    [RelayCommand]
     private async Task SubmitChatQuestionsAsync(CancellationToken cancellationToken)
     {
         if (ActiveChatQuestionCard is not { CanSubmit: true, } card || !CanUseChat || IsChatBusy)
@@ -1269,6 +1319,8 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        _stoppedChats.Remove(key);
+
         var proposal = _revisionTarget;
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", text);
@@ -1318,13 +1370,25 @@ internal sealed partial class WorkspaceViewModel
         }
         catch (Exception exception) when (IsChatFailure(exception))
         {
-            if (CurrentConversationKey == key)
+            if (cts.IsCancellationRequested)
             {
-                ChatDiagnostic = exception.Message;
-                RunStatus = cts.IsCancellationRequested ? Localization.Common.Canceled : Localization.Common.Failed;
+                _stoppedChats[key] = new(text, intent, proposal, DateTimeOffset.UtcNow);
+                if (CurrentConversationKey == key)
+                {
+                    ChatDiagnostic = "";
+                    RunStatus = Localization.Common.Canceled;
+                }
             }
+            else
+            {
+                if (CurrentConversationKey == key)
+                {
+                    ChatDiagnostic = exception.Message;
+                    RunStatus = Localization.Common.Failed;
+                }
 
-            RestoreUnsentPromptOnFailure(key, text);
+                RestoreUnsentPromptOnFailure(key, text);
+            }
         }
         finally
         {
@@ -1424,6 +1488,7 @@ internal sealed partial class WorkspaceViewModel
 
         VisibleChatMessages = items;
         IsCurrentConversationWaiting = waiting;
+        HasStoppedChatTurn = !waiting && key.IsValid && _stoppedChats.ContainsKey(key);
         ActiveChatQuestionCard = activeCard;
     }
 

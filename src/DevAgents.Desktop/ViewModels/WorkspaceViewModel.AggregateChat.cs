@@ -83,6 +83,8 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        _stoppedChats.Remove(key);
+
         var text = Prompt;
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", text);
@@ -117,13 +119,25 @@ internal sealed partial class WorkspaceViewModel
         }
         catch (Exception exception) when (IsChatFailure(exception))
         {
-            if (CurrentConversationKey == key)
+            if (cts.IsCancellationRequested)
             {
-                ChatDiagnostic = exception.Message;
-                RunStatus = cts.IsCancellationRequested ? Localization.Common.Canceled : Localization.Common.Failed;
+                _stoppedChats[key] = new(text, ChatIntent.Discuss, null, DateTimeOffset.UtcNow);
+                if (CurrentConversationKey == key)
+                {
+                    ChatDiagnostic = "";
+                    RunStatus = Localization.Common.Canceled;
+                }
             }
+            else
+            {
+                if (CurrentConversationKey == key)
+                {
+                    ChatDiagnostic = exception.Message;
+                    RunStatus = Localization.Common.Failed;
+                }
 
-            RestoreUnsentPromptOnFailure(key, text);
+                RestoreUnsentPromptOnFailure(key, text);
+            }
         }
         finally
         {

@@ -1154,22 +1154,61 @@
         <Style Selector="Button.questionPagerNav:pointerover">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
-        <Style Selector="Border.chatHarnessNote">
+        <Style Selector="Border.chatMessageRow">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="TextBlock.chatHoverMeta">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.chatMessageRow:pointerover TextBlock.chatHoverMeta">
+            <Setter Property="Opacity" Value="0.85" />
+        </Style>
+        <Style Selector="Button.chatActionLine">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="5,2" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="Button.chatActionLine.expandable">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.chatActionLine.expandable:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="TextBlock.chatActionSummary">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.chatActionSummary.failure">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
+        <Style Selector="Button.chatActionInlineLink">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.chatActionInlineLink:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Border.chatActionDetailDrawer">
             <Setter Property="Background" Value="{DynamicResource SurfaceCanvasBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="9,6" />
         </Style>
-        <Style Selector="Border.chatActionStrip">
-            <Setter Property="Background" Value="{DynamicResource SurfaceCanvasBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="ClipToBounds" Value="True" />
-        </Style>
-        <Style Selector="Border.chatActionStrip.failure">
-            <Setter Property="BorderBrush" Value="{DynamicResource StatusDangerBrush}" />
+        <Style Selector="icons|MaterialIcon.chatActionIcon">
+            <Setter Property="Opacity" Value="0.82" />
         </Style>
         <Style Selector="icons|MaterialIcon.chatActionIcon.success">
             <Setter Property="Foreground" Value="{DynamicResource StatusSuccessBrush}" />
@@ -1179,21 +1218,31 @@
         </Style>
         <Style Selector="icons|MaterialIcon.chatActionIcon.failure">
             <Setter Property="Foreground" Value="{DynamicResource StatusDangerBrush}" />
+            <Setter Property="Opacity" Value="1" />
         </Style>
         <Style Selector="icons|MaterialIcon.chatActionIcon.info">
             <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
-        <Style Selector="Button.chatActionTargetPill">
-            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+        <Style Selector="Border.chatStoppedBar">
+            <Setter Property="Background" Value="{DynamicResource SurfaceCanvasBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+        <Style Selector="Button.chatContinueButton">
+            <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="5" />
-            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="9,4" />
             <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
         </Style>
-        <Style Selector="Button.chatActionTargetPill:pointerover">
-            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+        <Style Selector="Button.chatContinueButton:pointerover">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
         </Style>
         <Style Selector="Button.chatJumpPill">
             <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />

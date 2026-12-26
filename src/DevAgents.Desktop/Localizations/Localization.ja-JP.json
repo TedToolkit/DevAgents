@@ -147,7 +147,12 @@
     "QuestionProgress": "{{answered}}/{{total}} answered",
     "PreviousQuestion": "Previous question",
     "NextQuestion": "Next question",
-    "ToggleActionDetails": "Toggle details"
+    "ToggleActionDetails": "Toggle details",
+    "StopResponse": "応答を停止",
+    "ResponseStopped": "応答を停止しました",
+    "ContinueResponse": "続ける",
+    "ContinuePrompt": "先ほど停止したところから続けてください。",
+    "DismissStopped": "閉じる"
   },
   "StatusBar": {
     "BacklogTasks": "バックログタスク",

@@ -74,7 +74,7 @@ internal sealed partial class ChatService
             catch (OperationCanceledException)
             {
                 await AppendAggregateAsync(claim, Message("Harness", "The Chat operation was interrupted. Retry the request.",
-                        actionEvent: new(ChatEventKind.Failure, "Chat operation interrupted")),
+                        actionEvent: new(ChatEventKind.Warning, "Response stopped")),
                     CancellationToken.None).ConfigureAwait(false);
                 throw;
             }

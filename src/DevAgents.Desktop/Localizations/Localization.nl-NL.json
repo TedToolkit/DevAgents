@@ -147,7 +147,12 @@
     "QuestionProgress": "{{answered}}/{{total}} answered",
     "PreviousQuestion": "Previous question",
     "NextQuestion": "Next question",
-    "ToggleActionDetails": "Toggle details"
+    "ToggleActionDetails": "Toggle details",
+    "StopResponse": "Antwoord stoppen",
+    "ResponseStopped": "Antwoord gestopt",
+    "ContinueResponse": "Doorgaan",
+    "ContinuePrompt": "Ga verder waar we zijn gebleven.",
+    "DismissStopped": "Sluiten"
   },
   "StatusBar": {
     "BacklogTasks": "Backlogtaken",

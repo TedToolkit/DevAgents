@@ -389,86 +389,105 @@
                                 <ItemsControl ItemsSource="{Binding VisibleChatMessages}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:ChatMessageItem">
-                                            <Panel Margin="0,0,0,10">
-                                                <Grid IsVisible="{Binding IsOwner}"
-                                                      ColumnDefinitions="*,Auto"
-                                                      ColumnSpacing="7"
-                                                      HorizontalAlignment="Right"
-                                                      Margin="28,0,0,0">
-                                                    <Border Grid.Column="0"
-                                                            Classes="chatOwnerBubble"
-                                                            ToolTip.Tip="{Binding MetadataTooltip}">
-                                                        <Panel>
-                                                            <SelectableTextBlock Text="{Binding Text}"
-                                                                                 TextWrapping="Wrap"
-                                                                                 Foreground="{DynamicResource ActionForegroundBrush}"
-                                                                                 IsVisible="{Binding !HasStructuredAnswers}" />
-                                                            <ItemsControl ItemsSource="{Binding Answers}"
-                                                                          IsVisible="{Binding HasStructuredAnswers}">
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate x:DataType="models:ChatQuestionAnswerItem">
-                                                                        <StackPanel Spacing="2">
-                                                                            <Border Height="1"
-                                                                                    Background="{DynamicResource PrimarySplitDividerBrush}"
-                                                                                    Margin="0,5,0,6"
-                                                                                    IsVisible="{Binding ShowDivider}" />
-                                                                            <TextBlock Text="{Binding Question}"
-                                                                                       FontSize="11"
-                                                                                       Foreground="{DynamicResource ActionForegroundBrush}"
-                                                                                       Opacity="0.78"
-                                                                                       TextWrapping="Wrap" />
-                                                                            <SelectableTextBlock Text="{Binding Answer}"
-                                                                                                 FontSize="12.5"
-                                                                                                 FontWeight="SemiBold"
-                                                                                                 Foreground="{DynamicResource ActionForegroundBrush}"
-                                                                                                 TextWrapping="Wrap" />
-                                                                        </StackPanel>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                        </Panel>
-                                                    </Border>
-                                                    <Border Grid.Column="1"
-                                                            Classes="chatAvatar owner"
-                                                            VerticalAlignment="Top"
-                                                            ToolTip.Tip="{Binding MetadataTooltip}">
-                                                        <icons:MaterialIcon Kind="AccountCircleOutline"
-                                                                            Width="15" Height="15"
-                                                                            Foreground="{DynamicResource AccentTextBrush}" />
-                                                    </Border>
-                                                </Grid>
-                                                <Grid IsVisible="{Binding IsAgent}"
-                                                      ColumnDefinitions="Auto,*"
-                                                      ColumnSpacing="7"
-                                                      Margin="0,0,12,0">
-                                                    <Border Grid.Column="0"
-                                                            Classes="chatAvatar agent"
-                                                            VerticalAlignment="Top"
-                                                            ToolTip.Tip="{Binding MetadataTooltip}">
-                                                        <icons:MaterialIcon Kind="RobotOutline"
-                                                                            Width="14" Height="14"
-                                                                            Foreground="{DynamicResource AccentTextBrush}" />
-                                                    </Border>
-                                                    <Border Grid.Column="1"
-                                                            Classes="chatAgentCard"
-                                                            Padding="0"
-                                                            ClipToBounds="True"
-                                                            ToolTip.Tip="{Binding MetadataTooltip}">
-                                                        <StackPanel>
-                                                            <Border Padding="11,8">
-                                                                <views:MarkdownDocumentView Markdown="{Binding Text}" />
+                                            <Border Classes="chatMessageRow" Margin="0,0,0,2">
+                                                <Panel>
+                                                    <Grid IsVisible="{Binding IsOwner}"
+                                                          ColumnDefinitions="*,Auto"
+                                                          ColumnSpacing="7"
+                                                          HorizontalAlignment="Right"
+                                                          Margin="28,0,0,0">
+                                                        <StackPanel Grid.Column="0" Spacing="2">
+                                                            <Border Classes="chatOwnerBubble">
+                                                                <Panel>
+                                                                    <SelectableTextBlock Text="{Binding Text}"
+                                                                                         TextWrapping="Wrap"
+                                                                                         Foreground="{DynamicResource ActionForegroundBrush}"
+                                                                                         IsVisible="{Binding !HasStructuredAnswers}" />
+                                                                    <ItemsControl ItemsSource="{Binding Answers}"
+                                                                                  IsVisible="{Binding HasStructuredAnswers}">
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate x:DataType="models:ChatQuestionAnswerItem">
+                                                                                <StackPanel Spacing="2">
+                                                                                    <Border Height="1"
+                                                                                            Background="{DynamicResource PrimarySplitDividerBrush}"
+                                                                                            Margin="0,5,0,6"
+                                                                                            IsVisible="{Binding ShowDivider}" />
+                                                                                    <TextBlock Text="{Binding Question}"
+                                                                                               FontSize="11"
+                                                                                               Foreground="{DynamicResource ActionForegroundBrush}"
+                                                                                               Opacity="0.78"
+                                                                                               TextWrapping="Wrap" />
+                                                                                    <SelectableTextBlock Text="{Binding Answer}"
+                                                                                                         FontSize="12.5"
+                                                                                                         FontWeight="SemiBold"
+                                                                                                         Foreground="{DynamicResource ActionForegroundBrush}"
+                                                                                                         TextWrapping="Wrap" />
+                                                                                </StackPanel>
+                                                                            </DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
+                                                                </Panel>
                                                             </Border>
-                                                            <views:ChatQuestionCard DataContext="{Binding QuestionChin}"
-                                                                                    IsVisible="{Binding $parent[StackPanel].((models:ChatMessageItem)DataContext).HasQuestionChin}" />
+                                                            <TextBlock Classes="chatHoverMeta"
+                                                                       Text="{Binding HoverMetaLabel}"
+                                                                       HorizontalAlignment="Right"
+                                                                       Margin="0,0,4,0" />
                                                         </StackPanel>
-                                                    </Border>
-                                                </Grid>
-                                                <Border IsVisible="{Binding IsHarness}" Classes="chatHarnessNote" ToolTip.Tip="{Binding MetadataTooltip}">
-                                                    <TextBlock Text="{Binding Text}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
-                                                </Border>
-                                                <views:ChatActionEventRow DataContext="{Binding ActionEventCard}"
-                                                                          IsVisible="{Binding $parent[Panel].((models:ChatMessageItem)DataContext).IsActionEvent}" />
-                                            </Panel>
+                                                        <Border Grid.Column="1"
+                                                                Classes="chatAvatar owner"
+                                                                VerticalAlignment="Top">
+                                                            <icons:MaterialIcon Kind="AccountCircleOutline"
+                                                                                Width="15" Height="15"
+                                                                                Foreground="{DynamicResource AccentTextBrush}" />
+                                                        </Border>
+                                                    </Grid>
+                                                    <Grid IsVisible="{Binding IsAgent}"
+                                                          ColumnDefinitions="Auto,*"
+                                                          ColumnSpacing="7"
+                                                          Margin="0,0,12,0">
+                                                        <Border Grid.Column="0"
+                                                                Classes="chatAvatar agent"
+                                                                VerticalAlignment="Top">
+                                                            <icons:MaterialIcon Kind="RobotOutline"
+                                                                                Width="14" Height="14"
+                                                                                Foreground="{DynamicResource AccentTextBrush}" />
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Spacing="2">
+                                                            <Border Classes="chatAgentCard"
+                                                                    Padding="0"
+                                                                    ClipToBounds="True">
+                                                                <StackPanel>
+                                                                    <Border Padding="11,8">
+                                                                        <views:MarkdownDocumentView Markdown="{Binding Text}" />
+                                                                    </Border>
+                                                                    <views:ChatQuestionCard DataContext="{Binding QuestionChin}"
+                                                                                            IsVisible="{Binding $parent[StackPanel].((models:ChatMessageItem)DataContext).HasQuestionChin}" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                            <TextBlock Classes="chatHoverMeta"
+                                                                       Text="{Binding HoverMetaLabel}"
+                                                                       HorizontalAlignment="Left"
+                                                                       Margin="4,0,0,0" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <StackPanel IsVisible="{Binding IsHarness}" Spacing="1">
+                                                        <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8" Margin="0,2,0,0">
+                                                            <Border Grid.Column="0" Height="1" Background="{DynamicResource BorderDividerBrush}"
+                                                                    VerticalAlignment="Center" Opacity="0.7" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Text}" Classes="muted" FontSize="11"
+                                                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                            <Border Grid.Column="2" Height="1" Background="{DynamicResource BorderDividerBrush}"
+                                                                    VerticalAlignment="Center" Opacity="0.7" />
+                                                        </Grid>
+                                                        <TextBlock Classes="chatHoverMeta"
+                                                                   Text="{Binding TimestampLabel}"
+                                                                   HorizontalAlignment="Center"
+                                                                   Margin="0,1,0,0" />
+                                                    </StackPanel>
+                                                    <views:ChatActionEventRow DataContext="{Binding ActionEventCard}"
+                                                                              IsVisible="{Binding $parent[Panel].((models:ChatMessageItem)DataContext).IsActionEvent}" />
+                                                </Panel>
+                                            </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -491,6 +510,44 @@
                                         </StackPanel>
                                     </Border>
                                 </Grid>
+                                <Border x:Name="StoppedChatBanner"
+                                        Classes="chatStoppedBar"
+                                        IsVisible="{Binding HasStoppedChatTurn}"
+                                        Margin="0,2,0,8">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                                        <icons:MaterialIcon Grid.Column="0"
+                                                            Kind="PauseCircleOutline"
+                                                            Width="14" Height="14"
+                                                            Foreground="{DynamicResource TextMutedBrush}"
+                                                            VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{DynamicResource Loc.Chat.ResponseStopped}"
+                                                   Classes="muted"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center" />
+                                        <Button Grid.Column="2"
+                                                x:Name="ContinueChatButton"
+                                                Classes="chatContinueButton"
+                                                Command="{Binding ContinueChatCommand}"
+                                                VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                <icons:MaterialIcon Kind="PlayOutline" Width="13" Height="13" VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource Loc.Chat.ContinueResponse}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="3"
+                                                x:Name="DismissStoppedChatButton"
+                                                Classes="breadcrumb"
+                                                Padding="3"
+                                                MinHeight="0"
+                                                Command="{Binding DismissStoppedChatCommand}"
+                                                ToolTip.Tip="{DynamicResource Loc.Chat.DismissStopped}"
+                                                AutomationProperties.Name="{DynamicResource Loc.Chat.DismissStopped}"
+                                                VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="Close" Width="13" Height="13" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
@@ -516,8 +573,6 @@
                             </Grid>
                         </StackPanel>
                         <TextBlock Text="{Binding ChatDiagnostic}" IsVisible="{Binding HasChatDiagnostic}" TextWrapping="Wrap" />
-                        <TextBlock Text="{DynamicResource Loc.Chat.InteractiveRequest}" IsVisible="{Binding IsSendingChat}"
-                                   Classes="muted" TextWrapping="Wrap" />
                         <Border Classes="composer">
                         <StackPanel Spacing="5">
                         <TextBox x:Name="ChatPromptBox" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
@@ -546,18 +601,23 @@
                                     Content="{DynamicResource Loc.Tasks.Retry}"
                                     IsVisible="{Binding ShowRetryPreparationAction}" />
                         </WrapPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Bottom">
-                            <Button Classes="breadcrumb danger" Command="{Binding CancelInteractiveChatCommand}" IsVisible="{Binding IsSendingChat}"
-                                    ToolTip.Tip="{DynamicResource Loc.Chat.CancelAnalysis}">
-                                <icons:MaterialIcon Kind="Stop" Width="15" Height="15" />
-                            </Button>
-                            <Button x:Name="SendChatButton" Classes="primary" Command="{Binding SendChatCommand}" IsEnabled="{Binding CanSendChat}" Padding="10,7" CornerRadius="16"
+                        <Panel Grid.Column="1" VerticalAlignment="Bottom">
+                            <Button x:Name="SendChatButton" Classes="primary" Command="{Binding SendChatCommand}"
+                                    IsVisible="{Binding !IsSendingChat}"
+                                    IsEnabled="{Binding CanSendChat}" Padding="10,7" CornerRadius="16"
                                     ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}"
                                     services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
                                     AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
                                 <icons:MaterialIcon Kind="Send" Width="17" Height="17" />
                             </Button>
-                        </StackPanel>
+                            <Button x:Name="StopChatButton" Classes="dangerAction" Command="{Binding CancelInteractiveChatCommand}"
+                                    IsVisible="{Binding IsSendingChat}"
+                                    Padding="10,7" CornerRadius="16"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.StopResponse}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.StopResponse}">
+                                <icons:MaterialIcon Kind="Stop" Width="17" Height="17" />
+                            </Button>
+                        </Panel>
                         </Grid>
                         </StackPanel>
                         </Border>

@@ -42,7 +42,29 @@ internal sealed record ChatMessageItem(
     {
         get
         {
-            return Message.At.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+            var local = Message.At.ToLocalTime();
+            var format = local.Date == DateTimeOffset.Now.Date ? "t" : "g";
+            return local.ToString(format, CultureInfo.CurrentCulture);
+        }
+    }
+
+    public string HoverMetaLabel
+    {
+        get
+        {
+            if (IsOwner)
+            {
+                return TimestampLabel;
+            }
+
+            if (IsAgent)
+            {
+                return HasRunId
+                    ? $"{DisplayAuthor} · {TimestampLabel} · {Message.RunId}"
+                    : $"{DisplayAuthor} · {TimestampLabel}";
+            }
+
+            return TimestampLabel;
         }
     }
 

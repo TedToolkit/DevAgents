@@ -18,7 +18,8 @@ Redesign the right-side Chat pane so that it is simple, conversational (turn-by-
    - Track waiting and unread conversations in `WorkspaceViewModel.Sessions`, supporting direct click-to-navigate, in-flight cancellation, and `MarkAllChatsReadCommand`.
 
 3. **Simple Turn-by-Turn UI & Antigravity-Style Question Card (`DevAgents.Desktop`)**
-   - Differentiate Owner (primary accent bubble + right avatar + structured Q&A reply rendering), Agent (left AI avatar + clean card + attached question chin), and System/Action Event strips (flat recessed row, no avatar) while moving timestamps into hover tooltips.
+   - Differentiate Owner (primary accent bubble + right avatar + structured Q&A reply rendering), Agent (left AI avatar + clean card + attached question chin), and System/Action Event lines (low-contrast Option B centered divider with expandable details drawer) while revealing concise timestamps inline on row hover without tooltips.
+   - Support morphing `Send` ↔ `Stop` composer controls and an inline per-conversation `Response stopped` + `Continue` banner when a reply is interrupted.
    - Render `Recommended` as an eyebrow above the option label to prevent clipping on narrow panes, auto-advance single-select questions, and switch the primary footer CTA between `Next` and `Submit`.
    - Implement sticky-bottom auto-scroll with a floating "Latest" jump pill when scrolled up and fix `RetryPreparationButton` visibility via `ShowRetryPreparationAction`.
 

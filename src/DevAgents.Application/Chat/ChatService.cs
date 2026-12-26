@@ -225,7 +225,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             catch (OperationCanceledException)
             {
                 await AppendAsync(claim, context, Message("Harness", "The Chat operation was interrupted. Retry the request.",
-                        actionEvent: new(ChatEventKind.Failure, "Chat operation interrupted")),
+                        actionEvent: new(ChatEventKind.Warning, "Response stopped")),
                     CancellationToken.None).ConfigureAwait(false);
                 throw;
             }
