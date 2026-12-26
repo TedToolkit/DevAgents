@@ -929,7 +929,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         else if (action == TaskControlAction.Cancel)
         {
             await workflowCoordinator.CancelAsync(
-                location.ProjectStateId, location.Checkout, id, cancellationToken).ConfigureAwait(false);
+                location.ProjectStateId,
+                location.Checkout,
+                id,
+                updated.WorktreeBranch ?? updated.Current.WorktreeBranch,
+                cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -12,7 +12,9 @@ namespace DevAgents.Application.Contracts.Dtos;
 public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revisions, long? QueueOrder,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? LegacyId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskControlEvent>? ControlHistory = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskWorkflowRevision>? WorkflowRevisions = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskWorkflowRevision>? WorkflowRevisions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WorktreeBranch = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskDeliveryRecord? Delivery = null)
 {
     [JsonIgnore]
     public TaskControlAction? LastControlAction

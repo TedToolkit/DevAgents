@@ -126,6 +126,16 @@ public sealed partial class WorkspaceService
         return OutputLanguageResolver.Resolve(effective.OutputLanguage, uiCulture);
     }
 
+    internal TaskDeliveryMode ResolveEffectiveDefaultDeliveryMode(RepositoryIdentity project)
+    {
+        var state = State;
+        var registration = state.Projects.FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
+        var effective = registration is not null
+            ? ResolveScopeSettings(ProjectScope(state.Root, registration), registration).Effective
+            : ResolveScopeSettings(new(state.Root)).Effective;
+        return effective.DefaultDeliveryMode ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+    }
+
     internal AgentRoleAssignment? ResolveEffectiveAgentAssignment(RepositoryIdentity project, AgentRole role)
     {
         var state = State;

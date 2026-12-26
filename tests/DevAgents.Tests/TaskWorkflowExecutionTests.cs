@@ -145,6 +145,11 @@ internal sealed class TaskWorkflowExecutionTests
                 return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
             }
 
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
             planCalls++;
             var plan = new TaskWorkflowPlanPayload(
                 "Documentation",
@@ -176,9 +181,18 @@ internal sealed class TaskWorkflowExecutionTests
         await Assert.That(latestRev.Profile).IsEqualTo(TaskWorkflowProfile.Documentation);
         await Assert.That(latestRev.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Verification).Attempts[^1].State)
             .IsEqualTo(TaskWorkflowAttemptState.Passed);
+        await Assert.That(latestRev.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Delivery).Attempts[^1].State)
+            .IsEqualTo(TaskWorkflowAttemptState.Passed);
+        await Assert.That(finalTask.IsDone).IsTrue();
+        await Assert.That(finalTask.WorktreeBranch).IsEqualTo($"docs/task-{created.Id}-documentation");
         await Assert.That(File.Exists(Path.Combine(fixture.Checkout, "docs", "guide.md"))).IsFalse();
         var worktreeGuidePath = Path.Combine(
-            fixture.Checkout, ".devagents", "worktrees", $"task-{created.Id}", "docs", "guide.md");
+            fixture.Checkout,
+            ".devagents",
+            "worktrees",
+            TaskBranchNamer.ToWorktreeFolderName($"docs/task-{created.Id}-documentation"),
+            "docs",
+            "guide.md");
         await Assert.That(File.Exists(worktreeGuidePath)).IsTrue();
     }
 
@@ -201,6 +215,11 @@ internal sealed class TaskWorkflowExecutionTests
             if (req.Prompt.Contains("Task Completeness Validation", StringComparison.OrdinalIgnoreCase))
             {
                 return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
             }
 
             planCalls++;
@@ -250,7 +269,12 @@ internal sealed class TaskWorkflowExecutionTests
         var wipPatchPath = Path.Combine(fixture.Checkout, ".devagents", "tasks", "runs", $"task-{created.Id}-wip.patch");
         await Assert.That(File.Exists(wipPatchPath)).IsTrue();
         var worktreeGuidePath = Path.Combine(
-            fixture.Checkout, ".devagents", "worktrees", $"task-{created.Id}", "docs", "guide.md");
+            fixture.Checkout,
+            ".devagents",
+            "worktrees",
+            TaskBranchNamer.ToWorktreeFolderName($"docs/task-{created.Id}-documentation"),
+            "docs",
+            "guide.md");
         await Assert.That(File.Exists(worktreeGuidePath)).IsFalse();
 
         // Resume and verify Planning is NOT re-run, and slice finishes cleanly.
@@ -283,6 +307,11 @@ internal sealed class TaskWorkflowExecutionTests
             if (req.Prompt.Contains("Task Completeness Validation", StringComparison.OrdinalIgnoreCase))
             {
                 return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
             }
 
             planCalls++;
@@ -362,6 +391,11 @@ internal sealed class TaskWorkflowExecutionTests
                 return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
             }
 
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
             var plan = new TaskWorkflowPlanPayload(
                 "Documentation",
                 "Doc plan",
@@ -425,6 +459,11 @@ internal sealed class TaskWorkflowExecutionTests
                 return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
             }
 
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
             var plan = new TaskWorkflowPlanPayload(
                 "Documentation",
                 "Doc plan",
@@ -453,7 +492,11 @@ internal sealed class TaskWorkflowExecutionTests
 
         await tasks.ControlAsync(project, created.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
 
-        var worktreePath = Path.Combine(fixture.Checkout, ".devagents", "worktrees", $"task-{created.Id}");
+        var worktreePath = Path.Combine(
+            fixture.Checkout,
+            ".devagents",
+            "worktrees",
+            TaskBranchNamer.ToWorktreeFolderName($"docs/task-{created.Id}-documentation"));
         await Assert.That(Directory.Exists(worktreePath)).IsFalse();
 
         var finalData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
@@ -535,6 +578,376 @@ internal sealed class TaskWorkflowExecutionTests
         }
 
         await Assert.That(threw).IsTrue();
+    }
+
+    [Test]
+    public async Task TaskBranchNamerAndTimingSummaryProduceExpectedValuesAsync()
+    {
+        var generated = TaskBranchNamer.Generate(5, TaskWorkflowProfile.Documentation, "Add Quick Start Guide!");
+        await Assert.That(generated).IsEqualTo("docs/task-5-add-quick-start-guide");
+        await Assert.That(TaskBranchNamer.ToWorktreeFolderName(generated)).IsEqualTo("docs-task-5-add-quick-start-guide");
+        await Assert.That(TaskBranchNamer.SanitizeBranchName("  feat\\my branch..bad ")).IsNull();
+        await Assert.That(TaskBranchNamer.SanitizeBranchName("feat/custom_branch-1")).IsEqualTo("feat/custom_branch-1");
+
+        var t0 = DateTimeOffset.UtcNow;
+        var attempt1 = new TaskWorkflowAttempt(
+            1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Agent, t0, t0.AddSeconds(12), "abc", "Planned", []);
+        var attempt2 = new TaskWorkflowAttempt(
+            1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Harness, t0.AddSeconds(12), t0.AddSeconds(20), "abc", "Verified", []);
+        var stage1 = new TaskWorkflowStage(1, "Planning", TaskWorkflowStageKind.Planning, [attempt1,]);
+        var stage2 = new TaskWorkflowStage(2, "Verification", TaskWorkflowStageKind.Verification, [attempt2,]);
+        var def = CreateDefinition("Documentation", ["docs/guide.md",]);
+        var task = new PreparedTask(
+            5,
+            [def,],
+            1,
+            WorkflowRevisions: [new TaskWorkflowRevision(1, 1, [stage1, stage2,], [], TaskWorkflowProfile.Documentation),]);
+
+        var total = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, 1);
+        await Assert.That(total).IsEqualTo(20);
+
+        var markdown = TaskWorkflowTimingSummary.BuildDeliveryBody(task, task.WorkflowRevisions![0], " 1 file changed");
+        await Assert.That(markdown.Contains("Workflow Timing & Stage Summary", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(markdown.Contains("00:00:20", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(markdown.Contains("1 file changed", StringComparison.Ordinal)).IsTrue();
+    }
+
+    [Test]
+    public async Task DeliveryStageRecordsPullRequestAndTimingWithFakePublisherAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var bareOrigin = Path.Combine(fixture.Root, "origin.git");
+        await RunGitAsync(fixture.Root, ["init", "--bare", bareOrigin,]).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["remote", "add", "origin", bareOrigin,]).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["push", "-u", "origin", "main",]).ConfigureAwait(false);
+
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (req.Prompt.Contains("Task Completeness", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation",
+                "Doc slice",
+                ["docs/guide.md",],
+                [new TaskWorkflowSlicePlanPayload("Author guide", "Write docs/guide.md", ["c1",], ["docs/guide.md",]),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+        runtimeFixture.WriteRunHook = async (request, ct) =>
+        {
+            var docPath = Path.Combine(request.WorkingDirectory, "docs", "guide.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(docPath)!);
+            await File.WriteAllTextAsync(docPath, "# Guide\n\nSee [README](../README.md).\n", ct).ConfigureAwait(false);
+            return CompletedResult("Updated docs/guide.md.");
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        var publisher = new FakeTaskDeliveryPublisher();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service,
+            store,
+            agents,
+            new GitTaskWorktreeManager(),
+            new DeterministicTaskVerificationRunner(),
+            TimeProvider.System,
+            deliveryPublisher: publisher);
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var created = await tasks.CreateManualTaskAsync(
+            fixture.Root,
+            projectStateId,
+            project,
+            new TaskCreateRequest(
+                "Documentation",
+                "Write guide",
+                "Create user guide",
+                "Repository documentation update.",
+                ["docs/guide.md",],
+                ["Keep concise",],
+                [new TaskCriterion("c1", "docs/guide.md exists", "Markdown link check", TaskCriterionKind.Outcome),],
+                "main",
+                "Updated docs/guide.md",
+                TaskDeliveryMode.PullRequest,
+                WorktreeBranch: "docs/custom-guide-branch"),
+            CancellationToken.None).ConfigureAwait(false);
+        await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, created.Id, CancellationToken.None).ConfigureAwait(false);
+
+        await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+
+        await Assert.That(publisher.Requests.Count).IsGreaterThanOrEqualTo(2);
+        await Assert.That(publisher.Requests[0].ExistingPullRequestNumber).IsNull();
+        await Assert.That(publisher.Requests[^1].ExistingPullRequestNumber).IsEqualTo(77);
+        await Assert.That(publisher.Requests[^1].Body.Contains("Workflow Timing & Stage Summary", StringComparison.Ordinal)).IsTrue();
+
+        var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var finalTask = loaded.Tasks.Single(t => t.Id == created.Id);
+        await Assert.That(finalTask.Delivery?.BranchName).IsEqualTo("docs/custom-guide-branch");
+        await Assert.That(finalTask.Delivery?.PullRequestNumber).IsEqualTo(77);
+        await Assert.That(finalTask.IsDone).IsTrue();
+    }
+
+    [Test]
+    public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (req.Prompt.Contains("Task Completeness", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
+            var plan = new TaskWorkflowPlanPayload(
+                "CodeTdd",
+                "TDD slice",
+                ["src/Calc.cs", "tests/CalcTests.cs",],
+                [new TaskWorkflowSlicePlanPayload("Add feature", "Implement Calc", ["c1",], ["src/Calc.cs", "tests/CalcTests.cs",]),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+
+        var writeStep = 0;
+        runtimeFixture.WriteRunHook = async (request, ct) =>
+        {
+            writeStep++;
+            if (writeStep <= 2)
+            {
+                var testPath = Path.Combine(request.WorkingDirectory, "tests", "CalcTests.cs");
+                Directory.CreateDirectory(Path.GetDirectoryName(testPath)!);
+                await File.WriteAllTextAsync(testPath, $"// red attempt {writeStep}\n", ct).ConfigureAwait(false);
+                return CompletedResult($"Red attempt {writeStep}");
+            }
+
+            var srcPath = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
+            Directory.CreateDirectory(Path.GetDirectoryName(srcPath)!);
+            await File.WriteAllTextAsync(srcPath, "// green impl\n", ct).ConfigureAwait(false);
+            return CompletedResult("Green implementation");
+        };
+
+        var verifier = new FakeTaskVerificationRunner();
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, new GitTaskWorktreeManager(), verifier, TimeProvider.System);
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var created = await tasks.CreateManualTaskAsync(
+            fixture.Root,
+            projectStateId,
+            project,
+            new TaskCreateRequest(
+                "Development",
+                "Implement Calc",
+                "Add calculator",
+                "Code change",
+                ["src/Calc.cs", "tests/CalcTests.cs",],
+                [],
+                [new TaskCriterion("c1", "Calc works", "Tests pass", TaskCriterionKind.Outcome),],
+                "main",
+                "Working Calc"),
+            CancellationToken.None).ConfigureAwait(false);
+        await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, created.Id, CancellationToken.None).ConfigureAwait(false);
+
+        await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+
+        // First Red attempt must be rejected because compilation failed (CS1002), not behavioral test failure.
+        var afterFirstRun = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var firstRed = afterFirstRun.Tasks.Single(t => t.Id == created.Id).WorkflowRevisions![^1].Slices[0].Stages
+            .Single(s => s.Kind == TaskWorkflowStageKind.Test);
+        await Assert.That(firstRed.Attempts.Count).IsEqualTo(1);
+        await Assert.That(firstRed.Attempts[0].State).IsEqualTo(TaskWorkflowAttemptState.Failed);
+
+        // Resume after fixing Red test: second attempt fails behaviorally -> Red passes, then Green + Verification + Review + Delivery pass.
+        await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+
+        var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var finalTask = loaded.Tasks.Single(t => t.Id == created.Id);
+        var slice = finalTask.WorkflowRevisions![^1].Slices[0];
+        var redStage = slice.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Test);
+        var greenStage = slice.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Implementation);
+        await Assert.That(redStage.Attempts.Count).IsEqualTo(2);
+        await Assert.That(redStage.Attempts[0].State).IsEqualTo(TaskWorkflowAttemptState.Failed);
+        await Assert.That(redStage.Attempts[1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
+        await Assert.That(greenStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
+        await Assert.That(finalTask.IsDone).IsTrue();
+    }
+
+    [Test]
+    public async Task InvestigationWorkflowRunsReadOnlyAndSkipsReviewAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var runtimeFixture = new RuntimeFixture();
+        var sawInvestigator = false;
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (req.Prompt.Contains("Task Completeness", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
+            }
+
+            if (req.Prompt.Contains("Investigation", StringComparison.OrdinalIgnoreCase)
+                && !req.Prompt.Contains("Planning", StringComparison.OrdinalIgnoreCase)
+                && !req.Prompt.Contains("slice", StringComparison.OrdinalIgnoreCase))
+            {
+                sawInvestigator = true;
+                return Task.FromResult(CompletedResult("Verified `README.md` at line 1."));
+            }
+
+            var plan = new TaskWorkflowPlanPayload(
+                "Investigation",
+                "Read-only check",
+                [],
+                [new TaskWorkflowSlicePlanPayload("Inspect README", "Inspect README.md", ["c1",], []),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), TimeProvider.System);
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var created = await tasks.CreateManualTaskAsync(
+            fixture.Root,
+            projectStateId,
+            project,
+            new TaskCreateRequest(
+                "Investigation",
+                "Inspect repo",
+                "Audit README",
+                "Read-only audit",
+                ["README.md",],
+                [],
+                [new TaskCriterion("c1", "README audited", "Cited findings", TaskCriterionKind.Outcome),],
+                "main",
+                "Audit report"),
+            CancellationToken.None).ConfigureAwait(false);
+        await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, created.Id, CancellationToken.None).ConfigureAwait(false);
+
+        await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+
+        var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var finalTask = loaded.Tasks.Single(t => t.Id == created.Id);
+        var rev = finalTask.WorkflowRevisions![^1];
+        await Assert.That(sawInvestigator).IsTrue();
+        await Assert.That(rev.Stages.Any(s => s.Kind == TaskWorkflowStageKind.Review)).IsFalse();
+        await Assert.That(rev.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Delivery).Attempts[^1].State)
+            .IsEqualTo(TaskWorkflowAttemptState.Passed);
+        await Assert.That(finalTask.IsDone).IsTrue();
+    }
+
+    [Test]
+    public async Task ReviewReplanVerdictOpensNextWorkflowRevisionWithPriorFindingsAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var runtimeFixture = new RuntimeFixture();
+        var reviewCalls = 0;
+        var planCalls = 0;
+        var sawPriorFindingsInPlan = false;
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (req.Prompt.Contains("Task Completeness", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                reviewCalls++;
+                if (reviewCalls == 1)
+                {
+                    return Task.FromResult(CompletedResult(
+                        "{\"verdict\":\"Replan\",\"summary\":\"Split slices\",\"findings\":[{\"severity\":\"Blocking\",\"filePath\":\"docs/guide.md\",\"summary\":\"Separate guide\"}]}"));
+                }
+
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
+            planCalls++;
+            if (planCalls == 2 && req.Prompt.Contains("Separate guide", StringComparison.Ordinal))
+            {
+                sawPriorFindingsInPlan = true;
+            }
+
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation",
+                $"Doc plan {planCalls}",
+                ["docs/guide.md",],
+                [new TaskWorkflowSlicePlanPayload("Author guide", "Write docs/guide.md", ["c1",], ["docs/guide.md",]),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+        runtimeFixture.WriteRunHook = async (request, ct) =>
+        {
+            var docPath = Path.Combine(request.WorkingDirectory, "docs", "guide.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(docPath)!);
+            await File.WriteAllTextAsync(docPath, "# Guide\n\nSee [README](../README.md).\n", ct).ConfigureAwait(false);
+            return CompletedResult("Updated docs/guide.md.");
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), TimeProvider.System);
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var created = await CreateAndValidateManualDocTaskAsync(tasks, fixture.Root, projectStateId, project).ConfigureAwait(false);
+        await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+
+        var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var finalTask = loaded.Tasks.Single(t => t.Id == created.Id);
+        await Assert.That(planCalls).IsEqualTo(2);
+        await Assert.That(reviewCalls).IsEqualTo(2);
+        await Assert.That(sawPriorFindingsInPlan).IsTrue();
+        await Assert.That(finalTask.WorkflowRevisions!.Count).IsEqualTo(2);
+        await Assert.That(finalTask.IsDone).IsTrue();
     }
 
     private static async Task<PreparedTask> CreateAndValidateManualDocTaskAsync(
@@ -631,5 +1044,42 @@ internal sealed class TaskWorkflowExecutionTests
 
         var err = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
         throw new InvalidOperationException($"git {string.Join(' ', args)} failed: {err}");
+    }
+
+    private sealed class FakeTaskDeliveryPublisher : ITaskDeliveryPublisher
+    {
+        public List<TaskDraftPullRequestRequest> Requests { get; } = [];
+
+        public Task<TaskDraftPullRequestResult> EnsureDraftPullRequestAsync(
+            TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            return Task.FromResult(new TaskDraftPullRequestResult(
+                77,
+                new Uri("https://github.com/TedToolkit/DevAgents/pull/77"),
+                true,
+                "open"));
+        }
+    }
+
+    private sealed class FakeTaskVerificationRunner : ITaskVerificationRunner
+    {
+        private int _redCalls;
+
+        public Task<TaskVerificationOutcome> VerifyAsync(
+            TaskVerificationRequest request, CancellationToken cancellationToken)
+        {
+            if (request.ExpectBehavioralFailure)
+            {
+                _redCalls++;
+                return _redCalls == 1
+                    ? Task.FromResult(new TaskVerificationOutcome(
+                        false, "Compilation failed (not behavioral).", "verify-red-1", "error CS1002: ; expected"))
+                    : Task.FromResult(new TaskVerificationOutcome(
+                        true, "Behavioral test failed as expected.", "verify-red-2"));
+            }
+
+            return Task.FromResult(new TaskVerificationOutcome(true, "All checks passed.", "verify-pass"));
+        }
     }
 }

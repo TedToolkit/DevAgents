@@ -1,0 +1,144 @@
+// -----------------------------------------------------------------------
+// <copyright file="CodeSlicePromptBuilder.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Globalization;
+using System.Text;
+
+using DevAgents.Application.Contracts.Dtos;
+
+namespace DevAgents.Agents.Planning;
+
+public static class CodeSlicePromptBuilder
+{
+    public static string BuildRed(
+        TaskDefinition definition,
+        TaskImplementationSlice slice,
+        IReadOnlyList<string> targetFiles,
+        string contextMap,
+        ResolvedOutputLanguage outputLanguage,
+        IReadOnlyList<string>? passedSliceSummaries = null,
+        string? failureDigest = null)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(slice);
+        ArgumentNullException.ThrowIfNull(targetFiles);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contextMap);
+        ArgumentNullException.ThrowIfNull(outputLanguage);
+        if (slice.CriterionIds.Count == 0)
+        {
+            throw new ArgumentException("Code Red stage requires at least one bound criterion ID.", nameof(slice));
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine("You are the Developer (Test Engineer) agent executing a TDD RED stage in an isolated worktree.")
+            .AppendLine("Write failing unit/integration tests that express the slice's behavioral requirements.")
+            .AppendLine("Frame rule: ONLY modify test files (`tests/`). Do NOT modify production source code.")
+            .AppendLine("The tests MUST compile cleanly and fail on behavioral assertions (not build/fixture errors).")
+            .AppendLine()
+            .AppendLine(CultureInfo.InvariantCulture,
+                $"Write summary in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")
+            .AppendLine()
+            .AppendLine(contextMap.Trim())
+            .AppendLine()
+            .AppendLine("## Task & Slice")
+            .AppendLine(CultureInfo.InvariantCulture, $"- Task: {definition.Title}")
+            .AppendLine(CultureInfo.InvariantCulture, $"- Slice #{slice.Id}: {slice.Title} — {slice.Objective}");
+
+        AppendTargetFilesAndCriteria(sb, definition, slice, targetFiles);
+        AppendOptionalHandoffAndFailure(sb, passedSliceSummaries, failureDigest);
+        return sb.ToString().TrimEnd();
+    }
+
+    public static string BuildGreen(
+        TaskDefinition definition,
+        TaskImplementationSlice slice,
+        IReadOnlyList<string> targetFiles,
+        string contextMap,
+        ResolvedOutputLanguage outputLanguage,
+        string? redSummary = null,
+        string? failureDigest = null)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(slice);
+        ArgumentNullException.ThrowIfNull(targetFiles);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contextMap);
+        ArgumentNullException.ThrowIfNull(outputLanguage);
+
+        var sb = new StringBuilder();
+        sb.AppendLine("You are the Developer agent executing a TDD GREEN stage in an isolated worktree.")
+            .AppendLine("Implement clean, minimal production code so the failing Red tests and regression checks pass.")
+            .AppendLine("Frame rule: Do NOT weaken or delete existing test assertions to make tests pass.")
+            .AppendLine()
+            .AppendLine(CultureInfo.InvariantCulture,
+                $"Write summary in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")
+            .AppendLine()
+            .AppendLine(contextMap.Trim())
+            .AppendLine()
+            .AppendLine("## Task & Slice")
+            .AppendLine(CultureInfo.InvariantCulture, $"- Task: {definition.Title}")
+            .AppendLine(CultureInfo.InvariantCulture, $"- Slice #{slice.Id}: {slice.Title} — {slice.Objective}");
+
+        AppendTargetFilesAndCriteria(sb, definition, slice, targetFiles);
+        if (!string.IsNullOrWhiteSpace(redSummary))
+        {
+            sb.AppendLine()
+                .AppendLine("## Red Stage Outcome")
+                .AppendLine(redSummary.Trim());
+        }
+
+        AppendOptionalHandoffAndFailure(sb, null, failureDigest);
+        return sb.ToString().TrimEnd();
+    }
+
+    private static void AppendTargetFilesAndCriteria(
+        StringBuilder sb, TaskDefinition definition, TaskImplementationSlice slice, IReadOnlyList<string> targetFiles)
+    {
+        if (targetFiles.Count > 0)
+        {
+            sb.AppendLine("- Target Files:");
+            foreach (var file in targetFiles)
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"  - `{file}`");
+            }
+        }
+
+        var criteria = definition.AcceptanceCriteria
+            .Where(item => slice.CriterionIds.Contains(item.Id, StringComparer.Ordinal))
+            .ToArray();
+        if (criteria.Length > 0)
+        {
+            sb.AppendLine("- Bound Acceptance Criteria:");
+            foreach (var item in criteria)
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"  - `{item.Id}` [{item.Kind}]: {item.Outcome}");
+            }
+        }
+    }
+
+    private static void AppendOptionalHandoffAndFailure(
+        StringBuilder sb, IReadOnlyList<string>? passedSliceSummaries, string? failureDigest)
+    {
+        if (passedSliceSummaries is { Count: > 0, })
+        {
+            sb.AppendLine()
+                .AppendLine("## Compact Handoff from Completed Slices");
+            foreach (var item in passedSliceSummaries)
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"- {item}");
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(failureDigest))
+        {
+            return;
+        }
+
+        sb.AppendLine()
+            .AppendLine("## Failure Digest (Fix Required)")
+            .AppendLine(failureDigest.Trim());
+    }
+}

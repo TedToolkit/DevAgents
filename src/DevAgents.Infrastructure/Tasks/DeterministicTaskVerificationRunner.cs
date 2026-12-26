@@ -57,6 +57,10 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
         {
             outcome = await VerifyDocumentationAsync(request, cancellationToken).ConfigureAwait(false);
         }
+        else if (request.Profile == TaskWorkflowProfile.Investigation)
+        {
+            outcome = await VerifyInvestigationAsync(request, cancellationToken).ConfigureAwait(false);
+        }
         else if (request.RunScript && !string.IsNullOrWhiteSpace(request.VerificationScriptPath))
         {
             outcome = await RunScriptAsync(request, cancellationToken).ConfigureAwait(false);
@@ -269,6 +273,23 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
         var stdout = await stdoutTask.ConfigureAwait(false);
         var stderr = await stderrTask.ConfigureAwait(false);
         var artifactRef = $"script-verify-{ShortSha(request.CandidateCommitSha)}";
+        if (request.ExpectBehavioralFailure)
+        {
+            var combined = $"{stderr}\n{stdout}";
+            var isBuildError = combined.Contains("error CS", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("error MSB", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("Build FAILED", StringComparison.OrdinalIgnoreCase);
+            if (process.ExitCode != 0 && !isBuildError)
+            {
+                return new(true, $"Behavioral Red failure confirmed (exit code {process.ExitCode}).", artifactRef);
+            }
+
+            var redReason = process.ExitCode == 0
+                ? "Red stage failed: tests passed unexpectedly instead of failing on behavioral assertions."
+                : "Red stage failed: compilation or infrastructure error is not a valid behavioral Red proof.";
+            return new(false, redReason, artifactRef, FailureDigestExtractor.Extract(stdout, stderr));
+        }
+
         if (process.ExitCode == 0)
         {
             return new(true, $"Verification script `{scriptRelative}` passed.", artifactRef);
@@ -277,6 +298,46 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
         var digest = FailureDigestExtractor.Extract(stdout, stderr);
         return new(false, $"Verification script `{scriptRelative}` failed (exit code {process.ExitCode}).",
             artifactRef, digest);
+    }
+
+    private static async Task<TaskVerificationOutcome> VerifyInvestigationAsync(
+        TaskVerificationRequest request, CancellationToken cancellationToken)
+    {
+        var changed = await GetChangedFilesAsync(
+            request.WorktreePath, request.BaseCommitSha, request.CandidateCommitSha, cancellationToken).ConfigureAwait(false);
+        if (changed.Count > 0)
+        {
+            return new(false, $"Frame violation: investigation modified {changed.Count} file(s).",
+                $"inv-verify-{ShortSha(request.CandidateCommitSha)}");
+        }
+
+        var missing = new List<string>();
+        var rootFull = Path.GetFullPath(request.WorktreePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var path in request.AllowedPaths ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                continue;
+            }
+
+            var normalized = path.Replace('\\', '/').Trim().TrimStart('.', '/');
+            var resolved = Path.GetFullPath(Path.Combine(request.WorktreePath, normalized));
+            if (!resolved.StartsWith(rootFull, comparison) || (!File.Exists(resolved) && !Directory.Exists(resolved)))
+            {
+                missing.Add(normalized);
+            }
+        }
+
+        if (missing.Count > 0)
+        {
+            return new(false, $"Anti-hallucination check failed: missing cited path(s) `{string.Join(", ", missing)}`.",
+                $"inv-verify-{ShortSha(request.CandidateCommitSha)}");
+        }
+
+        return new(true, "Read-only investigation frame and cited paths verified.",
+            $"inv-verify-{ShortSha(request.CandidateCommitSha)}");
     }
 
     private static async Task<IReadOnlyList<string>> GetChangedFilesAsync(

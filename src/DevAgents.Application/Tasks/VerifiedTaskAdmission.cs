@@ -398,10 +398,18 @@ public sealed class VerifiedTaskAdmission
 
     private static bool PreservesRevisionPrefix(PreparedTask previous, PreparedTask next)
     {
-        return previous.Id == next.Id && previous.LegacyId == next.LegacyId
-            && PreservesPrefix(previous.Revisions, next.Revisions, definition => DefinitionDigest(definition))
-            && (previous.ControlHistory ?? []).SequenceEqual((next.ControlHistory ?? []).Take(previous.ControlHistory?.Count ?? 0))
-            && PreservesWorkflowHistory(previous.WorkflowRevisions ?? [], next.WorkflowRevisions ?? []);
+        if (previous.Id != next.Id || previous.LegacyId != next.LegacyId)
+        {
+            return false;
+        }
+
+        if (!PreservesPrefix(previous.Revisions, next.Revisions, definition => DefinitionDigest(definition))
+            || !(previous.ControlHistory ?? []).SequenceEqual((next.ControlHistory ?? []).Take(previous.ControlHistory?.Count ?? 0)))
+        {
+            return false;
+        }
+
+        return PreservesWorkflowHistory(previous.WorkflowRevisions ?? [], next.WorkflowRevisions ?? []);
     }
 
     private static bool PreservesWorkflowHistory(

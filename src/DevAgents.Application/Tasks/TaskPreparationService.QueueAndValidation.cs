@@ -436,7 +436,8 @@ public sealed partial class TaskPreparationService
             [],
             request.Deliverable?.Trim() ?? "",
             request.DeliveryMode,
-            IsManual: true);
+            IsManual: true,
+            WorktreeBranch: string.IsNullOrWhiteSpace(request.WorktreeBranch) ? null : request.WorktreeBranch.Trim());
         var validation = TaskCompletenessEvaluator.EvaluateDeterministic(draft);
         if (!validation.IsComplete)
         {

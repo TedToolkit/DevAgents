@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia.Threading;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -14,6 +16,8 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
+    private DispatcherTimer? _workflowDurationTimer;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWorkflowGroups))]
     public partial IReadOnlyList<TaskWorkflowGroup> WorkflowGroups { get; set; } = [];
@@ -58,6 +62,43 @@ internal sealed partial class WorkspaceBrowserViewModel
         var latest = history.Length > 0 ? history[^1] : null;
         ViewedWorkflow = wasLatest ? latest : history.FirstOrDefault(item => item.Revision == previous!.Revision) ?? latest;
         BuildWorkflowGroups(ViewedWorkflow);
+        UpdateWorkflowDurationTimer(ViewedWorkflow);
+    }
+
+    private void UpdateWorkflowDurationTimer(TaskWorkflowRevision? workflow)
+    {
+        var hasRunning = workflow?.Stages
+            .Concat(workflow.Slices.SelectMany(slice => slice.Stages))
+            .SelectMany(stage => stage.Attempts)
+            .Any(attempt => attempt.State == TaskWorkflowAttemptState.Running && attempt.FinishedAt is null) == true;
+        if (!hasRunning)
+        {
+            _workflowDurationTimer?.Stop();
+            return;
+        }
+
+        if (_workflowDurationTimer is null)
+        {
+            _workflowDurationTimer = new() { Interval = TimeSpan.FromSeconds(1), };
+            _workflowDurationTimer.Tick += (_, _) =>
+            {
+                if (ViewedWorkflow is not null)
+                {
+                    BuildWorkflowGroups(ViewedWorkflow);
+                }
+                else
+                {
+                    _workflowDurationTimer?.Stop();
+                }
+            };
+        }
+
+        if (_workflowDurationTimer.IsEnabled)
+        {
+            return;
+        }
+
+        _workflowDurationTimer.Start();
     }
 
     [RelayCommand]

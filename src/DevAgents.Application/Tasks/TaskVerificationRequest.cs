@@ -19,4 +19,5 @@ public sealed record TaskVerificationRequest(
     string? VerificationScriptPath,
     string? VerificationScriptBlobSha,
     bool RunScript,
-    bool IsBaselineCheck = false);
+    bool IsBaselineCheck = false,
+    bool ExpectBehavioralFailure = false);

@@ -782,13 +782,42 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public bool HasDeliveryEvidence
     {
         get
         {
-            return false;
+            return SelectedTask?.Task.Delivery is not null;
         }
+    }
+
+    public TaskDeliveryRecord? SelectedTaskDelivery
+    {
+        get
+        {
+            return SelectedTask?.Task.Delivery;
+        }
+    }
+
+    public string DeliveryTotalDurationText
+    {
+        get
+        {
+            return SelectedTask?.Task.Delivery is { TotalDurationSeconds: > 0, } delivery
+                ? TaskWorkflowDurationConverter.Format(TimeSpan.FromSeconds(delivery.TotalDurationSeconds))
+                : "00:00:00";
+        }
+    }
+
+    [RelayCommand]
+    private void OpenDeliveryPullRequest()
+    {
+        if (SelectedTask?.Task.Delivery?.PullRequestUrl is not { } url)
+        {
+            return;
+        }
+
+        using var process = System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true, });
     }
 
     [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
