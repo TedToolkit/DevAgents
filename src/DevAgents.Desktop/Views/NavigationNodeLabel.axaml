@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.NavigationNodeLabel">
+    <ContentControl Content="{ReflectionBinding}" HorizontalContentAlignment="Stretch">
+        <ContentControl.DataTemplates>
+            <DataTemplate DataType="{x:Type vm:WorkspaceRootNode}" x:DataType="vm:WorkspaceRootNode">
+                <StackPanel Orientation="Horizontal" Spacing="5" ToolTip.Tip="{Binding Path}">
+                    <icons:MaterialIcon Kind="FolderOutline" Width="16" Height="16" />
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:WorkspaceProjectGroup}" x:DataType="vm:WorkspaceProjectGroup">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" ToolTip.Tip="{Binding Tooltip}">
+                    <Grid Width="16" Height="16" VerticalAlignment="Center">
+                        <icons:MaterialIcon Kind="{Binding Icon}" Width="15" Height="15" IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <Image Source="{Binding Avatar}" Stretch="Uniform" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </Grid>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:WorkspaceProjectEntry}" x:DataType="vm:WorkspaceProjectEntry">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" ToolTip.Tip="{Binding PresentationTooltip}">
+                    <Grid Width="16" Height="16" VerticalAlignment="Center">
+                        <icons:MaterialIcon Kind="{Binding Icon}" Width="14" Height="14" IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" />
+                        <Image Source="{Binding Avatar}" Stretch="Uniform" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </Grid>
+            </DataTemplate>
+        </ContentControl.DataTemplates>
+    </ContentControl>
+</UserControl>

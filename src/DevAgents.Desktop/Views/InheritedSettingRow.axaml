@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.InheritedSettingRow" x:Name="Row">
+    <views:SettingRow Label="{Binding #Row.Label}"
+                      Description="{Binding #Row.Description}"
+                      Editor="{Binding #Row.Editor}"
+                      EditorWidth="{Binding #Row.EditorWidth}">
+        <views:SettingRow.TrailingContent>
+            <Button x:Name="InheritanceSwitch" Classes="breadcrumb" Click="ToggleInheritance" Width="34" Height="34"
+                    Padding="5" IsVisible="{Binding #Row.CanInherit}" VerticalAlignment="Center"
+                    AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.Inherited}">
+                <ToolTip.Tip>
+                    <Panel>
+                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.Inherited}" IsVisible="{Binding #Row.IsInherited}" />
+                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.Custom}" IsVisible="{Binding !#Row.IsInherited}" />
+                    </Panel>
+                </ToolTip.Tip>
+                <Panel>
+                    <icons:MaterialIcon Kind="LinkVariant" Width="20" Height="20" Foreground="{DynamicResource LinkBrush}"
+                                        IsVisible="{Binding #Row.IsInherited}" />
+                    <icons:MaterialIcon Kind="LinkVariantOff" Width="20" Height="20" Foreground="{DynamicResource TextMutedBrush}"
+                                        IsVisible="{Binding !#Row.IsInherited}" />
+                </Panel>
+            </Button>
+        </views:SettingRow.TrailingContent>
+    </views:SettingRow>
+</UserControl>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="JKToolKit.CodexSDK" />
+    <PackageReference Include="KeySharp" />
+    <PackageReference Include="NGitLab" />
+    <PackageReference Include="Octokit" />
+    <PackageReference Include="TedToolkit.DependencyInjection" />
+    <PackageReference Include="Velopack" />
+    <ProjectReference Include="../DevAgents.Application/DevAgents.Application.csproj" />
+  </ItemGroup>
+</Project>

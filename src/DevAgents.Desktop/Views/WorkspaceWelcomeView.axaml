@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.WorkspaceWelcomeView"
+             x:DataType="vm:WorkspaceBrowserViewModel">
+    <UserControl.Styles>
+        <Style Selector="Button.recentItem">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="10,9" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style Selector="Button.recentItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+    </UserControl.Styles>
+    <StackPanel Spacing="20" Margin="28" MaxWidth="550" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+        <Border x:Name="RecentPanel" Classes="panel" Padding="24" IsVisible="{Binding HasRecentWorkspaces}">
+            <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16">
+                <StackPanel Spacing="5">
+                    <TextBlock Text="{DynamicResource Loc.Welcome.RecentWorkspaces}" FontSize="22" FontWeight="SemiBold" />
+                    <TextBlock Text="{DynamicResource Loc.Welcome.RecentSubtitle}" Classes="muted" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBox Grid.Row="1" Text="{Binding RecentSearch}" PlaceholderText="{DynamicResource Loc.Welcome.SearchPlaceholder}" />
+                <TextBlock Grid.Row="2" Text="{DynamicResource Loc.Welcome.NoMatchingWorkspaces}" Classes="muted" Margin="0,12" IsVisible="{Binding !HasMatchingRecentWorkspaces}" />
+                <ScrollViewer Grid.Row="2" IsVisible="{Binding HasMatchingRecentWorkspaces}"
+                              MinHeight="150" MaxHeight="380" VerticalScrollBarVisibility="Auto"
+                              IsEnabled="{Binding !IsBusy}">
+                    <ItemsControl x:Name="RecentList" ItemsSource="{Binding VisibleRecentWorkspaces}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="dto:RecentWorkspace">
+                                <Button Classes="recentItem" Click="OpenRecent" RightTapped="WorkspaceActionsRequested" Margin="0,0,0,4"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
+                                    <Grid ColumnDefinitions="30,*" ColumnSpacing="9">
+                                        <icons:MaterialIcon Kind="FolderOutline" Width="22" Height="22" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Path}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{DynamicResource Loc.Welcome.FolderUnavailable}" IsVisible="{Binding !Available}" Classes="muted" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+        <StackPanel Width="255" VerticalAlignment="Center" Spacing="14">
+            <controls:DevAgentsLogo x:Name="WelcomeLogo" Width="50" Height="50" HorizontalAlignment="Left" />
+            <TextBlock Text="{DynamicResource Loc.Common.AppName}" FontSize="29" FontWeight="SemiBold" />
+            <Button Classes="primary" Click="OpenFolder" HorizontalAlignment="Stretch" IsEnabled="{Binding !IsBusy}"
+                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <icons:MaterialIcon Kind="FolderOpenOutline" Width="19" Height="19" />
+                    <TextBlock Text="{DynamicResource Loc.Welcome.AddWorkspace}" />
+                </StackPanel>
+            </Button>
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" />
+            <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="TUnit" />
+    <ProjectReference Include="../../src/DevAgents.Agents/DevAgents.Agents.csproj" />
+    <ProjectReference Include="../../src/DevAgents.Application.Contracts/DevAgents.Application.Contracts.csproj" />
+    <ProjectReference Include="../../src/DevAgents.Application/DevAgents.Application.csproj" />
+    <ProjectReference Include="../../src/DevAgents.Infrastructure/DevAgents.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

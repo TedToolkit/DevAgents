@@ -1,0 +1,1307 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:icons="using:Material.Icons.Avalonia">
+        <Style Selector="TabControl.taskDetailTabs TabItem">
+            <Setter Property="ClipToBounds" Value="False" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent" Padding="{TemplateBinding Padding}" ClipToBounds="False">
+                        <StackPanel Spacing="4" ClipToBounds="False">
+                            <ContentPresenter Content="{TemplateBinding Header}"
+                                              ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              ClipToBounds="False" />
+                            <Border x:Name="PART_SelectionIndicator"
+                                    Height="2"
+                                    CornerRadius="1"
+                                    Background="{DynamicResource ActionPrimaryBrush}"
+                                    IsVisible="False" />
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:selected /template/ Border#PART_SelectionIndicator">
+                <Setter Property="IsVisible" Value="True" />
+            </Style>
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="TextBlock.section">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Foreground" Value="{DynamicResource TextHeadingBrush}" />
+        </Style>
+        <Style Selector="Border.panel">
+            <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style Selector="Border.composer">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="8" />
+        </Style>
+        <Style Selector="Border.composer:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="Border.composer:focus-within">
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+        </Style>
+        <Style Selector="Border.inputSurface">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Border.inputSurface:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="Border.inputSurface.readonly, Border.inputSurface:disabled, Border.inputSurface.readonly:pointerover, Border.inputSurface:disabled:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_BorderElement"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            MinWidth="{TemplateBinding MinWidth}"
+                            MinHeight="{TemplateBinding MinHeight}">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <ContentPresenter Grid.Column="0"
+                                              Content="{TemplateBinding InnerLeftContent}"
+                                              VerticalAlignment="Center" />
+                            <ScrollViewer x:Name="PART_ScrollViewer"
+                                          Grid.Column="1"
+                                          HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}"
+                                          VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}"
+                                          IsScrollChainingEnabled="{TemplateBinding (ScrollViewer.IsScrollChainingEnabled)}"
+                                          AllowAutoHide="{TemplateBinding (ScrollViewer.AllowAutoHide)}"
+                                          BringIntoViewOnFocusChange="{TemplateBinding (ScrollViewer.BringIntoViewOnFocusChange)}">
+                                <Panel Margin="{TemplateBinding Padding}">
+                                    <TextBlock x:Name="PART_Watermark"
+                                               Text="{TemplateBinding PlaceholderText}"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               TextAlignment="{TemplateBinding TextAlignment}"
+                                               TextWrapping="{TemplateBinding TextWrapping}"
+                                               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                               IsHitTestVisible="False">
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding ElementName="PART_TextPresenter" Path="PreeditText" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+                                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Text" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
+                                    <TextPresenter x:Name="PART_TextPresenter"
+                                                   Text="{TemplateBinding Text, Mode=TwoWay}"
+                                                   CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}"
+                                                   CaretIndex="{TemplateBinding CaretIndex}"
+                                                   SelectionStart="{TemplateBinding SelectionStart}"
+                                                   SelectionEnd="{TemplateBinding SelectionEnd}"
+                                                   TextAlignment="{TemplateBinding TextAlignment}"
+                                                   TextWrapping="{TemplateBinding TextWrapping}"
+                                                   LineHeight="{TemplateBinding LineHeight}"
+                                                   LetterSpacing="{TemplateBinding LetterSpacing}"
+                                                   PasswordChar="{TemplateBinding PasswordChar}"
+                                                   RevealPassword="{TemplateBinding RevealPassword}"
+                                                   SelectionBrush="{TemplateBinding SelectionBrush}"
+                                                   SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                                                   CaretBrush="{TemplateBinding CaretBrush}"
+                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                   VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                </Panel>
+                            </ScrollViewer>
+                            <ContentPresenter Grid.Column="2"
+                                              Content="{TemplateBinding InnerRightContent}"
+                                              VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):focus, TextBox:not(.composerInput):not(.activitySearchInput):focus-within">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+        </Style>
+        <Style Selector="TextBox:not(.composerInput):not(.activitySearchInput):disabled, TextBox[IsReadOnly=True]:not(.composerInput):not(.activitySearchInput)">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        </Style>
+        <Style Selector="TextBox.composerInput, TextBox.composerInput:pointerover, TextBox.composerInput:focus, TextBox.composerInput:focus-within, TextBox.composerInput:disabled, TextBox.activitySearchInput, TextBox.activitySearchInput:pointerover, TextBox.activitySearchInput:focus, TextBox.activitySearchInput:focus-within, TextBox.activitySearchInput:disabled">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="TextBox.composerInput">
+            <Setter Property="Padding" Value="6,6" />
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_BorderElement"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <Panel Grid.Column="0">
+                                <TextBlock x:Name="PlaceholderTextBlock"
+                                           Text="{TemplateBinding PlaceholderText}"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                           TextTrimming="CharacterEllipsis"
+                                           IsVisible="{TemplateBinding SelectionBoxItem, Converter={x:Static ObjectConverters.IsNull}}" />
+                                <ContentControl x:Name="ContentPresenter"
+                                                Content="{TemplateBinding SelectionBoxItem}"
+                                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                Foreground="{TemplateBinding Foreground}"
+                                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Panel>
+                            <icons:MaterialIcon Grid.Column="1"
+                                                Kind="UnfoldMoreHorizontal"
+                                                Width="15"
+                                                Height="15"
+                                                VerticalAlignment="Center"
+                                                Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Popup Name="PART_Popup"
+                                   IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}"
+                                   MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"
+                                   MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                   PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                   Placement="BottomEdgeAlignedLeft"
+                                   WindowManagerAddShadowHint="False"
+                                   IsLightDismissEnabled="True">
+                                <Border Background="{DynamicResource PopupSurfaceBrush}"
+                                        BorderBrush="{DynamicResource PopupBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="4"
+                                        Margin="0,4,0,0">
+                                    <ScrollViewer HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                                  VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
+                                        <ItemsPresenter Name="PART_ItemsPresenter"
+                                                        ItemsPanel="{TemplateBinding ItemsPanel}" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ComboBox:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="ComboBox:dropdownopen, ComboBox:focus, ComboBox:focus-within">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+        </Style>
+        <Style Selector="ComboBox:disabled">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="ComboBoxItem">
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="ComboBoxItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="ComboBoxItem:selected">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="NumericUpDown">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="NumericUpDown:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="NumericUpDown:focus-within">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+        </Style>
+        <Style Selector="NumericUpDown:disabled">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        </Style>
+        <Style Selector="NumericUpDown TextBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="Button.nav">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.nav:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Button.nav.active">
+            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.statusSummaryItem, Button.statusSummaryHeader">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.statusSummaryItem">
+            <Setter Property="Padding" Value="6,4.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.statusSummaryHeader">
+            <Setter Property="Padding" Value="4,3" />
+            <Setter Property="Foreground" Value="{DynamicResource TextHeadingBrush}" />
+        </Style>
+        <Style Selector="Button.statusSummaryItem:pointerover, Button.statusSummaryHeader:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Button.statusSummaryItem:pressed, Button.statusSummaryHeader:pressed">
+            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
+        </Style>
+        <Style Selector="Button.statusSummaryItem:disabled, Button.statusSummaryHeader:disabled">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Opacity" Value="0.6" />
+        </Style>
+        <Style Selector="MenuItem.danger">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
+        <Style Selector="MenuItem.danger TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
+        <Style Selector="MenuItem.danger:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
+        <Style Selector="MenuItem.danger:pointerover TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="15,9" />
+        </Style>
+        <Style Selector="Button.primary:pointerover">
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+            <Setter Property="Effect">
+                <DropShadowEffect OffsetX="0" OffsetY="1" BlurRadius="5" Color="#602563D5" />
+            </Setter>
+        </Style>
+        <Style Selector="Button.primary:pressed">
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+        </Style>
+        <Style Selector="SplitButton.primary">
+            <Setter Property="Transitions" Value="{x:Null}" />
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            ClipToBounds="True">
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                            <Button x:Name="PART_PrimaryButton"
+                                    Transitions="{x:Null}"
+                                    Background="{TemplateBinding Background}"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    BorderThickness="0"
+                                    Padding="12,4"
+                                    VerticalAlignment="Stretch"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    Command="{TemplateBinding Command}"
+                                    CommandParameter="{TemplateBinding CommandParameter}">
+                                <Button.Template>
+                                    <ControlTemplate>
+                                        <Border Background="{TemplateBinding Background}"
+                                                Padding="{TemplateBinding Padding}"
+                                                TextElement.Foreground="{TemplateBinding Foreground}">
+                                            <ContentPresenter Content="{TemplateBinding Content}"
+                                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <Border Grid.Column="1" Width="1" Margin="0,6"
+                                    Background="{DynamicResource PrimarySplitDividerBrush}" />
+                            <Button x:Name="PART_SecondaryButton"
+                                    Transitions="{x:Null}"
+                                    Grid.Column="2"
+                                    Background="{TemplateBinding Background}"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    BorderThickness="0"
+                                    Padding="8,8"
+                                    VerticalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center">
+                                <Button.Template>
+                                    <ControlTemplate>
+                                        <Border Background="{TemplateBinding Background}"
+                                                Padding="{TemplateBinding Padding}"
+                                                TextElement.Foreground="{TemplateBinding Foreground}">
+                                            <ContentPresenter Content="{TemplateBinding Content}"
+                                                              HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center" />
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16"
+                                                    Foreground="{TemplateBinding Foreground}" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+                <Setter Property="Effect">
+                    <DropShadowEffect OffsetX="0" OffsetY="1" BlurRadius="5" Color="#602563D5" />
+                </Setter>
+            </Style>
+            <Style Selector="^ /template/ Button#PART_PrimaryButton:pointerover, ^ /template/ Button#PART_SecondaryButton:pointerover">
+                <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Opacity" Value="0.55" />
+            </Style>
+        </Style>
+        <Style Selector="ComboBox.actionBar">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,0" />
+        </Style>
+        <Style Selector="ComboBox.actionBar /template/ Popup#PART_Popup">
+            <Setter Property="Placement" Value="TopEdgeAlignedLeft" />
+        </Style>
+        <Style Selector="ComboBox.actionBar:disabled">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="ComboBox.actionBar ComboBoxItem">
+            <Setter Property="Padding" Value="8,5" />
+        </Style>
+        <Style Selector="ToggleButton.workflowDisclosure">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ToggleButton.workflowDisclosure:checked">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.workflowDisclosure:pointerover, ToggleButton.workflowDisclosure:checked:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Border.metaBadge">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.noticeBanner">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10" />
+        </Style>
+        <Style Selector="Expander.subtle">
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+        </Style>
+        <Style Selector="Border.shortcutKeycap">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="7,2" />
+            <Setter Property="MinWidth" Value="24" />
+        </Style>
+        <Style Selector="Border.shortcutKeycap.compact">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="MinWidth" Value="0" />
+        </Style>
+        <Style Selector="Border.shortcutKeycap.recording">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="Border.shortcutKeycap TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextHeadingBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.shortcutKeycap.recording TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Border.shortcutKeycap.unassigned TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="Button.statusDiagramNode">
+            <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.statusDiagramNode:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Button.statusDiagramNode.active">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+        </Style>
+        <Style Selector="Button.statusDiagramNode.reachable">
+            <Setter Property="BorderBrush" Value="{DynamicResource StatusInfoBrush}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+        </Style>
+        <Style Selector="Expander">
+            <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            ClipToBounds="True">
+                        <StackPanel>
+                            <ToggleButton x:Name="ExpanderHeader"
+                                          Classes="workflowDisclosure"
+                                          IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}"
+                                          HorizontalAlignment="Stretch"
+                                          HorizontalContentAlignment="Stretch"
+                                          Padding="10,8"
+                                          CornerRadius="0">
+                                <ToggleButton.Template>
+                                    <ControlTemplate>
+                                        <Border Background="{TemplateBinding Background}"
+                                                Padding="{TemplateBinding Padding}">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                                  VerticalAlignment="Center" />
+                                                <icons:MaterialIcon Grid.Column="1"
+                                                                    Kind="ChevronDown"
+                                                                    Width="16"
+                                                                    Height="16"
+                                                                    Foreground="{DynamicResource TextMutedBrush}"
+                                                                    VerticalAlignment="Center"
+                                                                    IsVisible="{Binding !$parent[Expander].IsExpanded}" />
+                                                <icons:MaterialIcon Grid.Column="1"
+                                                                    Kind="ChevronUp"
+                                                                    Width="16"
+                                                                    Height="16"
+                                                                    Foreground="{DynamicResource TextMutedBrush}"
+                                                                    VerticalAlignment="Center"
+                                                                    IsVisible="{Binding $parent[Expander].IsExpanded}" />
+                                            </Grid>
+                                        </Border>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                                <ContentPresenter Content="{TemplateBinding Header}"
+                                                  ContentTemplate="{TemplateBinding HeaderTemplate}" />
+                            </ToggleButton>
+                            <Border IsVisible="{TemplateBinding IsExpanded}"
+                                    BorderBrush="{DynamicResource BorderDividerBrush}"
+                                    BorderThickness="0,1,0,0"
+                                    Padding="10,8">
+                                <ContentPresenter x:Name="PART_ContentPresenter"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.breadcrumb">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="Padding" Value="3,2" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+
+        <Style Selector="Button.issueMetadata">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.issueMetadata.link">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="Button.breadcrumb:pointerover, Button.issueMetadata:pointerover, Button.queryChip:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Button.issueMetadata:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="Border.taskActionGroup">
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style Selector="Button.taskAction">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="Padding" Value="3,2" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="Button.taskAction:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Border.viewToggleGroup">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="2" />
+        </Style>
+        <Style Selector="Button.usageIndicator">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="Button.usageIndicator:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+        </Style>
+        <Style Selector="Border.usageStatusPill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="7,2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.usageStatusPill.compact">
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="6,1.5" />
+        </Style>
+        <Style Selector="Border.statusPopupCard">
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="11,9" />
+        </Style>
+        <Style Selector="Border.statusBarGroupPill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.statusBarDivider">
+            <Setter Property="Width" Value="1" />
+            <Setter Property="Height" Value="13" />
+            <Setter Property="Margin" Value="3,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="Opacity" Value="0.75" />
+        </Style>
+        <Style Selector="Button.updateIndicator">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="Button.updateIndicator:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+        </Style>
+        <Style Selector="Button.updateIndicator.warning">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.activityIndicator">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MaxWidth" Value="560" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+        <Style Selector="Button.activityIndicator:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+        </Style>
+        <Style Selector="Border.activityCodePill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="5,0.5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.activityEnvPill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.activitySubjectPill">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource UsageCreditsTrackBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.activityStatePill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.activityStatePill.info">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateInfoSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateInfoBorderBrush}" />
+        </Style>
+        <Style Selector="Border.activityStatePill.success">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateSuccessSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateSuccessBorderBrush}" />
+        </Style>
+        <Style Selector="Border.activityStatePill.warning">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateWarningSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateWarningBorderBrush}" />
+        </Style>
+        <Style Selector="Border.activityStatePill.danger">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateDangerSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateDangerBorderBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.activityActionIcon">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.activityActionIcon.info">
+            <Setter Property="Foreground" Value="{DynamicResource StatusInfoBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.activityActionIcon.success">
+            <Setter Property="Foreground" Value="{DynamicResource StatusSuccessBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.activityActionIcon.warning">
+            <Setter Property="Foreground" Value="{DynamicResource StatusWarningBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.activityActionIcon.danger">
+            <Setter Property="Foreground" Value="{DynamicResource StatusDangerBrush}" />
+        </Style>
+        <Style Selector="TextBlock.activityStateLabel">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.activityStateLabel.info">
+            <Setter Property="Foreground" Value="{DynamicResource StatusInfoBrush}" />
+        </Style>
+        <Style Selector="TextBlock.activityStateLabel.success">
+            <Setter Property="Foreground" Value="{DynamicResource StatusSuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.activityStateLabel.warning">
+            <Setter Property="Foreground" Value="{DynamicResource StatusWarningBrush}" />
+        </Style>
+        <Style Selector="TextBlock.activityStateLabel.danger">
+            <Setter Property="Foreground" Value="{DynamicResource StatusDangerBrush}" />
+        </Style>
+        <Style Selector="Border.activitySearchBar">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="7,1" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="MinWidth" Value="160" />
+        </Style>
+        <Style Selector="TextBox.activitySearchInput">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.breadcrumb.active">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.activityRow">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="6,6" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Stretch"
+                                          HorizontalContentAlignment="Stretch" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.activityRow:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Button.activityRow:disabled">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="Button.activityRow:disabled:pointerover">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.breadcrumb.clearAction">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="Button.breadcrumb.clearAction:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.issueTitle">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Foreground" Value="{DynamicResource TextHeadingBrush}" />
+        </Style>
+        <Style Selector="Button.issueTitle:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Button.issueLabel:pointerover Border.issueBadge">
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="Border.issueBadge">
+            <Setter Property="Padding" Value="6,2" />
+        </Style>
+        <Style Selector="Border.issueBadge TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.queryChip">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="7,4" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.danger">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
+        <Style Selector="Button.dangerAction">
+            <Setter Property="Background" Value="{DynamicResource ActionDangerBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="15,9" />
+        </Style>
+        <Style Selector="Button.dangerAction:pointerover">
+            <Setter Property="Background" Value="{DynamicResource ActionDangerHoverBrush}" />
+        </Style>
+        <Style Selector="Button.viewOption">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="10,7" />
+        </Style>
+        <Style Selector="Button.viewOption.active">
+            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="TreeViewItem">
+            <Setter Property="IsExpanded" Value="True" />
+            <Setter Property="MinHeight" Value="27" />
+            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem /template/ Border#SelectionBorder">
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem /template/ Border#SelectionBorder:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem:selected /template/ Border#SelectionBorder, TreeView.navigationTree TreeViewItem:selected /template/ Border#SelectionBorder:pointerover">
+            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem:selected">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="TreeView.navigationTree TreeViewItem:disabled /template/ Border#SelectionBorder">
+            <Setter Property="Cursor" Value="Arrow" />
+        </Style>
+        <Style Selector="TreeView.navigationTree">
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
+        </Style>
+        <Style Selector="TreeView.navigationTree:pointerover">
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        </Style>
+        <Style Selector="Button.stickyNavigation">
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="MinHeight" Value="27" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="Button.stickyNavigation:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector=":is(Thumb).splitter">
+            <Setter Property="Width" Value="5" />
+            <Setter Property="Cursor" Value="SizeWestEast" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent">
+                        <Border x:Name="PART_GripLine"
+                                Width="2"
+                                Height="300"
+                                MaxHeight="300"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                CornerRadius="1"
+                                Background="{DynamicResource TextMutedBrush}"
+                                Opacity="0">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                                </Transitions>
+                            </Border.Transitions>
+                        </Border>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector=":is(Thumb).splitter[HorizontalAlignment=Left] /template/ Border#PART_GripLine">
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+        <Style Selector=":is(Thumb).splitter:pointerover /template/ Border#PART_GripLine">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="SplitView.workspacePane /template/ Panel#PART_PaneRoot">
+            <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Width" Duration="0:0:0.2" Easing="CubicEaseOut" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="SplitView.workspacePane.resizing /template/ Panel#PART_PaneRoot">
+            <Setter Property="Transitions">
+                <Transitions />
+            </Setter>
+        </Style>
+        <Style Selector="Button.addListRow">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,9" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.addListRow:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Border.codeBlock">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="Border.codeBlockHeader">
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="10,5" />
+        </Style>
+        <Style Selector="Button.questionChoice">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+        <Style Selector="Button.questionChoice:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Button.questionChoice.recommended">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSelectionBrush}" />
+        </Style>
+        <Style Selector="Button.questionChoice.selected">
+            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Border.questionOtherRow">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+        <Style Selector="Border.questionOtherRow.selected">
+            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Border.chatOwnerBubble">
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="12,12,3,12" />
+            <Setter Property="Padding" Value="11,8" />
+        </Style>
+        <Style Selector="Border.chatAvatar">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style Selector="Border.chatAvatar.owner">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSelectionBrush}" />
+        </Style>
+        <Style Selector="Border.chatAvatar.agent">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateInfoSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateInfoBorderBrush}" />
+        </Style>
+        <Style Selector="Border.chatAgentCard">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="3,12,12,12" />
+            <Setter Property="Padding" Value="11,8" />
+        </Style>
+        <Style Selector="Border.chatQuestionChin">
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="11,9" />
+        </Style>
+        <Style Selector="Button.questionDot">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.questionDot.current">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.questionDot.answered">
+            <Setter Property="Background" Value="{DynamicResource StatusSuccessBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.questionPagerNav">
+            <Setter Property="MinWidth" Value="24" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="3" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.questionPagerNav:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Border.chatMessageRow">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="TextBlock.chatHoverMeta">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.chatMessageRow:pointerover TextBlock.chatHoverMeta">
+            <Setter Property="Opacity" Value="0.85" />
+        </Style>
+        <Style Selector="Button.chatActionLine">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="5,2" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="Button.chatActionLine.expandable">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.chatActionLine.expandable:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="TextBlock.chatActionSummary">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.chatActionSummary.failure">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
+        <Style Selector="Button.chatActionInlineLink">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.chatActionInlineLink:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Border.chatActionDetailDrawer">
+            <Setter Property="Background" Value="{DynamicResource SurfaceCanvasBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.chatActionIcon">
+            <Setter Property="Opacity" Value="0.82" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.chatActionIcon.success">
+            <Setter Property="Foreground" Value="{DynamicResource StatusSuccessBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.chatActionIcon.warning">
+            <Setter Property="Foreground" Value="{DynamicResource StatusWarningBrush}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.chatActionIcon.failure">
+            <Setter Property="Foreground" Value="{DynamicResource StatusDangerBrush}" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.chatActionIcon.info">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Border.chatStoppedBar">
+            <Setter Property="Background" Value="{DynamicResource SurfaceCanvasBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+        <Style Selector="Button.chatContinueButton">
+            <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.chatContinueButton:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.chatJumpPill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="10,5" />
+        </Style>
+        <Style Selector="Button.chatJumpPill:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Border.agentCandidatePill">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="MinWidth" Value="66" />
+            <Setter Property="MaxWidth" Value="88" />
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Border.agentCandidatePill:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="Border.agentCandidatePill.readonly">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+        </Style>
+        <Style Selector="Border.agentCandidatePill.dragging">
+            <Setter Property="Opacity" Value="0.28" />
+        </Style>
+        <Style Selector="Border.agentDragGhost">
+            <Setter Property="Background" Value="{DynamicResource PopupSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="MinWidth" Value="66" />
+            <Setter Property="MaxWidth" Value="88" />
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="Opacity" Value="0.96" />
+            <Setter Property="BoxShadow" Value="0 6 16 0 #48000000" />
+        </Style>
+        <Style Selector="Button.agentAddPill">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.agentAddPill:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+</Styles>

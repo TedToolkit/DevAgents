@@ -1,0 +1,159 @@
+// -----------------------------------------------------------------------
+// <copyright file="WorkspaceBrowserViewModel.TaskWorkflow.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+using DevAgents.Application.Contracts.Dtos;
+
+namespace DevAgents.Desktop.ViewModels;
+
+internal sealed partial class WorkspaceBrowserViewModel
+{
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWorkflowGroups))]
+    public partial IReadOnlyList<TaskWorkflowGroup> WorkflowGroups { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWorkflowHistory))]
+    public partial IReadOnlyList<TaskWorkflowRevision> WorkflowHistory { get; set; } = [];
+
+    [ObservableProperty]
+    public partial TaskWorkflowRevision? ViewedWorkflow { get; set; }
+
+    public bool HasWorkflowHistory
+    {
+        get
+        {
+            return WorkflowHistory.Count > 1;
+        }
+    }
+
+    [ObservableProperty]
+    public partial TaskWorkflowStageItem? SelectedWorkflowStage { get; set; }
+
+    [ObservableProperty]
+    public partial TaskWorkflowGroup? SelectedWorkflowGroup { get; set; }
+
+    public bool HasWorkflowGroups
+    {
+        get
+        {
+            return WorkflowGroups.Count > 0;
+        }
+    }
+
+    private void RefreshWorkflowPresentation()
+    {
+        var definition = ViewedTaskDefinition;
+        var history = SelectedTask?.Task.WorkflowRevisions?.Where(item => item.DefinitionRevision == definition?.Revision).ToArray()
+            ?? Array.Empty<TaskWorkflowRevision>();
+        var previous = ViewedWorkflow;
+        var wasLatest = previous is null || (WorkflowHistory.Count > 0 && ReferenceEquals(previous, WorkflowHistory[^1]));
+        WorkflowHistory = history;
+        var latest = history.Length > 0 ? history[^1] : null;
+        ViewedWorkflow = wasLatest ? latest : history.FirstOrDefault(item => item.Revision == previous!.Revision) ?? latest;
+        BuildWorkflowGroups(ViewedWorkflow);
+    }
+
+    [RelayCommand]
+    private void ViewWorkflowRevision(TaskWorkflowRevision workflow)
+    {
+        if (!WorkflowHistory.Contains(workflow))
+        {
+            return;
+        }
+
+        ViewedWorkflow = workflow;
+        BuildWorkflowGroups(workflow);
+    }
+
+    private void BuildWorkflowGroups(TaskWorkflowRevision? workflow)
+    {
+        if (workflow is null)
+        {
+            WorkflowGroups = [];
+            SelectedWorkflowStage = null;
+            SelectedWorkflowGroup = null;
+            return;
+        }
+
+        var groups = new List<TaskWorkflowGroup>();
+        var before = workflow.Stages.TakeWhile(stage => stage.Kind is not
+            (TaskWorkflowStageKind.Verification or TaskWorkflowStageKind.Review or TaskWorkflowStageKind.Delivery)).ToArray();
+        if (before.Length > 0)
+        {
+            groups.Add(new(0, Localization.Tasks.PlanningStages, Localization.Tasks.PlanningStagesDescription,
+                before.Select(stage => new TaskWorkflowStageItem(stage)).ToArray()));
+        }
+
+        groups.AddRange(workflow.Slices.Select(slice =>
+            new TaskWorkflowGroup(slice.Id, slice.Title, slice.Objective,
+                slice.Stages.Select(stage => new TaskWorkflowStageItem(stage)).ToArray())));
+
+        var after = workflow.Stages.Skip(before.Length).ToArray();
+        if (after.Length > 0)
+        {
+            groups.Add(new(-1, Localization.Tasks.VerificationStages, Localization.Tasks.VerificationStagesDescription,
+                after.Select(stage => new TaskWorkflowStageItem(stage)).ToArray()));
+        }
+
+        var selectedId = SelectedWorkflowStage?.Stage.Id;
+        var selectedGroupId = SelectedWorkflowGroup?.Id;
+        var collapsed = WorkflowGroups.Where(item => !item.IsExpanded).Select(item => item.Id).ToHashSet();
+        foreach (var group in groups)
+        {
+            group.IsExpanded = !collapsed.Contains(group.Id);
+        }
+
+        WorkflowGroups = groups;
+        SelectedWorkflowGroup = groups.FirstOrDefault(item => item.Id == selectedGroupId);
+        var stages = groups.SelectMany(item => item.Stages).ToArray();
+        SelectedWorkflowStage = SelectedWorkflowGroup is null
+            ? stages.FirstOrDefault(item => item.Stage.Id == selectedId) ?? stages.FirstOrDefault() : null;
+    }
+
+    partial void OnSelectedWorkflowStageChanged(TaskWorkflowStageItem? oldValue, TaskWorkflowStageItem? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.IsSelected = false;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.IsSelected = true;
+        }
+    }
+
+    partial void OnSelectedWorkflowGroupChanged(TaskWorkflowGroup? oldValue, TaskWorkflowGroup? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.IsSelected = false;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.IsSelected = true;
+        }
+    }
+
+    [RelayCommand]
+    private void SelectWorkflowGroup(TaskWorkflowGroup group)
+    {
+        SelectedWorkflowStage = null;
+        SelectedWorkflowGroup = group;
+    }
+
+    [RelayCommand]
+    private void SelectWorkflowStage(TaskWorkflowStageItem stage)
+    {
+        SelectedWorkflowGroup = null;
+        SelectedWorkflowStage = stage;
+    }
+}

@@ -18,6 +18,7 @@ The script resolves the repository root from its own location, including when ca
 | --- | --- |
 | `-Mode Full\|Targeted` | Full is the default. It restores and builds the solution in Release and runs the entire TUnit test project. Targeted restores and builds the test project and its references in Release and runs the selected tests. Both explicitly restore, build with `--no-restore`, and test with `--no-build`. |
 | `-Filter` | Required and nonblank in Targeted mode; prohibited in Full mode. Passed unchanged as one TUnit treenode filter argument. A selection with zero executed tests fails. |
+| `-MaximumParallelTests` | Limits concurrent TUnit tests. Defaults to four to avoid oversubscribing Git and runtime child processes on high-core hosts. |
 | `-OutputDirectory` | A new or empty directory, either absolute or relative to the repository root. By default, each invocation allocates a unique ignored directory under `artifacts/verification/`. One invocation exclusively claims each directory. Use a fresh directory for retries. |
 
 ## Verification evidence (schema version 1)
@@ -40,7 +41,11 @@ An available native report has `kind: "test-results"`, `format: "trx"`, `path: "
 
 For a Red TDD step, assess the native nonzero result and the identity of the expected failed assertion in the TRX. The script preserves that failure so the later Harness can make this determination from evidence.
 
-GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via `BUILD_SOLUTION` and `BUILD_TEST_PROJECTS` repository variables), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`, and `macos-15-intel`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each target uploads its available evidence even when verification fails; failed required invocations fail the job. After verification succeeds on a runner, that runner builds, extracts and verifies its release archive.
+GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via the `solution` and `test-projects` workflow inputs), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`, and `macos-15-intel`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each target uploads its available evidence even when verification fails; failed required invocations fail the job. After verification succeeds on a runner, that runner builds, extracts and verifies its release archive.
+
+Feature branches run the complete workflow through their pull requests. Push-triggered runs are reserved for `development`, `main`, and tags; manual dispatch remains available. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners. Main release runs continue to queue through version allocation and publication.
+
+The **Retry unscheduled native verification** workflow runs after a completed PR workflow when present on the default branch. For the current revision of an open same-repository PR, it can retry up to two additional attempts when every unsuccessful job is a native verification that was canceled after waiting at least 14 minutes without an assigned runner or executed steps. Retries use a run-specific concurrency group to avoid displacing a newer PR revision. A completed job that failed compilation, tests, or packaging requires the normal failure investigation. The retry workflow uses GitHub's run and job metadata and does not check out pull-request content.
 
 ## GitHub Releases
 
@@ -48,14 +53,20 @@ GitHub Actions runs three complementary verification surfaces: the shared `TedTo
 
 An administrator must establish `main` from the chosen initial integration baseline before enabling release CI and allow GitHub Actions to create pull requests in the repository's workflow permissions. Subsequent promotions reuse the same branch and shared action.
 
-The workflow verifies the merged `main` revision again, then publishes and smoke-tests the application on the matching native runner for each target. The release version is `yyyy.M.d.N`, derived from the commit's UTC date and its reachable commit count (full Git history). This keeps the same version for retries of the same revision. A GitHub Release is published only when all of these verified assets are present, together with `COPYING`, `COPYING.LESSER`, and generated release notes:
+The workflow verifies the merged `main` revision again, then publishes and smoke-tests the application on each matching native runner. Official `main` releases follow TedToolkit's `yyyy.M.d.N` zero-based UTC daily version convention via `./build/resolve-release-version.ps1`: it reuses an existing non-prerelease release or draft for the current commit, and otherwise allocates the next daily version from existing non-prerelease tags and releases (published or draft) on the current UTC date. Pre-releases (such as `yyyy.M.d.N-nightly` from `development`) are ignored so they never collide with or displace official daily versions. The first official release of a UTC date uses `.0`, then increments the highest suffix, preserving historical gaps such as the legacy `2026.12.21.40` tag without rewriting public release history. All main packages use the same resolved version, and a retry reuses an existing release or draft for that commit (`-ExistingOnly` rechecks before publication). Main workflows queue from allocation through publication. Other CI jobs derive a provisional `.0` version from the checked-out commit's UTC date.
+
+### Nightly pre-releases (`development`)
+
+`.github/workflows/nightly.yml` runs on a daily schedule at `20:00 UTC` (`04:00 UTC+8`, plus manual `workflow_dispatch`) against the `development` branch. It verifies the full test suite across all four platform runners, resolves a daily prerelease version `yyyy.M.d.N-nightly` via `./build/resolve-release-version.ps1 -Nightly` (incrementing `N` past any existing tags or releases on that UTC date), and publishes all verified platform packages as a GitHub **Pre-release** (`--prerelease`). These builds are offered only to installations configured on `UpdateChannel.Prerelease` and are ignored by `build/resolve-release-version.ps1` for `main` releases.
+
+A GitHub Release is published only when all of these verified assets are present, together with `COPYING`, `COPYING.LESSER`, and generated release notes:
 
 - `DevAgents-<version>-win-x64.exe` and `DevAgents-<version>-win-x64.zip`
 - `DevAgents-<version>-linux-x64.tar.gz`
 - `DevAgents-<version>-osx-arm64.tar.gz`
 - `DevAgents-<version>-osx-x64.tar.gz`
 
-A failed release upload can be retried using the same draft and version.
+A failed release upload can be retried using the same draft and version. If a workflow failed before creating its draft, re-run all jobs to resolve the current available version again, since another main workflow may have subsequently published the previously allocated number. Publication checks the candidate's existing release again and rejects a conflicting version or tag.
 
 Each archive contains the self-contained application and both repository license files. The Windows ZIP contains `DevAgents.exe`, the Linux archive contains the executable `DevAgents`, and the macOS archives contain an ad-hoc signed `DevAgents.app`. Executables bundle the .NET runtime, application assemblies, and native runtime libraries into one file. Keep Git, Codex, Passenger and their existing authentication prerequisites installed separately. To inspect the embedded version, pass `--version` to the executable. macOS Developer ID signing and notarization require separate signing credentials.
 
@@ -67,7 +78,7 @@ pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win
 
 The script fails if publishing does not succeed, the output needs runtime sidecar files, the archive cannot be extracted, or the extracted executable cannot report the expected version. Windows also verifies the direct EXE, and macOS checks the extracted app bundle signature. The portable packages use self-contained managed publishing; Native AOT qualification is covered separately below.
 
-For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. The prototype launches with `--prototype` and uses illustrative data. Open `TedToolkit.DevAgents.slnx` in Passenger for semantic inspection and UI verification.
+For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. Open `DevAgents.slnx` in Passenger for semantic inspection and UI verification.
 
 ## Native AOT release verification
 

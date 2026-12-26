@@ -1,0 +1,286 @@
+// -----------------------------------------------------------------------
+// <copyright file="DesktopAgentActivityTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using DevAgents.Application.Activity;
+using DevAgents.Application.Appearance;
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.EngineeringTools;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.ViewModels;
+using DevAgents.Desktop.Views;
+using DevAgents.Infrastructure.Activity;
+using DevAgents.Infrastructure.Appearance;
+
+namespace DevAgents.Tests;
+
+internal sealed class DesktopAgentActivityTests
+{
+    [Test]
+    [NotInParallel]
+    public async Task StatusBarDisplaysTickerPersistentBadgeFiltersNavigationAndLocalizationAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-desktop-activity-{Guid.NewGuid():N}");
+        var activityPath = Path.Combine(root, "activity.json");
+        var appearancePath = Path.Combine(root, "appearance.json");
+        try
+        {
+            await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+            {
+                var clock = new RuntimeTestClock(new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.Zero));
+                using var activity = new AgentActivityService(
+                    new AgentActivityStore(new AgentActivityStoreOptions(activityPath)),
+                    clock);
+                using var appearance = new AppearanceService(
+                    new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(appearancePath)),
+                    new AppearanceFixture());
+                using var runtime = new RuntimeFixture().CreateService();
+                using var workspace = new WorkspaceFixture();
+
+                var project = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 99);
+                var target = new AgentActivityTarget(
+                    "C:/missing-workspace",
+                    Guid.NewGuid(),
+                    project,
+                    "TedToolkit/Geometry",
+                    ProjectObjectKind.Task,
+                    5,
+                    ProposalId: Guid.NewGuid(),
+                    ProposalRevision: 1,
+                    OpenChat: true);
+
+                await activity.PublishAsync(
+                    new AgentActivityMessage(
+                        Guid.NewGuid(),
+                        default,
+                        AgentActivityRole.Planner,
+                        AgentActivityEventKind.ProposalPendingApproval,
+                        AgentActivityAttention.ActionRequired,
+                        target,
+                        ReplacementKey: "proposal:99",
+                        SubjectTitle: "Approve task split"),
+                    CancellationToken.None).ConfigureAwait(true);
+
+                clock.Advance(TimeSpan.FromSeconds(1));
+                await activity.PublishAsync(
+                    new AgentActivityMessage(
+                        Guid.NewGuid(),
+                        default,
+                        AgentActivityRole.Implementer,
+                        AgentActivityEventKind.TaskStarted,
+                        AgentActivityAttention.Informational,
+                        target with { ProposalId = null, OpenChat = false, },
+                        SubjectTitle: "Implement slice 1"),
+                    CancellationToken.None).ConfigureAwait(true);
+
+                var chatFixture = new DesktopChatFixture()
+                {
+                    ActiveSessions =
+                    [
+                        new ActiveChatSessionSummary(
+                            new ChatContext(target.ProjectStateId, project, TaskId: 5),
+                            "TedToolkit/Geometry",
+                            clock.GetUtcNow(),
+                            "Owner",
+                            "Reviewing task scope",
+                            2,
+                            1),
+                    ],
+                };
+                var model = new WorkspaceViewModel(
+                    chatFixture,
+                    runtime,
+                    new EngineeringToolsService(new StubPassenger()),
+                    workspace.Service,
+                    appearance,
+                    activity: activity);
+
+                var window = new MainWindow() { DataContext = model, };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                try
+                {
+                    var activityButton = window.FindControl<Button>("AgentActivityButton")!;
+                    var sessionsButton = window.FindControl<Button>("StatusBarAgentSessionsButton")!;
+                    var tickerText = window.FindControl<TextBlock>("AgentActivityTickerText")!;
+                    var tickerTime = window.FindControl<TextBlock>("AgentActivityTickerTime")!;
+
+                    await Assert.That(activityButton.IsVisible).IsTrue();
+                    await Assert.That(activityButton.HorizontalAlignment).IsEqualTo(Avalonia.Layout.HorizontalAlignment.Center);
+                    await Assert.That(sessionsButton.IsVisible).IsTrue();
+                    await Assert.That(tickerTime.IsVisible).IsTrue();
+                    await Assert.That(window.FindControl<Border>("AgentActivityActionBadge")).IsNull();
+                    await Assert.That(tickerText.Text).IsEqualTo("Implement slice 1");
+                    await Assert.That(model.ActivityStatusTooltip).Contains("Geometry");
+                    await Assert.That(model.ActivityStatusTooltip).Contains("Implementer");
+                    await Assert.That(model.ActivityStatusTooltip).Contains("Implement slice 1");
+                    await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(2);
+                    await Assert.That(model.FilteredActivityMessages[0].TooltipText).Contains("Geometry");
+
+                    model.OpenAgentSessionsPopup();
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.ActiveChatSessions.Count).IsEqualTo(1);
+                    await Assert.That(model.ActiveChatSessions[0].ScopeTitle).IsEqualTo("&5");
+                    await Assert.That(model.HasPendingChatAttention).IsTrue();
+
+                    model.ShowChat = false;
+                    clock.Advance(TimeSpan.FromSeconds(1));
+                    await activity.PublishAsync(
+                        new AgentActivityMessage(
+                            Guid.NewGuid(),
+                            default,
+                            AgentActivityRole.Architect,
+                            AgentActivityEventKind.ChatReplyReceived,
+                            AgentActivityAttention.Informational,
+                            target with { ProposalId = null, OpenChat = true, }),
+                        CancellationToken.None).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.HasUnreadChatReplies).IsTrue();
+                    await Assert.That(model.UnreadChatReplyCount).IsEqualTo(1);
+                    await Assert.That(model.HasAgentSessionHighlights).IsTrue();
+                    await Assert.That(model.ActiveChatSessions[0].HasUnreadReply).IsTrue();
+
+                    await model.OpenActiveChatSessionCommand.ExecuteAsync(model.ActiveChatSessions[0]).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.HasUnreadChatReplies).IsFalse();
+                    await Assert.That(model.UnreadChatReplyCount).IsEqualTo(0);
+
+                    var taskStatusButton = window.FindControl<Button>("TaskStatusSummaryButton")!;
+                    await Assert.That(taskStatusButton.IsVisible).IsTrue();
+                    var taskStatusFlyout = (DevAgents.Desktop.Controls.WorkspaceFlyout)taskStatusButton.Flyout!;
+                    var taskStatusContent = (Control)taskStatusFlyout.Content!;
+                    taskStatusContent.DataContext = model;
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(taskStatusContent.GetVisualDescendants().OfType<Button>()
+                        .Any(button => button.Classes.Contains("breadcrumb"))).IsFalse();
+                    await Assert.That(model.Browser.HasActiveTasks).IsFalse();
+                    await Assert.That(model.Browser.HasArchivedTasks).IsFalse();
+                    await Assert.That(model.Browser.ActiveTaskStatusSummary.All(item => !item.HasCount)).IsTrue();
+                    await Assert.That(model.Browser.ArchivedTaskStatusSummary.All(item => !item.HasCount)).IsTrue();
+                    var cards = taskStatusContent.GetVisualDescendants().OfType<DevAgents.Desktop.Controls.StatusPopupCard>()
+                        .ToArray();
+                    await Assert.That(cards.Length).IsEqualTo(2);
+                    await Assert.That(cards.All(card => !card.IsHeaderEnabled)).IsTrue();
+
+                    var settingsView = new RuntimeSettingsView() { DataContext = model, };
+                    await Assert.That(settingsView.FindControl<SettingRow>("ChatAgentAssignmentRow")).IsNotNull();
+                    await Assert.That(model.ApplicationChatAgentRole.Role).IsEqualTo(AgentRole.Chat);
+
+                    model.IsChatBusy = true;
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(window.FindControl<TextBox>("ChatPromptBox")!.IsEnabled).IsTrue();
+                    model.IsChatBusy = false;
+
+                    model.ActivitySearchQuery = "Approve";
+                    await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(1);
+
+                    model.ClearActivitySearchCommand.Execute(null);
+                    await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(3);
+                    await Assert.That(model.FilteredActivityMessages[0].IsInfoAccent).IsTrue();
+                    await Assert.That(model.FilteredActivityMessages[1].IsInfoAccent).IsTrue();
+                    await Assert.That(model.FilteredActivityMessages[2].IsWarningAccent).IsTrue();
+                    await Assert.That(window.FindControl<TextBox>("ActivitySearchBox")).IsNotNull();
+                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
+
+                    model.OpenActivityPopup();
+                    Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
+                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(3);
+
+                    var existingItem = model.VisibleActivityMessages[0];
+                    var sawReset = false;
+                    model.VisibleActivityMessages.CollectionChanged += (_, args) =>
+                        sawReset |= args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset;
+                    clock.Advance(TimeSpan.FromSeconds(1));
+                    await activity.PublishAsync(
+                        new AgentActivityMessage(
+                            Guid.NewGuid(),
+                            default,
+                            AgentActivityRole.Reviewer,
+                            AgentActivityEventKind.TaskCompleted,
+                            AgentActivityAttention.Informational,
+                            target with { ProposalId = null, OpenChat = false, },
+                            SubjectTitle: "Verify in-place insert"),
+                        CancellationToken.None).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
+                    await Assert.That(sawReset).IsFalse();
+                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(4);
+                    await Assert.That(model.VisibleActivityMessages[1]).IsSameReferenceAs(existingItem);
+
+                    model.CloseActivityPopup();
+                    await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
+
+                    // Unavailable target degrades gracefully without throwing.
+                    await model.ActivateActivityMessageCommand.ExecuteAsync(model.FilteredActivityMessages[0]).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.FilteredActivityMessages[0].Message.IsRead).IsTrue();
+
+                    // Language switch re-localizes full-sentence tooltips.
+                    await appearance.SetPreferenceAsync(
+                        new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.System),
+                        CancellationToken.None).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.FilteredActivityMessages[2].TooltipText).Contains("实现者在 Geometry");
+
+                    await model.ClearCompletedActivityCommand.ExecuteAsync(null).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(0);
+                    await Assert.That(model.CurrentActivityTicker).IsNull();
+
+                    await model.StopAsync().ConfigureAwait(true);
+                }
+                finally
+                {
+                    window.Close();
+                }
+
+                return true;
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task FormatTimestampUsesTieredRelativeAndAbsoluteLabelsAsync()
+    {
+        var now = new DateTimeOffset(2026, 12, 25, 14, 30, 0, TimeSpan.Zero);
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(now.AddSeconds(-2), now))
+            .IsEqualTo("just now");
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(now.AddSeconds(-18), now))
+            .IsEqualTo("18s ago");
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(now.AddMinutes(-14), now))
+            .IsEqualTo("14m ago");
+
+        var sameDay = now.AddHours(-3);
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(sameDay, now))
+            .IsEqualTo(sameDay.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.CurrentCulture));
+
+        var previousDay = now.AddDays(-1);
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(previousDay, now))
+            .IsEqualTo(previousDay.ToLocalTime().ToString("MM/dd", System.Globalization.CultureInfo.CurrentCulture));
+
+        var previousYear = now.AddYears(-1);
+        await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(previousYear, now))
+            .IsEqualTo(previousYear.ToLocalTime().ToString("yyyy/MM/dd", System.Globalization.CultureInfo.CurrentCulture));
+    }
+
+    private sealed class StubPassenger : IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
+        }
+    }
+}

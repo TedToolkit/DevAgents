@@ -1,0 +1,153 @@
+name: Nightly pre-release
+
+on:
+  schedule:
+    # Daily at 20:00 UTC (04:00 UTC+8)
+    - cron: '0 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devagents-nightly-release
+  cancel-in-progress: false
+
+jobs:
+  nightly-version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      sha: ${{ steps.target.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: development
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Capture development revision
+        id: target
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Resolve daily nightly version
+        id: resolve
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = & ./build/resolve-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Nightly
+          if ($version -notmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d+-nightly$') {
+            throw "Invalid nightly version: $version"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+  package:
+    name: package (${{ matrix.os }})
+    needs: nightly-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+          - os: macos-latest
+            rid: osx-arm64
+          - os: macos-15-intel
+            rid: osx-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.nightly-version.outputs.sha }}
+      - uses: actions/setup-dotnet@v6
+        if: runner.os == 'Windows'
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Full verification
+        shell: pwsh
+        run: pwsh -NoProfile -NonInteractive -File ./build/verify.ps1 -OutputDirectory artifacts/verification/full
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-verification-${{ matrix.os }}
+          path: artifacts/verification/
+          if-no-files-found: warn
+      - name: Publish and smoke-test native nightly archive
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.nightly-version.outputs.version }}
+          RUNTIME_IDENTIFIER: ${{ matrix.rid }}
+        run: >
+          pwsh -NoProfile -NonInteractive -File ./build/publish.ps1
+          -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -Version $env:RELEASE_VERSION
+          -OutputDirectory artifacts/release/package
+      - name: Upload verified nightly files
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-${{ matrix.rid }}-${{ needs.nightly-version.outputs.version }}
+          path: artifacts/release/package/
+          if-no-files-found: error
+          overwrite: true
+
+  publish-nightly:
+    needs: [nightly-version, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.nightly-version.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: nightly-*-${{ needs.nightly-version.outputs.version }}
+          path: release
+          merge-multiple: true
+      - name: Publish nightly pre-release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.nightly-version.outputs.version }}
+          TARGET_SHA: ${{ needs.nightly-version.outputs.sha }}
+        run: |
+          set -euo pipefail
+          win_feed="release/releases.win-x64.json"
+          test -s "$win_feed"
+          win_nupkg=$(jq -er '.Assets | select(length == 1 and .[0].Type == "Full" and (.[0].SHA256 | test("^[0-9A-Fa-f]{64}$"))) | .[0].FileName' "$win_feed")
+          required=("DevAgents-windows-x64.exe"
+                    "releases.win-x64.json" "$win_nupkg"
+                    "DevAgents-linux-x64.tar.gz"
+                    "DevAgents-macos-arm64.dmg"
+                    "DevAgents-macos-x64.dmg"
+                    COPYING COPYING.LESSER)
+          for asset in "${required[@]}"; do
+            test -s "release/$asset"
+          done
+          (cd release && sha256sum -- "${required[@]}" > SHA256SUMS)
+          assets=()
+          for asset in "${required[@]}" SHA256SUMS; do
+            assets+=("release/$asset")
+          done
+
+          gh release create "$RELEASE_VERSION" \
+            --target "$TARGET_SHA" \
+            --title "DevAgents $RELEASE_VERSION (Nightly)" \
+            --notes "Automated nightly pre-release built from \`development\` (\`${TARGET_SHA:0:7}\`)." \
+            --generate-notes \
+            --prerelease \
+            --draft
+          gh release upload "$RELEASE_VERSION" "${assets[@]}" --clobber
+          gh release edit "$RELEASE_VERSION" --draft=false --prerelease

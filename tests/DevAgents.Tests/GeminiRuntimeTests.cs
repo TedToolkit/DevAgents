@@ -1,0 +1,240 @@
+// -----------------------------------------------------------------------
+// <copyright file="GeminiRuntimeTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.EngineeringTools;
+using DevAgents.Infrastructure.Agents;
+
+namespace DevAgents.Tests;
+
+internal sealed class GeminiRuntimeTests
+{
+    [Test]
+    public async Task UsageMappingParsesWindowsAndExhaustionAsync()
+    {
+        var observedAt = new DateTimeOffset(2026, 12, 23, 8, 0, 0, TimeSpan.Zero);
+        using var document = JsonDocument.Parse("""
+            {
+              "_meta": {
+                "quota": {
+                  "ordinaryUsageAllowed": true,
+                  "windows": [
+                    { "bucket": "gemini", "name": "5-Hour Window", "usedPercent": 32.5, "windowDurationMins": 300, "resetsAt": 1798020000 },
+                    { "bucket": "gemini", "name": "Weekly Cap", "remainingFraction": 0.4, "windowSeconds": 604800, "resetTime": "2026-12-30T00:00:00Z" }
+                  ]
+                }
+              }
+            }
+            """);
+
+        var usage = GeminiUsageMapping.MapUsage(document.RootElement, observedAt);
+        await Assert.That(usage.State).IsEqualTo(ObservationState.Current);
+        await Assert.That(usage.OrdinaryUsageAllowed).IsTrue();
+        await Assert.That(usage.PaidFallbackExcluded).IsTrue();
+        await Assert.That(usage.Windows.Count).IsEqualTo(2);
+        await Assert.That(usage.Windows[0].UsedPercent).IsEqualTo(32.5);
+        await Assert.That(usage.Windows[0].DurationMinutes).IsEqualTo(300);
+        await Assert.That(usage.Windows[1].UsedPercent).IsEqualTo(60.0);
+        await Assert.That(usage.Windows[1].DurationMinutes).IsEqualTo(10080);
+    }
+
+    [Test]
+    public async Task HeadlessResultDetectsCompletionAndUsageLimitAsync()
+    {
+        var preference = new RuntimePreference(RuntimeKind.Gemini, "gemini-2.5-pro");
+        var ok = GeminiUsageMapping.ParseHeadlessResult(
+            """{"session_id":"gem-1","model":"gemini-2.5-pro","response":"Analysis complete."}""",
+            "", 0, preference);
+        await Assert.That(ok.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(ok.FinalResponse).IsEqualTo("Analysis complete.");
+        await Assert.That(ok.SessionId).IsEqualTo("gem-1");
+
+        var limited = GeminiUsageMapping.ParseHeadlessResult(
+            """{"error":{"message":"RESOURCE_EXHAUSTED: quota exceeded"}}""",
+            "", 1, preference);
+        await Assert.That(limited.Status).IsEqualTo(AgentRunStatus.UsageLimited);
+        await Assert.That(limited.IsPartial).IsTrue();
+    }
+
+    [Test]
+    public async Task AgyCreditsMappingHandlesBalanceZeroDisabledAndUnavailableAsync()
+    {
+        var active = GeminiUsageMapping.MapAgyCredits(
+            """{"command":{"name":"credits","data":{"remaining_credits":42,"upgrade_uri":"https://antigravity.google/g1-upgrade"}}}""",
+            overageEnabled: true);
+        await Assert.That(active).IsNotNull();
+        await Assert.That(active!.RemainingBalance).IsEqualTo(42m);
+        await Assert.That(active.HasAvailableCredits).IsTrue();
+        await Assert.That(active.CanUseForOverage).IsTrue();
+
+        var zero = GeminiUsageMapping.MapAgyCredits(
+            """{"command":{"name":"credits","data":{"remaining_credits":0}}}""",
+            overageEnabled: true);
+        await Assert.That(zero).IsNotNull();
+        await Assert.That(zero!.RemainingBalance).IsEqualTo(0m);
+        await Assert.That(zero.HasAvailableCredits).IsFalse();
+        await Assert.That(zero.CanUseForOverage).IsFalse();
+
+        var disabled = GeminiUsageMapping.MapAgyCredits(
+            """{"command":{"name":"credits","data":{"remaining_credits":42}}}""",
+            overageEnabled: false);
+        await Assert.That(disabled).IsNotNull();
+        await Assert.That(disabled!.HasAvailableCredits).IsTrue();
+        await Assert.That(disabled.OverageEnabled).IsFalse();
+        await Assert.That(disabled.CanUseForOverage).IsFalse();
+
+        var unsupported = GeminiUsageMapping.MapAgyCredits(
+            """{"command":{"name":"credits","data":{"workspace_tier":"team_standard"}}}""",
+            overageEnabled: true);
+        await Assert.That(unsupported).IsNull();
+
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-agy-credits-{Guid.NewGuid():N}");
+        var agyDir = Path.Combine(root, "antigravity-cli");
+        Directory.CreateDirectory(agyDir);
+        try
+        {
+            await Assert.That(GeminiUsageMapping.IsAgyG1CreditsEnabled(root)).IsFalse();
+            await File.WriteAllTextAsync(Path.Combine(agyDir, "settings.json"), """{"useG1Credits":true}""").ConfigureAwait(false);
+            await Assert.That(GeminiUsageMapping.IsAgyG1CreditsEnabled(root)).IsTrue();
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task MissingExecutableReportsMissingRuntimeAsync()
+    {
+        var missingPath = Path.Combine(Path.GetTempPath(), $"missing-gemini-{Guid.NewGuid():N}", "gemini.exe");
+        var runtime = new GeminiAgentRuntime(
+            new GeminiRuntimeOptions(missingPath),
+            new RuntimeTestClock(RuntimeFixture.ObservedAt),
+            new StubPassenger());
+
+        var snapshot = await runtime.InspectAsync(Environment.CurrentDirectory, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(snapshot.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(snapshot.Connection).IsEqualTo(RuntimeConnection.MissingRuntime);
+        await Assert.That(snapshot.PassengerAvailable).IsTrue();
+    }
+
+    [Test]
+    public async Task MeteredAuthAndMissingOAuthSessionAreDistinguishedAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-gemini-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var scriptPath = CreateFakeGeminiExecutable(root);
+            var configDir = Path.Combine(root, ".gemini");
+            Directory.CreateDirectory(configDir);
+
+            var runtime = new GeminiAgentRuntime(
+                new GeminiRuntimeOptions(scriptPath) { ConfigDirectoryOverride = configDir, },
+                new RuntimeTestClock(RuntimeFixture.ObservedAt),
+                new StubPassenger());
+
+            // No credentials yet -> SignInRequired.
+            var signInSnapshot = await runtime.InspectAsync(root, null, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(signInSnapshot.Connection).IsEqualTo(RuntimeConnection.SignInRequired);
+
+            // Metered API key selected -> UnsupportedAuthentication.
+            await File.WriteAllTextAsync(Path.Combine(configDir, "settings.json"), """{"selectedAuthType":"gemini-api-key"}""")
+                .ConfigureAwait(false);
+            var meteredSnapshot = await runtime.InspectAsync(root, null, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(meteredSnapshot.Connection).IsEqualTo(RuntimeConnection.UnsupportedAuthentication);
+
+            // Google OAuth selected with oauth_creds + account -> Connected.
+            await File.WriteAllTextAsync(Path.Combine(configDir, "settings.json"), """{"selectedAuthType":"oauth-personal"}""")
+                .ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(configDir, "google_accounts.json"), """{"active":"dev@example.com"}""")
+                .ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(configDir, "oauth_creds.json"), """{"access_token":"opaque"}""")
+                .ConfigureAwait(false);
+
+            var connected = await runtime.InspectAsync(root, null, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(connected.Connection).IsEqualTo(RuntimeConnection.Connected);
+            await Assert.That(connected.AccountName).IsEqualTo("dev@example.com");
+            await Assert.That(connected.Plan).IsEqualTo("Google OAuth");
+            await Assert.That(connected.Models.Count).IsGreaterThan(0);
+            await Assert.That(connected.Usage.State).IsEqualTo(ObservationState.Unknown);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task ParseAgyModelsGroupsEffortSuffixesIntoSingleModelsAsync()
+    {
+        var sampleOutput = string.Join(Environment.NewLine,
+        [
+            "Fetching available models...",
+            "gemini-4-neon-high\tGemini Neon (High)",
+            "gemini-4-neon-xhigh\tGemini Neon (XHigh)",
+            "gemini-4-neon-medium\tGemini Neon (Medium)",
+            "gemini-4-neon-low\tGemini Neon (Low)",
+            "gemini-pro-orchestrator-neon\tOrchestrator (Neon)",
+            "claude-opus-5-5-low\tClaude Opus 5.5 (Low)",
+            "claude-opus-5-5-medium\tClaude Opus 5.5 (Medium)",
+            "claude-opus-5-5-high\tClaude Opus 5.5 (High)",
+        ]);
+
+        var models = GeminiUsageMapping.ParseAgyModels(sampleOutput);
+        await Assert.That(models.Count).IsEqualTo(3);
+
+        var neon = models[0];
+        await Assert.That(neon.Id).IsEqualTo("gemini-4-neon");
+        await Assert.That(neon.DisplayName).IsEqualTo("Gemini Neon");
+        await Assert.That(neon.ReasoningEfforts.SequenceEqual(["low", "medium", "high", "xhigh",])).IsTrue();
+        await Assert.That(neon.DefaultReasoningEffort).IsEqualTo("high");
+
+        var orchestrator = models[1];
+        await Assert.That(orchestrator.Id).IsEqualTo("gemini-pro-orchestrator-neon");
+        await Assert.That(orchestrator.DisplayName).IsEqualTo("Orchestrator (Neon)");
+        await Assert.That(orchestrator.ReasoningEfforts.Count).IsEqualTo(0);
+
+        var opus = models[2];
+        await Assert.That(opus.Id).IsEqualTo("claude-opus-5-5");
+        await Assert.That(opus.DisplayName).IsEqualTo("Claude Opus 5.5");
+        await Assert.That(opus.ReasoningEfforts.SequenceEqual(["low", "medium", "high",])).IsTrue();
+    }
+
+    private static string CreateFakeGeminiExecutable(string directory)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var path = Path.Combine(directory, "gemini.cmd");
+            File.WriteAllText(path, "@echo off\r\necho 0.1.0\r\n");
+            return path;
+        }
+        else
+        {
+            var path = Path.Combine(directory, "gemini");
+            File.WriteAllText(path, "#!/bin/sh\necho 0.1.0\n");
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return path;
+        }
+    }
+
+    private sealed class StubPassenger : IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
+        }
+    }
+}

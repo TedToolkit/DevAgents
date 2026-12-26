@@ -1,0 +1,289 @@
+// -----------------------------------------------------------------------
+// <copyright file="CodexProtocolTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Runtimes;
+using DevAgents.Infrastructure.Agents;
+using DevAgents.Infrastructure.EngineeringTools;
+
+namespace DevAgents.Tests;
+
+/// <summary>Exercises isolated PowerShell protocol subprocesses on constrained CI runners.</summary>
+[NotInParallel]
+internal sealed class CodexProtocolTests
+{
+    [Test]
+    public async Task WindowsPackagedCodexDiscoveryUsesNativeExportsAsync()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var executable = WindowsCodexInstallation.Find();
+        await Assert.That(executable is null || File.Exists(executable)).IsTrue();
+    }
+
+    /// <summary>Discovers all visible models and quota buckets via real SDK requests while denying unsupported paid fallback.</summary>
+    [Test]
+    public async Task NativeCatalogAndUsageAreMappedAsync()
+    {
+        using var fixture = new CodexProtocolFixture("paid");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var result = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Connection).IsEqualTo(RuntimeConnection.Connected);
+        await Assert.That(result.Models.Select(model => model.Id).SequenceEqual(["model-a", "model-b",])).IsTrue();
+        await Assert.That(result.Models[0].ReasoningEfforts.SequenceEqual(["low", "high",])).IsTrue();
+        await Assert.That(result.Usage.Windows.Count).IsEqualTo(3);
+        await Assert.That(result.Usage.PaidFallbackExcluded).IsFalse();
+        await Assert.That(result.Usage.OrdinaryUsageAllowed).IsTrue();
+        await Assert.That(result.Usage.Credits).IsNotNull();
+        await Assert.That(result.Usage.Credits!.HasAvailableCredits).IsTrue();
+        await Assert.That(result.Usage.Credits!.RemainingBalance).IsEqualTo(100m);
+        await Assert.That(result.Usage.Credits!.CanUseForOverage).IsTrue();
+        await Assert.That(fixture.ReadRequests().Count(request => request.GetProperty("method").GetString() == "model/list")).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task CodexCreditsMappingHandlesZeroBalanceUnlimitedAndSpendControlAsync()
+    {
+        using var zeroDoc = JsonDocument.Parse("""{"credits":{"hasCredits":false,"unlimited":false,"balance":"0"}}""");
+        var zeroCredits = CodexUsageMapping.ReadCredits(zeroDoc.RootElement);
+        await Assert.That(zeroCredits).IsNotNull();
+        await Assert.That(zeroCredits!.HasAvailableCredits).IsFalse();
+        await Assert.That(zeroCredits.CanUseForOverage).IsFalse();
+
+        using var unlimitedDoc = JsonDocument.Parse("""{"credits":{"hasCredits":false,"unlimited":true,"balance":null}}""");
+        var unlimitedCredits = CodexUsageMapping.ReadCredits(unlimitedDoc.RootElement);
+        await Assert.That(unlimitedCredits).IsNotNull();
+        await Assert.That(unlimitedCredits!.IsUnlimited).IsTrue();
+        await Assert.That(unlimitedCredits.HasAvailableCredits).IsTrue();
+        await Assert.That(unlimitedCredits.CanUseForOverage).IsTrue();
+
+        using var spendBlockedDoc = JsonDocument.Parse(
+            """{"spendControlReached":true,"credits":{"hasCredits":true,"unlimited":false,"balance":"50"}}""");
+        var spendBlocked = CodexUsageMapping.ReadCredits(spendBlockedDoc.RootElement);
+        await Assert.That(spendBlocked).IsNotNull();
+        await Assert.That(spendBlocked!.HasAvailableCredits).IsTrue();
+        await Assert.That(spendBlocked.OverageEnabled).IsFalse();
+        await Assert.That(spendBlocked.CanUseForOverage).IsFalse();
+    }
+
+    /// <summary>Missing Codex installations are reported consistently before account discovery or browser sign-in.</summary>
+    [Test]
+    public async Task MissingExecutableIsReportedBeforeLoginAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"missing-codex-{Guid.NewGuid():N}", "codex");
+        var runtime = new CodexAgentRuntime(new CodexRuntimeOptions(path), TimeProvider.System, new PassengerInstallation());
+        var browser = new LoginBrowser();
+        var state = await runtime.InspectAsync(Environment.CurrentDirectory, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.Connection).IsEqualTo(RuntimeConnection.MissingRuntime);
+        var login = await runtime.SignInAsync(browser, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(login.Connection).IsEqualTo(RuntimeConnection.MissingRuntime);
+        await Assert.That(browser.Url).IsNull();
+    }
+
+    /// <summary>Only a completed matching native login attempt causes actual account and catalog refresh.</summary>
+    [Test]
+    [Arguments("login-success", RuntimeConnection.Connected)]
+    [Arguments("login-failure", RuntimeConnection.Failed)]
+    public async Task NativeSignInUsesCorrelatedCompletionAsync(string scenario, RuntimeConnection expected)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var browser = new LoginBrowser();
+        var result = await fixture.Runtime.SignInAsync(browser, timeout.Token).ConfigureAwait(false);
+        await Assert.That(browser.Url?.Host).IsEqualTo("auth.openai.com");
+        await Assert.That(result.Connection).IsEqualTo(expected);
+        await Assert.That(result.Models.Count).IsEqualTo(expected == RuntimeConnection.Connected ? 2 : 0);
+    }
+
+    /// <summary>Cancellation of a browser sign-in cancels the corresponding native login and does not claim a successful session.</summary>
+    [Test]
+    public async Task NativeSignInCancellationIsDeliveredAsync()
+    {
+        using var fixture = new CodexProtocolFixture("login-cancel");
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var browser = new LoginBrowser(cancel.Cancel);
+        await Assert.That(() => fixture.Runtime.SignInAsync(browser, cancel.Token)).Throws<OperationCanceledException>();
+        var canceled = fixture.ReadRequests().Any(request => request.GetProperty("method").GetString() == "account/login/cancel");
+        await Assert.That(canceled).IsTrue();
+    }
+
+    /// <summary>Non-subscription accounts and custom model providers cannot authorize a connection.</summary>
+    [Test]
+    [Arguments("api-key", RuntimeConnection.UnsupportedAuthentication)]
+    [Arguments("custom-provider", RuntimeConnection.UnsupportedAuthentication)]
+    [Arguments("logged-out", RuntimeConnection.SignInRequired)]
+    public async Task UnsupportedAuthenticationIsRejectedAsync(string scenario, RuntimeConnection expected)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        var result = await fixture.Runtime.InspectAsync(fixture.Workspace, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Connection).IsEqualTo(expected);
+    }
+
+    /// <summary>Rejects an exhausted route without overage opt-in, unknown paid routes, or an account change before a model turn.</summary>
+    [Test]
+    [Arguments("paid-exhausted")]
+    [Arguments("contradictory-cap")]
+    [Arguments("contradictory-map")]
+    [Arguments("account-change")]
+    public async Task UnsafeRouteCannotDispatchAsync(string scenario)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), state.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Failed);
+        await Assert.That(fixture.ReadRequests().Any(item => item.GetProperty("method").GetString() == "turn/start")).IsFalse();
+    }
+
+    /// <summary>Allows included-quota execution even when credits exist and allows exhausted quota when Credits overage is enabled.</summary>
+    [Test]
+    [Arguments("paid", false)]
+    [Arguments("paid-exhausted", true)]
+    public async Task PaidSubscriptionRunsWhenIncludedOrOptedInAsync(string scenario, bool allowCreditsOverage)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(
+            fixture.Workspace,
+            "Read",
+            new RuntimePreference(AllowCreditsOverage: allowCreditsOverage),
+            state.AccountKey!,
+            true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed)).IsTrue();
+    }
+
+    /// <summary>Uses scoped native thread/turn requests, passes the selected profile and preserves completed MCP result evidence.</summary>
+    [Test]
+    public async Task ControlledIncludedOnlyRunUsesPassengerAndProfileAsync()
+    {
+        using var fixture = new CodexProtocolFixture("safe");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(state.Usage.PaidFallbackExcluded).IsTrue();
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(RuntimeKind.Codex, "model-a", "high"),
+            state.AccountKey!, true, CredentialVariable: fixture.SecretName);
+        Environment.SetEnvironmentVariable(fixture.SecretName, "controlled-test-secret");
+        try
+        {
+            var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+            await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+            await Assert.That(result.ModelId).IsEqualTo("model-a");
+            await Assert.That(result.ReasoningEffort).IsEqualTo("high");
+            await Assert.That(result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed)).IsTrue();
+            var requests = fixture.ReadRequests();
+            var thread = requests.Single(item => item.GetProperty("method").GetString() == "thread/start").GetProperty("params");
+            await Assert.That(thread.GetProperty("sandbox").GetString()).IsEqualTo("read-only");
+            var config = thread.GetProperty("config").GetRawText();
+            await Assert.That(config.Contains("DevAgents.slnx", StringComparison.Ordinal)).IsTrue();
+            var turn = requests.Single(item => item.GetProperty("method").GetString() == "turn/start").GetProperty("params");
+            await Assert.That(turn.GetProperty("model").GetString()).IsEqualTo("model-a");
+            await Assert.That(turn.GetProperty("effort").GetString()).IsEqualTo("high");
+            await Assert.That(requests.Where(item => item.GetProperty("method").GetString() == "fixture/environment")
+                .All(item => item.GetProperty("credentialPresent").ValueKind == JsonValueKind.False)).IsTrue();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(fixture.SecretName, null);
+        }
+    }
+
+    /// <summary>Normalizes the documented native usage-limit error independently of the generic failed status.</summary>
+    [Test]
+    public async Task NativeUsageLimitIsNormalizedAsync()
+    {
+        using var fixture = new CodexProtocolFixture("usage-limit");
+        var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, CancellationToken.None).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.UsageLimited);
+    }
+
+    /// <summary>A native update invalidating the paid-credit guard interrupts the controlled execution, while healthy included-quota updates do not.</summary>
+    [Test]
+    public async Task PaidPolicyUpdateInterruptsExecutionAsync()
+    {
+        using var fixture = new CodexProtocolFixture("billing-change");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Interrupted);
+
+        using var healthyFixture = new CodexProtocolFixture("billing-change-healthy");
+        var healthySnapshot = await healthyFixture.Runtime.InspectAsync(
+            healthyFixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var healthyRequest = new AgentRunRequest(
+            healthyFixture.Workspace, "Read", new RuntimePreference(), healthySnapshot.AccountKey!, true);
+        var healthyResult = await healthyFixture.Runtime.RunReadOnlyAsync(
+            healthyRequest, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(healthyResult.Status).IsEqualTo(AgentRunStatus.Completed);
+    }
+
+    /// <summary>Preserves MCP tool call evidence from item/completed notifications and tolerates same-account routing updates.</summary>
+    [Test]
+    public async Task SummaryTurnViewAndRoutingReadyAccountUpdateStillCompleteAsync()
+    {
+        using var fixture = new CodexProtocolFixture("summary-and-routing-ready");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(result.ToolCalls.Any(
+            call => call.Server == "passenger" && call.Tool == "workspace" && call.Status == AgentRunStatus.Completed)).IsTrue();
+    }
+
+    /// <summary>Downgrading authentication mode mid-turn interrupts execution.</summary>
+    [Test]
+    public async Task AccountAuthDowngradeInterruptsExecutionAsync()
+    {
+        using var fixture = new CodexProtocolFixture("account-auth-downgrade");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Interrupted);
+    }
+
+    /// <summary>The caller credential is scrubbed on the actual native preflight subprocess as well as execution.</summary>
+    [Test]
+    public async Task CredentialIsAbsentFromNativeInspectionAsync()
+    {
+        using var fixture = new CodexProtocolFixture("paid");
+        Environment.SetEnvironmentVariable(fixture.SecretName, "controlled-test-secret");
+        try
+        {
+            await fixture.Runtime.InspectAsync(fixture.Workspace, fixture.SecretName, CancellationToken.None).ConfigureAwait(false);
+            var environment = fixture.ReadRequests().Single(item => item.GetProperty("method").GetString() == "fixture/environment");
+            await Assert.That(environment.GetProperty("credentialPresent").GetBoolean()).IsFalse();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(fixture.SecretName, null);
+        }
+    }
+
+    private sealed class LoginBrowser(Action? onReport = null) : IProgress<Uri>
+    {
+        public Uri? Url { get; private set; }
+
+        public void Report(Uri value)
+        {
+            Url = value;
+            onReport?.Invoke();
+        }
+    }
+}

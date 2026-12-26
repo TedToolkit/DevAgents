@@ -1,0 +1,149 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
+             x:Class="DevAgents.Desktop.Views.WorkspaceConnectionView" x:DataType="vm:WorkspaceBrowserViewModel">
+    <StackPanel Spacing="14">
+        <Border Classes="panel" Padding="10" IsEnabled="{Binding !IsBusy}">
+            <StackPanel Spacing="8">
+                <TextBlock Text="{DynamicResource Loc.Connection.Empty}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !HasConnections}" Margin="6" />
+                <ItemsControl x:Name="ConnectionSelector" ItemsSource="{Binding Connections}" IsVisible="{Binding HasConnections}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="dto:ConnectionObservation">
+                            <views:AccountStatusRow PrimaryText="{Binding DisplayName}"
+                                                    SecondaryText="{Binding AccountHandle}"
+                                                    TertiaryText="{Binding ServerLabel}"
+                                                    IsConnected="{Binding Connected}"
+                                                    IsConnecting="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IsBusy}"
+                                                    StatusFootnote="{DynamicResource Loc.Connection.SessionOnly}"
+                                                    ShowStatusFootnote="{Binding SessionOnly}"
+                                                    ReconnectCommand="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).EditConnectionCommand}"
+                                                    ReconnectCommandParameter="{Binding}">
+                                <views:AccountStatusRow.LeadingContent>
+                                    <views:ConnectionAvatarView Width="36" Height="36" />
+                                </views:AccountStatusRow.LeadingContent>
+                                <views:AccountStatusRow.TrailingActions>
+                                    <Button x:Name="RemoveConnectionButton" Classes="breadcrumb danger" Padding="6"
+                                            Click="RemoveConnectionClicked"
+                                            ToolTip.Tip="{DynamicResource Loc.Connection.Remove}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
+                                            AutomationProperties.Name="{DynamicResource Loc.Connection.Remove}">
+                                        <icons:MaterialIcon Kind="DeleteOutline" Width="18" Height="18" />
+                                    </Button>
+                                </views:AccountStatusRow.TrailingActions>
+                            </views:AccountStatusRow>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Separator Margin="6,2" />
+                <Button x:Name="AddConnectionButton" Classes="addListRow" IsEnabled="{Binding !IsBusy}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                        <icons:MaterialIcon Kind="Plus" Width="17" Height="17" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Loc.Connection.New}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <controls:WorkspaceFlyout Placement="Bottom"
+                                Opening="EditorFlyoutOpening" Closed="EditorFlyoutClosed">
+                            <Border Width="440" Padding="6">
+                                <StackPanel Spacing="14">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                        <TextBlock Text="{DynamicResource Loc.Connection.New}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   IsVisible="{Binding SettingsConnection, Converter={x:Static ObjectConverters.IsNull}}" />
+                                        <TextBlock Text="{DynamicResource Loc.Common.Reconnect}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   IsVisible="{Binding SettingsConnection, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                        <suki:CircleProgressBar Grid.Column="1" Width="18" Height="18" StrokeWidth="2.5" VerticalAlignment="Center"
+                                                                IsIndeterminate="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
+                                        <Button Grid.Column="2" Classes="breadcrumb danger" Command="{Binding CancelConnectionEditorCommand}"
+                                                ToolTip.Tip="{DynamicResource Loc.Connection.CancelEditor}" AutomationProperties.Name="{DynamicResource Loc.Connection.CancelEditor}">
+                                            <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
+                                        </Button>
+                                    </Grid>
+                                    <StackPanel Spacing="12" IsVisible="{Binding !IsBusy}">
+                                        <StackPanel Spacing="10" IsVisible="{Binding SettingsConnection, Converter={x:Static ObjectConverters.IsNull}}">
+                                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                                <Button Classes="nav" Classes.active="{Binding !IsConnectionGitLab}" Command="{Binding ChooseConnectionProviderCommand}"
+                                                        CommandParameter="{x:Static dto:RepositoryPlatform.GitHub}" Padding="10,8">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                                        <icons:MaterialIcon Kind="Github" Width="20" Height="20" />
+                                                        <TextBlock Text="GitHub" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Grid.Column="1" Classes="nav" Classes.active="{Binding IsConnectionGitLab}" Command="{Binding ChooseConnectionProviderCommand}"
+                                                        CommandParameter="{x:Static dto:RepositoryPlatform.GitLab}" Padding="10,8">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                                        <icons:MaterialIcon Kind="Gitlab" Width="20" Height="20" />
+                                                        <TextBlock Text="GitLab" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+                                            <TextBox Text="{Binding ConnectionServerAddress}" IsVisible="{Binding IsConnectionGitLab}"
+                                                     PlaceholderText="{DynamicResource Loc.Connection.ServerPlaceholder}" />
+                                        </StackPanel>
+                                        <TextBox x:Name="ConnectionToken" Text="{Binding Token}" PasswordChar="●" PlaceholderText="{DynamicResource Loc.Connection.GitLabTokenPlaceholder}"
+                                                 IsVisible="{Binding IsConnectionGitLab}" />
+                                        <TextBlock Text="{DynamicResource Loc.Connection.GitLabSetupHint}" Classes="muted" TextWrapping="Wrap"
+                                                   IsVisible="{Binding IsConnectionGitLab}" />
+                                        <TextBlock Text="{DynamicResource Loc.Connection.GitHubBrowserSignIn}" Classes="muted" TextWrapping="Wrap"
+                                                   IsVisible="{Binding !IsConnectionGitLab}" />
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Button Classes="breadcrumb" Tag="https://docs.github.com/en/authentication" Click="OpenDocsClicked"
+                                                    VerticalAlignment="Center" IsVisible="{Binding !IsConnectionGitLab}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <TextBlock Text="{DynamicResource Loc.Connection.GitHubDocs}" />
+                                                    <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Classes="breadcrumb" Tag="https://docs.gitlab.com/user/profile/personal_access_tokens/" Click="OpenDocsClicked"
+                                                    VerticalAlignment="Center" IsVisible="{Binding IsConnectionGitLab}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <TextBlock Text="{DynamicResource Loc.Connection.GitLabDocs}" />
+                                                    <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
+                                                </StackPanel>
+                                            </Button>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                <Button x:Name="CreateConnectionButton" Content="{Binding ConnectButtonText}" Command="{Binding ConnectCommand}" Classes="primary"
+                                                        IsVisible="{Binding SettingsConnection, Converter={x:Static ObjectConverters.IsNull}}" />
+                                                <Button Content="{DynamicResource Loc.Common.Reconnect}" Command="{Binding ReconnectCommand}" Classes="primary"
+                                                        IsVisible="{Binding SettingsConnection, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsConnectionEditorLoading}" />
+                                    <StackPanel Spacing="12" IsVisible="{Binding HasDeviceChallenge}">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <icons:MaterialIcon Kind="Github" Width="26" Height="26" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource Loc.Connection.GitHubDeviceCode}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="8" Padding="12,10">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <SelectableTextBlock x:Name="DeviceUserCode" Text="{Binding DeviceChallenge.UserCode}" FontSize="22" FontWeight="SemiBold"
+                                                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <Button Grid.Column="1" Classes="breadcrumb" Click="CopyDeviceCode" ToolTip.Tip="{DynamicResource Loc.Connection.CopyCode}"
+                                                        AutomationProperties.Name="{DynamicResource Loc.Connection.CopyCode}">
+                                                    <icons:MaterialIcon Kind="ContentCopy" Width="19" Height="19" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                        <Button Classes="primary" Click="OpenDeviceBrowser" HorizontalAlignment="Right">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{DynamicResource Loc.Connection.OpenBrowser}" />
+                                                <icons:MaterialIcon Kind="OpenInNew" Width="16" Height="16" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </controls:WorkspaceFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Border>
+        <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !IsBusy}" />
+    </StackPanel>
+</UserControl>

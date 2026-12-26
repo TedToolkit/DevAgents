@@ -1,0 +1,513 @@
+// -----------------------------------------------------------------------
+// <copyright file="DesktopAppearanceTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Globalization;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+using Avalonia.Controls;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using DevAgents.Application.Appearance;
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.EngineeringTools;
+using DevAgents.Application.Workspaces;
+using DevAgents.Desktop;
+using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
+using DevAgents.Desktop.ViewModels;
+using DevAgents.Desktop.Views;
+using DevAgents.Infrastructure.Appearance;
+
+using SukiUI;
+
+using TedToolkit.Localizations;
+
+namespace DevAgents.Tests;
+
+internal sealed class DesktopAppearanceTests
+{
+    [Test]
+    [NotInParallel]
+    public async Task AppearanceTabExposesSelectorsSwitchesImmediatelyAndPersistsAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-appearance-{Guid.NewGuid():N}");
+        var path = Path.Combine(root, "appearance.json");
+        try
+        {
+            await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+            {
+                var store = new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path));
+                var cultureProvider = new AppearanceFixture();
+                using var appearance = new AppearanceService(store, cultureProvider);
+                var runtimeFixture = new RuntimeFixture();
+                using var runtime = runtimeFixture.CreateService();
+                var tools = new EngineeringToolsService(new StubPassenger());
+                using var workspaceFixture = new WorkspaceFixture();
+                var workspace = workspaceFixture.Service;
+
+                var model = new WorkspaceViewModel(new DesktopChatFixture(),
+                    runtime, tools, workspace, appearance);
+                var settings = new RuntimeSettingsView() { DataContext = model, };
+                var window = new Window() { Content = settings, };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                try
+                {
+                    settings.SelectGeneral();
+                    Dispatcher.UIThread.RunJobs();
+
+                    var languageSelector = settings.FindControl<ComboBox>("LanguageSelector")!;
+                    var themeSelector = settings.FindControl<ComboBox>("ThemeSelector")!;
+                    await Assert.That(languageSelector.ItemCount).IsEqualTo(11);
+                    await Assert.That(themeSelector.ItemCount).IsEqualTo(3);
+                    await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("Search issues");
+
+                    var generalPanel = settings.FindControl<Control>("GeneralPanel")!;
+                    var appearanceTexts = generalPanel.GetVisualDescendants()
+                        .OfType<TextBlock>()
+                        .Select(text => text.Text)
+                        .ToArray();
+                    await Assert.That(appearanceTexts).DoesNotContain("Unavailable");
+
+                    themeSelector.SelectedIndex = 2;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Dark);
+
+                    themeSelector.SelectedIndex = 1;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Light);
+
+                    themeSelector.SelectedIndex = 0;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Default);
+
+                    int FindLanguageIndex(AppearanceLanguage target)
+                    {
+                        for (var index = 0; index < model.LanguageOptions.Count; index++)
+                        {
+                            if (model.LanguageOptions[index].Value == target)
+                            {
+                                return index;
+                            }
+                        }
+
+                        throw new InvalidOperationException($"Language option {target} not found.");
+                    }
+
+                    var chineseIndex = FindLanguageIndex(AppearanceLanguage.SimplifiedChinese);
+                    var englishIndex = FindLanguageIndex(AppearanceLanguage.English);
+                    var systemIndex = FindLanguageIndex(AppearanceLanguage.System);
+
+                    languageSelector.SelectedIndex = chineseIndex;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(LocalizationSettings.Culture).IsEqualTo("zh-CN");
+                    await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("zh-CN");
+                    await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("外观");
+                    await Assert.That(settings.FindControl<TextBlock>("PassengerAvailability")!.Text).IsEqualTo("可用");
+                    await Assert.That(model.RunStatus).IsEqualTo("空闲");
+                    await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("搜索 Issues");
+                    await Assert.That(model.LanguageOptions[systemIndex].Label).IsEqualTo("跟随系统");
+                    await Assert.That(model.LanguageOptions[englishIndex].Label).IsEqualTo("English");
+                    await Assert.That(model.LanguageOptions[chineseIndex].Label).IsEqualTo("简体中文");
+                    await Assert.That(model.ThemeOptions[1].Label).IsEqualTo("浅色");
+                    await Assert.That(model.ThemeOptions[2].Label).IsEqualTo("深色");
+
+                    var welcomeView = new WorkspaceWelcomeView() { DataContext = model.Browser, };
+                    var welcomeWindow = new Window() { Content = welcomeView, };
+                    welcomeWindow.Show();
+                    Dispatcher.UIThread.RunJobs();
+                    try
+                    {
+                        var welcomeTexts = welcomeView.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
+                        await Assert.That(welcomeTexts).Contains("添加工作区");
+
+                        languageSelector.SelectedIndex = englishIndex;
+                        await Task.Delay(50).ConfigureAwait(true);
+                        Dispatcher.UIThread.RunJobs();
+                        await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
+                        await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("en-US");
+                        await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
+                        await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("Search issues");
+                        welcomeTexts = welcomeView.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
+                        await Assert.That(welcomeTexts).Contains("Add workspace");
+                    }
+                    finally
+                    {
+                        welcomeWindow.Close();
+                    }
+
+                    var allLanguages = new (AppearanceLanguage Language, string Culture, string Heading, string SukiClose)[]
+                    {
+                        (AppearanceLanguage.English, "en-US", "Appearance", "Close"),
+                        (AppearanceLanguage.German, "de-DE", "Erscheinungsbild", "Schließen"),
+                        (AppearanceLanguage.Spanish, "es-ES", "Apariencia", "Cerrar"),
+                        (AppearanceLanguage.French, "fr-FR", "Apparence", "Fermer"),
+                        (AppearanceLanguage.Italian, "it-IT", "Aspetto", "Chiudi"),
+                        (AppearanceLanguage.Japanese, "ja-JP", "外観", "閉じる"),
+                        (AppearanceLanguage.Dutch, "nl-NL", "Weergave", "Sluiten"),
+                        (AppearanceLanguage.Portuguese, "pt-PT", "Aspeto", "Fechar"),
+                        (AppearanceLanguage.Russian, "ru-RU", "Оформление", "Закрыть"),
+                        (AppearanceLanguage.SimplifiedChinese, "zh-CN", "外观", "关闭"),
+                    };
+                    foreach (var (language, expectedCulture, expectedHeading, expectedSukiClose) in allLanguages)
+                    {
+                        languageSelector.SelectedIndex = FindLanguageIndex(language);
+                        await Task.Delay(50).ConfigureAwait(true);
+                        Dispatcher.UIThread.RunJobs();
+                        await Assert.That(LocalizationSettings.Culture).IsEqualTo(expectedCulture);
+                        var sukiLocale = Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale;
+                        await Assert.That(sukiLocale).IsEqualTo(expectedCulture);
+                        await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo(expectedHeading);
+                        var foundClose = Avalonia.Application.Current!.TryFindResource("STRING_PROMPT_CLOSE", out var sukiClose);
+                        await Assert.That(foundClose).IsTrue();
+                        await Assert.That(sukiClose?.ToString()).IsEqualTo(expectedSukiClose);
+                    }
+
+                    cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
+                    languageSelector.SelectedIndex = systemIndex;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(LocalizationSettings.Culture).IsEqualTo("fr-FR");
+                    await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Apparence");
+
+                    cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("ko-KR");
+                    languageSelector.SelectedIndex = chineseIndex;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    languageSelector.SelectedIndex = systemIndex;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
+                    await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
+
+                    languageSelector.SelectedIndex = chineseIndex;
+                    themeSelector.SelectedIndex = 2;
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await model.StopAsync().ConfigureAwait(true);
+                }
+                finally
+                {
+                    window.Close();
+                }
+
+                using var reopenedAppearance = new AppearanceService(
+                    new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path)),
+                    cultureProvider);
+                await Assert.That(reopenedAppearance.State.Preference)
+                    .IsEqualTo(new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.Dark));
+                await Assert.That(reopenedAppearance.State.ResolvedCulture).IsEqualTo("zh-CN");
+                return true;
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task LocalizationDictionariesContainMatchingNonEmptyKeysAsync()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "DevAgents.slnx")))
+        {
+            root = root.Parent ?? throw new DirectoryNotFoundException("Repository root not found.");
+        }
+
+        var localizationsDirectory = Path.Combine(root.FullName, "src", "DevAgents.Desktop", "Localizations");
+        var baseJson = JsonNode.Parse(await File.ReadAllTextAsync(
+            Path.Combine(localizationsDirectory, "Localization.json")).ConfigureAwait(false))!.AsObject();
+        var baseKeys = Flatten(baseJson).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        await Assert.That(baseKeys.Count).IsGreaterThan(0);
+
+        var expectedCultures = new[]
+        {
+            "de-DE",
+            "es-ES",
+            "fr-FR",
+            "it-IT",
+            "ja-JP",
+            "nl-NL",
+            "pt-PT",
+            "ru-RU",
+            "zh-CN",
+        };
+        var actualCultures = Directory.GetFiles(localizationsDirectory, "Localization.*.json")
+            .Select(file => Path.GetFileNameWithoutExtension(file)["Localization.".Length..])
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        await Assert.That(actualCultures.SequenceEqual(expectedCultures, StringComparer.Ordinal)).IsTrue();
+
+        foreach (var culture in expectedCultures)
+        {
+            var localeJson = JsonNode.Parse(await File.ReadAllTextAsync(
+                Path.Combine(localizationsDirectory, $"Localization.{culture}.json")).ConfigureAwait(false))!.AsObject();
+            var localeKeys = Flatten(localeJson).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+
+            await Assert.That(localeKeys.Count).IsEqualTo(baseKeys.Count);
+            foreach (var pair in baseKeys)
+            {
+                await Assert.That(localeKeys.TryGetValue(pair.Key, out var localized)).IsTrue();
+                await Assert.That(string.IsNullOrWhiteSpace(localized)).IsFalse();
+
+                var expectedPlaceholders = ExtractPlaceholders(pair.Value);
+                var actualPlaceholders = ExtractPlaceholders(localized!);
+                await Assert.That(actualPlaceholders.SequenceEqual(expectedPlaceholders, StringComparer.Ordinal)).IsTrue();
+            }
+        }
+    }
+
+    /// <summary>Every localization resource referenced by a desktop view is available at runtime.</summary>
+    [Test]
+    public async Task DesktopMarkupUsesRegisteredLocalizationResourcesAsync()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "DevAgents.slnx")))
+        {
+            root = root.Parent ?? throw new DirectoryNotFoundException("Repository root not found.");
+        }
+
+        var desktop = Path.Combine(root.FullName, "src", "DevAgents.Desktop");
+        var files = Directory.EnumerateFiles(desktop, "*.axaml", SearchOption.AllDirectories)
+            .Where(file => Path.GetRelativePath(desktop, file).Split(Path.DirectorySeparatorChar)[0] is not ("bin" or "obj"));
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            var markup = await File.ReadAllTextAsync(file).ConfigureAwait(false);
+            keys.UnionWith(_localizedResourceRegex.Matches(markup).Select(match => match.Value));
+        }
+
+        await Assert.That(keys.Count).IsGreaterThan(0);
+        var resources = DesktopLocalizationResources.Build();
+        var missing = keys.Where(key => !resources.TryGetValue(key, out var value) || value is not string { Length: > 0, })
+            .Order(StringComparer.Ordinal).ToArray();
+        await Assert.That(missing).IsEmpty();
+    }
+
+    [Test]
+    public async Task ThemeResourcesAndBrushesUpdateBetweenLightAndDarkThemesAsync()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "DevAgents.slnx")))
+        {
+            root = root.Parent ?? throw new DirectoryNotFoundException("Repository root not found.");
+        }
+
+        var themeColorsPath = Path.Combine(root.FullName, "src", "DevAgents.Desktop", "Styles", "ThemeColors.axaml");
+        var themeColorsMarkup = await File.ReadAllTextAsync(themeColorsPath).ConfigureAwait(false);
+        await Assert.That(themeColorsMarkup).DoesNotContain("Prototype");
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
+        {
+            var app = Avalonia.Application.Current!;
+            var previous = app.RequestedThemeVariant;
+            string[] expectedKeys =
+            [
+                "PopupSurfaceBrush",
+                "PopupBorderBrush",
+                "StatusInfoBrush",
+                "StatusSuccessBrush",
+                "StatusWarningBrush",
+                "StatusDangerBrush",
+                "StatusNeutralBrush",
+                "StatusCreditsBrush",
+                "GraphEdgeBrush",
+                "AnnotationHighlightBrush",
+                "UsageTrackBrush",
+            ];
+
+            try
+            {
+                app.RequestedThemeVariant = ThemeVariant.Light;
+                Dispatcher.UIThread.RunJobs();
+                foreach (var key in expectedKeys)
+                {
+                    if (!app.TryGetResource(key, ThemeVariant.Light, out var lightValue)
+                        || lightValue is not Avalonia.Media.ISolidColorBrush)
+                    {
+                        throw new InvalidOperationException($"Missing Light theme brush resource '{key}'.");
+                    }
+                }
+
+                var lightStatusInfo = ThemeBrushes.StatusInfo.Color;
+                var lightGraphEdge = ThemeBrushes.GraphEdge.Color;
+                var lightUsageTrack = ThemeBrushes.UsageTrack.Color;
+
+                app.RequestedThemeVariant = ThemeVariant.Dark;
+                Dispatcher.UIThread.RunJobs();
+                foreach (var key in expectedKeys)
+                {
+                    if (!app.TryGetResource(key, ThemeVariant.Dark, out var darkValue)
+                        || darkValue is not Avalonia.Media.ISolidColorBrush)
+                    {
+                        throw new InvalidOperationException($"Missing Dark theme brush resource '{key}'.");
+                    }
+                }
+
+                if (ThemeBrushes.StatusInfo.Color == lightStatusInfo || ThemeBrushes.GraphEdge.Color == lightGraphEdge
+                    || ThemeBrushes.UsageTrack.Color == lightUsageTrack)
+                {
+                    throw new InvalidOperationException("ThemeBrushes did not update when RequestedThemeVariant switched to Dark.");
+                }
+            }
+            finally
+            {
+                app.RequestedThemeVariant = previous;
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            return Task.FromResult(true);
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task StatusDiagramHighlightsOnlyOutgoingAndRoutesWithoutOverlapAsync()
+    {
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Failed))
+            .IsEquivalentTo([TaskDisplayStatus.Queued, TaskDisplayStatus.Paused, TaskDisplayStatus.Cancelled,]);
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Blocked))
+            .IsEquivalentTo([TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled,]);
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Paused))
+            .IsEquivalentTo([TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled,]);
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Queued))
+            .IsEquivalentTo([TaskDisplayStatus.Running, TaskDisplayStatus.Paused, TaskDisplayStatus.Cancelled,]);
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.NeedsConfirmation))
+            .IsEquivalentTo([TaskDisplayStatus.Backlog, TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled,]);
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Running))
+            .IsEquivalentTo([TaskDisplayStatus.NeedsInput, TaskDisplayStatus.NeedsConfirmation,
+                TaskDisplayStatus.Done, TaskDisplayStatus.Failed,
+                TaskDisplayStatus.Paused, TaskDisplayStatus.Cancelled,]);
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Done)).IsEmpty();
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Cancelled)).IsEmpty();
+
+        var coreEdges = TaskStatusDiagramEdges.CoreTransitions
+            .Select(edge => TaskStatusDiagramEdges.Route(edge.From, edge.To))
+            .ToArray();
+        AssertNoOverlappingSegments(coreEdges);
+
+        foreach (var status in Enum.GetValues<TaskDisplayStatus>())
+        {
+            var outgoing = TaskStatusDiagramEdges.OutgoingTargets(status)
+                .Select(target => TaskStatusDiagramEdges.Route(status, target))
+                .ToArray();
+            AssertNoOverlappingSegments(outgoing);
+        }
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
+        {
+            var diagram = new TaskStatusDiagramView() { CurrentStatus = TaskDisplayStatus.Failed, };
+            var canvas = diagram.FindControl<Canvas>("NodeCanvas")!;
+            var buttons = canvas.Children.OfType<Button>().ToDictionary(button => (TaskDisplayStatus)button.Tag!);
+
+            if (!buttons[TaskDisplayStatus.Failed].Classes.Contains("active")
+                || !buttons[TaskDisplayStatus.Queued].Classes.Contains("reachable")
+                || !buttons[TaskDisplayStatus.Paused].Classes.Contains("reachable")
+                || !buttons[TaskDisplayStatus.Cancelled].Classes.Contains("reachable")
+                || buttons[TaskDisplayStatus.Running].Classes.Contains("reachable"))
+            {
+                throw new InvalidOperationException("Reachable outgoing nodes were not marked cleanly.");
+            }
+
+            return Task.FromResult(true);
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static void AssertNoOverlappingSegments(IReadOnlyList<IReadOnlyList<Avalonia.Point>> routes)
+    {
+        var segments = routes.SelectMany(route => Enumerable.Range(0, route.Count - 1)
+            .Select(index => (Start: route[index], End: route[index + 1], Route: route))).ToArray();
+
+        for (var i = 0; i < segments.Length; i++)
+        {
+            for (var j = i + 1; j < segments.Length; j++)
+            {
+                var a = segments[i];
+                var b = segments[j];
+                if (ReferenceEquals(a.Route, b.Route))
+                {
+                    continue;
+                }
+
+                var aHorizontal = Math.Abs(a.Start.Y - a.End.Y) < 0.1;
+                var bHorizontal = Math.Abs(b.Start.Y - b.End.Y) < 0.1;
+                if (aHorizontal && bHorizontal && Math.Abs(a.Start.Y - b.Start.Y) < 0.1)
+                {
+                    var minA = Math.Min(a.Start.X, a.End.X);
+                    var maxA = Math.Max(a.Start.X, a.End.X);
+                    var minB = Math.Min(b.Start.X, b.End.X);
+                    var maxB = Math.Max(b.Start.X, b.End.X);
+                    if (Math.Min(maxA, maxB) - Math.Max(minA, minB) > 0.1)
+                    {
+                        throw new InvalidOperationException($"Horizontal segment overlap at Y={a.Start.Y}.");
+                    }
+                }
+                else if (!aHorizontal && !bHorizontal && Math.Abs(a.Start.X - b.Start.X) < 0.1)
+                {
+                    var minA = Math.Min(a.Start.Y, a.End.Y);
+                    var maxA = Math.Max(a.Start.Y, a.End.Y);
+                    var minB = Math.Min(b.Start.Y, b.End.Y);
+                    var maxB = Math.Max(b.Start.Y, b.End.Y);
+                    if (Math.Min(maxA, maxB) - Math.Max(minA, minB) > 0.1)
+                    {
+                        throw new InvalidOperationException($"Vertical segment overlap at X={a.Start.X}.");
+                    }
+                }
+            }
+        }
+    }
+
+    private static readonly Regex _localizedResourceRegex = new(@"\bLoc\.[A-Za-z0-9_.]+", RegexOptions.Compiled);
+
+    private static readonly Regex _placeholderRegex = new(@"\{\{[^}]+\}\}", RegexOptions.Compiled);
+
+    private static string[] ExtractPlaceholders(string value)
+    {
+        return _placeholderRegex.Matches(value)
+            .Select(match => match.Value)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static IEnumerable<KeyValuePair<string, string>> Flatten(JsonObject node, string prefix = "")
+    {
+        foreach (var property in node)
+        {
+            var key = string.IsNullOrEmpty(prefix) ? property.Key : $"{prefix}.{property.Key}";
+            if (property.Value is JsonObject child)
+            {
+                foreach (var nested in Flatten(child, key))
+                {
+                    yield return nested;
+                }
+            }
+            else if (property.Value is JsonValue value)
+            {
+                yield return new(key, value.ToString());
+            }
+        }
+    }
+
+    private sealed class StubPassenger : IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
+        }
+    }
+}

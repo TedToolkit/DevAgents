@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             x:Name="AccountRow"
+             x:Class="DevAgents.Desktop.Views.ConnectionAccountView"
+             x:DataType="dto:ConnectionObservation">
+    <views:AccountStatusRow Margin="0"
+                            PrimaryText="{Binding DisplayName}"
+                            SecondaryText="{Binding AccountHandle}"
+                            TertiaryText="{Binding ServerLabel}"
+                            ShowTertiaryText="{Binding #AccountRow.ShowProviderDetails}"
+                            IsConnected="{Binding Connected}"
+                            StatusFootnote="{DynamicResource Loc.Connection.SessionOnly}"
+                            ShowStatusFootnote="{Binding SessionOnly}">
+        <views:AccountStatusRow.LeadingContent>
+            <views:ConnectionAvatarView Width="36" Height="36" />
+        </views:AccountStatusRow.LeadingContent>
+    </views:AccountStatusRow>
+</UserControl>

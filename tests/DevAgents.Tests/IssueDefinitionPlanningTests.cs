@@ -1,0 +1,534 @@
+// -----------------------------------------------------------------------
+// <copyright file="IssueDefinitionPlanningTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Issues;
+using DevAgents.Application.Runtimes;
+using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Issues;
+using DevAgents.Infrastructure.Tasks;
+
+namespace DevAgents.Tests;
+
+internal sealed class IssueDefinitionPlanningTests
+{
+    [Test]
+    public async Task PrepareSelectedIssuesBatchesByTargetBranchAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var first = fixture.Issues.Single() with
+        {
+            Title = "Show annotation highlights",
+            Body = "Target branch: main\nKeep annotated passages highlighted and locate their annotations on click.",
+        };
+        var second = first with
+        {
+            Id = 92,
+            Number = 2,
+            Url = new("https://github.com/owner/repo/issues/2"),
+            Title = "Automatically save annotations",
+            Body = "Target branch: main\nSave edits and deletions without a confirmation button.",
+        };
+        var third = first with
+        {
+            Id = 93,
+            Number = 3,
+            Url = new("https://github.com/owner/repo/issues/3"),
+            Title = "Show the target branch in Task definitions",
+            Body = "Expose the verified target branch beside the definition.",
+            Fields = [new(23, "Target branch", "text", "release"),],
+        };
+        fixture.Issues = [first, second, third,];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selected = fixture.Service.State.Projects.Single().Issues.Issues.Select(item => item.Reference).ToArray();
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var (_, tasks) = Services(fixture, runtimeFixture, runtime);
+        var results = await tasks.PrepareGroupedAsync(project, selected, false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(results.Count).IsEqualTo(2);
+        await Assert.That(results.All(item => item.Status == PreparationStatus.Prepared)).IsTrue();
+        await Assert.That(results.Single(item => item.EffectiveTarget == "main").TaskIds.Count).IsEqualTo(2);
+        await Assert.That(results.Single(item => item.EffectiveTarget == "release").TaskIds.Count).IsEqualTo(1);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
+        await Assert.That(fixture.PlanningRevisions).IsEquivalentTo([new string('a', 40), new string('b', 40),]);
+        var readsBefore = fixture.Reads;
+        var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(fixture.Reads - readsBefore).IsEqualTo(1);
+        await Assert.That(view.Tasks.Count).IsEqualTo(3);
+        foreach (var task in view.Tasks)
+        {
+            await Assert.That(task.Task.QueueOrder).IsNull();
+            var sample = JsonSerializer.Serialize(task.Task.Current, PlannerJsonContext.Default.TaskDefinition);
+            await Console.Out.WriteLineAsync("PREPARE_SAMPLE: " + sample).ConfigureAwait(false);
+        }
+    }
+
+    [Test]
+    public async Task IssueTargetBranchIgnoresExamplesAndDetectsConflictingDeclarationsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var issue = fixture.Issues.Single() with
+        {
+            Body = "- **目标分支：** `development`\r\n\r\n```text\r\nTarget branch: release\r\n```",
+        };
+        await Assert.That(IssueTargetBranch.Resolve(issue, "main")).IsEqualTo(("development", (string?)null));
+        var conflict = issue with { Fields = [new(1, "Target branch", "text", "release"),], };
+        await Assert.That(IssueTargetBranch.Resolve(conflict, "main").Diagnostic).IsNotNull();
+        await Assert.That(IssueTargetBranch.Resolve(issue with { Body = "No target specified", }, "main"))
+            .IsEqualTo(("main", (string?)null));
+    }
+
+    [Test]
+    public async Task BindsPersistedDefinitionAndReusesCoverageAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var (issues, tasks) = Services(fixture, runtimeFixture, runtime);
+        var result = await tasks.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+        var managed = (await issues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        var definition = managed.Current!;
+        var expected = IssueDefinitionPlanning.Reference(definition);
+        var task = (await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single().Task;
+        await Assert.That(task.Id).IsEqualTo(1);
+        await Assert.That(task.Reference).IsEqualTo("&1");
+        await Assert.That(task.LegacyId).IsNull();
+        await Assert.That(task.Current.Sources.Single().Definition).IsEqualTo(expected);
+        await Assert.That(task.Current.Sources.Single().Coverage.Select(item => item.RequirementId))
+            .IsEquivalentTo(definition.Requirements.Select(item => item.Id));
+        await Assert.That(result.Receipts!.Single().Sources.Single().Definition).IsEqualTo(expected);
+
+        var (reopenedIssues, reopenedTasks) = Services(fixture, runtimeFixture, runtime);
+        var retry = await reopenedTasks.PrepareAsync(project, [source.Reference,], true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(retry.Id).IsEqualTo(result.Id);
+        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.Prepared);
+        await Assert.That(retry.TaskIds.Single()).IsEqualTo(task.Id);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+        var reopened = (await reopenedIssues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(reopened.Definitions.Count).IsEqualTo(1);
+        await Assert.That(IssueDefinitionPlanning.Reference(reopened.Current!)).IsEqualTo(expected);
+        var view = await reopenedTasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Tasks.Single().Task.Current.Sources.Single().Definition).IsEqualTo(expected);
+        await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNotNull();
+        await Assert.That(retry.Receipts![^1].Sources.Single().Definition).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task QueuedTaskBecomesBlockedWhenOnlySourceDiscussionChangesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.IssueComments = [new(12, new(56, "reviewer"), "Initial discussion", DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch),];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selected = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var (_, tasks) = Services(fixture, runtimeFixture, runtime);
+        var result = await tasks.PrepareAsync(project, [selected,], true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
+        var before = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(before.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Ready);
+
+        fixture.IssueComments = [fixture.IssueComments[0] with
+        {
+            Body = "Changed discussion", UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(1),
+        },];
+        var after = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(after.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Blocked);
+        await Assert.That(after.Tasks.Single().Blocker).IsNotNull();
+    }
+
+    /// <summary>Verifies annotation revision history, frozen preparation provenance and stale coverage rejection.</summary>
+    [Test]
+    public async Task AnnotatedPreparationRetainsHistoryAndBlocksEditedCoverageAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var (issues, tasks) = Services(fixture, runtimeFixture, runtime);
+        var original = (await issues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        var annotated = await issues.SaveAnnotationAsync(project, original.Id, 0, "Retain the public API.", CancellationToken.None)
+            .ConfigureAwait(false);
+        var annotation = annotated.CurrentAnnotation!;
+        await Assert.That(annotation.Revision).IsEqualTo(1);
+        var duplicate = await issues.SaveAnnotationAsync(project, original.Id, 0, annotation.Markdown, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(duplicate.AnnotationHistory!.Count).IsEqualTo(1);
+
+        var comment = new IssueAnnotationComment(Guid.NewGuid(), source.Revision, source.Issue.Body!, "Clarify this paragraph.");
+        var secondComment = new IssueAnnotationComment(Guid.NewGuid(), source.Revision, "Description", "Add a verification step.");
+        await Assert.That(() => issues.SaveAnnotationAsync(project, original.Id, 1, annotation.Markdown, CancellationToken.None,
+            [comment with { SourceRevision = "unknown", },])).Throws<ArgumentException>();
+        var anchored = await issues.SaveAnnotationAsync(project, original.Id, 1, annotation.Markdown, CancellationToken.None,
+            [comment, secondComment,])
+            .ConfigureAwait(false);
+        annotation = anchored.CurrentAnnotation!;
+        await Assert.That(annotation.Revision).IsEqualTo(2);
+        var savedComments = annotation.Comments!;
+        await Assert.That(savedComments.Count).IsEqualTo(2);
+        await Assert.That(savedComments[0]).IsEqualTo(comment);
+        await Assert.That(savedComments[1]).IsEqualTo(secondComment);
+        await Assert.That(annotation.DisplayMarkdown).Contains(comment.Quote);
+        await Assert.That(annotation.DisplayMarkdown).Contains(comment.Markdown);
+        var duplicateComments = await issues.SaveAnnotationAsync(project, original.Id, 1, annotation.Markdown, CancellationToken.None,
+            [comment with { }, secondComment with { },]).ConfigureAwait(false);
+        await Assert.That(duplicateComments.AnnotationHistory!.Count).IsEqualTo(2);
+
+        var result = await tasks.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.Prepared);
+        var prepared = (await issues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        var definition = prepared.Current!;
+        await Assert.That(definition.Provenance.Annotation).IsEqualTo(annotation);
+        var captured = result.InputAttempts!.Single();
+        await Assert.That(captured.Sources.Single().Annotation).IsEqualTo(annotation);
+        await Assert.That(captured.Definitions!.Single()).IsEqualTo(IssueDefinitionPlanning.Reference(definition));
+        var digest = IssueDefinitionAnalysis.Digest(definition);
+        var task = (await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(task.CanQueue).IsTrue();
+
+        var (reopenedIssues, reopenedTasks) = Services(fixture, runtimeFixture, runtime);
+        var cleared = await reopenedIssues.SaveAnnotationAsync(project, original.Id, 2, "", CancellationToken.None, [])
+            .ConfigureAwait(false);
+        await Assert.That(cleared.CurrentAnnotation!.Revision).IsEqualTo(3);
+        await Assert.That(cleared.CurrentAnnotation.Comments).IsNull();
+        await Assert.That(cleared.AnnotationHistory![1]).IsEqualTo(annotation);
+        await Assert.That(cleared.AnnotationHistory[0].Comments).IsNull();
+        await Assert.That(cleared.IsStale).IsTrue();
+        await Assert.That(IssueDefinitionAnalysis.Digest(cleared.Current!)).IsEqualTo(digest);
+        await Assert.That(() => reopenedIssues.SaveAnnotationAsync(project, original.Id, 1, "Stale editor", CancellationToken.None))
+            .Throws<InvalidOperationException>();
+
+        await Assert.That((await reopenedTasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single().CanQueue)
+            .IsFalse();
+        await Assert.That(async () => await reopenedTasks.QueueAsync(project, task.Task.Id, CancellationToken.None).ConfigureAwait(false))
+            .Throws<InvalidOperationException>();
+        var retry = await reopenedTasks.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(retry.Id).IsEqualTo(result.Id);
+        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That(retry.InputAttempts!.Count).IsEqualTo(2);
+        await Assert.That(retry.InputAttempts[0].Sources.Single().Annotation).IsEqualTo(annotation);
+        await Assert.That(retry.InputAttempts[1].Sources.Single().Annotation).IsEqualTo(cleared.CurrentAnnotation);
+        var retained = (await reopenedTasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(retained.Task.Id).IsEqualTo(task.Task.Id);
+        await Assert.That(retained.Task.Current.Sources.Single().Definition).IsEqualTo(IssueDefinitionPlanning.Reference(definition));
+        await Assert.That(retained.Task.QueueOrder).IsNull();
+    }
+
+    /// <summary>Verifies Task controls preserve identity, queue order and historical source coverage after cancellation.</summary>
+    [Test]
+    public async Task StartPauseResumeAndCancelPreserveTaskHistoryAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selection = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var (_, tasks) = Services(fixture, runtimeFixture, runtime);
+        var prepared = await tasks.PrepareAsync(project, [selection,], false, CancellationToken.None).ConfigureAwait(false);
+        var id = prepared.TaskIds.Single();
+        await tasks.ControlAsync(project, id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        var started = (await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(started.Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await tasks.ControlAsync(project, id, TaskControlAction.Pause, CancellationToken.None).ConfigureAwait(false);
+        var paused = (await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(paused.Status).IsEqualTo(PreparedTaskStatus.Paused);
+        await Assert.That(paused.CanQueue).IsTrue();
+        await tasks.ControlAsync(project, id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        var resumed = (await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(resumed.Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await Assert.That(resumed.Task.QueueOrder).IsEqualTo(started.Task.QueueOrder);
+        await tasks.ControlAsync(project, id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+        var (_, reopened) = Services(fixture, runtimeFixture, runtime);
+        var cancelled = (await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(cancelled.Status).IsEqualTo(PreparedTaskStatus.Cancelled);
+        await Assert.That(cancelled.Task.Reference).IsEqualTo(started.Task.Reference);
+        await Assert.That(cancelled.Task.ControlHistory!.Select(item => item.Action)).IsEquivalentTo(
+            new[] { TaskControlAction.Start, TaskControlAction.Pause, TaskControlAction.Start, TaskControlAction.Cancel, });
+        await Assert.That(cancelled.Task.Current.Sources.Single().Definition).IsEqualTo(started.Task.Current.Sources.Single().Definition);
+        await Assert.That(async () => await reopened.QueueAsync(project, id, CancellationToken.None).ConfigureAwait(false))
+            .Throws<InvalidOperationException>();
+        var retry = await reopened.PrepareAsync(project, [selection,], true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That((await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Count).IsEqualTo(1);
+    }
+
+    /// <summary>Verifies that a Task owns revision-bound workflow stages and nested implementation slices.</summary>
+    [Test]
+    public async Task WorkflowRevisionsRoundTripWithoutRewritingEvidenceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selection = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
+        var runtimeFixture = CreateRuntime();
+        using var runtime = runtimeFixture.CreateService();
+        var (_, tasks) = Services(fixture, runtimeFixture, runtime);
+        await tasks.PrepareAsync(project, [selection,], false, CancellationToken.None).ConfigureAwait(false);
+        var task = (await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single().Task;
+        var criteria = task.Current.AcceptanceCriteria.Select(item => item.Id).ToArray();
+        var evidence = new TaskWorkflowEvidence(TaskWorkflowEvidenceKind.Verified, "Acceptance passed", "verification.json", "candidate");
+        var attempt = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Harness, DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddSeconds(1), "candidate", "Passed", [evidence,]);
+        var revision = new TaskWorkflowRevision(1, task.Current.Revision, [],
+            [new(1, "Implement result", "Meet acceptance criteria", criteria,
+                [new(1, "Verify result", TaskWorkflowStageKind.Verification, [attempt,]),]),]);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            await claim.CommitAsync(claim.Data with { Tasks = [task with { WorkflowRevisions = [revision,], },], }, CancellationToken.None)
+                .ConfigureAwait(false);
+            await Assert.That(() => claim.CommitAsync(claim.Data with
+            {
+                Tasks = [task with { WorkflowRevisions = [revision with { Slices = [], },], },],
+            }, CancellationToken.None)).Throws<InvalidOperationException>();
+        }
+
+        var reopened = (await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single().Task;
+        await Assert.That(reopened.Reference).IsEqualTo(task.Reference);
+        var workflow = reopened.WorkflowRevisions!.Single();
+        await Assert.That(workflow.DefinitionRevision).IsEqualTo(task.Current.Revision);
+        await Assert.That(workflow.Slices.Single().Stages.Single().Attempts.Single().Evidence.Single()).IsEqualTo(evidence);
+    }
+
+    [Test]
+    public async Task RejectsPlannerRewritingTheAnalyzedRequirementsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var runtimeFixture = CreateRuntime(tamper: true);
+        using var runtime = runtimeFixture.CreateService();
+        var (issues, tasks) = Services(fixture, runtimeFixture, runtime);
+        var result = await tasks.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.Failed);
+        await Assert.That(result.Diagnostic).IsNotNull();
+        var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Tasks.Count).IsEqualTo(0);
+        var managed = (await issues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        await Assert.That(managed.Current!.Requirements[0].Text).IsEqualTo("Implement the requested result.");
+        await Assert.That(managed.Definitions.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task AdmitsIndependentIssueWhileAnotherDefinitionNeedsInputAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.Issues = [fixture.Issues[0], fixture.Issues[0] with
+        {
+            Id = 92,
+            Number = 2,
+            Title = "Independent work",
+            Body = "An independent result.",
+            Url = new("https://github.com/owner/repo/issues/2"),
+        },];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selected = fixture.Service.State.Projects.Single().Issues.Issues.Select(item => item.Reference).ToArray();
+        var runtimeFixture = CreateRuntime(unresolvedIssue: 91, noIdentifiedRequirements: true);
+        using var runtime = runtimeFixture.CreateService();
+        var (issues, tasks) = Services(fixture, runtimeFixture, runtime);
+        var result = await tasks.PrepareAsync(project, selected, true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That(result.Questions.Single().IssueId).IsEqualTo(91);
+        var managed = await issues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var blocked = managed.Single(item => item.Source.Issue.Id == 91);
+        var ready = managed.Single(item => item.Source.Issue.Id == 92);
+        await Assert.That(blocked.AnalysisState).IsEqualTo(ManagedIssueAnalysisState.NeedsInput);
+        await Assert.That(ready.AnalysisState).IsEqualTo(ManagedIssueAnalysisState.Ready);
+        var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var task = view.Tasks.Single().Task;
+        await Assert.That(task.Id).IsEqualTo(1);
+        await Assert.That(task.Current.Sources.Single().Source.IssueId).IsEqualTo(92);
+        await Assert.That(task.Current.Sources.Single().Definition).IsEqualTo(IssueDefinitionPlanning.Reference(ready.Current!));
+        await Assert.That(task.QueueOrder).IsNotNull();
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task AdmitsIdentifiedRequirementsInAnIssueWithOtherOpenQuestionsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selected = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
+        var runtimeFixture = CreateRuntime(unresolvedIssue: selected.IssueId);
+        using var runtime = runtimeFixture.CreateService();
+        var (_, tasks) = Services(fixture, runtimeFixture, runtime);
+        var result = await tasks.PrepareAsync(project, [selected,], true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That(result.Questions.Single().IssueId).IsEqualTo(selected.IssueId);
+        var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var admitted = view.Tasks.Single();
+        await Assert.That(admitted.Task.Reference).IsEqualTo("&1");
+        await Assert.That(admitted.Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await Assert.That(admitted.Task.Current.Sources.Single().Coverage.Count).IsEqualTo(2);
+    }
+
+    private static RuntimeFixture CreateRuntime(bool tamper = false, long? unresolvedIssue = null, bool noIdentifiedRequirements = false)
+    {
+        var runtime = new RuntimeFixture();
+        runtime.RunHook = (request, _) =>
+        {
+            if (request.Prompt.Contains("Authorized batch input (JSON):", StringComparison.Ordinal))
+            {
+                var batch = JsonSerializer.Deserialize(Section(request.Prompt, "Authorized batch input (JSON):"),
+                    PlannerJsonContext.Default.BatchPlannerInput)!;
+                var drafts = batch.PendingDefinitions.Select(item => new BatchDefinitionDraft(item.Source.Reference,
+                    Draft(item.Source, batch.Planning.DefaultTarget, unresolvedIssue, noIdentifiedRequirements))).ToArray();
+                var provisional = drafts.Select(item => new IssueDefinition(checked((int)item.Source.IssueId), 1, item.Source,
+                    item.Definition.Title, item.Definition.Objective, item.Definition.Background, item.Definition.Scope,
+                    item.Definition.Constraints, item.Definition.Requirements, item.Definition.AcceptanceCriteria,
+                    item.Definition.OpenQuestions, new(DateTimeOffset.UtcNow, batch.Planning.DefaultTarget, null, null, null, null,
+                        null, null, [], true)));
+                var definitions = (batch.Planning.IssueDefinitions ?? []).Concat(provisional)
+                    .Where(item => batch.PlanningSources.Contains(item.Source) && item.Requirements.Count > 0).ToArray();
+                var planInput = batch.Planning with
+                {
+                    IssueDefinitions = definitions,
+                    ExistingInventories = definitions.Select(item => item.Inventory).ToArray(),
+                };
+                return Task.FromResult(runtime.Result with
+                {
+                    FinalResponse = JsonSerializer.Serialize(new BatchPlannerProposal(drafts, Proposal(planInput, tamper)),
+                        PlannerJsonContext.Default.BatchPlannerProposal),
+                });
+            }
+
+            if (request.Prompt.Contains("Native Issue snapshot:", StringComparison.Ordinal))
+            {
+                var source = JsonSerializer.Deserialize(Section(request.Prompt, "Native Issue snapshot:", "Previous Issue Definition:"),
+                    IssueDefinitionJsonContext.Default.ObservedIssue)!;
+                var draft = Draft(source, "main", unresolvedIssue, noIdentifiedRequirements);
+
+                return Task.FromResult(runtime.Result with
+                {
+                    FinalResponse = JsonSerializer.Serialize(draft, IssueDefinitionJsonContext.Default.IssueDefinitionDraft),
+                });
+            }
+
+            var input = JsonSerializer.Deserialize(Section(request.Prompt, "Authorized planning input (JSON):"),
+                PlannerJsonContext.Default.PlannerInput)!;
+            var proposal = Proposal(input, tamper);
+            return Task.FromResult(runtime.Result with
+            {
+                FinalResponse = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
+            });
+        };
+        return runtime;
+    }
+
+    private static IssueDefinitionDraft Draft(ObservedIssue source, string branch, long? unresolvedIssue, bool noIdentifiedRequirements)
+    {
+        if (source.Issue.Title is "Show annotation highlights" or "Automatically save annotations"
+            or "Show the target branch in Task definitions")
+        {
+            return SampleDraft(source, branch);
+        }
+
+        var draft = new IssueDefinitionDraft(source.Issue.Title, "Implement the requested result.", "Repository context.",
+            ["Current implementation",], ["Use TDD",],
+            [new("outcome", "Implement the requested result.", branch),
+                new("frame", "Preserve existing behavior.", branch, TaskCriterionKind.Frame),],
+            [new("c1", "outcome", "The requested result is observable.", "Run the focused test", TaskCriterionKind.Outcome),
+                new("c2", "frame", "Existing behavior remains intact.", "Run regression tests", TaskCriterionKind.Frame),],
+            unresolvedIssue == source.Issue.Id ? ["Which result is expected?",] : []);
+        return noIdentifiedRequirements && unresolvedIssue == source.Issue.Id ? draft with { Requirements = [], AcceptanceCriteria = [], }
+            : draft;
+    }
+
+    private static IssueDefinitionDraft SampleDraft(ObservedIssue source, string branch)
+    {
+        var (objective, scope, outcome, proof) = source.Issue.Title switch
+        {
+            "Show annotation highlights" => ("Make annotated passages visible and navigable in the original document.",
+                "Render persistent passage highlights and navigate to the corresponding annotation card.",
+                "A saved annotation is highlighted after reopening the Issue and clicking it selects its card.",
+                "Open the same Issue twice and verify the highlighted quotation and corresponding card."),
+            "Automatically save annotations" => ("Persist annotation edits and deletions automatically.",
+                "Debounced local annotation persistence and safe completion before leaving the Issue.",
+                "Edited and removed annotations persist across reopening without a Save button.",
+                "Edit a comment, navigate away, reopen the Issue, remove it, then verify the saved list is empty."),
+            _ => ("Expose the Task's verified target branch in its detail page.",
+                "Display the verified branch and planning revision alongside the Task Definition.",
+                "A Task prepared for release displays the release branch and its verified commit.",
+                "Prepare against release and inspect the Task Definition target fields."),
+        };
+        return new(source.Issue.Title, objective, source.Issue.Body ?? "", [scope,],
+            ["Follow the repository's development and verification conventions.", "Retain the existing Task data and source linkage.",],
+            [new("outcome", objective, branch),
+                new("frame", "Preserve existing Issue and Task identities and history.", branch, TaskCriterionKind.Frame),],
+            [new("verify-outcome", "outcome", outcome, proof, TaskCriterionKind.Outcome),
+                new("verify-frame", "frame", "Existing persisted records can still be opened and inspected.",
+                    "Open existing stored Issues and Tasks and verify their references and history.", TaskCriterionKind.Frame),], []);
+    }
+
+    private static PlannerProposal Proposal(PlannerInput input, bool tamper)
+    {
+        var definitions = input.IssueDefinitions ?? throw new InvalidOperationException("Planner input has no Issue Definition.");
+        var inventories = definitions.Select(definition =>
+        {
+            var exact = input.ExistingInventories.Single(item => item.Source == definition.Source);
+            if (!IssueDefinitionPlanning.SameRequirements(exact, definition))
+            {
+                throw new InvalidOperationException("Planner input substituted the analyzed requirements.");
+            }
+
+            var requirements = tamper
+                ? definition.Requirements.Select((item, index) => index == 0 ? item with { Text = "Rewritten by Planner.", } : item)
+                    .ToArray()
+                : definition.Requirements;
+            return new PlannerProposal.Inventory(definition.Source.IssueId, definition.Source.Revision, requirements);
+        }).ToArray();
+        var tasks = definitions.Select(definition => new PlannerProposal.Delivery(
+            $"delivery-{definition.IssueId}", "development", definition.Title, definition.Objective, definition.Background,
+            definition.Scope, definition.Constraints,
+            definition.AcceptanceCriteria.Select(item => new PlannerProposal.Criterion(item.Id, item.Outcome, item.Proof, item.Kind))
+                .ToArray(),
+            input.DefaultTarget,
+            definition.Requirements.Select(item => new PlannerProposal.Allocation(definition.Source.IssueId, definition.Source.Revision,
+                item.Id, definition.AcceptanceCriteria.Where(criterion => criterion.RequirementId == item.Id)
+                    .Select(criterion => criterion.Id).ToArray())).ToArray(), [], definition.Title switch
+                    {
+                        "Show annotation highlights" => "Updated document highlights and card navigation with desktop regression evidence.",
+                        "Automatically save annotations" => "Local automatic persistence and deletion with reopen and saved-state tests.",
+                        "Show the target branch in Task definitions" => "Task Definition target display and focused branch verification.",
+                        _ => "Verified change",
+                    })).ToArray();
+        return new(inventories, tasks, [], [], "Deliver verified outcomes independently.");
+    }
+
+    private static string Section(string prompt, string marker, string? after = null)
+    {
+        var start = prompt.IndexOf(marker, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            throw new InvalidOperationException("The expected typed prompt section is missing.");
+        }
+
+        start += marker.Length;
+        var end = after is null ? prompt.Length : prompt.IndexOf(after, start, StringComparison.Ordinal);
+        return prompt[start..end].Trim();
+    }
+
+    private static (ManagedIssueService Issues, TaskPreparationService Tasks) Services(WorkspaceFixture fixture,
+        RuntimeFixture runtimeFixture, RuntimeService runtime)
+    {
+        var workflow = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var issues = new ManagedIssueService(fixture.Service, new FileManagedIssueRepository(), store, workflow, TimeProvider.System);
+        return (issues, new TaskPreparationService(fixture.Service, store, workflow, TimeProvider.System, issues));
+    }
+}

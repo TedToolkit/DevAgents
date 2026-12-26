@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="..\..\assets\icon.ico" Link="Assets\icon.ico" />
+    <AvaloniaResource Include="..\..\assets\icon.png" Link="Assets\icon.png" />
+    <AdditionalFiles Include="Localizations\Localization*.json" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Markdig" />
+    <PackageReference Include="MarkView.Avalonia" />
+    <PackageReference Include="Material.Icons.Avalonia" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="SukiUI" />
+    <PackageReference Include="TedToolkit.DependencyInjection" />
+    <PackageReference Include="TedToolkit.Localizations" />
+    <ProjectReference Include="../DevAgents.Application.Contracts/DevAgents.Application.Contracts.csproj" />
+  </ItemGroup>
+</Project>

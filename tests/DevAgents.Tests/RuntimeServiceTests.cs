@@ -1,0 +1,369 @@
+// -----------------------------------------------------------------------
+// <copyright file="RuntimeServiceTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Runtimes;
+
+namespace DevAgents.Tests;
+
+internal sealed class RuntimeServiceTests
+{
+    /// <summary>Preserves a saved explicit model after its removal and refuses new dispatch.</summary>
+    [Test]
+    public async Task MissingSavedModelIsRetainedAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var service = fixture.CreateService();
+        var preference = new RuntimePreference(RuntimeKind.Codex, "model-a", "high");
+        await service.SetPreferenceAsync(preference, CancellationToken.None).ConfigureAwait(false);
+        fixture.Snapshot = fixture.Snapshot with { Models = [], };
+        var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.Preference).IsEqualTo(preference);
+        await Assert.That(state.CanRunManually).IsFalse();
+        await Assert.That(fixture.Preference).IsEqualTo(preference);
+    }
+
+    /// <summary>A failed write cannot silently substitute another profile.</summary>
+    [Test]
+    public async Task FailedPreferenceWritePreservesSelectionAsync()
+    {
+        var fixture = new RuntimeFixture() { Preference = new(RuntimeKind.Codex, "model-a", "high"), };
+        using var service = fixture.CreateService();
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        fixture.FailWrite = true;
+        var state = await service.SetPreferenceAsync(new RuntimePreference(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.Preference.ModelId).IsEqualTo("model-a");
+        await Assert.That(state.PreferenceError).IsNotNull();
+        await Assert.That(state.CanRunManually).IsFalse();
+        fixture.FailWrite = false;
+        state = await service.SetPreferenceAsync(new RuntimePreference(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.PreferenceError).IsNull();
+        await Assert.That(fixture.Preference.ModelId).IsNull();
+    }
+
+    /// <summary>A corrupt or unreadable preference prevents dispatch until an explicit valid replacement is saved.</summary>
+    [Test]
+    public async Task FailedPreferenceReadBlocksDispatchAsync()
+    {
+        var fixture = new RuntimeFixture() { FailRead = true, };
+        using var service = fixture.CreateService();
+        var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.PreferenceError).IsNotNull();
+        await Assert.That(state.CanRunManually).IsFalse();
+    }
+
+    /// <summary>Stale observations from a prior account cannot appear as the newly connected account's values.</summary>
+    [Test]
+    public async Task AccountChangeDiscardsPreviousDataAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var service = fixture.CreateService();
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        fixture.Snapshot = fixture.Snapshot with
+        {
+            AccountKey = "account-b",
+            Models = [],
+            CatalogState = ObservationState.Unknown,
+            CatalogObservedAt = null,
+            Usage = new(ObservationState.Unknown, null, [], null, false),
+        };
+        var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.Snapshot.Models.Count).IsEqualTo(0);
+        await Assert.That(state.Snapshot.Usage.Windows.Count).IsEqualTo(0);
+        await Assert.That(state.Snapshot.Usage.State).IsEqualTo(ObservationState.Unknown);
+    }
+
+    /// <summary>Fresh billing-cap evidence remains distinct from a failed quota-window observation.</summary>
+    [Test]
+    public async Task MissingWindowsDoNotEraseCurrentBillingEvidenceAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var service = fixture.CreateService();
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        fixture.Snapshot = fixture.Snapshot with
+        {
+            Usage = new(ObservationState.Unknown, RuntimeFixture.ObservedAt, [], null, true, RuntimeFixture.ObservedAt),
+        };
+        var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.CanRunManually).IsTrue();
+        await Assert.That(state.CanRunAutomatically).IsFalse();
+        await Assert.That(state.Snapshot.Usage.State).IsEqualTo(ObservationState.Stale);
+    }
+
+    /// <summary>Re-reads the real state after the native browser login has completed.</summary>
+    [Test]
+    public async Task SuccessfulSignInRefreshesSnapshotAsync()
+    {
+        var fixture = new RuntimeFixture();
+        fixture.Snapshot = fixture.Snapshot with { Connection = RuntimeConnection.SignInRequired, AccountKey = null, };
+        using var service = fixture.CreateService();
+        var browser = new CapturedBrowser();
+        var result = await service.SignInAsync(browser, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(browser.Url?.Host).IsEqualTo("auth.openai.com");
+        await Assert.That(result.Snapshot.Connection).IsEqualTo(RuntimeConnection.Connected);
+        await Assert.That(result.Snapshot.Models.Count).IsEqualTo(1);
+    }
+
+    /// <summary>Preference changes do not re-publish expired usage or model data as current.</summary>
+    [Test]
+    public async Task PreferenceChangeCannotRejuvenateStaleStateAsync()
+    {
+        var fixture = new RuntimeFixture();
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        using var service = fixture.CreateService(clock);
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        clock.Advance(TimeSpan.FromMinutes(3));
+        var state = await service.SetPreferenceAsync(new RuntimePreference(), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.Snapshot.CatalogState).IsEqualTo(ObservationState.Stale);
+        await Assert.That(state.Snapshot.Usage.State).IsEqualTo(ObservationState.Stale);
+        await Assert.That(state.CanRunManually).IsFalse();
+    }
+
+    /// <summary>Native exhaustion survives unknown observations and intervening accounts until affirmative recovery.</summary>
+    [Test]
+    public async Task UsageLimitRequiresAffirmativeRecoveryAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var service = fixture.CreateService();
+        var workflow = fixture.CreateWorkflow(service);
+        fixture.Result = fixture.Result with { Status = AgentRunStatus.UsageLimited, IsPartial = true, };
+        var first = await workflow.AnalyzeAsync(Environment.CurrentDirectory, "Read", null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(first.Status).IsEqualTo(AgentRunStatus.UsageLimited);
+        await Assert.That(service.State.CanRunManually).IsFalse();
+        fixture.Snapshot = RuntimeFixture.Available() with { AccountKey = "account-b", };
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        fixture.Snapshot = RuntimeFixture.Available();
+        fixture.Snapshot = fixture.Snapshot with { Usage = fixture.Snapshot.Usage with { OrdinaryUsageAllowed = null, }, };
+        var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.CanRunManually).IsFalse();
+        await Assert.That(state.Snapshot.Usage.OrdinaryUsageAllowed).IsFalse();
+        fixture.Snapshot = RuntimeFixture.Available();
+        state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.CanRunManually).IsTrue();
+    }
+
+    /// <summary>Discovers multiple registered runtimes and switches active preference cleanly between them.</summary>
+    [Test]
+    public async Task MultipleRuntimesRefreshAndSwitchPreferenceAsync()
+    {
+        var codex = new RuntimeFixture();
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini);
+        using var service = codex.CreateService(extraRuntimes: [gemini,]);
+
+        var initial = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(initial.AllRuntimes.Count).IsEqualTo(2);
+        await Assert.That(initial.Snapshot.Runtime).IsEqualTo(RuntimeKind.Codex);
+
+        var switched = await service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Gemini, "gemini-2.5-pro"), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(switched.Snapshot.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(switched.CanRunManually).IsTrue();
+        await Assert.That(switched.AllRuntimes.Select(item => item.Runtime)).Contains(RuntimeKind.Codex);
+        await Assert.That(switched.AllRuntimes.Select(item => item.Runtime)).Contains(RuntimeKind.Gemini);
+    }
+
+    [Test]
+    public async Task RefreshPublishesEachRuntimeAsItCompletesAsync()
+    {
+        var fixture = new RuntimeFixture();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini, gate);
+        using var service = fixture.CreateService(extraRuntimes: [gemini,]);
+
+        var firstReady = new TaskCompletionSource<RuntimeSettingsState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.Changed += (_, args) =>
+        {
+            var codex = args.State.AllRuntimes.FirstOrDefault(item => item.Runtime == RuntimeKind.Codex);
+            var gem = args.State.AllRuntimes.FirstOrDefault(item => item.Runtime == RuntimeKind.Gemini);
+            if (codex?.Connection != RuntimeConnection.Connected || gem?.Connection != RuntimeConnection.Unknown)
+            {
+                return;
+            }
+
+            firstReady.TrySetResult(args.State);
+        };
+
+        var refreshTask = service.RefreshAsync(CancellationToken.None);
+        var incrementalState = await firstReady.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(incrementalState.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Codex).Connection)
+            .IsEqualTo(RuntimeConnection.Connected);
+        await Assert.That(incrementalState.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Gemini).Connection)
+            .IsEqualTo(RuntimeConnection.Unknown);
+
+        gate.SetResult();
+        var finalState = await refreshTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(finalState.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Gemini).Connection)
+            .IsEqualTo(RuntimeConnection.Connected);
+    }
+
+    [Test]
+    public async Task UsageRefreshIntervalIsConfigurableAndRejectsNegativeValuesAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var service = fixture.CreateService();
+        var updated = await service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Codex, UsageRefreshIntervalSeconds: 120),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(updated.PreferenceError).IsNull();
+        await Assert.That(updated.Preference.EffectiveUsageRefreshIntervalSeconds).IsEqualTo(120);
+
+        var invalid = await service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Codex, UsageRefreshIntervalSeconds: -1),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(invalid.PreferenceError).IsNotNull();
+        await Assert.That(invalid.Preference.EffectiveUsageRefreshIntervalSeconds).IsEqualTo(120);
+    }
+
+    [Test]
+    public async Task CachedKnownProfilesAppearAsRegisteredLoadingBeforeRefreshAsync()
+    {
+        var codexId = new Guid("11111111-1111-1111-1111-111111111111");
+        var fixture = new RuntimeFixture()
+        {
+            KnownProfiles =
+            [
+                new RuntimeAccountProfile(codexId, RuntimeKind.Codex, null, true, "user@example.com", "prolite"),
+            ],
+        };
+        using var service = fixture.CreateService();
+        var initial = service.State.AllRuntimes.Single(item => item.ProfileId == codexId);
+        await Assert.That(initial.Connection).IsEqualTo(RuntimeConnection.Unknown);
+        await Assert.That(initial.IsRegistered).IsTrue();
+        await Assert.That(initial.AccountName).IsEqualTo("user@example.com");
+        await Assert.That(initial.Plan).IsEqualTo("prolite");
+    }
+
+    [Test]
+    public async Task RoleAssignmentFallsBackWhenPrimaryExhaustedAndPrefersIncludedOverCreditsAsync()
+    {
+        var codex = new RuntimeFixture();
+        codex.Snapshot = codex.Snapshot with
+        {
+            Usage = codex.Snapshot.Usage with
+            {
+                OrdinaryUsageAllowed = false,
+                PaidFallbackExcluded = false,
+                Credits = new(true, false, 50m, true),
+            },
+        };
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini);
+        using var service = codex.CreateService(extraRuntimes: [gemini,]);
+        await service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Codex, AllowCreditsOverage: true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var assignment = new AgentRoleAssignment(
+            AgentRole.Developer,
+            Runtime: RuntimeKind.Codex,
+            ModelId: "model-a",
+            Fallbacks:
+            [
+                new(Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro"),
+            ]);
+
+        var request = await service.PrepareRunAsync(
+            Environment.CurrentDirectory, "Implement feature", null, null, CancellationToken.None, assignment)
+            .ConfigureAwait(false);
+
+        await Assert.That(request.Preference.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(request.Preference.ModelId).IsEqualTo("gemini-2.5-pro");
+    }
+
+    [Test]
+    public async Task WorkflowRetriesNextCandidateWhenPrimaryHitsMidRunUsageLimitAsync()
+    {
+        var codex = new RuntimeFixture();
+        codex.Result = codex.Result with { Status = AgentRunStatus.UsageLimited, IsPartial = true, };
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini);
+        using var service = codex.CreateService(extraRuntimes: [gemini,]);
+        var workflow = codex.CreateWorkflow(service, extraRuntimes: [gemini,]);
+
+        var assignment = new AgentRoleAssignment(
+            AgentRole.Prepare,
+            Runtime: RuntimeKind.Codex,
+            ModelId: "model-a",
+            Fallbacks:
+            [
+                new(Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro"),
+            ]);
+
+        var result = await workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "Plan task", null, null, null, CancellationToken.None, roleAssignment: assignment)
+            .ConfigureAwait(false);
+
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(result.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(result.ModelId).IsEqualTo("gemini-2.5-pro");
+    }
+
+    private sealed class SecondaryRuntime(RuntimeKind kind, TaskCompletionSource? inspectionGate = null) : IAgentRuntime
+    {
+        public event EventHandler? CapabilitiesChanged
+        {
+            add
+            {
+            }
+
+            remove
+            {
+            }
+        }
+
+        public RuntimeKind Kind
+        {
+            get
+            {
+                return kind;
+            }
+        }
+
+        public async Task<RuntimeSnapshot> InspectAsync(
+            string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+        {
+            if (inspectionGate is not null)
+            {
+                await inspectionGate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return new RuntimeSnapshot(
+                kind,
+                RuntimeConnection.Connected,
+                true,
+                "gemini-account",
+                "dev@example.com",
+                ObservationState.Current,
+                RuntimeFixture.ObservedAt,
+                [new RuntimeModel("gemini-2.5-pro", "Gemini 2.5 Pro", [], null, true),],
+                new RuntimeUsage(ObservationState.Current, RuntimeFixture.ObservedAt,
+                    [new UsageWindow("gemini", "Daily Quota", 15, 1440, RuntimeFixture.ObservedAt.AddHours(12)),],
+                    true, true, RuntimeFixture.ObservedAt),
+                null);
+        }
+
+        public Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
+        {
+            return InspectAsync(Environment.CurrentDirectory, null, cancellationToken);
+        }
+
+        public Task<AgentRunResult> RunReadOnlyAsync(
+            AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new AgentRunResult(kind, request.Preference.ModelId, null, "gem-session", "turn-1",
+                AgentRunStatus.Completed, false, "ok", [], null));
+        }
+    }
+
+    private sealed class CapturedBrowser : IProgress<Uri>
+    {
+        public Uri? Url { get; private set; }
+
+        public void Report(Uri value)
+        {
+            Url = value;
+        }
+    }
+}

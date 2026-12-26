@@ -1,0 +1,243 @@
+// -----------------------------------------------------------------------
+// <copyright file="RuntimeSettingsView.axaml.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
+using DevAgents.Desktop.ViewModels;
+
+namespace DevAgents.Desktop.Views;
+
+internal sealed partial class RuntimeSettingsView : UserControl
+{
+    public event EventHandler? CloseRequested;
+
+    public RuntimeSettingsView()
+    {
+        InitializeComponent();
+        if (!OperatingSystem.IsWindows())
+        {
+            GeminiQuickInstallBlock.Label = "macOS / Linux";
+            GeminiQuickInstallBlock.Command = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
+        }
+
+        AddHandler(KeyDownEvent, OnSettingsKeyDown, RoutingStrategies.Tunnel);
+        SelectGeneral();
+    }
+
+    public void SelectGeneral()
+    {
+        SelectSection(RuntimeSettingsSection.General);
+    }
+
+    public void SelectShortcuts()
+    {
+        SelectSection(RuntimeSettingsSection.Shortcuts);
+    }
+
+    public void SelectAi()
+    {
+        SelectSection(RuntimeSettingsSection.Ai);
+    }
+
+    public void SelectConnections()
+    {
+        SelectSection(RuntimeSettingsSection.Connections);
+    }
+
+    public void SelectSection(RuntimeSettingsSection section)
+    {
+        if (section != RuntimeSettingsSection.Shortcuts && DataContext is WorkspaceViewModel viewModel)
+        {
+            viewModel.CancelShortcutRecording();
+        }
+
+        var (panel, activeNav) = section switch
+        {
+            RuntimeSettingsSection.Shortcuts => ((Control)ShortcutsPanel, ShortcutsNavButton),
+            RuntimeSettingsSection.Ai => (AiPanel, AiNavButton),
+            RuntimeSettingsSection.Connections => (ConnectionsPanel, ConnectionsNavButton),
+            _ => (GeneralPanel, GeneralNavButton),
+        };
+        ShowSection(panel, activeNav);
+    }
+
+    internal static async Task HandleShortcutRecordingKeyDownAsync(KeyEventArgs args, WorkspaceViewModel viewModel)
+    {
+        if (args.Handled || !viewModel.IsRecordingShortcut)
+        {
+            return;
+        }
+
+        if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+        {
+            viewModel.CancelShortcutRecording();
+            args.Handled = true;
+            return;
+        }
+
+        if ((args.Key is Key.Back or Key.Delete) && args.KeyModifiers == KeyModifiers.None)
+        {
+            args.Handled = true;
+            await viewModel.ClearRecordingShortcutAsync().ConfigureAwait(true);
+            return;
+        }
+
+        if (!DesktopShortcuts.TryCapture(args, out var canonical))
+        {
+            args.Handled = true;
+            return;
+        }
+
+        args.Handled = true;
+        await viewModel.ApplyRecordedShortcutAsync(canonical).ConfigureAwait(true);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.CancelShortcutRecording();
+    }
+
+    private void ShowSection(Control panel, Button activeNav)
+    {
+        GeneralPanel.IsVisible = ReferenceEquals(panel, GeneralPanel);
+        ShortcutsPanel.IsVisible = ReferenceEquals(panel, ShortcutsPanel);
+        AiPanel.IsVisible = ReferenceEquals(panel, AiPanel);
+        ConnectionsPanel.IsVisible = ReferenceEquals(panel, ConnectionsPanel);
+
+        GeneralNavButton.Classes.Set("active", ReferenceEquals(activeNav, GeneralNavButton));
+        ShortcutsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ShortcutsNavButton));
+        AiNavButton.Classes.Set("active", ReferenceEquals(activeNav, AiNavButton));
+        ConnectionsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ConnectionsNavButton));
+    }
+
+    private void GeneralNavClicked(object? sender, RoutedEventArgs args)
+    {
+        SelectGeneral();
+    }
+
+    private void ShortcutsNavClicked(object? sender, RoutedEventArgs args)
+    {
+        SelectShortcuts();
+    }
+
+    private void AiNavClicked(object? sender, RoutedEventArgs args)
+    {
+        SelectAi();
+    }
+
+    private void ConnectionsNavClicked(object? sender, RoutedEventArgs args)
+    {
+        SelectConnections();
+    }
+
+    private async void OpenUpdateReleasePageClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel { UpdateReleasesPageUri: { } pageUri, })
+        {
+            return;
+        }
+
+        await NavigationLinks.OpenExternalUriAsync(this, pageUri).ConfigureAwait(true);
+    }
+
+    private void CloseClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is WorkspaceViewModel viewModel)
+        {
+            viewModel.CancelShortcutRecording();
+        }
+
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async void OnSettingsKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Handled || DataContext is not WorkspaceViewModel { IsRecordingShortcut: true, } viewModel)
+        {
+            return;
+        }
+
+        await HandleShortcutRecordingKeyDownAsync(args, viewModel).ConfigureAwait(true);
+    }
+
+    private void ShortcutRecordClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not Button { DataContext: DesktopShortcutItem item, })
+        {
+            return;
+        }
+
+        viewModel.BeginShortcutRecordingCommand.Execute(item.Id);
+        if (!viewModel.IsRecordingShortcut)
+        {
+            return;
+        }
+
+        Focus();
+    }
+
+    private async void ShortcutResetClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not Button { DataContext: DesktopShortcutItem item, })
+        {
+            return;
+        }
+
+        await viewModel.ResetShortcutCommand.ExecuteAsync(item.Id).ConfigureAwait(true);
+    }
+
+    private void CloseConnectAiFlyout(object? sender, RoutedEventArgs args)
+    {
+        ConnectAiButton.Flyout?.Hide();
+    }
+
+    private async void OpenDocsClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { Tag: string url, })
+        {
+            return;
+        }
+
+        await NavigationLinks.OpenExternalUrlAsync(this, url).ConfigureAwait(true);
+    }
+
+    private async void RemoveAiClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not Button { DataContext: ConnectedAiItem item, }
+            || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var request = new ConfirmationRequest(
+            Localization.Agents.RemoveConfirmationTitle,
+            Localization.Agents.RemoveConfirmationMessage(item.DisplayName, item.Subtitle),
+            Localization.Connection.Remove,
+            Localization.Connection.CancelEditor,
+            true);
+        if (!await ConfirmationDialog.ConfirmAsync(owner, request).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        await viewModel.RemoveAiProfileAsync(item.ProfileId).ConfigureAwait(true);
+    }
+}

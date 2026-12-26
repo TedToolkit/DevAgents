@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 2,
+  "workspaceId": "a1b0189b-cd0b-4c83-8482-6506bbae40a7",
+  "project": {
+    "provider": "GitHub",
+    "apiBaseUri": "https://api.github.com/",
+    "repositoryId": 42
+  },
+  "revision": 6,
+  "tasks": [
+    {
+      "id": "4801da83-f0df-49a2-9233-9bf4243441f7",
+      "number": 1,
+      "revisions": [
+        {
+          "revision": 1,
+          "kind": "development",
+          "title": "Deliver result",
+          "objective": "Implement result",
+          "context": "Project context",
+          "scope": [
+            "Result"
+          ],
+          "constraints": [
+            "TDD"
+          ],
+          "acceptanceCriteria": [
+            {
+              "id": "f89ff385991643ad8769f8842b56fe97",
+              "outcome": "Result is delivered",
+              "proof": "Run verification",
+              "kind": "Outcome"
+            }
+          ],
+          "targetBranch": "main",
+          "planningRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sources": [
+            {
+              "source": {
+                "issueId": 91,
+                "revision": "v1:1970-01-01T00:00:00.0000000Z:00e53e711bfb6247b006099cd5da3bbe4555bd3fb67637774a67eb233a913778"
+              },
+              "coverage": [
+                {
+                  "requirementId": "801ca7e9f46e4dd49f7a23a10d7b4402",
+                  "criterionIds": [
+                    "f89ff385991643ad8769f8842b56fe97"
+                  ]
+                }
+              ]
+            }
+          ],
+          "prerequisites": [],
+          "deliverable": "Verified result"
+        }
+      ],
+      "queueOrder": 1
+    }
+  ],
+  "preparations": [
+    {
+      "id": "89af743c-9f35-483f-acc4-85bec3bb38c3",
+      "sources": [
+        {
+          "issueId": 91,
+          "revision": "v1:1970-01-01T00:00:00.0000000Z:00e53e711bfb6247b006099cd5da3bbe4555bd3fb67637774a67eb233a913778"
+        }
+      ],
+      "effectiveTarget": "main",
+      "queue": true,
+      "status": "Prepared",
+      "attempts": [
+        {
+          "startedAt": "2026-12-21T11:58:56.1613642+00:00",
+          "runtime": "Codex",
+          "modelId": "model-a",
+          "sessionId": "session",
+          "runId": "turn",
+          "diagnostic": null,
+          "reasoningEffort": "high",
+          "toolCalls": [
+            {
+              "server": "passenger",
+              "tool": "workspace",
+              "status": "Completed"
+            }
+          ],
+          "targets": [
+            {
+              "branch": "main",
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "structuredProposal": "{\u0022inventories\u0022:[{\u0022issueId\u0022:91,\u0022revision\u0022:\u0022v1:1970-01-01T00:00:00.0000000Z:00e53e711bfb6247b006099cd5da3bbe4555bd3fb67637774a67eb233a913778\u0022,\u0022requirements\u0022:[{\u0022id\u0022:\u0022r1\u0022,\u0022text\u0022:\u0022Deliver result\u0022,\u0022targetBranch\u0022:null,\u0022kind\u0022:\u0022Outcome\u0022}]}],\u0022tasks\u0022:[{\u0022key\u0022:\u0022task\u0022,\u0022kind\u0022:\u0022development\u0022,\u0022title\u0022:\u0022Deliver result\u0022,\u0022objective\u0022:\u0022Implement result\u0022,\u0022context\u0022:\u0022Project context\u0022,\u0022scope\u0022:[\u0022Result\u0022],\u0022constraints\u0022:[\u0022TDD\u0022],\u0022acceptanceCriteria\u0022:[{\u0022key\u0022:\u0022criterion\u0022,\u0022outcome\u0022:\u0022Result is delivered\u0022,\u0022proof\u0022:\u0022Run verification\u0022,\u0022kind\u0022:\u0022Outcome\u0022}],\u0022targetBranch\u0022:\u0022main\u0022,\u0022coverage\u0022:[{\u0022issueId\u0022:91,\u0022revision\u0022:\u0022v1:1970-01-01T00:00:00.0000000Z:00e53e711bfb6247b006099cd5da3bbe4555bd3fb67637774a67eb233a913778\u0022,\u0022requirementKey\u0022:\u0022r1\u0022,\u0022criterionKeys\u0022:[\u0022criterion\u0022]}],\u0022prerequisites\u0022:[],\u0022deliverable\u0022:\u0022Verified result\u0022}],\u0022reuseTasks\u0022:[],\u0022unresolvedRequirements\u0022:[],\u0022rationale\u0022:\u0022One cohesive delivery\u0022}"
+        }
+      ],
+      "taskIds": [
+        "4801da83-f0df-49a2-9233-9bf4243441f7"
+      ],
+      "questions": [],
+      "rationale": "One cohesive delivery",
+      "diagnostic": null,
+      "planningRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "connectionId": "2ac1ca86-2973-4c9d-8994-8fcf5bb9b7bc",
+      "receipts": [
+        {
+          "schemaVersion": 2,
+          "id": "8582dbcf-00a4-4251-9831-c1d04613b9bc",
+          "requestId": "89af743c-9f35-483f-acc4-85bec3bb38c3",
+          "workspaceId": "a1b0189b-cd0b-4c83-8482-6506bbae40a7",
+          "project": {
+            "provider": "GitHub",
+            "apiBaseUri": "https://api.github.com/",
+            "repositoryId": 42
+          },
+          "verifiedAt": "2026-12-21T11:58:56.2205051+00:00",
+          "sources": [
+            {
+              "source": {
+                "issueId": 91,
+                "revision": "v1:1970-01-01T00:00:00.0000000Z:00e53e711bfb6247b006099cd5da3bbe4555bd3fb67637774a67eb233a913778"
+              },
+              "snapshotDigest": "EA1C0344F6CFD2B258A482644D3ACB33026D02CBA2BDAEF4C23EA46216892CE0",
+              "inventoryDigest": "38FF97E6FFFFC61BC708FF1D4059C2EEA4B10D9A19AA6D328A06F8427C024708"
+            }
+          ],
+          "targets": [
+            {
+              "branch": "main",
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "attemptDigest": "A5C097EB071BADC7F0D3A9901C2F5E7603EF701F0C37382BEA98ACEB98E4DB84",
+          "taskRevisions": [
+            {
+              "taskId": "4801da83-f0df-49a2-9233-9bf4243441f7",
+              "definitionRevision": 1,
+              "definitionDigest": "FE96BC9DA2C451CA6C06107E3301A1A8D8ED567D906DCFB7E420ED5968F47C3E"
+            }
+          ]
+        },
+        {
+          "schemaVersion": 2,
+          "id": "a2a7b7ad-c741-4367-b298-5b9c59d83f35",
+          "requestId": "89af743c-9f35-483f-acc4-85bec3bb38c3",
+          "workspaceId": "a1b0189b-cd0b-4c83-8482-6506bbae40a7",
+          "project": {
+            "provider": "GitHub",
+            "apiBaseUri": "https://api.github.com/",
+            "repositoryId": 42
+          },
+          "verifiedAt": "2026-12-21T11:58:56.27528+00:00",
+          "sources": [
+            {
+              "source": {
+                "issueId": 91,
+                "revision": "v1:1970-01-01T00:00:00.0000000Z:00e53e711bfb6247b006099cd5da3bbe4555bd3fb67637774a67eb233a913778"
+              },
+              "snapshotDigest": "EA1C0344F6CFD2B258A482644D3ACB33026D02CBA2BDAEF4C23EA46216892CE0",
+              "inventoryDigest": "38FF97E6FFFFC61BC708FF1D4059C2EEA4B10D9A19AA6D328A06F8427C024708"
+            }
+          ],
+          "targets": [
+            {
+              "branch": "main",
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "attemptDigest": null,
+          "taskRevisions": [
+            {
+              "taskId": "4801da83-f0df-49a2-9233-9bf4243441f7",
+              "definitionRevision": 1,
+              "definitionDigest": "FE96BC9DA2C451CA6C06107E3301A1A8D8ED567D906DCFB7E420ED5968F47C3E"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "inventories": [
+    {
+      "source": {
+        "issueId": 91,
+        "revision": "v1:1970-01-01T00:00:00.0000000Z:00e53e711bfb6247b006099cd5da3bbe4555bd3fb67637774a67eb233a913778"
+      },
+      "requirements": [
+        {
+          "id": "801ca7e9f46e4dd49f7a23a10d7b4402",
+          "text": "Deliver result",
+          "targetBranch": "main",
+          "kind": "Outcome"
+        }
+      ]
+    }
+  ],
+  "issueSnapshots": [
+    {
+      "issue": {
+        "id": 91,
+        "number": 1,
+        "title": "Work",
+        "body": "Description",
+        "url": "https://github.com/owner/repo/issues/1",
+        "state": "open",
+        "stateReason": null,
+        "assignees": [
+          {
+            "id": 7,
+            "login": "owner"
+          }
+        ],
+        "labels": [
+          {
+            "id": 3,
+            "name": "bug",
+            "color": "123456"
+          }
+        ],
+        "milestone": null,
+        "updatedAt": "1970-01-01T00:00:00+00:00"
+      },
+      "revision": "v1:1970-01-01T00:00:00.0000000Z:00e53e711bfb6247b006099cd5da3bbe4555bd3fb67637774a67eb233a913778",
+      "isCandidate": true
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+// -----------------------------------------------------------------------
+// <copyright file="WorkspaceScopeOverrides.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json.Serialization;
+
+namespace DevAgents.Application.Contracts.Dtos;
+
+public sealed record WorkspaceScopeOverrides(
+    int? IssueSyncIntervalSeconds = null,
+    Guid? ConnectionId = null,
+    long? ConnectionAccountId = null,
+    string? DefaultIssueQuery = null,
+    TaskDeliveryMode? DefaultDeliveryMode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppearanceLanguage? OutputLanguage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AgentRoleAssignment>? AgentAssignments = null)
+{
+    public const string DEFAULT_ISSUE_QUERY = "assignee:@me ";
+
+    public const TaskDeliveryMode DEFAULT_DELIVERY_MODE = TaskDeliveryMode.PullRequest;
+
+    public const AppearanceLanguage DEFAULT_OUTPUT_LANGUAGE = AppearanceLanguage.System;
+}

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../DevAgents.Agents/DevAgents.Agents.csproj" />
+    <ProjectReference Include="../DevAgents.Application.Contracts/DevAgents.Application.Contracts.csproj" />
+    <PackageReference Include="TedToolkit.DependencyInjection" />
+  </ItemGroup>
+</Project>

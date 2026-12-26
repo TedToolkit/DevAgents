@@ -1,0 +1,563 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
+             x:Class="DevAgents.Desktop.Views.RuntimeSettingsView"
+             x:DataType="vm:WorkspaceViewModel"
+             Focusable="True"
+             Width="780" Height="550">
+    <UserControl.Styles>
+        <Style Selector="Border.settingIcon">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+        </Style>
+        <Style Selector="Button.settingsNav">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.settingsNav:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Button.settingsNav.active">
+            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+    </UserControl.Styles>
+    <Border Background="{DynamicResource SurfaceCanvasBrush}" CornerRadius="9" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,*">
+            <Border BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="0,0,0,1" Padding="18,11">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                        <icons:MaterialIcon Kind="CogOutline" Foreground="{DynamicResource AccentTextBrush}" Width="19" Height="19" />
+                        <TextBlock Text="{DynamicResource Loc.Settings.Title}" FontSize="16" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="breadcrumb" Click="CloseClicked" ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"
+                            AutomationProperties.Name="{DynamicResource Loc.Settings.CloseName}">
+                        <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
+                    </Button>
+                </Grid>
+            </Border>
+            <Grid Grid.Row="1" ColumnDefinitions="172,*">
+                <Border Background="{DynamicResource SurfaceRaisedBrush}"
+                        BorderBrush="{DynamicResource BorderOutlineBrush}"
+                        BorderThickness="0,0,1,0"
+                        Padding="10,12">
+                    <StackPanel Spacing="4">
+                        <Button x:Name="GeneralNavButton" Classes="settingsNav active" Click="GeneralNavClicked">
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <icons:MaterialIcon Kind="TuneVariant" Width="17" Height="17" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Settings.GeneralTab}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ShortcutsNavButton" Classes="settingsNav" Click="ShortcutsNavClicked">
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <icons:MaterialIcon Kind="KeyboardOutline" Width="17" Height="17" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Shortcuts.Tab}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="AiNavButton" Classes="settingsNav" Click="AiNavClicked">
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <icons:MaterialIcon Kind="Creation" Width="17" Height="17" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Settings.AiTab}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ConnectionsNavButton" Classes="settingsNav" Click="ConnectionsNavClicked">
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <icons:MaterialIcon Kind="LinkVariant" Width="17" Height="17" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Connection.Title}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+                <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+                    <Grid Margin="20,16,20,22">
+                        <!-- General -->
+                        <StackPanel x:Name="GeneralPanel" Spacing="18">
+                            <StackPanel Spacing="8">
+                                <TextBlock x:Name="AppearanceHeading" Text="{DynamicResource Loc.Appearance.Title}" Classes="section" />
+                                <StackPanel Spacing="10" IsEnabled="{Binding !IsAppearanceBusy}">
+                                    <views:SettingRow Label="{DynamicResource Loc.Appearance.Language}"
+                                                      Description="{DynamicResource Loc.Appearance.LanguageDescription}"
+                                                      EditorWidth="210">
+                                        <views:SettingRow.Editor>
+                                            <ComboBox x:Name="LanguageSelector" ItemsSource="{Binding LanguageOptions}"
+                                                      SelectedItem="{Binding SelectedLanguage}" HorizontalAlignment="Stretch"
+                                                      AutomationProperties.Name="{DynamicResource Loc.Appearance.Language}" />
+                                        </views:SettingRow.Editor>
+                                    </views:SettingRow>
+                                    <views:SettingRow Label="{DynamicResource Loc.Appearance.Theme}"
+                                                      Description="{DynamicResource Loc.Appearance.ThemeDescription}"
+                                                      EditorWidth="210">
+                                        <views:SettingRow.Editor>
+                                            <ComboBox x:Name="ThemeSelector" ItemsSource="{Binding ThemeOptions}"
+                                                      SelectedItem="{Binding SelectedTheme}" HorizontalAlignment="Stretch"
+                                                      AutomationProperties.Name="{DynamicResource Loc.Appearance.Theme}" />
+                                        </views:SettingRow.Editor>
+                                    </views:SettingRow>
+                                    <controls:NoticeBanner Message="{Binding AppearanceStatus}" IconKind="InformationOutline" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel x:Name="SystemTraySection" Spacing="8">
+                                <TextBlock x:Name="SystemTrayHeading" Text="{DynamicResource Loc.Tray.SettingsSectionTitle}" Classes="section" />
+                                <StackPanel Spacing="10" IsEnabled="{Binding !IsDesktopPreferenceBusy}">
+                                    <views:SettingRow Label="{DynamicResource Loc.Tray.CloseToTray}"
+                                                      Description="{DynamicResource Loc.Tray.CloseToTrayDescription}"
+                                                      EditorWidth="NaN">
+                                        <views:SettingRow.Editor>
+                                            <ToggleSwitch x:Name="CloseToTraySwitch" IsChecked="{Binding CloseToTray}"
+                                                          AutomationProperties.Name="{DynamicResource Loc.Tray.CloseToTray}" />
+                                        </views:SettingRow.Editor>
+                                    </views:SettingRow>
+                                    <controls:NoticeBanner Message="{Binding DesktopPreferenceStatus}" IconKind="InformationOutline" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{DynamicResource Loc.EngineeringTools.Tab}" Classes="section" />
+                                <Border Classes="panel">
+                                    <StackPanel Spacing="12">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <Border Classes="settingIcon">
+                                                <icons:MaterialIcon Kind="CodeBraces" Width="21" Height="21"
+                                                                    Foreground="{DynamicResource AccentTextBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource Loc.EngineeringTools.Passenger}" FontSize="15" FontWeight="SemiBold" />
+                                                <TextBlock Text="{DynamicResource Loc.EngineeringTools.PassengerDescription}" Classes="muted" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2" Command="{Binding RefreshEngineeringToolsCommand}"
+                                                    ToolTip.Tip="{DynamicResource Loc.EngineeringTools.RefreshTooltip}" AutomationProperties.Name="{DynamicResource Loc.EngineeringTools.RefreshName}">
+                                                <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                                            </Button>
+                                        </Grid>
+                                        <Separator />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock Text="{DynamicResource Loc.EngineeringTools.Installation}" FontWeight="SemiBold" />
+                                            <TextBlock x:Name="PassengerAvailability" Grid.Column="1" Text="{Binding PassengerStatus}" Classes="muted" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding PassengerLocation}" Classes="muted" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel x:Name="UpdatesSection" Spacing="8">
+                                <TextBlock Text="{DynamicResource Loc.Updates.Title}" Classes="section" />
+                                <Border Classes="panel">
+                                    <StackPanel Spacing="12">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <Border Classes="settingIcon">
+                                                <icons:MaterialIcon Kind="ArrowDownCircleOutline" Width="21" Height="21"
+                                                                    Foreground="{DynamicResource AccentTextBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource Loc.Updates.CurrentVersion}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <Button x:Name="OpenReleasePageButton" Classes="breadcrumb clearAction"
+                                                            Click="OpenUpdateReleasePageClicked"
+                                                            ToolTip.Tip="{DynamicResource Loc.Updates.OpenReleasePage}"
+                                                            AutomationProperties.Name="{DynamicResource Loc.Updates.OpenReleasePage}"
+                                                            VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                            <TextBlock x:Name="CurrentVersionText" Text="{Binding CurrentApplicationVersion}" Classes="muted" VerticalAlignment="Center" />
+                                                            <icons:MaterialIcon Kind="OpenInNew" Width="12" Height="12" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding UpdateInstallSummary}" Classes="muted" TextWrapping="Wrap"
+                                                           IsVisible="{Binding UpdateInstallSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            </StackPanel>
+                                            <Button x:Name="CheckForUpdatesButton" Grid.Column="2"
+                                                    VerticalAlignment="Center" Padding="10,8"
+                                                    Command="{Binding CheckForUpdatesCommand}"
+                                                    IsEnabled="{Binding !IsUpdateChecking}"
+                                                    ToolTip.Tip="{DynamicResource Loc.Updates.CheckForUpdates}"
+                                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.CheckingForUpdates}"
+                                                    AutomationProperties.Name="{DynamicResource Loc.Updates.CheckForUpdates}">
+                                                <Panel>
+                                                    <icons:MaterialIcon Kind="CloudRefreshOutline" Width="18" Height="18"
+                                                                        IsVisible="{Binding !IsUpdateChecking}" />
+                                                    <suki:CircleProgressBar Width="16" Height="16" StrokeWidth="2"
+                                                                            IsIndeterminate="True"
+                                                                            IsVisible="{Binding IsUpdateChecking}" />
+                                                </Panel>
+                                            </Button>
+                                        </Grid>
+
+                                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateDownloadProgressPercent}"
+                                                     IsVisible="{Binding IsUpdateDownloading}" />
+
+                                        <TextBlock x:Name="UpdateStatusMessageText" Text="{Binding UpdateStatusText}" Classes="muted" TextWrapping="Wrap"
+                                                   IsVisible="{Binding UpdateStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                                        <controls:NoticeBanner Message="{Binding UpdateFailureText}" IconKind="AlertCircleOutline" />
+
+                                        <StackPanel Spacing="10" IsVisible="{Binding HasAvailableUpdate}">
+                                            <Separator />
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource Loc.Updates.AvailableVersion}" FontWeight="SemiBold" />
+                                                    <TextBlock x:Name="AvailableVersionText" Text="{Binding AvailableUpdateVersion}" Classes="muted" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                    <Button Classes="primary" Content="{DynamicResource Loc.Updates.DownloadUpdate}"
+                                                            Command="{Binding DownloadUpdateCommand}"
+                                                            IsVisible="{Binding CanDownloadUpdate}" />
+                                                    <Button Classes="primary" Content="{DynamicResource Loc.Updates.RestartToUpdate}"
+                                                            Command="{Binding RestartToUpdateCommand}"
+                                                            IsVisible="{Binding CanRestartToUpdate}" />
+                                                    <Button Content="{DynamicResource Loc.Updates.Retry}"
+                                                            Command="{Binding ActivateUpdateIndicatorCommand}"
+                                                            IsVisible="{Binding CanRetryUpdate}" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <Expander x:Name="ReleaseNotesExpander"
+                                                      Classes="subtle"
+                                                      Header="{DynamicResource Loc.Updates.ReleaseNotes}"
+                                                      IsExpanded="False">
+                                                <Panel MaxHeight="220">
+                                                    <views:MarkdownDocumentView x:Name="ReleaseNotesMarkdown"
+                                                                                Markdown="{Binding AvailableUpdateReleaseNotes}"
+                                                                                BaseUri="{Binding UpdateReleasesPageUri}"
+                                                                                IsVisible="{Binding HasAvailableUpdateReleaseNotes}" />
+                                                    <TextBlock Text="{DynamicResource Loc.Updates.NoReleaseNotes}"
+                                                               Classes="muted" IsVisible="{Binding !HasAvailableUpdateReleaseNotes}" />
+                                                </Panel>
+                                            </Expander>
+                                        </StackPanel>
+
+                                        <Separator />
+                                        <StackPanel Spacing="12" IsEnabled="{Binding !IsUpdatePreferenceBusy}">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                <StackPanel Spacing="3" VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource Loc.Updates.AutoCheck}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{DynamicResource Loc.Updates.AutoCheckDescription}" Classes="muted" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <ToggleSwitch x:Name="AutoCheckSwitch" Grid.Column="1" IsChecked="{Binding CheckForUpdatesAutomatically}" />
+                                            </Grid>
+                                            <Separator />
+                                            <Grid ColumnDefinitions="*,210" ColumnSpacing="12">
+                                                <StackPanel Spacing="3" VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource Loc.Updates.Channel}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{DynamicResource Loc.Updates.ChannelDescription}" Classes="muted" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <ComboBox x:Name="UpdateChannelSelector" Grid.Column="1" ItemsSource="{Binding UpdateChannelOptions}"
+                                                          SelectedItem="{Binding SelectedUpdateChannel}" HorizontalAlignment="Stretch"
+                                                          AutomationProperties.Name="{DynamicResource Loc.Updates.Channel}" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Shortcuts -->
+                        <StackPanel x:Name="ShortcutsPanel" Spacing="14" IsVisible="False">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource Loc.Shortcuts.RecordingHint}" Classes="muted" TextWrapping="Wrap"
+                                               IsVisible="{Binding IsRecordingShortcut}" />
+                                    <TextBlock Text="{DynamicResource Loc.Shortcuts.PageHistoryNote}" Classes="muted" TextWrapping="Wrap"
+                                               IsVisible="{Binding !IsRecordingShortcut}" />
+                                </StackPanel>
+                                <Button x:Name="ResetAllShortcutsButton" Grid.Column="1"
+                                        Command="{Binding ResetAllShortcutsCommand}"
+                                        IsEnabled="{Binding HasCustomShortcuts}"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoCustomShortcuts}"
+                                        VerticalAlignment="Center"
+                                        Content="{DynamicResource Loc.Shortcuts.ResetAll}" />
+                            </Grid>
+                            <controls:NoticeBanner Message="{Binding ShortcutFeedback}" IconKind="AlertCircleOutline" />
+                            <ItemsControl x:Name="ShortcutGroupsList" ItemsSource="{Binding ShortcutGroups}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:DesktopShortcutGroup">
+                                        <StackPanel Spacing="6" Margin="0,0,0,14">
+                                            <TextBlock Text="{Binding Title}" Classes="section" FontSize="13" />
+                                            <Border Classes="panel" Padding="14,6">
+                                                <ItemsControl ItemsSource="{Binding Items}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="models:DesktopShortcutItem">
+                                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,5">
+                                                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                <Button Grid.Column="1"
+                                                                        Classes="breadcrumb shortcutRecordButton"
+                                                                        Classes.active="{Binding IsRecording}"
+                                                                        Padding="4"
+                                                                        AutomationProperties.Name="{Binding DisplayGesture}"
+                                                                        Click="ShortcutRecordClicked">
+                                                                    <Grid IsHitTestVisible="False">
+                                                                        <ItemsControl ItemsSource="{Binding DisplayTokens}"
+                                                                                      IsVisible="{Binding ShowKeyTokens}">
+                                                                            <ItemsControl.ItemsPanel>
+                                                                                <ItemsPanelTemplate>
+                                                                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
+                                                                                </ItemsPanelTemplate>
+                                                                            </ItemsControl.ItemsPanel>
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate x:DataType="models:DesktopShortcutKeyToken">
+                                                                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                                        <TextBlock Text="+" IsVisible="{Binding ShowSeparatorBefore}"
+                                                                                                   FontSize="11" FontWeight="SemiBold"
+                                                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                                                   VerticalAlignment="Center" />
+                                                                                        <Border Classes="shortcutKeycap">
+                                                                                            <TextBlock Text="{Binding Text}" FontSize="12" FontWeight="Medium"
+                                                                                                       HorizontalAlignment="Center" />
+                                                                                        </Border>
+                                                                                    </StackPanel>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                        <Border Classes="shortcutKeycap"
+                                                                                Classes.recording="{Binding IsRecording}"
+                                                                                Classes.unassigned="{Binding !IsAssigned}"
+                                                                                IsVisible="{Binding !ShowKeyTokens}">
+                                                                            <TextBlock Text="{Binding DisplayGesture}"
+                                                                                       FontSize="12" FontWeight="Medium"
+                                                                                       HorizontalAlignment="Center" />
+                                                                        </Border>
+                                                                    </Grid>
+                                                                </Button>
+                                                                <Button Grid.Column="2" Classes="breadcrumb shortcutResetButton" Padding="5"
+                                                                        IsVisible="{Binding IsCustomized}"
+                                                                        ToolTip.Tip="{DynamicResource Loc.Shortcuts.ResetDefault}"
+                                                                        AutomationProperties.Name="{DynamicResource Loc.Shortcuts.ResetDefault}"
+                                                                        Click="ShortcutResetClicked">
+                                                                    <icons:MaterialIcon Kind="Restore" Width="15" Height="15" />
+                                                                </Button>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </Border>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- AI (mirrors Connections layout) -->
+                        <StackPanel x:Name="AiPanel" Spacing="14" IsVisible="False">
+                            <Border Classes="panel" Padding="10">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{DynamicResource Loc.Agents.NoConnectedAi}" Classes="muted" TextWrapping="Wrap"
+                                               IsVisible="{Binding !HasConnectedAiItems}" Margin="6" />
+                                    <ItemsControl ItemsSource="{Binding ConnectedAiItems}" IsVisible="{Binding HasConnectedAiItems}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:ConnectedAiItem">
+                                                <views:AccountStatusRow PrimaryText="{Binding DisplayName}"
+                                                                        SecondaryText="{Binding Subtitle}"
+                                                                        IsConnected="{Binding IsConnected}"
+                                                                        IsConnecting="{Binding IsChecking}"
+                                                                        StatusText="{Binding StatusLabel}"
+                                                                        ReconnectCommand="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).ReconnectAiProfileCommand}"
+                                                                        ReconnectCommandParameter="{Binding ProfileId}">
+                                                    <views:AccountStatusRow.LeadingContent>
+                                                        <Border Classes="settingIcon">
+                                                            <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="19" Height="19"
+                                                                                       IconBrush="{DynamicResource AccentTextBrush}" />
+                                                        </Border>
+                                                    </views:AccountStatusRow.LeadingContent>
+                                                    <views:AccountStatusRow.TrailingActions>
+                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                            <Button Classes="breadcrumb" Padding="6"
+                                                                    IsEnabled="{Binding CanRefresh}"
+                                                                    Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RefreshAiProfileCommand}"
+                                                                    CommandParameter="{Binding ProfileId}"
+                                                                    ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
+                                                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}"
+                                                                    AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">
+                                                                <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                                                            </Button>
+                                                            <Button Classes="breadcrumb danger" Padding="6"
+                                                                    Click="RemoveAiClicked"
+                                                                    ToolTip.Tip="{DynamicResource Loc.Connection.Remove}"
+                                                                    AutomationProperties.Name="{DynamicResource Loc.Connection.Remove}">
+                                                                <icons:MaterialIcon Kind="DeleteOutline" Width="18" Height="18" />
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </views:AccountStatusRow.TrailingActions>
+                                                </views:AccountStatusRow>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Separator Margin="6,2" />
+                                    <Button x:Name="ConnectAiButton" Classes="addListRow" IsEnabled="{Binding !IsRuntimeBusy}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                            <icons:MaterialIcon Kind="Plus" Width="17" Height="17" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource Loc.Agents.AddAi}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Button.Flyout>
+                                            <controls:WorkspaceFlyout Placement="Bottom">
+                                                <Border Width="440" Padding="6">
+                                                    <StackPanel Spacing="14">
+                                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                                            <TextBlock Text="{DynamicResource Loc.Agents.AddAi}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                            <suki:CircleProgressBar Grid.Column="1" Width="18" Height="18" StrokeWidth="2.5" VerticalAlignment="Center"
+                                                                                    IsIndeterminate="{Binding IsRuntimeBusy}" IsVisible="{Binding IsRuntimeBusy}" />
+                                                            <Button Grid.Column="2" Classes="breadcrumb danger" Click="CloseConnectAiFlyout"
+                                                                    ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"
+                                                                    AutomationProperties.Name="{DynamicResource Loc.Settings.CloseName}">
+                                                                <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
+                                                            </Button>
+                                                        </Grid>
+                                                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                                            <Button Classes="nav" Classes.active="{Binding IsConnectCodex}"
+                                                                    Command="{Binding ChooseConnectProviderCommand}"
+                                                                    CommandParameter="{x:Static dto:RuntimeKind.Codex}" Padding="8,7">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                                                    <controls:RuntimeBrandLogo Runtime="Codex" Width="15" Height="15" />
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.Codex}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </Button>
+                                                            <Button Grid.Column="1" Classes="nav" Classes.active="{Binding IsConnectGemini}"
+                                                                    Command="{Binding ChooseConnectProviderCommand}"
+                                                                    CommandParameter="{x:Static dto:RuntimeKind.Gemini}" Padding="8,7">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                                                    <controls:RuntimeBrandLogo Runtime="Gemini" Width="15" Height="15" />
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.Gemini}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </Button>
+                                                            <Button Grid.Column="2" Classes="nav" Classes.active="{Binding IsConnectClaude}"
+                                                                    Command="{Binding ChooseConnectProviderCommand}"
+                                                                    CommandParameter="{x:Static dto:RuntimeKind.ClaudeCode}" Padding="8,7">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                                                    <controls:RuntimeBrandLogo Runtime="ClaudeCode" Width="15" Height="15" />
+                                                                    <TextBlock Text="Claude" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </Grid>
+                                                        <!-- Codex -->
+                                                        <StackPanel Spacing="10" IsVisible="{Binding IsConnectCodex}">
+                                                            <TextBlock x:Name="CodexAccountStatus" Text="{Binding AccountStatus}" Classes="muted" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding AccountDiagnostic}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasAccountDiagnostic}" />
+                                                            <TextBlock Text="{DynamicResource Loc.Agents.ConnectCodexHint}" Classes="muted" TextWrapping="Wrap" />
+                                                            <controls:CommandBlock Label="Terminal" Command="npm install -g @openai/codex" />
+                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding AddAiProfileCommand.IsRunning}">
+                                                                <TextBlock Text="{Binding SignInStatus}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                                <Button Grid.Column="1" Content="{DynamicResource Loc.Agents.OpenBrowser}" Command="{Binding OpenSignInBrowserCommand}"
+                                                                        IsVisible="{Binding HasSignInUri}" />
+                                                            </Grid>
+                                                            <Grid ColumnDefinitions="*,Auto">
+                                                                <Button Classes="breadcrumb" Tag="https://developers.openai.com/codex" Click="OpenDocsClicked" VerticalAlignment="Center">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                        <TextBlock Text="{DynamicResource Loc.Agents.CodexDocs}" />
+                                                                        <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                                    <Button Classes="danger" Content="{DynamicResource Loc.Agents.CancelSignIn}" Command="{Binding AddAiProfileCancelCommand}"
+                                                                            IsVisible="{Binding AddAiProfileCommand.IsRunning}" />
+                                                                    <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding AddAiProfileCommand}"
+                                                                            IsEnabled="{Binding !IsRuntimeBusy}"
+                                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}" />
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </StackPanel>
+                                                        <!-- Gemini -->
+                                                        <StackPanel Spacing="10" IsVisible="{Binding IsConnectGemini}">
+                                                            <TextBlock x:Name="GeminiAccountStatus" Text="{Binding GeminiAccountStatus}" Classes="muted" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding GeminiAccountDiagnostic}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasGeminiAccountDiagnostic}" />
+                                                            <TextBlock Text="{DynamicResource Loc.Agents.ConnectGeminiStep1}" FontSize="12" FontWeight="SemiBold" />
+                                                            <controls:CommandBlock x:Name="GeminiQuickInstallBlock" Label="PowerShell"
+                                                                                       Command="irm https://antigravity.google/cli/install.ps1 | iex" />
+                                                            <TextBlock Text="{DynamicResource Loc.Agents.ConnectGeminiStep2}" FontSize="12" FontWeight="SemiBold" />
+                                                            <controls:CommandBlock Label="Terminal" Command="agy login" />
+                                                            <Grid ColumnDefinitions="*,Auto">
+                                                                <Button Classes="breadcrumb" Tag="https://antigravity.google/docs/cli/reference" Click="OpenDocsClicked" VerticalAlignment="Center">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                        <TextBlock Text="{DynamicResource Loc.Agents.GeminiDocs}" />
+                                                                        <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                                    <Button Classes="danger" Content="{DynamicResource Loc.Agents.CancelSignIn}" Command="{Binding AddAiProfileCancelCommand}"
+                                                                            IsVisible="{Binding AddAiProfileCommand.IsRunning}" />
+                                                                    <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding AddAiProfileCommand}"
+                                                                            IsEnabled="{Binding !IsRuntimeBusy}"
+                                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}" />
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </StackPanel>
+                                                        <!-- Claude -->
+                                                        <StackPanel Spacing="10" IsVisible="{Binding IsConnectClaude}">
+                                                            <TextBlock Text="{DynamicResource Loc.Agents.ClaudeSetupSteps}" Classes="muted" TextWrapping="Wrap" />
+                                                            <Button Classes="breadcrumb" Tag="https://docs.anthropic.com/en/docs/claude-code" Click="OpenDocsClicked" HorizontalAlignment="Left">
+                                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.ClaudeDocs}" />
+                                                                    <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+                                            </controls:WorkspaceFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+
+                            <views:SettingRow x:Name="ChatAgentAssignmentRow"
+                                              Label="{DynamicResource Loc.ProjectSettings.ChatAgentRole}"
+                                              Description="{DynamicResource Loc.ProjectSettings.ChatAgentRoleDescription}"
+                                              EditorWidth="NaN">
+                                <views:SettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding ApplicationChatAgentRole}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+
+                            <views:SettingRow Label="{DynamicResource Loc.Agents.AllowCreditsOverage}"
+                                              Description="{DynamicResource Loc.Agents.AllowCreditsOverageDescription}"
+                                              EditorWidth="NaN">
+                                <views:SettingRow.Editor>
+                                    <ToggleSwitch x:Name="AllowCreditsOverageSwitch"
+                                                  IsChecked="{Binding AllowCreditsOverage}"
+                                                  IsEnabled="{Binding !IsRuntimeBusy}"
+                                                  AutomationProperties.Name="{DynamicResource Loc.Agents.AllowCreditsOverage}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+
+                            <views:SettingRow Label="{DynamicResource Loc.Agents.UsageRefreshInterval}"
+                                              Description="{DynamicResource Loc.Agents.UsageRefreshIntervalDescription}">
+                                <views:SettingRow.Editor>
+                                    <TextBox x:Name="UsageRefreshIntervalInput"
+                                             Text="{Binding UsageRefreshIntervalText, UpdateSourceTrigger=LostFocus}"
+                                             AutomationProperties.Name="{DynamicResource Loc.Agents.UsageRefreshInterval}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+
+                            <views:SettingRow Label="{DynamicResource Loc.Agents.AgentExecutionTimeout}"
+                                              Description="{DynamicResource Loc.Agents.AgentExecutionTimeoutDescription}">
+                                <views:SettingRow.Editor>
+                                    <TextBox x:Name="AgentExecutionTimeoutInput"
+                                             Text="{Binding AgentExecutionTimeoutText, UpdateSourceTrigger=LostFocus}"
+                                             AutomationProperties.Name="{DynamicResource Loc.Agents.AgentExecutionTimeout}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+                        </StackPanel>
+
+                        <!-- Connections -->
+                        <StackPanel x:Name="ConnectionsPanel" IsVisible="False">
+                            <views:WorkspaceConnectionView DataContext="{Binding Browser}" />
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>
