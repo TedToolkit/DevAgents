@@ -507,7 +507,13 @@
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
     "ChatAgentRoleDescription": "対話型チャットで使用する AI プロバイダー、モデル、および推論強度。",
-    "ChatAgentRole": "チャット Agent"
+    "ChatAgentRole": "チャット Agent",
+    "AgentEditDisabled": "現在、エージェント設定を変更できません。",
+    "RemoveFallbackModel": "削除",
+    "AddFallbackModel": "フォールバックモデルを追加",
+    "AgentCandidateClickHint": "クリックして編集",
+    "AgentCandidateClickDragHint": "クリックして編集 · ドラッグで順序変更",
+    "AgentCandidateInheritedHint": "上位から継承 · クリックして表示"
   },
   "Setup": {
     "Tab": "セットアップ",

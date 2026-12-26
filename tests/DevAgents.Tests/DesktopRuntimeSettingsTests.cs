@@ -12,6 +12,7 @@ using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -188,6 +189,85 @@ internal sealed class DesktopRuntimeSettingsTests
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task RoleAssignmentSupportsCompactFallbackAddReorderAndRemoveAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var codex = RuntimeFixture.Available();
+            var geminiId = new Guid("44444444-4444-4444-4444-444444444444");
+            var gemini = new RuntimeSnapshot(
+                RuntimeKind.Gemini,
+                RuntimeConnection.Connected,
+                true,
+                "gemini-account",
+                "pro",
+                ObservationState.Current,
+                RuntimeFixture.ObservedAt,
+                [new RuntimeModel("gemini-2.5-pro", "Gemini 2.5 Pro", ["low", "high",], "high", true),],
+                new RuntimeUsage(ObservationState.Current, RuntimeFixture.ObservedAt, [], true, true, RuntimeFixture.ObservedAt),
+                null,
+                geminiId,
+                "gem@example.com",
+                true);
+
+            var vm = new AgentRoleAssignmentViewModel(AgentRole.Developer, () => { });
+            vm.Load([codex, gemini,], null, null, canInherit: false, isControlEnabled: true);
+
+            await Assert.That(vm.Candidates.Count).IsEqualTo(1);
+            await Assert.That(vm.CanRemoveCandidate).IsFalse();
+            await Assert.That(vm.CanAddCandidate).IsTrue();
+
+            var added = vm.AddFallbackCandidate();
+            await Assert.That(added).IsNotNull();
+            await Assert.That(vm.Candidates.Count).IsEqualTo(2);
+            await Assert.That(vm.Candidates[1].Runtime).IsEqualTo(RuntimeKind.Gemini);
+            await Assert.That(vm.Candidates[1].ShowSeparatorBefore).IsTrue();
+            await Assert.That(vm.Candidates[0].ProfileDisplayLabel).DoesNotContain("#1");
+            await Assert.That(vm.Candidates[1].ProfileDisplayLabel).DoesNotContain("#2");
+            await Assert.That(vm.Candidates[0].InteractionHintText).DoesNotContain("#1");
+
+            await Assert.That(vm.MoveCandidate(0, 1)).IsTrue();
+            await Assert.That(vm.Candidates[0].Runtime).IsEqualTo(RuntimeKind.Gemini);
+            await Assert.That(vm.Candidates[1].Runtime).IsEqualTo(RuntimeKind.Codex);
+
+            var saved = vm.ToOverride();
+            await Assert.That(saved).IsNotNull();
+            await Assert.That(saved!.Runtime).IsEqualTo(RuntimeKind.Gemini);
+            await Assert.That(saved.Fallbacks).IsNotNull();
+            await Assert.That(saved.Fallbacks!.Count).IsEqualTo(1);
+            await Assert.That(saved.Fallbacks[0].Runtime).IsEqualTo(RuntimeKind.Codex);
+
+            await Assert.That(vm.RemoveCandidate(vm.Candidates[1])).IsTrue();
+            await Assert.That(vm.Candidates.Count).IsEqualTo(1);
+            await Assert.That(vm.RemoveCandidate(vm.Candidates[0])).IsFalse();
+            await Assert.That(vm.Candidates[0].ShortModelLabel).IsEqualTo("2.5 Pro");
+            await Assert.That(vm.Candidates[0].FullModelLabel).IsEqualTo("Gemini 2.5 Pro");
+            await Assert.That(vm.Candidates[0].ProfileDisplayLabel).Contains("Gemini");
+            await Assert.That(vm.Candidates[0].EffortDisplayLabel).IsEqualTo("high");
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Arguments("gemini-4-neon", "Gemini 4 Neon", "Neon")]
+    [Arguments("gemini-neon-high", "Gemini Neon (High)", "Neon")]
+    [Arguments("gemini-4-carbon", "Gemini 4 Carbon", "Carbon")]
+    [Arguments("gemini-2.5-pro", "Gemini 2.5 Pro", "2.5 Pro")]
+    [Arguments("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite", "2.5 Lite")]
+    [Arguments("astra-6", "Astra 6", "Astra 6")]
+    [Arguments("gpt-5.4", "GPT-5.4", "GPT 5.4")]
+    [Arguments("gpt-5.4-mini", "gpt-5.4-mini", "5.4 Mini")]
+    [Arguments("gpt-5.3-codex", "gpt-5.3-codex", "5.3 Codex")]
+    [Arguments("gpt-5.3-codex-spark", "gpt-5.3-codex-spark", "5.3 Spark")]
+    [Arguments("claude-sonnet-4-5-20250929", "Claude Sonnet 4.5", "Sonnet 4.5")]
+    public async Task ShortModelNameFormatterProducesCompactLabelsAsync(
+        string modelId, string displayName, string expected)
+    {
+        await Assert.That(AgentModelShortNameFormatter.Format(modelId, displayName)).IsEqualTo(expected);
     }
 
     private sealed class InstalledPassenger : IEngineeringToolLocator

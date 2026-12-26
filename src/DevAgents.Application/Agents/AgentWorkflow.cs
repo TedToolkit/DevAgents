@@ -88,22 +88,51 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
         LogAnalysisStarted(preferredRuntime);
         try
         {
-            var request = await settings.PrepareRunAsync(
-                fullPath, prompt, outputSchema, credentialVariable, cancellationToken, roleAssignment).ConfigureAwait(false);
-            if (!_runtimes.TryGetValue(request.Preference.Runtime, out var runtime))
-            {
-                throw new InvalidOperationException($"Runtime {request.Preference.Runtime} is unavailable.");
-            }
+            var totalCandidates = roleAssignment?.ResolveCandidates().Count ?? 1;
+            HashSet<int>? attempted = totalCandidates > 1 ? [] : null;
+            AgentRunResult? lastUsageLimited = null;
 
-            var result = await runtime.RunReadOnlyAsync(request, progress, cancellationToken).ConfigureAwait(false);
-            if (result.Status == AgentRunStatus.UsageLimited)
+            while (true)
             {
-                await settings.RecordUsageLimitAsync(request.Preference.Runtime, request.AccountKey).ConfigureAwait(false);
-            }
+                AgentRunRequest request;
+                int candidateIndex;
+                try
+                {
+                    (request, candidateIndex) = await settings.PrepareRunWithCandidateAsync(
+                        fullPath, prompt, outputSchema, credentialVariable, cancellationToken, roleAssignment, attempted)
+                        .ConfigureAwait(false);
+                }
+                catch (InvalidOperationException) when (lastUsageLimited is not null)
+                {
+                    return lastUsageLimited;
+                }
 
-            LogAnalysisFinished((result.Status is AgentRunStatus.Completed or AgentRunStatus.Canceled) && !result.IsPartial
-                ? LogLevel.Information : LogLevel.Warning, result.Runtime, result.Status, result.IsPartial);
-            return result;
+                if (!_runtimes.TryGetValue(request.Preference.Runtime, out var runtime))
+                {
+                    throw new InvalidOperationException($"Runtime {request.Preference.Runtime} is unavailable.");
+                }
+
+                var result = await runtime.RunReadOnlyAsync(request, progress, cancellationToken).ConfigureAwait(false);
+                if (result.Status == AgentRunStatus.UsageLimited)
+                {
+                    await settings.RecordUsageLimitAsync(
+                        request.Preference.Runtime, request.AccountKey, request.Preference.SelectedProfileId)
+                        .ConfigureAwait(false);
+                    if (attempted is not null)
+                    {
+                        attempted.Add(candidateIndex);
+                        if (attempted.Count < totalCandidates)
+                        {
+                            lastUsageLimited = result;
+                            continue;
+                        }
+                    }
+                }
+
+                LogAnalysisFinished((result.Status is AgentRunStatus.Completed or AgentRunStatus.Canceled) && !result.IsPartial
+                    ? LogLevel.Information : LogLevel.Warning, result.Runtime, result.Status, result.IsPartial);
+                return result;
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

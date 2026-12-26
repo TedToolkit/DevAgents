@@ -507,7 +507,13 @@
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
     "ChatAgentRoleDescription": "KI-Anbieter, Modell und Denkaufwand für interaktive Chat-Unterhaltungen.",
-    "ChatAgentRole": "Chat-Agent"
+    "ChatAgentRole": "Chat-Agent",
+    "AgentEditDisabled": "Agent-Einstellungen sind derzeit nicht verfügbar.",
+    "RemoveFallbackModel": "Entfernen",
+    "AddFallbackModel": "Fallback-Modell hinzufügen",
+    "AgentCandidateClickHint": "Zum Bearbeiten klicken",
+    "AgentCandidateClickDragHint": "Zum Bearbeiten klicken · Ziehen zum Sortieren",
+    "AgentCandidateInheritedHint": "Vom übergeordneten Bereich geerbt · Zum Anzeigen klicken"
   },
   "Setup": {
     "Tab": "Einrichtung",

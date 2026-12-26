@@ -507,7 +507,13 @@
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
     "ChatAgentRoleDescription": "AI-provider, model en redeneerdiepte gebruikt voor interactieve Chat-gesprekken.",
-    "ChatAgentRole": "Chat-agent"
+    "ChatAgentRole": "Chat-agent",
+    "AgentEditDisabled": "Agentinstellingen zijn momenteel niet beschikbaar.",
+    "RemoveFallbackModel": "Verwijderen",
+    "AddFallbackModel": "Reservemodel toevoegen",
+    "AgentCandidateClickHint": "Klik om te bewerken",
+    "AgentCandidateClickDragHint": "Klik om te bewerken · Sleep om te herschikken",
+    "AgentCandidateInheritedHint": "Overgenomen van bovenliggend niveau · Klik om te bekijken"
   },
   "Setup": {
     "Tab": "Configuratie",
