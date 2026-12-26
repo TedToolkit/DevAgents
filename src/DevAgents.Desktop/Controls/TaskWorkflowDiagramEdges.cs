@@ -18,9 +18,13 @@ namespace DevAgents.Desktop.Controls;
 /// <summary>Renders stage-transition edges for the three standard Task workflow profiles.</summary>
 internal sealed class TaskWorkflowDiagramEdges : Control
 {
-    internal const double NODE_WIDTH = 116;
+    internal const double CANVAS_WIDTH = 720;
 
-    internal const double NODE_HEIGHT = 50;
+    internal const double CANVAS_HEIGHT = 276;
+
+    internal const double NODE_WIDTH = 128;
+
+    internal const double NODE_HEIGHT = 54;
 
     public static readonly StyledProperty<TaskWorkflowProfile> ProfileProperty =
         AvaloniaProperty.Register<TaskWorkflowDiagramEdges, TaskWorkflowProfile>(nameof(Profile), TaskWorkflowProfile.CodeTdd);
@@ -30,72 +34,72 @@ internal sealed class TaskWorkflowDiagramEdges : Control
 
     private static readonly Dictionary<WorkflowGuideNodeId, Point> _codeTddPositions = new()
     {
-        [WorkflowGuideNodeId.Validation] = new(8, 16),
-        [WorkflowGuideNodeId.Planning] = new(135, 16),
-        [WorkflowGuideNodeId.AcceptanceTest] = new(262, 16),
-        [WorkflowGuideNodeId.SliceTest] = new(389, 16),
-        [WorkflowGuideNodeId.SliceImplement] = new(516, 16),
-        [WorkflowGuideNodeId.SliceRefactor] = new(135, 118),
-        [WorkflowGuideNodeId.Verification] = new(262, 118),
-        [WorkflowGuideNodeId.Review] = new(389, 118),
-        [WorkflowGuideNodeId.Delivery] = new(516, 118),
+        [WorkflowGuideNodeId.Validation] = new(8, 32),
+        [WorkflowGuideNodeId.Planning] = new(152, 32),
+        [WorkflowGuideNodeId.AcceptanceTest] = new(296, 32),
+        [WorkflowGuideNodeId.SliceTest] = new(440, 32),
+        [WorkflowGuideNodeId.SliceImplement] = new(584, 32),
+        [WorkflowGuideNodeId.SliceRefactor] = new(152, 170),
+        [WorkflowGuideNodeId.Verification] = new(296, 170),
+        [WorkflowGuideNodeId.Review] = new(440, 170),
+        [WorkflowGuideNodeId.Delivery] = new(584, 170),
     };
 
     private static readonly Dictionary<WorkflowGuideNodeId, Point> _documentationPositions = new()
     {
-        [WorkflowGuideNodeId.Validation] = new(72, 24),
-        [WorkflowGuideNodeId.Planning] = new(262, 24),
-        [WorkflowGuideNodeId.DocImplementation] = new(452, 24),
-        [WorkflowGuideNodeId.Verification] = new(72, 132),
-        [WorkflowGuideNodeId.Review] = new(262, 132),
-        [WorkflowGuideNodeId.Delivery] = new(452, 132),
+        [WorkflowGuideNodeId.Validation] = new(88, 32),
+        [WorkflowGuideNodeId.Planning] = new(296, 32),
+        [WorkflowGuideNodeId.DocImplementation] = new(504, 32),
+        [WorkflowGuideNodeId.Verification] = new(88, 170),
+        [WorkflowGuideNodeId.Review] = new(296, 170),
+        [WorkflowGuideNodeId.Delivery] = new(504, 170),
     };
 
     private static readonly Dictionary<WorkflowGuideNodeId, Point> _investigationPositions = new()
     {
-        [WorkflowGuideNodeId.Validation] = new(120, 24),
-        [WorkflowGuideNodeId.Investigation] = new(360, 24),
-        [WorkflowGuideNodeId.Verification] = new(72, 132),
-        [WorkflowGuideNodeId.Review] = new(262, 132),
-        [WorkflowGuideNodeId.ReportDelivery] = new(452, 132),
+        [WorkflowGuideNodeId.Validation] = new(152, 32),
+        [WorkflowGuideNodeId.Investigation] = new(440, 32),
+        [WorkflowGuideNodeId.Verification] = new(88, 170),
+        [WorkflowGuideNodeId.Review] = new(296, 170),
+        [WorkflowGuideNodeId.ReportDelivery] = new(504, 170),
     };
 
     private static readonly Transition[] _codeTddTransitions =
     [
-        new(WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning, true),
-        new(WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.AcceptanceTest, true),
-        new(WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.SliceTest, false),
-        new(WorkflowGuideNodeId.AcceptanceTest, WorkflowGuideNodeId.SliceTest, true),
-        new(WorkflowGuideNodeId.SliceTest, WorkflowGuideNodeId.SliceImplement, true),
-        new(WorkflowGuideNodeId.SliceImplement, WorkflowGuideNodeId.SliceRefactor, true),
-        new(WorkflowGuideNodeId.SliceImplement, WorkflowGuideNodeId.Verification, false),
-        new(WorkflowGuideNodeId.SliceRefactor, WorkflowGuideNodeId.Verification, true),
-        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review, true),
-        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery, true),
-        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.SliceImplement, false),
-        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning, false),
+        new(WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.AcceptanceTest, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.SliceTest, EdgeKind.Optional),
+        new(WorkflowGuideNodeId.AcceptanceTest, WorkflowGuideNodeId.SliceTest, EdgeKind.Core),
+        new(WorkflowGuideNodeId.SliceTest, WorkflowGuideNodeId.SliceImplement, EdgeKind.Core),
+        new(WorkflowGuideNodeId.SliceImplement, WorkflowGuideNodeId.SliceRefactor, EdgeKind.Optional),
+        new(WorkflowGuideNodeId.SliceImplement, WorkflowGuideNodeId.Verification, EdgeKind.Core),
+        new(WorkflowGuideNodeId.SliceRefactor, WorkflowGuideNodeId.Verification, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.SliceImplement, EdgeKind.Loop),
+        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning, EdgeKind.Loop),
     ];
 
     private static readonly Transition[] _documentationTransitions =
     [
-        new(WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning, true),
-        new(WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.DocImplementation, true),
-        new(WorkflowGuideNodeId.DocImplementation, WorkflowGuideNodeId.Verification, true),
-        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review, true),
-        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Delivery, false),
-        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery, true),
-        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.DocImplementation, false),
-        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning, false),
+        new(WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.DocImplementation, EdgeKind.Core),
+        new(WorkflowGuideNodeId.DocImplementation, WorkflowGuideNodeId.Verification, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Delivery, EdgeKind.Optional),
+        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.DocImplementation, EdgeKind.Loop),
+        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning, EdgeKind.Loop),
     ];
 
     private static readonly Transition[] _investigationTransitions =
     [
-        new(WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Investigation, true),
-        new(WorkflowGuideNodeId.Investigation, WorkflowGuideNodeId.Verification, true),
-        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.ReportDelivery, true),
-        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review, false),
-        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.ReportDelivery, true),
-        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Investigation, false),
+        new(WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Investigation, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Investigation, WorkflowGuideNodeId.Verification, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.ReportDelivery, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review, EdgeKind.Optional),
+        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.ReportDelivery, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Investigation, EdgeKind.Loop),
     ];
 
     static TaskWorkflowDiagramEdges()
@@ -144,9 +148,9 @@ internal sealed class TaskWorkflowDiagramEdges : Control
         return TransitionsFor(profile).Where(edge => edge.From == node).Select(edge => edge.To).ToHashSet();
     }
 
-    internal static IReadOnlyList<(WorkflowGuideNodeId From, WorkflowGuideNodeId To)> CoreTransitions(TaskWorkflowProfile profile)
+    internal static IReadOnlyList<(WorkflowGuideNodeId From, WorkflowGuideNodeId To)> AllTransitions(TaskWorkflowProfile profile)
     {
-        return TransitionsFor(profile).Where(edge => edge.Core).Select(edge => (edge.From, edge.To)).ToArray();
+        return TransitionsFor(profile).Select(edge => (edge.From, edge.To)).ToArray();
     }
 
     internal static IReadOnlyList<Point> Route(TaskWorkflowProfile profile, WorkflowGuideNodeId from, WorkflowGuideNodeId to)
@@ -187,16 +191,59 @@ internal sealed class TaskWorkflowDiagramEdges : Control
         base.Render(context);
         var profile = Profile;
         var selected = HighlightedNode;
-        var pen = selected is not null
-            ? new Pen(ThemeBrushes.StatusInfo, 2.0)
-            : new Pen(new SolidColorBrush(ThemeBrushes.GraphEdge.Color, 0.85), 1.5);
-        foreach (var edge in TransitionsFor(profile))
+        var transitions = TransitionsFor(profile);
+
+        if (selected is null)
         {
-            if (selected is { } source ? edge.From == source : edge.Core)
+            foreach (var edge in transitions)
             {
-                DrawTransition(context, profile, edge, pen);
+                DrawTransition(context, profile, edge, CreateDefaultPen(edge.Kind));
+            }
+
+            return;
+        }
+
+        foreach (var edge in transitions)
+        {
+            if (edge.From != selected.Value)
+            {
+                DrawTransition(context, profile, edge, CreateDimmedPen(edge.Kind));
             }
         }
+
+        foreach (var edge in transitions)
+        {
+            if (edge.From == selected.Value)
+            {
+                DrawTransition(context, profile, edge, CreateHighlightedPen(edge.Kind));
+            }
+        }
+    }
+
+    private static Pen CreateDefaultPen(EdgeKind kind)
+    {
+        return kind switch
+        {
+            EdgeKind.Loop => new(new SolidColorBrush(ThemeBrushes.StatusWarning.Color, 0.72), 1.4, DashStyle.Dash),
+            EdgeKind.Optional => new(new SolidColorBrush(ThemeBrushes.GraphEdge.Color, 0.68), 1.4, DashStyle.Dash),
+            _ => new(new SolidColorBrush(ThemeBrushes.GraphEdge.Color, 0.92), 1.7),
+        };
+    }
+
+    private static Pen CreateDimmedPen(EdgeKind kind)
+    {
+        var dash = kind == EdgeKind.Core ? null : DashStyle.Dash;
+        return new(new SolidColorBrush(ThemeBrushes.GraphEdge.Color, 0.25), 1.2, dash);
+    }
+
+    private static Pen CreateHighlightedPen(EdgeKind kind)
+    {
+        return kind switch
+        {
+            EdgeKind.Loop => new(ThemeBrushes.StatusWarning, 2.2, DashStyle.Dash),
+            EdgeKind.Optional => new(ThemeBrushes.StatusInfo, 2.0, DashStyle.Dash),
+            _ => new(ThemeBrushes.StatusInfo, 2.2),
+        };
     }
 
     private void OnThemeVariantChanged(object? sender, EventArgs args)
@@ -241,22 +288,22 @@ internal sealed class TaskWorkflowDiagramEdges : Control
     {
         return (from, to) switch
         {
-            (WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning) => [new(124, 41), new(135, 41),],
-            (WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.AcceptanceTest) => [new(251, 41), new(262, 41),],
-            (WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.SliceTest) => [new(193, 16), new(193, 4), new(447, 4), new(447, 16),],
-            (WorkflowGuideNodeId.AcceptanceTest, WorkflowGuideNodeId.SliceTest) => [new(378, 41), new(389, 41),],
-            (WorkflowGuideNodeId.SliceTest, WorkflowGuideNodeId.SliceImplement) => [new(505, 41), new(516, 41),],
+            (WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning) => [new(136, 59), new(152, 59),],
+            (WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.AcceptanceTest) => [new(280, 59), new(296, 59),],
+            (WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.SliceTest) => [new(216, 32), new(216, 12), new(504, 12), new(504, 32),],
+            (WorkflowGuideNodeId.AcceptanceTest, WorkflowGuideNodeId.SliceTest) => [new(424, 59), new(440, 59),],
+            (WorkflowGuideNodeId.SliceTest, WorkflowGuideNodeId.SliceImplement) => [new(568, 59), new(584, 59),],
             (WorkflowGuideNodeId.SliceImplement, WorkflowGuideNodeId.SliceRefactor) =>
-                [new(574, 66), new(574, 92), new(193, 92), new(193, 118),],
+                [new(624, 86), new(624, 106), new(216, 106), new(216, 170),],
             (WorkflowGuideNodeId.SliceImplement, WorkflowGuideNodeId.Verification) =>
-                [new(556, 66), new(556, 82), new(320, 82), new(320, 118),],
-            (WorkflowGuideNodeId.SliceRefactor, WorkflowGuideNodeId.Verification) => [new(251, 143), new(262, 143),],
-            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(378, 143), new(389, 143),],
-            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery) => [new(505, 143), new(516, 143),],
+                [new(656, 86), new(656, 126), new(360, 126), new(360, 170),],
+            (WorkflowGuideNodeId.SliceRefactor, WorkflowGuideNodeId.Verification) => [new(280, 197), new(296, 197),],
+            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(424, 197), new(440, 197),],
+            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery) => [new(568, 197), new(584, 197),],
             (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.SliceImplement) =>
-                [new(447, 118), new(447, 102), new(538, 102), new(538, 66),],
+                [new(504, 170), new(504, 146), new(688, 146), new(688, 86),],
             (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning) =>
-                [new(447, 168), new(447, 196), new(74, 196), new(74, 92), new(172, 92), new(172, 66),],
+                [new(504, 224), new(504, 250), new(72, 250), new(72, 118), new(192, 118), new(192, 86),],
             _ => throw new ArgumentOutOfRangeException(nameof(from), (from, to), "Unsupported CodeTdd workflow transition."),
         };
     }
@@ -265,17 +312,17 @@ internal sealed class TaskWorkflowDiagramEdges : Control
     {
         return (from, to) switch
         {
-            (WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning) => [new(188, 49), new(262, 49),],
-            (WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.DocImplementation) => [new(378, 49), new(452, 49),],
+            (WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning) => [new(216, 59), new(296, 59),],
+            (WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.DocImplementation) => [new(424, 59), new(504, 59),],
             (WorkflowGuideNodeId.DocImplementation, WorkflowGuideNodeId.Verification) =>
-                [new(510, 74), new(510, 98), new(130, 98), new(130, 132),],
-            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(188, 157), new(262, 157),],
+                [new(544, 86), new(544, 116), new(152, 116), new(152, 170),],
+            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(216, 197), new(296, 197),],
             (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Delivery) =>
-                [new(130, 182), new(130, 210), new(510, 210), new(510, 182),],
-            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery) => [new(378, 157), new(452, 157),],
+                [new(152, 224), new(152, 252), new(568, 252), new(568, 224),],
+            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery) => [new(424, 197), new(504, 197),],
             (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.DocImplementation) =>
-                [new(344, 132), new(344, 110), new(526, 110), new(526, 74),],
-            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning) => [new(320, 132), new(320, 74),],
+                [new(384, 170), new(384, 140), new(588, 140), new(588, 86),],
+            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning) => [new(344, 170), new(344, 86),],
             _ => throw new ArgumentOutOfRangeException(nameof(from), (from, to), "Unsupported Documentation workflow transition."),
         };
     }
@@ -284,15 +331,15 @@ internal sealed class TaskWorkflowDiagramEdges : Control
     {
         return (from, to) switch
         {
-            (WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Investigation) => [new(236, 49), new(360, 49),],
+            (WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Investigation) => [new(280, 59), new(440, 59),],
             (WorkflowGuideNodeId.Investigation, WorkflowGuideNodeId.Verification) =>
-                [new(418, 74), new(418, 98), new(130, 98), new(130, 132),],
-            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(188, 157), new(262, 157),],
+                [new(480, 86), new(480, 118), new(152, 118), new(152, 170),],
+            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(216, 197), new(296, 197),],
             (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.ReportDelivery) =>
-                [new(130, 182), new(130, 210), new(510, 210), new(510, 182),],
-            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.ReportDelivery) => [new(378, 157), new(452, 157),],
+                [new(152, 224), new(152, 252), new(568, 252), new(568, 224),],
+            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.ReportDelivery) => [new(424, 197), new(504, 197),],
             (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Investigation) =>
-                [new(320, 132), new(320, 110), new(434, 110), new(434, 74),],
+                [new(360, 170), new(360, 142), new(524, 142), new(524, 86),],
             _ => throw new ArgumentOutOfRangeException(nameof(from), (from, to), "Unsupported Investigation workflow transition."),
         };
     }
@@ -313,9 +360,19 @@ internal sealed class TaskWorkflowDiagramEdges : Control
         const double spread = 3.5;
         var baseX = end.X - (ux * size);
         var baseY = end.Y - (uy * size);
-        context.DrawLine(pen, end, new Point(baseX - (uy * spread), baseY + (ux * spread)));
-        context.DrawLine(pen, end, new Point(baseX + (uy * spread), baseY - (ux * spread)));
+        var arrowPen = new Pen(pen.Brush, pen.Thickness);
+        context.DrawLine(arrowPen, end, new Point(baseX - (uy * spread), baseY + (ux * spread)));
+        context.DrawLine(arrowPen, end, new Point(baseX + (uy * spread), baseY - (ux * spread)));
     }
 
-    private sealed record Transition(WorkflowGuideNodeId From, WorkflowGuideNodeId To, bool Core);
+    private enum EdgeKind
+    {
+        Core = 0,
+
+        Optional = 1,
+
+        Loop = 2,
+    }
+
+    private sealed record Transition(WorkflowGuideNodeId From, WorkflowGuideNodeId To, EdgeKind Kind);
 }

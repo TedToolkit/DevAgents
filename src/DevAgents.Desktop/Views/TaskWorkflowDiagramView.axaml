@@ -3,7 +3,7 @@
              xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskWorkflowDiagramView"
-             Width="640">
+             Width="720">
     <StackPanel Spacing="10">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock Text="{DynamicResource Loc.Tasks.WorkflowGuide}" FontWeight="SemiBold"
@@ -11,8 +11,8 @@
             <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Tasks.WorkflowGuideHint}" Classes="muted"
                        VerticalAlignment="Center" />
         </Grid>
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-            <Border Classes="viewToggleGroup" VerticalAlignment="Center">
+        <StackPanel Spacing="6">
+            <Border Classes="viewToggleGroup" HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                     <Button x:Name="CodeTddProfileButton" Classes="viewOption active" Padding="8,4" CornerRadius="5"
                             Click="CodeTddProfileClicked">
@@ -37,12 +37,11 @@
                     </Button>
                 </StackPanel>
             </Border>
-            <TextBlock x:Name="ProfileSummaryText" Grid.Column="1" Classes="muted" FontSize="11.5"
-                       TextWrapping="Wrap" VerticalAlignment="Center" />
-        </Grid>
-        <Grid Width="640" Height="226">
+            <TextBlock x:Name="ProfileSummaryText" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+        </StackPanel>
+        <Grid Width="720" Height="276">
             <controls:TaskWorkflowDiagramEdges x:Name="DiagramEdges" IsHitTestVisible="False" />
-            <Canvas x:Name="NodeCanvas" Width="640" Height="226" />
+            <Canvas x:Name="NodeCanvas" Width="720" Height="276" />
         </Grid>
         <Border Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                 BorderThickness="1" CornerRadius="8" Padding="10,8">

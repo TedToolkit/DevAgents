@@ -506,15 +506,18 @@ public sealed partial class GeminiAgentRuntime(
         return startInfo;
     }
 
-    private List<string> BuildRunArguments(
+    internal List<string> BuildRunArguments(
         bool isAntigravityCli, AgentRunRequest request, bool writable, ref string? tempSchemaPath)
     {
         var args = new List<string>(options.PrefixArguments);
         if (isAntigravityCli)
         {
-            var mode = writable ? "auto_edit" : "plan";
-            args.AddRange(["-p", request.Prompt, "--output-format", "json", "--mode", mode, "--settings",
-                "{\"useG1Credits\":false,\"modelProvider\":\"\"}",]);
+            var mode = writable ? "accept-edits" : "plan";
+            var allowCommand = writable && (request.AllowedEffects & AgentEffect.RunVerificationScript) != 0;
+            var settingsJson = allowCommand
+                ? "{\"useG1Credits\":false,\"modelProvider\":\"\",\"permissions\":{\"allow\":[\"command(*)\"]}}"
+                : "{\"useG1Credits\":false,\"modelProvider\":\"\",\"permissions\":{\"deny\":[\"command(*)\"]}}";
+            args.AddRange(["-p", request.Prompt, "--output-format", "json", "--mode", mode, "--settings", settingsJson,]);
             if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))
             {
                 args.AddRange(["--model", request.Preference.ModelId,]);

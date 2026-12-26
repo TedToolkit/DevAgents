@@ -7,8 +7,10 @@
 
 using System.Text.Json;
 
+using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
+using DevAgents.Application.Runtimes;
 using DevAgents.Infrastructure.Agents;
 
 namespace DevAgents.Tests;
@@ -262,6 +264,49 @@ internal sealed class GeminiRuntimeTests
         var failed = GeminiUsageMapping.ParseHeadlessResult(trulyEmpty, "", 0, preference);
         await Assert.That(failed.Status).IsEqualTo(AgentRunStatus.Failed);
         await Assert.That(failed.Diagnostic).IsNotNull();
+
+        const string deniedActions = """
+            {
+              "status": "SUCCESS",
+              "conversation_id": "conv-4",
+              "response": "",
+              "denied_actions": [{"action":"command","display_name":"Bash"}]
+            }
+            """;
+        var denied = GeminiUsageMapping.ParseHeadlessResult(deniedActions, "", 0, preference);
+        await Assert.That(denied.Status).IsEqualTo(AgentRunStatus.Failed);
+        await Assert.That(denied.Diagnostic!).Contains("Bash");
+    }
+
+    [Test]
+    public async Task BuildRunArgumentsUsesAgyModeAndHeadlessPermissionsAsync()
+    {
+        var runtime = new GeminiAgentRuntime(
+            new GeminiRuntimeOptions("agy"),
+            new RuntimeTestClock(RuntimeFixture.ObservedAt),
+            new StubPassenger());
+        using var schemaDoc = JsonDocument.Parse("""{"type":"object"}""");
+        var readOnlyRequest = new AgentRunRequest(
+            Environment.CurrentDirectory,
+            "Check",
+            new RuntimePreference(RuntimeKind.Gemini, "gemini-4-neon", "low"),
+            "acc",
+            IsInteractive: false,
+            OutputSchema: schemaDoc.RootElement.Clone());
+        string? schemaPath = null;
+        var readOnlyArgs = runtime.BuildRunArguments(isAntigravityCli: true, readOnlyRequest, writable: false, ref schemaPath);
+        await Assert.That(readOnlyArgs).Contains("plan");
+        var readOnlySettings = readOnlyArgs[readOnlyArgs.IndexOf("--settings") + 1];
+        await Assert.That(readOnlySettings).Contains("\"deny\":[\"command(*)\"]");
+
+        var writableCodeRequest = readOnlyRequest with
+        {
+            AllowedEffects = AgentEffect.WriteWorktreeCode | AgentEffect.RunVerificationScript,
+        };
+        var writableArgs = runtime.BuildRunArguments(isAntigravityCli: true, writableCodeRequest, writable: true, ref schemaPath);
+        await Assert.That(writableArgs).Contains("accept-edits");
+        var writableSettings = writableArgs[writableArgs.IndexOf("--settings") + 1];
+        await Assert.That(writableSettings).Contains("\"allow\":[\"command(*)\"]");
     }
 
     private sealed class StubPassenger : IEngineeringToolLocator

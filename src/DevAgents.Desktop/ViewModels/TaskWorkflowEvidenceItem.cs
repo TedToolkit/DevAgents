@@ -39,6 +39,7 @@ internal sealed class TaskWorkflowEvidenceItem(TaskWorkflowEvidence evidence)
 
         var trimmed = reference.Trim();
         if (trimmed.Equals("manual-draft", StringComparison.OrdinalIgnoreCase)
+            || Guid.TryParse(trimmed, out _)
             || trimmed.StartsWith("validation-r", StringComparison.OrdinalIgnoreCase)
             || trimmed.StartsWith("frame-", StringComparison.OrdinalIgnoreCase)
             || trimmed.StartsWith("no-changes-", StringComparison.OrdinalIgnoreCase))

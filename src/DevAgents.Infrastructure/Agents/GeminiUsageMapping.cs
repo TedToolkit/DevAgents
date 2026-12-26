@@ -382,9 +382,18 @@ internal static class GeminiUsageMapping
 
             if (string.IsNullOrWhiteSpace(response))
             {
+                var deniedTools = ExtractDeniedActions(root);
+                var emptyDiagnostic = string.IsNullOrWhiteSpace(stderr)
+                    ? "Gemini completed without returning any output."
+                    : stderr.Trim();
+                if (deniedTools.Count > 0)
+                {
+                    emptyDiagnostic = "Gemini stopped because tool permission was denied in headless mode: "
+                        + $"{string.Join(", ", deniedTools)}.";
+                }
+
                 return new(RuntimeKind.Gemini, model, preference.ReasoningEffort, sessionId, null,
-                    AgentRunStatus.Failed, true, null, [],
-                    "Gemini completed without returning any output.");
+                    AgentRunStatus.Failed, true, null, [], emptyDiagnostic);
             }
 
             return new(RuntimeKind.Gemini, model, preference.ReasoningEffort, sessionId, null,
@@ -425,6 +434,28 @@ internal static class GeminiUsageMapping
         }
 
         return ReadFirstString(root, "response", "text") ?? "";
+    }
+
+    private static List<string> ExtractDeniedActions(in JsonElement root)
+    {
+        var actions = new List<string>();
+        if (!TryProperty(root, "denied_actions", out var array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return actions;
+        }
+
+        foreach (var item in array.EnumerateArray())
+        {
+            var label = item.ValueKind == JsonValueKind.String
+                ? item.GetString()
+                : ReadFirstString(item, "display_name", "action");
+            if (!string.IsNullOrWhiteSpace(label) && !actions.Contains(label, StringComparer.OrdinalIgnoreCase))
+            {
+                actions.Add(label);
+            }
+        }
+
+        return actions;
     }
 
     internal static bool IsUsageLimitText(string? value)

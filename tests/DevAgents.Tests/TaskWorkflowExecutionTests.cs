@@ -1998,5 +1998,83 @@ internal sealed class TaskWorkflowExecutionTests
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task EvidenceItemFiltersRawGuidReferencesAndDiagramRoutesHaveNoCollinearOverlapAsync()
+    {
+        const string guid = "01406d8a-bb56-4536-907b-8b67ae4d0e1e";
+        var filtered = DevAgents.Desktop.ViewModels.TaskWorkflowEvidenceItem.FormatMeaningfulReference(guid);
+        await Assert.That(filtered).IsEqualTo("");
+
+        foreach (var profile in Enum.GetValues<TaskWorkflowProfile>())
+        {
+            var nodes = DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.NodesFor(profile);
+            var nodeRects = nodes.Select(node =>
+            {
+                var pos = DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.PositionOf(profile, node);
+                return (Node: node, Left: pos.X, Top: pos.Y,
+                    Right: pos.X + DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.NODE_WIDTH,
+                    Bottom: pos.Y + DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.NODE_HEIGHT);
+            }).ToArray();
+
+            var segments = new List<(string Edge, Avalonia.Point A, Avalonia.Point B)>();
+            foreach (var (from, to) in DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.AllTransitions(profile))
+            {
+                var route = DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.Route(profile, from, to);
+                for (var i = 0; i < route.Count - 1; i++)
+                {
+                    var a = route[i];
+                    var b = route[i + 1];
+                    segments.Add(($"{from}->{to}", a, b));
+
+                    foreach (var rect in nodeRects)
+                    {
+                        var minX = Math.Min(a.X, b.X);
+                        var maxX = Math.Max(a.X, b.X);
+                        var minY = Math.Min(a.Y, b.Y);
+                        var maxY = Math.Max(a.Y, b.Y);
+                        if (Math.Abs(a.X - b.X) < 0.01)
+                        {
+                            var insideX = a.X > rect.Left + 0.5 && a.X < rect.Right - 0.5;
+                            var overlapsY = minY < rect.Bottom - 0.5 && maxY > rect.Top + 0.5;
+                            await Assert.That(insideX && overlapsY).IsFalse();
+                        }
+                        else if (Math.Abs(a.Y - b.Y) < 0.01)
+                        {
+                            var insideY = a.Y > rect.Top + 0.5 && a.Y < rect.Bottom - 0.5;
+                            var overlapsX = minX < rect.Right - 0.5 && maxX > rect.Left + 0.5;
+                            await Assert.That(insideY && overlapsX).IsFalse();
+                        }
+                    }
+                }
+            }
+
+            for (var i = 0; i < segments.Count; i++)
+            {
+                for (var j = i + 1; j < segments.Count; j++)
+                {
+                    if (segments[i].Edge == segments[j].Edge)
+                    {
+                        continue;
+                    }
+
+                    var (a1, b1) = (segments[i].A, segments[i].B);
+                    var (a2, b2) = (segments[j].A, segments[j].B);
+                    if (Math.Abs(a1.X - b1.X) < 0.01 && Math.Abs(a2.X - b2.X) < 0.01 && Math.Abs(a1.X - a2.X) < 0.5)
+                    {
+                        var overlap = Math.Min(Math.Max(a1.Y, b1.Y), Math.Max(a2.Y, b2.Y))
+                            - Math.Max(Math.Min(a1.Y, b1.Y), Math.Min(a2.Y, b2.Y));
+                        await Assert.That(overlap > 0.5).IsFalse();
+                    }
+                    else if (Math.Abs(a1.Y - b1.Y) < 0.01 && Math.Abs(a2.Y - b2.Y) < 0.01 && Math.Abs(a1.Y - a2.Y) < 0.5)
+                    {
+                        var overlap = Math.Min(Math.Max(a1.X, b1.X), Math.Max(a2.X, b2.X))
+                            - Math.Max(Math.Min(a1.X, b1.X), Math.Min(a2.X, b2.X));
+                        await Assert.That(overlap > 0.5).IsFalse();
+                    }
+                }
+            }
+        }
+    }
 #pragma warning restore RCS1231
 }

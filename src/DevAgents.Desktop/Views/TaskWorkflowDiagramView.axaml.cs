@@ -165,10 +165,10 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             {
                 Width = TaskWorkflowDiagramEdges.NODE_WIDTH,
                 Height = TaskWorkflowDiagramEdges.NODE_HEIGHT,
+                Padding = new(8, 5),
                 Content = stack,
                 Tag = node,
             };
-            ToolTip.SetTip(button, CreateNodeTooltip(spec));
             button.Classes.Add("statusDiagramNode");
             button.PointerEntered += (_, _) =>
             {
@@ -220,27 +220,6 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
         InspectedStageActor.Text = spec.ActorBadge;
         InspectedStageDescription.Text = spec.Description;
         InspectedStageDetails.Text = spec.Details;
-    }
-
-    private static StackPanel CreateNodeTooltip(NodeSpec spec)
-    {
-        return new()
-        {
-            MaxWidth = 260,
-            Spacing = 3,
-            Children =
-            {
-                new TextBlock() { Text = spec.Title, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, },
-                new TextBlock()
-                {
-                    Text = spec.ActorBadge,
-                    FontSize = 11,
-                    Foreground = ThemeBrushes.StatusNeutral,
-                    TextWrapping = TextWrapping.Wrap,
-                },
-                new TextBlock() { Text = spec.Description, TextWrapping = TextWrapping.Wrap, },
-            },
-        };
     }
 
     private static string ProfileSummaryFor(TaskWorkflowProfile profile)
