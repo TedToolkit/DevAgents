@@ -950,6 +950,144 @@ internal sealed class TaskWorkflowExecutionTests
         await Assert.That(finalTask.IsDone).IsTrue();
     }
 
+    [Test]
+    public async Task StartFromDifferentOpenWorkspaceStartsWorkflowCoordinatorAndRecordsRunningValidationAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var store = new FileTaskRepository();
+        var runtimeFixture = new RuntimeFixture();
+        var sawRunningValidationWithoutLock = false;
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (req.Prompt.Contains("Task Completeness", StringComparison.OrdinalIgnoreCase))
+            {
+                var midData = store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+                    .GetAwaiter().GetResult();
+                var midTask = midData.Tasks.Single();
+                var midStages = midTask.WorkflowRevisions is { Count: > 0, } revs ? revs[^1].Stages : [];
+                var midValidation = midStages.FirstOrDefault(s => s.Kind == TaskWorkflowStageKind.Validation);
+                var midAttempt = midValidation is { Attempts.Count: > 0, } ? midValidation.Attempts[^1] : null;
+                sawRunningValidationWithoutLock = midAttempt?.State == TaskWorkflowAttemptState.Running;
+                return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation",
+                "Doc plan",
+                ["docs/guide.md",],
+                [new TaskWorkflowSlicePlanPayload("Author guide", "Write docs/guide.md", ["c1",], ["docs/guide.md",]),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+        runtimeFixture.WriteRunHook = async (request, ct) =>
+        {
+            var docPath = Path.Combine(request.WorkingDirectory, "docs", "guide.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(docPath)!);
+            await File.WriteAllTextAsync(docPath, "# Guide\n\nSee [README](../README.md).\n", ct).ConfigureAwait(false);
+            return CompletedResult("Updated docs/guide.md.");
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), TimeProvider.System);
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var created = await tasks.CreateManualTaskAsync(
+            fixture.Root,
+            projectStateId,
+            project,
+            new TaskCreateRequest(
+                "Write guide",
+                "Documentation",
+                "Create user guide",
+                "Repository documentation update.",
+                ["docs/guide.md",],
+                ["Keep concise",],
+                [new TaskCriterion("c1", "docs/guide.md exists", "Markdown link check", TaskCriterionKind.Outcome),],
+                "main",
+                "Updated docs/guide.md"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        // Close active workspace so ControlInWorkspaceAsync exercises the cross-workspace / aggregate path.
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        await tasks.ControlInWorkspaceAsync(
+            fixture.Root, projectStateId, project, created.Id, TaskControlAction.Start, CancellationToken.None)
+            .ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        await Assert.That(sawRunningValidationWithoutLock).IsTrue();
+
+        var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var finalTask = loaded.Tasks.Single(t => t.Id == created.Id);
+        await Assert.That(finalTask.IsDone).IsTrue();
+    }
+
+    [Test]
+    public async Task DefaultTaskDetailTabRoutesByTaskStatusAsync()
+    {
+        var baseDef = CreateDefinition("Documentation", ["docs/guide.md",]);
+        var baseTask = new PreparedTask(1, [baseDef,], null);
+        var now = DateTimeOffset.UtcNow;
+
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(
+            new(baseTask, PreparedTaskStatus.Backlog, null))).IsEqualTo(0);
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(
+            new(baseTask, PreparedTaskStatus.NeedsConfirmation, "Missing scope"))).IsEqualTo(0);
+        var blockedTask = baseTask with
+        {
+            Revisions = [baseDef with { Prerequisites = [new(2, null, "Req", "main"),], },],
+        };
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(
+            new(blockedTask, PreparedTaskStatus.Blocked, "Blocked"))).IsEqualTo(0);
+
+        var runningOverview = new TaskOverview(baseTask with { QueueOrder = 1, }, PreparedTaskStatus.Ready, null, IsRunning: true);
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(runningOverview))
+            .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Running);
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(runningOverview)).IsEqualTo(4);
+
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(
+            new(baseTask with { QueueOrder = 1, }, PreparedTaskStatus.Ready, null))).IsEqualTo(4);
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(
+            new(baseTask with { QueueOrder = 1, }, PreparedTaskStatus.Paused, null))).IsEqualTo(4);
+
+        var deliveryStage = new TaskWorkflowStage(
+            1,
+            "Delivery",
+            TaskWorkflowStageKind.Delivery,
+            [new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Harness, now, now, "abc", "Done", []),]);
+        var doneTask = baseTask with
+        {
+            QueueOrder = 1,
+            WorkflowRevisions = [new TaskWorkflowRevision(1, 1, [deliveryStage,], [], TaskWorkflowProfile.Documentation),],
+        };
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(
+            new(doneTask, PreparedTaskStatus.Done, null))).IsEqualTo(4);
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(
+            new(doneTask with { Delivery = new("docs/task-1", "/wt", TaskDeliveryMode.PullRequest), },
+                PreparedTaskStatus.Done, null))).IsEqualTo(5);
+
+        var cancelledWithoutWorkflow = baseTask with
+        {
+            ControlHistory = [new(TaskControlAction.Cancel, now, 1),],
+        };
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(
+            new(cancelledWithoutWorkflow, PreparedTaskStatus.Cancelled, null))).IsEqualTo(0);
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(
+            new(cancelledWithoutWorkflow with { WorkflowRevisions = doneTask.WorkflowRevisions, },
+                PreparedTaskStatus.Cancelled, null))).IsEqualTo(4);
+    }
+
     private static async Task<PreparedTask> CreateAndValidateManualDocTaskAsync(
         TaskPreparationService tasks, string root, Guid projectStateId, RepositoryIdentity project)
     {

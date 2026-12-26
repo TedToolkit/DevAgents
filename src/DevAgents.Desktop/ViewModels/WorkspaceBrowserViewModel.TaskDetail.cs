@@ -1057,7 +1057,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         WorkflowGroups = [];
         ViewedWorkflow = null;
         ResetIssueDetail();
-        TaskDetailTab = 0;
+        TaskDetailTab = TaskStatusPresentation.DefaultDetailTab(task);
         ViewedTaskDefinition = task.Task.Current;
         LoadAvailableTargetBranches(SelectedProject, task.Task.Current.TargetBranch);
         if (DefinitionEditor is null)

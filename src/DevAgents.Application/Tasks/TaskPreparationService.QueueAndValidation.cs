@@ -144,87 +144,202 @@ public sealed partial class TaskPreparationService
         int id,
         CancellationToken cancellationToken)
     {
-        var location = ProjectLocation(workspace.State, project);
-        if (location.ProjectStateId != projectStateId || !WorkspacePaths.SamePath(root, workspace.State.Root))
-        {
-            throw new InvalidOperationException("The selected Project changed. Reopen the Task before validating.");
-        }
-
-        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+        var location = await ResolveValidationLocationAsync(root, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
-        var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
-            ?? throw new InvalidOperationException("The selected Task no longer exists.");
-        if (task.IsArchived)
-        {
-            throw new InvalidOperationException("Archived Tasks cannot be validated.");
-        }
-
-        var layer1 = TaskCompletenessEvaluator.EvaluateDeterministic(task.Current, includeExistingConfirmationItems: false);
-        var prereqState = TaskPrerequisiteState.Evaluate(task, claim.Data.Tasks);
-        var combinedIssues = layer1.Issues.Concat(prereqState.BuildCancelledConfirmationItems()).ToArray();
-        if (combinedIssues.Length > 0)
-        {
-            var summary = prereqState.HasCancelledPrerequisites
-                ? prereqState.FormatCancelledBlocker()!
-                : layer1.Summary;
-            var layer1Result = new TaskValidationResult(false, summary, combinedIssues, UsedAiReview: false);
-            await RecordValidationAttemptAsync(claim, task, layer1Result, time.GetUtcNow(), null, cancellationToken)
-                .ConfigureAwait(false);
-            await PublishTaskValidationActivityAsync(location.ProjectStateId, project, task, layer1Result, cancellationToken)
-                .ConfigureAwait(false);
-            return layer1Result;
-        }
-
-        var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
-
-        var hasPriorValidationFailure = task.WorkflowRevisions?.Any(rev =>
-            rev.DefinitionRevision == task.Current.Revision
-            && rev.Stages.Any(stage => stage.Kind == TaskWorkflowStageKind.Validation
-                && stage.Attempts.Any(attempt => attempt.State is TaskWorkflowAttemptState.Failed or TaskWorkflowAttemptState.NeedsInput)))
-            == true;
-        if (!task.Current.IsManual && task.Current.Revision == 1 && !hasPriorValidationFailure
-            && task.Current.ConfirmationItems is not { Count: > 0, }
-            && branch.Revision == task.Current.PlanningRevision)
-        {
-            var cached = new TaskValidationResult(true, "Reused validated Prepare completeness proof.", [],
-                UsedAiReview: false, ReusedCachedProof: true);
-            await RecordValidationAttemptAsync(claim, task, cached, time.GetUtcNow(), null, cancellationToken).ConfigureAwait(false);
-            await ResolveTaskPreparationAttentionAsync(location.ProjectStateId, claim.Data.Preparations, task.Id, cancellationToken)
-                .ConfigureAwait(false);
-            await PublishTaskValidationActivityAsync(location.ProjectStateId, project, task, cached, cancellationToken)
-                .ConfigureAwait(false);
-            return cached;
-        }
 
         var started = time.GetUtcNow();
-        await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
-        var outputLanguage = ResolveProjectOutputLanguage(project);
-        var prompt = TaskValidationPromptBuilder.Build(task.Current, outputLanguage);
-        var schema = AgentValidationJsonContext.Default.TaskValidationResponse.GetJsonSchemaAsNode(
-            new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
-        using var schemaDocument = JsonDocument.Parse(schema.ToJsonString());
-        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Validation)
-            ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
-        var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schemaDocument.RootElement.Clone(), null,
-            cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment).ConfigureAwait(false);
-        RequireStructuredResponse(result, requirePassengerInspection: false);
-        var parsed = JsonSerializer.Deserialize(result.FinalResponse!, AgentValidationJsonContext.Default.TaskValidationResponse)
-            ?? throw new InvalidDataException("The Validation agent returned no structured validation response.");
+        PreparedTask taskSnapshot;
+        string workingDirectory;
 
-        var issues = parsed.Issues?.Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Question)).ToArray()
-            ?? Array.Empty<TaskConfirmationItem>();
-        var validation = new TaskValidationResult(parsed.IsComplete && issues.Length == 0, parsed.Summary, issues, UsedAiReview: true);
-        await RecordValidationAttemptAsync(claim, task, validation, started, result, cancellationToken).ConfigureAwait(false);
-        if (validation.IsComplete)
+        var startClaim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
+        await using (startClaim.ConfigureAwait(false))
         {
-            await ResolveTaskPreparationAttentionAsync(location.ProjectStateId, claim.Data.Preparations, task.Id, cancellationToken)
-                .ConfigureAwait(false);
+            var task = startClaim.Data.Tasks.SingleOrDefault(item => item.Id == id)
+                ?? throw new InvalidOperationException("The selected Task no longer exists.");
+            if (task.IsArchived)
+            {
+                throw new InvalidOperationException("Archived Tasks cannot be validated.");
+            }
+
+            var layer1 = TaskCompletenessEvaluator.EvaluateDeterministic(task.Current, includeExistingConfirmationItems: false);
+            var prereqState = TaskPrerequisiteState.Evaluate(task, startClaim.Data.Tasks);
+            var combinedIssues = layer1.Issues.Concat(prereqState.BuildCancelledConfirmationItems()).ToArray();
+            if (combinedIssues.Length > 0)
+            {
+                var summary = prereqState.HasCancelledPrerequisites
+                    ? prereqState.FormatCancelledBlocker()!
+                    : layer1.Summary;
+                var layer1Result = new TaskValidationResult(false, summary, combinedIssues, UsedAiReview: false);
+                await RecordValidationAttemptAsync(
+                    startClaim, location, task, layer1Result, started, null, cancellationToken).ConfigureAwait(false);
+                await PublishTaskValidationActivityAsync(location.ProjectStateId, project, task, layer1Result, cancellationToken)
+                    .ConfigureAwait(false);
+                return layer1Result;
+            }
+
+            if (task.Current.IsManual && task.Current.Sources.Count == 0)
+            {
+                workingDirectory = location.Checkout;
+            }
+            else
+            {
+                var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
+                workingDirectory = context.WorkingDirectory;
+
+                var hasPriorValidationFailure = task.WorkflowRevisions?.Any(rev =>
+                    rev.DefinitionRevision == task.Current.Revision
+                    && rev.Stages.Any(stage => stage.Kind == TaskWorkflowStageKind.Validation
+                        && stage.Attempts.Any(attempt =>
+                            attempt.State is TaskWorkflowAttemptState.Failed or TaskWorkflowAttemptState.NeedsInput)))
+                    == true;
+                if (!task.Current.IsManual && task.Current.Revision == 1 && !hasPriorValidationFailure
+                    && task.Current.ConfirmationItems is not { Count: > 0, }
+                    && branch.Revision == task.Current.PlanningRevision)
+                {
+                    var cached = new TaskValidationResult(true, "Reused validated Prepare completeness proof.", [],
+                        UsedAiReview: false, ReusedCachedProof: true);
+                    await RecordValidationAttemptAsync(
+                        startClaim, location, task, cached, started, null, cancellationToken).ConfigureAwait(false);
+                    await ResolveTaskPreparationAttentionAsync(
+                        location.ProjectStateId, startClaim.Data.Preparations, task.Id, cancellationToken).ConfigureAwait(false);
+                    await PublishTaskValidationActivityAsync(location.ProjectStateId, project, task, cached, cancellationToken)
+                        .ConfigureAwait(false);
+                    return cached;
+                }
+            }
+
+            await AppendRunningValidationAttemptAsync(startClaim, task, started, cancellationToken).ConfigureAwait(false);
+            taskSnapshot = startClaim.Data.Tasks.Single(item => item.Id == id);
         }
 
-        await PublishTaskValidationActivityAsync(location.ProjectStateId, project, task, validation, cancellationToken)
+        workflowCoordinator?.NotifyWorkflowChanged(
+            location.ProjectStateId, project, id, "Task Completeness Validation", "Validating Task definition...");
+
+        AgentRunResult result;
+        TaskValidationResult validation;
+        try
+        {
+            await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
+            var outputLanguage = ResolveProjectOutputLanguage(project);
+            var prompt = TaskValidationPromptBuilder.Build(taskSnapshot.Current, outputLanguage);
+            var schema = AgentValidationJsonContext.Default.TaskValidationResponse.GetJsonSchemaAsNode(
+                new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
+            using var schemaDocument = JsonDocument.Parse(schema.ToJsonString());
+            var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Validation)
+                ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
+            result = await agents.AnalyzeAsync(
+                workingDirectory, prompt, null, schemaDocument.RootElement.Clone(), null,
+                cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment).ConfigureAwait(false);
+            RequireStructuredResponse(result, requirePassengerInspection: false);
+            var parsed = JsonSerializer.Deserialize(result.FinalResponse!, AgentValidationJsonContext.Default.TaskValidationResponse)
+                ?? throw new InvalidDataException("The Validation agent returned no structured validation response.");
+
+            var issues = parsed.Issues?.Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Question)).ToArray()
+                ?? Array.Empty<TaskConfirmationItem>();
+            validation = new(parsed.IsComplete && issues.Length == 0, parsed.Summary, issues, UsedAiReview: true);
+        }
+        catch (OperationCanceledException)
+        {
+            var cancelClaim = await store.BeginUnitOfWorkAsync(
+                location.ProjectStateId, project, location.Checkout, CancellationToken.None).ConfigureAwait(false);
+            await using (cancelClaim.ConfigureAwait(false))
+            {
+                var current = cancelClaim.Data.Tasks.SingleOrDefault(item => item.Id == id);
+                if (current is not null)
+                {
+                    await SettleRunningValidationAttemptAsync(
+                        cancelClaim,
+                        location,
+                        current,
+                        new(false, "Validation interrupted.", [], UsedAiReview: true),
+                        TaskWorkflowAttemptState.Interrupted,
+                        started,
+                        null,
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+
+            workflowCoordinator?.NotifyWorkflowChanged(
+                location.ProjectStateId, project, id, "Task Completeness Validation", "Validation interrupted.");
+            throw;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            var failClaim = await store.BeginUnitOfWorkAsync(
+                location.ProjectStateId, project, location.Checkout, CancellationToken.None).ConfigureAwait(false);
+            await using (failClaim.ConfigureAwait(false))
+            {
+                var current = failClaim.Data.Tasks.SingleOrDefault(item => item.Id == id);
+                if (current is not null)
+                {
+                    await SettleRunningValidationAttemptAsync(
+                        failClaim,
+                        location,
+                        current,
+                        new TaskValidationResult(false, ex.Message, [], UsedAiReview: true),
+                        TaskWorkflowAttemptState.Failed,
+                        started,
+                        null,
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+
+            workflowCoordinator?.NotifyWorkflowChanged(
+                location.ProjectStateId, project, id, "Task Completeness Validation", ex.Message);
+            throw;
+        }
+
+        var finishClaim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
+        await using (finishClaim.ConfigureAwait(false))
+        {
+            var current = finishClaim.Data.Tasks.Single(item => item.Id == id);
+            await SettleRunningValidationAttemptAsync(
+                finishClaim,
+                location,
+                current,
+                validation,
+                validation.IsComplete ? TaskWorkflowAttemptState.Passed : TaskWorkflowAttemptState.NeedsInput,
+                started,
+                result,
+                cancellationToken).ConfigureAwait(false);
+
+            if (validation.IsComplete)
+            {
+                await ResolveTaskPreparationAttentionAsync(
+                    location.ProjectStateId, finishClaim.Data.Preparations, current.Id, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        await PublishTaskValidationActivityAsync(location.ProjectStateId, project, taskSnapshot, validation, cancellationToken)
+            .ConfigureAwait(false);
+        workflowCoordinator?.NotifyWorkflowChanged(
+            location.ProjectStateId, project, id, "Task Completeness Validation", validation.Summary);
         return validation;
+    }
+
+    private async Task<(Guid WorkspaceId, Guid ProjectStateId, string Checkout)> ResolveValidationLocationAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        var state = workspace.State;
+        if (!string.IsNullOrWhiteSpace(state.Root) && WorkspacePaths.SamePath(root, state.Root))
+        {
+            var entry = state.Projects.FirstOrDefault(item => item.Registration.Identity == project);
+            if (entry is not null && entry.Registration.ProjectStateId == projectStateId)
+            {
+                var workspaceId = state.Manifest?.WorkspaceId ?? entry.Registration.ProjectStateId;
+                return (workspaceId, entry.Registration.ProjectStateId,
+                    WorkspacePaths.Resolve(state.Root, entry.Registration.CheckoutPath));
+            }
+        }
+
+        var preview = await workspace.ReadCatalogPreviewAsync(root, cancellationToken).ConfigureAwait(false);
+        var registration = preview.Projects
+            .Select(item => item.Project.Registration)
+            .FirstOrDefault(item => item.Identity == project && item.ProjectStateId == projectStateId)
+            ?? throw new InvalidOperationException("The selected Project changed. Reopen the Task before validating.");
+        return (registration.ProjectStateId, registration.ProjectStateId, WorkspacePaths.Resolve(root, registration.CheckoutPath));
     }
 
     private async Task PublishTaskValidationActivityAsync(Guid projectStateId, RepositoryIdentity project, PreparedTask task,
@@ -274,8 +389,47 @@ public sealed partial class TaskPreparationService
         return workspace.ResolveEffectiveOutputLanguage(project, appearance?.State.ResolvedCulture);
     }
 
+    private static async Task AppendRunningValidationAttemptAsync(
+        ITaskUnitOfWork claim,
+        PreparedTask task,
+        DateTimeOffset startedAt,
+        CancellationToken cancellationToken)
+    {
+        var revisions = task.WorkflowRevisions?.ToList() ?? [];
+        var attempt = new TaskWorkflowAttempt(
+            1,
+            TaskWorkflowAttemptState.Running,
+            TaskWorkflowActor.Agent,
+            startedAt,
+            null,
+            task.Current.PlanningRevision,
+            "Validating Task definition.",
+            []);
+        var stage = new TaskWorkflowStage(1, "Task Completeness Validation", TaskWorkflowStageKind.Validation, [attempt,]);
+        revisions.Add(new TaskWorkflowRevision(revisions.Count + 1, task.Current.Revision, [stage,], []));
+        var updatedData = claim.Data with
+        {
+            Tasks = claim.Data.Tasks.Select(existing => existing.Id == task.Id ? task with { WorkflowRevisions = revisions, } : existing)
+                .ToArray(),
+        };
+        await claim.CommitAsync(updatedData, cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task RecordValidationAttemptAsync(
+        ITaskUnitOfWork claim,
+        PreparedTask task,
+        TaskValidationResult validation,
+        in DateTimeOffset startedAt,
+        AgentRunResult? runResult,
+        in CancellationToken cancellationToken)
+    {
+        var location = ProjectLocation(workspace.State, claim.Data.Project);
+        return RecordValidationAttemptAsync(claim, location, task, validation, startedAt, runResult, cancellationToken);
+    }
+
     private async Task RecordValidationAttemptAsync(
         ITaskUnitOfWork claim,
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
         PreparedTask task,
         TaskValidationResult validation,
         DateTimeOffset startedAt,
@@ -322,6 +476,99 @@ public sealed partial class TaskPreparationService
         };
         await claim.CommitAsync(updatedData, cancellationToken).ConfigureAwait(false);
 
+        await ApplyValidationConfirmationsAsync(claim, location, task.Id, validation, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task SettleRunningValidationAttemptAsync(
+        ITaskUnitOfWork claim,
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
+        PreparedTask task,
+        TaskValidationResult validation,
+        TaskWorkflowAttemptState terminalState,
+        DateTimeOffset startedAt,
+        AgentRunResult? runResult,
+        CancellationToken cancellationToken)
+    {
+        var finishedAt = time.GetUtcNow();
+        var summary = validation.Summary;
+        var evidenceKind = validation.UsedAiReview ? TaskWorkflowEvidenceKind.Assessed : TaskWorkflowEvidenceKind.Verified;
+        var artifactRef = runResult?.RunId ?? runResult?.SessionId ?? $"validation-r{task.Current.Revision}";
+        var item = new TaskWorkflowEvidence(evidenceKind, summary, artifactRef, task.Current.PlanningRevision);
+        var evidence = new List<TaskWorkflowEvidence>() { item, };
+
+        var revisions = task.WorkflowRevisions?.ToList() ?? [];
+        if (revisions.Count > 0 && revisions[^1].Stages.LastOrDefault(s => s.Kind == TaskWorkflowStageKind.Validation) is { } existingStage
+            && existingStage.Attempts is { Count: > 0, } && existingStage.Attempts[^1].State == TaskWorkflowAttemptState.Running)
+        {
+            var settledAttempt = existingStage.Attempts[^1] with
+            {
+                State = terminalState,
+                FinishedAt = finishedAt,
+                Summary = summary,
+                Evidence = evidence,
+                Runtime = runResult?.Runtime,
+                ModelId = runResult?.ModelId,
+                SessionId = runResult?.SessionId,
+                RunId = runResult?.RunId,
+            };
+            var updatedStage = existingStage with
+            {
+                Attempts = [.. existingStage.Attempts.Take(existingStage.Attempts.Count - 1), settledAttempt,],
+            };
+            var latestRev = revisions[^1];
+            revisions[^1] = latestRev with
+            {
+                Stages = latestRev.Stages.Select(s => s.Id == existingStage.Id ? updatedStage : s).ToArray(),
+            };
+        }
+        else
+        {
+            var attempt = new TaskWorkflowAttempt(
+                1,
+                terminalState,
+                validation.UsedAiReview ? TaskWorkflowActor.Agent : TaskWorkflowActor.Harness,
+                startedAt,
+                finishedAt,
+                task.Current.PlanningRevision,
+                summary,
+                evidence,
+                runResult?.Runtime,
+                runResult?.ModelId,
+                runResult?.SessionId,
+                runResult?.RunId);
+            var stage = new TaskWorkflowStage(1, "Task Completeness Validation", TaskWorkflowStageKind.Validation, [attempt,]);
+            revisions.Add(new TaskWorkflowRevision(revisions.Count + 1, task.Current.Revision, [stage,], []));
+        }
+
+        var updatedTask = task with { WorkflowRevisions = revisions, };
+        if (terminalState == TaskWorkflowAttemptState.NeedsInput && updatedTask.QueueOrder is not null
+            && updatedTask.LastControlAction != TaskControlAction.Pause)
+        {
+            updatedTask = AddControlEvent(updatedTask, TaskControlAction.Pause);
+        }
+
+        var updatedData = claim.Data with
+        {
+            Tasks = claim.Data.Tasks.Select(existing => existing.Id == task.Id ? updatedTask : existing).ToArray(),
+        };
+        await claim.CommitAsync(updatedData, cancellationToken).ConfigureAwait(false);
+
+        if (terminalState is not (TaskWorkflowAttemptState.Passed or TaskWorkflowAttemptState.NeedsInput))
+        {
+            return;
+        }
+
+        await ApplyValidationConfirmationsAsync(claim, location, task.Id, validation, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task ApplyValidationConfirmationsAsync(
+        ITaskUnitOfWork claim,
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
+        int taskId,
+        TaskValidationResult validation,
+        CancellationToken cancellationToken)
+    {
+        var refreshedTask = claim.Data.Tasks.Single(existing => existing.Id == taskId);
         IReadOnlyList<TaskConfirmationItem>? targetConfirmations;
         bool shouldUpdateConfirmations;
         if (!validation.IsComplete && validation.Issues.Count > 0)
@@ -329,14 +576,14 @@ public sealed partial class TaskPreparationService
             targetConfirmations = validation.Issues;
             shouldUpdateConfirmations = true;
         }
-        else if (validation.IsComplete && updatedTask.Current.ConfirmationItems is { Count: > 0, })
+        else if (validation.IsComplete && refreshedTask.Current.ConfirmationItems is { Count: > 0, })
         {
             targetConfirmations = null;
             shouldUpdateConfirmations = true;
         }
         else
         {
-            targetConfirmations = updatedTask.Current.ConfirmationItems;
+            targetConfirmations = refreshedTask.Current.ConfirmationItems;
             shouldUpdateConfirmations = false;
         }
 
@@ -345,7 +592,6 @@ public sealed partial class TaskPreparationService
             return;
         }
 
-        var refreshedTask = claim.Data.Tasks.Single(existing => existing.Id == task.Id);
         var coalesce = VerifiedTaskAdmission.CanCoalesceHumanDraft(claim.Data, refreshedTask);
         var nextDef = refreshedTask.Current with
         {
@@ -357,7 +603,6 @@ public sealed partial class TaskPreparationService
             return;
         }
 
-        var location = ProjectLocation(workspace.State, claim.Data.Project);
         var contextDigest = refreshedTask.Current.IsManual
             ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                 System.Text.Encoding.UTF8.GetBytes(

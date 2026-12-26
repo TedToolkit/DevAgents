@@ -221,6 +221,10 @@ internal sealed partial class WorkspaceBrowserViewModel
             if (CurrentSettingsScope() == scope)
             {
                 SetPreparationMessage(Localization.Tasks.ActionsApplied, DiagnosticSeverity.Info);
+                if (action == TaskControlAction.Start && IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
+                {
+                    TaskDetailTab = 4;
+                }
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException

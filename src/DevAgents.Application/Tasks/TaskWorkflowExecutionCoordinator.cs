@@ -62,6 +62,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
 
     internal string? LastError { get; private set; }
 
+    public void NotifyWorkflowChanged(
+        in Guid projectStateId, RepositoryIdentity project, int taskId, string? stageTitle = null, string? message = null)
+    {
+        RaiseWorkflowChanged(projectStateId, project, taskId, stageTitle, message);
+    }
+
     public bool IsRunning(in Guid projectStateId, int taskId)
     {
         return _active.ContainsKey((projectStateId, taskId));
@@ -166,17 +172,18 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
     {
         string? worktreePath = null;
         string? wipPatchPath = null;
+        string? checkout = null;
         var cts = entry.Cancellation;
         try
         {
             var token = cts.Token;
-            var location = ResolveProjectLocation(project);
+            var location = await ResolveProjectLocationAsync(root, projectStateId, project, token).ConfigureAwait(false);
             if (location is null || location.Value.ProjectStateId != projectStateId)
             {
                 return;
             }
 
-            var checkout = location.Value.Checkout;
+            checkout = location.Value.Checkout;
             wipPatchPath = Path.Combine(checkout, ".devagents", "tasks", "runs", $"task-{taskId}-wip.patch");
 
             var initialData = await store.ReadAsync(projectStateId, project, checkout, token).ConfigureAwait(false);
@@ -340,7 +347,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            await SettleInterruptedAsync(projectStateId, project, taskId, worktreePath, wipPatchPath).ConfigureAwait(false);
+            await SettleInterruptedAsync(projectStateId, project, checkout, taskId, worktreePath, wipPatchPath).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -350,7 +357,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
                 LogWorkflowExecutionFailed(logger, exception, taskId, exception.Message);
             }
 
-            await SettleFailedAsync(projectStateId, project, taskId, exception.Message).ConfigureAwait(false);
+            await SettleFailedAsync(projectStateId, project, checkout, taskId, exception.Message).ConfigureAwait(false);
         }
         finally
         {
@@ -1655,7 +1662,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
     }
 
     private async Task SettleInterruptedAsync(
-        Guid projectStateId, RepositoryIdentity project, int taskId, string? worktreePath, string? wipPatchPath)
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string? checkout,
+        int taskId,
+        string? worktreePath,
+        string? wipPatchPath)
     {
         if (!string.IsNullOrWhiteSpace(worktreePath) && !string.IsNullOrWhiteSpace(wipPatchPath))
         {
@@ -1673,36 +1685,74 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
             }
         }
 
-        await SettleRunningAttemptAsync(projectStateId, project, taskId, TaskWorkflowAttemptState.Interrupted, "Paused by owner.")
+        await SettleRunningAttemptAsync(
+            projectStateId, project, checkout, taskId, TaskWorkflowAttemptState.Interrupted, "Paused by owner.")
             .ConfigureAwait(false);
     }
 
-    private async Task SettleFailedAsync(Guid projectStateId, RepositoryIdentity project, int taskId, string reason)
+    private async Task SettleFailedAsync(
+        Guid projectStateId, RepositoryIdentity project, string? checkout, int taskId, string reason)
     {
-        await SettleRunningAttemptAsync(projectStateId, project, taskId, TaskWorkflowAttemptState.Failed, reason)
+        await SettleRunningAttemptAsync(projectStateId, project, checkout, taskId, TaskWorkflowAttemptState.Failed, reason)
             .ConfigureAwait(false);
     }
 
     private async Task SettleRunningAttemptAsync(
-        Guid projectStateId, RepositoryIdentity project, int taskId, TaskWorkflowAttemptState terminalState, string summary)
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string? checkout,
+        int taskId,
+        TaskWorkflowAttemptState terminalState,
+        string summary)
     {
-        var location = ResolveProjectLocation(project);
-        if (location is null || location.Value.ProjectStateId != projectStateId)
+        var resolvedCheckout = checkout;
+        if (string.IsNullOrWhiteSpace(resolvedCheckout))
+        {
+            var location = ResolveProjectLocation(project);
+            if (location is null || location.Value.ProjectStateId != projectStateId)
+            {
+                return;
+            }
+
+            resolvedCheckout = location.Value.Checkout;
+        }
+
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, resolvedCheckout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == taskId);
+        if (task is null)
         {
             return;
         }
 
-        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, location.Value.Checkout, CancellationToken.None)
-            .ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
-        var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == taskId);
-        if (task?.WorkflowRevisions is not { Count: > 0, })
+        var now = time.GetUtcNow();
+        if (task.WorkflowRevisions is not { Count: > 0, })
         {
+            if (terminalState != TaskWorkflowAttemptState.Failed)
+            {
+                return;
+            }
+
+            var failedAttempt = new TaskWorkflowAttempt(
+                1,
+                TaskWorkflowAttemptState.Failed,
+                TaskWorkflowActor.Harness,
+                now,
+                now,
+                task.Current.PlanningRevision,
+                summary,
+                []);
+            var stage = new TaskWorkflowStage(1, "Planning", TaskWorkflowStageKind.Planning, [failedAttempt,]);
+            var created = new TaskWorkflowRevision(
+                1, task.Current.Revision, [stage,], [], TaskWorkflowProfileClassifier.InferDefault(task.Current));
+            await CommitTaskAsync(
+                claim, task with { WorkflowRevisions = [created,], }, CancellationToken.None).ConfigureAwait(false);
+            RaiseWorkflowChanged(projectStateId, project, taskId, stage.Title, summary);
             return;
         }
 
         var latest = task.WorkflowRevisions[^1];
-        var now = time.GetUtcNow();
         var changed = false;
 
         TaskWorkflowStage SettleStage(TaskWorkflowStage stage)
@@ -1723,7 +1773,26 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
         };
         if (!changed)
         {
-            return;
+            if (terminalState != TaskWorkflowAttemptState.Failed)
+            {
+                return;
+            }
+
+            var nextStageId = latest.Stages.Concat(latest.Slices.SelectMany(slice => slice.Stages))
+                .Select(stage => stage.Id)
+                .DefaultIfEmpty(0)
+                .Max() + 1;
+            var failedAttempt = new TaskWorkflowAttempt(
+                1,
+                TaskWorkflowAttemptState.Failed,
+                TaskWorkflowActor.Harness,
+                now,
+                now,
+                task.Current.PlanningRevision,
+                summary,
+                []);
+            var errorStage = new TaskWorkflowStage(nextStageId, "Execution Error", TaskWorkflowStageKind.Planning, [failedAttempt,]);
+            updatedRevision = latest with { Stages = [.. latest.Stages, errorStage,], };
         }
 
         await CommitTaskAsync(claim, ReplaceWorkflowRevision(task, updatedRevision), CancellationToken.None).ConfigureAwait(false);
@@ -1879,6 +1948,28 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
 
         var shortSha = revision.Length > 10 ? revision[..10] : revision;
         return $"## Repository Context Map\n\nBranch: `{branch}` (`{shortSha}`) · Verification script: not configured";
+    }
+
+    private async Task<(Guid WorkspaceId, Guid ProjectStateId, string Checkout)?> ResolveProjectLocationAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        var active = ResolveProjectLocation(project);
+        if (active is not null && active.Value.ProjectStateId == projectStateId
+            && WorkspacePaths.SamePath(root, workspace.State.Root))
+        {
+            return active;
+        }
+
+        var preview = await workspace.ReadCatalogPreviewAsync(root, cancellationToken).ConfigureAwait(false);
+        var registration = preview.Projects
+            .Select(item => item.Project.Registration)
+            .FirstOrDefault(item => item.Identity == project && item.ProjectStateId == projectStateId);
+        if (registration is null)
+        {
+            return null;
+        }
+
+        return (registration.ProjectStateId, registration.ProjectStateId, WorkspacePaths.Resolve(root, registration.CheckoutPath));
     }
 
     private (Guid WorkspaceId, Guid ProjectStateId, string Checkout)? ResolveProjectLocation(RepositoryIdentity project)

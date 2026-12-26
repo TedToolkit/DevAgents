@@ -29,12 +29,28 @@ internal static class TaskStatusPresentation
             PreparedTaskStatus.Done => TaskDisplayStatus.Done,
             _ when overview.Task.IsDone => TaskDisplayStatus.Done,
             PreparedTaskStatus.Blocked when overview.Task.Current.Prerequisites.Count > 0 => TaskDisplayStatus.Blocked,
+            _ when overview.IsRunning => TaskDisplayStatus.Running,
             PreparedTaskStatus.NeedsConfirmation => TaskDisplayStatus.NeedsConfirmation,
             PreparedTaskStatus.Paused => TaskDisplayStatus.Paused,
             PreparedTaskStatus.Backlog => TaskDisplayStatus.Backlog,
             _ when overview.Task.Current.ConfirmationItems is { Count: > 0, } => TaskDisplayStatus.NeedsConfirmation,
             _ when overview.Task.Current.Prerequisites.Count > 0 => TaskDisplayStatus.Blocked,
             _ => ResolveQueued(overview.Task),
+        };
+    }
+
+    internal static int DefaultDetailTab(TaskOverview overview)
+    {
+        return Resolve(overview) switch
+        {
+            TaskDisplayStatus.Queued
+                or TaskDisplayStatus.Running
+                or TaskDisplayStatus.Paused
+                or TaskDisplayStatus.NeedsInput
+                or TaskDisplayStatus.Failed => 4,
+            TaskDisplayStatus.Done => overview.Task.Delivery is not null ? 5 : 4,
+            TaskDisplayStatus.Cancelled => overview.Task.WorkflowRevisions is { Count: > 0, } ? 4 : 0,
+            _ => 0,
         };
     }
 
