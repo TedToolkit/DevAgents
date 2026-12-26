@@ -395,47 +395,124 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         string directory, string prompt, JsonElement? schema, string? credentialVariable, CancellationToken cancellationToken,
         AgentRoleAssignment? roleAssignment = null)
     {
+        var (request, _) = await PrepareRunWithCandidateAsync(
+            directory, prompt, schema, credentialVariable, cancellationToken, roleAssignment).ConfigureAwait(false);
+        return request;
+    }
+
+    internal async Task<(AgentRunRequest Request, int CandidateIndex)> PrepareRunWithCandidateAsync(
+        string directory, string prompt, JsonElement? schema, string? credentialVariable, CancellationToken cancellationToken,
+        AgentRoleAssignment? roleAssignment = null, IReadOnlySet<int>? excludedCandidateIndices = null)
+    {
         var state = await RefreshAsync(directory, credentialVariable, cancellationToken).ConfigureAwait(false);
         if (roleAssignment is null)
         {
             if (state.CanRunManually && state.Snapshot.AccountKey is not null)
             {
                 var activeProfile = ResolveActiveProfile(state.Preference);
-                return new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey,
-                    true, schema, credentialVariable, activeProfile.ProfileDirectory);
+                return (new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey,
+                    true, schema, credentialVariable, activeProfile.ProfileDirectory), 0);
             }
 
             if (state.Snapshot.Usage.OrdinaryUsageAllowed is false
                 && TryFindHealthyFallback(state) is { } fallback)
             {
                 LogRuntimeFallback(state.Snapshot.Runtime, fallback.Snapshot.Runtime);
-                return new AgentRunRequest(directory, prompt, fallback.Preference, fallback.Snapshot.AccountKey!,
-                    true, schema, credentialVariable, fallback.Profile.ProfileDirectory);
+                return (new AgentRunRequest(directory, prompt, fallback.Preference, fallback.Snapshot.AccountKey!,
+                    true, schema, credentialVariable, fallback.Profile.ProfileDirectory), 0);
             }
 
             throw new InvalidOperationException(state.DispatchDiagnostic ?? "Runtime execution is unavailable.");
         }
 
-        var targetProfile = ResolveRoleProfile(roleAssignment, state);
-        var snapshot = state.AllRuntimes.FirstOrDefault(item => item.ProfileId == targetProfile.Id)
-            ?? state.Snapshot;
-        var effectivePreference = state.Preference with
+        if (state.PreferenceError is not null)
         {
-            Runtime = roleAssignment.Runtime ?? targetProfile.Runtime,
-            ModelId = roleAssignment.ModelId,
-            ReasoningEffort = roleAssignment.ReasoningEffort,
-            SelectedProfileId = targetProfile.Id,
-        };
-        var diagnostic = RuntimeDispatchPolicy.Evaluate(snapshot, effectivePreference, true, state.PreferenceError);
-        if (diagnostic is not null || snapshot.AccountKey is null)
-        {
-            LogRoleDispatchRejected(roleAssignment.Role, effectivePreference.Runtime,
-                effectivePreference.ModelId ?? "Default", diagnostic ?? "AccountKey is null");
-            throw new InvalidOperationException(diagnostic ?? "Runtime execution is unavailable.");
+            throw new InvalidOperationException(state.PreferenceError);
         }
 
-        return new AgentRunRequest(directory, prompt, effectivePreference, snapshot.AccountKey,
-            true, schema, credentialVariable, targetProfile.ProfileDirectory);
+        var candidates = roleAssignment.ResolveCandidates();
+        var primaryRuntime = candidates[0].Runtime ?? ResolveCandidateProfile(candidates[0], state).Runtime;
+        var resolved = new List<(int Index, RuntimeAccountProfile Profile,
+            RuntimeSnapshot Snapshot, RuntimePreference Preference)>(candidates.Count);
+        var diagnostics = new List<string>(candidates.Count);
+
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            if (excludedCandidateIndices?.Contains(i) == true)
+            {
+                continue;
+            }
+
+            var candidate = candidates[i];
+            var targetProfile = ResolveCandidateProfile(candidate, state);
+            var snapshot = state.AllRuntimes.FirstOrDefault(item => item.ProfileId == targetProfile.Id)
+                ?? state.Snapshot;
+            var effectivePreference = state.Preference with
+            {
+                Runtime = candidate.Runtime ?? targetProfile.Runtime,
+                ModelId = candidate.ModelId,
+                ReasoningEffort = candidate.ReasoningEffort,
+                SelectedProfileId = targetProfile.Id,
+            };
+            resolved.Add((i, targetProfile, snapshot, effectivePreference));
+        }
+
+        // Pass 1: prefer included subscription usage across all candidates before using paid credits overage.
+        foreach (var entry in resolved)
+        {
+            var includedOnly = entry.Preference with { AllowCreditsOverage = false, };
+            var diagnostic = RuntimeDispatchPolicy.Evaluate(entry.Snapshot, includedOnly, true, state.PreferenceError);
+            if (diagnostic is null && entry.Snapshot.AccountKey is not null)
+            {
+                if (entry.Index > 0)
+                {
+                    LogRoleFallback(
+                        roleAssignment.Role,
+                        primaryRuntime,
+                        entry.Preference.Runtime,
+                        entry.Preference.ModelId ?? "Default");
+                }
+
+                return (new AgentRunRequest(directory, prompt, includedOnly, entry.Snapshot.AccountKey,
+                    true, schema, credentialVariable, entry.Profile.ProfileDirectory), entry.Index);
+            }
+
+            diagnostics.Add(diagnostic ?? "Runtime execution is unavailable.");
+        }
+
+        // Pass 2: allow credits overage if enabled and no candidate has included usage available.
+        if (state.Preference.AllowCreditsOverage)
+        {
+            foreach (var entry in resolved)
+            {
+                var diagnostic = RuntimeDispatchPolicy.Evaluate(entry.Snapshot, entry.Preference, true, state.PreferenceError);
+                if (diagnostic is null && entry.Snapshot.AccountKey is not null)
+                {
+                    if (entry.Index > 0)
+                    {
+                        LogRoleFallback(
+                            roleAssignment.Role,
+                            primaryRuntime,
+                            entry.Preference.Runtime,
+                            entry.Preference.ModelId ?? "Default");
+                    }
+
+                    return (new AgentRunRequest(directory, prompt, entry.Preference, entry.Snapshot.AccountKey,
+                        true, schema, credentialVariable, entry.Profile.ProfileDirectory), entry.Index);
+                }
+            }
+        }
+
+        var firstPreference = resolved.FirstOrDefault().Preference ?? state.Preference;
+        var combinedDiagnostic = diagnostics.Count switch
+        {
+            0 => "Runtime execution is unavailable.",
+            1 => diagnostics[0],
+            _ => string.Join(" ", diagnostics.Distinct(StringComparer.Ordinal)),
+        };
+        LogRoleDispatchRejected(roleAssignment.Role, firstPreference.Runtime,
+            firstPreference.ModelId ?? "Default", combinedDiagnostic);
+        throw new InvalidOperationException(combinedDiagnostic);
     }
 
     private (RuntimeAccountProfile Profile, RuntimeSnapshot Snapshot, RuntimePreference Preference)? TryFindHealthyFallback(
@@ -454,7 +531,10 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 continue;
             }
 
-            var preference = new RuntimePreference(candidate.Runtime, SelectedProfileId: profileId);
+            var preference = new RuntimePreference(
+                candidate.Runtime,
+                SelectedProfileId: profileId,
+                AllowCreditsOverage: state.Preference.AllowCreditsOverage);
             if (RuntimeDispatchPolicy.Evaluate(candidate, preference, true, state.PreferenceError) is null)
             {
                 return (profile, candidate, preference);
@@ -464,7 +544,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         return null;
     }
 
-    private RuntimeAccountProfile ResolveRoleProfile(AgentRoleAssignment assignment, RuntimeSettingsState state)
+    private RuntimeAccountProfile ResolveCandidateProfile(AgentModelSelection assignment, RuntimeSettingsState state)
     {
         if (assignment.ProfileId is { } profileId)
         {
@@ -816,16 +896,21 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         return new(active, preference, manual is null, automatic is null, manual ?? automatic, error, aged);
     }
 
-    internal async Task RecordUsageLimitAsync(RuntimeKind runtime, string accountKey)
+    internal async Task RecordUsageLimitAsync(RuntimeKind runtime, string accountKey, Guid? profileId = null)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            foreach (var profile in _profiles.Where(item => item.Runtime == runtime))
+            foreach (var profile in _profiles)
             {
-                if (_snapshots.TryGetValue(profile.Id, out var snapshot) && snapshot.AccountKey == accountKey)
+                var matchedById = profileId is { } id && profile.Id == id;
+                var matchedByAccount = profile.Runtime == runtime
+                    && _snapshots.TryGetValue(profile.Id, out var current)
+                    && current.AccountKey == accountKey;
+                if ((matchedById || matchedByAccount) && _snapshots.TryGetValue(profile.Id, out var snapshot))
                 {
-                    _exhaustedAccounts.Add((profile.Id, accountKey));
+                    var effectiveKey = snapshot.AccountKey ?? accountKey;
+                    _exhaustedAccounts.Add((profile.Id, effectiveKey));
                     _snapshots[profile.Id] = snapshot with { Usage = snapshot.Usage with { OrdinaryUsageAllowed = false, }, };
                 }
             }
@@ -961,6 +1046,10 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
     [LoggerMessage(Level = LogLevel.Information,
         Message = "Default runtime {FromRuntime} usage exhausted; automatically falling back to connected {ToRuntime}.")]
     private partial void LogRuntimeFallback(RuntimeKind fromRuntime, RuntimeKind toRuntime);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Role {Role} primary runtime {FromRuntime} unavailable; falling back to {ToRuntime} (model={Model}).")]
+    private partial void LogRoleFallback(AgentRole role, RuntimeKind fromRuntime, RuntimeKind toRuntime, string model);
 
     [Singleton<IRuntimeService>]
     internal static IRuntimeService AsContract(RuntimeService service)

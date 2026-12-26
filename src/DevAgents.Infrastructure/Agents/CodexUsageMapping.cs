@@ -106,6 +106,38 @@ internal static class CodexUsageMapping
                 || !TryProperty(bucket, "spendControlReached", out var reached) || reached.ValueKind != JsonValueKind.True);
     }
 
+    public static bool ShouldInterruptIncludedOnlyRun(in JsonElement rateLimits)
+    {
+        if (!HasConflictingPaidEvidence(rateLimits))
+        {
+            return false;
+        }
+
+        if (ReadReached(rateLimits))
+        {
+            return true;
+        }
+
+        var hasPrimary = TryReadUsedPercent(rateLimits, "primary", out var primaryUsed);
+        var hasSecondary = TryReadUsedPercent(rateLimits, "secondary", out var secondaryUsed);
+        if (!hasPrimary && !hasSecondary)
+        {
+            return true;
+        }
+
+        return (hasPrimary && primaryUsed >= 100d) || (hasSecondary && secondaryUsed >= 100d);
+    }
+
+    private static bool TryReadUsedPercent(in JsonElement rateLimits, string key, out double usedPercent)
+    {
+        usedPercent = 0;
+        return TryProperty(rateLimits, key, out var window)
+            && TryProperty(window, "usedPercent", out var percent)
+            && percent.ValueKind == JsonValueKind.Number
+            && percent.TryGetDouble(out usedPercent)
+            && double.IsFinite(usedPercent);
+    }
+
     private static bool ReadReached(in JsonElement bucket)
     {
         return TryProperty(bucket, "rateLimitReachedType", out var reached) && reached.ValueKind == JsonValueKind.String

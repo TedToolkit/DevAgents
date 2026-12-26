@@ -279,7 +279,10 @@
     "LimitReached": "Limit reached",
     "CreditsBalanceTooltip": "{{runtime}} · Using Credits ({{balance}})",
     "AgentExecutionTimeout": "Agent execution timeout (minutes)",
-    "AgentExecutionTimeoutDescription": "Maximum minutes an Agent run may execute before timing out."
+    "AgentExecutionTimeoutDescription": "Maximum minutes an Agent run may execute before timing out.",
+    "AllowCreditsOverage": "Allow Credits overage",
+    "AllowCreditsOverageDescription": "Continue running with available account Credits when included subscription usage is exhausted.",
+    "UnavailableSelectionWarning": "Saved selection is unavailable for the current runtime catalog. Choose an available option."
   },
   "EngineeringTools": {
     "Tab": "Engineering tools",
@@ -537,6 +540,12 @@
     "AgentProfileLabel": "Provider / Account",
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
+    "AddFallbackModel": "Add fallback model",
+    "RemoveFallbackModel": "Remove",
+    "AgentCandidateClickHint": "Click to edit",
+    "AgentCandidateClickDragHint": "Click to edit · Drag to reorder",
+    "AgentCandidateInheritedHint": "Inherited from parent · Click to view",
+    "AgentEditDisabled": "Agent settings are currently unavailable.",
     "ChatAgentRoleDescription": "AI provider, model, and reasoning effort used for interactive Chat conversations.",
     "ChatAgentRole": "Chat Agent"
   },

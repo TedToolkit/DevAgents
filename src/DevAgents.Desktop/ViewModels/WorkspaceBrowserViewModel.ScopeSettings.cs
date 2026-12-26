@@ -500,17 +500,19 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void RefreshAgentAssignmentSnapshots()
     {
         var snapshots = _runtime?.State.AllRuntimes ?? [];
+        var allowCreditsOverage = _runtime?.State.Preference.AllowCreditsOverage ?? false;
         var canInherit = CanInheritScopeSettings;
         var enabled = CanChangeScopeSettings;
-        LoadAgentRoleEditors(snapshots, _currentOverrides, _parentOverrides, canInherit, enabled);
+        LoadAgentRoleEditors(snapshots, _currentOverrides, _parentOverrides, canInherit, enabled, allowCreditsOverage);
     }
 
     private void RefreshAgentAssignmentEditors(WorkspaceScopeSettings settings)
     {
         var snapshots = _runtime?.State.AllRuntimes ?? [];
+        var allowCreditsOverage = _runtime?.State.Preference.AllowCreditsOverage ?? false;
         var canInherit = CanInheritScopeSettings;
         var enabled = !_switching && !IsBusy;
-        LoadAgentRoleEditors(snapshots, settings.Overrides, settings.Parent, canInherit, enabled);
+        LoadAgentRoleEditors(snapshots, settings.Overrides, settings.Parent, canInherit, enabled, allowCreditsOverage);
     }
 
     private void LoadAgentRoleEditors(
@@ -518,14 +520,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         WorkspaceScopeOverrides currentOverrides,
         WorkspaceScopeOverrides parentOverrides,
         bool canInherit,
-        bool enabled)
+        bool enabled,
+        bool allowCreditsOverage)
     {
         foreach (var editor in AgentRoleEditors())
         {
             editor.Load(snapshots,
                 FindRoleAssignment(currentOverrides.AgentAssignments, editor.Role),
                 FindRoleAssignment(parentOverrides.AgentAssignments, editor.Role),
-                canInherit, enabled);
+                canInherit, enabled, allowCreditsOverage);
         }
     }
 

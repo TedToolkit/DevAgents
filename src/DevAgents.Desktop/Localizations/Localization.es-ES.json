@@ -279,7 +279,10 @@
     "LimitReached": "Límite alcanzado",
     "UsingCredits": "Usando créditos",
     "AgentExecutionTimeout": "Tiempo límite de ejecución del agente (minutos)",
-    "AgentExecutionTimeoutDescription": "Minutos máximos que una ejecución de agente puede tardar antes de expirar."
+    "AgentExecutionTimeoutDescription": "Minutos máximos que una ejecución de agente puede tardar antes de expirar.",
+    "AllowCreditsOverage": "Permitir uso adicional con Credits",
+    "AllowCreditsOverageDescription": "Seguir ejecutando con los Credits disponibles de la cuenta cuando se agote el uso incluido de la suscripción.",
+    "UnavailableSelectionWarning": "La selección guardada no está disponible en el catálogo actual del runtime. Elija una opción disponible."
   },
   "EngineeringTools": {
     "Tab": "Herramientas de ingeniería",
@@ -538,7 +541,13 @@
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
     "ChatAgentRoleDescription": "Proveedor de IA, modelo y esfuerzo de razonamiento usados para conversaciones de Chat.",
-    "ChatAgentRole": "Agente de Chat"
+    "ChatAgentRole": "Agente de Chat",
+    "AgentEditDisabled": "La configuración del agente no está disponible actualmente.",
+    "RemoveFallbackModel": "Eliminar",
+    "AddFallbackModel": "Añadir modelo de respaldo",
+    "AgentCandidateClickHint": "Haz clic para editar",
+    "AgentCandidateClickDragHint": "Haz clic para editar · Arrastra para reordenar",
+    "AgentCandidateInheritedHint": "Heredado del nivel superior · Haz clic para ver"
   },
   "Setup": {
     "Tab": "Configuración inicial",

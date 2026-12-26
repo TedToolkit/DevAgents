@@ -515,9 +515,20 @@
                             <views:SettingRow x:Name="ChatAgentAssignmentRow"
                                               Label="{DynamicResource Loc.ProjectSettings.ChatAgentRole}"
                                               Description="{DynamicResource Loc.ProjectSettings.ChatAgentRoleDescription}"
-                                              EditorWidth="360">
+                                              EditorWidth="NaN">
                                 <views:SettingRow.Editor>
                                     <views:AgentRoleAssignmentEditor DataContext="{Binding ApplicationChatAgentRole}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+
+                            <views:SettingRow Label="{DynamicResource Loc.Agents.AllowCreditsOverage}"
+                                              Description="{DynamicResource Loc.Agents.AllowCreditsOverageDescription}"
+                                              EditorWidth="NaN">
+                                <views:SettingRow.Editor>
+                                    <ToggleSwitch x:Name="AllowCreditsOverageSwitch"
+                                                  IsChecked="{Binding AllowCreditsOverage}"
+                                                  IsEnabled="{Binding !IsRuntimeBusy}"
+                                                  AutomationProperties.Name="{DynamicResource Loc.Agents.AllowCreditsOverage}" />
                                 </views:SettingRow.Editor>
                             </views:SettingRow>
 

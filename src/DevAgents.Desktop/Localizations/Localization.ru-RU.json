@@ -279,7 +279,10 @@
     "LimitReached": "Лимит исчерпан",
     "UsingCredits": "Используются кредиты",
     "AgentExecutionTimeout": "Тайм-аут выполнения агента (мин)",
-    "AgentExecutionTimeoutDescription": "Максимальное время выполнения агента в минутах до тайм-аута."
+    "AgentExecutionTimeoutDescription": "Максимальное время выполнения агента в минутах до тайм-аута.",
+    "AllowCreditsOverage": "Разрешить перерасход за счёт Credits",
+    "AllowCreditsOverageDescription": "Продолжать выполнение с использованием доступных Credits аккаунта, когда включённая квота подписки исчерпана.",
+    "UnavailableSelectionWarning": "Сохранённый выбор недоступен в текущем каталоге среды выполнения. Выберите доступный вариант."
   },
   "EngineeringTools": {
     "Tab": "Инструменты разработки",
@@ -538,7 +541,13 @@
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
     "ChatAgentRoleDescription": "ИИ-провайдер, модель и глубина рассуждений для интерактивных диалогов в чате.",
-    "ChatAgentRole": "Агент чата"
+    "ChatAgentRole": "Агент чата",
+    "AgentEditDisabled": "Настройки агента сейчас недоступны.",
+    "RemoveFallbackModel": "Удалить",
+    "AddFallbackModel": "Добавить резервную модель",
+    "AgentCandidateClickHint": "Нажмите для изменения",
+    "AgentCandidateClickDragHint": "Нажмите для изменения · Перетащите для сортировки",
+    "AgentCandidateInheritedHint": "Унаследовано сверху · Нажмите для просмотра"
   },
   "Setup": {
     "Tab": "Настройка",

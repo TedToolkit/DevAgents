@@ -279,7 +279,10 @@
     "LimitReached": "上限に達しました",
     "UsingCredits": "クレジット使用中",
     "AgentExecutionTimeout": "エージェント実行タイムアウト（分）",
-    "AgentExecutionTimeoutDescription": "エージェント実行がタイムアウトするまでの最大分数。"
+    "AgentExecutionTimeoutDescription": "エージェント実行がタイムアウトするまでの最大分数。",
+    "AllowCreditsOverage": "Credits の超過利用を許可",
+    "AllowCreditsOverageDescription": "サブスクリプションに含まれる利用枠を使い切った場合、アカウントの利用可能な Credits で実行を継続します。",
+    "UnavailableSelectionWarning": "保存された選択内容は現在のランタイム カタログで利用できません。利用可能なオプションを選択してください。"
   },
   "EngineeringTools": {
     "Tab": "エンジニアリングツール",
@@ -538,7 +541,13 @@
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
     "ChatAgentRoleDescription": "対話型チャットで使用する AI プロバイダー、モデル、および推論強度。",
-    "ChatAgentRole": "チャット Agent"
+    "ChatAgentRole": "チャット Agent",
+    "AgentEditDisabled": "現在、エージェント設定を変更できません。",
+    "RemoveFallbackModel": "削除",
+    "AddFallbackModel": "フォールバックモデルを追加",
+    "AgentCandidateClickHint": "クリックして編集",
+    "AgentCandidateClickDragHint": "クリックして編集 · ドラッグで順序変更",
+    "AgentCandidateInheritedHint": "上位から継承 · クリックして表示"
   },
   "Setup": {
     "Tab": "セットアップ",

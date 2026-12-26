@@ -279,7 +279,10 @@
     "LimitReached": "额度已用尽",
     "CreditsBalanceTooltip": "{{runtime}} · 使用 Credits 中（{{balance}}）",
     "AgentExecutionTimeout": "Agent 执行超时（分钟）",
-    "AgentExecutionTimeoutDescription": "单次 Agent 运行在超时前允许执行的最大分钟数。"
+    "AgentExecutionTimeoutDescription": "单次 Agent 运行在超时前允许执行的最大分钟数。",
+    "AllowCreditsOverage": "允许超额使用 Credits",
+    "AllowCreditsOverageDescription": "当订阅内含额度耗尽时，允许继续使用账户中的可用 Credits 运行。",
+    "UnavailableSelectionWarning": "已保存的选项在当前运行时目录中不可用，请选择可用选项。"
   },
   "EngineeringTools": {
     "Tab": "工程工具",
@@ -537,6 +540,12 @@
     "AgentProfileLabel": "提供方 / 账号",
     "AgentModelLabel": "模型",
     "AgentEffortLabel": "思考深度",
+    "AddFallbackModel": "添加备选模型",
+    "RemoveFallbackModel": "移除",
+    "AgentCandidateClickHint": "单击修改",
+    "AgentCandidateClickDragHint": "单击修改 · 拖拽调整顺序",
+    "AgentCandidateInheritedHint": "继承自上级 · 单击查看",
+    "AgentEditDisabled": "当前无法修改 Agent 设置。",
     "ChatAgentRoleDescription": "交互式 Chat 对话所使用的 AI 提供方、模型与推理强度。",
     "ChatAgentRole": "Chat 对话 Agent"
   },
